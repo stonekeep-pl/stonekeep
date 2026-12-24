@@ -231,7 +231,8 @@ html:not([data-wyslano=tak]) .next>li:first-child::after,html[data-wyslano=tak] 
 }
 .form-done{max-width:34em;padding:1em 0}
 .form-done h3{font-size:var(--srodek)}
-.foot{--sk:max(100vw,900px);position:relative;overflow:clip;background:linear-gradient(#cdc8bc calc(var(--sk)*.075),#1c1c1b 0);color:var(--jasny);padding:calc(var(--sk)*.147) var(--os) calc(var(--opis)*2.2);font-size:var(--drobny);--os:max(20px,5.2vw)}
+/* the colour under the gradient is the colour the words stand on: while the footer waits for its turn (data-czeka takes every background picture, a gradient too) and for a tool that reads colours, the light words are on dark */
+.foot{--sk:max(100vw,900px);position:relative;overflow:clip;background:#1c1c1b linear-gradient(#cdc8bc calc(var(--sk)*.075),#1c1c1b 0);color:var(--jasny);padding:calc(var(--sk)*.147) var(--os) calc(var(--opis)*2.2);font-size:var(--drobny);--os:max(20px,5.2vw)}
 /* the page ends on the raw edge of the stone, lit from above: the full-width break of our own render, cut out and turned over */
 .foot::before{content:'';position:absolute;top:0;left:0;width:var(--sk);height:calc(var(--sk)*.17);background:url(../kadry/dol/kamien-krawedz.webp) 0 0/100% auto no-repeat;pointer-events:none}
 .foot-in{position:relative}
@@ -601,7 +602,8 @@ html:not([data-dol=gotowe]) .d.d-bezp .op-przechodzi li{display:block}html:not([
 html:not([data-dol=gotowe]) .d.d-bezp .cisza{padding-right:var(--os)}html:not([data-dol=gotowe]) .d.d-bezp .cisza>*{max-width:none}html:not([data-dol=gotowe]) .d.d-bezp .cisza>.wstep{max-width:44em;margin-bottom:2em}
 .d-bezp .kadr{background:linear-gradient(90deg,#1b1b19 56.5%,#b4b0a4 0)}
 html:not([data-dol=gotowe]) .d.d-start .kadr>.polecenia>.plyta-term{height:27vw;overflow:auto}html:not([data-dol=gotowe]) .d.d-start .plyta-term>div:last-child{position:static;color:inherit}html:not([data-dol=gotowe]) .plyta-polecenie{margin-bottom:1.6em}
-.d-start .kadr>.tlo{background:linear-gradient(#2b2b2a,#2b2b2a) 52vw 17.5vw/40.5vw 26vw no-repeat}
+/* the dark ground under the picture of the plate: from above the caption (it stands at 15.3vw or 16.3vw) to the end of the list, inside the slab of the picture, so the light words are readable before the picture comes and without it */
+.d-start .kadr>.tlo{background:linear-gradient(#2b2b2a,#2b2b2a) 52vw 14.3vw/40.5vw 29.2vw no-repeat}
 .d.d-start .kadr>.polecenia>.plyta-term{position:absolute;display:block;left:calc(53.07vw - var(--os));top:calc(16.3vw - 40svh);width:38.96vw;margin:0;color:var(--jasny);container-type:inline-size}
 .d-start .plyta-polecenie pre{--fs:max(17px,min(1.155vw,calc(100cqi/29.8)));font-size:var(--fs);line-height:var(--wt,1.4);white-space:pre-wrap;overflow-wrap:break-word;overflow:visible}
 .d-start .plyta-polecenie pre>code{display:block;font-size:0;line-height:0}
@@ -615,7 +617,8 @@ html[data-polecenie=init] .d-start li[data-krok-polecenie=init] code[data-copy-s
 .d-start .regula.gha>summary h3{font:400 var(--srodek)/1.15 Jost,system-ui,sans-serif}
 .d-funkcje{overflow:clip}.d-funkcje .kadr,.d-funkcje .kadr>.tlo{overflow:visible}
 .d-faq{--fw:88vw}
-.d.d-faq .faq-item[open]>.faq-a{position:relative;box-sizing:border-box;width:var(--fw);margin:0 0 .6vw calc(-1*var(--os));padding:max(18px,1.45vw) 9vw max(8.6vw,132px) var(--os);background:url(../kadry/dol/szczelina-niska-szeroki.webp) 0 0/100% 100% no-repeat;clip-path:none;animation:none;color:var(--jasny);pointer-events:auto}
+.d.d-faq .faq-item[open]>.faq-a{position:relative;box-sizing:border-box;width:var(--fw);margin:0 0 .6vw calc(-1*var(--os));padding:max(18px,1.45vw) 9vw max(8.6vw,132px) var(--os);background:url(../kadry/dol/szczelina-niska-szeroki.webp) 0 0/100% 100% no-repeat,linear-gradient(#21211f,#21211f) 0 19.35%/72.4% 62.8% no-repeat;clip-path:none;animation:none;color:var(--jasny);pointer-events:auto}
+/* the second layer is the colour of the cleft where the answer stands: rows 7.2 to 70 % of the height in the left 72.4 %. The picture is opaque there (measured 24.12.2026: rows 6.4 to 70.9 % in the left 72.5 %), so nothing of the layer shows while the picture is there */
 .d.d-faq .faq-item[open]>.faq-a>p{margin:0;max-width:min(42em,58vw);font-size:max(19px,1.4vw);line-height:1.3;color:var(--jasny)}
 .d-faq .faq-a code{white-space:nowrap}
 .d-faq .faq-item[open]>summary{border-bottom:0}
@@ -897,3 +900,8 @@ html[data-dol=gotowe] .d-zakres>.cisza{top:var(--cz)}
 .d-raport .u-ciebie{margin-top:.7em;font-size:var(--drobny);line-height:1.3}
 /* the four steps and the other way stand on the axes of the page */
 @media (min-width:90em){.d-demo .next{grid-column:1/-1;margin-right:calc(100vw - var(--a4) - var(--os));grid-template-columns:16.7vw 16.7vw calc(var(--a3) - var(--a2)) calc(var(--a4) - var(--a3));gap:0}.dol .d.d-demo .next>li{padding-right:1.3em}.d-demo .demo-alt{grid-column:1/-1;margin-left:calc(var(--a4) - var(--os));padding-top:.4em}}
+/* A section that waits for its turn has no picture and no gradient yet (html[data-czeka] in przekroj.css). Light words that will stand on a dark picture
+   get the lightest colour of that part of the picture meanwhile, so what the style sheet says is what the visitor will see: a tool that reads colours (axe)
+   is not told that light words lie on the light page. Nothing of this reaches the screen: the section is two windows away and the rule ends when it comes near. */
+@media screen and (min-width:64em){html[data-czeka] .dol .d:not([data-blisko]) .plyta-term>.plyta-polecenie{background-color:#5b5957}html[data-czeka] .dol .d:not([data-blisko]) .faq-item[open]>.faq-a{background-color:#2a2827}}
+@media screen and (min-width:80em){html[data-czeka][data-dol=gotowe] .dol .d:not([data-blisko]) .kroki li>.skutki-polecenia{background-color:#3c3d3a}}
