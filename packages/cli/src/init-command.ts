@@ -29,8 +29,7 @@ import {
 } from '@stonekeep/core';
 import { nameOfProject } from './project-name.js';
 import { checkedPaths, gitlabJob, planWorkflow } from './ci.js';
-import { aheadOf, versionFor } from './first-version.js';
-import { speaking } from './hint.js';
+import { aheadOf, speaking, versionFor } from './hint.js';
 import { parserProblemPl } from './parser-pl.js';
 import { decisionsLeft, openLines, unknownCategoryLines } from './scan-text.js';
 import { readTemplate, type Template } from './template-config.js';

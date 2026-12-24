@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { EXIT_ERROR, EXIT_OK, EXIT_UNMAPPED, main, type Io } from '../src/index.js';
-import { versionFor } from '../src/first-version.js';
+import { versionFor } from '../src/hint.js';
 
 const FIXTURES = fileURLToPath(new URL('../../../fixtures/', import.meta.url));
 const BIN = fileURLToPath(new URL('../bin/stonekeep.js', import.meta.url));

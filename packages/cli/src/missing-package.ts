@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { PILOT, VERSION, packageSpecs, type MissingPackageError } from '@stonekeep/core/scan';
-import { versionFor } from './first-version.js';
+import { versionFor } from './hint.js';
 
 /** What each command does with the packages it asks for. */
 const PURPOSE: Readonly<Record<string, string>> = {

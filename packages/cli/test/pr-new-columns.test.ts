@@ -73,7 +73,7 @@ describe('a new column with a common name', () => {
     expect(text).not.toContain('[nowe] Pole „orders.uwagi”');
     const { html } = await client();
     expect(html).toContain(
-      'Nowe pola, których nazwa nie mówi, co w nich jest: 1. To: uwagi (users)',
+      'Nowe dane, których nazwa nie mówi, co w nich jest: 1. To: uwagi (users)',
     );
   });
 

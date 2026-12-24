@@ -522,6 +522,30 @@ describe('the example pages', () => {
     assert.deepEqual(problems, []);
   });
 
+  it('links outside a sentence are 44 px high for a finger on every subpage', () => {
+    for (const f of ['raport-przykladowy.html', 'sprawdz-projekt.html', 'demo.html', 'opinia.html'])
+      assert.match(distText(f), /@media \(pointer:coarse\),\(max-width:63\.99em\)\{:is\(\.znak,\.stopka nav a,\.linki a\)\{[^}]*min-height:2\.75rem/, f);
+  });
+
+  it('the example report shows first what the published version does, and the next version only under the divider', async () => {
+    const html = distText('raport-przykladowy.html');
+    const [pierwszy, drugi] = html.slice(html.indexOf('<main')).split('Drugi przykład:');
+    assert.ok(drugi, 'the divider');
+    assert.match(pierwszy, /<h1[\s\S]*Jedno pole bez wpisu w mapie/);
+    assert.match(pierwszy, /FAIL {2}Stonekeep check: 1 unmapped personal data field/);
+    assert.match(pierwszy, /kod wyjścia 1/);
+    assert.match(pierwszy, /href="sprawdz-projekt\.html"/);
+    assert.doesNotMatch(pierwszy, /następnej wersji/);
+    assert.match(drugi, /Sprawa otwarta/);
+    // the rows are read from the first page, and the build stops when the page and the recording say different things
+    const { kontrola } = await import('../strony/raport.mjs');
+    const site = new URL('../', import.meta.url);
+    const strona = readFileSync(new URL('index.html', site), 'utf8');
+    const sciezka = JSON.parse(readFileSync(new URL('dol/dane/sciezka-pola.json', site), 'utf8'));
+    assert.deepEqual(kontrola(strona, sciezka).pola.map((p) => p.brak), [true, false, false, false]);
+    assert.throws(() => kontrola(strona.replace('class="brak"', 'class="jest"'), sciezka), /nie zgadzają się/);
+  });
+
   it('the example says that it is a simulation', () => {
     const html = readFileSync(join(dist, 'przyklad/index.html'), 'utf8');
     assert.match(html, /SYMULACJA/);
@@ -1026,6 +1050,15 @@ describe('no forbidden things (contract of the redesign)', () => {
     assert.deepEqual(bad, []);
   });
 
+  it('the menu starts with the two ways on every page, and its open sheet can be scrolled', () => {
+    for (const f of ['index.html', 'raport-przykladowy.html', 'sprawdz-projekt.html']) {
+      const menu = distText(f).split('id="menu"')[1].split('</details>')[0];
+      const cele = [...menu.matchAll(/<a\s[^>]*href="([^"]+)"/g)].map((m) => m[1]);
+      assert.deepEqual(cele.slice(0, 2), ['raport-przykladowy.html', 'sprawdz-projekt.html'], f);
+    }
+    assert.match(css, /\.menu\[open\] nav\s*\{[^}]*overflow-y:\s*auto/);
+  });
+
   it('CSS does not lock the page scroll (no overflow:hidden on html or body)', () => {
     assert.doesNotMatch(
       css,
@@ -1073,6 +1106,19 @@ describe('weights (gzip level 6, upper bound; lab numbers, not field data)', () 
       .flatMap((e) => (e.attrs.srcset ?? e.attrs.src).split(','))
       .map((c) => c.trim().split(/\s+/)[0]);
   };
+
+  it('the pictures of the lower sections wait for the visitor, and without the script nothing waits', () => {
+    const html = distText('index.html');
+    const glowa = html.slice(0, html.indexOf('</head>'));
+    // only the script switches the waiting on, and it stands before the styles that ask for the pictures
+    assert.ok(glowa.indexOf("h.dataset.czeka = ''") > 0);
+    assert.ok(glowa.indexOf("h.dataset.czeka = ''") < glowa.search(/<style|rel="stylesheet"/));
+    assert.doesNotMatch(html, /<html[^>]*data-czeka/);
+    const css = readFileSync(new URL('../przekroj.css', import.meta.url), 'utf8');
+    const regula = css.slice(css.lastIndexOf('@media screen'));
+    for (const w of ['background-image', 'border-image-source', 'mask-image']) assert.ok(regula.includes(`${w}: none !important`), w);
+    for (const sel of regula.match(/^ {2}html.*$/gm)) assert.match(sel, /^ {2}html\[data-czeka\] :is\(\.dol \.d, \.foot\):not\(\[data-blisko\]\)/);
+  });
 
   it('first screen before the scene (HTML, CSS, fonts, the still, entry script) is at most 500 KB', (t) => {
     const parts = {
