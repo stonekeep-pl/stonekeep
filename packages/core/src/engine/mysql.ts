@@ -145,6 +145,17 @@ export class MysqlSession {
   }
 }
 
+/**
+ * Is the session in the database of the URL? Names of databases follow `lower_case_table_names`: 0 compares
+ * them as written, 1 and 2 without regard to letter case. A rule nobody knows is no match.
+ */
+export function sameDatabase(asked: string, now: unknown, names: unknown): boolean {
+  if (typeof now !== 'string') return false;
+  const rule = typeof names === 'number' || typeof names === 'string' ? String(names) : '';
+  if (rule === '0') return now === asked;
+  return (rule === '1' || rule === '2') && now.toLowerCase() === asked.toLowerCase();
+}
+
 /** `Connection` options from a URL. Nothing else of the URL reaches the driver. */
 function address(url: string): {
   host: string;
@@ -246,12 +257,25 @@ export class MysqlConnector extends PostgresConnector {
     const { statementTimeoutMs, lockTimeoutMs } = this.config.connection;
     let connection: Connection | undefined;
     try {
+      const { database, ...where } = address(this.url);
+      // Without a default database: MySQL 8.0 refuses it at connect where the rights come only through a role
+      // on an escaped name or a pattern, as shared hostings grant them, and allows `USE` of the same database.
       connection = await driver.createConnection({
-        ...address(this.url),
+        ...where,
         charset: 'utf8mb4',
         connectTimeout: 10_000,
         enableKeepAlive: true,
       });
+      // Before anything else. No statement of the program may run in another database than that of the URL.
+      await connection.query(`USE \`${database.replaceAll('`', '``')}\``);
+      const [here] = (await connection.query(
+        'SELECT DATABASE() AS d, @@lower_case_table_names AS n',
+      )) as unknown as [{ d: unknown; n: unknown }[]];
+      if (!sameDatabase(database, here[0]?.d, here[0]?.n))
+        throw new StonekeepError(
+          'DATABASE',
+          `After USE the connection is not in the database "${database}" of the URL. Nothing was read or changed.`,
+        );
       const session = new MysqlSession(connection, statementTimeoutMs);
       const client = session as unknown as pg.Client;
       this.maria = session.maria = await isMaria(client);

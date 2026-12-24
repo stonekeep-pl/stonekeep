@@ -51,6 +51,21 @@ class WithoutGate extends MysqlConnector {
     return Promise.resolve({ refused: [], trusted: [] });
   }
 }
+/** The connection of the program as it is when the program starts to use it. */
+class Opened extends MysqlConnector {
+  open(): Promise<{ atConnect: unknown; now: unknown }> {
+    return this.withClient('test', {} as never, async (client) => {
+      type Config = { config?: { database?: unknown } };
+      const driver = (client as unknown as { connection: Config & { connection?: Config } })
+        .connection;
+      const r = await client.query<{ d: string }>('SELECT DATABASE() AS d');
+      return {
+        atConnect: driver.config?.database ?? driver.connection?.config?.database,
+        now: r.rows[0]?.d,
+      };
+    });
+  }
+}
 const stopped = (reason: string, why?: string) =>
   expect.objectContaining({
     reason,
@@ -693,7 +708,7 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
           server.admin,
           `REVOKE ALL PRIVILEGES, GRANT OPTION FROM ${p.login}; ${grants.map(([on, rights]) => `GRANT ${rights} ON "${on}".* TO ${p.login}`).join('; ')}`,
         );
-        const c = await open(p.url);
+        const c = await open(p.url, true);
         try {
           const [shown] = await c.query('SHOW GRANTS FOR CURRENT_USER()');
           const lines = (shown as Record<string, string>[]).map((r) => Object.values(r)[0] ?? '');
@@ -760,6 +775,18 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       }
     });
 
+    it('the connection opens without a default database, and USE puts it into the one of the address', async () => {
+      // MySQL 8.0 refuses the default database at connect where the rights come through a role on an escaped
+      // name or a pattern, and allows the same database a moment later (tools/mysql-proof/roles-80.mjs).
+      const p = await shop(SHOP);
+      const opened = new Opened({
+        config: configOf('', 'klienci', 'id'),
+        url: p.url,
+        pii: { ...pii, datamap: undefined },
+      });
+      expect(await opened.open()).toEqual({ atConnect: undefined, now: p.name });
+    });
+
     it('a login the server refuses the database is told so, and nothing is read', async () => {
       // MySQL 8.0 ends here also where the rights come through a role: the cloud saw it on 8.0.46.
       const p = await shop(SHOP, { rights: 'USAGE' });
@@ -781,7 +808,7 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
            GRANT ALL PRIVILEGES ON "${exact}".* TO ${p.login}; GRANT PROCESS ON *.* TO ${p.login}; GRANT ${role} TO ${p.login};
            SET DEFAULT ROLE ${role} ${name === 'mysql' ? 'TO' : 'FOR'} ${p.login}`,
         );
-        const c = await open(p.url);
+        const c = await open(p.url, true);
         const [seen] = await c.query(
           'SELECT count(*) AS n FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ?',
           [p.name],

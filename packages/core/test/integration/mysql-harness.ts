@@ -48,14 +48,19 @@ const MODE =
 /** Sessions a failed test left open hold locks that the clean-up would wait for. */
 const sessions = new Set<mysql.Connection>();
 
-export async function open(url: string): Promise<mysql.Connection> {
+/**
+ * A connection of its own. `asProgram`: as the program opens one, without a default database and then `USE`:
+ * MySQL 8.0 refuses the default database at connect to a login whose rights come only through a role.
+ */
+export async function open(url: string, asProgram = false): Promise<mysql.Connection> {
   const u = new URL(url);
+  const database = decodeURIComponent(u.pathname.slice(1));
   const connection = await mysql.createConnection({
     host: u.hostname,
     port: Number(u.port),
     user: decodeURIComponent(u.username),
     password: decodeURIComponent(u.password),
-    ...(u.pathname.length > 1 ? { database: decodeURIComponent(u.pathname.slice(1)) } : {}),
+    ...(database !== '' && !asProgram ? { database } : {}),
     multipleStatements: true,
     charset: 'utf8mb4',
     supportBigNumbers: true,
@@ -68,6 +73,8 @@ export async function open(url: string): Promise<mysql.Connection> {
   connection.on('error', () => undefined);
   sessions.add(connection);
   connection.once('end', () => sessions.delete(connection));
+  if (database !== '' && asProgram)
+    await connection.query(`USE \`${database.replaceAll('`', '``')}\``);
   await connection.query(MODE);
   return connection;
 }

@@ -13,6 +13,8 @@
  *   query    connecting without it, then reading a table by its full name
  *   all      the same after `SET ROLE ALL`: is the role there, but not yet active at the check?
  *   seen     whether information_schema shows the table
+ *   use      connecting without it, `USE` it, read the table by its bare name, then `SELECT DATABASE()`
+ *            (what the program does since 24.12): `ok` names the database the session stands in
  * and prints CURRENT_ROLE() and the grants of the session. Causes it separates:
  *   1. the check of the default database at connect comes before the default role is active
  *      (connect fails, query works);
@@ -195,7 +197,16 @@ try {
     base.pathname = '/';
     const withDb = new URL(base);
     withDb.pathname = `/${db}`;
-    const out = { case: c.name, connect: '', query: '', all: '', seen: '', role: '', grants: [] };
+    const out = {
+      case: c.name,
+      connect: '',
+      use: '',
+      query: '',
+      all: '',
+      seen: '',
+      role: '',
+      grants: [],
+    };
     const attempt = async (fn) => {
       try {
         return await fn();
@@ -208,6 +219,17 @@ try {
       await x.query('SELECT count(*) FROM t');
       await x.end();
       return 'ok';
+    });
+    out.use = await attempt(async () => {
+      const x = await mysql.createConnection({ uri: base.href, allowPublicKeyRetrieval: true });
+      try {
+        await x.query(`USE ${q(db)}`);
+        await x.query('SELECT count(*) FROM t');
+        const [[d]] = await x.query('SELECT DATABASE() AS d');
+        return `ok ${d.d === db ? 'same' : `OTHER: ${d.d}`}`;
+      } finally {
+        await x.end();
+      }
     });
     const plain = await attempt(() =>
       mysql.createConnection({ uri: base.href, allowPublicKeyRetrieval: true }),
@@ -253,11 +275,11 @@ say(
 );
 const pad = (s, n) => String(s).padEnd(n);
 say(
-  `\n${pad('case', 34)} ${pad('connect', 26)} ${pad('query', 26)} ${pad('all', 26)} ${pad('seen', 5)} current role`,
+  `\n${pad('case', 34)} ${pad('connect', 26)} ${pad('use', 26)} ${pad('query', 26)} ${pad('all', 26)} ${pad('seen', 5)} current role`,
 );
 for (const r of results)
   say(
-    `${pad(r.case, 34)} ${pad(r.connect, 26)} ${pad(r.query, 26)} ${pad(r.all, 26)} ${pad(r.seen, 5)} ${r.role}`,
+    `${pad(r.case, 34)} ${pad(r.connect, 26)} ${pad(r.use, 26)} ${pad(r.query, 26)} ${pad(r.all, 26)} ${pad(r.seen, 5)} ${r.role}`,
   );
 say('\ngrants of the session (without SET ROLE):');
 for (const r of results) say(`  ${r.case}:\n    ${r.grants.join('\n    ')}`);
