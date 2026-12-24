@@ -82,91 +82,11 @@ body:has(.menu[open]) .glowa .nazwa {
   color: var(--tusz);
 }
 .trio,
-.kroki > li,
-.m-widget,
-.o-dowod {
+.kroki > li {
   grid-template-columns: 1fr;
 }
 .dojdzie {
   grid-template-columns: 1fr;
-}
-.m-lista {
-  display: flex;
-  gap: 0.2rem 1.2rem;
-  overflow-x: auto;
-  padding-bottom: 0.6rem;
-  margin-inline: calc(-1 * var(--m));
-  padding-inline: var(--m);
-}
-.m-lista label {
-  flex: none;
-}
-.m-lista span {
-  border-left: 0;
-  border-bottom: 3px solid transparent;
-  padding: 0.5rem 0;
-  white-space: nowrap;
-}
-.m-lista .on span {
-  border-bottom-color: var(--tusz);
-}
-.m-tor li {
-  grid-template-columns: 1fr;
-  padding: 1rem 1.1rem 1.1rem;
-}
-.m-panel h3 {
-  margin-top: 0.4rem;
-}
-.o-os {
-  grid-template-columns: 1fr;
-  gap: 0;
-  margin-bottom: 2rem;
-}
-.o-os::before {
-  left: 0.35rem;
-  right: auto;
-  top: 0.5rem;
-  bottom: 0.5rem;
-  width: 1px;
-  height: auto;
-}
-.o-zd {
-  grid-template-columns: 3.4rem 1fr;
-  padding: 0.45rem 0 0.45rem 1.7rem;
-  align-items: baseline;
-}
-.o-kropka {
-  top: 0.8rem;
-}
-.o-zd.on .o-kropka {
-  top: 0.65rem;
-  left: -0.12rem;
-}
-.g-widget {
-  grid-template-columns: 1fr;
-  padding-inline: var(--m);
-  font-size: 1.125rem;
-}
-.g-lewa {
-  padding-right: 0;
-  padding-bottom: 2.6rem;
-}
-.g-prawa {
-  padding-left: 0;
-  padding-top: 2.4rem;
-}
-.g-wybor {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 1.4rem;
-}
-.g-wybor span {
-  border-left: 0;
-  border-bottom: 3px solid transparent;
-  padding: 0.4rem 0;
-}
-.g-wybor .on span {
-  border-bottom-color: var(--limonka);
 }
 .kroki > li {
   padding: 1.3rem 0;
