@@ -370,8 +370,8 @@ too; it is not the question about a number of two people, because the two texts 
 
 **A value that is the key or a number of another person is never said to point only at her.** Her long number
 9000000002 found in `notatki.kto` is "hers alone" by the search of values, and the id of another customer as well: the
-question then says "ma wartość, która jest numerem tej osoby" with "Uwaga: ta wartość jest też numerem innej osoby
-(kolumna id w tabeli klienci)…", in the dialog and in the output of a script.
+question then says "ma wartość, która jest numerem tej osoby" with "Uwaga: w tych wierszach jest numer, który ma
+inna osoba (kolumna id w tabeli klienci)…", in the dialog and in the output of a script.
 
 **"This column never names a person" settles the rows its question showed.** A row of the same column that holds
 ANOTHER number of hers was shown to nobody, so it is asked about all the same, in that run and in every later one, and
@@ -385,9 +385,9 @@ e-mail albo telefon innej osoby z tabeli osób, więc to może być jej wiersz, 
 
 **A question about a number of hers says which column of her row it is and whose number it is as well.** Where the
 rows were not compared with the key of the request alone, or where another person has the same value in a column of
-numbers of the table of people: "U tej osoby ten numer jest w kolumnie nr_klienta tabeli klienci. Uwaga: ta wartość
-jest też numerem innej osoby (kolumna id w tabeli klienci), więc te wiersze mogą należeć do niej, a nie do osoby z
-wniosku." The value itself is not printed, since a report holds no number of the person. A column called like another
+numbers of the table of people: "U tej osoby ten numer jest w kolumnie nr_klienta tabeli klienci. Uwaga: w tych
+wierszach jest numer, który ma inna osoba (kolumna id w tabeli klienci), więc te wiersze mogą należeć do niej, a nie do
+osoby z wniosku." The value itself is not printed, since a report holds no number of the person. A column called like another
 table (`user_id` beside `users`, `pracownik_id` beside `pracownicy`) is a key to that table and no place of the person.
 
 **An answer counts for the rows its question named, no more and no less.** One column can have several questions: about
@@ -845,6 +845,12 @@ identical staging data.
 
 ## Known limitations
 
+- A row that a foreign key gives to the person is hers also when another column WITHOUT a key names another person
+  (`darowizny.klient_id` is hers, `darowizny.klient_polecajacy_id` is the customer who recommended her): it is in the
+  plan and is deleted without a question about the other person. Declare that key, in the database or in
+  `tables.darowizny.foreignKeys`, and the row becomes a question.
+- Her number with letters is compared without regard to case as the server lowers it. Under a locale that lowers only
+  ASCII letters, `ŁÓ12` is not found as `łó12`.
 - With about a million people, a large table of text without a key to them may not be searched within
   `connection.searchTimeoutMs`: whose number each found value also is needs all the people read for every found row,
   because PostgreSQL does not hash a set that does not fit `work_mem`. The run says which table was not searched, and

@@ -395,3 +395,21 @@ it('zero instead of NULL is a number like any other', async () => {
   expect(shared(r)).toEqual(['addresses.owner_id']);
   expect(going(r).addresses).toBe(1);
 });
+
+// A known limit (engine.md): with the key declared the row is a question, and without it nothing says so.
+it('another customer in a second column is asked about where the config declares that key', async () => {
+  await sql(
+    url,
+    `${PEOPLE}
+     CREATE TABLE darowizny (id int PRIMARY KEY, klient_id int REFERENCES customers (id), klient_polecajacy_id int);
+     INSERT INTO darowizny VALUES (1, 1, 2), (2, 1, 1);`,
+  );
+  expect(shared(await plan())).toEqual([]);
+  expect(
+    shared(
+      await plan(
+        'tables: { darowizny: { foreignKeys: [{ column: klient_polecajacy_id, references: customers.id }] } }',
+      ),
+    ),
+  ).toEqual(['darowizny.klient_polecajacy_id']);
+});

@@ -240,7 +240,7 @@ export const byPl = (u: UncoveredTable, subject: SubjectKey): string => {
       ? ` U tej osoby ten numer jest w ${from.length === 1 ? 'kolumnie' : 'kolumnach'} ${list(from)} tabeli ${subject.table}.`
       : '') +
     (alsoHis.length > 0
-      ? ` Uwaga: ta wartość jest też numerem innej osoby (${alsoHis.length === 1 ? 'kolumna' : 'kolumny'} ${list(alsoHis)} w tabeli ${subject.table}), więc te wiersze mogą należeć do niej, a nie do osoby z wniosku.`
+      ? ` Uwaga: w tych wierszach jest numer, który ma inna osoba (${alsoHis.length === 1 ? 'kolumna' : 'kolumny'} ${list(alsoHis)} w tabeli ${subject.table}), więc te wiersze mogą należeć do niej, a nie do osoby z wniosku.`
       : '')
   );
 };
@@ -267,7 +267,7 @@ const sidePl = (u: UncoveredTable, subject: SubjectKey, never = u.side?.never ==
       ? ` Mówisz, że kolumna ${list(u.columns ?? [])} nigdy nie wskazuje osoby, ale w tych wierszach jest wartość z kolumny ${list(from)} tej osoby, a tych wierszy tamto pytanie nie pokazało.`
       : '') +
     (also.length > 0
-      ? ` Uwaga: ta wartość jest też numerem innej osoby (${also.length === 1 ? 'kolumna' : 'kolumny'} ${list(also)} w tabeli ${subject.table}), więc te wiersze mogą należeć do niej, a nie do osoby z wniosku.`
+      ? ` Uwaga: w tych wierszach jest numer, który ma inna osoba (${also.length === 1 ? 'kolumna' : 'kolumny'} ${list(also)} w tabeli ${subject.table}), więc te wiersze mogą należeć do niej, a nie do osoby z wniosku.`
       : '')
   );
 };

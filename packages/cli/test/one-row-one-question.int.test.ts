@@ -477,7 +477,7 @@ describe.each(Object.entries(SHAPES))('%s', (_, shape) => {
           expect([where, texts.join('\n')]).toEqual([
             where,
             expect.stringMatching(
-              /jest też numerem innej osoby \(kolumna id|u tej osoby jest w kolumnie stary_id, a u innej osoby w kolumnie id/,
+              /jest numer, który ma inna osoba \(kolumna id|u tej osoby jest w kolumnie stary_id, a u innej osoby w kolumnie id/,
             ),
           ]);
         }

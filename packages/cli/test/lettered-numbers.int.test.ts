@@ -134,7 +134,7 @@ describe('a long number that is the key of another customer', () => {
     for (const out of [dry.out, said.out]) {
       expect(out).not.toMatch(/notatki[^.]*wskazują tylko tę osobę/);
       expect(out).toMatch(
-        /notatki: w 1 wierszu.{0,400}?Uwaga: ta wartość jest też numerem innej osoby \(kolumna id w tabeli klienci\)/,
+        /notatki: w 1 wierszu.{0,400}?Uwaga: w tych wierszach jest numer, który ma inna osoba \(kolumna id w tabeli klienci\)/,
       );
     }
     expect(await sql(url, 'SELECT id FROM notatki')).toEqual([{ id: 2 }]);
@@ -214,7 +214,7 @@ describe('her customer number written in another case', () => {
       const dry = await run(url, '1', ['delete', '--require-closable']);
       expect(dry.out).toMatch(/historia: w 1 wierszu/);
       expect(dry.code).not.toBe(0);
-      expect(dry.out.includes('ta wartość jest też numerem innej osoby')).toBe(warns);
+      expect(dry.out.includes('w tych wierszach jest numer, który ma inna osoba')).toBe(warns);
       await run(url, '1', ['delete', '--apply'], (q) =>
         /^Zapisać/.test(q) ? 'nie' : /^Wykona/.test(q) ? 'tak' : '2',
       );
