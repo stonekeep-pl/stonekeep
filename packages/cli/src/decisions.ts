@@ -935,10 +935,15 @@ export async function askDecisions(
     if (answer > 3) noCustomer(u, answer - 4);
     else settlePlace(u, column, answer);
   };
+  /** Said a moment ago to name no person at all: the next plan asks nothing more about this column. */
+  const namesNobody = (table: string, column: string): boolean =>
+    out.config.some((d) => d.table === table && 'notPerson' in d && d.notPerson.column === column);
   for (const u of open) {
     const columns = u.columns ?? [];
     const [first] = columns;
     if (first === undefined) continue;
+    // One row, one question: an answer about these rows would be lost with the column.
+    if (columns.every((c) => namesNobody(u.table, c))) continue;
     if (u.theirs || u.sharedKey || u.nobody || u.side) {
       await onePlace(u, first);
       continue;

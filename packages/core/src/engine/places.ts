@@ -44,6 +44,18 @@ export interface Places {
   asked?: Map<string, Set<RowId>>;
 }
 
+/**
+ * Rows that a question about a value in them names already, and those of them that wait for an answer.
+ * One row is in one question of a run: no other kind of question counts or asks about it again.
+ */
+export interface Named {
+  all: Map<string, Set<RowId>>;
+  open: Map<string, Set<RowId>>;
+}
+const noted = (to: Map<string, Set<RowId>>, table: string, rows: Iterable<RowId>): void => {
+  to.set(table, new Set([...(to.get(table) ?? []), ...rows]));
+};
+
 /** Compared the way people write them: letter case and spaces do not count, nor does `+48`. */
 const SAME = {
   email: (x: string) => same('mail', x),
@@ -108,11 +120,29 @@ async function rowsOfAnother(
       new Map([[table, hits]]),
       typists,
     );
+  // A row whose own column of a customer names nobody is nobody's below a row of another person as it is
+  // below a row of hers: who made a category owns no order in it. A person says whose it is.
+  const nobody = nobodysOwn(wide, config, table);
+  const params: unknown[] = [subject];
+  const unowned =
+    nobody === undefined || hits.size === 0
+      ? new Set<RowId>()
+      : await ids.matching(
+          client,
+          table,
+          `${ids.among(table, [...hits], params)} AND ${nobody.sql}`,
+          params,
+        );
   const judge = (found: RowsOfOthers): Set<RowId> => {
     const out = new Set<RowId>();
+    // Not where the row itself names somebody else, and not where a row of somebody else points at it.
+    const free = (row: RowId): boolean =>
+      unowned.has(row) &&
+      found.names.get(table)?.has(row) !== true &&
+      found.holds.get(table)?.has(row) !== true;
     for (const list of [found.shared, found.follow, found.mentions])
       for (const row of list.get(table)?.keys() ?? [])
-        if (hits.has(row) && !byKey.has(row)) out.add(row);
+        if (hits.has(row) && !byKey.has(row) && !free(row)) out.add(row);
     for (const row of byKey)
       if (
         found.names.get(table)?.has(row) === true ||
@@ -229,6 +259,8 @@ export async function nobodyBelow(
   own: ReadonlyMap<string, ReadonlySet<RowId>>,
   out: Places,
   limitedTo: ReadonlySet<string> | undefined,
+  /** Rows that a question about a value in them names: they get no second question here. */
+  spoken?: Named,
 ): Promise<void> {
   const person = config.subject.table;
   let ids: RowIds | undefined;
@@ -243,32 +275,36 @@ export async function nobodyBelow(
       if (settings?.exclude === true || settings?.owner !== undefined) continue;
       // Also over a link that only the config knows, and over a column that points at her row by its name
       // alone: "delete them with her rows" is an answer about these rows, not about a key.
-      const links = [...catalog.foreignKeys, ...impliedKeys(catalog, config)].filter(
+      const above = [...catalog.foreignKeys, ...impliedKeys(catalog, config)].filter(
         (fk) =>
           fk.table === table &&
           fk.refTable !== person &&
           fk.refTable !== table &&
           (hers.get(fk.refTable)?.size ?? 0) > 0,
       );
-      if (links.length === 0) continue;
+      if (above.length === 0) continue;
       const nobody = nobodysOwn(catalog, config, table);
       if (nobody === undefined) continue;
       ids ??= await RowIds.read(client, catalog);
-      for (const fk of links) {
+      for (const fk of above) {
         const column = fk.columns.at(-1) ?? '';
         const said = saidOf(answers, table, column, 'rest');
         const taken = said === 'hers' && settings?.retain === undefined;
         // Only "hers" adds rows to look below, so everything else is found once, at the end.
         if (!taken && done.has(`${table} ${column} ${fk.refTable}`)) continue;
         const params: unknown[] = [subject];
-        const above = ids.among(fk.refTable, [...(hers.get(fk.refTable) ?? [])], params);
+        const parents = ids.among(fk.refTable, [...(hers.get(fk.refTable) ?? [])], params);
         const found = await ids.matching(
           client,
           table,
-          `coalesce(${pointsAt(catalog.schema, fk, above)}, false) AND ${nobody.sql}`,
+          `coalesce(${pointsAt(catalog.schema, fk, parents)}, false) AND ${nobody.sql}`,
           params,
         );
-        const rows = [...found].filter((r) => hers.get(table)?.has(r) !== true);
+        const free = [...found].filter((r) => hers.get(table)?.has(r) !== true);
+        const rows = free.filter((r) => spoken?.all.get(table)?.has(r) !== true);
+        // Asked about already, by the value in them: nothing else asks about these rows.
+        const waiting = free.filter((r) => spoken?.open.get(table)?.has(r) === true);
+        if (waiting.length > 0) noted((out.asked ??= new Map()), table, waiting);
         if (rows.length === 0) continue;
         if (taken) {
           out.hers.push({ table, rows });
@@ -364,7 +400,7 @@ export async function lookInPlaces(
    * in the column that is compared, the row is his and nothing is said. Otherwise nobody knows: a question
    * of its own, never in one count or one answer with the rows found by the right number.
    */
-  const aside = async (found: Places): Promise<void> => {
+  const aside = async (found: Places, spoken: Named): Promise<void> => {
     const known = await herKeys(client, catalog, config, subject);
     if (!known.some((k) => k.own !== true)) return;
     let ids: RowIds | undefined;
@@ -405,7 +441,9 @@ export async function lookInPlaces(
             WHERE ${trimmed(`c.${q(column)}`)} = ANY ($2::text[])${clear ? ` AND NOT ${his}` : ''}${walled}`,
           params,
         );
-        const all = r.rows.filter((x) => own.get(table)?.has(x.k) !== true);
+        const all = r.rows.filter(
+          (x) => own.get(table)?.has(x.k) !== true && spoken.all.get(table)?.has(x.k) !== true,
+        );
         const from = (list: typeof all): string[] =>
           [
             ...new Set(
@@ -444,16 +482,16 @@ export async function lookInPlaces(
     }
   };
   /** With the rows below hers that name nobody; out of time, they are not passed over. */
-  const withNobody = async (found: Places): Promise<Places> => {
+  const withNobody = async (found: Places, spoken: Named): Promise<Places> => {
     const here = nowhere();
     const done = await inTime(async () => {
-      await aside(here);
+      await aside(here, spoken);
       // What a person called hers in this run is above such rows too: her language, and an order
       // without a customer in it.
       const above = new Map([...own].map(([t, rows]) => [t, new Set(rows)]));
       for (const { table, rows } of found.hers)
         above.set(table, new Set([...(above.get(table) ?? []), ...rows]));
-      await nobodyBelow(client, catalog, config, subject, answers, above, here, limitedTo);
+      await nobodyBelow(client, catalog, config, subject, answers, above, here, limitedTo, spoken);
       return here;
     });
     if (done === undefined) {
@@ -487,8 +525,12 @@ export async function lookInPlaces(
     if (done.asked !== undefined) found.asked = done.asked;
     return found;
   };
+  const spoken: Named = { all: new Map(), open: new Map() };
   if (places.length === 0)
-    return withNobody({ ...out, open: listed.filter((u) => limitedTo?.has(u.table) !== false) });
+    return withNobody(
+      { ...out, open: listed.filter((u) => limitedTo?.has(u.table) !== false) },
+      spoken,
+    );
   /** Rows of hers may be there, or not: nobody knows. Said once for each table. */
   const outOfTime = (table: string): void => {
     if (![...listed, ...out.open].some((u) => u.table === table && u.why === 'time'))
@@ -543,7 +585,7 @@ export async function lookInPlaces(
   const { wide, ids, known } = begun;
 
   /** Everything that is said about one table. Out of time on the way, none of it counts. */
-  const lookAt = async (place: UncoveredTable, out: Places): Promise<void> => {
+  const lookAt = async (place: UncoveredTable, out: Places, seen: Named): Promise<void> => {
     const { table } = place;
     const planned = own.get(table);
     const keys = (catalog.tables.get(table)?.columns ?? [])
@@ -670,6 +712,11 @@ export async function lookInPlaces(
           alike: rows.filter((k) => alike.has(k)).length,
         });
     }
+    noted(
+      seen.all,
+      table,
+      found.flatMap((f) => [...f.rows, ...f.twice]),
+    );
     const answerOf = (column: string) => saidOf(answers, table, column, 'rest');
     const answered = (column: string): boolean =>
       answers.some((a) => a.table === table && a.column === column);
@@ -679,7 +726,8 @@ export async function lookInPlaces(
     for (const { column, twice } of unsure)
       if (saidOf(answers, table, column, 'shared') === 'not_hers')
         out.judged.push({ table, columns: [column], rows: twice.length });
-      else
+      else {
+        noted(seen.open, table, twice);
         out.open.push({
           table,
           reason: 'looks_linked',
@@ -695,6 +743,7 @@ export async function lookInPlaces(
               }
             : {}),
         });
+      }
     found = found.filter((f) => f.rows.length > 0);
     if (unsure.length > 0 && found.length === 0) return;
     if (planned && found.length === 0 && personKeys(catalog, person, table).length > 0) return;
@@ -763,6 +812,11 @@ export async function lookInPlaces(
           out.judged.push({ table, columns: [f.column], rows: these.length, theirs: true });
         else stay.push({ column: f.column, rows: these });
       }
+      noted(
+        seen.open,
+        table,
+        stay.flatMap((x) => x.rows),
+      );
       if (stay.length > 0)
         out.open.push({
           table,
@@ -798,6 +852,7 @@ export async function lookInPlaces(
     const links = left.map((l) => l.column).filter(fits);
     if (left.length > 0) {
       const these = new Set(left.flatMap((l) => l.rows));
+      noted(seen.open, table, these);
       // Whatever is said about these rows is said about the rows that hang on them, so they are named.
       const under = await andBelow(client, catalog, ids, undefined, new Map([[table, these]]));
       // Rows of other customers among them stay whatever is answered, so they are named apart.
@@ -876,17 +931,21 @@ export async function lookInPlaces(
       continue;
     }
     const here = nowhere();
+    const seen: Named = { all: new Map(), open: new Map() };
     const done = await inTime(async () => {
-      await lookAt(place, here);
+      await lookAt(place, here, seen);
       return here;
     });
     if (done === undefined) outOfTime(place.table);
+    else
+      for (const to of ['all', 'open'] as const)
+        for (const [t, rows] of seen[to]) noted(spoken[to], t, rows);
     for (const one of done?.open ?? []) out.open.push(one);
     for (const one of done?.hers ?? []) out.hers.push(one);
     for (const one of done?.notFound ?? []) out.notFound.push(one);
     for (const one of done?.judged ?? []) out.judged.push(one);
   }
-  return withNobody(out);
+  return withNobody(out, spoken);
 }
 
 /**

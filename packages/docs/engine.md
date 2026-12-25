@@ -305,6 +305,16 @@ rows of other people with her value in them (`=leave`), about rows with a number
 (`=hers`, `=not-hers`). Each answer settles its own rows only, in the dialog and
 on the command line, in any order; `hers` and `not-hers` given for the same rows are no answer.
 
+**One row is in one question of a run.** A row that a question about a value in it names (her e-mail in its note, her
+id in `customer_ref`) is in no second question of another kind: not in the one about her other numbers, and not in the
+one about rows of nobody below hers. What its one answer says is what happens to it. An e-mail or a phone of the table
+of people is no second number of hers, however unique it is: the search by value finds it in every column. A row whose
+own column of a customer names nobody is nobody's below a row of another customer as it is below a row of hers (who
+made a category owns no order in it), so a person can say that it is hers; a row of a table without such a column (a
+line of his order) stays his. After "this column never names a person" the dialog asks nothing more about that column.
+The same answers given in the dialog and with `--place` end with the same database, the same copy and the same exit
+code; `packages/cli/test/one-row-one-question.int.test.ts` holds that for a table of shops times answers.
+
 **A row that a key gives to somebody else is never deleted or copied as hers**, whatever is written in it and
 whatever is answered. Her phone in the note of another customer's order says nothing about whose order it is. The
 key counts also when nobody declared it, and over other tables: an item of that order, or the address the order

@@ -72,6 +72,16 @@ const THING =
 const NOT_HER =
   /^(?:domu|lokalu|mieszkania|house|flat|street|ulicy|building|budynku|apartment|phone|telefon\w*|tel|fax|faks\w*|mobile|komork\w*|pocztow\w*|postal|zip|post|reset|sms|pin|otp|token|security|cvv|verification|weryfikacyjn\w*|activation|aktywacyjn\w*|invite|zaproszeni\w*|promo|promocyjn\w*|discount|rabat\w*|coupon|kupon\w*|voucher|bon\w*)$/;
 
+/**
+ * An e-mail or a phone, by a word of the name. The search by value owns these: it finds them in every
+ * column and inside a text. Unique among the people as they are, they are no number she is called by.
+ */
+const CONTACT = /^(?:e?mails?|telefon\w*|tel|phones?|mobile|komork\w*|gsm|msisdn|fax|faks)$/;
+const isContact = (column: string): boolean =>
+  normalizeName(column)
+    .split('_')
+    .some((w) => CONTACT.test(w));
+
 /** A column name as the form of a number (`_id`, `nr_`) and the words that say whose or of what. */
 function parts(column: string): { words: string[]; number: boolean } | undefined {
   const n = normalizeName(column);
@@ -137,6 +147,7 @@ export function herKeyColumns(
     if (name === key || info?.primaryKey.includes(name) === true) return [c];
     if (catalog.foreignKeys.some((fk) => fk.table === person && fk.columns.includes(name)))
       return [];
+    if (isContact(name)) return [];
     // A number the table of people allows only once (`nr_klienta int UNIQUE`) is a number of hers.
     const once = info?.unique?.some((u) => u.length === 1 && u[0] === name) === true;
     const is = secondNumber(name, once, tables);
@@ -193,6 +204,8 @@ export async function herKeys(
     for (const row of r.rows) {
       const value = row.v?.trim() ?? '';
       if (value === '') continue;
+      // An address, whatever the column is called (`login`): the search by value looks for it.
+      if (!isOwn(name) && value.includes('@')) continue;
       const parts = beside.map((c, i) => ({ column: c, value: row[`b${i}`] ?? '' }));
       out.push({
         column: name,
