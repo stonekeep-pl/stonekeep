@@ -39,7 +39,7 @@ export const GROUPS = {
       ...['delete-safety', 'engine-cli', 'export-providers'],
       ...['engine-questions-cli', 'evidence-cli', 'export-plan', 'five-shops', 'places-cli'],
       ...['request-status', 'saas-cli', 'time-limit', 'unnamed-cli', 'engine-answers-saved'],
-      ...['other-customers', 'shared-value', 'statement'],
+      ...['other-customers', 'shared-value', 'statement', 'one-row-one-question'],
     ]),
   },
   // a request from the first lookup to its end, with stand-ins for the services

@@ -949,7 +949,8 @@ describe('a key of the table itself that is called like a customer', () => {
       out,
       rows: await sql(
         url,
-        'SELECT user_id, imie FROM lookup UNION ALL SELECT NULL, kwota::text FROM stats ORDER BY 1, 2',
+        // NULL last on every server: PostgreSQL sorts it last, MySQL and MariaDB first.
+        'SELECT * FROM (SELECT user_id, imie FROM lookup UNION ALL SELECT NULL, kwota::text FROM stats) x ORDER BY x.user_id IS NULL, x.user_id, x.imie',
       ),
     };
   };

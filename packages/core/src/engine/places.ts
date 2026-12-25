@@ -442,7 +442,7 @@ export async function lookInPlaces(
             : ` AND NOT (coalesce(${wall}, false)${alone && !clear ? ` AND NOT ${his}` : ''})`;
         const r = await client.query<{ k: string; v: string; h: string }>(
           `SELECT c.${ROW} AS k, ${trimmed(`c.${q(column)}`)} AS v, ${sql.yesNo(his)} AS h
-             FROM (SELECT ${(ids ??= await RowIds.read(client, catalog)).id(table)} AS ${ROW}, * FROM ${qt(schema, table)}) c
+             FROM (SELECT ${(ids ??= await RowIds.read(client, catalog)).id(table)} AS ${ROW}, ${sql.other ? `${qt(schema, table)}.*` : '*'} FROM ${qt(schema, table)}) c
             WHERE ${sql.anyOf(trimmed(`c.${q(column)}`), 2)}${clear ? ` AND NOT ${his}` : ''}${walled}`,
           params,
         );

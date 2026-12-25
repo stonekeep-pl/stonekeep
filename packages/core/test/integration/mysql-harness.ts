@@ -295,7 +295,8 @@ const TYPES: readonly [RegExp, string][] = [
   [/\btimestamptz\b/gi, 'datetime'],
   [/\btimestamp\b/gi, 'datetime'],
   [/\bjsonb\b/gi, 'json'],
-  [/\buuid\b(?!\()/gi, 'char(36)'],
+  // A type after the name of a column: a column may be called uuid as well.
+  [/(?<=[\w"]\s+)uuid\b(?!\()/gi, 'char(36)'],
   [/\binet\b/gi, 'varchar(45)'],
   [/\bbytea\b/gi, 'blob'],
   // Without places it would round to whole numbers here.
