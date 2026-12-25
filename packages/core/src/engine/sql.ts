@@ -110,7 +110,15 @@ export function sanitizeDbError(error: unknown, context: string): StonekeepError
     const parts = [
       `Database error ${code}${CONDITION_NAMES[code] ? ` (${CONDITION_NAMES[code]})` : ''} during ${context}`,
     ];
-    if (error.table) parts.push(`table "${error.table}"`);
+    // 42501 names the table only in its text. A name is taken from the English text alone, and only
+    // where it is a plain name: nothing else of a message of the server is ever repeated.
+    const denied =
+      code === '42501' && !error.table
+        ? /^permission denied for (?:table|view|materialized view|foreign table|relation) ([\p{L}_][\p{L}\p{N}_$]{0,62})$/u.exec(
+            error.message,
+          )?.[1]
+        : undefined;
+    if (error.table ?? denied) parts.push(`table "${error.table ?? denied ?? ''}"`);
     if (error.column) parts.push(`column "${error.column}"`);
     if (error.constraint) parts.push(`constraint "${error.constraint}"`);
     return new StonekeepError('DATABASE', parts.join(', '));

@@ -618,6 +618,8 @@ export async function analyseScope(
       table,
       cause: excluded(table) ? 'cascade_into_excluded' : 'cascade_outside_plan',
       rows,
+      // Said with the refusal: nobody could count or look at what the database would delete there.
+      ...(around.relations.get(table)?.readable === false ? { unread: [table] } : {}),
     });
   };
   for (const [table, edges] of cascades) {

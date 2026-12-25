@@ -207,6 +207,14 @@ the database refuses with 23503 and nothing is changed. Where the plan deletes h
 to run the command with another role is given for the time before the plan; after the run the text
 says that her record is gone and the rows have to be checked by hand.
 
+**Rights to single columns are not supported.** A role that may read some columns of a table and not
+the whole table (`has_any_column_privilege` without `has_table_privilege`) is no reader of that table
+for the plan, and the commands that read rows end with 42501, exit 2, nothing changed. The engine does
+not learn to work with such rights: the CLI says beside the error which table it is, where the server
+named it plainly, and what to grant (SELECT on the whole table, or no right at all, and then the table
+is held and named as above). `ON DELETE CASCADE` from a table this role may not read is refused as
+before; the refusal says that the role may not read it.
+
 **What a script is told where a dialog would ask.** A row that `--place` called hers and that stays
 because a row below it has the number of another customer in a column without a key and without the
 name of a customer (`autor_id`) carries those columns (`guessed`), and the output prints the
