@@ -238,3 +238,27 @@ export function parserProblemPl(sentence: string): string {
   }
   return sentence;
 }
+
+/**
+ * 42501 from a role that may read single columns of a table: the engine reads whole rows and does not work
+ * with such rights. Undefined for any other error. `message` is the sanitized one of the engine, which
+ * names the table only where the server named it plainly.
+ */
+export function noTableRightPl(message: string): string | undefined {
+  const mysql = /\b(ER_TABLEACCESS_DENIED_ERROR|ER_COLUMNACCESS_DENIED_ERROR)\b/.exec(message)?.[1];
+  if (!/\b42501\b/.test(message) && mysql === undefined) return undefined;
+  const table = /table "([^"]+)"/.exec(message)?.[1];
+  const which = table === undefined ? 'jednej z tabel' : `tabeli ${table}`;
+  // MySQL and MariaDB show no table this login has no right to: it cannot be named, and a run without the
+  // rights to the whole database is refused before it changes anything.
+  if (mysql !== undefined)
+    return (
+      `Baza odmówiła dostępu (${mysql}): ten login nie ma prawa czytać całej ${which}. Zwykle ma prawa tylko do pojedynczych kolumn, a program czyta całe wiersze. Niczego nie zmieniono. ` +
+      `Nadaj mu prawo do całej tabeli (GRANT SELECT ON baza.${table ?? 'tabela'} TO 'login'@'host') albo odbierz mu prawa do pojedynczych kolumn. ` +
+      'Tabeli, do której login nie ma żadnych praw, MySQL i MariaDB nie pokazują wcale, więc program jej nie nazwie; bez praw do całej bazy żaden przebieg niczego nie usunie.'
+    );
+  return (
+    `Baza odmówiła dostępu (42501): ta rola nie ma prawa czytać całej ${which}. Zwykle ma prawa tylko do pojedynczych kolumn, a program czyta całe wiersze. Niczego nie zmieniono. ` +
+    `Nadaj jej prawo do całej tabeli (GRANT SELECT ON ${table ?? 'tabela'} TO rola) albo odbierz jej prawa do pojedynczych kolumn: tabelę, której rola nie może czytać wcale, program pomija, nazywa i zostawia wiersze, których ta tabela może potrzebować.`
+  );
+}

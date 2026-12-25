@@ -367,8 +367,8 @@ function unseenPl(found: readonly ScopeFinding[]): string {
   const of = (state: ScopeFinding['accepted']): string[] =>
     found.filter((f) => f.accepted === state).map((f) => f.function ?? f.table);
   const [changed, unmarked] = [of('changed'), of('unmarked')];
-  const blind = found.filter((f) => f.blind && !f.unread).map((f) => f.function ?? f.table);
-  const unread = found.filter((f) => f.unread).map((f) => f.function ?? f.table);
+  const blind = found.filter((f) => f.blind && !f.bodyUnread).map((f) => f.function ?? f.table);
+  const unread = found.filter((f) => f.bodyUnread).map((f) => f.function ?? f.table);
   // PostgreSQL gives every finding its line; a finding without one is beyond what a person can accept.
   const open = found.filter((f) => f.accept !== undefined || f.outside !== undefined);
   const fixed = found.filter((f) => !open.includes(f)).map((f) => f.function ?? f.table);
@@ -1585,6 +1585,12 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
         ? 'Nie wiadomo, czy baza zatwierdziła zmianę. Zanim uruchomisz ponownie, sprawdź, czy ta osoba nadal jest w bazie.'
         : 'Baza wycofała transakcję: żaden wiersz nie został zmieniony.',
     );
+    // 57014: the server ended a statement. The message of the error names no limit and no way on.
+    if (!commitUnknown && /\b57014\b/.test(describeError(db.error).message))
+      hints.push(
+        'Zabrakło czasu: baza przerwała zapytanie (57014). Zwykle znaczy to, że trwało dłużej niż limit czasu jednego zapytania ' +
+          `(connection.statementTimeoutMs, bez wpisu w konfiguracji 60 sekund). Daj więcej czasu w konfiguracji konektora, np. 5 minut: ${MORE_TIME}, i uruchom polecenie ponownie.`,
+      );
     if (options.saas.length > 0) {
       hints.push('Nie wywołano żadnego dostawcy, bo baza jest pierwsza.');
       if (commitUnknown && code !== undefined)

@@ -13,7 +13,8 @@ import { buildScopes, isOwner, pointsAt, type Scope } from './graph.js';
 import { herKeys, holdsKey, keysFor } from './her-keys.js';
 import { isClearKey, keyName, personKeys } from './key-names.js';
 import { hangingRows } from './hanging.js';
-import { andBelow, listsToName } from './others.js';
+import { widen } from './links.js';
+import { andBelow, listsToName, rowsOfOthers } from './others.js';
 import { nobodyBelow, nowhere } from './places.js';
 import { hisOwn, nobodysOwn } from './walls.js';
 import { askOwnership } from './ownership.js';
@@ -466,7 +467,30 @@ export async function planCopy(
     plan.leftOut.push({ table, rows: list.size, columns: [...new Set(columns)].sort() });
   }
   plan.leftOut.sort((a, b) => (a.table < b.table ? -1 : 1));
-  plan.alsoOthers = [...rows.mentions]
+  // A row that an answer made hers gets the look that a row of the plan gets: what else it points at.
+  const mentions = new Map([...rows.mentions].map(([t, l]) => [t, new Map(l)]));
+  if ([...extra.values()].some((l) => l.size > 0)) {
+    const mine: Rows = new Map([...own].map(([t, l]) => [t, new Set(l)]));
+    for (const [t, l] of extra) add(mine, t, l);
+    // With the links that names imply, as the plan looks at her own rows.
+    const found = await rowsOfOthers(
+      client,
+      await widen(client, catalog, config),
+      asCopy,
+      ids,
+      mine,
+      subject,
+      isPeople,
+      new Map(),
+      extra,
+    );
+    for (const [t, l] of found.mentions)
+      for (const [r, column] of l) {
+        if (extra.get(t)?.has(r) !== true || mentions.get(t)?.has(r) === true) continue;
+        mentions.set(t, (mentions.get(t) ?? new Map<RowId, string>()).set(r, column));
+      }
+  }
+  plan.alsoOthers = [...mentions]
     .map(([table, list]) => {
       const inside = [...list].filter(([r]) => !isOut(table, r));
       return {

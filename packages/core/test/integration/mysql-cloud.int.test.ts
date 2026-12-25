@@ -207,6 +207,59 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
     expect((await look(p)).decisions).toMatchObject([{ kind: 'shared', table: 'posty', rows: 1 }]);
   });
 
+  describe('4c: a login that may read only parts of the database (role-rights.int and unread-table.int there)', () => {
+    const ORDERS = `CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int, FOREIGN KEY (klient_id) REFERENCES klienci (id));
+      INSERT INTO zamowienia VALUES (10, 1), (20, 2);
+      CREATE TABLE opinie (id int PRIMARY KEY, zamowienie_id int NOT NULL, autor_id int, tresc varchar(60),
+        FOREIGN KEY (zamowienie_id) REFERENCES zamowienia (id));
+      INSERT INTO opinie VALUES (1, 10, 2, 'opinia Jana');`;
+    /** Rights to klienci and zamowienia only, and to `opinie` what `of` says. */
+    const partly = async (of: string | undefined): Promise<Place> => {
+      const place = await harness.place({ rights: 'USAGE' });
+      await run(place.admin, `${KLIENCI}${ORDERS}`);
+      for (const t of ['klienci', 'zamowienia'])
+        await run(server.admin, `GRANT ${RIGHTS} ON "${place.name}"."${t}" TO ${place.login}`);
+      if (of !== undefined)
+        await run(server.admin, `GRANT ${of} ON "${place.name}"."opinie" TO ${place.login}`);
+      return place;
+    };
+    const all = (p: Place): Promise<string> =>
+      Promise.all(
+        ['klienci', 'zamowienia', 'opinie'].map((t) => rows(p, `SELECT * FROM ${t} ORDER BY id`)),
+      ).then((x) => JSON.stringify(x));
+
+    it('rights to single columns of a table: named, or refused before the first change', async () => {
+      const p = await partly('SELECT (id, zamowienie_id)');
+      const before = await all(p);
+      const dry = await look(p).catch((e: unknown) => e as Error);
+      if (server.name === 'mysql')
+        // MySQL refuses to give the whole rows, and names the table; the Polish sentence is in parser-pl.
+        expect((dry as Error).message).toBe(
+          'Database error ER_TABLEACCESS_DENIED_ERROR during delete, table "opinie"',
+        );
+      // MariaDB gives the plan; a run, as on MySQL, is refused before it changes anything.
+      else expect((dry as DeleteResult).refusals?.map((f) => f.why)).toContain('no_proof');
+      await expect(go(p)).rejects.toThrow();
+      expect(await all(p)).toBe(before);
+    });
+
+    it('a table without any right to it: the server shows neither it nor its keys, and a run is refused', async () => {
+      const p = await partly(undefined);
+      const before = await all(p);
+      // A known limit, said in mysql.md: neither information_schema nor a statement names this table.
+      const [keys] = await run<{ n: number }>(
+        p.url,
+        "SELECT count(*) AS n FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'opinie'",
+      );
+      expect(Number(keys?.n)).toBe(0);
+      const dry = await look(p);
+      expect(dry.refusals?.map((f) => f.why)).toContain('no_proof');
+      expect(JSON.stringify(dry)).not.toContain('opinie');
+      await expect(go(p)).rejects.toThrow();
+      expect(await all(p)).toBe(before);
+    });
+  });
+
   it.each([
     ['hers', 'delete'],
     ['hers', 'anonymize'],

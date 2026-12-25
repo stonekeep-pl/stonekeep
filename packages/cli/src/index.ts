@@ -47,7 +47,7 @@ import { refreshCreated } from './created-files.js';
 import { howToAdd } from './missing-package.js';
 import type { Review } from './review-command.js';
 import { saveForUndo } from './undo-copy.js';
-import { mapProblemPl, mapTooLargePl, parserProblemPl } from './parser-pl.js';
+import { mapProblemPl, mapTooLargePl, noTableRightPl, parserProblemPl } from './parser-pl.js';
 import {
   because,
   categoryName,
@@ -1394,6 +1394,8 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
           values.config && resolve(io.cwd, values.config),
         ) === 'en';
       io.stderr(`error: ${typed(english ? error.message : mapProblemPl(error.message), io.env)}\n`);
+      const rights = error.code === 'DATABASE' ? noTableRightPl(error.message) : undefined;
+      if (rights !== undefined) io.stderr(`wskazówka: ${rights}\n`);
       return EXIT_ERROR;
     }
     throw error;

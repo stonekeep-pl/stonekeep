@@ -120,10 +120,11 @@ export class MysqlSession {
         : affectedRows;
       return { rows: [], rowCount: affectedRows };
     } catch (error) {
-      const { errno, code, sqlState } = error as {
+      const { errno, code, sqlState, message } = error as {
         errno?: number;
         code?: string;
         sqlState?: string;
+        message?: string;
       };
       if (
         sqlState === undefined ||
@@ -135,6 +136,8 @@ export class MysqlSession {
         errno,
         // A lock that another session holds: the table, as PostgreSQL names it, read from the statement.
         ...(LOCKED.has(errno ?? 0) ? lockedTable(text) : {}),
+        // A right that is missing: the server names the table itself, as PostgreSQL does in 42501.
+        ...(DENIED.has(errno ?? 0) ? deniedTable(message ?? '', text) : {}),
         // The driver knows the names of MySQL; MariaDB counts its own errors on from 1900.
         code: this.maria && (errno ?? 0) >= 1900 ? `MARIADB_${errno}` : (code ?? 'unknown'),
         ...(sqlState !== undefined ? { severity: 'ERROR' } : {}),
@@ -149,6 +152,20 @@ export class MysqlSession {
 
 /** ER_LOCK_WAIT_TIMEOUT and ER_LOCK_NOWAIT: another session holds what this statement needs. */
 const LOCKED = new Set([1205, 3572]);
+/** ER_TABLEACCESS_DENIED_ERROR and ER_COLUMNACCESS_DENIED_ERROR: this login may not read all of a table. */
+const DENIED = new Set([1142, 1143]);
+/**
+ * The table of `SELECT command denied to user 'u'@'h' for table 'db.t'` (MySQL; MariaDB writes `db`.`t`, and
+ * 1143 `for column 'c' in table 't'`). Only a plain name is taken, never the login or anything else of the
+ * message; without one, the table of a statement that names only one.
+ */
+export const deniedTable = (message: string, text: string): { table?: string } => {
+  const m =
+    /(?:for|in) table [`']?(?:[^`'.\s]+[`']?\.[`']?)?([\p{L}_][\p{L}\p{N}_$]{0,63})[`']?$/u.exec(
+      message,
+    );
+  return m?.[1] === undefined ? lockedTable(text) : { table: m[1] };
+};
 /**
  * The table of a statement that names exactly one: only a name, never a value. A statement with `WITH`, or with
  * a second table in a subquery or a join, could have waited for any of them, so it names none.
@@ -611,7 +628,7 @@ export class MysqlConnector extends PostgresConnector {
               ? {}
               : { accepted: [...before].some((m) => m !== undefined) ? 'changed' : 'unmarked' }),
             ...(blind ? { blind: true as const } : {}),
-            ...(isUnread(way, schema, world) ? { unread: true as const } : {}),
+            ...(isUnread(way, schema, world) ? { bodyUnread: true as const } : {}),
             rows: null,
           });
         else if (isFresh(way, schema, world))

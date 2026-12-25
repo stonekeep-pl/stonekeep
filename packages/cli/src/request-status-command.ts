@@ -72,9 +72,12 @@ type Systems = readonly unknown[] | undefined;
 /** Operator summary in Polish, shared by `delete` and `request-status`. */
 export function printRequestAssessment(
   r: RequestAssessment,
-  systems: Systems,
   io: Io,
   reportId?: string,
+  /** See `describeNextActionPl`. */
+  places = '',
+  /** The database as a person knows it: MySQL or MariaDB (`systemNamePl`). */
+  systems?: Systems,
 ): void {
   if (reportId !== undefined) io.stdout(`Numer raportu: ${reportId}\n`);
   io.stdout(`Wniosek: ${DECISION_PL[r.decision]}\n`);
@@ -97,7 +100,7 @@ export function printRequestAssessment(
     for (const p of r.problems) io.stdout(`  - ${describeProblemPl(p, systems)}\n`);
   }
   for (const a of r.nextActions)
-    io.stdout(`Następny krok: ${describeNextActionPl(a, undefined, systems)}\n`);
+    io.stdout(`Następny krok: ${describeNextActionPl(a, undefined, places, systems)}\n`);
   io.stdout('Ocena obejmuje tylko bazę i systemy wpisane w konfiguracji.\n');
 }
 
@@ -485,7 +488,7 @@ export function runRequestStatus(file: string, flags: StatusFlags, io: Io): numb
       )}\n`,
     );
   else {
-    printRequestAssessment(request, report.connectors, io, report.id);
+    printRequestAssessment(request, io, report.id, '', report.connectors);
     printManualRoute(manualSteps, dates.receivedOn, io);
     if (manualSteps.length > 0) printDates(dates, dateProblems, manualSteps, today, io);
     io.stdout(

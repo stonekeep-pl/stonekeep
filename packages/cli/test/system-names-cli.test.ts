@@ -15,8 +15,10 @@ const said = (systems: readonly unknown[]): string => {
       ],
       nextActions: [{ code: 'fix_error_and_retry', connector: 'postgres', resource: 'klienci' }],
     } as unknown as RequestAssessment,
-    systems,
     { stdout: (t: string) => (out += t), stderr: () => undefined, env: {}, cwd: '.' },
+    undefined,
+    '',
+    systems,
   );
   return out;
 };

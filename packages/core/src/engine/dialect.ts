@@ -59,6 +59,10 @@ export interface Dialect {
    * point go, which is the same number and finds what PostgreSQL finds.
    */
   numberText: (value: string) => string;
+  /** The text without any of `signs` at its start and end, as `btrim(text, signs)` of PostgreSQL. */
+  trimSet: (value: string, signs: string) => string;
+  /** A count as a number: PostgreSQL gives a `bigint` as text, the other servers a number. */
+  toInt: (value: string) => string;
   /** The placeholder `$n` as a value of `type` (`text`, `text[]`, the type of a column). */
   param: (place: number, type: string) => string;
   /** Without the signs people put between digits, in small letters. */
@@ -158,6 +162,8 @@ const postgres: Dialect = {
     `EXISTS (SELECT 1 FROM (SELECT ${pairs.map(([here], i) => `${here} AS a${i}`).join(', ')}) o, ${from} WHERE ${where} AND ${pairs.map(([, there], i) => `o.a${i} ${EQ} ${there}`).join(' AND ')})`,
   regex: (t, p) => `${t} ${MATCHES} ${p}`,
   param: (n, type) => `$${n}::${type}`,
+  trimSet: (v, signs) => `btrim(${v}, '${signs.replaceAll("'", "''")}')`,
+  toInt: (v) => `${v}::int`,
   numberText: (v) => `btrim(${v}::text)`,
   bareNumber: (v) => `lower(regexp_replace(${v}, '[ .()/-]', '', 'g'))`,
   matches: (c, hers, params) => holdsHers(hers, params)(c),

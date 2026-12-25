@@ -139,6 +139,8 @@ export interface Stay {
   by: string;
   /** `needed` by a record that is kept on purpose, which may need what is written in this row. */
   record?: true;
+  /** `needed`, as far as anybody can tell: `by` is a table this role may not read (`unreadKeys`). */
+  unread?: true;
 }
 
 /** A link from rows that stay to rows that go. */
@@ -198,6 +200,8 @@ export async function planRows(
   pii: ReadonlyMap<string, readonly PiiColumn[]>,
   /** See `rowsOfOthers`. A copy changes no row, so it passes nothing. */
   nobodyIsSomebody?: ReadonlySet<string>,
+  /** Tables this role may not read, by the table they have a foreign key to: `unreadKeys`. */
+  unread?: ReadonlyMap<string, readonly string[]>,
 ): Promise<RowPlan> {
   const { schema } = catalog;
   // Whose rows these are is asked over every link, also undeclared ones and those into other schemas.
@@ -295,6 +299,13 @@ export async function planRows(
     const free = nullable(catalog, fk);
     return free.length > 0 ? new Map(free.map((c) => [c, null])) : undefined;
   };
+
+  // Nobody can say which of her rows a table needs that this role may not read: all of them stay.
+  if (erases)
+    for (const [table, by] of unread ?? [])
+      for (const r of own.get(table) ?? [])
+        if (stay.get(table)?.has(r) === false)
+          stay.get(table)?.set(r, { reason: 'needed', by: by.join(', '), unread: true });
 
   // A row that stays keeps its own parts, and the rows it cannot do without.
   for (let changed = true; changed;) {

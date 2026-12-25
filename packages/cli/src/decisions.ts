@@ -30,6 +30,8 @@ export interface PlaceAnswer {
   shared?: true;
   /** About the rows with another number of hers than the column is compared with, and only about them. */
   side?: true;
+  /** With `side`, where the column has several such questions: the column of hers this one is about. */
+  from?: string;
 }
 export interface Answers {
   config: ConfigDecision[];
@@ -130,7 +132,9 @@ const places = (uncovered: readonly UncoveredTable[]): UncoveredTable[] =>
     (u) =>
       ['looks_linked', 'other_schema', 'not_linked', 'free_form'].includes(u.reason) &&
       // Found in another schema: there is nothing to decide, only to delete there by hand.
-      !(u.reason === 'other_schema' && u.rows !== undefined),
+      !(u.reason === 'other_schema' && u.rows !== undefined) &&
+      // Nothing to answer here either: the plan line says what to do.
+      u.unreached !== true,
   );
 /** Her e-mail, phone or key was really found there. */
 const found = (u: UncoveredTable): boolean => (u.rows ?? 0) > 0 && (u.columns?.length ?? 0) > 0;
@@ -138,9 +142,27 @@ const found = (u: UncoveredTable): boolean => (u.rows ?? 0) > 0 && (u.columns?.l
 /** Rows of somebody else in which something of hers is written. */
 const theirsPl = (u: UncoveredTable): string => {
   const one = u.rows === 1;
+  const columns = u.columns ?? [];
+  // Called hers by an answer, and naming somebody else too: hers AND his, not "a row of other people".
+  if (columns.length > 0 && columns.every((c) => u.both?.includes(c) === true))
+    return (
+      `${u.table}: ${rowsPl(u.rows ?? 0)} tej osoby (jej numer jest ${columns.length > 1 ? 'w kolumnach' : 'w kolumnie'} ${list(columns)}) dotyczy też innych osób. ` +
+      `O takich wierszach odpowiedź --place nie rozstrzyga, więc ich nie usuwam ani nie kopiuję.`
+    );
   return (
     `${u.table}: ${rowsPl(u.rows ?? 0)} ${one ? 'należy' : 'należą'} do innych osób, a ${(u.columns?.length ?? 0) > 1 ? 'w kolumnach' : 'w kolumnie'} ${list(u.columns ?? [])} ` +
     `${one ? 'są' : 'są w nich'} dane tej osoby (np. jej telefon, e-mail albo numer). Tych wierszy nie usuwam ani nie kopiuję.`
+  );
+};
+
+/** A row with her number that names somebody else too: what `--place` cannot say, and who can. */
+const bothPl = (table: string, c: string, subject: { table: string; key: string }): string => {
+  const link = `foreignKeys: [{ column: ${quoted(c)}, references: ${subject.table}.${subject.key} }]`;
+  return (
+    `    w kolumnie ${c} jest numer tej osoby, a wiersz wskazuje też inną osobę: dotyczy obu, a o takich wierszach --place nie rozstrzyga.\n` +
+    `    Uruchom to polecenie w terminalu bez --place "${table}.${c}=...": program zapyta o nie osobno. Albo wpisz do konfiguracji, co ma się z nimi stać:\n` +
+    `      zostaw: tables: { ${quoted(table)}: { ${link}, sharedRows: { action: keep, reason: 'dlaczego' } } }\n` +
+    `      usuń:   tables: { ${quoted(table)}: { ${link}, sharedRows: { action: delete, reason: 'dlaczego wolno' } } }\n`
   );
 };
 
@@ -200,23 +222,48 @@ const sharedKeyPl = (u: UncoveredTable, subject: SubjectKey): string => {
   );
 };
 /** Rows with the value of another column of her row than the one this column is compared with. */
-const sidePl = (u: UncoveredTable, subject: SubjectKey): string => {
-  const from = u.side?.from ?? [];
-  const one = from.length === 1;
+/** Which column of hers the rows were compared with, and whose number the value is as well. */
+export const byPl = (u: UncoveredTable, subject: SubjectKey): string => {
+  if (u.by === undefined) return '';
+  const { from, alsoHis = [] } = u.by;
   return (
-    `${u.table}: ${inRowsPl(u.rows ?? 0)} kolumna ${list(u.columns ?? [])} ma tę samą wartość, co u tej osoby ${one ? 'kolumna' : 'kolumny'} ${list(from)} w tabeli ${subject.table}. ` +
-    `To może być jej drugi numer, ale może też oznaczać coś innego (np. jej firmę, grupę albo opiekuna), więc pytam o te wiersze osobno.`
+    ` U tej osoby ten numer jest w ${from.length === 1 ? 'kolumnie' : 'kolumnach'} ${list(from)} tabeli ${subject.table}.` +
+    (alsoHis.length > 0
+      ? ` Uwaga: ta wartość jest też numerem innej osoby (${alsoHis.length === 1 ? 'kolumna' : 'kolumny'} ${list(alsoHis)} w tabeli ${subject.table}), więc te wiersze mogą należeć do niej, a nie do osoby z wniosku.`
+      : '')
   );
 };
+const sidePl = (u: UncoveredTable, subject: SubjectKey, never = u.side?.never === true): string => {
+  const from = u.side?.from ?? [];
+  const one = from.length === 1;
+  const also = u.side?.alsoHis ?? [];
+  return (
+    `${u.table}: ${inRowsPl(u.rows ?? 0)} kolumna ${list(u.columns ?? [])} ma tę samą wartość, co u tej osoby ${one ? 'kolumna' : 'kolumny'} ${list(from)} w tabeli ${subject.table}. ` +
+    `To może być jej drugi numer, ale może też oznaczać coś innego (np. jej firmę, grupę albo opiekuna), więc pytam o te wiersze osobno.` +
+    (never
+      ? ` Mówisz, że kolumna ${list(u.columns ?? [])} nigdy nie wskazuje osoby, ale w tych wierszach jest wartość z kolumny ${list(from)} tej osoby, a tych wierszy tamto pytanie nie pokazało.`
+      : '') +
+    (also.length > 0
+      ? ` Uwaga: ta wartość jest też numerem innej osoby (${also.length === 1 ? 'kolumna' : 'kolumny'} ${list(also)} w tabeli ${subject.table}), więc te wiersze mogą należeć do niej, a nie do osoby z wniosku.`
+      : '')
+  );
+};
+/** The word of `--place` for a side question: with the column of hers where the column has several. */
+export const sideWord = (u: UncoveredTable, answer: 'hers' | 'not-hers'): string =>
+  `side-${answer}${u.side?.several ? `:${u.side.from[0] ?? ''}` : ''}`;
 /** Rows below hers whose own column of a customer names nobody. */
 const nobodyPl = (u: UncoveredTable, forCopy = false): string => {
   const saved = forCopy ? (u.nobody?.savedCopy ?? []) : [];
   const n = u.rows ?? 0;
+  const other = u.nobody?.contactOfOther ?? 0;
   const many = /wiersze$/.test(rowsPl(n));
   return (
     `${u.table}: ${rowsPl(n)} ${many ? 'wskazują' : 'wskazuje'} na wiersze tej osoby w tabeli ${u.nobody?.parent ?? ''} (kolumna ${list(u.columns ?? [])}), ` +
     `ale nie ${many ? 'mają' : 'ma'} wpisanej osoby (${list(u.nobody?.columns ?? [])}: puste albo numer, którego nikt nie ma). ` +
     `Nie wiadomo, czyje to dane, więc ${n === 1 ? 'tego wiersza' : 'tych wierszy'} nie usuwam ani nie kopiuję.` +
+    (other > 0
+      ? ` Uwaga: ${n === 1 ? 'w tym wierszu' : `${inRowsPl(other)} z nich`} jest adres e-mail albo telefon innej osoby z tabeli osób, więc ${n === 1 || other === 1 ? 'to może być jej wiersz' : 'to mogą być jej wiersze'}, a nie osoby z wniosku.`
+      : '') +
     (saved.length > 0
       ? ` Zapisana w konfiguracji odpowiedź o kopii (copyRows: ${list(saved)}) nie rozstrzyga już o takich wierszach: potrzebna jest odpowiedź na to pytanie.`
       : '')
@@ -384,7 +431,8 @@ export function printDecisions(
           `  ${theirsPl(u)}\n` +
             (u.columns ?? [])
               .map((c) => `    zostaw je, raport to zapisze: --place "${u.table}.${c}=leave"\n`)
-              .join(''),
+              .join('') +
+            (u.both ?? []).map((c) => bothPl(u.table, c, subject)).join(''),
         );
         continue;
       }
@@ -406,7 +454,10 @@ export function printDecisions(
             (u.columns ?? [])
               .map(
                 (c) =>
-                  `    tylko w tej sprawie: --place "${u.table}.${c}=side-hers" (to jej dane, ${forCopy ? 'do kopii' : 'usuń'}) albo --place "${u.table}.${c}=side-not-hers"\n`,
+                  (u.side?.short
+                    ? `    Odpowiedź --place "${u.table}.${c}=side-..." nie mówi, o którą kolumnę tej osoby chodzi, więc jej nie biorę. Podaj ją tak:\n`
+                    : '') +
+                  `    tylko w tej sprawie: --place "${u.table}.${c}=${sideWord(u, 'hers')}" (to jej dane, ${forCopy ? 'do kopii' : 'usuń'}) albo --place "${u.table}.${c}=${sideWord(u, 'not-hers')}"\n`,
               )
               .join(''),
         );
@@ -427,7 +478,7 @@ export function printDecisions(
       const columns = columnsOf(u.table);
       io.stdout(
         found(u)
-          ? `  ${u.table}: ${inRowsPl(u.rows ?? 0)} jest wartość tej osoby (${list(u.columns ?? [])}).${kindsPl(u)}${typedPl(u)}${writtenPl(u)}${usedByPl(u)}${belowPl(u.below)}\n`
+          ? `  ${u.table}: ${inRowsPl(u.rows ?? 0)} jest wartość tej osoby (${list(u.columns ?? [])}).${byPl(u, subject)}${kindsPl(u)}${typedPl(u)}${writtenPl(u)}${usedByPl(u)}${belowPl(u.below)}\n`
           : `  ${u.table}${u.columns?.length ? ` (${list(u.columns)})` : ''}: sprawdź, czy są tu jej dane.${othersHavePl(u, subject.table)}${kindsPl(u)}\n`,
       );
       // A link is offered for a column it fits.
@@ -451,7 +502,7 @@ export function printDecisions(
         (u.match !== undefined || !found(u))
       )
         io.stdout(
-          `    to jej dane: tables: { ${quoted(u.table)}: { ${u.keyed ? '' : `owner: ${quoted(column)}, `}foreignKeys: [{ column: ${quoted(column)}, references: ${subject.table}.${subject.key} }] } }\n`,
+          `    to jej dane: tables: { ${quoted(u.table)}: { ${u.keyed ? '' : `owner: ${quoted(column)}, `}foreignKeys: [{ column: ${quoted(column)}, references: ${subject.table}.${u.match ?? subject.key} }] } }\n`,
         );
       if (
         found(u) &&
@@ -489,6 +540,8 @@ export async function askDecisions(
   forCopy = false,
 ): Promise<Answers> {
   const remove = forCopy ? 'dodaj do kopii' : clears ? 'wyczyść' : 'usuń';
+  /** Tables about whose rows this dialog was told "they stay". */
+  const stay = new Set<string>();
   const out: Answers = { config: [], places: [], unsure: [], later: [] };
   const { records, shared, owner, copies } = byHarm(decisions);
   const open = places(uncovered).filter(found);
@@ -496,13 +549,16 @@ export async function askDecisions(
   const told = `decyzja w terminalu ${today}`;
   const hanging = hangs(uncovered);
   const naming = onlyNamed(uncovered);
-  const closed = unseen(uncovered);
+  // Nobody here read a table without rights, so no answer of this dialog is written down about it.
+  const unread = unseen(uncovered).filter((u) => u.why === 'no_rights');
+  const closed = unseen(uncovered).filter((u) => u.why !== 'no_rights');
   if (
     decisions.length +
       open.length +
       blind.length +
       hanging.length +
       naming.length +
+      unread.length +
       closed.length ===
     0
   )
@@ -663,6 +719,7 @@ export async function askDecisions(
       );
       if (answer === 2) hers.push(k);
     }
+    if (hers.length < d.keys.length) stay.add(d.table);
     out.config.push({
       table: d.table,
       owner: [...d.owned, ...hers.map((k) => k.name)],
@@ -690,7 +747,10 @@ export async function askDecisions(
     );
     if (answer === 1 && forCopy) for (const one of owner.map((d) => d.table)) out.unsure.push(one);
     else if (answer === 1)
-      for (const d of owner) out.config.push({ table: d.table, owner: [...d.owned] });
+      for (const d of owner) {
+        stay.add(d.table);
+        out.config.push({ table: d.table, owner: [...d.owned] });
+      }
     else for (const d of owner) await separately(d);
   }
 
@@ -811,6 +871,13 @@ export async function askDecisions(
     (u.links ?? u.columns ?? []).includes(column);
   const settlePlace = (u: UncoveredTable, column: string, answer: number): void => {
     const { guess, rows } = about(u, column);
+    // One row, two answers: "the rows stay" about the table a moment ago, and now "hers, delete" about a
+    // column of it. Neither wins in silence: the rows stay, and the request stays open.
+    if (answer === 2 && stay.has(u.table))
+      io.stdout(
+        `${u.table}: te dwie odpowiedzi przeczą sobie. O wierszach tej tabeli padło przed chwilą „wiersze zostają”, a teraz o kolumnie ${column} „to jej dane: usuń”. ` +
+          `Wiersze zostają, a sprawa zostanie otwarta. Jeśli mają zniknąć, uruchom polecenie jeszcze raz i odpowiedz o tabeli ${u.table} „to jej własne dane”.\n`,
+      );
     if (answer === 2 && becomesKey(u, column)) {
       out.config.push({
         table: u.table,
@@ -855,19 +922,23 @@ export async function askDecisions(
       return;
     }
     if (u.side) {
-      const answer = await choose(sidePl(u, subject), [
-        PLACE_OPEN,
-        hersPl(u.rows ?? 0),
-        forCopy
-          ? 'To nie są jej dane: nie ma ich w kopii.'
-          : 'To nie są jej dane: wiersze zostają, raport to zapisze.',
-      ]);
+      const answer = await choose(
+        sidePl(u, subject, u.side.never === true || namesNobody(u.table, column)),
+        [
+          PLACE_OPEN,
+          hersPl(u.rows ?? 0),
+          forCopy
+            ? 'To nie są jej dane: nie ma ich w kopii.'
+            : 'To nie są jej dane: wiersze zostają, raport to zapisze.',
+        ],
+      );
       if (answer === 2 || answer === 3)
         out.places.push({
           table: u.table,
           column,
           answer: answer === 2 ? 'hers' : 'not_hers',
           side: true,
+          ...(u.side.several ? { from: u.side.from[0] ?? '' } : {}),
         });
       return;
     }
@@ -917,6 +988,7 @@ export async function askDecisions(
             : id
               ? `${u.table}: ${inRowsPl(rows)} kolumna ${column} ma numer tej osoby, ale baza nie mówi, że to ona.`
               : `${u.table}: ${inRowsPl(rows)} jest ${mail ? 'jej adres e-mail' : 'jej numer telefonu'} (kolumna ${column}).`) +
+        (guess || id ? byPl(u, subject) : '') +
         typedPl(u) +
         writtenPl(u) +
         usedByPl(u, false) +
@@ -943,7 +1015,8 @@ export async function askDecisions(
     const [first] = columns;
     if (first === undefined) continue;
     // One row, one question: an answer about these rows would be lost with the column.
-    if (columns.every((c) => namesNobody(u.table, c))) continue;
+    // Not the rows that hold another number of hers or a number of two people: nobody was shown those.
+    if (!u.side && !u.sharedKey && columns.every((c) => namesNobody(u.table, c))) continue;
     if (u.theirs || u.sharedKey || u.nobody || u.side) {
       await onePlace(u, first);
       continue;
@@ -984,10 +1057,14 @@ export async function askDecisions(
     else if (answer === 4) for (const column of columns) await onePlace(u, column);
     else for (const column of columns) settlePlace(u, column, answer);
   }
+  if (unread.length > 0)
+    io.stdout(
+      `\nTu ta rola nie może czytać, więc nie szukano danych tej osoby i niczego o tych tabelach nie zapisuję:\n${unread.map((u) => `     ${unseenPl(u)}\n`).join('')}${forCopy ? 'Kopia nie będzie pełna.' : 'Sprawa zostanie otwarta.'} Uruchom polecenie rolą, która może tam czytać. Jeśli ktoś sprawdził to inaczej, niech sam wpisze do konfiguracji, co ustalił:\n${unread.map((u) => `     unrelatedTables: { ${quoted(u.table)}: { reason: 'dlaczego', on: 'RRRR-MM-DD', by: 'rola', columns: [${columnsOf(u.table).map(quoted).join(', ')}] } }\n`).join('')}`,
+    );
   if (closed.length > 0) {
     const one = closed.length === 1;
     const answer = await choose(
-      `Tu nie umiem szukać danych tej osoby (pliki, indeksy wyszukiwania, tabele bez prawa odczytu):\n${closed.map((u) => `     ${unseenPl(u)}\n`).join('')}Zdanie „zostaje, bo …” tu nie wystarcza. Czy są tam dane osób?`,
+      `Tu nie umiem szukać danych tej osoby (pliki, indeksy wyszukiwania, tabele na innym serwerze):\n${closed.map((u) => `     ${unseenPl(u)}\n`).join('')}Zdanie „zostaje, bo …” tu nie wystarcza. Czy są tam dane osób?`,
       [
         `Nie wiem. ${forCopy ? 'Kopia nie będzie pełna.' : 'Sprawa zostanie otwarta.'}`,
         `Sprawdzone: ${one ? 'nie ma tam' : 'nigdzie tam nie ma'} danych tych osób. Zapamiętaj.`,

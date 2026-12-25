@@ -781,11 +781,21 @@ export async function herPattern(
     const phones = [
       ...new Set(row.flatMap((x) => (x.kind === 'phone' && !shared(x) ? phoneNumbersOf(x.v) : []))),
     ];
-    // Her numbers too short for a pattern: compared in columns that name a person.
+    // Her numbers too short for a pattern: compared in columns that name a person. Only from a column
+    // that numbers people (`herKeyColumns`): a rule for personal data that reads `tax_class_id` as a tax
+    // number does not make her tax class 2 a number of hers, or customer 2 would be asked about as she.
+    const numbering = new Set(
+      keys.filter((k) => k.own !== true && k.weak !== true).map((k) => k.column),
+    );
     const numbers = [
       ...new Set(
         row.flatMap((x) =>
-          x.kind === 'number' && !shared(x) && /^\d{1,6}$/.test(x.v.trim()) ? [x.v.trim()] : [],
+          x.kind === 'number' &&
+          numbering.has(x.column) &&
+          !shared(x) &&
+          /^\d{1,6}$/.test(x.v.trim())
+            ? [x.v.trim()]
+            : [],
         ),
       ),
     ];

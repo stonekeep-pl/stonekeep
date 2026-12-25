@@ -11,15 +11,15 @@ describe('the name of a database system', () => {
       connector: 'postgres',
       resource: 'klienci',
     } as const;
-    expect(describeNextActionPl(step, false, MYSQL)).toBe(
+    expect(describeNextActionPl(step, false, '', MYSQL)).toBe(
       'Usuń przyczynę błędu i uruchom ponownie (MySQL: klienci)',
     );
     expect(
-      describeNextActionPl(step, false, [
+      describeNextActionPl(step, false, '', [
         { connector: 'postgres', database: { server: 'mariadb' } },
       ]),
     ).toContain('(MariaDB: klienci)');
-    expect(describeNextActionPl(step, false, [{ connector: 'postgres' }])).toContain(
+    expect(describeNextActionPl(step, false, '', [{ connector: 'postgres' }])).toContain(
       '(postgres: klienci)',
     );
     expect(describeNextActionPl(step)).toContain('(postgres: klienci)');
@@ -65,7 +65,7 @@ describe('a database of MySQL or MariaDB that fails', () => {
         const step = report.request.nextActions.find((a) => a.connector === 'postgres');
         expect(step).toBeDefined();
         if (step)
-          expect(describeNextActionPl(step, false, report.connectors)).toContain(`(${name}`);
+          expect(describeNextActionPl(step, false, '', report.connectors)).toContain(`(${name}`);
       }
     },
   );

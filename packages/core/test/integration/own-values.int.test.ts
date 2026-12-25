@@ -255,6 +255,63 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
     expect(new Set(wanted.map((w) => (w as [string, string])[1])).size).toBeGreaterThan(5);
   }, 120_000);
 
+  it('a set of signs is taken off both ends, and different values are counted, as PostgreSQL does', async () => {
+    // her-keys.ts `numbering`: ' 0-.?xX' around a value is a placeholder; what stays is counted once each.
+    const signs = ' 0-.?xX';
+    const texts = [
+      ...['0', '000', ' - ', '?', 'x', 'X0x', '0.0', '', ' 12 ', '012', '120', 'x12x', '-1-'],
+      ...['A', 'a', 'ą', 'Ą', 'a ', 'ß', 'ss', 'x\\y', "o'k", '[0]', '^0', '1-2'],
+    ];
+    const pg = await startHarness();
+    const wanted: unknown[] = [];
+    let wantedCount: unknown;
+    try {
+      const url = await pg.newDatabase();
+      for (const v of texts) {
+        const [r] = await sql<{ s: string }>(
+          url,
+          `SELECT ${sqlOf({}).trimSet('$1::text', signs)} AS s`,
+          [v],
+        );
+        wanted.push([v, r?.s]);
+      }
+      const [n] = await sql<{ d: number }>(
+        url,
+        `SELECT ${sqlOf({}).toInt(`count(DISTINCT ${sqlOf({}).trim('x')})`)} AS d FROM unnest($1::text[]) x`,
+        [texts],
+      );
+      wantedCount = Number(n?.d);
+    } finally {
+      await pg.stop();
+    }
+    const p = await harness.place();
+    await run(p.admin, 'CREATE TABLE t (id int PRIMARY KEY, v varchar(20))');
+    for (const [i, v] of texts.entries()) await run(p.admin, 'INSERT INTO t VALUES (?, ?)', [i, v]);
+    const { found, count } = await session(p.url).inside(async (client) => {
+      const out: unknown[] = [];
+      for (const v of texts) {
+        const r = await client.query<{ s: string }>(
+          `SELECT ${mysql.trimSet(mysql.asText('$1'), signs)} AS s`,
+          [v],
+        );
+        out.push([v, r.rows[0]?.s]);
+      }
+      const n = await client.query<{ d: number }>(
+        `SELECT ${mysql.toInt(`count(DISTINCT ${mysql.trim(mysql.asText('"v"'))})`)} AS d FROM t`,
+      );
+      // A, a, ą, Ą, ß and ss are six values, never one.
+      const six = await client.query<{ d: number }>(
+        `SELECT ${mysql.toInt(`count(DISTINCT ${mysql.trim(mysql.asText('"v"'))})`)} AS d FROM t WHERE "v" IN ('A', 'a', 'ą', 'Ą', 'ß', 'ss')`,
+      );
+      expect(Number(six.rows[0]?.d)).toBe(6);
+      return { found: out, count: Number(n.rows[0]?.d) };
+    });
+    expect(found).toEqual(wanted);
+    // Trimmed first, as numbering does: 'a' and 'a ' are one value on every server. Untrimmed, utf8mb4_bin
+    // (PAD SPACE) would call them one here and PostgreSQL two.
+    expect(count).toBe(wantedCount);
+  }, 120_000);
+
   it('a text with nothing but one number is told as PostgreSQL tells it', async () => {
     // `+12345`, `012345` and `12345.0` are numbers; one value of another form takes the column out of the search.
     const texts = [

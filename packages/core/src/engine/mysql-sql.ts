@@ -172,6 +172,19 @@ export const mysqlFragments: Omit<Dialect, 'other'> & { other: Fragments } = {
   regex: (t, p) => `(${t} REGEXP ${p})`,
   // The session writes the value itself; a list becomes `(a, b)`.
   param: (n) => `$${n}`,
+  // TRIM of these servers takes away a whole text, not a set of signs. A class of signs is the same in ICU
+  // and in PCRE; the backslash reaches the pattern as it is (NO_BACKSLASH_ESCAPES).
+  trimSet: (v, signs) => {
+    // A dash only at the end of the class, where it is no range.
+    const set = [...new Set(signs)].filter((s) => s !== '-');
+    const signsOf = set
+      .map((s) => (/[\\\]^]/.test(s) ? `\\${s}` : s))
+      .join('')
+      .concat(signs.includes('-') ? '-' : '')
+      .replaceAll("'", "''");
+    return `REGEXP_REPLACE(${v}, '^[${signsOf}]+|[${signsOf}]+$', '')`;
+  },
+  toInt: (v) => v,
   numberText: (v) => {
     const text = `TRIM(CAST(${v} AS CHAR))`;
     return `(CASE WHEN ${text} LIKE '%.%' THEN TRIM(TRAILING '.' FROM TRIM(TRAILING '0' FROM ${text})) ELSE ${text} END)`;

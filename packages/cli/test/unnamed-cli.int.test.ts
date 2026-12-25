@@ -9,6 +9,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { pg, sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
 import { main, type Io } from '../src/index.js';
+import { notCarriedOut } from './carried-out.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'stonekeep-unnamed-'));
 const file = join(dir, 'stonekeep.connector.yaml');
@@ -31,7 +32,7 @@ beforeEach(async () => {
 });
 
 /** `answers`: a person at the terminal; `undefined`: a script. */
-async function run(args: string[], answers?: string[]) {
+async function run(args: string[], answers?: string[], rows: 'some' | 'none' = 'some') {
   let stdout = '';
   let stderr = '';
   const asked: string[] = [];
@@ -51,6 +52,7 @@ async function run(args: string[], answers?: string[]) {
       : {}),
   };
   const code = await main([...args, '--subject-env', 'KTO'], io);
+  expect(notCarriedOut(args, code, stdout, rows)).toBeUndefined();
   return { code, stdout, stderr, asked };
 }
 const DELETE = ['delete', '--apply', '--require-closable'];
@@ -69,7 +71,9 @@ const NOTES = `${USERS}
 describe('delete', () => {
   it('Enter on a reply signed only with a text: it stays, and the request is not closed', async () => {
     await sql(url, FORUM);
-    const r = await run(DELETE, []);
+    // Her thread holds replies of others, and her own row holds the thread: the run changes no row.
+    const r = await run(DELETE, [], 'none');
+    expect(r.stdout).toContain('users: wiersze tej osoby zostają, bo potrzebują ich inne');
     expect(r.stdout).toContain(
       'odpowiedzi: 2 wiersze tej osoby dotyczy też innych osób (autor, tresc). W 1 z nich nic nie mówi, kto je wpisał.',
     );
@@ -116,7 +120,10 @@ describe('delete', () => {
       `${USERS} CREATE TABLE orders (id int PRIMARY KEY, user_id int NOT NULL REFERENCES users (id), wystawil int);
        INSERT INTO orders VALUES (1, 1, 2), (2, 2, 1);`,
     );
-    const r = await run(DELETE, ['2', '1', '1', '1']);
+    // Her order names him too and stays, and it holds her own row: the run changes no row.
+    const r = await run(DELETE, ['2', '1', '1', '1'], 'none');
+    expect(r.code).toBe(4);
+    expect(r.stdout).toContain('users: wiersze tej osoby zostają, bo potrzebują ich inne');
     expect(yaml()).not.toContain('owner: [ wystawil ]');
     expect(await ids('orders')).toEqual([1, 2]);
     expect(r.stdout).toContain('wystawil');

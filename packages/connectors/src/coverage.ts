@@ -1175,9 +1175,15 @@ const WITHOUT_HER: Readonly<
   },
 };
 
+/** How the texts above name the command a person runs next. */
+const SAME_COMMAND = 'to samo polecenie z --mode anonymize';
+
 export function describeNextActionPl(
   a: NextAction,
   pilot: boolean = PILOT,
+  /** Answers that are kept nowhere, as arguments: a command that is advised has to repeat them. */
+  places = '',
+  /** The database as a person knows it: MySQL or MariaDB where the report says so. */
   systems?: Systems,
 ): string {
   if (pilot && a.code === 'apply_plan') return PILOT_ENDS_PL;
@@ -1194,6 +1200,8 @@ export function describeNextActionPl(
       ? without[a.person]
       : a.cause !== undefined
         ? CAUSE_PL[a.cause]
-        : ACTION_PL[a.code]) + (a.count !== undefined ? `, wierszy: ${a.count}` : '');
+        : ACTION_PL[a.code]
+    ).replace(SAME_COMMAND, `${SAME_COMMAND}${places}`) +
+    (a.count !== undefined ? `, wierszy: ${a.count}` : '');
   return where === '' ? text : `${text} (${where})`;
 }

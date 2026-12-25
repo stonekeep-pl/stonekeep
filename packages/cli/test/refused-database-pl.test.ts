@@ -1,7 +1,7 @@
 /** The refusal of a database in a Polish run: Polish, short sentences, the catch first, each way out on its own line. */
 import { describe, expect, it } from 'vitest';
 import { refusedDatabase } from '../../core/src/engine/mysql.js';
-import { mapProblemPl } from '../src/parser-pl.js';
+import { mapProblemPl, noTableRightPl } from '../src/parser-pl.js';
 
 describe('a database the server refuses, in Polish', () => {
   it('MySQL 8.0 with an active role', () => {
@@ -57,5 +57,26 @@ describe('a server that does not keep derived_condition_pushdown=off', () => {
       'Serwer MySQL 8.0.46-0ubuntu0.24.04.1 nie zachował dla tego połączenia ustawienia derived_condition_pushdown=off. Gdy ta optymalizacja jest włączona, MySQL pomijał w wyszukiwaniu wiersz, który był w tabeli (zmierzone na 8.4.7 i 8.0.46). Ustawienia sesji gubi zwykle pośrednik albo pula połączeń (proxy, pooler): połącz się z serwerem bezpośrednio. Niczego nie odczytano ani nie zmieniono.',
     );
     expect(said).not.toMatch(/8\.4\.7 \(|MySQL 8\.4\.7 left/);
+  });
+});
+
+describe('a login that may read single columns of a table, on MySQL and MariaDB', () => {
+  it('names the table, the code of the server and a GRANT line of these servers', () => {
+    const said = noTableRightPl(
+      'Database error ER_TABLEACCESS_DENIED_ERROR during delete, table "opinie"',
+    );
+    expect(said).toContain(
+      'Baza odmówiła dostępu (ER_TABLEACCESS_DENIED_ERROR): ten login nie ma prawa czytać całej tabeli opinie.',
+    );
+    expect(said).toContain("GRANT SELECT ON baza.opinie TO 'login'@'host'");
+    expect(said).toContain('MySQL i MariaDB nie pokazują wcale');
+    expect(said).not.toContain('program pomija, nazywa');
+    expect(noTableRightPl('Database error ER_COLUMNACCESS_DENIED_ERROR during export')).toContain(
+      'całej jednej z tabel',
+    );
+    // PostgreSQL keeps its own sentence.
+    expect(noTableRightPl('Database error 42501 during delete, table "opinie"')).toContain(
+      'GRANT SELECT ON opinie TO rola',
+    );
   });
 });

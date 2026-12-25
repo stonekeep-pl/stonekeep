@@ -500,6 +500,27 @@ export async function readSurroundings(client: pg.Client, schema: string): Promi
   };
 }
 
+/**
+ * Tables this role may not read that have a foreign key to a table of the plan's schema, by that table.
+ * The catalog shows such a key to every role, the rows behind it to nobody here: which rows the table
+ * needs cannot be known, so every row it may point at has to stay.
+ */
+export function unreadKeys(around: Surroundings, catalog: Catalog): Map<Key, string[]> {
+  const out = new Map<Key, string[]>();
+  for (const fk of around.foreignKeys) {
+    const child = around.relations.get(fk.child) ?? around.stored.get(fk.child);
+    const parent = around.relations.get(fk.parent);
+    if (child === undefined || child.readable || fk.child === fk.parent) continue;
+    if (parent?.schema !== catalog.schema || !catalog.tables.has(fk.parent)) continue;
+    // Rights to single columns: the key itself can be read, and the plan follows it as any other.
+    const seen = child.schema === catalog.schema ? catalog.tables.get(fk.child) : undefined;
+    if (seen !== undefined && fk.columns.every((c) => seen.columns.some((x) => x.name === c)))
+      continue;
+    out.set(fk.parent, [...new Set([...(out.get(fk.parent) ?? []), fk.child])].sort());
+  }
+  return out;
+}
+
 /** Rows the database changes by itself although the plan does not name the step. */
 export type OwnEffects = ReadonlyMap<Key, number | null>;
 
@@ -599,6 +620,8 @@ export async function analyseScope(
       table,
       cause: excluded(table) ? 'cascade_into_excluded' : 'cascade_outside_plan',
       rows,
+      // Said with the refusal: nobody could count or look at what the database would delete there.
+      ...(around.relations.get(table)?.readable === false ? { unread: [table] } : {}),
     });
   };
   for (const [table, edges] of cascades) {

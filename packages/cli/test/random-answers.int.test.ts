@@ -10,6 +10,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { emptied, sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
 import { main, type Io } from '../src/index.js';
+import { notCarriedOut } from './carried-out.js';
 
 const SEEDS = 60;
 const dice = (seed: number) => () => {
@@ -142,7 +143,10 @@ it.each(Array.from({ length: PARTS }, (_, i) => i + 1))(
           .join('\n');
         if (/"czyj": ?"k2"/.test(text)) wrong.push(`seed ${seed}: a row of others is in the copy`);
       }
+      const from = out.length;
       const code = await run(['delete', '--apply', '--require-closable']);
+      const idle = notCarriedOut(['delete', '--apply'], code, out.slice(from), 'any');
+      if (idle !== undefined) wrong.push(`seed ${seed}: ${idle}`);
       seen.codes.add(code);
       for (const c of [copy, code])
         if (![0, 4, 5].includes(c)) wrong.push(`seed ${seed}: exit ${c} ${out.slice(-300)}`);

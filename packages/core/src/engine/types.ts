@@ -96,6 +96,11 @@ export interface PlaceAnswer {
   shared?: true;
   /** About the rows of `UncoveredTable.side`, and only about them. */
   side?: true;
+  /**
+   * With `side`: the column of hers the rows matched through. Without it the answer counts only where the
+   * column has one such question; where it has several, it is no answer and the question says so (`short`).
+   */
+  from?: string;
 }
 
 /** What the database itself says about an earlier deletion. */
@@ -244,6 +249,17 @@ export interface UncoveredTable {
    * them. They are never deleted or copied as hers.
    */
   theirs?: true;
+  /**
+   * With `theirs`: columns that could be a key to her and that an answer for one request called hers.
+   * Such a row is hers and somebody else's. An answer about a place does not decide that: the plan asks
+   * about each such row once the column is declared as a key (`sharedRows`).
+   */
+  both?: string[];
+  /**
+   * A table of another schema whose key points at rows of hers. The run stopped at questions before her
+   * rows go, so nothing has counted or refused these rows yet.
+   */
+  unreached?: true;
   /** The rows are other people: her value stands in them, and they are not hers. */
   people?: true;
   /**
@@ -272,6 +288,17 @@ export interface UncoveredTable {
    * below them.
    */
   heldBelow?: true;
+  /**
+   * With `heldBelow`, and for a finding `still_needed`: tables this role may not read that have a foreign
+   * key to these rows or to rows below them. Nobody could say which rows they need, so all of them stay.
+   */
+  unread?: string[];
+  /**
+   * With `heldBelow`: columns (`table.column`) of rows below them that have no foreign key and are not
+   * called like a customer (`autor_id`), with the number of another customer in them. Such a row holds
+   * these; a person who knows that the column never names a customer says so (`notPerson`).
+   */
+  guessed?: string[];
   /** With `heldBelow`: nothing hangs below them, but an anonymization has no columns planned for them. */
   notCleared?: true;
   /** With `heldBelow`: columns with her number that this run empties in such rows. */
@@ -287,18 +314,41 @@ export interface UncoveredTable {
    */
   numbering?: { hers: string[]; his: string[] };
   /**
+   * For rows found by a number of hers: the columns of her row that the place was compared with (`from`),
+   * and the columns of the table of people in which ANOTHER person has the value of one of these rows
+   * (`alsoHis`): it may be his number, and the question has to say so before anybody answers "hers".
+   */
+  by?: { from: string[]; alsoHis?: string[] };
+  /**
    * `columns` is compared with one column of hers (`klient_id` with her id). These rows hold the value of
    * another column of her row instead (`from`: her `stary_id`, her `xyz_id`), and no other person has that
    * value where `columns` is compared. Hers or not, only a person can say; asked apart from every other row.
    */
-  side?: { from: string[] };
+  side?: {
+    /** One column of hers: rows that match through another are another question. */
+    from: string[];
+    /** Columns of the table of people in which ANOTHER person has this value: it may be his number. */
+    alsoHis?: string[];
+    /** The column has several such questions, so an answer has to name the column of hers. */
+    several?: true;
+    /** An answer was given without that name. It was not taken. */
+    short?: true;
+    /** The config says that the column never names a person (`notPerson`). Her other number is in it all the same. */
+    never?: true;
+  };
   /**
    * These rows point at rows of hers in `parent` through `columns` of the entry, and their own columns of a
    * customer (`nobody.columns`) name nobody: empty, a guest, a customer who is gone. They are not hers until
    * a person says so: neither deleted nor copied. `savedCopy`: columns of an answer about the copy in the
    * config (`copyRows`) that decided such rows before and does not any more; a run says so.
    */
-  nobody?: { parent: string; columns: string[]; savedCopy?: string[] };
+  nobody?: {
+    parent: string;
+    columns: string[];
+    savedCopy?: string[];
+    /** Of `rows`: those that hold the exact e-mail or phone of ANOTHER person of the table of people. */
+    contactOfOther?: number;
+  };
   /** Of `rows`: those that write her number another way, `007`, `7.0` or `+7` for 7. */
   written?: number;
 }
@@ -434,7 +484,7 @@ export interface ScopeFinding {
   /** It runs code that no name in its text gives away: a later change of that is not noticed. */
   blind?: true;
   /** MySQL and MariaDB: this login may start it and not read it, so nobody here has seen what it does. */
-  unread?: true;
+  bodyUnread?: true;
   /** For `no_proof`: GRANT lines that match this database and do not give the right, as the server shows them. */
   grants?: string[];
   /**
@@ -457,6 +507,8 @@ export interface ScopeFinding {
    * for such a column says that it never names a customer.
    */
   guessed?: string[];
+  /** For `still_needed`: tables this role may not read that have a foreign key to these rows. */
+  unread?: string[];
   /** Id of the rule and its last day, for `retention`. */
   rule?: string;
   until?: string | null;

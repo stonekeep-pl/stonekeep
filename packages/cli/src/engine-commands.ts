@@ -62,6 +62,7 @@ import { identityHint } from './identity-hint.js';
 import { RECORDS_FILENAME, openRecords, passwordIn } from './records-file.js';
 import { databaseDriver, hasLedger, openConfiguredLedger } from './evidence-commands.js';
 import { printRequestAssessment, reserveRunReport, systemPl } from './request-status-command.js';
+import { noTableRightPl } from './parser-pl.js';
 import { explainLeftRun, leftRuns, startJournal, type NoteMarks } from './run-journal.js';
 import type { Io } from './index.js';
 
@@ -383,15 +384,42 @@ const NOT_SEARCHED: Readonly<Record<NonNullable<UncoveredTable['why']>, string>>
   shared:
     'tę wartość tej osoby ma też inna osoba, więc nie szukano jej w innych tabelach; sprawa zostaje otwarta, dopóki ktoś nie sprawdzi jej wierszy ręcznie',
 };
-const untouchedPl = (u: UncoveredTable): string => {
+/** Why rows stay that a table needs, or may need, which this role may not read. */
+const unreadPl = (tables: readonly string[], below = false, person?: 'goes' | 'gone'): string => {
+  const where = below ? 'do tych wierszy albo do wierszy pod nimi' : 'do tych wierszy';
+  const one = tables.length === 1;
+  const role = `rolą, która może ${one ? 'ją' : 'je'} czytać`;
+  // Another role finds her only while her own row is there: as in `WITHOUT_HER` of the report.
+  const way =
+    person === 'gone'
+      ? `Wpisu tej osoby już nie ma, więc żadne polecenie jej nie znajdzie: sprawdź te wiersze ręcznie ${role}, i zapisz wynik`
+      : `Uruchom polecenie ${role}${person === 'goes' ? ', przed wykonaniem planu: po nim wpisu tej osoby nie będzie i żadne polecenie już jej nie znajdzie' : ''}`;
+  return one
+    ? `tabela ${tables[0] ?? ''}, której ta rola nie może czytać, ma klucz obcy ${where}. Nie wiadomo, których z nich potrzebuje, więc zostają wszystkie. ${way}`
+    : `tabele ${tables.join(', ')}, których ta rola nie może czytać, mają klucze obce ${where}. Nie wiadomo, których z nich potrzebują, więc zostają wszystkie. ${way}`;
+};
+/** The way out for a script where a dialog would offer "this column never names a customer". */
+const guessedPl = (u: UncoveredTable): string =>
+  (u.guessed ?? [])
+    .map((g) => {
+      const table = g.slice(0, g.lastIndexOf('.'));
+      const c = g.slice(g.lastIndexOf('.') + 1);
+      return `. W wierszach pod nimi jest w kolumnie ${table}.${c} numer innego klienta. Jeśli ta kolumna nigdy nie wskazuje klienta (np. to numer pracownika), zapisz to w konfiguracji: tables: { ${table}: { notPerson: [{ column: ${c}, reason: 'dlaczego' }] } }`;
+    })
+    .join('');
+const untouchedPl = (u: UncoveredTable, person?: 'goes' | 'gone'): string => {
   const n = rowsPl(u.rows ?? 0);
   if (u.reason === 'materialized_view')
     return `widok zmaterializowany, ${n} z danymi tej osoby. Odśwież go: REFRESH MATERIALIZED VIEW ${u.table}`;
+  if (u.unreached)
+    return `tabela w innym schemacie wskazuje wiersze tej osoby kluczem. Ten przebieg zatrzymał się na pytaniach i tam nie doszedł: po odpowiedziach plan je policzy`;
   if (u.reason === 'other_schema' && u.rows !== undefined)
     return `w innym schemacie: ${n} z danymi tej osoby. Plan tam nie sięga, usuń je ręcznie`;
   // Her address in a line of a log is no key to a person.
   if (u.reason === 'looks_linked' && (u.values?.length ?? 0) > 0 && !u.guess?.length)
-    return `${n} z danymi, które wskazują tę osobę${u.people || u.theirs ? '. To wiersze innych osób: popraw je ręcznie' : ''}`;
+    return u.both?.length
+      ? `${n} z numerem tej osoby, które wskazują też inną osobę. Odpowiedź --place o nich nie rozstrzyga`
+      : `${n} z danymi, które wskazują tę osobę${u.people || u.theirs ? '. To wiersze innych osób: popraw je ręcznie' : ''}`;
   // Found, and nobody has said yet whose it is.
   if (u.reason === 'not_linked' && u.rows !== undefined && u.rows > 0)
     return `${n} z danymi, które wskazują tę osobę. Nikt jeszcze nie rozstrzygnął, czyje to wiersze`;
@@ -399,10 +427,12 @@ const untouchedPl = (u: UncoveredTable): string => {
     return `${n} z tą samą wartością, co u tej osoby ${u.side.from.join(', ')}. Nikt jeszcze nie rozstrzygnął, czy to jej wiersze`;
   if (u.notCleared)
     return `${n} bez zmian mimo odpowiedzi „to jej dane”: anonimizacja nie obejmuje wierszy, których z tą osobą nie łączy żaden klucz. Usuń je zwykłym usuwaniem, bez --mode anonymize`;
+  if (u.heldBelow && u.unread?.length)
+    return `${rowsStayPl(u.rows ?? 0)} mimo odpowiedzi „to jej dane”: ${unreadPl(u.unread, true, person)}${u.emptied?.length ? `. Znika z nich tylko numer tej osoby (${u.emptied.join(', ')})` : ''}`;
   if (u.heldBelow && u.emptied?.length)
-    return `${rowsStayPl(u.rows ?? 0)} mimo odpowiedzi „to jej dane”: zależą od nich wiersze innych osób albo zapisy, które muszą zostać. Znika z nich tylko numer tej osoby (${u.emptied.join(', ')})`;
+    return `${rowsStayPl(u.rows ?? 0)} mimo odpowiedzi „to jej dane”: zależą od nich wiersze innych osób albo zapisy, które muszą zostać. Znika z nich tylko numer tej osoby (${u.emptied.join(', ')})${guessedPl(u)}`;
   if (u.heldBelow)
-    return `${n} bez zmian mimo odpowiedzi „to jej dane”: zależą od nich wiersze innych osób albo zapisy, które muszą zostać`;
+    return `${n} bez zmian mimo odpowiedzi „to jej dane”: zależą od nich wiersze innych osób albo zapisy, które muszą zostać${guessedPl(u)}`;
   if (u.nobody !== undefined)
     return `${n} pod wierszami tej osoby (${u.nobody.parent}) bez wpisanej osoby. Nikt jeszcze nie rozstrzygnął, czyje to wiersze`;
   if (u.reason !== 'not_searched') return UNTOUCHED[u.reason];
@@ -481,6 +511,7 @@ function printDelete(r: DeleteResult, io: Io): void {
   io.stdout(
     `${r.mode === 'delete' ? 'Plan usunięcia' : 'Plan czyszczenia danych'} (klucza osoby nie pokazuję):\n`,
   );
+  const person = r.personGoes ? (r.dryRun ? 'goes' : 'gone') : undefined;
   const w = r.steps.reduce((w, s) => Math.max(w, s.table.length), 5);
   for (const s of r.steps) {
     const cols = s.columns.length > 0 ? `  [${s.columns.join(', ')}]` : '';
@@ -497,12 +528,12 @@ function printDelete(r: DeleteResult, io: Io): void {
   for (const f of r.refusals ?? [])
     if (f.cause !== 'unseen_function')
       io.stdout(
-        `  ODMOWA     ${f.table}: ${REFUSED[f.cause] ?? 'baza skasowałaby tu wiersze poza planem'}${f.rows === null ? '' : ` (${rowsPl(f.rows)})`}\n`,
+        `  ODMOWA     ${f.table}: ${REFUSED[f.cause] ?? 'baza skasowałaby tu wiersze poza planem'}${f.rows === null ? '' : ` (${rowsPl(f.rows)})`}${f.unread?.length ? ', a tej tabeli ta rola nie może czytać, więc nie wiadomo, ile i czyje. Uruchom polecenie rolą, która może ją czytać, albo zmień ten klucz obcy w bazie tak, żeby nie kasował wierszy' : ''}\n`,
       );
   printBlind(r.uncovered, io);
   for (const u of (r.uncovered ?? []).filter((x) => x.grant === undefined))
     io.stdout(
-      `  bez zmian  ${u.table}${u.columns?.length ? ` (${u.columns.join(', ')})` : ''}: ${untouchedPl(u)}${u.parent !== undefined ? ` ${u.parent}` : ''}\n`,
+      `  bez zmian  ${u.table}${u.columns?.length ? ` (${u.columns.join(', ')})` : ''}: ${untouchedPl(u, person)}${u.parent !== undefined ? ` ${u.parent}` : ''}\n`,
     );
   if (r.unrelated?.length)
     io.stdout(`  uznane za niezwiązane z tymi osobami: ${r.unrelated.join(', ')}\n`);
@@ -513,6 +544,7 @@ function printDelete(r: DeleteResult, io: Io): void {
   for (const f of r.sideEffects ?? [])
     io.stdout(
       `  sprawdź    ${f.trigger === undefined ? f.table : `${f.table}.${f.trigger}`}${f.cause === 'no_rights' && f.columns?.length ? ` (${f.columns.join(', ')})` : ''}: ${CHECK[f.cause] ?? f.cause}\n` +
+        (f.unread?.length ? `             ${unreadPl(f.unread, false, person)}.\n` : '') +
         (f.guessed ?? [])
           .map((g) => {
             const t = g.slice(0, g.lastIndexOf('.'));
@@ -621,7 +653,12 @@ const BASIS_PL: Readonly<Record<PickedRecords['basis'], string>> = {
 };
 const FATE_PL = { delete: 'usunięcia', anonymize: 'wyczyszczenia' } as const;
 
-export function printDeletionReport(r: DeletionReport, io: Io): void {
+export function printDeletionReport(
+  r: DeletionReport,
+  io: Io,
+  /** Answers of the dialog that are kept nowhere: a command that the report advises repeats them. */
+  said: readonly PlaceAnswer[] = [],
+): void {
   const label = r.stopped
     ? 'ZATRZYMANO'
     : { completed: 'ZAKOŃCZONO', partial: 'CZĘŚCIOWY BŁĄD', failed: 'BŁĄD' }[r.status];
@@ -648,6 +685,8 @@ export function printDeletionReport(r: DeletionReport, io: Io): void {
       );
     if (c.note !== undefined) io.stdout(`  informacja: ${c.note}\n`);
     if (c.error) io.stdout(`  błąd: ${mapProblemPl(c.error.message)}\n`);
+    const rights = c.error ? noTableRightPl(c.error.message) : undefined;
+    if (rights !== undefined) io.stdout(`  wskazówka: ${rights}\n`);
     io.stdout('\n');
   }
   // Why a run stopped is said in Polish at the end (`Zatrzymano:`).
@@ -655,7 +694,7 @@ export function printDeletionReport(r: DeletionReport, io: Io): void {
   // The plan of the database ends with the same line already.
   if (r.dryRun && !r.stopped && !r.connectors.some((c) => c.database))
     io.stdout(`${DRY_RUN_NOTE}\n`);
-  printRequestStatus(r, io);
+  printRequestStatus(r, io, placeArgs(said));
 }
 
 const TECHNICAL_PL: Readonly<Record<DeletionReport['status'], string>> = {
@@ -665,10 +704,10 @@ const TECHNICAL_PL: Readonly<Record<DeletionReport['status'], string>> = {
 };
 
 /** Operator summary in Polish: the technical status is not the answer to "can we close the request". */
-function printRequestStatus(r: DeletionReport, io: Io): void {
+function printRequestStatus(r: DeletionReport, io: Io, places = ''): void {
   if (r.stopped) io.stdout(`\nZatrzymano: ${r.stopped.messagePl}\n`);
   else io.stdout(`\nStan techniczny: ${TECHNICAL_PL[r.status]}\n`);
-  printRequestAssessment(r.request, r.connectors, io, r.id);
+  printRequestAssessment(r.request, io, r.id, places, r.connectors);
   if (!r.dryRun && r.request.nextActions.some((a) => a.code === 'do_manual_step'))
     io.stdout(
       'Instrukcje kroków ręcznych, kto je robi i do kiedy: stonekeep request-status <raport z -o>\n',
@@ -1022,7 +1061,7 @@ export function nextAfterPlan(
   /** Answers of the dialog that are kept nowhere: the plan counts on them, so the line repeats them. */
   said: readonly PlaceAnswer[] = [],
 ): string {
-  const places = said.map((a) => ` --place "${a.table}.${a.column}=${placeWord(a)}"`).join('');
+  const places = placeArgs(said);
   return pilot
     ? '\nTu kończy się wersja pilotażowa: pokazuje plan i niczego nie usuwa. Pełna wersja zapyta o zgodę, wykona dokładnie ten plan i zapisze dowód.\n'
     : (said.length > 0
@@ -1065,20 +1104,27 @@ const savedPl = ({ saved }: Talk): string | undefined =>
   `Zapisano tylko odpowiedzi w ${saved.file}; plik sprzed tego polecenia to ${saved.copy}.`;
 
 /** The word of `--place` for an answer. */
-const placeWord = (a: PlaceAnswer): string =>
-  a.answer === 'leave'
+function placeWord(a: PlaceAnswer): string {
+  return a.answer === 'leave'
     ? 'leave'
-    : `${a.side ? 'side-' : ''}${a.shared ? 'shared-' : ''}${a.answer === 'hers' ? 'hers' : 'not-hers'}`;
+    : `${a.side ? 'side-' : ''}${a.shared ? 'shared-' : ''}${a.answer === 'hers' ? 'hers' : 'not-hers'}${a.from === undefined ? '' : `:${a.from}`}`;
+}
+/** The answers as a person types them: ` --place "t.c=hers"` for each. */
+function placeArgs(said: readonly PlaceAnswer[]): string {
+  return said.map((a) => ` --place "${a.table}.${a.column}=${placeWord(a)}"`).join('');
+}
 
 /** `newsletter.email=hers` */
 function placesFrom(values: readonly string[] | undefined): PlaceAnswer[] {
   return (values ?? []).map((v) => {
     const m =
-      /^([^.=]+)\.([^.=]+)=(hers|not-hers|side-hers|side-not-hers|shared-not-hers|leave)$/.exec(v);
-    if (!m?.[1] || !m[2])
+      /^([^.=]+)\.([^.=]+)=(hers|not-hers|shared-not-hers|leave|side-hers|side-not-hers)(?::([^.=:]+))?$/.exec(
+        v,
+      );
+    if (!m?.[1] || !m[2] || (m[4] !== undefined && !m[3]?.startsWith('side-')))
       throw new StonekeepError(
         'CONFIG',
-        '--place ma postać <tabela>.<kolumna>=hers, =not-hers, =side-hers, =side-not-hers, =shared-not-hers albo =leave, tak jak wypisuje ją próba.',
+        '--place ma postać <tabela>.<kolumna>=hers, =not-hers, =side-hers, =side-not-hers, =shared-not-hers albo =leave, tak jak wypisuje ją próba. Po side-hers i side-not-hers może stać :<kolumna tej osoby>.',
       );
     const said = m[3] ?? '';
     const answer = said === 'leave' ? said : said.endsWith('not-hers') ? 'not_hers' : 'hers';
@@ -1088,6 +1134,7 @@ function placesFrom(values: readonly string[] | undefined): PlaceAnswer[] {
       answer,
       ...(said.startsWith('shared-') ? { shared: true as const } : {}),
       ...(said.startsWith('side-') ? { side: true as const } : {}),
+      ...(m[4] === undefined ? {} : { from: m[4] }),
     };
   });
 }
@@ -1374,7 +1421,7 @@ async function runDelete(
       io.stdout(`${JSON.stringify(report, null, 2)}\n`);
       return;
     }
-    printDeletionReport(report, io);
+    printDeletionReport(report, io, talk.places.slice(talk.given));
     const hint = report.dryRun ? identityHint(ctx) : undefined;
     if (hint !== undefined) io.stdout(`${hint}\n`);
     printAccounts(shown, io);

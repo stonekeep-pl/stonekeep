@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
 import { main, type Io } from '../src/index.js';
+import { notCarriedOut } from './carried-out.js';
 
 interface Shop {
   people: string;
@@ -166,8 +167,15 @@ describe.each(Object.entries(SHOPS))('%s', (_name, shop) => {
         return Promise.resolve(last ? 'tak' : answer);
       },
     };
-    const run = (...more: string[]): Promise<number> =>
-      main(['delete', '--subject-env', 'KTO', '--apply', ...more, '--connector', file], io);
+    const run = async (...more: string[]): Promise<number> => {
+      const from = out.length;
+      const code = await main(
+        ['delete', '--subject-env', 'KTO', '--apply', ...more, '--connector', file],
+        io,
+      );
+      expect(notCarriedOut(['delete', '--apply'], code, out.slice(from))).toBeUndefined();
+      return code;
+    };
     const code = await run();
     const left = async (table: string, where: string): Promise<number> =>
       (await sql<{ n: number }>(url, `SELECT count(*)::int AS n FROM ${table} WHERE ${where}`))[0]

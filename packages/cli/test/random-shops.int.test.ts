@@ -26,6 +26,7 @@ import {
   type PgHarness,
 } from '../../core/test/integration/harness.js';
 import { main, type Io } from '../src/index.js';
+import { notCarriedOut } from './carried-out.js';
 
 const PARTS = 6;
 const EACH = 60;
@@ -207,6 +208,8 @@ async function enter(
     ['delete', '--subject-env', 'KTO', '--apply', '--require-closable', '--connector', file],
     io,
   );
+  const idle = notCarriedOut(['delete', '--apply'], code, out, 'any');
+  if (idle !== undefined) wrong.push(`seed ${seed}: ${idle}`);
   if (![0, 4, 5].includes(code))
     wrong.push(
       `seed ${seed}: exit ${code} ${/błąd: .*|Zatrzymano: .*|\[(?:CONFIG|DATABASE)\].*/.exec(out)?.[0] ?? out.slice(-300)}`,

@@ -286,7 +286,7 @@ function parts(list: string): string[] {
 }
 
 const LINK =
-  /\s+REFERENCES\s+("(?:[^"]|"")+"|[^\s(]+)\s*(\([^)]*\))?((?:\s+ON (?:DELETE|UPDATE) (?:CASCADE|SET NULL|RESTRICT|NO ACTION))*)/i;
+  /\s+REFERENCES\s+("(?:[^"]|"")+"|[^\s(]+)(?:\s*(\([^)]*\)))?((?:\s+ON (?:DELETE|UPDATE) (?:CASCADE|SET NULL|RESTRICT|NO ACTION))*)/i;
 
 const TYPES: readonly [RegExp, string][] = [
   [/\bbigserial\b/gi, 'bigint AUTO_INCREMENT'],

@@ -9,6 +9,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
 import { main, type Io } from '../src/index.js';
+import { notCarriedOut } from './carried-out.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'stonekeep-places-'));
 const file = join(dir, 'stonekeep.connector.yaml');
@@ -44,6 +45,7 @@ async function run(args: string[], answers: string[]) {
     },
   };
   const code = await main([...args, '--subject-env', 'KTO'], io);
+  expect(notCarriedOut(args, code, stdout)).toBeUndefined();
   return { code, stdout, stderr, asked };
 }
 const DELETE = ['delete', '--apply', '--require-closable'];

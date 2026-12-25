@@ -11,7 +11,7 @@ import {
   type ColumnInfo,
   type ForeignKeyInfo,
 } from '../src/engine/index.js';
-import { lockedTable } from '../src/engine/mysql.js';
+import { deniedTable, lockedTable } from '../src/engine/mysql.js';
 import { render } from '../src/engine/mysql-sql.js';
 import { onlyUsed, qt } from '../src/engine/sql.js';
 
@@ -195,6 +195,22 @@ describe('a statement put together from optional parts', () => {
       `SELECT * FROM "s"."pozycje" p JOIN "s"."zamowienia" z ON z."id" = p."z"`,
     ])
       expect([two, lockedTable(two)]).toEqual([two, {}]);
+  });
+
+  it('a right that is missing names only the table of the message of the server', () => {
+    const two = 'SELECT * FROM "s"."a" JOIN "s"."b" ON true';
+    for (const message of [
+      "SELECT command denied to user 'anna'@'localhost' for table 'opinie'",
+      "SELECT command denied to user 'anna'@'localhost' for table 'sklep.opinie'",
+      "SELECT command denied to user 'anna'@'h' for table `sklep`.`opinie`",
+      "SELECT command denied to user 'anna'@'h' for column 'tresc' in table 'opinie'",
+    ])
+      expect([message, deniedTable(message, two)]).toEqual([message, { table: 'opinie' }]);
+    // Never the login, and nothing that is no plain name: then the statement, which has two tables here.
+    expect(deniedTable("SELECT command denied to user 'anna'@'h'", two)).toEqual({});
+    expect(deniedTable("for table 'a b'", 'DELETE FROM "s"."c" WHERE "x" = 1')).toEqual({
+      table: 'c',
+    });
   });
 
   it('reads no mark inside a quoted name or a text: a column may be called "cena$1"', () => {

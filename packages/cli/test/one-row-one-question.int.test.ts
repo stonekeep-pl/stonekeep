@@ -10,6 +10,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
 import { main, type Io } from '../src/index.js';
+import { notCarriedOut } from './carried-out.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'stonekeep-one-'));
 const file = join(dir, 'stonekeep.connector.yaml');
@@ -38,6 +39,13 @@ interface Shape {
    * while one is left that nobody said "not hers" about.
    */
   hers?: string;
+  /**
+   * In how many questions at least the rows of a table have to be: one question is about rows that match
+   * through one column of hers, so that no single answer takes a row found another way.
+   */
+  apart?: Record<string, number>;
+  /** One of these questions has to say that the value is also the number of another person. */
+  alsoHis?: true;
   /**
    * Why the same answers given with --place may end otherwise, where they do. The first two rules are held
    * to all the same.
@@ -132,6 +140,83 @@ const SHAPES: Record<string, Shape> = {
     askable: { zgloszenia: 2 },
     his: 'SELECT * FROM zgloszenia WHERE id > 2 ORDER BY id',
     hers: 'SELECT id FROM zgloszenia WHERE id < 3',
+    // P6 again: the row with her id and the row with her uuid are two questions.
+    apart: { zgloszenia: 2 },
+  },
+  // P6: one side question covered rows that match through different columns of hers. Row 3 holds her
+  // old id 3, which is the id of another customer; row 4 holds her id. One "hers" took both.
+  'a number column that holds her id in one row and her old id, the id of another customer, in another':
+    {
+      ddl: `CREATE TABLE klienci (id int PRIMARY KEY, email text, stary_id int UNIQUE); INSERT INTO klienci VALUES (1,'ola@sklep.test',3),(3,'iga@sklep.test',2);
+      CREATE TABLE wnioski_txt (id int PRIMARY KEY, nr_klienta_txt text); INSERT INTO wnioski_txt VALUES (3,'3'),(4,'1');`,
+      tables: ['wnioski_txt'],
+      askable: { wnioski_txt: 2 },
+      his: 'SELECT 1 WHERE false',
+      hers: 'SELECT id FROM wnioski_txt WHERE id = 4',
+      apart: { wnioski_txt: 2 },
+      alsoHis: true,
+    },
+  // K3: the rules for personal data call `tax_class_id` a tax number, and so her tax class 2 was looked for
+  // as a number of hers: the ticket of customer 2 was asked about as hers and went with "hers".
+  'her tax class is the id of another customer': {
+    ddl: `CREATE TABLE klienci (id int PRIMARY KEY, email text, tax_class_id int, tax_group_id int); INSERT INTO klienci VALUES (1,'ola@sklep.test',2,3),(2,'jan@sklep.test',1,1),(3,'ewa@sklep.test',1,1);
+      CREATE TABLE zgloszenia (id int PRIMARY KEY, klient int, opis text); INSERT INTO zgloszenia VALUES (1,1,'jej'),(2,2,'jego'),(3,3,'jej');`,
+    tables: ['zgloszenia'],
+    askable: { zgloszenia: 1 },
+    his: 'SELECT * FROM zgloszenia WHERE id > 1 ORDER BY id',
+    hers: 'SELECT id FROM zgloszenia WHERE id = 1',
+  },
+  // P3: the row matches her customer number 2, and 2 is the id of Jan. The question said neither.
+  'her customer number, in a column of such numbers, is the id of another customer': {
+    ddl: `CREATE TABLE klienci (id int PRIMARY KEY, email text, nr_klienta int UNIQUE); INSERT INTO klienci VALUES (1,'ola@sklep.test',2),(2,'jan@sklep.test',1);
+      CREATE TABLE zgloszenia (id int PRIMARY KEY, nr_klienta text, opis text); INSERT INTO zgloszenia VALUES (1,'001','jego'),(4,'2','jej');`,
+    tables: ['zgloszenia'],
+    askable: { zgloszenia: 1 },
+    his: 'SELECT * FROM zgloszenia WHERE id = 1',
+    hers: 'SELECT id FROM zgloszenia WHERE id = 4',
+    apart: { zgloszenia: 1 },
+    alsoHis: true,
+  },
+  // K4: no list knows the word `kundennummer`, but every one of 25 customers has another value in it, so
+  // it numbers them. The row with hers was in no question, and the request closed over it.
+  'her number in a column of the people that no list of names knows': {
+    ddl: `CREATE TABLE klienci (id int PRIMARY KEY, email text, kundennummer int); INSERT INTO klienci SELECT g, 'k' || g || '@sklep.test', 9000 + g FROM generate_series(1, 25) g;
+      CREATE TABLE zgloszenia (id int PRIMARY KEY, klient text, opis text); INSERT INTO zgloszenia VALUES (1,'1','jej'),(2,'9001','jej'),(3,'2','jego'),(4,'9002','jego');`,
+    tables: ['zgloszenia'],
+    askable: { zgloszenia: 2 },
+    his: 'SELECT * FROM zgloszenia WHERE id > 2 ORDER BY id',
+    hers: 'SELECT id FROM zgloszenia WHERE id < 3',
+    apart: { zgloszenia: 2 },
+  },
+  // K4 the other way: customers share the values of `xyz_id`, so it numbers something else, and the row
+  // with her value in it is the row of nobody here. It was asked about as perhaps hers.
+  'a column of the people with an unknown name whose values repeat': {
+    ddl: `CREATE TABLE klienci (id int PRIMARY KEY, email text, xyz_id int); INSERT INTO klienci VALUES (1,'ola@sklep.test',7),(2,'jan@sklep.test',8),(3,'ewa@sklep.test',8);
+      CREATE TABLE zgloszenia (id int PRIMARY KEY, klient text, opis text); INSERT INTO zgloszenia VALUES (1,'1','jej'),(2,'7','niczyje'),(3,'2','jego');`,
+    tables: ['zgloszenia'],
+    askable: { zgloszenia: 1 },
+    his: 'SELECT * FROM zgloszenia WHERE id > 1 ORDER BY id',
+    hers: 'SELECT id FROM zgloszenia WHERE id = 1',
+  },
+  // A placeholder is no value: `xyz_id` is 0 for every customer who came later, and that one repeated 0
+  // made the column "a number of something else". The row with her 9001 was passed over without a word.
+  'a second number under an unknown name that is 0 for most customers': {
+    ddl: `CREATE TABLE klienci (id int PRIMARY KEY, email text, xyz_id int); INSERT INTO klienci SELECT g, 'k' || g || '@sklep.test', CASE WHEN g <= 5 THEN 9000 + g ELSE 0 END FROM generate_series(1, 25) g;
+      CREATE TABLE zgloszenia (id int PRIMARY KEY, klient text, opis text); INSERT INTO zgloszenia VALUES (1,'1','jej'),(2,'9001','jej'),(3,'2','jego'),(4,'9002','jego');`,
+    tables: ['zgloszenia'],
+    askable: { zgloszenia: 2 },
+    his: 'SELECT * FROM zgloszenia WHERE id > 2 ORDER BY id',
+    hers: 'SELECT id FROM zgloszenia WHERE id < 3',
+    apart: { zgloszenia: 2 },
+  },
+  // And the other way: her own old id is the placeholder 0. A row with 0 in it is no row of hers.
+  'her old id is the placeholder 0': {
+    ddl: `CREATE TABLE klienci (id int PRIMARY KEY, email text, stary_id int); INSERT INTO klienci VALUES (1,'ola@sklep.test',0),(2,'jan@sklep.test',702),(3,'ewa@sklep.test',703);
+      CREATE TABLE zgloszenia (id int PRIMARY KEY, klient text, opis text); INSERT INTO zgloszenia VALUES (1,'1','jej'),(2,'0','niczyje'),(3,'2','jego');`,
+    tables: ['zgloszenia'],
+    askable: { zgloszenia: 1 },
+    his: 'SELECT * FROM zgloszenia WHERE id > 1 ORDER BY id',
+    hers: 'SELECT id FROM zgloszenia WHERE id = 1',
   },
 };
 
@@ -143,6 +228,9 @@ interface Asked {
   rows: number;
   /** The words for --place that say the same, one for each column of the question. */
   place: string[];
+  /** Her column that the rows of a side question matched through, and the column they are in. */
+  from?: string;
+  at?: string;
   /** Rows the chosen answer says it deletes or adds to the copy. */
   takes: number;
   /** Rows the answer says are not hers, or are left for somebody else; all, where it is about a column. */
@@ -154,7 +242,10 @@ interface Asked {
 
 type Kind = 'side' | 'shared' | 'theirs' | 'nobody' | 'rest' | 'plan' | 'copy';
 const KIND: [RegExp, Kind][] = [
-  [/^(\S+): w (\d+) wiersz\S* kolumna (\S+) ma tę samą wartość, co u tej osoby/, 'side'],
+  [
+    /^(\S+): w (\d+) wiersz\S* kolumna (\S+) ma tę samą wartość, co u tej osoby kolumna (\S+) /,
+    'side',
+  ],
   [
     /^(\S+): w (\d+) wiersz\S* kolumna (\S+) ma (?:wartość, która wskazuje dwie osoby|numer tej osoby, który ma też inna osoba)/,
     'shared',
@@ -200,7 +291,7 @@ function read(block: string, wanted: string): { choice: string; asked?: Asked } 
   for (const [pattern, kind] of KIND) {
     const m = pattern.exec(question);
     if (!m) continue;
-    const [, table = '', rows = '0', columns = ''] = m;
+    const [, table = '', rows = '0', columns = '', from] = m;
     const word = wordFor(kind, answer);
     const config =
       kind === 'plan'
@@ -218,6 +309,7 @@ function read(block: string, wanted: string): { choice: string; asked?: Asked } 
         table,
         rows: Number(rows),
         place: word === undefined ? [] : columns.split(', ').map((c) => `${table}.${c}=${word}`),
+        ...(kind === 'side' && from !== undefined ? { from, at: `${table}.${columns}` } : {}),
         takes: Number(
           /^(?:To jej dane: (?:usuń|dodaj do kopii)|Usuń) (\d+) wiersz/.exec(answer)?.[1] ?? 0,
         ),
@@ -242,6 +334,43 @@ const copyOf = (zip: string): string =>
         .sort()
         .join('\n')
     : 'no file';
+
+// G2 of the cloud: a guest order below her category holds the address of Jan. It was asked about as a row
+// of nobody, and nothing said whose address is in it.
+it('a row of nobody that holds the address of another customer is named as such, without the address', async () => {
+  const url = await harness.newDatabase();
+  await sql(
+    url,
+    `CREATE TABLE klienci (id int PRIMARY KEY, email text UNIQUE); INSERT INTO klienci VALUES (1,'ola@sklep.test'),(2,'jan@sklep.test'),(3,'ewa@sklep.test');
+     CREATE TABLE kategorie (id int PRIMARY KEY, utworzyl_id int, nazwa text); INSERT INTO kategorie VALUES (1,1,'Oli'),(2,2,'Jana');
+     CREATE TABLE zamowienia (id int PRIMARY KEY, kategoria_id int NOT NULL REFERENCES kategorie, klient_id int REFERENCES klienci, email text, kwota int); INSERT INTO zamowienia VALUES (1,1,NULL,'jan@sklep.test',10),(2,1,NULL,'gosc@poczta.test',20),(3,1,1,'ola@sklep.test',30);`,
+  );
+  writeFileSync(file, CONFIG);
+  let out = '';
+  const io: Io = {
+    stdout: (t) => (out += t),
+    stderr: (t) => (out += t),
+    cwd: dir,
+    env: { STONEKEEP_DATABASE_URL: url, KTO: '1' },
+  };
+  await main(
+    [
+      'delete',
+      '--place',
+      'kategorie.utworzyl_id=hers',
+      '--subject-env',
+      'KTO',
+      '--connector',
+      file,
+    ],
+    io,
+  );
+  const flat = out.replace(/\s+/g, ' ');
+  expect(flat).toMatch(
+    /zamowienia: 2 wiersze wskazują na wiersze tej osoby w tabeli kategorie .* Uwaga: w 1 wierszu z nich jest adres e-mail albo telefon innej osoby z tabeli osób, więc to może być jej wiersz, a nie osoby z wniosku\./,
+  );
+  expect(out).not.toContain('jan@sklep.test');
+}, 120_000);
 
 describe.each(Object.entries(SHAPES))('%s', (_, shape) => {
   const dump = async (url: string): Promise<string> => {
@@ -293,6 +422,7 @@ describe.each(Object.entries(SHAPES))('%s', (_, shape) => {
           },
         };
         const code = await main([...args(zip), ...tail], io);
+        expect([where, notCarriedOut(args(zip), code, out)]).toEqual([where, undefined]);
         expect(out).not.toMatch(/błąd bazy|\[DATABASE\]/);
         // Every question of these shops is one this test can read.
         expect([where, unread]).toEqual([where, []]);
@@ -312,6 +442,22 @@ describe.each(Object.entries(SHAPES))('%s', (_, shape) => {
           ]);
         }
         expect([where, JSON.stringify(await sql(url, shape.his))]).toEqual([where, his]);
+        for (const [t, least] of Object.entries(shape.apart ?? {})) {
+          const texts = asked.filter((a) => a.table === t).map((a) => a.text);
+          expect([where, texts, texts.length]).toEqual([
+            where,
+            texts,
+            expect.toSatisfy((n: number) => n >= least),
+          ]);
+          // And the one that may be another person's says so, with his column.
+          if (shape.alsoHis !== true) continue;
+          expect([where, texts.join('\n')]).toEqual([
+            where,
+            expect.stringMatching(
+              /jest też numerem innej osoby \(kolumna id|u tej osoby jest w kolumnie stary_id, a u innej osoby w kolumnie id/,
+            ),
+          ]);
+        }
         const after = await dump(url);
         const copy = copyOf(zip);
         // No request is closed over a row of hers that nobody declined.
@@ -357,7 +503,12 @@ describe.each(Object.entries(SHAPES))('%s', (_, shape) => {
           cwd: dir,
           env: { STONEKEEP_DATABASE_URL: again, KTO: '1' },
         };
-        const places = asked.flatMap((a) => a.place).flatMap((p) => ['--place', p]);
+        // Where one column has several side questions, the word says which column of hers it is about.
+        const several = (a: Asked): boolean =>
+          a.at !== undefined && asked.filter((b) => b.at === a.at).length > 1;
+        const places = asked
+          .flatMap((a) => a.place.map((p) => (several(a) ? `${p}:${a.from ?? ''}` : p)))
+          .flatMap((p) => ['--place', p]);
         const all = [...args(zip), ...places, ...tail];
         if (what === 'delete')
           await main(
@@ -366,6 +517,7 @@ describe.each(Object.entries(SHAPES))('%s', (_, shape) => {
           );
         const seen = /--apply --plan (\S+)/.exec(said)?.[1];
         const codeAgain = await main(seen === undefined ? all : [...all, '--plan', seen], quiet);
+        expect([where, notCarriedOut(all, codeAgain, said)]).toEqual([where, undefined]);
         expect(said).not.toMatch(/błąd bazy|\[DATABASE\]/);
         expect([where, JSON.stringify(await sql(again, shape.his))]).toEqual([where, his]);
         if (shape.placeDiffers !== undefined) continue;

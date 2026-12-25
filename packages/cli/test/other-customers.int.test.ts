@@ -10,6 +10,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
 import { main, type Io } from '../src/index.js';
+import { notCarriedOut } from './carried-out.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'stonekeep-whose-'));
 const file = join(dir, 'stonekeep.connector.yaml');
@@ -274,8 +275,15 @@ const SHOP: Record<string, Shop> = {
     his: 'SELECT * FROM zgloszenia WHERE id IN (4, 6, 10) ORDER BY id',
     hers: 'SELECT id FROM zgloszenia WHERE id IN (3, 5, 7, 8, 9)',
     never: ['jego zgloszenie', 'zgloszenie firmy'],
-    says: /zgloszenia: w 1 wierszu kolumna customer_ref ma numer tej osoby.* zgloszenia: w 4 wierszach kolumna customer_ref ma tę samą wartość, co u tej osoby kolumny external_id, nr_klienta, stary_id, xyz_id w tabeli klienci\./,
-    places: ['zgloszenia.customer_ref=hers', 'zgloszenia.customer_ref=side-hers'],
+    // One question for each column of hers: an answer about her old id is no answer about her card number.
+    says: /zgloszenia: w 1 wierszu kolumna customer_ref ma numer tej osoby.* zgloszenia: w 1 wierszu kolumna customer_ref ma tę samą wartość, co u tej osoby kolumna external_id w tabeli klienci\..* co u tej osoby kolumna nr_klienta w tabeli klienci\..* co u tej osoby kolumna stary_id w tabeli klienci\..* co u tej osoby kolumna xyz_id w tabeli klienci\./,
+    places: [
+      'zgloszenia.customer_ref=hers',
+      'zgloszenia.customer_ref=side-hers:external_id',
+      'zgloszenia.customer_ref=side-hers:nr_klienta',
+      'zgloszenia.customer_ref=side-hers:stary_id',
+      'zgloszenia.customer_ref=side-hers:xyz_id',
+    ],
     place: 'closes',
   },
   // Found by the cloud on 0a9ec10: "hers" about her id makes `klient_id` a key in the config, and a column
@@ -342,6 +350,45 @@ const SHOP: Record<string, Shop> = {
     place: 'closes',
   },
 };
+it('the short side word is no answer where rows match through several columns of hers', async () => {
+  const shop = SHOP['her second number, which nobody else has'];
+  if (shop === undefined) throw new Error('no shop');
+  const url = await harness.newDatabase();
+  await sql(url, shop.ddl);
+  writeFileSync(file, 'version: 1\nconnector: postgres\nsubject: { table: klienci, key: id }\n');
+  const before = JSON.stringify(await sql(url, 'SELECT * FROM zgloszenia ORDER BY id'));
+  let out = '';
+  const io: Io = {
+    stdout: (t) => (out += t),
+    stderr: (t) => (out += t),
+    cwd: dir,
+    env: { STONEKEEP_DATABASE_URL: url, KTO: shop.who },
+  };
+  const code = await main(
+    [
+      'delete',
+      '--place',
+      'zgloszenia.customer_ref=side-hers',
+      '--subject-env',
+      'KTO',
+      '--connector',
+      file,
+    ],
+    io,
+  );
+  expect(code).toBe(0);
+  const flat = out.replace(/\s+/g, ' ');
+  expect(flat).toContain(
+    'Odpowiedź --place "zgloszenia.customer_ref=side-..." nie mówi, o którą kolumnę tej osoby chodzi, więc jej nie biorę. Podaj ją tak:',
+  );
+  for (const c of ['external_id', 'nr_klienta', 'stary_id', 'xyz_id'])
+    expect(flat).toContain(`--place "zgloszenia.customer_ref=side-hers:${c}"`);
+  // Nothing of the four rows is in the plan.
+  expect(flat).toMatch(/usuń klienci 1 wiersz/);
+  expect(flat).not.toMatch(/usuń zgloszenia/);
+  expect(JSON.stringify(await sql(url, 'SELECT * FROM zgloszenia ORDER BY id'))).toBe(before);
+}, 120_000);
+
 /** Answers by which a person says that rows are not hers or stay for somebody else: then they may stay. */
 const NOT_HERS =
   /To nie są jej dane|nie ma wśród nich jej wierszy|potrzebny w sprawie innej osoby|Nie dotyczą tej osoby|nigdy nie wskazuje osoby/;
@@ -384,6 +431,8 @@ describe.each(Object.entries(SHOP).filter(([, shop]) => shop.onlyPlaces !== true
             what === 'export' ? ['export', '-o', zip] : ['delete', '--apply', '--require-closable'];
           const code = await main([...args, '--subject-env', 'KTO', '--connector', file], io);
           const where = `${what}, answer "${choice}"`;
+          // With a cautious answer everything of hers may stay: then the run has to say that it changed nothing.
+          expect([where, notCarriedOut(args, code, out, 'any')]).toEqual([where, undefined]);
           expect([where, [0, 4, 5].includes(code)]).toEqual([where, true]);
           expect(out).not.toMatch(/błąd bazy|\[DATABASE\]/);
           // Rows the program kept itself are not rows that "the database kept in spite of the operation".
@@ -467,6 +516,7 @@ describe.each(Object.entries(SHOP).filter(([, shop]) => shop.places !== undefine
           );
         const seen = /--apply --plan (\S+)/.exec(out)?.[1];
         const code = await main(seen === undefined ? all : [...all, '--plan', seen], io);
+        expect(notCarriedOut(all, code, out)).toBeUndefined();
         expect(out).not.toMatch(/błąd bazy|\[DATABASE\]/);
         if (what === 'delete' && shop.onlyPlaces === true) {
           // A row of both people needs an answer that --place cannot give: no plan is offered, and

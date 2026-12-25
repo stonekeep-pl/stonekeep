@@ -37,6 +37,13 @@ warunek poza `UNION ALL` ze wspólnego wyrażenia `WITH` pominął wiersz, któr
 osoba, uchodził wtedy za jej własny. MariaDB odpowiedziała poprawnie. Ustawienia sesji gubi zwykle pośrednik albo
 pula połączeń: wtedy połącz się z serwerem bezpośrednio.
 
+**Tabela, do której login nie ma praw, jest niewidoczna.** MySQL i MariaDB nie pokazują jej w `information_schema`, a
+razem z nią jej kluczy obcych. Program jej więc nie widzi i nie nazwie w planie, nawet jeśli jej wiersze wskazują
+wiersze tej osoby. Przebieg bez praw do całej bazy program odrzuca, zanim cokolwiek zmieni (`no_proof`), dlatego
+nadaj loginowi prawa do całej bazy, a nie do pojedynczych tabel. Gdy login ma prawa tylko do niektórych kolumn
+tabeli, MySQL odmawia odczytu całych wierszy i program nazywa tę tabelę. MariaDB pokazuje wtedy tabelę, ale bez jej
+kluczy obcych.
+
 **Baza WordPressa i PrestaShop jest tylko do podglądu**, na każdym serwerze. Te programy trzymają dane także
 poza bazą (pliki, pamięć podręczna, drugi magazyn zamówień), więc zapis wprost do niej mógłby uszkodzić sklep.
 Gotową konfigurację wypisze `stonekeep shop config`. Dalej: [woocommerce.md](woocommerce.md), [prestashop.md](prestashop.md).

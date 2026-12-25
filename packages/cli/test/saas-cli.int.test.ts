@@ -15,6 +15,7 @@ import { FakeAuth0, FakeStripe } from '../../connectors/test/fakes.js';
 import { main, type Io } from '../src/index.js';
 import { needsPlan, planned } from './planned.js';
 import { EXIT_PARTIAL } from '../src/engine-commands.js';
+import { notCarriedOut } from './carried-out.js';
 
 const server = setupServer();
 const dir = mkdtempSync(join(tmpdir(), 'stonekeep-saas-cli-'));
@@ -71,6 +72,7 @@ async function run(argv: string[]): Promise<{ code: number; stdout: string; stde
     },
   };
   const code = await main([...argv, '--connector', yamlPath], io);
+  expect(notCarriedOut(argv, code, stdout)).toBeUndefined();
   return { code, stdout, stderr };
 }
 
