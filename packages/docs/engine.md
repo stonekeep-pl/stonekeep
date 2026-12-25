@@ -203,6 +203,16 @@ looked there in another way writes `unrelatedTables` by hand, and that line ends
 row go. A table with row level security is not covered by this: the database refuses then (23503), and nothing
 is changed.
 
+**What a script is told where a dialog would ask.** A row that `--place` called hers and that stays
+because a row below it has the number of another customer in a column without a key and without the
+name of a customer (`autor_id`) carries those columns (`guessed`), and the output prints the
+`notPerson` line for the config. A row with her number that names another customer too is not decided
+by `--place`: the entry carries the column (`both`), and the output names the dialog and the config
+lines with the key and `sharedRows`. The question about a shared row also counts rows of another
+schema whose key the database empties itself (`ON DELETE SET NULL`), where this role can read them.
+In a copy, a row that an answer made hers is looked at like a row of the plan: if it points at a row
+of another customer, `alsoOthers` names it.
+
 **A list that many share is nobody.** A country, a language, a currency, a state or a tax above her row is no
 question, with or without declared keys, and neither is what else hangs on that list: an employee who lives in the
 same country says nothing about her address. Evidence in the table itself outweighs every word in its name: a name that is no label (`nazwisko`, `first_name`), a
