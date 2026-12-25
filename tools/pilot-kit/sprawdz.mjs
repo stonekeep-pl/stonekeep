@@ -7,6 +7,7 @@
  * (tools/test-network); on Linux the whole proof also runs in a network of its own, without a route out,
  * where the system allows that. `npm`, `npx`, `curl` and the like are traps. Exit 0: all passed, 1: not.
  */
+import { Buffer } from 'node:buffer';
 import { spawn, spawnSync } from 'node:child_process';
 import {
   appendFileSync,
@@ -179,6 +180,7 @@ try {
     facts.version,
   );
   r = stonekeep('init');
+  const told = r.out;
   const written = own().filter((f) => !before.includes(f));
   check(
     'init writes the data map, and no workflow that would fetch another version from npm',
@@ -197,6 +199,172 @@ try {
     r.out.includes(facts.version),
     r.out.slice(0, 300),
   );
+  // The folder of the program is not on the PATH: what the program prints has to run as it stands.
+  const printed = /((?:& )?(?:"[^"\n]+"|'[^'\n]+'|[^\s`"']+) check)\s*$/m.exec(told)?.[1] ?? '';
+  check(
+    'init prints its commands with the path of the launcher',
+    printed.includes(launcher) && !/(^|[\s`(„])stonekeep(\.cmd)? [a-z]/m.test(told),
+    told,
+  );
+  // a path of Windows has `\`: a result for a program has to stay one although it names commands
+  for (const args of [
+    ['porady', '--format', 'json'],
+    ['check', '--format', 'sarif'],
+  ]) {
+    r = stonekeep(...args);
+    let names = false;
+    try {
+      names = JSON.stringify(JSON.parse(r.out)).includes(JSON.stringify(launcher).slice(1, -1));
+    } catch {
+      names = false;
+    }
+    check(`${args.join(' ')} stays JSON and names the launcher in its hints`, names, r.all);
+  }
+  // a shell may leave files of its own in the home folder; they are not the program's
+  const shellHome = emptyComputer(join(work, 'powloka'));
+  const shells = windows
+    ? [
+        // encoded: PowerShell gets the line as a person types it, not as the arguments of a program
+        [
+          'PowerShell',
+          [
+            'powershell.exe',
+            [
+              ...['-NoProfile', '-NonInteractive', '-EncodedCommand'],
+              Buffer.from(`${printed}; exit $LASTEXITCODE`, 'utf16le').toString('base64'),
+            ],
+          ],
+        ],
+        // cmd.exe runs a quoted path without the `&` of PowerShell, as the instruction says
+        ['cmd.exe', ['cmd.exe', ['/d', '/s', '/c', `"${printed.replace(/^& /, '')}"`]]],
+      ]
+    : [['sh', ['sh', ['-c', printed]]]];
+  for (const [name, [shell, args]] of shells) {
+    const x = spawnSync(shell, args, {
+      cwd: project,
+      env: shellHome.env,
+      encoding: 'utf8',
+      windowsVerbatimArguments: true,
+    });
+    check(
+      `the printed command runs as it stands in ${name}`,
+      printed !== '' && x.status === 0 && shellHome.called().length === 0,
+      `${printed}\nkod ${x.status}\n${x.stdout}${x.stderr}${x.error ?? ''}`,
+    );
+  }
+
+  // The chapter about a person's request, command by command as the instruction prints it. Nobody
+  // answers a question here and no database listens: the commands have to get as far as that.
+  const manual = readFileSync(join(kit, 'INSTRUKCJA.md'), 'utf8').replaceAll('\r\n', '\n');
+  const commandsIn = (text) => {
+    let block; // the language of the block that is open; '' is a block of commands
+    return text
+      .split('\n')
+      .filter((line) => {
+        const fence = /^ *```(\w*)$/.exec(line);
+        if (fence) block = block === undefined ? fence[1] : undefined;
+        return !fence && block === '' && line.trim().startsWith('stonekeep ');
+      })
+      .map((line) => line.trim());
+  };
+  const chapter = /^## 4\. Wniosek osoby: sam plan\n([\s\S]*?)^## /m.exec(manual)?.[1] ?? '';
+  const asPrinted = (line, env = pc.env) =>
+    run(launcher, line.split(' ').slice(1), { cwd: project, env, shell: windows });
+  check(
+    'the instruction has the chapter about a request of a person, with its commands',
+    commandsIn(chapter).join('\n') ===
+      'stonekeep setup --offline\nstonekeep discover\nstonekeep delete --subject 1\nstonekeep export --subject 1 --dry-run',
+    commandsIn(chapter).join('\n'),
+  );
+  check(
+    'it says that the trial ends at the plan and carries out no request',
+    ['delete --apply', 'export -o', 'mask --apply'].every((c) => chapter.includes(c)) &&
+      chapter.includes('Wniosku osoby tym zestawem się nie wykonuje') &&
+      !manual.includes('nie ma ich w zestawie'),
+  );
+  const withMysql = facts.packages.some((p) => p.name === 'mysql2');
+  check(
+    withMysql
+      ? 'it names MySQL and MariaDB, which the kit can reach'
+      : 'it says that MySQL and MariaDB are not served yet',
+    chapter.includes(withMysql ? 'PostgreSQL, MySQL albo MariaDB' : 'jeszcze nie obsługuje') &&
+      !manual.includes('{{'),
+  );
+  const triedToConnect = (text) => /ECONNREFUSED|ENETUNREACH|EHOSTUNREACH/.test(text);
+  const variable = /`(STONEKEEP_[A-Z_]+)`/.exec(chapter)?.[1] ?? '';
+  const withAddress = { ...pc.env, [variable]: 'postgres://u:p@127.0.0.1:1/x' };
+  const connector = join(project, 'stonekeep.connector.yaml');
+  r = asPrinted('stonekeep setup --offline');
+  const proposal = [...r.out.matchAll(/^\+ (.*)$/gm)].map((l) => `${l[1]}\n`).join('');
+  check(
+    'setup --offline proposes the connector file without a network, and saves nothing unasked',
+    r.code === 1 &&
+      /^subject:\n {2}table: users\n {2}key: id$/m.test(proposal) &&
+      // the lines of the file are shown as the file will hold them
+      proposal.includes('proposed by `stonekeep setup`') &&
+      !existsSync(connector),
+    r.all,
+  );
+  check(
+    'the instruction says that it only shows the proposal where nobody can answer',
+    /Bez terminala.*niczego nie zapisuje i kończy się kodem 1\./.test(
+      chapter.replaceAll(/\s+/g, ' '),
+    ),
+  );
+  writeFileSync(connector, proposal); // what the answer "tak" saves
+  r = asPrinted('stonekeep discover');
+  check(
+    'the variable of the address is the one that the program asks for',
+    variable !== '' && r.code === 2 && r.err.includes(variable) && !triedToConnect(r.all),
+    r.all,
+  );
+  r = asPrinted('stonekeep discover', withAddress);
+  check('discover reaches for the database', r.code === 2 && triedToConnect(r.err), r.all);
+  r = asPrinted('stonekeep delete --subject 1', withAddress);
+  check(
+    'the dry run of delete reaches for the database and says that nothing was changed',
+    triedToConnect(r.all) && /PRÓBA: .*niczego nie zmieniono/.test(r.all),
+    r.all,
+  );
+  const filesBefore = own().join();
+  r = asPrinted('stonekeep export --subject 1 --dry-run', withAddress);
+  check(
+    'the dry run of export reaches for the database and writes no file',
+    r.code === 2 && triedToConnect(r.all) && own().join() === filesBefore,
+    r.all,
+  );
+  if (withMysql) {
+    writeFileSync(connector, 'version: 1\nconnector: mysql\nsubject: { table: users, key: id }\n');
+    r = asPrinted('stonekeep discover', { ...pc.env, [variable]: 'mysql://u:p@127.0.0.1:1/x' });
+    check(
+      'MySQL: discover reaches for the database and misses no package',
+      r.code === 2 && !r.err.includes('brakuje pakiet') && triedToConnect(r.err),
+      r.all,
+    );
+  }
+  rmSync(connector);
+  // the first day: the tag is the present state, and the list of what is there is on the screen
+  check(
+    'the instruction shows the list of the present state with a command that is in it',
+    commandsIn(manual).includes('stonekeep scan --dry-run') &&
+      manual.includes('co się zmieniło') &&
+      manual.includes('Porównano wersję z nią samą'),
+  );
+  const filesNow = own().join();
+  r = asPrinted('stonekeep scan --dry-run');
+  check(
+    'scan --dry-run lists the fields and writes nothing',
+    r.code === 0 && r.out.includes('users.telefon') && own().join() === filesNow,
+    r.all,
+  );
+  r = stonekeep('wydanie', '--base', 'v1.0', '--client', 'Sklep', '-o', 'raport-pierwszy');
+  check(
+    'wydanie against the present state says so, in the words that the instruction quotes',
+    r.code === 1 && r.out.includes('Porównano wersję z nią samą'),
+    r.all,
+  );
+  rmSync(join(project, 'raport-pierwszy'), { recursive: true, force: true });
+
   r = stonekeep('odlacz', '--apply');
   check(
     'odlacz leaves the project as it was',
@@ -215,7 +383,6 @@ try {
     STONEKEEP_CONSENT_SECRET: 'x'.repeat(40),
   };
   // a closed port refuses; in a network without a route (the sealed proof on Linux) nothing is reachable
-  const triedToConnect = (text) => /ECONNREFUSED|ENETUNREACH|EHOSTUNREACH/.test(text);
   r = run(launcher, ['discover'], { cwd: project, env: closed, shell: windows });
   check(
     'the database commands reach for the database and miss no package',
@@ -244,7 +411,6 @@ try {
     check(`refuses, before it connects: stonekeep ${args.join(' ')}`, ok && untouched, r.all);
   }
   // the ledger of consents needs the part that is left out, and a plan has to look into it
-  const connector = join(project, 'stonekeep.connector.yaml');
   writeFileSync(connector, readFileSync(connector, 'utf8').replace(/^consent:.*\n/m, ''));
   r = inKit('delete', '--subject', '1');
   check(
