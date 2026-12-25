@@ -133,25 +133,37 @@ export function sanitizeDbError(error: unknown, context: string): StonekeepError
   );
 }
 
-/** A quoted name, a text, or a mark for a value outside both: `"cena$1"` and `'$1'` hold no mark. */
-const MARK = /"(?:[^"]|"")*"|'(?:[^']|'')*'|\$(\d+)/g;
+/**
+ * A quoted name, a text, or a mark for a value outside both: `"cena$1"` and `'$1'` hold no mark. With the
+ * mark comes the type it is cast to on the spot (`$1::text`, `$2::text[]`), if any.
+ */
+const MARK = /"(?:[^"]|"")*"|'(?:[^']|'')*'|\$(\d+)(\s*::\s*[A-Za-z_][A-Za-z0-9_.]*(?:\s*\[\])?)?/g;
 
 /**
- * A statement with only the values its text uses, numbered again from 1. A value that an optional part of
- * the text would have used cannot be typed by the server (42P18), and with positional marks it would shift
- * every value after it.
+ * A statement as the server can type it, with its values numbered again from 1.
+ *
+ * Only the values its text uses: a value that an optional part of the text would have used cannot be typed
+ * by the server (42P18), and with positional marks it would shift every value after it.
+ *
+ * And one mark for one type: the server types a mark once, by its first use, so `$1::text IS NOT NULL AND
+ * "id" = $1` compares an integer key with a text (42883). A value that is cast in one place and bare in
+ * another, or cast to two types, gets a mark for each, with the same value behind them. Every statement of
+ * a run passes here, so no statement has to remember it.
  */
 export function onlyUsed(text: string, values: readonly unknown[]): [string, unknown[]] {
-  const used = [
-    ...new Set([...text.matchAll(MARK)].flatMap((m) => (m[1] === undefined ? [] : Number(m[1])))),
-  ].sort((a, b) => a - b);
-  if (used.length === values.length && used.every((n, i) => n === i + 1))
+  const kind = (cast?: string): string => (cast ?? '').replace(/\s+/g, '').toLowerCase();
+  /** `3` for the bare `$3`, `3::text` for the cast one: each is a mark of its own. */
+  const seen = new Map<string, number>();
+  for (const m of text.matchAll(MARK))
+    if (m[1] !== undefined) seen.set(`${m[1]}${kind(m[2])}`, Number(m[1]));
+  const used = [...seen].sort(([, a], [, b]) => a - b);
+  if (used.length === values.length && used.every(([, n], i) => n === i + 1))
     return [text, [...values]];
-  const now = new Map(used.map((n, i) => [n, i + 1]));
+  const now = new Map(used.map(([key], i) => [key, i + 1]));
   return [
-    text.replace(MARK, (whole: string, n?: string) =>
-      n === undefined ? whole : `$${now.get(Number(n)) ?? n}`,
+    text.replace(MARK, (whole: string, n?: string, cast?: string) =>
+      n === undefined ? whole : `$${now.get(`${n}${kind(cast)}`) ?? n}${cast ?? ''}`,
     ),
-    used.map((n) => values[n - 1]),
+    used.map(([, n]) => values[n - 1]),
   ];
 }
