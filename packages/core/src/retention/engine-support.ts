@@ -151,7 +151,7 @@ export function checkEngineSupport(
               table,
               explanation:
                 `Wymagane dane dokumentu są tylko w tabeli ${table}, którą silnik usuwa razem z osobą ` +
-                '(albo anonimizuje). Zachowany dokument straci te dane. Trzeba je skopiować do samego dokumentu ' +
+                '(albo czyści z jej danych). Zachowany dokument straci te dane. Trzeba je skopiować do samego dokumentu ' +
                 'przed usunięciem albo zachować tabelę regułą retain.',
             }
           : {
@@ -214,8 +214,8 @@ export function checkEngineSupport(
           table,
           column,
           explanation:
-            `Kolumna ${table}.${column} jest wymagana w dokumencie, a reguła retain.anonymize ją zanonimizuje. ` +
-            'Usuń ją z listy anonimizacji.',
+            `Kolumna ${table}.${column} jest wymagana w dokumencie, a reguła retain.anonymize ją wyczyści. ` +
+            'Usuń ją z listy retain.anonymize.',
         });
       }
       // A mandatory column that is itself a link to a deleted parent is overwritten.

@@ -34,7 +34,9 @@ const OURS = ['core', 'connectors', 'ai', 'cli'];
 /** Published too, but nothing here installs them: only their contents are checked. */
 const ALSO_PUBLISHED = ['mcp', 'react'];
 const LIBRARIES = ['fflate', 'yaml', 'zod'];
-const MAX_MB = 10;
+/** Half of it is zod, yaml and fflate. A limit against surprises, not a promise: raised from 10 for 0.10.0,
+ * which brought the analysis of code, reports, retention, the panel, two providers and two databases. */
+const MAX_MB = 12;
 const windows = process.platform === 'win32';
 
 const say = (text) => process.stdout.write(`${text}\n`);

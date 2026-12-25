@@ -152,8 +152,8 @@ tbody th small{display:inline;color:#333;font-size:9.5pt}
 .next b{font-family:Georgia,serif;font-size:11pt}
 .foot code{font:inherit;font-weight:600}
 .foot{margin:1.2mm 0 0;padding-top:1.2mm;border-top:.6pt solid #161616;font-size:9.5pt;color:#222;break-inside:avoid}
-dl{margin:0}dt{font-weight:600;display:inline}dt::after{content:" — ";font-weight:400}dd{display:inline;margin:0}dd::after{content:"";display:block;margin-bottom:.6mm}
-.q{font-size:9.5pt;color:#222}.q::before{content:" — "}
+dl{margin:0}dt{font-weight:600;display:inline}dt::after{content:": ";font-weight:400}dd{display:inline;margin:0}dd::after{content:"";display:block;margin-bottom:.6mm}
+.q{font-size:9.5pt;color:#222}.q::before{content:" "}
 @media print{.page{max-width:none;padding:0}}
 col.c1{width:30%}col.c2{width:18.5%}
 @media screen{.badge{white-space:normal;max-width:100%}.stc{white-space:normal}col.c1{width:27%}col.c2{width:27%}}

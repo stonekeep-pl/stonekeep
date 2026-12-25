@@ -222,7 +222,7 @@ export function planEngineSupport(
             code: 'config_differs_from_plan',
             table,
             column,
-            explanation: `Konfiguracja silnika anonimizuje kolumnę ${ref}, której plan nie pozwala usunąć.`,
+            explanation: `Konfiguracja silnika czyści kolumnę ${ref}, której plan nie pozwala usunąć.`,
           });
         }
         continue;
