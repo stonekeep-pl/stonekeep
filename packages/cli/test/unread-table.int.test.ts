@@ -145,6 +145,17 @@ describe('a table this role may not read has a foreign key to her rows', () => {
         expect(r.people).toEqual([{ id: 2 }]);
         expect(r.code).toBe(4);
         expect(r.config).not.toMatch(/unrelated|opinie/);
+        // Before the run another role can still find her; after it nobody can, and the text says so.
+        const said = r.out.replace(/\s+/g, ' ');
+        const last = said.slice(said.lastIndexOf('ZAKOŃCZONO'));
+        expect(said.slice(0, said.lastIndexOf('ZAKOŃCZONO'))).toMatch(
+          /Uruchom polecenie rolą, która może ją czytać, przed wykonaniem planu: po nim wpisu tej osoby nie będzie/,
+        );
+        expect(last).toMatch(/Gotowe: w jednej transakcji zmieniono [1-9]/);
+        expect(last).toMatch(
+          /Wpisu tej osoby już nie ma, więc żadne polecenie jej nie znajdzie: sprawdź te wiersze ręcznie/,
+        );
+        expect(last).not.toMatch(/Uruchom polecenie rolą/);
       }
     },
     240_000,

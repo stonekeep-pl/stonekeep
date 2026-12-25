@@ -336,11 +336,18 @@ const NOT_SEARCHED: Readonly<Record<NonNullable<UncoveredTable['why']>, string>>
     'tę wartość tej osoby ma też inna osoba, więc nie szukano jej w innych tabelach; sprawa zostaje otwarta, dopóki ktoś nie sprawdzi jej wierszy ręcznie',
 };
 /** Why rows stay that a table needs, or may need, which this role may not read. */
-const unreadPl = (tables: readonly string[], below = false): string => {
+const unreadPl = (tables: readonly string[], below = false, person?: 'goes' | 'gone'): string => {
   const where = below ? 'do tych wierszy albo do wierszy pod nimi' : 'do tych wierszy';
-  return tables.length === 1
-    ? `tabela ${tables[0] ?? ''}, której ta rola nie może czytać, ma klucz obcy ${where}. Nie wiadomo, których z nich potrzebuje, więc zostają wszystkie. Uruchom polecenie rolą, która może ją czytać`
-    : `tabele ${tables.join(', ')}, których ta rola nie może czytać, mają klucze obce ${where}. Nie wiadomo, których z nich potrzebują, więc zostają wszystkie. Uruchom polecenie rolą, która może je czytać`;
+  const one = tables.length === 1;
+  const role = `rolą, która może ${one ? 'ją' : 'je'} czytać`;
+  // Another role finds her only while her own row is there: as in `WITHOUT_HER` of the report.
+  const way =
+    person === 'gone'
+      ? `Wpisu tej osoby już nie ma, więc żadne polecenie jej nie znajdzie: sprawdź te wiersze ręcznie ${role}, i zapisz wynik`
+      : `Uruchom polecenie ${role}${person === 'goes' ? ', przed wykonaniem planu: po nim wpisu tej osoby nie będzie i żadne polecenie już jej nie znajdzie' : ''}`;
+  return one
+    ? `tabela ${tables[0] ?? ''}, której ta rola nie może czytać, ma klucz obcy ${where}. Nie wiadomo, których z nich potrzebuje, więc zostają wszystkie. ${way}`
+    : `tabele ${tables.join(', ')}, których ta rola nie może czytać, mają klucze obce ${where}. Nie wiadomo, których z nich potrzebują, więc zostają wszystkie. ${way}`;
 };
 /** The way out for a script where a dialog would offer "this column never names a customer". */
 const guessedPl = (u: UncoveredTable): string =>
@@ -351,7 +358,7 @@ const guessedPl = (u: UncoveredTable): string =>
       return `. W wierszach pod nimi jest w kolumnie ${table}.${c} numer innego klienta. Jeśli ta kolumna nigdy nie wskazuje klienta (np. to numer pracownika), zapisz to w konfiguracji: tables: { ${table}: { notPerson: [{ column: ${c}, reason: 'dlaczego' }] } }`;
     })
     .join('');
-const untouchedPl = (u: UncoveredTable): string => {
+const untouchedPl = (u: UncoveredTable, person?: 'goes' | 'gone'): string => {
   const n = rowsPl(u.rows ?? 0);
   if (u.reason === 'materialized_view')
     return `widok zmaterializowany, ${n} z danymi tej osoby. Odśwież go: REFRESH MATERIALIZED VIEW ${u.table}`;
@@ -370,7 +377,7 @@ const untouchedPl = (u: UncoveredTable): string => {
   if (u.notCleared)
     return `${n} bez zmian mimo odpowiedzi „to jej dane”: anonimizacja nie obejmuje wierszy, których z tą osobą nie łączy żaden klucz. Usuń je zwykłym usuwaniem, bez --mode anonymize`;
   if (u.heldBelow && u.unread?.length)
-    return `${rowsStayPl(u.rows ?? 0)} mimo odpowiedzi „to jej dane”: ${unreadPl(u.unread, true)}${u.emptied?.length ? `. Znika z nich tylko numer tej osoby (${u.emptied.join(', ')})` : ''}`;
+    return `${rowsStayPl(u.rows ?? 0)} mimo odpowiedzi „to jej dane”: ${unreadPl(u.unread, true, person)}${u.emptied?.length ? `. Znika z nich tylko numer tej osoby (${u.emptied.join(', ')})` : ''}`;
   if (u.heldBelow && u.emptied?.length)
     return `${rowsStayPl(u.rows ?? 0)} mimo odpowiedzi „to jej dane”: zależą od nich wiersze innych osób albo zapisy, które muszą zostać. Znika z nich tylko numer tej osoby (${u.emptied.join(', ')})${guessedPl(u)}`;
   if (u.heldBelow)
@@ -453,6 +460,7 @@ function printDelete(r: DeleteResult, io: Io): void {
   io.stdout(
     `${r.mode === 'delete' ? 'Plan usunięcia' : 'Plan czyszczenia danych'} (klucza osoby nie pokazuję):\n`,
   );
+  const person = r.personGoes ? (r.dryRun ? 'goes' : 'gone') : undefined;
   const w = r.steps.reduce((w, s) => Math.max(w, s.table.length), 5);
   for (const s of r.steps) {
     const cols = s.columns.length > 0 ? `  [${s.columns.join(', ')}]` : '';
@@ -473,7 +481,7 @@ function printDelete(r: DeleteResult, io: Io): void {
       );
   for (const u of r.uncovered ?? [])
     io.stdout(
-      `  bez zmian  ${u.table}${u.columns?.length ? ` (${u.columns.join(', ')})` : ''}: ${untouchedPl(u)}${u.parent !== undefined ? ` ${u.parent}` : ''}\n`,
+      `  bez zmian  ${u.table}${u.columns?.length ? ` (${u.columns.join(', ')})` : ''}: ${untouchedPl(u, person)}${u.parent !== undefined ? ` ${u.parent}` : ''}\n`,
     );
   if (r.unrelated?.length)
     io.stdout(`  uznane za niezwiązane z tymi osobami: ${r.unrelated.join(', ')}\n`);
@@ -484,7 +492,7 @@ function printDelete(r: DeleteResult, io: Io): void {
   for (const f of r.sideEffects ?? [])
     io.stdout(
       `  sprawdź    ${f.trigger === undefined ? f.table : `${f.table}.${f.trigger}`}: ${CHECK[f.cause] ?? f.cause}\n` +
-        (f.unread?.length ? `             ${unreadPl(f.unread)}.\n` : '') +
+        (f.unread?.length ? `             ${unreadPl(f.unread, false, person)}.\n` : '') +
         (f.guessed ?? [])
           .map((g) => {
             const t = g.slice(0, g.lastIndexOf('.'));

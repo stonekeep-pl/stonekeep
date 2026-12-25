@@ -201,7 +201,11 @@ An empty table holds as well: without the right to read nobody can tell that it 
 the table lets go what no row needs. The dialog saves no answer about a table that nobody read; a person who
 looked there in another way writes `unrelatedTables` by hand, and that line ends the search there but lets no
 row go. A table with row level security is not covered by this: the database refuses then (23503), and nothing
-is changed.
+is changed. A key
+of such a table onto a column that the run empties (her number in a row that stays) is not seen either:
+the database refuses with 23503 and nothing is changed. Where the plan deletes her own row, the advice
+to run the command with another role is given for the time before the plan; after the run the text
+says that her record is gone and the rows have to be checked by hand.
 
 **What a script is told where a dialog would ask.** A row that `--place` called hers and that stays
 because a row below it has the number of another customer in a column without a key and without the
