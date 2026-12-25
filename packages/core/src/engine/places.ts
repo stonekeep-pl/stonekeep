@@ -352,12 +352,12 @@ export async function nobodyBelow(
             const same = here.flatMap((c) =>
               theirs.map(
                 (o) =>
-                  `lower(btrim(${asText(`o.${q(o)}`)})) = lower(btrim(${asText(`${at}.${q(c)}`)}))`,
+                  `lower(btrim(${asText(`${at}.${q(c)}`)})) ${EQ} ANY (SELECT lower(btrim(${asText(`o.${q(o)}`)})) FROM ${qt(catalog.schema, person)} o WHERE NOT (o.${q(key)} = $1))`,
               ),
             );
             // A count comes back as text from some drivers.
             const r = await client.query<{ n: number | string }>(
-              `SELECT count(*)::int AS n FROM ${at} WHERE ${among} AND EXISTS (SELECT 1 FROM ${qt(catalog.schema, person)} o WHERE NOT (o.${q(key)} = $1) AND (${same.join(' OR ')}))`,
+              `SELECT count(*)::int AS n FROM ${at} WHERE ${among} AND (${same.join(' OR ')})`,
               values,
             );
             contactOfOther = Number(r.rows[0]?.n ?? 0);
@@ -487,7 +487,8 @@ export async function lookInPlaces(
         const also = numbers
           .map(
             (c, i) =>
-              `, (EXISTS (SELECT 1 FROM ${qt(schema, person)} o WHERE NOT (o.${q(key)} = $1) AND ${trimmed(`o.${q(c)}`)} ${EQ} ${trimmed(`c.${q(column)}`)}))::text AS a${i}`,
+              // Not a search of the people for every row: the set is read once, and the server hashes it.
+              `, (${trimmed(`c.${q(column)}`)} ${EQ} ANY (SELECT ${trimmed(`o.${q(c)}`)} FROM ${qt(schema, person)} o WHERE NOT (o.${q(key)} = $1)))::text AS a${i}`,
           )
           .join('');
         const r = await client.query<{ k: string; v: string; h: string } & Record<string, string>>(
@@ -1026,9 +1027,14 @@ export async function lookInPlaces(
           `SELECT ${numbers
             .map(
               (n, i) =>
-                `bool_or(EXISTS (SELECT 1 FROM ${qt(schema, person)} o WHERE NOT (o.${q(key)} = $1) AND (${numbered
-                  .map((c) => `btrim(${asText(`o.${q(n)}`)}) ${EQ} btrim(${asText(`c.${q(c)}`)})`)
-                  .join(' OR ')})))::text AS a${i}`,
+                // The numbers of the other people are read once for a column of theirs and hashed: a search
+                // of the people for every found row took 16 s where a million rows were looked through.
+                `bool_or(${numbered
+                  .map(
+                    (c) =>
+                      `btrim(${asText(`c.${q(c)}`)}) ${EQ} ANY (SELECT btrim(${asText(`o.${q(n)}`)}) FROM ${qt(schema, person)} o WHERE NOT (o.${q(key)} = $1))`,
+                  )
+                  .join(' OR ')})::text AS a${i}`,
             )
             .join(', ')} FROM ${qt(schema, table)} c WHERE ${among}`,
           params,
