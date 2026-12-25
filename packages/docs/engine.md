@@ -833,6 +833,10 @@ identical staging data.
 
 ## Known limitations
 
+- With about a million people, a large table of text without a key to them may not be searched within
+  `connection.searchTimeoutMs`: whose number each found value also is needs all the people read for every found row,
+  because PostgreSQL does not hash a set that does not fit `work_mem`. The run says which table was not searched, and
+  the request stays open. With tens of thousands of people such a table takes seconds.
 - A column whose name is no regular singular of another table (`dziecko_id` beside `dzieci`, `person_id` beside
   `people`, `child_id`, `gosc_id`, `prac_id`) is not known to point at that table. Where it holds her number, the
   question is the plain one, and it warns: "to może być numer kogoś lub czegoś innego. Zajrzyj do wiersza, zanim
