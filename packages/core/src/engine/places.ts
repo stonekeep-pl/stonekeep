@@ -1061,8 +1061,13 @@ export async function lookInPlaces(
       const from = [
         ...new Set(numbered.flatMap((c) => keysFor(known, c).map((k) => k.column))),
       ].sort();
+      // A value found as "hers alone" (her long number) may be the key of another person all the same:
+      // those columns are asked too, so that no sentence says it points at her only.
+      const compared = [
+        ...new Set([...numbered, ...left.map((l) => l.column).filter((c) => wider.has(c))]),
+      ];
       const alsoHis: string[] = [];
-      if (numbered.length > 0 && table !== person) {
+      if (compared.length > 0 && table !== person) {
         const numbers = herKeyColumns(catalog, config).map((c) => c.name);
         const params: unknown[] = [subject];
         const among = ids.among(table, [...these], params);
@@ -1072,7 +1077,7 @@ export async function lookInPlaces(
               (n, i) =>
                 // The numbers of the other people are read once for a column of theirs and hashed: a search
                 // of the people for every found row took 16 s where a million rows were looked through.
-                `bool_or(${numbered
+                `bool_or(${compared
                   .map(
                     (c) =>
                       `btrim(${asText(`c.${q(c)}`)}) ${EQ} ANY (SELECT btrim(${asText(`o.${q(n)}`)}) FROM ${qt(schema, person)} o WHERE NOT (o.${q(key)} = $1))`,
@@ -1088,7 +1093,7 @@ export async function lookInPlaces(
       }
       out.open.push({
         ...place,
-        ...(from.length > 0 && (alsoHis.length > 0 || from.some((c) => c !== key))
+        ...(alsoHis.length > 0 || from.some((c) => c !== key)
           ? { by: { from, ...(alsoHis.length > 0 ? { alsoHis } : {}) } }
           : {}),
         ...(record !== undefined ? { record } : {}),

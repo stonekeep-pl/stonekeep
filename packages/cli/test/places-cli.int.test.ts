@@ -198,7 +198,7 @@ describe('one question about one table', () => {
     for (const line of [
       'notatki: w 1 wierszu jest jej adres e-mail (kolumna email).',
       'notatki: w 1 wierszu jest jej numer telefonu (kolumna telefon).',
-      'notatki: w 1 wierszu kolumna dotyczy ma numer tej osoby, ale jej nazwa nie mówi, że chodzi o osobę.',
+      'notatki: w 1 wierszu kolumna dotyczy ma numer tej osoby, ale jej nazwa nie mówi, że chodzi o osobę: to może być numer kogoś lub czegoś innego. Zajrzyj do wiersza, zanim odpowiesz.',
     ])
       expect(r.stdout).toContain(line);
     expect(r.code).toBe(0);

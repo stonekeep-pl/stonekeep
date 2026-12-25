@@ -94,7 +94,7 @@ describe('delete', () => {
     await sql(url, NOTES);
     const r = await run(DELETE, []);
     expect(r.stdout).toContain(
-      'uwagi: w 1 wierszu kolumna dotyczy ma numer tej osoby, ale jej nazwa nie mówi, że chodzi o osobę.',
+      'uwagi: w 1 wierszu kolumna dotyczy ma numer tej osoby, ale jej nazwa nie mówi, że chodzi o osobę: to może być numer kogoś lub czegoś innego. Zajrzyj do wiersza, zanim odpowiesz.',
     );
     expect(r.code).toBe(4);
     expect(await ids('uwagi')).toEqual([1, 2]);

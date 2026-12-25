@@ -116,3 +116,27 @@ describe('her customer number with leading zeros', () => {
     120_000,
   );
 });
+
+describe('a long number that is the key of another customer', () => {
+  it('is never said to point only at her, and "hers" is not offered without the warning', async () => {
+    const url = await harness.newDatabase();
+    await sql(
+      url,
+      `CREATE TABLE klienci (id bigint PRIMARY KEY, email text, nr_klienta text);
+       INSERT INTO klienci VALUES (9000000001, 'ola@sklep.test', '9000000002'), (9000000002, 'jan@sklep.test', 'N-1');
+       CREATE TABLE notatki (id int PRIMARY KEY, kto bigint, tresc text); INSERT INTO notatki VALUES (2, 9000000002, 'x');`,
+    );
+    const dry = await run(url, '9000000001', ['delete']);
+    // The dialog, with Enter to every question: what it says before anybody answers.
+    const said = await run(url, '9000000001', ['delete', '--apply'], (q) =>
+      /^Zapisać|^Wykona/.test(q) ? 'nie' : '',
+    );
+    for (const out of [dry.out, said.out]) {
+      expect(out).not.toMatch(/notatki[^.]*wskazują tylko tę osobę/);
+      expect(out).toMatch(
+        /notatki: w 1 wierszu[^.]*\.[^.]*Uwaga: ta wartość jest też numerem innej osoby \(kolumna id w tabeli klienci\)/,
+      );
+    }
+    expect(await sql(url, 'SELECT id FROM notatki')).toEqual([{ id: 2 }]);
+  }, 120_000);
+});
