@@ -124,3 +124,21 @@ export function sanitizeDbError(error: unknown, context: string): StonekeepError
     `Database connection or driver error during ${context}${code ? ` (${code})` : ''}`,
   );
 }
+
+/**
+ * A statement with only the values its text uses, numbered again from 1. A value that an optional part of
+ * the text would have used cannot be typed by the server (42P18), and with positional marks it would shift
+ * every value after it.
+ */
+export function onlyUsed(text: string, values: readonly unknown[]): [string, unknown[]] {
+  const used = [...new Set([...text.matchAll(/\$(\d+)/g)].map((m) => Number(m[1])))].sort(
+    (a, b) => a - b,
+  );
+  if (used.length === values.length && used.every((n, i) => n === i + 1))
+    return [text, [...values]];
+  const now = new Map(used.map((n, i) => [n, i + 1]));
+  return [
+    text.replace(/\$(\d+)/g, (_, n: string) => `$${now.get(Number(n)) ?? n}`),
+    used.map((n) => values[n - 1]),
+  ];
+}

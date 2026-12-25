@@ -11,7 +11,7 @@ import {
   type ColumnInfo,
   type ForeignKeyInfo,
 } from '../src/engine/index.js';
-import { qt } from '../src/engine/sql.js';
+import { onlyUsed, qt } from '../src/engine/sql.js';
 
 const col = (over: Partial<ColumnInfo> = {}): ColumnInfo => ({
   name: 'email',
@@ -140,6 +140,24 @@ describe('Masker', () => {
     expect(defaultStrategy(col({ name: 'first_name' }), 'person-name')).toBe('first-name');
     expect(defaultStrategy(col({ name: 'postal_code' }), 'postal-address')).toBe('zip');
     expect(defaultStrategy(col({ udtName: 'jsonb', nullable: false }), 'x')).toBe('json-empty');
+  });
+});
+
+describe('a statement put together from optional parts', () => {
+  it('keeps what its text uses, numbered again, and nothing else', () => {
+    expect(onlyUsed('SELECT $1::int, $2::text', [1, 'a'])).toEqual([
+      'SELECT $1::int, $2::text',
+      [1, 'a'],
+    ]);
+    expect(onlyUsed('SELECT x = ANY ($2::text[])', ['key', ['5']])).toEqual([
+      'SELECT x = ANY ($1::text[])',
+      [['5']],
+    ]);
+    expect(onlyUsed('SELECT $3, $1, $3, $12', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])).toEqual([
+      'SELECT $2, $1, $2, $3',
+      [1, 3, 12],
+    ]);
+    expect(onlyUsed("SELECT 'a' ~ '^[0-9]+$'", ['key'])).toEqual(["SELECT 'a' ~ '^[0-9]+$'", []]);
   });
 });
 
