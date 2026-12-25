@@ -1,10 +1,11 @@
 import { resolve } from 'node:path';
-import pg from 'pg';
+import type pg from 'pg';
 import { NOTHING_FOREIGN, letTriggersReachThem } from './parts.js';
 import { dateInZone } from '../dsar/calendar.js';
 import { summarizeBreach, type BreachImpact, type BreachTableImpact } from '../breach.js';
 import { CommitUnknownError, StonekeepError } from '../errors.js';
 import { normalizeName } from '../normalize.js';
+import { loadOptional } from '../optional.js';
 import { ANSWER_MARGIN_MS, commit, tolerateConnectionLoss } from './commit.js';
 
 import { ROW_ALIAS, SUBJECT_ALIAS, subjectRowsSql } from './breach.js';
@@ -12,8 +13,9 @@ import { planCopy, type CopyPlan } from './copy.js';
 import { acceptedColumns, watchRowsThatStay } from './staying.js';
 import { hangingRows } from './hanging.js';
 import { buildExportZip, sha256Hex, writeFileAtomic, type ExportTable } from './bundle.js';
-import { applyConfig, introspect, type Catalog } from './catalog.js';
+import { applyConfig, introspect, type Catalog, type TableInfo } from './catalog.js';
 import { emptyTable, type ConnectorConfig } from './config.js';
+import { sqlOf, type Dialect } from './dialect.js';
 import { hisByGuess } from './walls.js';
 import { herKeys, holdsKey, keysFor } from './her-keys.js';
 import { buildScopes, childrenFirst, pointsAt, type Scope } from './graph.js';
@@ -23,16 +25,29 @@ import { andBelow, holdsPeople, listsToName, usedLists } from './others.js';
 import { askOwnership, outgrownAnswers, askRetention } from './ownership.js';
 import { passwordMark } from './password-key.js';
 import { emptyStep, placeInto, placeSteps, withBelow } from './places.js';
-import { goingRows, planRows, type RowId, type RowPlan, type StayReason } from './row-plan.js';
+import {
+  goingRows,
+  planRows,
+  type RowId,
+  type RowIds,
+  type RowPlan,
+  type StayReason,
+} from './row-plan.js';
 import { buildStatements, type PlannedStep, type Statements } from './statements.js';
 import { isMissing, schemaChanged, schemaMark, schemaText } from './schema-mark.js';
-import { largeObjectsOf, onlyHersGone } from './large-objects.js';
+import { largeObjectsOf, onlyHersGone, type LargeObjects } from './large-objects.js';
 import { objectColumns } from './object-places.js';
 import { Rehearsed, lookEverywhere, takeOver, type Looked, type ToLook } from './looking.js';
 import { shortly } from './short-reads.js';
 import { publications, replicationSlots } from './replication.js';
-import { readSystemChanges } from './unseen.js';
-import { acceptedFunctions, beforeReading, Permission, unseenCode } from './ways-out.js';
+import { readSystemChanges, type LargeChanges } from './unseen.js';
+import {
+  acceptedFunctions,
+  beforeReading,
+  Permission,
+  unseenCode,
+  type Unseen,
+} from './ways-out.js';
 import type { OwnCode } from './own-code.js';
 import { unsupported } from './unsupported.js';
 import {
@@ -61,9 +76,9 @@ import {
   retentionForbids,
   recordChanged,
   scopeRefused,
-  type Done,
   onePerson,
   rowsStayed,
+  type Done,
   subjectNotFound,
   type Surroundings,
 } from './scope.js';
@@ -103,8 +118,19 @@ import type {
   UntriedValue,
   Statement,
 } from './types.js';
+import { CONFIRMED_BY_RUN } from './types.js';
 
-type Types = typeof rawTypes | typeof exportTypes;
+export type Types = typeof rawTypes | typeof exportTypes;
+
+/** What a deletion would do, for the question whether it can run here at all. */
+export interface Gate {
+  catalog: Catalog;
+  config: ConnectorConfig;
+  around: Surroundings;
+  mode: DeleteMode;
+  /** Tables with rows of the plan. */
+  changing: ReadonlySet<string>;
+}
 
 export interface PostgresConnectorOptions {
   config: ConnectorConfig;
@@ -257,9 +283,9 @@ function hidden(
   return [...around.relations].flatMap(([table, rel]): UncoveredTable[] => {
     if (rel.schema !== catalog.schema || rel.partition) return [];
     const seen = catalog.tables.get(rel.name);
-    const blind = !seen || rel.columns.some((c) => !seen.columns.some((x) => x.name === c));
-    return blind || (scopes.has(table) && rel.rowSecurity)
-      ? [{ table, reason: 'not_readable' }]
+    const columns = rel.columns.filter((c) => seen?.columns.some((x) => x.name === c) !== true);
+    return columns.length > 0 || !seen || (scopes.has(table) && rel.rowSecurity)
+      ? [{ table, reason: 'not_readable', ...(seen && columns.length > 0 ? { columns } : {}) }]
       : [];
   });
 }
@@ -309,10 +335,18 @@ function unrelatedButLinked(
     : `unrelatedTables.${table}: tabela wisi kluczem obcym ${key} pod wierszami tej osoby, więc nie można jej uznać za niezwiązaną. Usuń ten wpis: jej wiersze wejdą do planu jak wiersze tabeli ${fk.refTable}`;
 }
 
-/** Postgres implementation of the Stonekeep connector interface. */
+/**
+ * The engine, and how it talks to PostgreSQL. `MysqlConnector` replaces the protected methods and
+ * nothing else, so every decision about rows is made in one place.
+ */
 export class PostgresConnector implements Connector {
-  private readonly config: ConnectorConfig;
-  private readonly url: string;
+  protected config: ConnectorConfig;
+  protected readonly url: string;
+  protected readonly sql: Dialect = sqlOf({});
+  /** The kind of server behind a report. Absent in the results of PostgreSQL, as it always was. */
+  get server(): 'mysql' | 'mariadb' | undefined {
+    return undefined;
+  }
   private readonly pii: PiiContext;
   private readonly log: EngineLogger;
 
@@ -328,7 +362,7 @@ export class PostgresConnector implements Connector {
    * An address alone is not enough (tunnels), and neither is the identifier: a copy restored from a
    * snapshot keeps it. Undefined when the server refuses to answer.
    */
-  private serverMark(client: pg.Client): Promise<string | undefined> {
+  protected serverMark(client: pg.Client): Promise<string | undefined> {
     return this.markOf(
       client,
       `(SELECT system_identifier FROM pg_control_system()),
@@ -340,7 +374,7 @@ export class PostgresConnector implements Connector {
    * For a plan, which lives for days and not for ever: a server that hides its identifier is told by
    * the moment it was started. After a restart the plan has to be made again.
    */
-  private async planMark(client: pg.Client): Promise<string | undefined> {
+  protected async planMark(client: pg.Client): Promise<string | undefined> {
     return (
       (await this.serverMark(client)) ??
       (await this.markOf(client, 'pg_postmaster_start_time(), current_database()'))
@@ -445,12 +479,13 @@ export class PostgresConnector implements Connector {
     return passwordMark(password, this.place, [subject, context]);
   }
 
-  private async withClient<T>(
+  protected async withClient<T>(
     context: string,
     types: Types,
     fn: (client: pg.Client) => Promise<T>,
   ): Promise<T> {
-    const client = new pg.Client({
+    const { default: driver } = await loadOptional(['pg'], () => import('pg'));
+    const client = new driver.Client({
       connectionString: this.url,
       types,
       application_name: 'stonekeep',
@@ -481,7 +516,7 @@ export class PostgresConnector implements Connector {
   }
 
   /** Run `fn` in a transaction; roll back on any error. */
-  private async transaction<T>(
+  protected async transaction<T>(
     client: pg.Client,
     begin: string,
     fn: () => Promise<T>,
@@ -509,6 +544,115 @@ export class PostgresConnector implements Connector {
     }
   }
 
+  protected introspect(client: pg.Client): Promise<Catalog> {
+    return introspect(client, this.config.connection.schema);
+  }
+  protected surroundings(client: pg.Client): Promise<Surroundings> {
+    return readSurroundings(client, this.config.connection.schema);
+  }
+  /** The databases a search went through, where a login may not see all of them. */
+  protected readonly searchedDatabases?: () => string[];
+  /** What this login may not see at all. PostgreSQL shows the names of everything to everybody. */
+  protected blind?(client: pg.Client): Promise<UncoveredTable[]>;
+  /** A mark of the tables as they are now: see `schema-mark.ts`. */
+  protected schemaMark(client: pg.Client): Promise<string> {
+    return schemaMark(client, this.config.connection.schema);
+  }
+  /** Exactly one row has this key, or nobody. With `lock` nobody else can change it. */
+  protected onePerson(client: pg.Client, subject: string, lock = false): Promise<boolean> {
+    const { connection, subject: person } = this.config;
+    return onePerson(client, connection.schema, person, subject, lock);
+  }
+  /** Text of everything that runs by itself, by names: for a plan that a person accepts. */
+  protected schemaText(client: pg.Client): Promise<string> {
+    return schemaText(client);
+  }
+  /** What can do something that no rollback takes back. `tables`: what the run changes, as `schema.table`. */
+  protected unseen(
+    client: pg.Client,
+    run: { firing: readonly ScopeFinding[]; around: Surroundings; tables: ReadonlySet<string> },
+    accepted: ReadonlySet<string>,
+  ): Promise<Unseen> {
+    const { connection, subject } = this.config;
+    return unseenCode(client, connection.schema, subject.table, accepted, {
+      tables: run.tables,
+      fires: run.firing.length > 0,
+    });
+  }
+  /** Copies that the server itself keeps or sends on. */
+  protected async copies(
+    client: pg.Client,
+    deleted: readonly string[],
+    changed: readonly string[],
+  ): Promise<{ refusals: ScopeFinding[]; sideEffects: ScopeFinding[] }> {
+    const { refusals, sideEffects } = await publications(
+      client,
+      this.config.connection.schema,
+      deleted,
+      changed,
+    );
+    return { refusals, sideEffects: [...sideEffects, ...(await replicationSlots(client))] };
+  }
+  protected largeObjects(
+    client: pg.Client,
+    around: Surroundings,
+    ids: RowIds,
+    going: ReadonlyMap<string, readonly RowId[]>,
+  ): Promise<LargeObjects> {
+    return largeObjectsOf(client, this.config.connection.schema, around, ids, going);
+  }
+  protected sameDay(client: pg.Client): Promise<void> {
+    return assertSameDay(client);
+  }
+  /** Why a deletion cannot run here, whatever the plan says. */
+  protected async gate(client: pg.Client, run: Gate): Promise<ScopeFinding[]> {
+    return run.mode === 'delete' ? unsupported(client, run.catalog, run.config) : [];
+  }
+  /** Asked before the first change: will the server tell what was changed? */
+  protected countsChanges(client: pg.Client): Promise<void> {
+    return assertChangesCounted(client);
+  }
+  /** Notes what was changed before, and gives the check that runs after the last change. */
+  protected async watch(client: pg.Client): Promise<
+    (
+      plan: Parameters<typeof assertOnlyPlanned>[2],
+      accepts: (table: string) => boolean,
+      /** Are the large objects that went only hers? */
+      onlyHers: (changes: LargeChanges) => Promise<boolean>,
+    ) => Promise<ScopeFinding[]>
+  > {
+    const counters = await readCounters(client);
+    const before = await readSystemChanges(client);
+    return (plan, accepts, onlyHers) =>
+      assertOnlyPlanned(client, counters, plan, accepts, { before, onlyHers });
+  }
+  /** The number by which the server can say later whether this transaction was committed. */
+  protected async transactionId(client: pg.Client): Promise<string | undefined> {
+    return (await client.query<{ id: string }>('SELECT txid_current()::text AS id')).rows[0]?.id;
+  }
+  /** All rows of one table for a copy, with lossless values. */
+  protected async readRows(
+    client: pg.Client,
+    _table: TableInfo,
+    from: string,
+    params: unknown[],
+  ): Promise<Record<string, unknown>[]> {
+    const rows: Record<string, unknown>[] = [];
+    await client.query(
+      `DECLARE stonekeep_export NO SCROLL CURSOR FOR SELECT * FROM ${from}`,
+      params,
+    );
+    for (;;) {
+      const batch = await client.query<Record<string, unknown>>(
+        `FETCH ${EXPORT_FETCH} FROM stonekeep_export`,
+      );
+      rows.push(...batch.rows);
+      if (batch.rows.length < EXPORT_FETCH) break;
+    }
+    await client.query('CLOSE stonekeep_export');
+    return rows;
+  }
+
   /** Rehearses the run read-only up to the search, and searches outside any long transaction. */
   private async lookFirst(
     client: pg.Client,
@@ -523,11 +667,17 @@ export class PostgresConnector implements Connector {
       },
     );
     if (what === undefined) return undefined;
-    return { what, result: await lookEverywhere(shortly(client, this.config.connection), what) };
+    return {
+      what,
+      result: await lookEverywhere(
+        this.sql.other ? client : shortly(client, this.config.connection),
+        what,
+      ),
+    };
   }
 
-  private async catalog(client: pg.Client): Promise<Catalog> {
-    const all = applyConfig(await introspect(client, this.config.connection.schema), this.config);
+  protected async catalog(client: pg.Client): Promise<Catalog> {
+    const all = applyConfig(await this.introspect(client), this.config);
     return withoutUnclearKeys(client, all, this.config);
   }
 
@@ -597,7 +747,7 @@ export class PostgresConnector implements Connector {
       for (const { column, value } of values) {
         const r = await client.query(
           `SELECT 1 FROM ${qt(this.config.connection.schema, table)}
-            WHERE lower(btrim(${q(column)}::text)) = lower(btrim($2)) AND ${q(key)} IS DISTINCT FROM $1 LIMIT 1`,
+            WHERE lower(${this.sql.trim(this.sql.text(q(column)))}) = lower(${this.sql.trim('$2')}) AND ${this.sql.differs(q(key), '$1')} LIMIT 1`,
           [subject, value],
         );
         if ((r.rowCount ?? 0) > 0) out.push(column);
@@ -627,7 +777,7 @@ export class PostgresConnector implements Connector {
           `SaaS identity column(s) not found on "${this.config.subject.table}": ${missing.join(', ')}`,
         );
       }
-      await onePerson(client, catalog.schema, this.config.subject, subject);
+      if (!(await this.onePerson(client, subject))) return null;
       const r = await client.query<Record<string, string | null>>(
         `SELECT ${qList(columns)} FROM ${qt(catalog.schema, this.config.subject.table)} WHERE ${q(this.config.subject.key)} = $1 LIMIT 1`,
         [subject],
@@ -809,17 +959,17 @@ export class PostgresConnector implements Connector {
     const inside = new Map<string, string>();
     const tables = await this.withClient('export', exportTypes, async (client) => {
       const { schema } = this.config.connection;
-      const mark = await schemaMark(client, schema);
+      const mark = await this.schemaMark(client);
       // What goes in and the warnings about it come from the same moment as the rows.
       let before: Awaited<ReturnType<typeof this.lookFirst>>;
       let rehearsing = false;
       const work = async (): Promise<ExportTable[]> => {
         const catalog = await this.catalog(client);
-        if (!(await onePerson(client, schema, this.config.subject, subject)))
-          throw subjectNotFound();
+        if (!(await this.onePerson(client, subject))) throw subjectNotFound();
         const { byTable } = this.piiByTable(catalog);
-        const around = await readSurroundings(client, catalog.schema);
+        const around = await this.surroundings(client);
         const config = currentStatements(this.config, around);
+        const blind = (await this.blind?.(client)) ?? [];
         const copy = await planCopy(
           client,
           catalog,
@@ -831,6 +981,7 @@ export class PostgresConnector implements Connector {
             const outside = this.uncovered(catalog, config, reachable, byTable);
             return [
               ...outside,
+              ...blind,
               ...hidden(around, catalog, reachable),
               ...looseKeys(catalog, config, reachable, outside),
               // No copy reaches into another schema, so a key from there to her settles nothing.
@@ -875,7 +1026,7 @@ export class PostgresConnector implements Connector {
           ...outside.sort().map((table) => ({
             table,
             // never true, and the number of the person keeps its type
-            predicate: '$1::text IS NULL',
+            predicate: `${this.sql.text('$1')} IS NULL`,
           })),
         ];
         const out: ExportTable[] = [];
@@ -890,10 +1041,12 @@ export class PostgresConnector implements Connector {
           })${more && more.size > 0 ? ` OR ${ids.among(scope.table, more, params)}` : ''}`;
           // A row without a lasting key is known by what it says.
           const row = ids.lasting(scope.table)
-            ? `${ids.id(scope.table)}::text`
-            : `md5(${qt(catalog.schema, scope.table)}.*::text)`;
+            ? this.sql.text(ids.id(scope.table))
+            : this.sql.other
+              ? this.sql.digest(info.columns.map((c) => c.name))
+              : `md5(${qt(catalog.schema, scope.table)}.*::text)`;
           const r = await client.query<{ n: string; h: string | null }>(
-            `SELECT count(*)::text AS n, md5(string_agg(k, ',' ORDER BY k COLLATE "C")) AS h FROM (SELECT ${row} AS k FROM ${from}) x`,
+            `SELECT count(*)::text AS n, ${this.sql.other?.sumOf(this.sql.other.print('k')) ?? `md5(string_agg(k, ',' ORDER BY k COLLATE "C"))`} AS h FROM (SELECT ${row} AS k FROM ${from}) x`,
             params,
           );
           inside.set(scope.table, `${r.rows[0]?.n ?? '0'} ${r.rows[0]?.h ?? ''}`);
@@ -905,19 +1058,7 @@ export class PostgresConnector implements Connector {
             });
           } else {
             const order = info.primaryKey.length > 0 ? ` ORDER BY ${qList(info.primaryKey)}` : '';
-            const rows: Record<string, unknown>[] = [];
-            await client.query(
-              `DECLARE stonekeep_export NO SCROLL CURSOR FOR SELECT * FROM ${from}${order}`,
-              params,
-            );
-            for (;;) {
-              const batch = await client.query<Record<string, unknown>>(
-                `FETCH ${EXPORT_FETCH} FROM stonekeep_export`,
-              );
-              for (const one of batch.rows) rows.push(one);
-              if (batch.rows.length < EXPORT_FETCH) break;
-            }
-            await client.query('CLOSE stonekeep_export');
+            const rows = await this.readRows(client, info, `${from}${order}`, params);
             out.push({ table: scope.table, columns: info.columns.map((c) => c.name), rows });
           }
           this.log({
@@ -938,10 +1079,10 @@ export class PostgresConnector implements Connector {
         return this.transaction(client, READ_ONLY, work);
       };
       const out = await run().catch(async (error: unknown) => {
-        const same = (await schemaMark(client, schema).catch(() => mark)) === mark;
+        const same = (await this.schemaMark(client).catch(() => mark)) === mark;
         throw same || error instanceof EngineStop ? error : schemaChanged();
       });
-      if ((await schemaMark(client, schema)) !== mark) throw schemaChanged();
+      if ((await this.schemaMark(client)) !== mark) throw schemaChanged();
       return out;
     });
 
@@ -951,6 +1092,7 @@ export class PostgresConnector implements Connector {
     const { byChance = [], lists = [], empty = [] } = plan ?? {};
     const missing = uncovered.filter((u) => u.settled !== true);
     const complete = decisions.length === 0 && missing.length === 0;
+    const databases = this.searchedDatabases?.() ?? [];
     const result: ExportResult = {
       operation: 'export',
       dryRun,
@@ -959,6 +1101,7 @@ export class PostgresConnector implements Connector {
       ...(uncovered.length > 0 ? { uncovered } : {}),
       ...(alsoOthers.length > 0 ? { alsoOthers } : {}),
       complete,
+      ...(databases.length > 0 ? { databases } : {}),
       ...(leftOut.length > 0 ? { leftOut } : {}),
       ...(notFound.length > 0 ? { notFound } : {}),
       ...(judged.length > 0 ? { judged } : {}),
@@ -985,6 +1128,7 @@ export class PostgresConnector implements Connector {
 
     const { zip } = buildExportZip(tables, options.now ?? new Date(), {
       complete,
+      ...(databases.length > 0 ? { databases } : {}),
       ...(missing.length > 0
         ? {
             missing: missing.map(({ table, rows, columns }) => ({
@@ -1154,7 +1298,7 @@ export class PostgresConnector implements Connector {
   ): Promise<{ table: string; key: string; parent: string }[]> {
     if (Object.keys(config.unrelatedTables).length === 0) return [];
     return this.withClient('unrelated tables', rawTypes, async (client) => {
-      const all = applyConfig(await introspect(client, config.connection.schema), config);
+      const all = applyConfig(await this.introspect(client), config);
       const catalog = await withoutUnclearKeys(client, all, config);
       const reachable = buildScopes(catalog, config, { stopAtRetained: false });
       return Object.keys(config.unrelatedTables)
@@ -1282,31 +1426,26 @@ export class PostgresConnector implements Connector {
       let rehearsing = false;
       const work = async (): Promise<StepReport[]> => {
         const out: StepReport[] = [];
-        const counters = dryRun ? undefined : await readCounters(client);
-        const system = await readSystemChanges(client);
+        const onlyPlanned = dryRun || rehearsing ? undefined : await this.watch(client);
         const day = dateInZone(new Date().toISOString());
-        await assertSameDay(client);
+        await this.sameDay(client);
         const catalog = await this.catalog(client);
         let { config } = this;
         // A second operator waits here and then finds nobody.
-        subjectFound = await onePerson(
-          client,
-          schema,
-          this.config.subject,
-          subject,
-          !dryRun && !rehearsing,
-        ).catch((error: unknown) => {
-          throw isDatabaseError(error) && !isMissing(error.code)
-            ? sanitizeDbError(error, 'subject lock')
-            : error;
-        });
+        subjectFound = await this.onePerson(client, subject, !dryRun && !rehearsing).catch(
+          (error: unknown) => {
+            throw isDatabaseError(error) && !isMissing(error.code)
+              ? sanitizeDbError(error, 'subject lock')
+              : error;
+          },
+        );
         // The catalog was read before this lock. Inside a dry run a change cannot be seen: see below.
-        if (!dryRun && (await schemaMark(client, schema)) !== mark) throw schemaChanged();
+        if (!dryRun && (await this.schemaMark(client)) !== mark) throw schemaChanged();
         const saidHers = new Map<string, Set<string>>();
         for (const a of options.places ?? [])
           if (a.answer === 'hers' && a.side !== true)
             saidHers.set(a.table, (saidHers.get(a.table) ?? new Set<string>()).add(a.column));
-        const around = await readSurroundings(client, schema);
+        const around = await this.surroundings(client);
         const unread = unreadKeys(around, catalog);
         let plan = await this.plan(client, catalog, mode, subject, config, saidHers, unread);
         const earlier = await outgrownAnswers(client, catalog, config, plan.rows, subject);
@@ -1573,11 +1712,8 @@ export class PostgresConnector implements Connector {
           ...steps.filter((s) => s.rows.length > 0).map((s) => s.table),
           ...scope.effects.keys(),
         ];
-        const unseen = await unseenCode(
+        const unseen = await this.unseen(
           client,
-          schema,
-          subjectTable,
-          acceptedFunctions(config, day),
           {
             // A row of a partition changes there, and its table has the same structure.
             tables: new Set(
@@ -1588,8 +1724,10 @@ export class PostgresConnector implements Connector {
                 )
                 .map(whole),
             ),
-            fires: scope.sideEffects.some((f) => f.cause === 'trigger'),
+            firing: scope.sideEffects.filter((f) => f.cause === 'trigger'),
+            around,
           },
+          acceptedFunctions(config, day),
         );
         for (const one of unseen.refused) refusals.push(one);
         reachesOut = unseen.trusted.length > 0;
@@ -1598,15 +1736,14 @@ export class PostgresConnector implements Connector {
             steps.filter((s) => s.rows.length > 0 && action(s.action)).map((s) => s.table),
           ),
         ];
-        const published = await publications(
+        const published = await this.copies(
           client,
-          schema,
           named((a) => a === 'delete'),
           named((a) => a !== 'delete'),
         );
         for (const one of published.refusals) refusals.push(one);
-        sideEffects.push(...published.sideEffects, ...(await replicationSlots(client)));
-        const large = await largeObjectsOf(client, schema, around, ids, going);
+        sideEffects.push(...published.sideEffects);
+        const large = await this.largeObjects(client, around, ids, going);
         // Without a trigger nothing touches the objects: they stay, and the result says so.
         if (scope.sideEffects.some((f) => f.cause === 'trigger'))
           for (const one of large.shared) refusals.push(one);
@@ -1617,8 +1754,11 @@ export class PostgresConnector implements Connector {
             rows: null,
             columns: [...fk.columns],
           });
-        if (mode === 'delete')
-          for (const one of await unsupported(client, catalog, config)) refusals.push(one);
+        for (const one of await this.gate(client, {
+          ...{ catalog, config, around, mode },
+          changing: new Set(steps.filter((s) => s.rows.length > 0).map((s) => s.table)),
+        }))
+          refusals.push(one);
         // Nobody is asked about a database where the answers would change nothing.
         if (refusals.some((f) => f.cause === 'not_supported')) {
           decisions = [];
@@ -1685,7 +1825,8 @@ export class PostgresConnector implements Connector {
           );
           if (n > 0) sideEffects.push({ table: fk.table, cause: 'link_cleared', rows: n });
         }
-        const naming = await objectColumns(client, around);
+        // Large objects are of PostgreSQL alone; a BLOB of MySQL is in its row.
+        const naming = sqlOf(catalog).other ? [] : await objectColumns(client, around);
         for (const [name, list] of going) {
           const objects = (catalog.tables.get(name)?.columns ?? [])
             .filter(
@@ -1814,7 +1955,7 @@ export class PostgresConnector implements Connector {
           uncovered,
           catalog,
           around,
-          mark: await schemaText(client),
+          mark: await this.schemaText(client),
           config,
           pii: plan.pii,
           skipped,
@@ -1829,7 +1970,7 @@ export class PostgresConnector implements Connector {
             throw retentionForbids(retentionFindings(retention));
           const differences = options.confirm?.(facts) ?? [];
           if (differences.length > 0) throw planChanged(differences);
-          await assertChangesCounted(client);
+          await this.countsChanges(client);
           for (const [table, own] of rows.own) {
             const kept = config.tables[table]?.retain
               ? [...own]
@@ -1869,7 +2010,7 @@ export class PostgresConnector implements Connector {
           return { table, rows: n, ...(columns.length > 0 ? { columns } : {}) };
         };
         // The last look before the first change: what runs by itself is still what was looked at.
-        if (!dryRun && (await schemaMark(client, schema)) !== mark) throw schemaChanged();
+        if (!dryRun && (await this.schemaMark(client)) !== mark) throw schemaChanged();
         if (!dryRun && reachesOut) await letTriggersReachThem(client);
         for (const step of steps) {
           const planned = step.rows.length;
@@ -1921,9 +2062,9 @@ export class PostgresConnector implements Connector {
             dryRun,
           });
         }
-        if (counters) {
+        if (onlyPlanned) {
           // Deferred triggers run now; then every row of the plan has to be gone or changed.
-          await client.query('SET CONSTRAINTS ALL IMMEDIATE');
+          if (!this.sql.other) await client.query('SET CONSTRAINTS ALL IMMEDIATE');
           const left: { table: string; rows: number; columns?: string[] }[] = [];
           for (const step of steps) {
             if (!step.check || step.rows.length === 0) continue;
@@ -1933,15 +2074,10 @@ export class PostgresConnector implements Connector {
           if (left.length > 0) throw rowsStayed(left, firing);
           const accepted = acceptedTriggerTables(config, day);
           sideEffects.push(
-            ...(await assertOnlyPlanned(
-              client,
-              counters,
+            ...(await onlyPlanned(
               { schema, done, effects: scope.effects, relations: around.relations },
               (table) => accepted.has(table),
-              {
-                before: system,
-                onlyHers: (changes) => onlyHersGone(client, large, changes),
-              },
+              (changes) => onlyHersGone(client, large, changes),
             )),
           );
           const onTheWay = await changedOnTheWay?.();
@@ -1949,22 +2085,21 @@ export class PostgresConnector implements Connector {
           for (const one of onTheWay?.accepted ?? []) sideEffects.push(one);
         }
         // Every table this run touched is locked by now, so the same mark means nothing moved.
-        if (!dryRun && (await schemaMark(client, schema)) !== mark) throw schemaChanged();
+        if (!dryRun && (await this.schemaMark(client)) !== mark) throw schemaChanged();
         if (!dryRun && options.beforeCommit) {
-          const id =
-            server !== undefined
-              ? (await client.query<{ id: string }>('SELECT txid_current()::text AS id')).rows[0]
-                  ?.id
-              : undefined;
+          const id = server !== undefined ? await this.transactionId(client) : undefined;
           options.beforeCommit({
             subjectFound,
             complete: out.every((s) => (s.remaining ?? 0) === 0),
             ...(server !== undefined && id !== undefined ? { transaction: { server, id } } : {}),
+            ...(server !== undefined && id === undefined
+              ? { afterCommit: { server, id: CONFIRMED_BY_RUN } }
+              : {}),
           });
         }
         return out;
       };
-      mark = await schemaMark(client, schema);
+      mark = await this.schemaMark(client);
       const run = async (): Promise<StepReport[]> => {
         rehearsing = true;
         before = await this.lookFirst(client, work);
@@ -1975,10 +2110,10 @@ export class PostgresConnector implements Connector {
       };
       const reports = await run().catch(async (error: unknown) => {
         const known = error instanceof EngineStop || error instanceof CommitUnknownError;
-        if (known || (await schemaMark(client, schema).catch(() => mark)) === mark) throw error;
+        if (known || (await this.schemaMark(client).catch(() => mark)) === mark) throw error;
         throw schemaChanged();
       });
-      if (dryRun && (await schemaMark(client, schema)) !== mark) throw schemaChanged();
+      if (dryRun && (await this.schemaMark(client)) !== mark) throw schemaChanged();
       let unverified = false;
       if (!dryRun && subjectFound) {
         // Deferred triggers run inside COMMIT and can bring rows back. Children are found through
@@ -2003,6 +2138,7 @@ export class PostgresConnector implements Connector {
       }
       return {
         operation: 'delete' as const,
+        ...(this.server !== undefined ? { server: this.server } : {}),
         ...(unverified ? { unverified } : {}),
         mode,
         dryRun,

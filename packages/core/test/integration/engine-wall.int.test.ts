@@ -15,7 +15,7 @@ import {
   type DeleteOptions,
   type DeleteResult,
 } from '../../src/engine/index.js';
-import { CONNECTOR_YAML, sql, startHarness, type PgHarness } from './harness.js';
+import { CONNECTOR_YAML, emptied, sql, startHarness, type PgHarness } from './harness.js';
 
 const { pii } = loadEngineContext(CONNECTOR_YAML);
 const dir = mkdtempSync(join(tmpdir(), 'stonekeep-wall-'));
@@ -137,7 +137,8 @@ describe('seed 9100031: rows below a list she added an entry to', () => {
 
   it('nor deleted or changed by a deletion, whatever was answered', async () => {
     for (const yaml of ['', LINKED]) {
-      await sql(url, `DROP SCHEMA public CASCADE; CREATE SCHEMA public; ${LANGUAGES}`);
+      await emptied(url);
+      await sql(url, LANGUAGES);
       const [orders, items] = [await all('zamowienia'), await all('pozycje')];
       await remove(HERS_TO_EVERYTHING, yaml);
       const others = (text: string): unknown =>

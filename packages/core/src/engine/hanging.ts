@@ -8,7 +8,8 @@ import type { Catalog } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
 import { pointers, uniqueColumns } from './links.js';
 import type { RowId, RowIds } from './row-plan.js';
-import { EQ, q, qt } from './sql.js';
+import { exactly, sqlOf } from './dialect.js';
+import { q, qt } from './sql.js';
 import type { DeleteResult, UncoveredTable } from './types.js';
 import { settledUnrelated } from './unclear-rows.js';
 
@@ -32,18 +33,22 @@ export async function hangingRows(
 ): Promise<Hanging> {
   const out: Hanging = { open: [], kept: [] };
   const { schema } = catalog;
-  for (const p of pointers(catalog, config, await uniqueColumns(client, schema))) {
+  const sql = sqlOf(catalog);
+  for (const p of pointers(catalog, config, await uniqueColumns(client, schema, sql.other))) {
     const above = gone.get(p.refTable);
     const settings = config.tables[p.table];
     const info = catalog.tables.get(p.table);
     if (!above || above.size === 0 || !info) continue;
     if (settledUnrelated(config, p.table, info.columns)) continue;
     const params: unknown[] = [];
-    const cast = p.sameType ? '' : '::text';
+    // MySQL calls `7 sztuk` and 7 equal, and follows the collation between two texts.
+    const as = (x: string): string => (sql.other ? exactly(x) : p.sameType ? x : sql.text(x));
     if (p.where) params.push(p.where.value);
-    const kind = p.where ? ` WHERE r.${q(p.where.column)}::text ${EQ} $${params.length}::text` : '';
+    const kind = p.where
+      ? ` WHERE ${sql.eq(sql.text(`r.${q(p.where.column)}`), sql.param(params.length, 'text'))}`
+      : '';
     const conditions = [
-      `c.${q(p.column)}${cast} IN (SELECT r.${q(p.refColumn)}${cast} FROM (SELECT * FROM ${qt(schema, p.refTable)} WHERE ${ids.among(p.refTable, above, params)}) r${kind})`,
+      `${as(`c.${q(p.column)}`)} IN (SELECT ${as(`r.${q(p.refColumn)}`)} FROM (SELECT * FROM ${qt(schema, p.refTable)} WHERE ${ids.among(p.refTable, above, params)}) r${kind})`,
       only(p.table, params),
     ];
     const mine = new Set([...(known.get(p.table) ?? []), ...(gone.get(p.table) ?? [])]);

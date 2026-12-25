@@ -8,6 +8,7 @@
 import type pg from 'pg';
 import { anonymizeExpression } from './anonymize.js';
 import type { Catalog, ColumnInfo } from './catalog.js';
+import { sqlOf } from './dialect.js';
 import { judge } from './only-computes.js';
 import type { OwnCode } from './own-code.js';
 import { q, qt } from './sql.js';
@@ -28,7 +29,7 @@ export interface Draft {
   columns: readonly { column: ColumnInfo; rule: string; question: boolean }[];
 }
 
-interface Guard {
+export interface Guard {
   table: string;
   name: string;
   columns: string[];
@@ -111,12 +112,13 @@ const LIMITS = {
 
 /** `NULL` or a placeholder, whatever the column gets with this choice. */
 export function expressionFor(
+  catalog: Catalog,
   column: ColumnInfo,
   rule: string,
   choice: Choice | undefined,
 ): string | undefined {
   if (choice?.use === 'nothing') return undefined;
-  return anonymizeExpression(chosen(column, choice), rule);
+  return anonymizeExpression(chosen(column, choice), rule, catalog);
 }
 
 /** A nullable column that has to take a placeholder is treated like one that is NOT NULL. */
@@ -142,6 +144,8 @@ export async function settlePlaceholders(
 ): Promise<Settled> {
   if (!drafts.some((d) => d.columns.length > 0))
     return { choices: new Map(), untried: [], ran: [] };
+  // Names in a rule are found by `search_path` on PostgreSQL alone.
+  if (sqlOf(catalog).other) return settle(client, catalog, drafts, permission);
   const set = "SELECT set_config('search_path', $1, true)";
   const was =
     (await client.query<{ p: string }>("SELECT current_setting('search_path') AS p")).rows[0]?.p ??
@@ -160,6 +164,7 @@ async function settle(
   permission: Permission,
 ): Promise<Settled> {
   const { schema } = catalog;
+  const { other, every } = sqlOf(catalog);
   const choices = new Map<string, Choice>();
   const untried: UntriedValue[] = [];
   const ran: OwnCode[] = [];
@@ -167,9 +172,9 @@ async function settle(
     (await client.query<{ j: string | T }>(text, [schema])).rows.map((r) =>
       typeof r.j === 'string' ? (JSON.parse(r.j) as T) : r.j,
     );
-  const guards = await read<Guard>(GUARDS);
+  const guards = other ? await other.guards(client, schema) : await read<Guard>(GUARDS);
   const types = new Map<string, TypeInfo>(
-    (await read<TypeInfo & { table: string; column: string }>(TYPES)).map((t) => [
+    (other ? [] : await read<TypeInfo & { table: string; column: string }>(TYPES)).map((t) => [
       `${t.table}.${t.column}`,
       t,
     ]),
@@ -180,6 +185,9 @@ async function settle(
     columns: readonly string[],
     guard: { name: string; tree: string; text: string },
   ): Promise<boolean> => {
+    // MySQL and MariaDB read no stored function in a CHECK or a unique index (`readGuards`): nothing of the
+    // shop runs there when a value is tried, as the proofs on both servers show.
+    if (other) return true;
     let free = true;
     for (const { name, tree, text } of [
       guard,
@@ -220,7 +228,7 @@ async function settle(
     try {
       const r = await client.query<{ ok: unknown }>(text, [...params]);
       const ok = r.rows[0]?.ok;
-      return ok === true || ok === 't';
+      return ok === true || ok === 't' || ok === '1';
     } catch {
       await client.query('ROLLBACK TO SAVEPOINT stonekeep_probe');
       return undefined;
@@ -233,15 +241,16 @@ async function settle(
     const key = (c: string): string => `${table}.${c}`;
     const from = qt(schema, table);
     const value = (c: Draft['columns'][number]): string | undefined => {
-      const expr = expressionFor(c.column, c.rule, choices.get(key(c.column.name)));
+      const expr = expressionFor(catalog, c.column, c.rule, choices.get(key(c.column.name)));
       const type = types.get(key(c.column.name))?.type;
+      if (expr !== undefined && other) return other.inColumn(expr, q(c.column.name));
       return expr === undefined || type === undefined ? expr : `(${expr})::${type}`;
     };
     /** The next choice for a column that was refused. False: there is none left. */
     const retreat = (c: Draft['columns'][number], why: string): boolean => {
       const now = choices.get(key(c.column.name));
       if (now?.use === 'nothing' || value(c) === undefined) return false;
-      const placeholder = anonymizeExpression({ ...c.column, nullable: false }, c.rule);
+      const placeholder = anonymizeExpression({ ...c.column, nullable: false }, c.rule, catalog);
       choices.set(
         key(c.column.name),
         now === undefined && c.column.nullable && placeholder !== undefined
@@ -275,12 +284,14 @@ async function settle(
           const row = `SELECT ${select(all.map((c) => c.name))} FROM ${from} WHERE ${predicate}`;
           return (
             (await ask(
-              `SELECT coalesce(bool_and((${guard.check}) IS NOT FALSE), true) AS ok FROM (${row}) AS ${q(table)}`,
+              `SELECT coalesce(${every(`(${guard.check}) IS NOT FALSE`)}, true) AS ok FROM (${row}) AS ${q(table)}`,
               params,
             )) === false
           );
         }
         const keys = guard.columns;
+        if (other)
+          return (await ask(other.noClash(from, predicate, keys, select(keys)), params)) === false;
         // The operator of the index, for the type under a domain: `=` alone could be one of the shop.
         const same = (guard.compare ?? [])
           .map(({ column, sign, type }) => {

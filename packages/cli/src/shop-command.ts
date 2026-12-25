@@ -3,10 +3,13 @@ import { resolve } from 'node:path';
 import {
   StonekeepError,
   buildWooPlan,
+  loadOptional,
   parseWooReport,
   parseWooShopRules,
   renderWooPlanPl,
 } from '@stonekeep/core';
+import { loadConfig } from '@stonekeep/core/scan';
+import type { MysqlConnector } from '@stonekeep/core/engine';
 import type { Io } from './index.js';
 
 export interface ShopFlags {
@@ -41,6 +44,74 @@ function readSmallFile(io: Io, file: string, what: string): string {
   } catch {
     throw new StonekeepError('IO', `${what} cannot be read`);
   }
+}
+
+/**
+ * `stonekeep shop config`: looks at the tables of a shop and prints a connector config for them.
+ * Reads the structure only, never a row, and writes no file.
+ */
+export async function runShopConfig(args: readonly string[], io: Io): Promise<number> {
+  if (args.length > 1) throw new StonekeepError('CONFIG', 'Usage: stonekeep shop config');
+  const shop = await (await shopDatabase(io)).shop();
+  if (!shop) throw notAShop();
+  io.stdout(shop.yaml);
+  io.stderr(
+    `Sklep: ${shop.platform === 'woocommerce' ? 'WooCommerce' : 'PrestaShop'}, przedrostek tabel: ${shop.prefix === '' ? '(brak)' : shop.prefix}\n` +
+      `Tabele spoza tej konfiguracji: ${shop.extensions.length}. Podgląd (stonekeep delete bez --apply) wymieni te, w których mogą być dane osoby.\n`,
+  );
+  return 0;
+}
+
+const notAShop = (): StonekeepError =>
+  new StonekeepError(
+    'CONFIG',
+    'To nie jest baza WooCommerce ani PrestaShop. Konfigurację napisz ręcznie: packages/docs/mysql.md',
+  );
+
+/** `stonekeep shop find`: who has this address. The address comes from the environment only. */
+export async function runShopSearch(
+  args: readonly string[],
+  flags: { env?: string | undefined; json?: boolean | undefined },
+  io: Io,
+): Promise<number> {
+  const email = flags.env === undefined ? undefined : io.env[flags.env];
+  if (args.length > 1 || email === undefined || !email.includes('@'))
+    throw new StonekeepError(
+      'CONFIG',
+      'Usage: stonekeep shop find --subject-env EMAIL, with the address in that variable',
+    );
+  const people = await (await shopDatabase(io)).shopPeople(email);
+  if (!people) throw notAShop();
+  if (flags.json === true) io.stdout(`${JSON.stringify({ people }, null, 2)}\n`);
+  else {
+    io.stdout(`Wpisy w sklepie z tym adresem: ${people.length}\n`);
+    for (const p of people)
+      io.stdout(
+        `  ${p.guest && p.id === '0' ? 'zamówienia bez konta' : `numer ${p.id}, ${p.guest ? 'gość' : 'konto'}`}${p.shop === undefined ? '' : `, sklep ${p.shop}`}, zamówień: ${p.orders}\n`,
+      );
+    if (people.length > 1)
+      io.stdout(
+        'Dla sklepu to osobne wpisy. Ten sam adres nie dowodzi, że to ta sama osoba: zdecyduj o każdym osobno.\n',
+      );
+  }
+  return 0;
+}
+
+async function shopDatabase(io: Io): Promise<MysqlConnector> {
+  const engine = await loadOptional(
+    ['mysql2', '@faker-js/faker'],
+    () => import('@stonekeep/core/engine'),
+  );
+  const url = engine.requireEnv(io.env, 'STONEKEEP_DATABASE_URL', 'database URL');
+  const { config } = engine.parseConnectorConfig(
+    'version: 1\nconnector: mysql\nsubject: { table: x, key: x }\n',
+  );
+  const { ruleSet } = loadConfig(io.cwd);
+  return new engine.MysqlConnector({
+    config,
+    url,
+    pii: { datamap: undefined, ruleSet, minConfidence: 1, overrides: {} },
+  });
 }
 
 /**

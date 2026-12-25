@@ -9,6 +9,7 @@ import type { Catalog, ColumnInfo } from './catalog.js';
 import { countsThings, isFlag, isSmall } from './chance.js';
 import { canHoldValue, isFile, valueKind } from './coltypes.js';
 import type { ConnectorConfig } from './config.js';
+import { sqlOf } from './dialect.js';
 import { herKeyColumns, herKeys, holdsKey, inWhole, keysFor, type HerKey } from './her-keys.js';
 import {
   namesOtherTable,
@@ -21,7 +22,6 @@ import {
 import {
   herPattern,
   hersIn,
-  holdsHers,
   isNumberType,
   isPhoneName,
   type HerValues,
@@ -32,13 +32,11 @@ import { pointers } from './links.js';
 import { touchingPeople } from './others.js';
 import type { PiiColumn } from './pii.js';
 import type { RowId, RowIds } from './row-plan.js';
-import { asText, EQ, q, qt } from './sql.js';
+import { q, qt } from './sql.js';
 import type { UncoveredTable } from './types.js';
 import { keysWithoutLink, settledUnrelated } from './unclear-rows.js';
 
-/** Compared the way people write: letter case and spaces do not count. */
-const written = (column: string): string =>
-  `lower(regexp_replace(btrim(${asText(column)}), '\\s+', ' ', 'g'))`;
+/** The same as `written` of the dialect: letter case and spaces do not count. */
 const normal = (value: string): string => value.trim().replace(/\s+/g, ' ').toLowerCase();
 
 const isNumber = (c: ColumnInfo): boolean => /^int[248]$/.test(c.udtName);
@@ -67,6 +65,7 @@ async function herself(
   subject: string,
 ): Promise<Herself> {
   const { table, key } = config.subject;
+  const { written, both } = sqlOf(catalog);
   const columns = (catalog.tables.get(table)?.columns ?? []).filter(isText);
   const at = qt(catalog.schema, table);
   const own = new Map<string, string>();
@@ -94,7 +93,7 @@ async function herself(
     ] as const)
       candidates.push({
         value: `${own.get(a) ?? ''} ${own.get(b) ?? ''}`,
-        where: written(`(${q(a)}::text || ' ' || ${q(b)}::text)`),
+        where: written(both(q(a), q(b))),
       });
   // As the server writes it: it made the other side small too.
   const sure = new Set(keys.map((k) => own.get(k.column) ?? normal(k.value)));
@@ -146,6 +145,7 @@ export async function signedByOthers(
   pii: ReadonlyMap<string, readonly PiiColumn[]>,
 ): Promise<Map<string, Map<RowId, Unsigned>>> {
   const person = config.subject.table;
+  const { written } = sqlOf(catalog);
   const out = new Map<string, Map<RowId, Unsigned>>();
   let her: Herself | undefined;
   for (const [table, rows] of own) {
@@ -242,6 +242,15 @@ function mayBePerson(
   if (words.some((w) => namesSomebody(`${w}_id`, config.subject.table))) return true;
   if (words.some((w) => MEASURE.has(w)) || ELSEWHERE.test(name)) return false;
   const bare = bareName(c);
+  // Shops on MySQL: `id_lang` beside `ps_lang`, `id_address_delivery` beside `ps_address`.
+  const turned = catalog.sql?.other ? /^id_(.+)$/.exec(name)?.[1]?.split('_') : undefined;
+  if (
+    turned?.some((_, i) => {
+      const start = turned.slice(0, i + 1).join('_');
+      return [...catalog.tables.keys()].some((t) => t === start || t.endsWith(`_${start}`));
+    }) === true
+  )
+    return false;
   // `magazyn_id` where there is a table `magazyny`: the key was never declared, but it is no riddle.
   return ![...catalog.tables.keys()].some(
     (t) => t !== config.subject.table && (namesTable(bare, t) || namesTable(words.at(-2) ?? '', t)),
@@ -380,13 +389,14 @@ export async function guessedColumns(
     numbers: hersShort,
     late,
   } = await herPattern(client, catalog, config, subject, pii, end, { ids, own });
-  const reader = limited(client, end, config.connection.statementTimeoutMs);
+  const sql = sqlOf(catalog);
+  const reader = limited(client, sql, end, config.connection.statementTimeoutMs);
   const elsewhere = new Set(pointers(catalog, config).map((p) => `${p.table} ${p.column}`));
   const isNumbers = (table: string, column: string, params: unknown[]): string => {
     const info = catalog.tables.get(table)?.columns.find((c) => c.name === column);
     // Her `0012` is 12 in a column of whole numbers.
     params.push(info !== undefined && isNumber(info) ? inWhole(shortAt(column)) : shortAt(column));
-    return `btrim(${q(column)}::text) = ANY ($${params.length}::text[])`;
+    return sql.anyOf(sql.numberText(q(column)), params.length);
   };
   // `2223344` in the key of a log or in an order number is chance; in a text, or in a column of phones, of
   // contacts or of people, it is her.
@@ -403,7 +413,7 @@ export async function guessedColumns(
     pattern && hersIn(pattern, whereIn(table, column));
   const isHers = (table: string, column: string, params: unknown[]): string => {
     const these = hersAt(table, column);
-    return these === undefined ? 'false' : holdsHers(these, params)(q(column));
+    return these === undefined ? 'false' : sql.matches(q(column), these, params);
   };
   /**
    * Her phone as a whole number in a column of numbers that is no key: there it may be chance, so it is only
@@ -416,7 +426,7 @@ export async function guessedColumns(
     !catalog.foreignKeys.some((fk) => fk.table === table && fk.columns.includes(column));
   const isPhone = (column: string, params: unknown[]): string => {
     params.push(phones);
-    return `btrim(${q(column)}::text) = ANY ($${params.length}::text[])`;
+    return sql.anyOf(sql.numberText(q(column)), params.length);
   };
   /** Her short number in a column that names a person: compared, and asked about. */
   // A second number of hers only in the column that is compared with it: her old id 3 is no customer 3.
@@ -567,13 +577,13 @@ export async function guessedColumns(
     let rest = mine && mine.size > 0 ? ` AND NOT ${ids.among(table, mine, params)}` : '';
     if (table === person) {
       params.push(subject);
-      rest += ` AND ${q(config.subject.key)} IS DISTINCT FROM $${params.length}`;
+      rest += ` AND ${sql.differs(q(config.subject.key), `$${params.length}`)}`;
     }
     const at = qt(catalog.schema, table);
     const alone = (): boolean => (mine?.size ?? 0) === 0 && !touches(table);
     const hits = await inTime(async () => {
       const r = await reader.query<Record<string, string | null>>(
-        `SELECT ${look.map((l, i) => `(bool_or(${l.sql}))::text AS c${i}`).join(', ')} FROM ${at} WHERE (${look.map((l) => l.sql).join(' OR ')})${rest}`,
+        `SELECT ${look.map((l, i) => `${sql.yesNo(sql.some(l.sql))} AS c${i}`).join(', ')} FROM ${at} WHERE (${look.map((l) => l.sql).join(' OR ')})${rest}`,
         params,
       );
       const hit: Guess = { table, numbers: [], values: [] };
@@ -589,11 +599,11 @@ export async function guessedColumns(
           const theirs = numbersOfPeople
             .map(
               (c) =>
-                ` AND NOT EXISTS (SELECT 1 FROM ${qt(catalog.schema, person)} p WHERE btrim(${asText(`p.${q(c)}`)}) ${EQ} btrim(${asText(`${at}.${q(l.c.name)}`)}))`,
+                ` AND NOT EXISTS (SELECT 1 FROM ${qt(catalog.schema, person)} p WHERE ${sql.eq(sql.trim(sql.asText(`p.${q(c)}`)), sql.trim(sql.asText(`${at}.${q(l.c.name)}`)))})`,
             )
             .join('');
           const words = await reader.query(
-            `SELECT 1 FROM ${at} WHERE ${asText(q(l.c.name))} !~ '^\\s*[+]?[0-9]*(?:[.,][0-9]*)?\\s*$'${theirs} LIMIT 1`,
+            `SELECT 1 FROM ${at} WHERE ${sql.notOnlyDigits(q(l.c.name))}${theirs} LIMIT 1`,
           );
           if ((words.rowCount ?? 0) > 0) continue;
         }
@@ -656,7 +666,7 @@ export async function guessedColumns(
     },
     match: (table, column, params, numbers) => {
       const weak = numbers ? weakAt(table, column, params) : undefined;
-      return `(${weak === undefined ? '' : `${weak} OR `}${isHers(table, column, params)})::text = 'true'`;
+      return `${sql.yesNo(`${weak === undefined ? '' : `${weak} OR `}${isHers(table, column, params)}`)} = 'true'`;
     },
   };
 }

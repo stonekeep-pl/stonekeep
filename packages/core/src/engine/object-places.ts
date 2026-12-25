@@ -7,7 +7,11 @@
 import type pg from 'pg';
 import type { ConnectorConfig } from './config.js';
 import type { Surroundings } from './scope.js';
+import { sqlOf } from './dialect.js';
 import { withinTime } from './short-reads.js';
+
+/** Only PostgreSQL has large objects. */
+const POSTGRES = sqlOf({});
 import { EQ, plainType, q, qt } from './sql.js';
 import type { UncoveredTable } from './types.js';
 
@@ -72,6 +76,7 @@ export async function objectPlaces(
   // not be asked about them because a table was slow.
   const some = await withinTime(
     client,
+    POSTGRES,
     Date.now() + statementTimeoutMs,
     statementTimeoutMs,
     holdsObjects,
@@ -99,13 +104,13 @@ export async function objectPlaces(
     }
     read.push(c);
     if (answered || known.has(c.table)) continue;
-    const r = await withinTime(client, end, statementTimeoutMs, (reader) =>
+    const r = await withinTime(client, POSTGRES, end, statementTimeoutMs, (reader) =>
       reader.query(`SELECT 1 FROM ${at(c)} t JOIN pg_largeobject_metadata m ON ${same(c)} LIMIT 1`),
     );
     if (r === undefined) add(c.table, c.column, 'time');
     else if (r.rows.length > 0) add(c.table, c.column, 'type');
   }
-  const loose = await withinTime(client, end, statementTimeoutMs, (reader) =>
+  const loose = await withinTime(client, POSTGRES, end, statementTimeoutMs, (reader) =>
     reader.query(
       `SELECT 1 FROM pg_largeobject_metadata m${read
         .map(

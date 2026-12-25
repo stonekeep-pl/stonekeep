@@ -466,7 +466,8 @@ function judgeExtensions(u: WooReport['unrecognised']): Judged {
   const findings: Finding[] = [];
   if (u.exporters.length > 0) findings.push(['person_decides', 'extension_exporter_available']);
   // An eraser or an order type without an exporter: nothing can show what would be erased.
-  if (u.erasers.length + u.orderTypes.length + u.omittedNames > 0)
+  const { fields = [], tables = [] } = u;
+  if (u.erasers.length + u.orderTypes.length + fields.length + tables.length + u.omittedNames > 0)
     findings.push(['not_covered', 'extension_without_exporter']);
   // Also when the lists are empty: an extension is not obliged to register anything.
   findings.push(['not_covered', 'extension_data_not_countable']);
@@ -538,7 +539,7 @@ function distrustFailedSearches(report: WooReport): WooReport {
  * administrator sees them in the shop.
  */
 const PRINTABLE_WORDS: ReadonlySet<string> = new Set(
-  `abandoned account activity affiliate affiliates analytics booking bookings brevo card cards cart
+  `abandoned account activity address affiliate affiliates analytics booking bookings brevo card cards cart
   checkout contact coupon coupons crm customer customers data deposit deposits dhl download downloads
   dpd email eraser erasers event events export exporter exporters faktury fluentcrm form forms gateway
   gdpr gift gravityforms hubspot inpost invoice invoices jetpack klaviyo license licenses log logs
@@ -546,12 +547,15 @@ const PRINTABLE_WORDS: ReadonlySet<string> = new Set(
   orders p24 payment payments paypal payu personal plugin points pre preorder privacy przelewy24 quote
   quotes refund refunds return returns review reviews rewards rodo shipment shipping shop stock stripe
   subscription subscriptions tickets token tokens tpay user users vendor vendors warranty wc
-  wishlist woo woocommerce wordpress wp wpforms`.split(/\s+/),
+  billing index kurier nip paczki paczkomat telefon wishlist woo woocommerce wordpress wp wpforms`.split(
+    /\s+/,
+  ),
 );
 const printable = (name: string): boolean =>
   name
     .toLowerCase()
     .split(/[._-]+/)
+    .filter((word) => word !== '')
     .every((word) => PRINTABLE_WORDS.has(word));
 
 /** Clocks of a shop and an office differ a little. */
@@ -613,14 +617,20 @@ export function buildWooPlan(
     exporters: report.unrecognised.exporters.filter((n) => !WOO_KNOWN_EXPORTERS.includes(n)),
     erasers: report.unrecognised.erasers.filter((n) => !WOO_KNOWN_ERASERS.includes(n)),
   };
-  const shown = {
+  const shown: WooReport['unrecognised'] = {
     exporters: unrecognised.exporters.filter(printable),
     erasers: unrecognised.erasers.filter(printable),
     orderTypes: unrecognised.orderTypes.filter(printable),
+    ...(unrecognised.fields ? { fields: unrecognised.fields.filter(printable) } : {}),
+    ...(unrecognised.tables ? { tables: unrecognised.tables.filter(printable) } : {}),
     omittedNames: 0,
   };
-  const size = (u: typeof shown): number =>
-    u.exporters.length + u.erasers.length + u.orderTypes.length;
+  const size = (u: WooReport['unrecognised']): number =>
+    u.exporters.length +
+    u.erasers.length +
+    u.orderTypes.length +
+    (u.fields?.length ?? 0) +
+    (u.tables?.length ?? 0);
   shown.omittedNames = unrecognised.omittedNames + size(unrecognised) - size(shown);
   const orders = group('orders');
   const ordersJudged = judgeOrders(report, orders, rules);

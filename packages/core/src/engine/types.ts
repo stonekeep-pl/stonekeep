@@ -26,7 +26,15 @@ export interface PendingErasure {
   complete: boolean;
   /** Names this transaction on this server. Missing when the server does not tell. */
   transaction?: { server: string; id: string };
+  /** Instead of `transaction`, for a server that forgets it: good only once COMMIT was confirmed. */
+  afterCommit?: { server: string; id: string };
 }
+
+/**
+ * Stands in a finish code for the number of a transaction when the server cannot be asked about it
+ * later (MySQL, MariaDB). Such a code is made only after the server confirmed COMMIT.
+ */
+export const CONFIRMED_BY_RUN = '0';
 
 /** Digests and counts a plan depends on. See `plan-facts.ts`. */
 export interface PlanFacts {
@@ -101,6 +109,8 @@ export interface ErasureCheck {
   subjectFound: boolean;
   /** `unknown`: the server no longer knows this transaction, or never did. */
   transaction: 'committed' | 'aborted' | 'in progress' | 'unknown';
+  /** Not the server says so, but the run that made the code: see `CONFIRMED_BY_RUN`. */
+  byRun?: true;
 }
 
 export interface ExportOptions extends OperationOptions {
@@ -150,7 +160,10 @@ export interface SkippedColumn {
 
 /** A table the operation did not touch although it may hold the subject's data. Never counted. */
 export interface UncoveredTable {
+  /** `*`: this login may not see the whole database, so nobody can say which tables are missing. */
   table: string;
+  /** For `*`: the statement that gives the missing right. */
+  grant?: string;
   /**
    * `excluded`: switched off in the config · `not_linked`: has personal-data `columns` but no relation
    * to the subject table · `kept_with_parent`: belongs to a retained table, named in `parent` ·
@@ -471,6 +484,24 @@ export interface ScopeFinding {
   accepted?: 'changed' | 'unmarked';
   /** It runs code that no name in its text gives away: a later change of that is not noticed. */
   blind?: true;
+  /** MySQL and MariaDB: this login may start it and not read it, so nobody here has seen what it does. */
+  bodyUnread?: true;
+  /** For `no_proof`: GRANT lines that match this database and do not give the right, as the server shows them. */
+  grants?: string[];
+  /**
+   * `one`: the server takes the most specific line, and these are it (MySQL without a role). `each`: how the
+   * server adds lines up is not known here, so every matching line was asked, and these lack the right.
+   */
+  grantsBy?: 'one' | 'each';
+  /**
+   * `server_untested`: this server as a person names it, the tested ones, and the setting that differs where the
+   * version is a tested one.
+   */
+  untested?: {
+    server: string;
+    tested: string;
+    setting?: { name: string; here: string | null; proven: string | null };
+  };
   /**
    * For `still_needed`: columns (`table.column`) without a foreign key whose number of another customer
    * makes the rows that need hers his, though their name only may mean a person (`autor_id`). `notPerson`
@@ -507,7 +538,28 @@ export type UnsupportedReason =
   /** People and the organisation they belong to point at each other: staff and customers in one table. */
   | 'organisation'
   /** The server is older than the oldest version this was written for. */
-  | 'server_version';
+  | 'server_version'
+  /** MySQL and MariaDB: not exactly a version and system this was tested on. */
+  | 'server_untested'
+  /** MariaDB and MySQL in a Galera cluster, whatever the version. */
+  | 'cluster'
+  /** MySQL and MariaDB: an accepted function whose text nobody here may read was changed a moment ago. */
+  | 'just_changed'
+  /** MySQL and MariaDB: this login cannot prove what a run changes, or may not see everything. */
+  | 'no_proof'
+  /** MySQL and MariaDB: a table without transactions (MyISAM) would change. */
+  | 'no_transactions'
+  /** MySQL and MariaDB: rows of a table without a key cannot be told apart. */
+  | 'no_row_key'
+  /** The database of WordPress or PrestaShop, which keep data outside of it too. */
+  | 'platform'
+  /** MariaDB: the table keeps its deleted rows (`WITH SYSTEM VERSIONING`). */
+  | 'versioned'
+  /**
+   * MySQL and MariaDB: a trigger writes into a view, a table without transactions or something this login does
+   * not see. Nobody can tell what happens there, and accepting the trigger does not change that.
+   */
+  | 'beyond';
 export type ScopeCause =
   /** ON DELETE CASCADE into a table the plan does not name. Refused. */
   | 'cascade_outside_plan'
@@ -566,6 +618,18 @@ export type ScopeCause =
   /** This role may not see the table, or some of its columns. */
   | 'no_rights';
 
+/** Something about the server a person should know beside a plan or a copy. Refuses nothing. */
+export interface RunNote {
+  /**
+   * `event`: runs by itself, and may copy or bring back rows · `sequence`: a trigger takes a number, which
+   * no rollback gives back · `general_log`, `slow_log`: the server writes questions down, with her values ·
+   * `binary_log`: old values stay in it until it expires, and replicas read it ·
+   * `events_unseen`: the server runs events, and those of databases this login does not see are not checked.
+   */
+  kind: 'event' | 'sequence' | 'general_log' | 'slow_log' | 'binary_log' | 'events_unseen';
+  name?: string;
+}
+
 /** A person said of a table, or of one column the program cannot search, that nobody is in there. */
 export interface Statement {
   table: string;
@@ -594,7 +658,15 @@ export interface UntriedValue {
 }
 
 export interface DeleteResult {
-  /** Functions in rules that a value was tried against. Every one was accepted before. */
+  notes?: RunNote[];
+  /** As in `ExportResult`: the result says nothing about any other database of the server. */
+  databases?: string[];
+  /** The kind of database server, when it is not PostgreSQL. */
+  server?: 'mysql' | 'mariadb';
+  /**
+   * Functions of the shop that this run started: in rules a value was tried against, each accepted before, and
+   * on MySQL and MariaDB those whose text nobody here can read (`why: 'hidden'`).
+   */
   ran?: OwnCode[];
   /** Named before the first table is read: reading may start them, and nobody can tell from here whether it did. */
   mayRun?: OwnCode[];
@@ -695,6 +767,7 @@ export interface ExportResult {
   /** Named before the first table is read: reading may start them, and nobody can tell from here whether it did. */
   mayRun?: OwnCode[];
   operation: 'export';
+  notes?: RunNote[];
   dryRun: boolean;
   tables: ExportTableReport[];
   totalRows: number;
@@ -702,6 +775,11 @@ export interface ExportResult {
   uncovered?: UncoveredTable[];
   /** False: rows that may be hers are not in the copy, or a question is open. */
   complete: boolean;
+  /**
+   * MySQL and MariaDB: the databases this login could see. `complete` holds for these: a server does not even
+   * say that there is another one.
+   */
+  databases?: string[];
   /** Rows a person decided to leave out. The person who asked should be told. */
   leftOut?: { table: string; rows: number; columns: string[] }[];
   /** Places without a link where her e-mail, phone or key was looked for, in vain. */

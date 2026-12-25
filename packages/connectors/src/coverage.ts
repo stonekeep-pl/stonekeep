@@ -1131,6 +1131,29 @@ export const describeStatePl = (r: Pick<ResourceCoverage, 'state' | 'reason' | '
 export const PILOT_ENDS_PL =
   'Obejrzyj plan. Wersja pilotażowa kończy się na nim, a wykona go dopiero pełna wersja';
 
+/** As a report holds them. A damaged one may hold anything here: it is judged elsewhere, not read. */
+type Systems = readonly unknown[] | undefined;
+interface System {
+  connector: string;
+  database?: { server?: unknown } | null;
+  server?: unknown;
+}
+const isSystem = (s: unknown): s is System =>
+  typeof s === 'object' &&
+  s !== null &&
+  typeof (s as { connector?: unknown }).connector === 'string';
+/**
+ * The database as a person knows it: MySQL or MariaDB where the report says so. In the config, in a decision
+ * and in every file it stays the id of the connector, `postgres` on every server.
+ */
+export const systemNamePl = (connector: string, systems: Systems): string => {
+  const found = (Array.isArray(systems) ? systems : [])
+    .filter(isSystem)
+    .find((s) => s.connector === connector);
+  const server = found?.server ?? found?.database?.server;
+  return server === 'mysql' ? 'MySQL' : server === 'mariadb' ? 'MariaDB' : connector;
+};
+
 /**
  * The same causes when the row of the person goes with the plan (`goes`) or is gone (`gone`): "the same
  * command" finds nobody afterwards.
@@ -1160,9 +1183,16 @@ export function describeNextActionPl(
   pilot: boolean = PILOT,
   /** Answers that are kept nowhere, as arguments: a command that is advised has to repeat them. */
   places = '',
+  /** The database as a person knows it: MySQL or MariaDB where the report says so. */
+  systems?: Systems,
 ): string {
   if (pilot && a.code === 'apply_plan') return PILOT_ENDS_PL;
-  const where = [a.connector, a.resource].filter((x) => x !== undefined).join(': ');
+  const where = [
+    a.connector === undefined ? undefined : systemNamePl(a.connector, systems),
+    a.resource,
+  ]
+    .filter((x) => x !== undefined)
+    .join(': ');
   const without =
     a.cause !== undefined && a.person !== undefined ? WITHOUT_HER[a.cause] : undefined;
   const text =

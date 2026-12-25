@@ -41,6 +41,8 @@ export {
   type ExportTable,
 } from './bundle.js';
 export { PostgresConnector, type PostgresConnectorOptions } from './postgres.js';
+export { MysqlConnector, TESTED_SERVERS, type TestedServer } from './mysql.js';
+export { shopConfig, shopOf, type Shop, type ShopConfig, type ShopPerson } from './shop-config.js';
 export type { RetentionInput } from './plan-facts.js';
 export { EngineStop, TRIGGER_TABLE_PREFIX, type EngineStopReason } from './scope.js';
 export {

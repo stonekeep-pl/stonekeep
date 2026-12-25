@@ -741,6 +741,25 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
 
 ### New
 
+- **MySQL and MariaDB** for `discover`, `export` and `delete` (`connector: mysql` or `mariadb`, package
+  `mysql2@3`). Looking and copying work on every version. `delete --apply` works only on the exact versions
+  the tests ran on: MySQL 8.4.7 and MariaDB 11.4.14 on Windows; anywhere else it shows the plan and refuses.
+  It also refuses tables without transactions, triggers that write somewhere, and logins that cannot prove
+  what a run changed. See `packages/docs/mysql.md`.
+  On MySQL from 8.0.22 the session of the program turns `derived_condition_pushdown` off and checks that it
+  stayed off; a connection that does not keep it is refused, with the server named and the way out (a proxy or a
+  pool of connections drops settings of a session: connect directly). With it on, MySQL 8.4.7 on Windows and the
+  three builds of 8.0.46 that were tested left a row out of a search (a condition outside a `UNION ALL` over a CTE),
+  so a phone that another person has too passed for hers. A table that another session holds (`LOCK TABLES`, an
+  open transaction) is named in a Polish run on PostgreSQL, MySQL and MariaDB alike: nothing was changed, try
+  again later.
+- **`stonekeep shop config`** prints a connector config for the database of WooCommerce or PrestaShop, with
+  its table prefix and the relations these shops do not declare. Writing straight into such a database is
+  always refused: use the tool of the shop.
+- **The WooCommerce report plugin 0.2.0** ran on a real local shop in every order storage. It now names the
+  fields and tables that extensions added. Still not tested on a live shop.
+- **Columns such as `id_customer` or `id_klienta`** without a foreign key are looked at like `customer_id`.
+  Until now a table with nothing else to notice was not mentioned. They never decide whose a row is.
 - **The report of a run names the plan that was approved.** It used to write a code of its own, with the minute of
   the run, so an approval given more than a minute earlier could not be matched with the report.
 - **A record that is still there after its deletion** is called that (`still_there`), and the run no longer ends

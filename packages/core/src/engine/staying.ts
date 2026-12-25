@@ -3,13 +3,14 @@
  * that is kept; a trigger of the shop may take that for an occasion to rewrite the amount as well. So
  * everything the plan does not change in such a row is compared, inside the transaction, before COMMIT.
  */
-import { holdsHers, type Hers } from './own-values.js';
 import type pg from 'pg';
 import { normalizeName } from '../normalize.js';
 import type { Catalog } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
 import type { RowId, RowIds } from './row-plan.js';
 import type { Surroundings } from './scope.js';
+import { sqlOf } from './dialect.js';
+import type { Hers } from './own-values.js';
 import { q, qt } from './sql.js';
 import type { PlannedStep } from './statements.js';
 import type { ScopeFinding } from './types.js';
@@ -98,6 +99,8 @@ export async function watchRowsThatStay(
   },
 ): Promise<() => Promise<Changed>> {
   const { catalog, around, ids, steps, kept, accepted, hers } = input;
+  const sql = sqlOf(catalog);
+  const { other } = sql;
   const gone = new Map<string, Set<RowId>>();
   for (const s of steps) if (s.action === 'delete') add(gone, s.table, s.rows);
   const follow = followers(around, steps);
@@ -144,6 +147,9 @@ export async function watchRowsThatStay(
       ? `(${q(column)} IS NOT NULL)::text`
       : `${q(column)}::text`;
 
+  const print = (table: string, column: string): string =>
+    other ? other.print(q(column)) : `coalesce(md5(${shown(table, column)}), '-')`;
+
   const looks: Look[] = [];
   for (const [table, rows] of planned) {
     const columns = (catalog.tables.get(table)?.columns ?? [])
@@ -156,14 +162,14 @@ export async function watchRowsThatStay(
     }
     const read = async (
       these: Iterable<RowId>,
-      lock: boolean,
+      lock: '' | 'change' | 'keep',
       into = new Map<RowId, Row>(),
     ): Promise<Map<RowId, Row>> => {
       const params: unknown[] = [];
       const among = ids.among(table, these, params);
       const r = await client.query<{ k: string; h: string; o: string }>(
-        `SELECT ${ids.id(table)} AS k, concat_ws(',', ${columns.map((c) => `coalesce(md5(${shown(table, c)}), '-')`).join(', ')}) AS h, ${OURS}::text AS o
-           FROM ${qt(ids.schema, table)} WHERE ${among}${lock ? ' FOR NO KEY UPDATE' : ''}`,
+        `SELECT ${ids.id(table)} AS k, concat_ws(',', ${columns.map((c) => print(table, c)).join(', ')}) AS h, ${other ? "'true'" : `${OURS}::text`} AS o
+           FROM ${qt(ids.schema, table)} WHERE ${among}${lock === '' ? '' : (other?.locks ?? { change: ' FOR NO KEY UPDATE', keep: '' })[lock]}`,
         params,
       );
       for (const x of r.rows) into.set(x.k, { h: x.h.split(','), ours: x.o === 'true' });
@@ -172,8 +178,8 @@ export async function watchRowsThatStay(
     const ours = [...rows].filter(([, c]) => c.size > 0).map(([id]) => id);
     const rest = [...rows].filter(([, c]) => c.size === 0).map(([id]) => id);
     // The plan changes these anyway. Locked now, so that nobody else can write into them on the way.
-    const before = ours.length > 0 ? await read(ours, true) : new Map<RowId, Row>();
-    if (rest.length > 0) await read(rest, false, before);
+    const before = ours.length > 0 ? await read(ours, 'change') : new Map<RowId, Row>();
+    if (rest.length > 0) await read(rest, 'keep', before);
 
     const free = columns.filter((c) => accepted.has(`${table}.${c}`));
     /** What the accepted columns may not hold afterwards: the old text of what is cleared in the row. */
@@ -182,7 +188,7 @@ export async function watchRowsThatStay(
       const cleared = [...new Set([...rows.values()].flatMap((c) => [...c]))];
       const params: unknown[] = [];
       const r = await client.query<{ k: string; v: string }>(
-        `SELECT ${ids.id(table)} AS k, json_build_array(${cleared.length > 0 ? cleared.map((c) => `${q(c)}::text`).join(', ') : "''"})::text AS v
+        `SELECT ${ids.id(table)} AS k, ${cleared.length > 0 ? sql.rowId({ columns: cleared.map(q), types: [], lasting: true }, '') : "'[]'"} AS v
            FROM ${qt(ids.schema, table)} WHERE ${ids.among(table, rows.keys(), params)}`,
         params,
       );
@@ -196,7 +202,7 @@ export async function watchRowsThatStay(
       }
     }
     looks.push(async () => {
-      const now = await read(rows.keys(), false);
+      const now = await read(rows.keys(), '');
       const out: ScopeFinding[] = [];
       const changed = {
         trigger: new Map<string, Set<RowId>>(),
@@ -225,9 +231,9 @@ export async function watchRowsThatStay(
       for (const c of free) {
         const params: unknown[] = [];
         const among = ids.among(table, rows.keys(), params);
-        const holds = hers === undefined ? undefined : holdsHers(hers, params);
+        const holds = hers === undefined ? 'false' : sql.matches(q(c), hers, params);
         const r = await client.query<{ k: string; v: string | null; h: string }>(
-          `SELECT ${ids.id(table)} AS k, ${q(c)}::text AS v, ${holds === undefined ? 'false' : `coalesce(${holds(q(c))}, false)`}::text AS h
+          `SELECT ${ids.id(table)} AS k, ${sql.text(q(c))} AS v, ${sql.yesNo(`coalesce(${holds}, false)`)} AS h
              FROM ${qt(ids.schema, table)} WHERE ${among}`,
           params,
         );
@@ -270,7 +276,7 @@ export async function watchRowsThatStay(
       const rest =
         leaving && leaving.size > 0 ? ` WHERE NOT (${ids.among(table, leaving, params)})` : '';
       const r = await client.query<Record<string, string | null>>(
-        `SELECT ${columns.map((c, i) => `sum(('x' || left(md5(coalesce('=' || ${shown(table, c)}, '-')), 15))::bit(60)::bigint)::text AS c${i}`).join(', ')}
+        `SELECT ${columns.map((c, i) => `${other ? other.sumOf(other.print(q(c))) : `sum(('x' || left(md5(coalesce('=' || ${shown(table, c)}, '-')), 15))::bit(60)::bigint)::text`} AS c${i}`).join(', ')}
            FROM ${qt(rel.schema, rel.name)}${rest}`,
         params,
       );

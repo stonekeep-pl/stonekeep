@@ -7,13 +7,14 @@ import type pg from 'pg';
 import { normalizeName } from '../normalize.js';
 import type { Catalog, ForeignKeyInfo } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
+import { joined, sqlOf } from './dialect.js';
 import { herKeys, holdsKey, keysFor, onlyDigits } from './her-keys.js';
 import { isDeed, keyName, namesPerson, namesRole, namesSomebody, personKeys } from './key-names.js';
 import { at as tableAt, impliedKeys, plainNames } from './links.js';
 import { EVIDENCE, LABEL, type PiiColumn } from './pii.js';
 import { nobodysOwn, otherExists } from './walls.js';
 import { ROW, type RowId, type RowIds } from './row-plan.js';
-import { asText, MATCHES, NE, q } from './sql.js';
+import { q } from './sql.js';
 import { keysWithoutLink, settledUnrelated } from './unclear-rows.js';
 import type { Unsigned } from './unnamed.js';
 
@@ -261,6 +262,7 @@ export async function rowsOfOthers(
 ): Promise<RowsOfOthers> {
   const passed = (t: string, c: string): boolean => !typists && typedIn(catalog, config, own, t, c);
   const foreignKeys = catalog.foreignKeys.filter((fk) => !passed(fk.table, keyName(fk)));
+  const sql = sqlOf(catalog);
   const where = (table: string): string => tableAt(catalog, table);
   const person = config.subject.table;
   const active = (t: string): boolean =>
@@ -340,20 +342,22 @@ export async function rowsOfOthers(
   const pointedAt = new Map<string, string>();
 
   const filled = (fk: ForeignKeyInfo): string =>
-    fk.columns.map((c) => `c.${q(c)} IS NOT NULL`).join(' AND ');
+    fk.columns.map((c) => sql.given(`c.${q(c)}`)).join(' AND ');
+  const withId = (table: string): string =>
+    `${ids.id(table)} AS ${ROW}, ${where(table)}.* FROM ${where(table)}`;
   const pairs = async (
     fk: ForeignKeyInfo,
     side: 'c' | 'p',
     rows: ReadonlySet<RowId>,
   ): Promise<{ c: RowId; p: RowId }[]> => {
     const params: unknown[] = [];
-    const inside = `${ids.id(side === 'c' ? fk.table : fk.refTable)} AS ${ROW}, *`;
-    const some = `(SELECT ${inside} FROM ${where(side === 'c' ? fk.table : fk.refTable)} WHERE ${ids.among(side === 'c' ? fk.table : fk.refTable, rows, params)})`;
+    const known = side === 'c' ? fk.table : fk.refTable;
+    const some = `(SELECT ${withId(known)} WHERE ${ids.among(known, rows, params)})`;
     const other = side === 'c' ? fk.refTable : fk.table;
-    const all = `(SELECT ${ids.id(other)} AS ${ROW}, * FROM ${where(other)})`;
+    const all = `(SELECT ${withId(other)})`;
     const r = await client.query<{ c: string; p: string }>(
       `SELECT c.${ROW} AS c, p.${ROW} AS p FROM ${side === 'c' ? some : all} c JOIN ${side === 'p' ? some : all} p
-         ON ${fk.columns.map((c, i) => `c.${q(c)} = p.${q(fk.refColumns[i] ?? '')}`).join(' AND ')}`,
+         ON ${joined(fk)}`,
       params,
     );
     return r.rows;
@@ -381,9 +385,9 @@ export async function rowsOfOthers(
       const exists = otherExists(catalog, config, table, column);
       // A number she shares with somebody else is hers only with the rest of the unique key.
       const { hers } = holdsKey(catalog, table, column, keysFor(known, column), params, 'hers');
-      const value = `btrim(${asText(q(column))})`;
+      const value = sql.trim(sql.asText(q(column)));
       const r = await client.query<{ k: string }>(
-        `SELECT ${ids.id(table)} AS k FROM ${where(table)} WHERE ${among} AND ${value} ${NE} ''${onlyDigits(catalog, config, table, column) ? ` AND ${value} ${MATCHES} '^[0-9]+$'` : ''} AND NOT coalesce(${hers}, false)${exists === undefined ? ' AND $1::text IS NOT NULL' : ` AND ${exists}`}`,
+        `SELECT ${ids.id(table)} AS k FROM ${where(table)} WHERE ${among} AND ${sql.ne(value, "''")}${onlyDigits(catalog, config, table, column) ? ` AND ${sql.regex(value, "'^[0-9]+$'")}` : ''} AND NOT coalesce(${hers}, false)${exists === undefined ? ` AND ${sql.param(1, 'text')} IS NOT NULL` : ` AND ${exists}`}`,
         params,
       );
       for (const { k } of r.rows) {
@@ -419,13 +423,13 @@ export async function rowsOfOthers(
         const gone =
           fk.source === 'database'
             ? ''
-            : ` AND EXISTS (SELECT 1 FROM ${where(person)} o WHERE ${fk.columns.map((c, i) => `c.${q(c)} = o.${q(fk.refColumns[i] ?? '')}`).join(' AND ')})`;
+            : ` AND EXISTS (SELECT 1 FROM ${where(person)} o WHERE ${joined(fk, 'c', 'o')})`;
         const params: unknown[] = [subject];
         const among = ids.among(table, rows, params);
         const r = await client.query<{ k: string }>(
-          `SELECT c.${ROW} AS k FROM (SELECT ${ids.id(table)} AS ${ROW}, * FROM ${where(table)} WHERE ${among}) c
+          `SELECT c.${ROW} AS k FROM (SELECT ${withId(table)} WHERE ${among}) c
             WHERE ${filled(fk)} AND NOT EXISTS (SELECT 1 FROM ${where(person)} p WHERE p.${q(config.subject.key)} = $1
-              AND ${fk.columns.map((c, i) => `c.${q(c)} = p.${q(fk.refColumns[i] ?? '')}`).join(' AND ')})${gone}`,
+              AND ${joined(fk)})${gone}`,
           params,
         );
         for (const { k } of r.rows) mark(at(table, k), keyName(fk));

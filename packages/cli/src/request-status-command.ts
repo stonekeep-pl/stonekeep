@@ -17,6 +17,7 @@ import {
   DECISION_PL,
   createDefaultRegistry,
   describeNextActionPl,
+  systemNamePl,
   judgeRun,
   manualRoute,
   type AssessableReport,
@@ -43,12 +44,15 @@ import type { Io } from './index.js';
 
 const pad = (s: string, n: number): string => s.padEnd(n);
 
-function describeProblemPl(p: NonNullable<RequestAssessment['problems']>[number]): string {
+function describeProblemPl(
+  p: NonNullable<RequestAssessment['problems']>[number],
+  systems: Systems,
+): string {
   switch (p.code) {
     case 'system_missing':
-      return `brakuje wyniku systemu, który był w planie: ${p.connector}`;
+      return `brakuje wyniku systemu, który był w planie: ${systemPl(p.connector, systems)}`;
     case 'result_differs':
-      return `wynik nie zgadza się z zapisaną oceną: ${p.connector}${p.resource === '*' ? '' : `: ${p.resource}`}`;
+      return `wynik nie zgadza się z zapisaną oceną: ${systemPl(p.connector, systems)}${p.resource === '*' ? '' : `: ${p.resource}`}`;
     case 'decision_differs':
       return 'zapisana decyzja nie wynika z zapisanych wyników';
     case 'assessment_missing':
@@ -60,6 +64,11 @@ function describeProblemPl(p: NonNullable<RequestAssessment['problems']>[number]
   }
 }
 
+/** The database as a person knows it. In the config and in a decision it is called `postgres` on every server. */
+export const systemPl = systemNamePl;
+/** As a report holds them; a damaged one may hold anything. */
+type Systems = readonly unknown[] | undefined;
+
 /** Operator summary in Polish, shared by `delete` and `request-status`. */
 export function printRequestAssessment(
   r: RequestAssessment,
@@ -67,6 +76,8 @@ export function printRequestAssessment(
   reportId?: string,
   /** See `describeNextActionPl`. */
   places = '',
+  /** The database as a person knows it: MySQL or MariaDB (`systemNamePl`). */
+  systems?: Systems,
 ): void {
   if (reportId !== undefined) io.stdout(`Numer raportu: ${reportId}\n`);
   io.stdout(`Wniosek: ${DECISION_PL[r.decision]}\n`);
@@ -78,7 +89,7 @@ export function printRequestAssessment(
         ? `, ${confirmedPl(c)}: ${c.confirmation.evidence} (${c.confirmation.confirmedBy}, ${c.confirmation.confirmedOn})`
         : '';
     io.stdout(
-      `  ${pad(c.connector, 12)} ${pad(c.resource, 20)} ${pad(describeStatePl(c), 26)} ${count}${basis}\n`,
+      `  ${pad(systemPl(c.connector, systems), 12)} ${pad(c.resource, 20)} ${pad(describeStatePl(c), 26)} ${count}${basis}\n`,
     );
   }
   if (r.problems) {
@@ -86,10 +97,10 @@ export function printRequestAssessment(
     io.stdout(
       `${old ? 'Raportu nie da się sprawdzić' : 'Raport jest niespójny'}, dlatego wniosku nie można na jego podstawie zamknąć:\n`,
     );
-    for (const p of r.problems) io.stdout(`  - ${describeProblemPl(p)}\n`);
+    for (const p of r.problems) io.stdout(`  - ${describeProblemPl(p, systems)}\n`);
   }
   for (const a of r.nextActions)
-    io.stdout(`Następny krok: ${describeNextActionPl(a, undefined, places)}\n`);
+    io.stdout(`Następny krok: ${describeNextActionPl(a, undefined, places, systems)}\n`);
   io.stdout('Ocena obejmuje tylko bazę i systemy wpisane w konfiguracji.\n');
 }
 
@@ -477,7 +488,7 @@ export function runRequestStatus(file: string, flags: StatusFlags, io: Io): numb
       )}\n`,
     );
   else {
-    printRequestAssessment(request, io, report.id);
+    printRequestAssessment(request, io, report.id, '', report.connectors);
     printManualRoute(manualSteps, dates.receivedOn, io);
     if (manualSteps.length > 0) printDates(dates, dateProblems, manualSteps, today, io);
     io.stdout(

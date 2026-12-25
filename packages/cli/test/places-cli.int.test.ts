@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { strFromU8, unzipSync } from 'fflate';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { getCurrentTest } from 'vitest/suite';
 import { sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
 import { main, type Io } from '../src/index.js';
 import { notCarriedOut } from './carried-out.js';
@@ -74,6 +75,16 @@ const TYPES: [type: string, value: (text: string) => string][] = [
 
 describe('every answer works for every type', () => {
   it.each(TYPES)('%s', async (type, value) => {
+    // A skip inside the build below would be caught with its error, and its reason lost.
+    if (
+      process.env.STONEKEEP_TEST_ENGINE !== undefined &&
+      ['text[]', 'varchar(80)[]', 'tsvector'].includes(type)
+    )
+      getCurrentTest()?.context.skip(
+        type === 'tsvector'
+          ? 'no such type on MySQL and MariaDB: columns of files are in mysql-search.int'
+          : 'no arrays on MySQL and MariaDB: JSON, which stands for them, is in the list above',
+      );
     const ddl = `${K} CREATE TABLE notatki (id int PRIMARY KEY, dane ${type});
       INSERT INTO notatki VALUES (1, ${value('ola@sklep.pl')}), (2, ${value('jan@sklep.pl')});`;
     const built = await sql(url, ddl).then(

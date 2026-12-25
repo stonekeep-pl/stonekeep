@@ -98,12 +98,17 @@ beforeEach(async () => {
 });
 
 /** A key from another schema without ON DELETE: the last DELETE fails and all of it is rolled back. */
+/** MySQL or MariaDB: there a trigger refuses with SIGNAL, as one in plpgsql does here. */
+const ENGINE = process.env.STONEKEEP_TEST_ENGINE;
+/** The database refuses the deletion inside its transaction. */
 const unreachable = (): Promise<unknown> =>
   sql(
     url,
-    `CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$
+    ENGINE === undefined
+      ? `CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$
        BEGIN RAISE EXCEPTION 'no' USING ERRCODE = 'foreign_key_violation'; END $$;
-     CREATE TRIGGER refuse BEFORE DELETE ON users FOR EACH ROW EXECUTE FUNCTION refuse();`,
+     CREATE TRIGGER refuse BEFORE DELETE ON users FOR EACH ROW EXECUTE FUNCTION refuse();`
+      : `CREATE TRIGGER refuse BEFORE DELETE ON users FOR EACH ROW SIGNAL SQLSTATE '23000' SET MESSAGE_TEXT = 'no'`,
   );
 
 describe('deletion orchestrator: Postgres + Stripe + Auth0', () => {
@@ -193,7 +198,9 @@ describe('deletion orchestrator: Postgres + Stripe + Auth0', () => {
     const report = await run();
     expect(report.status).toBe('failed');
     expect(report.connectors[0]).toMatchObject({ status: 'failed', error: { code: 'DATABASE' } });
-    expect(report.connectors[0]?.error?.message).toMatch(/foreign_key_violation/);
+    expect(report.connectors[0]?.error?.message).toMatch(
+      ENGINE === undefined ? /foreign_key_violation/ : /ER_SIGNAL_EXCEPTION/,
+    );
     expect(report.hints).toContain('Baza wycofała transakcję: żaden wiersz nie został zmieniony.');
     expect(await aliceExists()).toBe(true);
     expect(report.connectors.slice(1).map((c) => c.status)).toEqual(['skipped', 'skipped']);

@@ -11,6 +11,8 @@ import {
   type ColumnInfo,
   type ForeignKeyInfo,
 } from '../src/engine/index.js';
+import { deniedTable, lockedTable } from '../src/engine/mysql.js';
+import { render } from '../src/engine/mysql-sql.js';
 import { onlyUsed, qt } from '../src/engine/sql.js';
 
 const col = (over: Partial<ColumnInfo> = {}): ColumnInfo => ({
@@ -158,6 +160,78 @@ describe('a statement put together from optional parts', () => {
       [1, 3, 12],
     ]);
     expect(onlyUsed("SELECT 'a' ~ '^[0-9]+$'", ['key'])).toEqual(["SELECT 'a' ~ '^[0-9]+$'", []]);
+  });
+
+  it('MySQL and MariaDB put each value by its number: a left-over value shifts nothing, with onlyUsed or without', () => {
+    // The session of these servers writes the values into the text itself, by the number of each mark; a
+    // positional `?` is never sent. A value that no mark names is not written anywhere.
+    const text = `SELECT "cena$2" AS n, 'od $2' AS t, $3 AS c, $1 AS a FROM "x$2" WHERE b IN $4`;
+    const values = ['a', 'left over', 'c', ['5', '6']];
+    const wanted = `SELECT "cena$2" AS n, 'od $2' AS t, 'c' AS c, 'a' AS a FROM "x$2" WHERE b IN ('5', '6')`;
+    expect(render(text, values)).toBe(wanted);
+    expect(render(...onlyUsed(text, values))).toBe(wanted);
+    // Without onlyUsed the left-over value is still there; with it, it is gone and nothing moved.
+    expect(onlyUsed(text, values)[1]).toEqual(['a', 'c', ['5', '6']]);
+    // A mark without a value is an error, never another value.
+    expect(() => render('SELECT $2', ['a'])).toThrow('No value for $2');
+  });
+
+  it('MySQL and MariaDB: a comment is no text and holds no mark, as the server reads it', () => {
+    // An apostrophe in a comment would otherwise open a text, and the marks after it would stay unfilled.
+    expect(
+      render("/* it's $1 */ SELECT $1 AS a -- don't $2\n, $2 AS b # it's $1\n FROM t", ['x', 'y']),
+    ).toBe("/* it's $1 */ SELECT 'x' AS a -- don't $2\n, 'y' AS b # it's $1\n FROM t");
+    expect(render('/* schema mark */ SELECT $1', ['s'])).toBe("/* schema mark */ SELECT 's'");
+    // A mark inside a text stays a mark of nobody, a dash pair without a space is no comment for MySQL.
+    expect(render("SELECT '--' AS c, 5--$1", [2])).toBe("SELECT '--' AS c, 5--2");
+  });
+
+  it('a lock that another session holds names the table only where the statement has no other', () => {
+    expect(lockedTable(`DELETE FROM "sklep"."zamowienia" WHERE "id" IN ('1', '2')`)).toEqual({
+      table: 'zamowienia',
+    });
+    expect(lockedTable(`UPDATE "zamowienia" SET "a" = NULL WHERE "id" = '1'`)).toEqual({
+      table: 'zamowienia',
+    });
+    // The same table twice is still one.
+    expect(
+      lockedTable(`DELETE FROM "s"."pozycje" WHERE "id" IN (SELECT "id" FROM "s"."pozycje" p)`),
+    ).toEqual({ table: 'pozycje' });
+    // It may have waited for any of them: none is named.
+    for (const two of [
+      `DELETE FROM "s"."pozycje" WHERE "z" IN (SELECT "id" FROM "s"."zamowienia")`,
+      `WITH x AS (SELECT 1) DELETE FROM "s"."pozycje"`,
+      `SELECT * FROM (SELECT "id" FROM "s"."pozycje") d`,
+      `SELECT * FROM "s"."pozycje" p JOIN "s"."zamowienia" z ON z."id" = p."z"`,
+    ])
+      expect([two, lockedTable(two)]).toEqual([two, {}]);
+  });
+
+  it('a right that is missing names only the table of the message of the server', () => {
+    const two = 'SELECT * FROM "s"."a" JOIN "s"."b" ON true';
+    for (const message of [
+      "SELECT command denied to user 'anna'@'localhost' for table 'opinie'",
+      "SELECT command denied to user 'anna'@'localhost' for table 'sklep.opinie'",
+      "SELECT command denied to user 'anna'@'h' for table `sklep`.`opinie`",
+      "SELECT command denied to user 'anna'@'h' for column 'tresc' in table 'opinie'",
+    ])
+      expect([message, deniedTable(message, two)]).toEqual([
+        message,
+        { table: 'opinie', command: 'SELECT' },
+      ]);
+    // Never the login, and nothing that is no plain name: then the statement, which has two tables here.
+    expect(deniedTable("SELECT command denied to user 'anna'@'h'", two)).toEqual({
+      command: 'SELECT',
+    });
+    expect(
+      deniedTable("DELETE command denied to user 'anna'@'h' for table 'pozycje'", two),
+    ).toEqual({
+      table: 'pozycje',
+      command: 'DELETE',
+    });
+    expect(deniedTable("for table 'a b'", 'DELETE FROM "s"."c" WHERE "x" = 1')).toEqual({
+      table: 'c',
+    });
   });
 
   it('gives a value that is needed in two types a mark for each', () => {

@@ -4,7 +4,8 @@ import { normalizeName } from '../normalize.js';
 import type { Catalog, ColumnInfo } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
 import { isDeed, PERSON_WORDS } from './key-names.js';
-import { asText, EQ, MATCHES, q, qt } from './sql.js';
+import { sqlOf } from './dialect.js';
+import { q, qt } from './sql.js';
 
 export interface HerKey {
   /** Column of the table of people. */
@@ -182,13 +183,14 @@ export function numbering(
     const out = new Map<string, Numbering>();
     if (columns.length > 0) {
       // A placeholder is no value: `stary_id` 0 for everybody who came later says nothing about the rest.
+      const sql = sqlOf(catalog);
       const value = (c: string): string =>
-        `CASE WHEN btrim(${asText(q(c))}, '${EMPTY_CHARS}') = '' OR lower(btrim(${asText(q(c))})) IN (${EMPTY_WORDS.map((w) => `'${w}'`).join(', ')}) THEN NULL ELSE btrim(${asText(q(c))}) END`;
+        `CASE WHEN ${sql.trimSet(sql.asText(q(c)), EMPTY_CHARS)} = '' OR lower(${sql.trim(sql.asText(q(c)))}) IN (${EMPTY_WORDS.map((w) => `'${w}'`).join(', ')}) THEN NULL ELSE ${sql.trim(sql.asText(q(c)))} END`;
       const r = await client.query<Record<string, number | string>>(
         `SELECT ${columns
           .map(
             (c, i) =>
-              `count(${value(c.name)})::int AS f${i}, count(DISTINCT ${value(c.name)})::int AS d${i}`,
+              `${sql.toInt(`count(${value(c.name)})`)} AS f${i}, ${sql.toInt(`count(DISTINCT ${value(c.name)})`)} AS d${i}`,
           )
           .join(
             ', ',
@@ -273,6 +275,7 @@ export async function herKeys(
   const { table: person, key } = config.subject;
   const at = qt(catalog.schema, person);
   const out: HerKey[] = [];
+  const sql = sqlOf(catalog);
   await numbering(client, catalog, config);
   const all = herKeyColumns(catalog, config);
   const isOwn = (c: string): boolean =>
@@ -283,18 +286,18 @@ export async function herKeys(
     // The key of the request is she, whatever else is true. Any other number may be somebody else's too:
     // the rows say so, and where the server keeps it from being there twice they never do.
     const beside = name === key ? [] : besideOf(catalog, config, name);
-    const same = (alias: string): string => `btrim(${asText(`${alias}.${q(name)}`)})`;
+    const same = (alias: string): string => sql.trim(sql.asText(`${alias}.${q(name)}`));
     const twice =
       name === key
         ? 'false'
         : // In any column that is compared with the same columns elsewhere: her `nr` 5 and his `kod` 5.
-          `EXISTS (SELECT 1 FROM ${at} o WHERE o.${q(key)} IS DISTINCT FROM p.${q(key)} AND (${all
+          `EXISTS (SELECT 1 FROM ${at} o WHERE ${sql.differs(`o.${q(key)}`, `p.${q(key)}`)} AND (${all
             .filter((c) => group(c.name) === group(name))
-            .map((c) => `btrim(${asText(`o.${q(c.name)}`)}) ${EQ} ${same('p')}`)
+            .map((c) => sql.eq(sql.trim(sql.asText(`o.${q(c.name)}`)), same('p')))
             .join(' OR ')}))`;
     const r = await client.query<Record<string, string | null>>(
-      `SELECT DISTINCT p.${q(name)}::text AS v, (${twice})::text AS n${beside
-        .map((c, i) => `, btrim(${asText(`p.${q(c)}`)}) AS b${i}`)
+      `SELECT DISTINCT ${sql.text(`p.${q(name)}`)} AS v, ${sql.yesNo(twice)} AS n${beside
+        .map((c, i) => `, ${sql.trim(sql.asText(`p.${q(c)}`))} AS b${i}`)
         .join('')}
          FROM ${at} p WHERE p.${q(key)} = $1`,
       [subject],
@@ -477,11 +480,12 @@ export function holdsKey(
   only?: 'hers',
 ): KeyMatch {
   const columns = catalog.tables.get(table)?.columns ?? [];
-  const value = (c: string): string => `btrim(${asText(q(c))})`;
+  const sql = sqlOf(catalog);
+  const value = (c: string): string => sql.trim(sql.asText(q(c)));
   const v = value(column);
   const add = (x: unknown, type: string): string => {
     params.push(x);
-    return `$${params.length}::${type}`;
+    return sql.param(params.length, type);
   };
   const all = only === undefined;
   const alone = keys.filter((k) => k.shared === undefined);
@@ -490,10 +494,10 @@ export function holdsKey(
   const twice = keys.filter((k) => k.shared !== undefined && !sure.has(k.value));
   const whole = WHOLE.test(columns.find((c) => c.name === column)?.udtName ?? '');
   const hers = [
-    `${v} ${EQ} ANY (${add(
-      whole ? inWhole(alone.map((k) => k.value)) : alone.map((k) => k.value),
-      'text[]',
-    )})`,
+    sql.eqAny(
+      v,
+      add(whole ? inWhole(alone.map((k) => k.value)) : alone.map((k) => k.value), 'text[]'),
+    ),
   ];
   const shared: string[] = [];
   for (const k of twice) {
@@ -505,33 +509,35 @@ export function holdsKey(
       p.here === undefined ? [] : [{ at: value(p.here), is: p.value }],
     );
     if (whole.length === 0 || whole.length < parts.length) {
-      if (all) shared.push(`${v} ${EQ} ${add(k.value, 'text')}`);
+      if (all) shared.push(sql.eq(v, add(k.value, 'text')));
       continue;
     }
-    const is = `${v} ${EQ} ${add(k.value, 'text')}`;
-    hers.push(`(${[is, ...whole.map((p) => `${p.at} ${EQ} ${add(p.is, 'text')}`)].join(' AND ')})`);
+    const is = sql.eq(v, add(k.value, 'text'));
+    hers.push(`(${[is, ...whole.map((p) => sql.eq(p.at, add(p.is, 'text')))].join(' AND ')})`);
     // A part that is not filled in says nothing.
     if (all)
       shared.push(
-        `(${is} AND (${whole.map((p) => `coalesce(${p.at}, '') ${EQ} ''`).join(' OR ')}))`,
+        `(${is} AND (${whole.map((p) => sql.eq(`coalesce(${p.at}, '')`, "''")).join(' OR ')}))`,
       );
   }
   let alike = 'false';
   const text = !WHOLE.test(columns.find((c) => c.name === column)?.udtName ?? '');
   if (!all && text) {
     const other = writtenOtherwise(keys.map((k) => k.value));
-    if (other !== undefined) hers.push(`${v} ${MATCHES} ${add(other, 'text')}`);
+    if (other !== undefined) hers.push(sql.regex(v, add(other, 'text')));
   }
   if (all && text) {
     const exact = (): string =>
-      `${v} ${EQ} ANY (${add(
-        keys.map((k) => k.value),
-        'text[]',
-      )})`;
+      sql.eqAny(
+        v,
+        add(
+          keys.map((k) => k.value),
+          'text[]',
+        ),
+      );
     const [mine, both] = [alone, twice].map((list) => writtenOtherwise(list.map((k) => k.value)));
-    if (mine !== undefined) alike = `(${v} ${MATCHES} ${add(mine, 'text')} AND NOT ${exact()})`;
-    if (both !== undefined)
-      shared.push(`(${v} ${MATCHES} ${add(both, 'text')} AND NOT ${exact()})`);
+    if (mine !== undefined) alike = `(${sql.regex(v, add(mine, 'text'))} AND NOT ${exact()})`;
+    if (both !== undefined) shared.push(`(${sql.regex(v, add(both, 'text'))} AND NOT ${exact()})`);
   }
   return {
     hers: hers.length === 1 ? (hers[0] ?? 'false') : `(${hers.join(' OR ')})`,

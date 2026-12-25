@@ -60,6 +60,7 @@ Od wersji 0.10.0 pierwsze uruchomienie pobiera tylko to, czego potrzebuje skan. 
 | Polecenie                                          | Pakiety                                     |
 | -------------------------------------------------- | ------------------------------------------- |
 | `discover`, `export`, `delete`, `mask`, `breach`   | `pg@8 @faker-js/faker@10`                   |
+| `discover`, `export`, `delete` z MySQL lub MariaDB | `mysql2@3 @faker-js/faker@10`               |
 | `delete` z rejestrem zgód (`consent:`)             | `pg@8 @faker-js/faker@10 better-sqlite3@12` |
 | `evidence export`, `evidence verify-ledger`        | `better-sqlite3@12`                         |
 | `setup` bez `--offline` i bez `--preview`          | `@anthropic-ai/sdk@1`                       |

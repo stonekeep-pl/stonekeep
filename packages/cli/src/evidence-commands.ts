@@ -22,6 +22,15 @@ export function hasLedger(connectorPath: string): boolean {
   }
 }
 
+/** The driver for the database of this connector config. One that cannot be read is judged later. */
+export function databaseDriver(connectorPath: string): 'pg' | 'mysql2' {
+  try {
+    return loadConnectorConfig(connectorPath).config.connector === 'postgres' ? 'pg' : 'mysql2';
+  } catch {
+    return 'pg';
+  }
+}
+
 const upgradedPl = (copy: string): string =>
   `Rejestr zgód z wersji 0.9.0 dostał przy tym zapisie kolumny nowej wersji. Wcześniejsze wpisy i ich skróty się nie zmieniły. Plik sprzed zmiany: ${printable(copy)}. ` +
   'Są w nim także wpisy osoby, której dane właśnie usunięto, więc skasuj go, gdy „stonekeep evidence verify-ledger” potwierdzi rejestr.\n';

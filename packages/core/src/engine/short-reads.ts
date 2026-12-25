@@ -4,6 +4,7 @@
  * of the shop behind the migration.
  */
 import type pg from 'pg';
+import type { Dialect } from './dialect.js';
 import { NOTHING_FOREIGN } from './parts.js';
 import { onlyUsed } from './sql.js';
 
@@ -54,6 +55,7 @@ const GAVE_UP = new Set(['57014', '55P03']);
 /** The same work with a limit of its own. Undefined: the time is over, and nothing is known. */
 export async function withinTime<T>(
   client: pg.Client,
+  sql: Dialect,
   end: number,
   usual: number,
   work: (client: pg.Client) => Promise<T>,
@@ -61,6 +63,7 @@ export async function withinTime<T>(
   const left = end - Date.now();
   if (left <= 0) return undefined;
   const limit = Math.max(1, Math.min(left, usual));
+  if (sql.other) return sql.other.withinTime(client, limit, usual, () => work(client));
   const gaveUp = (error: unknown): void => {
     if (!GAVE_UP.has((error as { code?: string }).code ?? '')) throw error;
   };
@@ -102,7 +105,7 @@ export class OutOfTime extends Error {
  * is left of it, and after it none is sent. Built on `withinTime` alone, so a connector with a `withinTime`
  * of its own needs nothing else.
  */
-export function limited(client: pg.Client, end: number, usual: number): pg.Client {
+export function limited(client: pg.Client, sql: Dialect, end: number, usual: number): pg.Client {
   type Send = (this: pg.Client, ...args: unknown[]) => Promise<unknown>;
   return new Proxy(client, {
     get: (target, name): unknown => {
@@ -113,7 +116,7 @@ export function limited(client: pg.Client, end: number, usual: number): pg.Clien
             const [text, values] = given;
             const args =
               typeof text === 'string' && Array.isArray(values) ? onlyUsed(text, values) : given;
-            const r = await withinTime(client, end, usual, async (reader) => ({
+            const r = await withinTime(client, sql, end, usual, async (reader) => ({
               answer: await (Reflect.get(reader, 'query') as Send).apply(reader, args),
             }));
             if (r === undefined) throw new OutOfTime();

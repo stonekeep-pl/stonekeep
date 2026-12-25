@@ -381,7 +381,7 @@ describe('ordinary structures that stopped working', () => {
       `CREATE TABLE users (id int PRIMARY KEY, email text, glowny_adres int);
        CREATE TABLE adresy (id int PRIMARY KEY, user_id int NOT NULL REFERENCES users (id), ulica text);
        ALTER TABLE users ADD FOREIGN KEY (glowny_adres) REFERENCES adresy (id);
-       INSERT INTO users VALUES (1, 'a'), (2, 'b'); INSERT INTO adresy VALUES (5, 1, 'x'), (6, 2, 'y');
+       INSERT INTO users (id, email) VALUES (1, 'a'), (2, 'b'); INSERT INTO adresy VALUES (5, 1, 'x'), (6, 2, 'y');
        UPDATE users SET glowny_adres = id + 4;`,
     );
     const r = await run();

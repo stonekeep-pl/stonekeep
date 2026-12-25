@@ -11,7 +11,7 @@
 - [Przechowywanie (PL)](przechowywanie.md): `stonekeep retention plan`, co zostaje i dlaczego
 - [Informacja a mapa danych (PL)](przejrzystosc.md): `stonekeep przejrzystosc`, powiązania, wersje informacji, kolejka rozbieżności, zaległe przeglądy
 - [Podpis raportu (PL)](podpis-raportu.md): `stonekeep report keygen`, `sign`, `verify --public-key`, czego podpis nie dowodzi
-- [WooCommerce (PL)](woocommerce.md): lokalny raport ze sklepu, tylko odczyt, wersja nieprzetestowana
+- [WooCommerce (PL)](woocommerce.md): lokalny raport ze sklepu, tylko odczyt, sprawdzony na lokalnym sklepie, nie na żywym
 - [Ankiety klientów i dostawców (PL)](ankiety.md): `stonekeep ankieta`, dowody z terminem, luki, pakiet z sumami SHA-256
 - [Kopie zamówienia (PL)](zamowienia.md): sklep, Base i Allegro dla jednego numeru zamówienia
 - [Wznowienie po awarii (PL)](wznowienie.md): prototyp, niepodłączony do polecenia `delete`
@@ -21,6 +21,8 @@
 - [Record of processing (ROPA)](ropa.md): `stonekeep ropa`, the GDPR Art. 30 record in English or Polish
 - [Breach response](breach.md): `stonekeep breach`, affected records and people, Art. 33 draft, console page
 - [Data engine](engine.md): connector config, export, delete/anonymize with retention, masking
+- [MySQL i MariaDB](mysql.md) (PL): sprawdzone wersje, prawa konta, czego program odmawia
+- [PrestaShop](prestashop.md) (PL): podgląd i kopia danych klienta, co zostawia moduł RODO
 - [SaaS connectors](connectors.md): Stripe, Auth0, PayU, Przelewy24, Mailchimp, GetResponse, Fakturownia, secrets, retries, the deletion orchestrator
 - [Consent](consent.md): tamper-evident ledger, evidence, erasure hook, React SDK
 - [HTTP API](server.md): approval workflow, keys, audit log, webhooks, Docker

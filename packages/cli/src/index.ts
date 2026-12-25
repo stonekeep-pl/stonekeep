@@ -848,7 +848,10 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
       return runOrdersCommand(rest, { role: values.role, json: values.json }, io);
     }
     if (command === 'shop' || command === 'sklep') {
-      const { runShopCommand } = await import('./shop-command.js');
+      const { runShopCommand, runShopConfig, runShopSearch } = await import('./shop-command.js');
+      if (rest[0] === 'konfiguracja' || rest[0] === 'config') return await runShopConfig(rest, io);
+      if (rest[0] === 'szukaj' || rest[0] === 'find')
+        return await runShopSearch(rest, { env: values['subject-env'], json: values.json }, io);
       return runShopCommand(
         rest,
         {

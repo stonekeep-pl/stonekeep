@@ -2,11 +2,12 @@
 import { anonymizeExpression, looksAnonymized } from './anonymize.js';
 import type { Catalog, TableInfo } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
+import { sqlOf } from './dialect.js';
 import type { Scope } from './graph.js';
 import type { PiiColumn } from './pii.js';
 import { goingRows, type Cut, type RowId, type RowPlan } from './row-plan.js';
 import { chosen, expressionFor, type Choices, type Draft } from './settle.js';
-import { EQ, q, qt } from './sql.js';
+import { q, qt } from './sql.js';
 import type { DeleteMode, QuestionColumn, SkippedColumn, StepAction } from './types.js';
 
 export interface PlannedStep {
@@ -46,6 +47,7 @@ const changesOf = (cuts: readonly Cut[]): Change[] =>
 
 /** One UPDATE for all links of one table, so that no row is touched twice. */
 function updateStep(
+  catalog: Catalog,
   plan: RowPlan,
   table: string,
   changes: readonly Change[],
@@ -84,8 +86,9 @@ function updateStep(
     const among = ids.among(table, c.rows, seen);
     if (c.value === null) return `(${among} AND ${q(c.column)} IS NOT NULL)`;
     seen.push(String(c.value));
+    const sql = sqlOf(catalog);
     // Not IS DISTINCT FROM: it looks for `=` by its name alone.
-    return `(${among} AND coalesce(${q(c.column)}::text ${EQ} $${seen.length}::text, false) IS FALSE)`;
+    return `(${among} AND coalesce(${sql.eq(sql.text(q(c.column)), sql.param(seen.length, 'text'))}, false) IS FALSE)`;
   });
   return {
     sql: `UPDATE ${qt(ids.schema, table)} SET ${sets.join(', ')} WHERE ${where}`,
@@ -139,7 +142,7 @@ export function buildStatements(input: {
     const anonymize = retain.anonymize.flatMap((name) => {
       const column = info(table).columns.find((c) => c.name === name);
       const rule = byTable.get(table)?.find((p) => p.column === name)?.rule ?? 'config';
-      const expression = column ? anonymizeExpression(column, rule) : undefined;
+      const expression = column ? anonymizeExpression(column, rule, catalog) : undefined;
       if (expression !== undefined) return [{ column: name, expression }];
       skipped.push({
         table,
@@ -166,6 +169,7 @@ export function buildStatements(input: {
       reason: retain.reason,
       rows: [...own],
       ...updateStep(
+        catalog,
         plan,
         table,
         changes.filter((c) => c.rows.size > 0),
@@ -206,7 +210,7 @@ export function buildStatements(input: {
         action: 'detach',
         columns: [...new Set(changes.map((c) => c.column))],
         rows: [...rows],
-        ...updateStep(plan, table, changes, rows, []),
+        ...updateStep(catalog, plan, table, changes, rows, []),
       };
       if (waits(table, rows)) later.set(table, step);
       else steps.push(step);
@@ -281,7 +285,7 @@ export function buildStatements(input: {
         continue;
       }
       const choice = choices.get(`${table.name}.${column.name}`);
-      const expression = expressionFor(column, p.rule, choice);
+      const expression = expressionFor(catalog, column, p.rule, choice);
       if (expression === undefined) {
         skipped.push({
           table: table.name,
@@ -293,7 +297,7 @@ export function buildStatements(input: {
       }
       changes.push(`${q(column.name)} = ${expression}`);
       columns.push(column.name);
-      checks.push(looksAnonymized(chosen(column, choice), q(column.name)));
+      checks.push(looksAnonymized(chosen(column, choice), q(column.name), catalog));
       draft.push({ column, rule: p.rule, question: unsure });
       if (p.question !== undefined)
         questions.push({ table: table.name, column: column.name, why: p.question });

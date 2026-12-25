@@ -84,6 +84,7 @@ const LIMIT_PL: Partial<Record<WooLimit, string>> = {
     'zamówienia zanonimizowane wcześniej (nie da się ich już przypisać do osoby)',
   unregistered_statuses_not_checked: 'zamówienia ze statusem po wyłączonym rozszerzeniu',
   stock_notifications_not_counted: 'powiadomienia o dostępności produktu',
+  shopper_lists_not_counted: 'zapisane listy zakupów na koncie',
   coupon_usage_not_counted: 'adresy e-mail zapisane przy użyciu kuponów',
   reviews_not_counted: 'opinie i komentarze',
   logs_not_checked: 'dzienniki zdarzeń',
@@ -123,7 +124,7 @@ export function renderWooPlanPl(plan: WooPlan): string {
   lines.push(
     '',
     'To jest plan. Nic nie zostało zmienione ani usunięte.',
-    'Wtyczka licząca dane: NIEPRZETESTOWANE na żywym sklepie. Porównaj liczby z panelem sklepu.',
+    'Wtyczka licząca dane: sprawdzona na sklepie z danymi testowymi, NIEPRZETESTOWANE na żywym sklepie. Porównaj liczby z panelem sklepu.',
   );
 
   const rows = [...plan.sections, ...plan.additional];
@@ -149,6 +150,16 @@ export function renderWooPlanPl(plan: WooPlan): string {
   const { exporters, erasers, orderTypes, omittedNames } = plan.unrecognised;
   const names = [...new Set([...exporters, ...erasers, ...orderTypes])];
   if (names.length > 0) lines.push('', `Rozszerzenia do sprawdzenia: ${names.join(', ')}`);
+  const { fields = [], tables = [] } = plan.unrecognised;
+  if (fields.length > 0)
+    lines.push(
+      '',
+      `Pola dodane przez rozszerzenia, których nikt nie policzył: ${fields.join(', ')}`,
+    );
+  if (tables.length > 0)
+    lines.push(
+      `Tabele rozszerzeń, w których mogą być dane tej osoby (nie sprawdzono): ${tables.join(', ')}`,
+    );
   if (omittedNames > 0)
     lines.push(
       `Nazwy rozszerzeń, których nie pokazano: ${omittedNames}. Sprawdź je w panelu sklepu.`,

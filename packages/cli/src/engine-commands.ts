@@ -1,3 +1,4 @@
+import { mapProblemPl } from './parser-pl.js';
 import { constants, copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import {
@@ -31,6 +32,7 @@ import type {
   MaskResult,
   PostgresConnector,
   QuestionColumn,
+  RunNote,
   ScopeFinding,
   StayingColumn,
   UncoveredTable,
@@ -58,8 +60,8 @@ import { parseAcceptedAccounts, readAccounts, saveAccounts } from './accounts-fi
 import { Interrupted, interrupted } from './hint.js';
 import { identityHint } from './identity-hint.js';
 import { RECORDS_FILENAME, openRecords, passwordIn } from './records-file.js';
-import { hasLedger, openConfiguredLedger } from './evidence-commands.js';
-import { printRequestAssessment, reserveRunReport } from './request-status-command.js';
+import { databaseDriver, hasLedger, openConfiguredLedger } from './evidence-commands.js';
+import { printRequestAssessment, reserveRunReport, systemPl } from './request-status-command.js';
 import { noTableRightPl } from './parser-pl.js';
 import { explainLeftRun, leftRuns, startJournal, type NoteMarks } from './run-journal.js';
 import type { Io } from './index.js';
@@ -134,18 +136,21 @@ const namesOf = (code: readonly { function: string }[]): string =>
   [...new Set(code.map((c) => c.function))].join(', ');
 /**
  * "Nothing was changed" is true only where nothing of the shop ran. What was only named in advance is said as
- * a possibility: the report must not state what nobody saw.
+ * a possibility: the report must not state what nobody saw. `hidden` will run at the deletion: in a dry run it
+ * has not run, and the plan says that by itself.
  */
-const dryRunNote = ({ ran = [], mayRun = [] }: Pick<DeleteResult, 'ran' | 'mayRun'>): string =>
-  ran.length + mayRun.length === 0
+const dryRunNote = ({ ran = [], mayRun = [] }: Pick<DeleteResult, 'ran' | 'mayRun'>): string => {
+  const tried = ran.filter((c) => c.why !== 'hidden');
+  return tried.length + mayRun.length === 0
     ? DRY_RUN_NOTE
     : `PRÓBA: program niczego w bazie nie zapisał.${
-        ran.length > 0 ? ` Wypróbowano jednak warunki, w których jest: ${namesOf(ran)}.` : ''
+        tried.length > 0 ? ` Wypróbowano jednak warunki, w których jest: ${namesOf(tried)}.` : ''
       }${
         mayRun.length > 0
           ? ` Samo czytanie mogło uruchomić funkcje tej bazy: ${namesOf(mayRun)}.`
           : ''
       } Czy coś zrobiły poza nią, tego program nie widzi.`;
+};
 const WHY_RAN: Readonly<Record<OwnCode['why'], string>> = {
   policy: 'zasada dostępu do wierszy',
   generated: 'kolumna wyliczana przy czytaniu',
@@ -153,6 +158,7 @@ const WHY_RAN: Readonly<Record<OwnCode['why'], string>> = {
   operator: 'własny operator',
   name: 'nazwa funkcji wbudowanej',
   check: 'warunek, na którym wypróbowano wartość zastępczą',
+  hidden: 'zatwierdzona, a jej treści program nie widział',
 };
 /** Said on the side of errors, so that it comes before the first table and also beside `--json`. */
 const tellOwnCode = (io: Io): EngineLogger => {
@@ -180,9 +186,18 @@ function printTrusted(r: Pick<DeleteResult, 'trusted'>, io: Io): void {
       `${blind.join(', ')}: część tej drogi powstaje dopiero podczas działania (EXECUTE) albo jest kodem, którego program nie czyta (biblioteka w C, język taki jak plperlu), więc zmiany tam program nie zauważy. Pomaga tylko ponowne sprawdzenie w terminie (reviewBy).\n`,
     );
 }
-function printOwnCode(r: Pick<DeleteResult, 'ran' | 'mayRun' | 'untried'>, io: Io): void {
+function printOwnCode(
+  r: Pick<DeleteResult, 'ran' | 'mayRun' | 'untried'> & { dryRun?: boolean },
+  io: Io,
+): void {
   for (const c of r.ran ?? [])
-    io.stdout(`Wypróbowano: ${c.function} (${c.on}, ${WHY_RAN[c.why]}).\n`);
+    io.stdout(
+      c.why !== 'hidden'
+        ? `Wypróbowano: ${c.function} (${c.on}, ${WHY_RAN[c.why]}).\n`
+        : r.dryRun === false
+          ? `Uruchomiła się funkcja tej bazy ${c.function} (${c.on}), której treści program nie widział. Co zrobiła poza tabelami planu, tego nikt tu nie sprawdził.\n`
+          : `Przy usuwaniu uruchomi się funkcja tej bazy ${c.function} (${c.on}), której treści program nie widzi. Co robi, tego nikt tu nie sprawdził.\n`,
+    );
   for (const c of r.mayRun ?? [])
     io.stdout(
       `Czytanie może uruchomić funkcję tej bazy: ${c.function} (${c.on}, ${WHY_RAN[c.why]}).\n`,
@@ -260,9 +275,42 @@ function printDiscovery(r: DiscoveryResult, io: Io): void {
   }
 }
 
+const NOTE: Readonly<Record<RunNote['kind'], (name: string) => string>> = {
+  event: (name) =>
+    `zdarzenie ${name} działa w bazie samo, w swoim czasie, i może skopiować albo przywrócić dane. Sprawdź, co robi`,
+  binary_log: () =>
+    'serwer prowadzi dziennik binarny. Dawne dane tej osoby zostaną w nim, aż wygaśnie, i trafiają do replik oraz programów, które go czytają. Sprawdź, kto to jest',
+  sequence: (name) =>
+    `wyzwalacz pobiera numer z sekwencji ${name}. Ten numer nie wraca, gdy zmiany są wycofane`,
+  general_log: () =>
+    'serwer zapisuje każde zapytanie w dzienniku (general_log). Będą w nim też szukane wartości, np. e-mail tej osoby',
+  events_unseen: () =>
+    'serwer uruchamia zdarzenia (event_scheduler), a to konto nie widzi zdarzeń wszystkich baz. Zdarzeń innych baz program nie sprawdził: każde z nich może w swoim czasie zmienić dane tej osoby',
+  slow_log: () =>
+    'serwer zapisuje wolne zapytania w dzienniku (slow_query_log). Mogą w nim być szukane wartości, np. e-mail tej osoby',
+};
+/** Nobody can name a table that this login does not see; the missing right can be named. */
+const printBlind = (places: readonly UncoveredTable[] | undefined, io: Io): void => {
+  for (const u of places ?? [])
+    if (u.grant !== undefined)
+      io.stdout(
+        `  cała baza: to konto nie widzi wszystkich tabel, więc nikt nie wie, czego brakuje. Administrator może dać prawo: ${u.grant};\n`,
+      );
+};
+/** What is complete, and for what. The server does not say that there is a database this login may not see. */
+const printDatabases = (names: readonly string[] | undefined, io: Io): void => {
+  if (names?.length)
+    io.stdout(
+      `Przeszukano tylko bazy, które widzi to konto: ${names.join(', ')}. O innych bazach na tym serwerze wynik nic nie mówi.\n`,
+    );
+};
+const printNotes = (notes: readonly RunNote[] | undefined, io: Io): void => {
+  for (const n of notes ?? []) io.stdout(`  uwaga      ${NOTE[n.kind](n.name ?? '')}.\n`);
+};
+
 const REFUSED: Readonly<Partial<Record<ScopeFinding['cause'], string>>> = {
   key_loop: 'dwie tabele wskazują się nawzajem kluczami, które nie mogą być puste',
-  not_supported: 'takiej bazy usuwanie jeszcze nie obsługuje (powód niżej)',
+  not_supported: 'tu usuwanie się nie uruchomi (powód niżej)',
   inherited_table: 'dziedziczy po tabeli z planu i ma wiersze tej osoby',
   shared_key: 'wartość, która łączy wiersze z osobą, ma też ktoś inny',
   needed_outside: 'ma wiersze, które wskazują wiersze z planu i nie mogą zostać bez nich',
@@ -482,7 +530,8 @@ function printDelete(r: DeleteResult, io: Io): void {
       io.stdout(
         `  ODMOWA     ${f.table}: ${REFUSED[f.cause] ?? 'baza skasowałaby tu wiersze poza planem'}${f.rows === null ? '' : ` (${rowsPl(f.rows)})`}${f.unread?.length ? ', a tej tabeli ta rola nie może czytać, więc nie wiadomo, ile i czyje. Uruchom polecenie rolą, która może ją czytać, albo zmień ten klucz obcy w bazie tak, żeby nie kasował wierszy' : ''}\n`,
       );
-  for (const u of r.uncovered ?? [])
+  printBlind(r.uncovered, io);
+  for (const u of (r.uncovered ?? []).filter((x) => x.grant === undefined))
     io.stdout(
       `  bez zmian  ${u.table}${u.columns?.length ? ` (${u.columns.join(', ')})` : ''}: ${untouchedPl(u, person)}${u.parent !== undefined ? ` ${u.parent}` : ''}\n`,
     );
@@ -494,7 +543,7 @@ function printDelete(r: DeleteResult, io: Io): void {
     );
   for (const f of r.sideEffects ?? [])
     io.stdout(
-      `  sprawdź    ${f.trigger === undefined ? f.table : `${f.table}.${f.trigger}`}: ${CHECK[f.cause] ?? f.cause}\n` +
+      `  sprawdź    ${f.trigger === undefined ? f.table : `${f.table}.${f.trigger}`}${f.cause === 'no_rights' && f.columns?.length ? ` (${f.columns.join(', ')})` : ''}: ${CHECK[f.cause] ?? f.cause}\n` +
         (f.unread?.length ? `             ${unreadPl(f.unread, false, person)}.\n` : '') +
         (f.guessed ?? [])
           .map((g) => {
@@ -504,6 +553,7 @@ function printDelete(r: DeleteResult, io: Io): void {
           })
           .join(''),
     );
+  printNotes(r.notes, io);
   if (r.subjectFound === false) {
     io.stdout('Nie ma osoby o tym kluczu: niczego nie próbowano zmienić.\n');
     return;
@@ -616,10 +666,11 @@ export function printDeletionReport(
     `${label}  ${MODE_PL[r.mode]}, ${systemsPl(r.connectors.length)} (${r.durationMs} ms)${r.dryRun ? ', próba' : ''}\n\n`,
   );
   for (const c of r.connectors) {
+    const server = systemPl(c.connector, r.connectors);
     // The service said yes, and the record can still be read there. That is not "done".
     const left = c.coverage?.some((x) => x.cause === 'still_there') === true;
     io.stdout(
-      `[${c.connector}] ${left ? 'NIE USUNIĘTO, wpis nadal jest u dostawcy' : CONNECTOR_PL[c.status]} (${c.durationMs} ms)\n`,
+      `[${server}] ${left ? 'NIE USUNIĘTO, wpis nadal jest u dostawcy' : CONNECTOR_PL[c.status]} (${c.durationMs} ms)\n`,
     );
     if (c.database) printDelete(c.database, io);
     for (const s of c.steps ?? [])
@@ -633,7 +684,7 @@ export function printDeletionReport(
         `  retain     ${pad(k.resource, 15)}  ${k.countKnown === false ? 'nie policzono' : recordsPl(k.count)}  (${k.reason})\n`,
       );
     if (c.note !== undefined) io.stdout(`  informacja: ${c.note}\n`);
-    if (c.error) io.stdout(`  błąd: ${c.error.message}\n`);
+    if (c.error) io.stdout(`  błąd: ${mapProblemPl(c.error.message)}\n`);
     const rights = c.error ? noTableRightPl(c.error.message, r.dryRun) : undefined;
     if (rights !== undefined) io.stdout(`  wskazówka: ${rights}\n`);
     io.stdout('\n');
@@ -656,7 +707,7 @@ const TECHNICAL_PL: Readonly<Record<DeletionReport['status'], string>> = {
 function printRequestStatus(r: DeletionReport, io: Io, places = ''): void {
   if (r.stopped) io.stdout(`\nZatrzymano: ${r.stopped.messagePl}\n`);
   else io.stdout(`\nStan techniczny: ${TECHNICAL_PL[r.status]}\n`);
-  printRequestAssessment(r.request, io, r.id, places);
+  printRequestAssessment(r.request, io, r.id, places, r.connectors);
   if (!r.dryRun && r.request.nextActions.some((a) => a.code === 'do_manual_step'))
     io.stdout(
       'Instrukcje kroków ręcznych, kto je robi i do kiedy: stonekeep request-status <raport z -o>\n',
@@ -698,7 +749,9 @@ function printExportPlan(r: ExportResult, io: Io): void {
   io.stdout('Plan kopii (klucza osoby nie pokazuję):\n');
   const w = r.tables.reduce((w, t) => Math.max(w, t.table.length), 5);
   for (const t of r.tables) io.stdout(`  ${pad(t.table, w)}  ${rowsPl(t.rows)}\n`);
-  for (const u of r.uncovered ?? [])
+  printNotes(r.notes, io);
+  printBlind(r.uncovered, io);
+  for (const u of (r.uncovered ?? []).filter((x) => x.grant === undefined))
     io.stdout(
       `  ${u.table}: ${
         u.reason === 'shared_rows'
@@ -715,13 +768,13 @@ function printExportPlan(r: ExportResult, io: Io): void {
                   ? `${untouchedPl(u)}; nie ma ich w kopii`
                   : u.reason === 'looks_linked' && u.rows !== undefined && !u.kinds?.length
                     ? `do sprawdzenia: ${rowsPl(u.rows)}, bo nie wiadomo, czy to jej dane (${(u.columns ?? []).join(', ')}); nie ma ich w kopii`
-                    : u.reason === 'not_readable' ||
-                        u.reason === 'inherited' ||
-                        u.reason === 'not_searched'
-                      ? untouchedPl(u)
-                      : u.kinds?.length
-                        ? `może zawierać dane tej osoby (${(u.columns ?? []).join(', ')}).${kindsPl(u)} Nie ma jej w kopii`
-                        : `może zawierać dane tej osoby, ale ${u.reason === 'excluded' ? 'jest wyłączona w konfiguracji' : 'nie ma powiązania z osobą'}; nie ma jej w kopii`
+                    : u.reason === 'not_readable'
+                      ? `${untouchedPl(u)}${u.columns?.length ? `: ${u.columns.join(', ')}` : ''}`
+                      : u.reason === 'inherited' || u.reason === 'not_searched'
+                        ? untouchedPl(u)
+                        : u.kinds?.length
+                          ? `może zawierać dane tej osoby (${(u.columns ?? []).join(', ')}).${kindsPl(u)} Nie ma jej w kopii`
+                          : `może zawierać dane tej osoby, ale ${u.reason === 'excluded' ? 'jest wyłączona w konfiguracji' : 'nie ma powiązania z osobą'}; nie ma jej w kopii`
       }\n`,
     );
   if (r.alsoOthers?.length)
@@ -743,6 +796,7 @@ function printExportPlan(r: ExportResult, io: Io): void {
     io.stdout(
       'Kopia nie jest pełna: ktoś musi sprawdzić miejsca wymienione wyżej. Archiwum to zapisze, a kod wyjścia to 4.\n',
     );
+  printDatabases(r.databases, io);
 }
 
 function printExportFile(r: ExportResult, io: Io): void {
@@ -776,7 +830,7 @@ function printProviderCopies(
     for (const r of c.records) counts.set(r.resource, (counts.get(r.resource) ?? 0) + 1);
     const list = [...counts].map(([k, n]) => `${k}: ${n}`).join(', ');
     io.stdout(
-      `  ${c.connector}: ${COPY_PL[c.state]}${list === '' ? '' : ` (${list})`}${c.error ? ` (${c.error.message})` : ''}\n`,
+      `  ${c.connector}: ${COPY_PL[c.state]}${list === '' ? '' : ` (${list})`}${c.error ? ` (${mapProblemPl(c.error.message)})` : ''}\n`,
     );
     for (const m of c.missingPl) io.stdout(`    poza kopią: ${m}\n`);
   }
@@ -1505,9 +1559,15 @@ export async function runEngineCommand(
     );
   }
   const connectorPath = resolve(io.cwd, flags.connector ?? CONNECTOR_CONFIG_FILENAME);
+  const driver = databaseDriver(connectorPath);
+  if (driver === 'mysql2' && (command === 'mask' || command === 'breach'))
+    throw new StonekeepError(
+      'CONFIG',
+      `\`stonekeep ${command}\` działa tylko z bazą PostgreSQL. Niczego nie odczytano ani nie zmieniono.`,
+    );
   const engine = await loadOptional(
     [
-      'pg',
+      driver,
       '@faker-js/faker',
       ...(command === 'delete' && hasLedger(connectorPath) ? (['better-sqlite3'] as const) : []),
     ],

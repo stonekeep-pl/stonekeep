@@ -350,7 +350,16 @@ Opcje:
 `,
   shop: `stonekeep shop plan <raport.json>: plan jednego wniosku z lokalnego raportu WooCommerce (alias: sklep). Bez sieci.
 
+Użycie:
+  stonekeep shop plan <raport.json>
+  stonekeep shop config    Wypisz konektor dla bazy WooCommerce albo PrestaShop (alias: sklep konfiguracja)
+  stonekeep shop find --subject-env <Z>  Konta i goście z jednym adresem: tylko numery i liczby (alias: sklep szukaj)
+
+config i find czytają bazę z adresu w zmiennej STONEKEEP_DATABASE_URL.
+
 Opcje:
+      --subject-env <Z>  Tylko find: adres e-mail ze zmiennej środowiskowej Z
+      --json             Tylko find: wynik do odczytu przez program
       --shop-rules <plik> Reguły sklepu (YAML)
       --request-date <data>  Dzień, w którym przyszedł wniosek
       --request-ref <id> Identyfikator wniosku, ten sam co w raporcie ze sklepu
@@ -431,7 +440,7 @@ Wniosek osoby (te polecenia łączą się z bazą z pliku konektora)
   retention plan       Co wolno usunąć, a co zostaje; tylko liczy
   evidence export|verify|verify-ledger   Historia zgód, którą da się sprawdzić
   zamowienia plan <plik>  Kopie jednego zamówienia w sklepie, Base i Allegro; bez sieci
-  shop plan <raport.json>  Plan wniosku z lokalnego raportu WooCommerce; bez sieci
+  shop plan|config|find  Sklep WooCommerce albo PrestaShop: plan wniosku, konektor, szukanie osoby
 
 Inne
   skill                Zapisz SKILL.md, instrukcje dla agentów AI

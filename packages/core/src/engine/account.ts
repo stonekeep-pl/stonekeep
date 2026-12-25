@@ -6,6 +6,7 @@
 import type pg from 'pg';
 import { isDivided, isPart } from './parts.js';
 import { canHoldValue, isFile } from './coltypes.js';
+import { sqlOf } from './dialect.js';
 import type { ToLook } from './looking.js';
 import { plainType } from './sql.js';
 import type { UncoveredTable } from './types.js';
@@ -39,7 +40,8 @@ export interface LookedAt {
   columns: { name: string; state: ColumnState }[];
 }
 
-interface Row {
+/** One column of one table or view, under the names PostgreSQL has for types and kinds. */
+export interface PlaceRow {
   s: string;
   t: string;
   k: string;
@@ -61,8 +63,11 @@ export async function accountFor(
   /** What is named as open already, with the columns or for the whole table. */
   open: readonly UncoveredTable[],
 ): Promise<{ looked: LookedAt[]; left: UncoveredTable[] }> {
-  const r = await client.query<Row>(
-    `SELECT n.nspname::text AS s, c.relname::text AS t, c.relkind::text AS k, ${isPart('c')}::text AS p,
+  const { other } = sqlOf(w.catalog);
+  const read = async (): Promise<PlaceRow[]> =>
+    (
+      await client.query<PlaceRow>(
+        `SELECT n.nspname::text AS s, c.relname::text AS t, c.relkind::text AS k, ${isPart('c')}::text AS p,
             (c.relkind = 'p' AND ${isDivided('c.oid')})::text AS d,
             (EXISTS (SELECT 1 FROM pg_depend e WHERE e.classid = 'pg_class'::regclass AND e.objid = c.oid AND e.deptype = 'e'))::text AS e,
             a.attname::text AS c, y.typname::text AS ty, (CASE WHEN y.typtype = 'd' THEN ${plainType('a.atttypid', '-1')} ELSE y.typname END ~ '^_?(oid|(.*[.])?lo)(\\[\\])?$')::text AS o, (a.attgenerated <> '')::text AS g
@@ -71,14 +76,15 @@ export async function accountFor(
       WHERE c.relkind IN ('r', 'p', 'm', 'f', 'v') AND a.attnum > 0 AND NOT a.attisdropped
         AND n.nspname <> 'information_schema' AND n.nspname !~ '^pg_'
       ORDER BY 1, 2, a.attnum`,
-  );
+      )
+    ).rows;
   const { schema } = w.catalog;
   const keyOf = new Map<string, string>();
   for (const [key, rel] of [...w.around.relations, ...w.around.stored])
     keyOf.set(`${rel.schema}\u0000${rel.name}`, key);
   const tables = new Map<string, LookedAt>();
   const left = new Map<string, string[]>();
-  for (const x of r.rows) {
+  for (const x of await (other ? other.places(client) : read())) {
     const table = keyOf.get(`${x.s}\u0000${x.t}`) ?? (x.s === schema ? x.t : `${x.s}.${x.t}`);
     const state = stateOf(w, x, table, searched, open);
     const entry = tables.get(table) ?? { table, columns: [] };
@@ -100,7 +106,7 @@ export async function accountFor(
 /** Undefined: no rule says anything about this column. Then nobody may call the request complete. */
 function stateOf(
   w: ToLook,
-  x: Row,
+  x: PlaceRow,
   table: string,
   searched: ReadonlyMap<string, ReadonlySet<string>>,
   open: readonly UncoveredTable[],

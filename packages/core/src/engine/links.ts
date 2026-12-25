@@ -8,6 +8,7 @@ import type pg from 'pg';
 import { normalizeName } from '../normalize.js';
 import { introspect, type Catalog, type ForeignKeyInfo } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
+import { sqlOf, type OtherServer } from './dialect.js';
 import { namesSomebody } from './key-names.js';
 import { q, qt } from './sql.js';
 
@@ -67,16 +68,21 @@ const family = (udtName: string): string =>
 export async function uniqueColumns(
   client: pg.Client,
   schema: string,
+  other?: OtherServer,
 ): Promise<ReadonlyMap<string, ReadonlySet<string>>> {
-  const r = await client.query<{ t: string; c: string }>(
-    `SELECT t.relname AS t, a.attname AS c
+  const read = async (): Promise<{ t: string; c: string }[]> =>
+    (
+      await client.query<{ t: string; c: string }>(
+        `SELECT t.relname AS t, a.attname AS c
        FROM pg_index i JOIN pg_class t ON t.oid = i.indrelid JOIN pg_namespace n ON n.oid = t.relnamespace
        JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = i.indkey[0]
       WHERE n.nspname = $1 AND i.indisunique AND i.indnkeyatts = 1 AND i.indexprs IS NULL AND i.indpred IS NULL`,
-    [schema],
-  );
+        [schema],
+      )
+    ).rows;
   const out = new Map<string, Set<string>>();
-  for (const { t, c } of r.rows) out.set(t, (out.get(t) ?? new Set<string>()).add(c));
+  for (const { t, c } of await (other ? other.unique(client, schema) : read()))
+    out.set(t, (out.get(t) ?? new Set<string>()).add(c));
   return out;
 }
 
@@ -240,8 +246,27 @@ export function impliedKeys(catalog: Catalog, config: ConnectorConfig): ForeignK
       onDelete: 'a',
       onUpdate: 'a',
       source: 'config',
+      ...(catalog.sql ? { exact: true as const } : {}),
     }));
 }
+
+/** A key from one schema into another. `c`, `rc`: the columns on both sides, as JSON. */
+export type FarKey = Record<'s' | 't' | 'rs' | 'rt' | 'c' | 'rc' | 'n', string>;
+
+const farKeys = async (client: pg.Client): Promise<FarKey[]> =>
+  (
+    await client.query<FarKey>(
+      `SELECT k.conname AS n, n.nspname AS s, c.relname AS t, rn.nspname AS rs, rc.relname AS rt,
+            (SELECT json_agg(a.attname ORDER BY x.ord) FROM unnest(k.conkey) WITH ORDINALITY x(num, ord)
+               JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = x.num)::text AS c,
+            (SELECT json_agg(a.attname ORDER BY x.ord) FROM unnest(k.confkey) WITH ORDINALITY x(num, ord)
+               JOIN pg_attribute a ON a.attrelid = k.confrelid AND a.attnum = x.num)::text AS rc
+       FROM pg_constraint k
+       JOIN pg_class c ON c.oid = k.conrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+       JOIN pg_class rc ON rc.oid = k.confrelid JOIN pg_namespace rn ON rn.oid = rc.relnamespace
+      WHERE k.contype = 'f' AND k.conparentid = 0 AND n.nspname <> rn.nspname`,
+    )
+  ).rows;
 
 /** Where a table of this view really is. */
 export const at = (catalog: Catalog, table: string): string => {
@@ -258,17 +283,9 @@ export async function widen(
   catalog: Catalog,
   config: ConnectorConfig,
 ): Promise<Catalog> {
-  const across = await client.query<Record<'s' | 't' | 'rs' | 'rt' | 'c' | 'rc' | 'n', string>>(
-    `SELECT k.conname AS n, n.nspname AS s, c.relname AS t, rn.nspname AS rs, rc.relname AS rt,
-            (SELECT json_agg(a.attname ORDER BY x.ord) FROM unnest(k.conkey) WITH ORDINALITY x(num, ord)
-               JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = x.num)::text AS c,
-            (SELECT json_agg(a.attname ORDER BY x.ord) FROM unnest(k.confkey) WITH ORDINALITY x(num, ord)
-               JOIN pg_attribute a ON a.attrelid = k.confrelid AND a.attnum = x.num)::text AS rc
-       FROM pg_constraint k
-       JOIN pg_class c ON c.oid = k.conrelid JOIN pg_namespace n ON n.oid = c.relnamespace
-       JOIN pg_class rc ON rc.oid = k.confrelid JOIN pg_namespace rn ON rn.oid = rc.relnamespace
-      WHERE k.contype = 'f' AND k.conparentid = 0 AND n.nspname <> rn.nspname`,
-  );
+  const { other } = sqlOf(catalog);
+  const across = await (other ? other.farKeys(client) : farKeys(client));
+  const read = other ? other.introspect : introspect;
   const tables = new Map(catalog.tables);
   const foreignKeys = [...catalog.foreignKeys, ...impliedKeys(catalog, config)];
   const far = new Map<string, { schema: string; name: string }>();
@@ -277,12 +294,12 @@ export async function widen(
   const seen = new Set([catalog.schema]);
   for (let grown = true; grown;) {
     grown = false;
-    for (const fk of across.rows)
+    for (const fk of across)
       for (const schema of [fk.s, fk.rs]) {
         if (seen.has(schema) || !(seen.has(fk.s) || seen.has(fk.rs))) continue;
         seen.add(schema);
         grown = true;
-        const there = await introspect(client, schema);
+        const there = await read(client, schema);
         for (const [name, info] of there.tables) {
           tables.set(key(schema, name), { ...info, name: key(schema, name) });
           far.set(key(schema, name), { schema, name });
@@ -295,7 +312,7 @@ export async function widen(
           });
       }
   }
-  for (const fk of across.rows) {
+  for (const fk of across) {
     const [table, refTable] = [key(fk.s, fk.t), key(fk.rs, fk.rt)];
     if (!tables.has(table) || !tables.has(refTable)) continue;
     foreignKeys.push({

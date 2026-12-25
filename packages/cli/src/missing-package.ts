@@ -4,9 +4,9 @@ import { versionFor } from './hint.js';
 
 /** What each command does with the packages it asks for. */
 const PURPOSE: Readonly<Record<string, string>> = {
-  discover: 'czyta bazę PostgreSQL',
-  export: 'czyta bazę PostgreSQL',
-  delete: 'zmienia dane w bazie PostgreSQL',
+  discover: 'czyta bazę danych',
+  export: 'czyta bazę danych',
+  delete: 'zmienia dane w bazie',
   mask: 'kopiuje bazę PostgreSQL z danymi zastępczymi',
   breach: 'liczy rekordy w bazie PostgreSQL',
   evidence: 'otwiera rejestr zgód (plik SQLite)',

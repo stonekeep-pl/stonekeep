@@ -14,6 +14,7 @@ import type pg from 'pg';
 import { accountFor, type LookedAt } from './account.js';
 import type { Catalog } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
+import { sqlOf } from './dialect.js';
 import { searchElsewhere } from './elsewhere.js';
 import { objectPlaces } from './object-places.js';
 import type { PiiColumn } from './pii.js';
@@ -124,9 +125,11 @@ async function emptyOf(
     )
       continue;
     const at = qt(rel.schema, rel.name);
+    const { other } = sqlOf(w.catalog);
     const look = (lock: boolean) =>
-      withinTime(client, end, statementTimeoutMs, async (reader) => {
+      withinTime(client, sqlOf(w.catalog), end, statementTimeoutMs, async (reader) => {
         if (!lock) return reader.query(`SELECT 1 FROM ${at} LIMIT 1`);
+        if (other) return { rowCount: (await other.emptyHere(reader, at)) ? 0 : 1 };
         // SHARE waits for every writer of the table; a read alone would not see what it wrote. The lock
         // is given back at once: nobody who writes there waits for the rest of this run.
         await reader.query('SAVEPOINT stonekeep_wait');
@@ -229,7 +232,10 @@ export async function lookEverywhere(
     wait,
   );
   places.open = places.open.filter((u) => !empty.includes(u.table));
-  const objects = await objectPlaces(client, w.around, w.config, w.known, end);
+  // Large objects are of PostgreSQL alone; a BLOB of MySQL is in its row and searched there.
+  const objects = sqlOf(w.catalog).other
+    ? []
+    : await objectPlaces(client, w.around, w.config, w.known, end);
   // A statement about the whole place, as for a table on another server.
   const unsaid = objects.filter(
     (u) =>

@@ -49,6 +49,8 @@ export class EngineStop extends StonekeepError {
   /** Identifiers and counts only. */
   readonly findings: readonly ScopeFinding[];
   readonly decisions: readonly Decision[];
+  /** Accepted functions whose text nobody here could read ran in the rolled back transaction. */
+  partly?: readonly string[];
   constructor(
     reason: EngineStopReason,
     message: string,
@@ -137,7 +139,7 @@ const REFUSED: Readonly<Partial<Record<ScopeFinding['cause'], string>>> = {
   key_loop: 'two tables point at each other through keys that may not be empty',
   inherited_table: 'a table that inherits from a planned one holds rows of this person',
   shared_key: 'rows are found by a value that another person has too',
-  not_supported: 'this kind of database is not supported for a deletion',
+  not_supported: 'what is here is not supported for a deletion',
   needed_outside:
     'rows of another schema point at rows of the plan and their link may not be empty',
   unseen_function:
@@ -218,7 +220,7 @@ interface ForeignKey {
   onDelete: string;
   onUpdate: string;
 }
-interface Relation {
+export interface Relation {
   schema: string;
   name: string;
   /** Row level security filters what this role sees. */
@@ -722,8 +724,14 @@ export async function analyseScope(
     if (rel.schema !== catalog.schema || rel.partition || refusals.some((f) => f.table === table))
       continue;
     const seen = catalog.tables.get(rel.name);
-    if (!seen || rel.columns.some((c) => !seen.columns.some((x) => x.name === c)))
-      sideEffects.push({ table, cause: 'no_rights', rows: null });
+    const hidden = seen ? rel.columns.filter((c) => !seen.columns.some((x) => x.name === c)) : [];
+    if (!seen || hidden.length > 0)
+      sideEffects.push({
+        table,
+        cause: 'no_rights',
+        rows: null,
+        ...(hidden.length > 0 ? { columns: hidden } : {}),
+      });
   }
   return { refusals, sideEffects, effects };
 }
@@ -961,7 +969,12 @@ export function acceptedTriggerTables(config: ConnectorConfig, today: string): R
           a.approvedOn <= today &&
           (a.reviewBy === undefined || a.reviewBy >= today),
       )
-      .map((a) => a.resource.slice(TRIGGER_TABLE_PREFIX.length)),
+      .flatMap((a) => {
+        const name = a.resource.slice(TRIGGER_TABLE_PREFIX.length);
+        // A table of the own schema goes without it in a plan, and may be written with it in the config.
+        const own = `${config.connection.schema}.`;
+        return name.startsWith(own) ? [name, name.slice(own.length)] : [name];
+      }),
   );
 }
 

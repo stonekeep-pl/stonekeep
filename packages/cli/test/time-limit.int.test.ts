@@ -7,7 +7,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { strFromU8, unzipSync } from 'fflate';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { pg, sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
+import { sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
+import { searchesIn, watching } from '../../core/test/integration/statements.js';
 import { printDecisions } from '../src/decisions.js';
 import { main, type Io } from '../src/index.js';
 
@@ -127,22 +128,17 @@ it('no line is offered that would end the search of a column the program can rea
 });
 
 it('a dry run in the terminal looks once, and a second time only after an answer', async () => {
-  type Query = (this: pg.Client, ...args: unknown[]) => Promise<unknown>;
-  const plain = Reflect.get(pg.Client.prototype, 'query') as Query;
   let looks = 0;
-  Reflect.set(pg.Client.prototype, 'query', function (this: pg.Client, ...args: unknown[]) {
-    const text = typeof args[0] === 'string' ? args[0] : (args[0] as { text?: string }).text;
-    if (text?.includes('"dziennik"') && text.includes('LIKE ANY')) looks++;
-    return plain.apply(this, args);
-  });
-  try {
-    const quiet = await run(['delete'], 60_000);
-    expect(quiet.code).toBe(0);
-    expect(quiet.out).toContain('Plan usunięcia');
-    expect(looks).toBe(1);
-  } finally {
-    Reflect.set(pg.Client.prototype, 'query', plain);
-  }
+  const look = searchesIn('dziennik');
+  const quiet = await watching(
+    (text) => {
+      if (look(text)) looks++;
+    },
+    () => run(['delete'], 60_000),
+  );
+  expect(quiet.code).toBe(0);
+  expect(quiet.out).toContain('Plan usunięcia');
+  expect(looks).toBe(1);
 });
 
 it('a stop because the time ran out says so, with what to change', async () => {

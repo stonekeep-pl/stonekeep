@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
+import { emptied, sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
 import { main, type Io } from '../src/index.js';
 import { notCarriedOut } from './carried-out.js';
 
@@ -30,6 +30,11 @@ const KINDS = [
   'words that deceive',
 ] as const;
 type Kind = (typeof KINDS)[number];
+/** On MySQL and MariaDB: what they have no form for has its own cases in `mysql-cloud.int.test.ts`. */
+const ENGINE = process.env.STONEKEEP_TEST_ENGINE;
+const HERE = KINDS.filter(
+  (k) => ENGINE === undefined || !['truncate', 'soft delete', 'second schema'].includes(k),
+);
 
 const dice = (seed: number) => () => {
   let t = (seed = (seed + 0x6d2b79f5) | 0);
@@ -164,7 +169,7 @@ afterAll(async () => {
 });
 
 const ends = new Map<Kind, Set<number>>();
-it.each(KINDS)(
+it.each(HERE)(
   `${EACH} random databases of the kind "%s": nobody else loses anything, nothing is finished too early`,
   async (kind) => {
     const url = await harness.newDatabase();
@@ -178,13 +183,18 @@ it.each(KINDS)(
     for (let i = 0; i < EACH; i++) {
       const seed = 20261220 + KINDS.indexOf(kind) * 1000 + i;
       const { ddl, others, hers } = shape(kind, seed);
-      await sql(
-        url,
-        `DROP SCHEMA IF EXISTS inne CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public; ${ddl}`,
-      );
+      if (ENGINE === undefined)
+        await sql(
+          url,
+          `DROP SCHEMA IF EXISTS inne CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public; ${ddl}`,
+        );
+      else {
+        await emptied(url);
+        await sql(url, ddl);
+      }
       writeFileSync(
         file,
-        `version: 1\nconnector: postgres\nsubject: { table: klienci, key: id }\n${
+        `version: 1\nconnector: ${ENGINE ?? 'postgres'}\nsubject: { table: klienci, key: id }\n${
           // Somebody looked at the employees. The lists are left to the program.
           kind === 'lists' || kind === 'people like a list'
             ? "unrelatedTables: { pracownicy: { reason: 'x', columns: [id, nazwisko, kraj_id] } }\n"
@@ -228,12 +238,12 @@ it.each(KINDS)(
     }
     expect(wrong).toEqual([]);
   },
-  process.env.STONEKEEP_TEST_DATABASE_URL === undefined ? 120_000 : 600_000,
+  process.env.STONEKEEP_TEST_DATABASE_URL === undefined && ENGINE === undefined ? 120_000 : 600_000,
 );
 
 it('every kind ended as it can end, so nothing above looked at nothing', () => {
   const seen = Object.fromEntries([...ends].map(([k, c]) => [k, [...c].sort().join()]));
-  expect(seen).toEqual({
+  const all: Record<Kind, string> = {
     plain: '0',
     truncate: '5',
     'soft delete': '5',
@@ -247,5 +257,6 @@ it('every kind ended as it can end, so nothing above looked at nothing', () => {
     lists: '0',
     'people like a list': '4',
     'words that deceive': '4',
-  });
+  };
+  expect(seen).toEqual(Object.fromEntries(HERE.map((k) => [k, all[k]])));
 });

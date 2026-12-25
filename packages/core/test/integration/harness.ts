@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
+import type { ConnectorConfig } from '../../src/engine/config.js';
+import type { Catalog } from '../../src/engine/catalog.js';
 import { wholeMessages } from '../../../../tools/pglite/whole-messages.mjs';
 
 /**
@@ -114,7 +116,31 @@ async function pgliteHarness(): Promise<PgHarness> {
   };
 }
 
+/** The tables as the engine of this server sees them. `read`: how PostgreSQL is asked. */
+export async function catalogOf(
+  url: string,
+  config: ConnectorConfig,
+  read: (client: pg.Client) => Promise<Catalog>,
+): Promise<Catalog> {
+  if (process.env.STONEKEEP_TEST_ENGINE !== undefined)
+    return (await import('./mysql-harness.js')).mysqlCatalog(url, config);
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  try {
+    return await read(client);
+  } finally {
+    await client.end();
+  }
+}
+
 export async function startHarness(): Promise<PgHarness> {
+  const other = process.env.STONEKEEP_TEST_ENGINE;
+  if (other !== undefined) {
+    const { mysqlHarness, SERVERS } = await import('./mysql-harness.js');
+    const server = SERVERS.find((s) => s.name === other);
+    if (!server) throw new Error(`no server for STONEKEEP_TEST_ENGINE=${other}`);
+    return mysqlHarness(server);
+  }
   const external = process.env.STONEKEEP_TEST_DATABASE_URL;
   if (external) return serverDatabases(external, 'external', () => Promise.resolve());
   try {
@@ -148,6 +174,8 @@ export async function sql<T extends pg.QueryResultRow = Record<string, unknown>>
   text: string,
   params?: unknown[],
 ): Promise<T[]> {
+  if (/^(?:mysql|mariadb):/.test(url))
+    return (await import('./mysql-harness.js')).sqlHere<T>(url, text, params);
   const client = new pg.Client({ connectionString: url });
   await client.connect();
   try {
@@ -157,6 +185,12 @@ export async function sql<T extends pg.QueryResultRow = Record<string, unknown>>
   } finally {
     await client.end();
   }
+}
+
+/** The same database as if it were new. */
+export async function emptied(url: string): Promise<void> {
+  if (/^(?:mysql|mariadb):/.test(url)) await (await import('./mysql-harness.js')).dropTables(url);
+  else await sql(url, 'DROP SCHEMA public CASCADE; CREATE SCHEMA public');
 }
 
 let roles = 0;

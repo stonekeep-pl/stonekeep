@@ -8,6 +8,7 @@ import type pg from 'pg';
 import { normalizeName } from '../normalize.js';
 import type { Catalog, ForeignKeyInfo } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
+import { sqlOf } from './dialect.js';
 import { buildScopes, isOwner, pointsAt, type Scope } from './graph.js';
 import { herKeys, holdsKey, keysFor } from './her-keys.js';
 import { isClearKey, keyName, personKeys } from './key-names.js';
@@ -20,7 +21,7 @@ import { askOwnership } from './ownership.js';
 import type { PiiColumn } from './pii.js';
 import type { Looked, ToLook } from './looking.js';
 import { planRows, type RowId, type RowIds } from './row-plan.js';
-import { EQ, q } from './sql.js';
+import { q } from './sql.js';
 import type {
   CopyDecision,
   Decision,
@@ -78,6 +79,7 @@ export async function planCopy(
 ): Promise<CopyPlan> {
   const person = config.subject.table;
   const { schema } = catalog;
+  const sql = sqlOf(catalog);
   const scopes = buildScopes(catalog, config, { stopAtRetained: false, onlyHers: true });
   // A copy is no deletion: kept records are hers as much as the rest, and are looked at the same way.
   const asCopy: ConnectorConfig = {
@@ -128,7 +130,7 @@ export async function planCopy(
       // Hers by one key, and the other one leads to a row that is not hers.
       const params: unknown[] = [subject];
       const hers = scopes.get(fk.refTable)?.predicate ?? 'false';
-      const where = `${ids.among(table, mine, params)} AND ${fk.columns.map((c) => `${q(c)} IS NOT NULL`).join(' AND ')} AND NOT coalesce(${pointsAt(schema, fk, hers)}, false)`;
+      const where = `${ids.among(table, mine, params)} AND ${fk.columns.map((c) => sql.given(q(c))).join(' AND ')} AND NOT coalesce(${pointsAt(schema, fk, hers)}, false)`;
       const list = names.get(table) ?? new Map<RowId, Set<string>>();
       for (const r of await ids.matching(client, table, where, params))
         list.set(r, new Set([...(list.get(r) ?? []), keyName(fk)]));
@@ -198,18 +200,18 @@ export async function planCopy(
 
   // --- rows below hers where the column of the person is empty
   const herNumbers = await herKeys(client, catalog, config, subject);
-  const value = (c: string): string => `btrim(${q(c)}::text)`;
+  const value = (c: string): string => sql.trim(sql.text(q(c)));
   const nobodyElse = (table: string, params: unknown[]): string =>
     [
       'true',
       ...personKeys(catalog, person, table)
         .flatMap((fk) => fk.columns)
-        .map((c) => `${q(c)} IS NULL`),
+        .map((c) => sql.nobody(q(c))),
       ...keysWithoutLink(catalog, config, table)
         .filter((c) => !/(?:mail|email)$/.test(normalizeName(c)))
         .map((c) => {
           const { hers } = holdsKey(catalog, table, c, keysFor(herNumbers, c), params, 'hers');
-          return `(coalesce(${value(c)}, '') ${EQ} '' OR coalesce(${hers}, false))`;
+          return `(${sql.noOne(value(c))} OR coalesce(${hers}, false))`;
         }),
     ].join(' AND ');
   const without = (list: ReadonlyMap<string, ReadonlySet<RowId>>): Rows => {

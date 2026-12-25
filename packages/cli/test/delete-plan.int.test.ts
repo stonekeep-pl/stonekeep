@@ -24,10 +24,16 @@ import { EXIT_STOPPED } from '../src/engine-commands.js';
 import { main, type Io } from '../src/index.js';
 
 const base =
-  readFileSync(CONNECTOR_YAML, 'utf8').replace(
-    'datamap: stonekeep-datamap.json',
-    `datamap: ${JSON.stringify(join(FIXTURE_DIR, 'stonekeep-datamap.json'))}`,
-  ) +
+  readFileSync(CONNECTOR_YAML, 'utf8')
+    .replace(
+      'datamap: stonekeep-datamap.json',
+      `datamap: ${JSON.stringify(join(FIXTURE_DIR, 'stonekeep-datamap.json'))}`,
+    )
+    // A run in a process of its own has only this file to learn the kind of server from.
+    .replace(
+      /^connector: postgres$/m,
+      `connector: ${process.env.STONEKEEP_TEST_ENGINE ?? 'postgres'}`,
+    ) +
   `\nretentionApprovals:\n  - { connector: postgres, resource: invoices, reference: 'ROPA: faktury', approvedBy: właściciel sklepu, approvedOn: '2026-01-01' }\n`;
 const KEY = `sk_test_${'a'.repeat(24)}`;
 let harness: PgHarness;
@@ -471,6 +477,8 @@ describe('a run that was killed', () => {
       const { pii } = loadEngineContext(CONNECTOR_YAML);
       const engine = new PostgresConnector({ config, url, pii });
       const subject = await engine.canonicalKey('1');
+      // As the command line does it: on MySQL and MariaDB nothing else asks the server who it is.
+      await engine.identify();
       return {
         person: engine.finishCode(subject, 'run-note') ?? '',
         key: engine.finishCode('', 'run-note key') ?? '',

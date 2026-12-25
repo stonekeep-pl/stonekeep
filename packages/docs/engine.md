@@ -21,6 +21,9 @@ inside a read-only transaction and write nothing.
 
 ## Connector config: `stonekeep.connector.yaml`
 
+`connector` is `postgres`, `mysql` or `mariadb`. Everything below is about PostgreSQL; what is different
+on the other two, and which versions may be changed at all, is in [mysql.md](mysql.md) (PL).
+
 | Key                                  | Meaning                                                                                                                            |
 | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `connection.urlEnv`                  | Env var holding the connection URL. Inline URLs are rejected                                                                       |
@@ -870,7 +873,11 @@ identical staging data.
 - A column of the people that every person has another value in and that is no number (`punkty`) is compared like a
   second number where no list knows its name: one more question apart ("ma tę samą wartość, co u tej osoby kolumna
   punkty"), answered with `=side-not-hers:punkty`.
-- Only Postgres is supported, and only one schema per config.
+- One schema (in MySQL: one database) per config. `mask` and `breach` work only with PostgreSQL. What is
+  different on MySQL and MariaDB: [mysql.md](mysql.md) (PL).
+- On MySQL and MariaDB a table the login has no right to is not shown by the server at all, nor its foreign keys:
+  the program cannot name it, also where its rows point at hers. A run without the rights to the whole database is
+  refused before the first change (`no_proof`).
 - Foreign-key cycles between different tables aren't supported for masking. Self-references are
   supported.
 - Rules read names, not contents. Free text is cleared or masked when its name says so (`notes`,

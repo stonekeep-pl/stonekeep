@@ -21,7 +21,8 @@ export interface OwnCode {
   function: string;
   /** The table, type or sign that starts it. */
   on: string;
-  why: 'policy' | 'generated' | 'cast' | 'operator' | 'name' | 'check';
+  /** `hidden`: MySQL and MariaDB, accepted, and its text could not be read here. */
+  why: 'policy' | 'generated' | 'cast' | 'operator' | 'name' | 'check' | 'hidden';
 }
 
 /** The first object id that does not belong to the server itself. */

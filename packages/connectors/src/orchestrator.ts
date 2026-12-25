@@ -31,6 +31,8 @@ import type { RetainedRecords, SaasConnector, SaasStep, SubjectIdentity } from '
 
 /** What the orchestrator needs from the database side (PostgresConnector satisfies it). */
 export interface DatabaseConnector {
+  /** MySQL or MariaDB; nothing for PostgreSQL. Names the database in every text, also when it fails. */
+  readonly server?: 'mysql' | 'mariadb' | undefined;
   lookupSubject(
     subject: string,
     columns: readonly string[],
@@ -109,6 +111,8 @@ export interface ConnectorReport {
   durationMs: number;
   /** Postgres plan/result (identifiers and counts only). */
   database?: DeleteResult;
+  /** For the database: MySQL or MariaDB, also when there is no result. */
+  server?: 'mysql' | 'mariadb';
   steps?: SaasStep[];
   /** Why records at the service were taken for hers, and what happens to them. */
   records?: PickedRecords[];
@@ -316,6 +320,22 @@ const UNSUPPORTED_PL: Readonly<Record<UnsupportedReason, string>> = {
   organisation:
     'ludzie i firma, do której należą, wskazują się nawzajem (pracownicy i klienci wielu firm w jednej tabeli). Takiej bazy usuwanie jeszcze nie obsługuje, bo z kluczy nie widać, czyje są dane. Możesz wyczyścić dane osoby w jej wierszu: --mode anonymize',
   server_version: 'serwer PostgreSQL jest starszy niż wersja 13, dla której to napisano',
+  server_untested:
+    'na tej wersji serwera usuwania nie sprawdzono. Zmiany działają tylko na dokładnie sprawdzonych wersjach i z ich ustawieniami. Podgląd i kopia danych działają',
+  cluster:
+    'to klaster Galera. Zmiany zatwierdza kilka serwerów naraz, a tego nie sprawdzono. Podgląd i kopia danych działają',
+  just_changed:
+    'funkcję, którą uruchamia wyzwalacz, zmieniono przed chwilą, a to konto nie widzi jej treści. Zrób plan jeszcze raz za kilka sekund',
+  no_proof:
+    'to konto bazy nie pozwala sprawdzić, co naprawdę zmieniono, albo nie widzi całej bazy. Potrzebuje praw SELECT, UPDATE, DELETE i TRIGGER do tej bazy oraz PROCESS (GRANT PROCESS ON *.*)',
+  no_transactions:
+    'tabela nie ma transakcji (np. MyISAM), więc po błędzie nie dałoby się cofnąć zmian. Administrator może ją zmienić na InnoDB',
+  platform:
+    'to baza WordPressa lub PrestaShop. Te programy trzymają dane także w plikach, pamięci podręcznej i drugim magazynie zamówień, więc zapis wprost do bazy mógłby uszkodzić sklep. Usuń dane narzędziem sklepu, a potem porównaj wynik: stonekeep export --dry-run',
+  no_row_key: 'tabela nie ma klucza, więc nie da się wskazać dokładnie tych wierszy',
+  versioned: 'tabela zachowuje usunięte wiersze (WITH SYSTEM VERSIONING), więc dane by zostały',
+  beyond:
+    'wyzwalacz zapisuje do widoku, do tabeli bez transakcji albo do miejsca, którego to konto nie widzi. Co dzieje się dalej, tego program nie sprawdzi, a wycofanie tego nie cofnie, więc zatwierdzenie wyzwalacza tu nie pomaga. Zmień wyzwalacz albo wyłącz go na czas usuwania',
 };
 const CASCADE_PL =
   'baza sama usunęłaby też wiersze spoza planu (ON DELETE CASCADE); najpierw przenieś lub zabezpiecz te wiersze albo zmień klucz obcy';
@@ -347,9 +367,13 @@ function unseenPl(found: readonly ScopeFinding[]): string {
   const of = (state: ScopeFinding['accepted']): string[] =>
     found.filter((f) => f.accepted === state).map((f) => f.function ?? f.table);
   const [changed, unmarked] = [of('changed'), of('unmarked')];
-  const blind = found.filter((f) => f.blind).map((f) => f.function ?? f.table);
+  const blind = found.filter((f) => f.blind && !f.bodyUnread).map((f) => f.function ?? f.table);
+  const unread = found.filter((f) => f.bodyUnread).map((f) => f.function ?? f.table);
+  // PostgreSQL gives every finding its line; a finding without one is beyond what a person can accept.
+  const open = found.filter((f) => f.accept !== undefined || f.outside !== undefined);
+  const fixed = found.filter((f) => !open.includes(f)).map((f) => f.function ?? f.table);
   return (
-    `W tej bazie jest coś, co sięga poza transakcję: ${ways.map(wayPl).join('; ')}. Wycofanie zmian w bazie tego nie cofnie. ` +
+    `W tej bazie jest coś, co sięga poza transakcję${ways.length > 0 ? `: ${ways.map(wayPl).join('; ')}` : ''}. Wycofanie zmian w bazie tego nie cofnie. ` +
     `Mogą z tego korzystać: ${names.join(', ')}. ` +
     (changed.length > 0
       ? `${changed.length === 1 ? 'Zmieniona' : 'Zmienione'} od akceptacji: ${changed.join(', ')}. Przeczytaj ${changed.length === 1 ? 'ją' : 'je'} jeszcze raz. `
@@ -358,17 +382,26 @@ function unseenPl(found: readonly ScopeFinding[]): string {
       ? `Bez znacznika treści w konfiguracji: ${unmarked.join(', ')}. Wpis z samą nazwą nie wystarcza, bo nie mówi, co wtedy przeczytano. `
       : '') +
     `Wyzwalacz, reguła, wartość domyślna albo indeks może je uruchomić przy każdej zmianie wiersza. ` +
-    // Only where the account is the one reason: no dblink, and no function with the rights of an administrator.
-    (ways.every((w) => w === 'COPY TO PROGRAM')
-      ? `Najprościej: połącz się kontem właściciela bazy bez uprawnień administratora. Wtedy ${names.length === 1 ? 'ta funkcja nie może' : 'te funkcje nie mogą'} wyjść poza transakcję i nie trzeba ${names.length === 1 ? 'jej' : 'ich'} zatwierdzać. Albo: osoba`
-      : 'Osoba') +
-    ` odpowiedzialna może je przeczytać i zatwierdzić po nazwie. Zostaw tylko to, co przeczytała: retentionApprovals: [${found
-      .map((f) => f.accept ?? f.function ?? f.table)
-      .map(
-        (n) =>
-          `{ connector: postgres, resource: '${`trigger-function:${n}`.replaceAll("'", "''")}', reference: 'dlaczego', approvedBy: 'właściciel sklepu', approvedOn: 'RRRR-MM-DD' }`,
-      )
-      .join(', ')}].` +
+    // MySQL and MariaDB: what this login does not see has no mark, so no line would ever be enough.
+    (fixed.length > 0
+      ? `Tego nie da się zatwierdzić, bo to konto bazy nie widzi ${fixed.length === 1 ? 'jego treści' : 'ich treści'}: ${fixed.join(', ')}. Daj mu prawo do treści albo zmień wyzwalacz. `
+      : '') +
+    (unread.length > 0
+      ? `Program nie widzi treści: ${unread.join(', ')}. To konto bazy może ${unread.length === 1 ? 'ją uruchomić, ale nie przeczytać' : 'je uruchomić, ale nie przeczytać'}, więc nikt tu nie sprawdził, co ${unread.length === 1 ? 'robi' : 'robią'}. Przeczytaj ${unread.length === 1 ? 'ją' : 'je'} kontem, które widzi treść, zanim ${unread.length === 1 ? 'ją zatwierdzisz' : 'je zatwierdzisz'}. `
+      : '') +
+    (open.length === 0
+      ? ''
+      : // Only where the account is the one reason: no dblink, and no function with the rights of an administrator.
+        (ways.length > 0 && ways.every((w) => w === 'COPY TO PROGRAM')
+          ? `Najprościej: połącz się kontem właściciela bazy bez uprawnień administratora. Wtedy ${names.length === 1 ? 'ta funkcja nie może' : 'te funkcje nie mogą'} wyjść poza transakcję i nie trzeba ${names.length === 1 ? 'jej' : 'ich'} zatwierdzać. Albo: osoba`
+          : 'Osoba') +
+        ` odpowiedzialna może je przeczytać i zatwierdzić po nazwie. Zostaw tylko to, co przeczytała: retentionApprovals: [${open
+          .map((f) => f.accept ?? f.function ?? f.table)
+          .map(
+            (n) =>
+              `{ connector: postgres, resource: '${`trigger-function:${n}`.replaceAll("'", "''")}', reference: 'dlaczego', approvedBy: 'właściciel sklepu', approvedOn: 'RRRR-MM-DD' }`,
+          )
+          .join(', ')}].`) +
     (blind.length > 0
       ? ` Co uruchamia ${blind.join(', ')} albo co tam trafia, tego nazwy w treści nie pokazują (EXECUTE, biblioteka w C albo język, którego kodu program nie czyta, np. plperlu), więc późniejszej zmiany program nie zauważy. Dopisz reviewBy z datą następnego sprawdzenia.`
       : '')
@@ -376,7 +409,7 @@ function unseenPl(found: readonly ScopeFinding[]): string {
 }
 
 /** One clause for each reason, with its tables. */
-function refusalsPl(findings: unknown): string[] {
+export function refusalsPl(findings: unknown): string[] {
   if (!Array.isArray(findings)) return [];
   const groups = new Map<string, Set<string>>();
   const blind = new Set<string>();
@@ -384,6 +417,7 @@ function refusalsPl(findings: unknown): string[] {
   for (const f of findings as ScopeFinding[]) {
     if (f.cause === 'unseen_function') continue;
     const why =
+      (f.untested !== undefined ? untestedPl(f.untested) : undefined) ??
       (f.why !== undefined ? UNSUPPORTED_PL[f.why] : undefined) ??
       REFUSED_PL[f.cause] ??
       CASCADE_PL;
@@ -407,11 +441,39 @@ function refusalsPl(findings: unknown): string[] {
           : `Tabel ${these.join(', ')}`;
     return ` ${which} ta rola nie może czytać, więc nie wiadomo, ile to wierszy i czyje: uruchom polecenie rolą, która może ${these.length === 1 ? 'ją' : 'je'} czytać.`;
   };
+  // 4. The lines that take a right away, so that the owner knows what to change.
+  const grants = [...new Set((findings as ScopeFinding[]).flatMap((f) => f.grants ?? []))];
+  const each = (findings as ScopeFinding[]).some((f) => f.grantsBy === 'each');
   return [
     ...[...groups].map(([why, tables]) => `${[...tables].join(', ')}: ${why}.${unreadPl(tables)}`),
+    ...(grants.length > 0
+      ? [
+          each
+            ? `Do tej bazy pasuje kilka wierszy GRANT, a program nie umie rozróżnić, jak serwer łączy z nich prawa. Sprawdził więc każdy z osobna i ${grants.length === 1 ? 'ten nie daje' : 'te nie dają'} tego prawa: ${grants.join('; ')}. Daj potrzebne prawa w jednym wierszu dla tej bazy albo popraw ${grants.length === 1 ? 'ten' : 'te'}.`
+            : grants.some(isPattern)
+              ? `Serwer bierze pod uwagę ${grants.length === 1 ? 'ten wiersz' : 'te wiersze'}, choć ${grants.length === 1 ? 'pasuje' : 'pasują'} też do innych baz, i ${grants.length === 1 ? 'nie daje' : 'nie dają'} tego prawa: ${grants.join('; ')}. Popraw ${grants.length === 1 ? 'go' : 'je'} albo usuń.`
+              : `Serwer bierze prawa w tej bazie z ${grants.length === 1 ? 'tego wiersza' : 'tych wierszy'} GRANT, a ${grants.length === 1 ? 'nie ma w nim' : 'nie ma w nich'} tego prawa: ${grants.join('; ')}. Dopisz je tam.`,
+        ]
+      : []),
     ...(unseen.length > 0 ? [unseenPl(unseen)] : []),
   ];
 }
+
+/**
+ * Why this server is not a tested one, from the list of the engine: another version, or a tested version with
+ * a setting other than the proven one. A finding of an older version has no details and gets the general text.
+ */
+function untestedPl(u: NonNullable<ScopeFinding['untested']>): string {
+  const value = (v: string | null): string =>
+    v === null ? 'brak (serwer go nie ma)' : v === '' ? 'puste' : v;
+  return u.setting === undefined
+    ? `ten serwer (${u.server}) nie jest wersją, na której sprawdzono usuwanie. Sprawdzone: ${u.tested}. Podgląd i kopia danych działają`
+    : `ta wersja serwera (${u.server}) jest sprawdzona, ale z innym ustawieniem: ${u.setting.name} jest tu ${value(u.setting.here)}, a sprawdzono przy ${value(u.setting.proven)}. To ustawienie decyduje o tym, co program czyta i zmienia, więc zmiany działają tylko przy sprawdzonej wartości. Podgląd i kopia danych działają`;
+}
+
+/** A line of GRANT whose database is a pattern: `_` or `%` without a backslash in front. */
+const isPattern = (line: string): boolean =>
+  /(?<!\\)[_%]/.test(/ ON [`"]((?:[^`"]|``|"")+)[`"]\.\* TO /.exec(line)?.[1] ?? '');
 
 /** The line that accepts columns a trigger fills from others. */
 const derivedLine = (columns: readonly string[]): string =>
@@ -444,6 +506,8 @@ interface StopDetails {
   why?: readonly string[];
   /** Columns, as `table.column`, that a person may accept as filled by a trigger. */
   accept?: readonly string[];
+  /** Accepted functions with a hidden text that ran: what they wrote elsewhere stays. */
+  partly?: readonly string[];
   /** Places this run had no time to search. */
   late?: readonly string[];
   /** See `planShownHere`. */
@@ -452,9 +516,14 @@ interface StopDetails {
 
 function stoppedRun(
   reason: StoppedRun['reason'],
-  { names = [], why = [], accept = [], late = [], here = false }: StopDetails = {},
+  { names = [], why = [], accept = [], partly = [], late = [], here = false }: StopDetails = {},
 ): StoppedRun {
   const list = names.join(', ');
+  // Only where everything that ran is known. A function with a hidden text may have written past the rollback.
+  const undone =
+    partly.length === 0
+      ? 'Zmiany w tej bazie wycofano'
+      : `Zmiany w tabelach z transakcjami wycofano, ale zatwierdzone funkcje ${partly.join(', ')} mają treść, której program nie widzi: to, co zapisały gdzie indziej, mogło zostać`;
   const messagePl = {
     subject_not_found: `Nie znaleziono osoby o tym kluczu. ${NOTHING_PL} Sprawdź klucz i to, czy dane usunięto wcześniej. Jeśli wcześniejszy przebieg usunął tę osobę, a późniejszy krok się nie udał, powtórz polecenie z kodem, który wtedy wypisano (--finish-earlier-erasure).`,
     subject_not_unique: `Pod tym kluczem jest więcej niż jedna osoba. ${NOTHING_PL} Ustaw w subject.key kolumnę z wartością niepowtarzalną.`,
@@ -463,17 +532,17 @@ function stoppedRun(
     decision_needed: `Ktoś musi najpierw rozstrzygnąć, czyje są wiersze albo czy wolno usunąć dokumenty: ${list}. ${NOTHING_PL} Pytania i gotowe odpowiedzi do konfiguracji pokazuje próba bez --apply.`,
     clock_differs: `Zegar tego komputera i zegar bazy różnią się o więcej niż dwa dni. ${NOTHING_PL} Od dat zależy, co wolno usunąć, więc najpierw ustaw właściwy czas.`,
     schema_changed: `Ktoś zmienił tabele bazy w trakcie tego przebiegu (np. migracja). ${NOTHING_PL} Poczekaj na koniec zmian i zrób nowy plan: uruchom próbę bez --apply.`,
-    rows_stayed: `Baza zachowała wiersze, które plan usuwa albo zmienia: ${list}. ${why.length > 0 ? `Zapewne robi to wyzwalacz ${why.join(', ')}.` : 'Zapewne ktoś zmienił je w tym czasie.'} Zmiany w tej bazie wycofano i nie wywołano żadnego dostawcy. ${accept.length > 0 ? `Jeśli wyzwalacz tylko wylicza to z innych kolumn, osoba odpowiedzialna może to zatwierdzić: ${derivedLine(accept)}. W przeciwnym razie wyłącz go na czas usuwania.` : why.length > 0 ? 'Wyczyść w nich dane: to samo polecenie z --mode anonymize, albo wyłącz ten wyzwalacz na czas usuwania.' : 'Uruchom próbę bez --apply i obejrzyj nowy plan.'}`,
+    rows_stayed: `Baza zachowała wiersze, które plan usuwa albo zmienia: ${list}. ${why.length > 0 ? `Zapewne robi to wyzwalacz ${why.join(', ')}.` : 'Zapewne ktoś zmienił je w tym czasie.'} ${undone} i nie wywołano żadnego dostawcy. ${accept.length > 0 ? `Jeśli wyzwalacz tylko wylicza to z innych kolumn, osoba odpowiedzialna może to zatwierdzić: ${derivedLine(accept)}. W przeciwnym razie wyłącz go na czas usuwania.` : why.length > 0 ? 'Wyczyść w nich dane: to samo polecenie z --mode anonymize, albo wyłącz ten wyzwalacz na czas usuwania.' : 'Uruchom próbę bez --apply i obejrzyj nowy plan.'}`,
     identity_shared: `Ten sam identyfikator ma w bazie też inna osoba: ${list}. ${NOTHING_PL} Usunięcie u dostawcy skasowałoby i jej dane. Rozdziel konta u dostawcy albo popraw identyfikator przy tej osobie w bazie.`,
     provider_not_ready: `Dostawca nie jest gotowy. ${NOTHING_PL} ${why.join(' ')}`,
     unplanned_change:
       why.length > 0
-        ? `${why.join(' ')} Zmiany w tej bazie wycofano i nie wywołano żadnego dostawcy.`
-        : `Usuwanie zmieniło też tabele spoza planu, zapewne przez wyzwalacz: ${list}. Zmiany w tej bazie wycofano i nie wywołano żadnego dostawcy. Jeśli ten zapis jest dopuszczalny, osoba odpowiedzialna może go zatwierdzić w retentionApprovals: ${names.map((n) => `connector: postgres, resource: 'trigger-table:${n}'`).join('; ')}. Nie dotyczy to usuwania wierszy w tych tabelach.`,
+        ? `${why.join(' ')} ${undone} i nie wywołano żadnego dostawcy.`
+        : `Usuwanie zmieniło też tabele spoza planu, zapewne przez wyzwalacz: ${list}. ${undone} i nie wywołano żadnego dostawcy. Jeśli ten zapis jest dopuszczalny, osoba odpowiedzialna może go zatwierdzić w retentionApprovals: ${names.map((n) => `connector: postgres, resource: 'trigger-table:${n}'`).join('; ')}. Nie dotyczy to usuwania wierszy w tych tabelach.`,
     plan_changed: `To nie jest już plan, który był pokazany. ${NOTHING_PL} Różni się: ${why.join('; ')}. ${late.length > 0 ? `W tym przebiegu zabrakło czasu na przeszukanie: ${late.join(', ')}. Dlatego plan może się różnić, choć w bazie nic się nie zmieniło. Daj więcej czasu w konfiguracji łącznika, np. 5 minut: ${MORE_TIME}. Potem uruchom ` : 'Uruchom '}${here ? 'to samo polecenie jeszcze raz i obejrzyj nowy plan' : 'próbę bez --apply, obejrzyj nowy plan i użyj jego kodu'}.`,
     retention_forbids: `Reguły przechowywania nie pozwalają na to usunięcie${list === '' ? '' : `: ${list}`}. ${NOTHING_PL} ${why.join(' ')} Osoba odpowiedzialna może raz postanowić inaczej: --override-retention "powód i numer sprawy".`,
     account_changed: `Klucz otwiera inne konto dostawcy niż zaakceptowane: ${list}. ${NOTHING_PL} Sprawdź klucz. Jeśli konto zmieniono celowo, zaakceptuj nowe (--accept-account).`,
-    changes_not_counted: `Serwer nie liczy zmienionych wierszy (track_counts), więc nie widać zmian spoza planu. Zmiany w tej bazie wycofano i nie wywołano żadnego dostawcy. Włącz track_counts dla tej roli.`,
+    changes_not_counted: `Serwer nie powiedział, ile wierszy zmieniono, więc nie widać zmian spoza planu. ${undone} i nie wywołano żadnego dostawcy. PostgreSQL: włącz track_counts dla tej roli. MySQL i MariaDB: konto potrzebuje prawa PROCESS, a na bardzo obciążonym serwerze spróbuj później.`,
   }[reason];
   return {
     reason,
@@ -548,6 +617,9 @@ function whyNotRecorded(
   );
 }
 
+/** For a code of MySQL or MariaDB: as long as the law gives for an answer to the person. */
+const FINISH_DAYS = 30;
+
 /** Returns when the erasure was made. Without proof a wrong key would become a false record. */
 async function checkFinishCode(options: DeletionOptions, code: string): Promise<Date> {
   const [, run, transaction, time, systems] =
@@ -584,6 +656,12 @@ async function checkFinishCode(options: DeletionOptions, code: string): Promise<
   if (forgotten.length > 0)
     throw refuse(
       `The run that issued this code also covered: ${forgotten.join(', ')}. Put it back into the config, otherwise nobody will learn what happened there.`,
+    );
+  // Nobody but the code itself witnesses that deletion, so it does not count for ever.
+  const days = ((options.now?.() ?? new Date()).getTime() - Number(time)) / 86_400_000;
+  if (check.byRun === true && !(days <= FINISH_DAYS))
+    throw refuse(
+      `This code is older than ${FINISH_DAYS} days. Check at the providers by hand what is left of this person.`,
     );
   switch (check.transaction) {
     case 'committed':
@@ -767,9 +845,16 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
       );
   }
   const finish = (
-    connectors: ConnectorReport[],
+    given: ConnectorReport[],
     extra: Partial<DeletionReport> = {},
   ): DeletionReport => {
+    const server = options.database.server;
+    const connectors =
+      server === undefined
+        ? given
+        : given.map((c) =>
+            c.connector === 'postgres' && c.server === undefined ? { ...c, server } : c,
+          );
     const finishedAt = now();
     log({ type: 'phase', phase: 'done' });
     return {
@@ -1118,9 +1203,12 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
   const beforeCommit = (state: PendingErasure): void => {
     pending = state;
     log({ type: 'phase', phase: 'commit' });
-    const { subjectFound, complete, transaction } = state;
+    if (state.transaction) issue(state, state.transaction);
+  };
+  const issue = (state: PendingErasure, transaction: { server: string; id: string }): void => {
+    const { subjectFound, complete } = state;
     // A person who was never there, or is there still, must not get a code.
-    if (options.mode !== 'delete' || !subjectFound || !complete || !transaction) return;
+    if (options.mode !== 'delete' || !subjectFound || !complete) return;
     const systems = options.saas.map((c) => c.name).sort();
     code = finishCode(
       options,
@@ -1150,6 +1238,9 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
       beforeCommit,
     }),
   );
+  // A server that forgets its transactions: COMMIT was answered, and this run is the only witness.
+  if (db.ok && !dryRun && pending?.afterCommit !== undefined && db.value.unverified !== true)
+    issue(pending, pending.afterCommit);
   if (db.ok) verdict = db.value.retention;
   else verdict = verdictOf(db.error);
   if (db.ok && db.value.subjectFound === false && !earlier) {
@@ -1196,9 +1287,10 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
   const engineStop = db.ok ? undefined : stopReason(db.error);
   if (!db.ok && engineStop !== undefined) {
     const error = describeError(db.error);
-    const { findings, decisions } = db.error as {
+    const { findings, decisions, partly } = db.error as {
       findings?: unknown;
       decisions?: readonly Decision[];
+      partly?: readonly string[];
     };
     const tables =
       engineStop === 'decision_needed'
@@ -1216,6 +1308,7 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
           : {
               ...stoppedRun(engineStop, {
                 names: tables,
+                ...(partly === undefined ? {} : { partly }),
                 ...(engineStop === 'scope_refused' ? { why: refusalsPl(findings) } : {}),
                 ...(engineStop === 'unplanned_change'
                   ? {

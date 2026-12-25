@@ -11,7 +11,8 @@ import { pointsAt } from './graph.js';
 import { besideOf, herKeyColumns, keysFor, partHere } from './her-keys.js';
 import { normalizeName } from '../normalize.js';
 import { bareName, isClearKey, isDeed, namesPerson, namesTable, personKeys } from './key-names.js';
-import { asText, EQ, q, qt } from './sql.js';
+import { sqlOf } from './dialect.js';
+import { q, qt } from './sql.js';
 import { keysWithoutLink } from './unclear-rows.js';
 
 /**
@@ -81,13 +82,15 @@ export function otherExists(
     column,
   );
   if (people.length === 0) return undefined;
-  const same = (x: string): string => `btrim(${asText(x)})`;
-  return `coalesce(${same(q(column))} ${EQ} ANY (${people
-    .map(
-      (x) =>
-        `SELECT ${same(`p.${q(x.column)}`)} FROM ${qt(catalog.schema, person)} p WHERE NOT (p.${q(key)} = $1)`,
-    )
-    .join(' UNION ')}), false)`;
+  const sql = sqlOf(catalog);
+  const same = (x: string): string => sql.trim(sql.asText(x));
+  return `coalesce(${sql.inSelect(
+    same(q(column)),
+    people.map((x) => ({
+      value: same(`p.${q(x.column)}`),
+      from: `${qt(catalog.schema, person)} p WHERE NOT (p.${q(key)} = $1)`,
+    })),
+  )}, false)`;
 }
 
 function sides(
@@ -125,9 +128,16 @@ function sides(
   if (clear.length + loose.length === 0) return undefined;
   const columns = catalog.tables.get(table)?.columns ?? [];
   // Compared as the search compares them: spaces around a value do not count.
-  const same = (x: string): string => `btrim(${asText(x)})`;
+  const sql = sqlOf(catalog);
+  const same = (x: string): string => sql.trim(sql.asText(x));
   const of = (c: string, people: readonly string[], who: string): string =>
-    `${same(q(c))} ${EQ} ANY (${people.map((x) => `SELECT ${same(`p.${q(x)}`)} FROM ${qt(schema, person)} p WHERE ${who}`).join(' UNION ')})`;
+    sql.inSelect(
+      same(q(c)),
+      people.map((x) => ({
+        value: same(`p.${q(x)}`),
+        from: `${qt(schema, person)} p WHERE ${who}`,
+      })),
+    );
   /** Her number, and nobody else's: by the number alone, or with the rest of a unique key in this row. */
   const proven = (c: string, x: string, people: readonly string[]): string => {
     // Her own key is she. Any other number of hers only when nobody else has it in a column that is
@@ -142,9 +152,9 @@ function sides(
     // Each part with the operator of the server: a row compared with `IN` would look `=` up in `search_path`.
     // The values of this row get names first, so that `sklep_id` is not read as the column of the person.
     const parts = [x, ...beside];
-    const mineHere = [c, ...here.map((h) => h ?? '')].map((h, i) => `${same(q(h))} AS a${i}`);
-    const whole = parts.map((h, i) => `o.a${i} ${EQ} ${same(`p.${q(h)}`)}`).join(' AND ');
-    return `(${alone} OR EXISTS (SELECT 1 FROM (SELECT ${mineHere.join(', ')}) o, ${qt(schema, person)} p WHERE p.${herRow} AND ${whole}))`;
+    const mineHere = [c, ...here.map((h) => h ?? '')];
+    const pairs = parts.map((h, i) => [same(q(mineHere[i] ?? '')), same(`p.${q(h)}`)] as const);
+    return `(${alone} OR ${sql.sameRow(pairs, `${qt(schema, person)} p`, `p.${herRow}`)})`;
   };
   const isHers = [
     ...clear.map((fk) => `coalesce(${pointsAt(schema, fk, herRow)}, false)`),

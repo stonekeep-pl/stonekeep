@@ -20,6 +20,7 @@ import {
 } from '../../core/src/engine/index.js';
 import {
   CONNECTOR_YAML,
+  emptied,
   sql,
   startHarness,
   type PgHarness,
@@ -245,10 +246,11 @@ it.each(Array.from({ length: PARTS }, (_, i) => i))(
     for (let i = 0; i < EACH; i++) {
       const seed = 20261217 + part * EACH + i;
       const { ddl, tables } = shop(seed);
-      await sql(url, `DROP SCHEMA public CASCADE; CREATE SCHEMA public; ${ddl}`);
+      await emptied(url);
+      await sql(url, ddl);
       writeFileSync(
         file,
-        `version: 1\nconnector: postgres\nsubject: { table: klienci, key: id }\n${
+        `version: 1\nconnector: ${process.env.STONEKEEP_TEST_ENGINE ?? 'postgres'}\nsubject: { table: klienci, key: id }\n${
           seed % 2 === 0
             ? "unrelatedTables: { pracownicy: { reason: 'sami pracownicy', columns: [id, imie] } }\n"
             : ''
@@ -261,7 +263,10 @@ it.each(Array.from({ length: PARTS }, (_, i) => i))(
     expect(closed).toBeGreaterThan(0);
   },
   // A real server writes every schema to its disk.
-  process.env.STONEKEEP_TEST_DATABASE_URL === undefined ? 120_000 : 600_000,
+  process.env.STONEKEEP_TEST_DATABASE_URL === undefined &&
+    process.env.STONEKEEP_TEST_ENGINE === undefined
+    ? 120_000
+    : 600_000,
 );
 
 it.each(Array.from({ length: LIST_PARTS }, (_, i) => i))(
@@ -270,7 +275,7 @@ it.each(Array.from({ length: LIST_PARTS }, (_, i) => i))(
     const url = await harness.newDatabase();
     const dir = mkdtempSync(join(all, `lists-${part}-`));
     const file = join(dir, 'stonekeep.connector.yaml');
-    const yaml = `version: 1\nconnector: postgres\nsubject: { table: klienci, key: id }
+    const yaml = `version: 1\nconnector: ${process.env.STONEKEEP_TEST_ENGINE ?? 'postgres'}\nsubject: { table: klienci, key: id }
 unrelatedTables: { pracownicy: { reason: 'sami pracownicy', columns: [id, imie] } }\n`;
     writeFileSync(file, yaml);
     const { pii } = loadEngineContext(CONNECTOR_YAML);
@@ -298,7 +303,8 @@ unrelatedTables: { pracownicy: { reason: 'sami pracownicy', columns: [id, imie] 
       const seed = 20271217 + part * LISTS_EACH + i;
       const roll = dice(seed ^ 0x2545f491);
       const bare = shop(seed);
-      await sql(url, `DROP SCHEMA public CASCADE; CREATE SCHEMA public; ${bare.ddl}`);
+      await emptied(url);
+      await sql(url, bare.ddl);
       const before = await answers();
       const listed = hang(bare.tables, LISTS, roll, false);
       seen.hung += listed.hung;
@@ -319,5 +325,8 @@ unrelatedTables: { pracownicy: { reason: 'sami pracownicy', columns: [id, imie] 
     expect(wrong).toEqual([]);
     for (const n of Object.values(seen)) expect(n).toBeGreaterThan(0);
   },
-  process.env.STONEKEEP_TEST_DATABASE_URL === undefined ? 180_000 : 600_000,
+  process.env.STONEKEEP_TEST_DATABASE_URL === undefined &&
+    process.env.STONEKEEP_TEST_ENGINE === undefined
+    ? 180_000
+    : 600_000,
 );

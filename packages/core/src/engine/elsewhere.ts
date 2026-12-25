@@ -7,9 +7,10 @@ import type pg from 'pg';
 import type { Catalog } from './catalog.js';
 import { canHoldValue, isFile } from './coltypes.js';
 import type { ConnectorConfig } from './config.js';
+import { sqlOf } from './dialect.js';
 import type { Surroundings } from './scope.js';
 import { withinTime } from './short-reads.js';
-import { hersIn, holdsHers, isNumberType, isPhoneName, type Hers } from './own-values.js';
+import { hersIn, isNumberType, isPhoneName, type Hers } from './own-values.js';
 import { q, qt } from './sql.js';
 import type { UncoveredTable } from './types.js';
 import { settledUnrelated } from './unclear-rows.js';
@@ -37,6 +38,7 @@ export async function searchElsewhere(
   late: boolean,
 ): Promise<Elsewhere> {
   const { statementTimeoutMs } = config.connection;
+  const sql = sqlOf(catalog);
   const searched: Elsewhere['searched'] = new Map();
   const found = new Map<string, UncoveredTable>();
   const vacant = new Set<string>();
@@ -84,7 +86,7 @@ export async function searchElsewhere(
     }
     // Called like a table about people, and without a row: there is nothing to look at and nothing to ask.
     if (listed.some((u) => u.table === table)) {
-      const empty = await withinTime(client, end, statementTimeoutMs, (reader) =>
+      const empty = await withinTime(client, sql, end, statementTimeoutMs, (reader) =>
         reader.query(`SELECT 1 FROM ${qt(rel.schema, rel.name)} LIMIT 1`),
       );
       if (empty?.rowCount === 0) {
@@ -113,16 +115,16 @@ export async function searchElsewhere(
     const typeOf = (c: string): string => rel.fields.find((f) => f.name === c)?.type ?? '';
     const asked = columns.flatMap((c) => {
       const these = hersIn(pattern, isPhoneName(c) || !isNumberType(typeOf(c)) ? 'text' : 'number');
-      return these ? [{ c, sql: holdsHers(these, params)(q(c)) }] : [];
+      return these ? [{ c, sql: sql.matches(q(c), these, params) }] : [];
     });
     if (asked.length === 0) {
       searched.set(table, new Set(columns));
       continue;
     }
     const here = asked.map((a) => a.sql);
-    const r = await withinTime(client, end, statementTimeoutMs, (reader) =>
+    const r = await withinTime(client, sql, end, statementTimeoutMs, (reader) =>
       reader.query<Record<string, string | null>>(
-        `SELECT count(*)::text AS n, ${here.map((h, i) => `(bool_or(${h}))::text AS c${i}`).join(', ')} FROM ${qt(rel.schema, rel.name)} WHERE ${here.join(' OR ')}`,
+        `SELECT count(*)::text AS n, ${here.map((h, i) => `${sql.yesNo(sql.some(h))} AS c${i}`).join(', ')} FROM ${qt(rel.schema, rel.name)} WHERE ${here.join(' OR ')}`,
         params,
       ),
     );

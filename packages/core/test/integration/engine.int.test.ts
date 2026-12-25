@@ -170,6 +170,9 @@ describe(`Postgres connector (${process.env.STONEKEEP_TEST_DATABASE_URL ? 'exter
       await connector().delete('1', 'delete', { dryRun: false });
       const second = await connector().delete('1', 'delete', { dryRun: false });
       expect(second.totalRows).toBe(0);
+    });
+
+    it('a key that is no number is an error, without the key in its text', async () => {
       const third = await connector()
         .delete('no-such-subject-404', 'delete', { dryRun: false })
         .catch((e: unknown) => e);
@@ -216,6 +219,15 @@ describe(`Postgres connector (${process.env.STONEKEEP_TEST_DATABASE_URL ? 'exter
   });
 
   describe("delete(mode: 'anonymize')", () => {
+    it('an address of a computer is cleared as one', async () => {
+      await connector().delete('1', 'anonymize', { dryRun: false });
+      const events = await sql<{ ip_address: string }>(
+        url,
+        `SELECT e.ip_address FROM login_events e JOIN users u ON u.email = e.user_email WHERE u.id = 1`,
+      );
+      expect(events.map((e) => e.ip_address)).toEqual(['0.0.0.0', '0.0.0.0']);
+    });
+
     it('replaces PII in place, keeps keys and relations, and reports skipped key columns', async () => {
       const r = await connector().delete('1', 'anonymize', { dryRun: false });
       const [alice] = await sql(url, 'SELECT * FROM users WHERE id = 1');
@@ -223,13 +235,12 @@ describe(`Postgres connector (${process.env.STONEKEEP_TEST_DATABASE_URL ? 'exter
       expect(alice?.full_name).toMatch(/^anon_[0-9a-f]{32}$/);
       expect(alice).toMatchObject({ phone: null, last_login_ip: null, date_of_birth: null });
       // ON UPDATE CASCADE carried the new email into login_events.
-      const events = await sql<{ user_email: string; ip_address: string }>(
+      const events = await sql<{ user_email: string }>(
         url,
-        'SELECT user_email, ip_address FROM login_events WHERE user_email = $1',
+        'SELECT user_email FROM login_events WHERE user_email = $1',
         [alice?.email],
       );
       expect(events).toHaveLength(2);
-      expect(events.every((e) => e.ip_address === '0.0.0.0')).toBe(true);
       const [addr] = await sql(url, 'SELECT * FROM addresses WHERE user_id = 1');
       expect(addr).toMatchObject({ postal_code: null, city: null });
       expect(String(addr?.street)).toMatch(/^anon_/);
@@ -242,12 +253,12 @@ describe(`Postgres connector (${process.env.STONEKEEP_TEST_DATABASE_URL ? 'exter
         updatedByParent: true,
       });
       // Alice's rows no longer contain her data; other subjects are untouched.
-      const aliceRows = await sql(
-        url,
-        `SELECT row_to_json(u)::text AS j FROM users u WHERE id = 1
-                                       UNION ALL SELECT row_to_json(a)::text FROM addresses a WHERE user_id = 1
-                                       UNION ALL SELECT row_to_json(t)::text FROM support_tickets t WHERE requester_id = 1`,
-      );
+      const aliceRows = [
+        ...(await sql(url, 'SELECT * FROM users WHERE id = 1')),
+        ...(await sql(url, 'SELECT * FROM addresses WHERE user_id = 1')),
+        ...(await sql(url, 'SELECT * FROM support_tickets WHERE requester_id = 1')),
+      ];
+      expect(aliceRows.length).toBeGreaterThan(3);
       expect(findPii(aliceRows)).toEqual([]);
       expect(await count('users', `email = 'bob.marley.reggae@islandnet.org'`)).toBe(1);
     });

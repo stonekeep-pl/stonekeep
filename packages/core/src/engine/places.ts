@@ -7,6 +7,7 @@ import type { Catalog, ForeignKeyInfo } from './catalog.js';
 import { pointsAt } from './graph.js';
 import { valueKind } from './coltypes.js';
 import type { ConnectorConfig } from './config.js';
+import { sqlOf, type Dialect } from './dialect.js';
 import {
   herKeyColumns,
   herKeys,
@@ -32,7 +33,7 @@ import { recordKind } from './ownership.js';
 import type { PiiColumn } from './pii.js';
 import { ROW, RowIds, type RowId } from './row-plan.js';
 import { inTime, limited } from './short-reads.js';
-import { asText, EQ, q, qt } from './sql.js';
+import { q, qt } from './sql.js';
 import type { PlannedStep } from './statements.js';
 import { keysWithoutLink, settledUnrelated } from './unclear-rows.js';
 import { noGuesses, type Guesses } from './unnamed.js';
@@ -66,12 +67,12 @@ const noted = (to: Map<string, Set<RowId>>, table: string, rows: Iterable<RowId>
 };
 
 /** Compared the way people write them: letter case and spaces do not count, nor does `+48`. */
-const SAME = {
-  email: (x: string) => same('mail', x),
-  phone: (x: string) => same('phone', x),
-  key: (x: string) => `btrim(${asText(x)})`,
-} as const;
-type Kind = keyof typeof SAME | 'guess';
+const sameAs = (sql: Dialect) => ({
+  email: (x: string) => same('mail', x, sql),
+  phone: (x: string) => same('phone', x, sql),
+  key: (x: string) => sql.trim(sql.asText(x)),
+});
+type Kind = keyof ReturnType<typeof sameAs> | 'guess';
 
 /**
  * Which of these rows does a key give to somebody else? Her phone in the note of an order says nothing
@@ -272,6 +273,7 @@ export async function nobodyBelow(
   spoken?: Named,
 ): Promise<void> {
   const person = config.subject.table;
+  const sql = sqlOf(catalog);
   let ids: RowIds | undefined;
   // Read once: every table and every level below asks for the same links.
   const links = [...catalog.foreignKeys, ...impliedKeys(catalog, config)];
@@ -351,14 +353,18 @@ export async function nobodyBelow(
             const among = ids.among(table, rows, values);
             const at = qt(catalog.schema, table);
             const same = here.flatMap((c) =>
-              theirs.map(
-                (o) =>
-                  `lower(btrim(${asText(`${at}.${q(c)}`)})) ${EQ} ANY (SELECT lower(btrim(${asText(`o.${q(o)}`)})) FROM ${qt(catalog.schema, person)} o WHERE NOT (o.${q(key)} = $1))`,
+              theirs.map((o) =>
+                sql.inSelect(`lower(${sql.trim(sql.asText(`${at}.${q(c)}`))})`, [
+                  {
+                    value: `lower(${sql.trim(sql.asText(`o.${q(o)}`))})`,
+                    from: `${qt(catalog.schema, person)} o WHERE NOT (o.${q(key)} = $1)`,
+                  },
+                ]),
               ),
             );
             // A count comes back as text from some drivers.
             const r = await client.query<{ n: number | string }>(
-              `SELECT count(*)::int AS n FROM ${at} WHERE ${among} AND (${same.join(' OR ')})`,
+              `SELECT ${sql.toInt('count(*)')} AS n FROM ${at} WHERE ${among} AND (${same.join(' OR ')})`,
               values,
             );
             contactOfOther = Number(r.rows[0]?.n ?? 0);
@@ -402,7 +408,9 @@ export async function lookInPlaces(
   /** The moment the whole search of this run ends. */
   end: number = Date.now() + config.connection.searchTimeoutMs,
 ): Promise<Places> {
-  const client = limited(connection, end, config.connection.statementTimeoutMs);
+  const sql = sqlOf(catalog);
+  const SAME = sameAs(sql);
+  const client = limited(connection, sql, end, config.connection.statementTimeoutMs);
   const { schema } = catalog;
   const { table: person, key } = config.subject;
   const out = nowhere();
@@ -444,7 +452,7 @@ export async function lookInPlaces(
     const known = await herKeys(client, catalog, config, subject);
     if (!known.some((k) => k.own !== true)) return;
     let ids: RowIds | undefined;
-    const trimmed = (x: string): string => `btrim(${asText(x)})`;
+    const trimmed = (x: string): string => sql.trim(sql.asText(x));
     for (const [table, info] of [...catalog.tables].sort(([a], [b]) => (a < b ? -1 : 1))) {
       const settings = config.tables[table];
       if (table === person || limitedTo?.has(table) === false || settings?.exclude === true)
@@ -484,7 +492,7 @@ export async function lookInPlaces(
           const found2 = await ids.matching(
             client,
             table,
-            `${trimmed(q(column))} = ANY ($2::text[])${wall === undefined ? '' : ` AND NOT coalesce(${wall}, false)`}`,
+            `${sql.anyOf(trimmed(q(column)), 2)}${wall === undefined ? '' : ` AND NOT coalesce(${wall}, false)`}`,
             [subject, twice],
           );
           const rows = [...found2].filter(
@@ -509,7 +517,7 @@ export async function lookInPlaces(
           first.length === 0
             ? 'false'
             : `EXISTS (SELECT 1 FROM ${qt(schema, person)} o WHERE NOT (o.${q(key)} = $1) AND (${first
-                .map((c) => `${trimmed(`o.${q(c)}`)} ${EQ} ${trimmed(`c.${q(column)}`)}`)
+                .map((c) => sql.eq(trimmed(`o.${q(c)}`), trimmed(`c.${q(column)}`)))
                 .join(' OR ')}))`;
         // A name that says which numbering it holds settles it: the row is his. Any other name does not.
         const clear = saysNumbering(column);
@@ -528,13 +536,20 @@ export async function lookInPlaces(
           .map(
             (c, i) =>
               // Not a search of the people for every row: the set is read once, and the server hashes it.
-              `, (${trimmed(`c.${q(column)}`)} ${EQ} ANY (SELECT ${trimmed(`o.${q(c)}`)} FROM ${qt(schema, person)} o WHERE NOT (o.${q(key)} = $1)))::text AS a${i}`,
+              `, ${sql.yesNo(
+                sql.inSelect(trimmed(`c.${q(column)}`), [
+                  {
+                    value: trimmed(`o.${q(c)}`),
+                    from: `${qt(schema, person)} o WHERE NOT (o.${q(key)} = $1)`,
+                  },
+                ]),
+              )} AS a${i}`,
           )
           .join('');
         const r = await client.query<{ k: string; v: string; h: string } & Record<string, string>>(
-          `SELECT c.${ROW} AS k, ${trimmed(`c.${q(column)}`)} AS v, (${his})::text AS h${also}
-             FROM (SELECT ${(ids ??= await RowIds.read(client, catalog)).id(table)} AS ${ROW}, * FROM ${qt(schema, table)}) c
-            WHERE ${trimmed(`c.${q(column)}`)} = ANY ($2::text[])${clear ? ` AND NOT ${his}` : ''}${walled}`,
+          `SELECT c.${ROW} AS k, ${trimmed(`c.${q(column)}`)} AS v, ${sql.yesNo(his)} AS h${also}
+             FROM (SELECT ${(ids ??= await RowIds.read(client, catalog)).id(table)} AS ${ROW}, ${sql.other ? `${qt(schema, table)}.*` : '*'} FROM ${qt(schema, table)}) c
+            WHERE ${sql.anyOf(trimmed(`c.${q(column)}`), 2)}${clear ? ` AND NOT ${his}` : ''}${walled}`,
           params,
         );
         const all = r.rows.filter(
@@ -695,7 +710,7 @@ export async function lookInPlaces(
         }
         const r = await client.query<{ v: string | null; n: string }>(
           `SELECT DISTINCT ${SAME[kind](`p.${q(column)}`)} AS v,
-                (SELECT count(*) FROM ${qt(schema, person)} o WHERE ${SAME[kind](`o.${q(column)}`)} = ${SAME[kind](`p.${q(column)}`)} AND o.${q(key)} IS DISTINCT FROM p.${q(key)})::text AS n
+                ${sql.text(`(SELECT count(*) FROM ${qt(schema, person)} o WHERE ${sql.same(SAME[kind](`o.${q(column)}`), SAME[kind](`p.${q(column)}`))} AND ${sql.differs(`o.${q(key)}`, `p.${q(key)}`)})`)} AS n
            FROM ${qt(schema, person)} p WHERE p.${q(key)} = $1`,
           [subject],
         );
@@ -794,9 +809,11 @@ export async function lookInPlaces(
         if (second.length > 0) {
           params.push(subject);
           const mine = `${qt(schema, table)}.${q(column)}`;
-          marks = `, (EXISTS (SELECT 1 FROM ${qt(schema, person)} o WHERE NOT (o.${q(key)} = $${params.length}) AND (${second
-            .map((c) => `btrim(${asText(`o.${q(c)}`)}) ${EQ} btrim(${asText(mine)})`)
-            .join(' OR ')})))::text AS s`;
+          marks = `, ${sql.yesNo(
+            `EXISTS (SELECT 1 FROM ${qt(schema, person)} o WHERE NOT (o.${q(key)} = $${params.length}) AND (${second
+              .map((c) => sql.eq(sql.trim(sql.asText(`o.${q(c)}`)), sql.trim(sql.asText(mine))))
+              .join(' OR ')}))`,
+          )} AS s`;
         }
       } else if (kind === 'key') {
         const { hers, shared, alike } = holdsKey(
@@ -809,14 +826,14 @@ export async function lookInPlaces(
         where =
           shared === 'false' && alike === 'false' ? hers : `(${hers} OR ${shared} OR ${alike})`;
         if (where !== hers)
-          marks = `, coalesce(${shared}, false)::text AS s, coalesce(${alike}, false)::text AS a`;
+          marks = `, ${sql.yesNo(`coalesce(${shared}, false)`)} AS s, ${sql.yesNo(`coalesce(${alike}, false)`)} AS a`;
       } else {
         params.push(values.filter((v) => v.kind === kind).map((v) => v.value));
-        where = `${SAME[kind](q(column))} = ANY ($1::text[])`;
-        if (kind === 'phone') {
+        where = sql.anyOf(SAME[kind](q(column)), 1);
+        if (kind === 'phone' && !sql.other) {
           // The costly comparison only where the digits are there at all.
           params.push(values.filter((v) => v.kind === kind).map((v) => likeOf(kind, v.value)));
-          where = `CASE WHEN lower(${asText(q(column))}) LIKE ANY ($2::text[]) THEN ${where} ELSE false END`;
+          where = `CASE WHEN lower(${sql.asText(q(column))}) LIKE ANY ($2::text[]) THEN ${where} ELSE false END`;
         }
       }
       const r = await client.query<{ k: string; s?: string; a?: string }>(
@@ -834,7 +851,7 @@ export async function lookInPlaces(
         const other = await ids.matching(
           client,
           table,
-          `$1::text IS NOT NULL AND btrim(${asText(q(column))}) = ANY ($2::text[])${wall === undefined ? '' : ` AND NOT coalesce(${wall}, false)`}`,
+          `${sql.param(1, 'text')} IS NOT NULL AND ${sql.anyOf(sql.trim(sql.asText(q(column))), 2)}${wall === undefined ? '' : ` AND NOT coalesce(${wall}, false)`}`,
           values,
         );
         for (const row of other) hits.delete(row);
@@ -1077,12 +1094,20 @@ export async function lookInPlaces(
               (n, i) =>
                 // The numbers of the other people are read once for a column of theirs and hashed: a search
                 // of the people for every found row took 16 s where a million rows were looked through.
-                `bool_or(${compared
-                  .map(
-                    (c) =>
-                      `btrim(${asText(`c.${q(c)}`)}) ${EQ} ANY (SELECT btrim(${asText(`o.${q(n)}`)}) FROM ${qt(schema, person)} o WHERE NOT (o.${q(key)} = $1))`,
-                  )
-                  .join(' OR ')})::text AS a${i}`,
+                `${sql.yesNo(
+                  sql.some(
+                    compared
+                      .map((c) =>
+                        sql.inSelect(sql.trim(sql.asText(`c.${q(c)}`)), [
+                          {
+                            value: sql.trim(sql.asText(`o.${q(n)}`)),
+                            from: `${qt(schema, person)} o WHERE NOT (o.${q(key)} = $1)`,
+                          },
+                        ]),
+                      )
+                      .join(' OR '),
+                  ),
+                )} AS a${i}`,
             )
             .join(', ')} FROM ${qt(schema, table)} c WHERE ${among}`,
           params,

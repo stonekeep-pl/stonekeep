@@ -1,4 +1,3 @@
-import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   PostgresConnector,
@@ -13,7 +12,7 @@ import {
   type EngineRequirement,
   type EngineSupportCode,
 } from '../../src/retention/engine-support.js';
-import { CONNECTOR_YAML, sql, startHarness, type PgHarness } from './harness.js';
+import { CONNECTOR_YAML, catalogOf, sql, startHarness, type PgHarness } from './harness.js';
 
 /**
  * Every check is compared with what the engine really does on a throw-away PGlite database
@@ -55,10 +54,9 @@ async function scenario(ddl: string, yamlTail: string): Promise<Scenario> {
   await sql(url, BASE_DDL);
   await sql(url, ddl);
   const { config } = parseConnectorConfig(HEAD + yamlTail, CONNECTOR_YAML);
-  const client = new pg.Client({ connectionString: url });
-  await client.connect();
-  const catalog = applyConfig(await introspect(client, 'public'), config);
-  await client.end();
+  const catalog = await catalogOf(url, config, async (client) =>
+    applyConfig(await introspect(client, 'public'), config),
+  );
   const connector = new PostgresConnector({ config, url, pii });
   return {
     url,

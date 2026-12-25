@@ -174,9 +174,11 @@ export interface TechnicalAppendix {
   commit: string | null;
   dataMap: { version: number; sha256: string } | null;
   policy: { version: number; sha256: string } | null;
+  /** `server`: the kind of database, when it is not PostgreSQL. */
   connectors: {
     name: string;
     type: string;
+    server?: 'mysql' | 'mariadb';
     checkedAgainst: string;
     /** Number and code of the error this system ended with, e.g. `HTTP 500, prób: 3`. */
     error?: string;

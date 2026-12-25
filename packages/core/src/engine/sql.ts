@@ -120,6 +120,10 @@ export function sanitizeDbError(error: unknown, context: string): StonekeepError
         : undefined;
     if (error.table ?? denied) parts.push(`table "${error.table ?? denied ?? ''}"`);
     if (error.column) parts.push(`column "${error.column}"`);
+    // MySQL and MariaDB: the right that the server said is missing (`DELETE command denied`), only that word.
+    const { command } = error as { command?: unknown };
+    if (typeof command === 'string' && /^(?:SELECT|INSERT|UPDATE|DELETE)$/.test(command))
+      parts.push(`command "${command}"`);
     if (error.constraint) parts.push(`constraint "${error.constraint}"`);
     return new StonekeepError('DATABASE', parts.join(', '));
   }

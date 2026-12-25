@@ -1,4 +1,3 @@
-import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   PostgresConnector,
@@ -17,7 +16,7 @@ import {
   type RetentionRule,
   type RuleKind,
 } from '../../src/retention/index.js';
-import { CONNECTOR_YAML, sql, startHarness, type PgHarness } from './harness.js';
+import { CONNECTOR_YAML, catalogOf, sql, startHarness, type PgHarness } from './harness.js';
 
 /**
  * What a plan allows is compared with what the engine then really does (throw-away PGlite
@@ -91,10 +90,7 @@ async function scenario(ddl: string, tables: string, policy: RetentionPolicy): P
     `version: 1\nconnector: postgres\nsubject: { table: users, key: id }\ntables:\n${tables}`,
     CONNECTOR_YAML,
   );
-  const client = new pg.Client({ connectionString: url });
-  await client.connect();
-  const catalog = await introspectForSupport(client, config);
-  await client.end();
+  const catalog = await catalogOf(url, config, (client) => introspectForSupport(client, config));
   return {
     plan: (facts, rowCounts) =>
       calculateRetentionPlan({
