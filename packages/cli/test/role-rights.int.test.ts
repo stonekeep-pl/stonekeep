@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { asRole, sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
 import { main, type Io } from '../src/index.js';
+import { someCode } from './planned.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'stonekeep-rights-'));
 const file = join(dir, 'stonekeep.connector.yaml');
@@ -29,19 +30,24 @@ const run = async (
   ddl: string,
   grants: (role: string) => string,
   args: string[],
+  then?: 'apply',
 ): Promise<{ code: number; out: string; left: unknown[]; admin: string }> => {
   const admin = await harness.newDatabase();
   await sql(admin, `${BASE} ${ddl}`);
   writeFileSync(file, 'version: 1\nconnector: postgres\nsubject: { table: klienci, key: id }\n');
   let out = '';
-  const code = await asRole(harness, admin, grants, (url) => {
+  const code = await asRole(harness, admin, grants, async (url) => {
     const io: Io = {
       stdout: (t) => (out += t),
       stderr: (t) => (out += t),
       cwd: dir,
       env: { STONEKEEP_DATABASE_URL: url, KTO: '1' },
     };
-    return main([...args, '--connector', file], io);
+    const first = await main([...args, '--connector', file], io);
+    // `then`: the real run with the plan that the dry run printed, as the same role.
+    const plan = /--apply --plan (\S+)/.exec(out)?.[1];
+    if (then === undefined) return first;
+    return main([...args, '--apply', '--plan', plan ?? someCode(), '--connector', file], io);
   });
   return { code, out: out.replace(/\s+/g, ' '), left: await sql(admin, ALL), admin };
 };
@@ -59,13 +65,26 @@ describe('a role with rights to single columns of a table', () => {
       expect(r.out).toMatch(/42501/);
       expect(r.code).toBe(2);
       expect(r.left).toEqual([{ k: 2, z: 2 }]);
-      expect(r.out).toMatch(/ta rola nie ma prawa czytać całej tabeli/);
+      expect(r.out).toMatch(/ta rola nie może czytać całych wierszy tabeli zamowienia/);
       expect(r.out).toMatch(/zamowienia/);
       expect(r.out).toMatch(/GRANT SELECT ON/);
       expect(r.out).toMatch(/albo odbierz jej prawa do pojedynczych kolumn/);
+      expect(r.out).not.toMatch(/całej jednej z tabel/);
     },
     240_000,
   );
+
+  it('without UPDATE the real run stops at the lock, and the hint names UPDATE, not SELECT', async () => {
+    const all = (role: string): string =>
+      `GRANT USAGE ON SCHEMA public TO ${role}; GRANT SELECT, INSERT, DELETE ON klienci, zamowienia TO ${role};`;
+    const r = await run('', all, ['delete', '--subject-env', 'KTO'], 'apply');
+    expect(r.out).toMatch(/42501 \(insufficient_privilege\) during subject lock/);
+    expect(r.code).toBe(2);
+    expect(r.left).toEqual([{ k: 2, z: 2 }]);
+    expect(r.out).toMatch(/tej roli brakuje prawa UPDATE/);
+    expect(r.out).toMatch(/GRANT UPDATE ON/);
+    expect(r.out).not.toMatch(/GRANT SELECT|nie ma prawa czytać/);
+  }, 240_000);
 
   // It reads the catalog and no row here. Where a command does read rows, the same sentence stands
   // beside the error: it is added where every command ends with an error of the database.
@@ -88,5 +107,15 @@ describe('ON DELETE CASCADE from a table this role may not read', () => {
     expect(await sql(r.admin, 'SELECT id FROM obce.opinie')).toEqual([{ id: 1 }]);
     expect(r.out).toMatch(/obce\.opinie: [^.]*tej tabeli ta rola nie może czytać/);
     expect(r.out).toMatch(/Uruchom polecenie rolą, która może ją czytać/);
+    // The sentence that says why the run stopped has it too, not only the line of the plan.
+    expect(r.out).toMatch(/Zatrzymano: obce\.opinie: [^.]*\. Tej tabeli ta rola nie może czytać/);
+  }, 240_000);
+
+  it('the real run refuses with the same sentence', async () => {
+    const r = await run(FAR, grants, ['delete', '--subject-env', 'KTO'], 'apply');
+    expect(r.code).toBe(5);
+    expect(r.left).toEqual([{ k: 2, z: 2 }]);
+    const real = r.out.slice(r.out.lastIndexOf('ZATRZYMANO'));
+    expect(real).toMatch(/Zatrzymano: obce\.opinie: [^.]*\. Tej tabeli ta rola nie może czytać/);
   }, 240_000);
 });

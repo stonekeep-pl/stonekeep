@@ -204,6 +204,8 @@ describe('the database would delete more than the plan', () => {
       table: 'ksiegowosc.faktury',
       cause: 'cascade_outside_plan',
       rows: null,
+      // Said with the refusal, so that the output can name the reason and the way on.
+      unread: ['ksiegowosc.faktury'],
     });
     expect(await person()).toBe(1);
   });

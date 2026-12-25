@@ -213,7 +213,15 @@ for the plan, and the commands that read rows end with 42501, exit 2, nothing ch
 not learn to work with such rights: the CLI says beside the error which table it is, where the server
 named it plainly, and what to grant (SELECT on the whole table, or no right at all, and then the table
 is held and named as above). `ON DELETE CASCADE` from a table this role may not read is refused as
-before; the refusal says that the role may not read it.
+before; the refusal says that the role may not read it, in the line of the plan and in the sentence
+that says why the run stopped ("Tej tabeli ta rola nie może czytać").
+
+**Which right is missing is said by what the run was doing.** 42501 at the lock of her row, at a step
+that cuts a link or empties columns: UPDATE (`SELECT ... FOR UPDATE` needs it, so a role with SELECT
+and DELETE alone gets a plan from the dry run and exit 2 from the real one). At a step that deletes:
+DELETE. In a dry run or a copy: SELECT. Anywhere else the hint names no single right and lists what
+the commands need (SELECT, UPDATE and DELETE to delete or empty, SELECT to copy). The hint is a guess
+from the step, not a reading of the role's rights.
 
 **What a script is told where a dialog would ask.** A row that `--place` called hers and that stays
 because a row below it has the number of another customer in a column without a key and without the
@@ -827,8 +835,11 @@ identical staging data.
 - Two answers of one dialog that contradict each other about a table ("wiersze zostają" and then "to jej dane: usuń"
   about another column of it) are named ("te dwie odpowiedzi przeczą sobie"), the rows stay and the request stays
   open. Answers given in different runs, or in the config by hand, are not compared.
-- A run that stops at questions names the tables of other schemas whose keys point at her rows ("Ten przebieg
-  zatrzymał się na pytaniach i tam nie doszedł"). It does not count their rows; the plan after the answers does.
+- A run that waits for answers names every table of another schema with a foreign key to a table of the plan or
+  to a table that an open question about a place is about ("może wskazywać wiersze tej osoby. Ten przebieg czeka
+  na odpowiedzi i tam nie zajrzał"). It reads no row there, so an empty table and one with rows of other people
+  only are named as well; the plan after the answers counts. Tables one key further (a key to such a table) are
+  not named.
 - The contact of another person in a row of nobody is recognised in columns called like an e-mail or a phone, as the
   same text without regard to case: a phone written another way, or an address inside a longer text, is not.
 - "Also the number of another person" is checked in the table of people of the config only. A second table of people
