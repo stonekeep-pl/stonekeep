@@ -151,10 +151,23 @@ it('two records with her full name: one question, and one word answers it', asyn
   expect(text).toContain('dlaczego   2 wpisy do usunięcia: wskazany w tej sprawie');
   // a third one with her name comes after the plan
   gr.contacts.push(contact('cThird', ALICE, 'NEWS', 'Alice Liddell'));
+  // The code says which part changed with 12 bits for each, and the marks of her records are keyed anew
+  // in every database. Once in 4096 runs the two marks agree in those bits, and then the code cannot say
+  // what changed. Which of the two it is, the plan of this moment tells.
+  const now = await plan(...PICK_ALL);
+  expect(now.code).not.toBe(code);
+  const hints = (c: string): string[] => c.slice(c.lastIndexOf('-') + 1).match(/.{3}/g) ?? [];
+  const differs = hints(code).map((h, i) => h !== hints(now.code)[i]);
+  // database, schema, config, rules, rows, accounts, person, mode: nothing but her records may differ.
+  expect(differs.filter((_, i) => i !== 5)).toEqual(Array(7).fill(false));
   const changed = await run([...DELETE, ...PICK_ALL, '--plan', code]);
   expect([changed.code, ids().length]).toEqual([5, 3]);
   expect(changed.stdout).toContain('To nie jest już plan, który był pokazany');
-  expect(changed.stdout).toContain('wpisy tej osoby u dostawcy');
+  expect(changed.stdout).toContain(
+    differs[5]
+      ? 'Różni się: wpisy tej osoby u dostawcy'
+      : 'coś innego niż w planie, kod nie mówi co',
+  );
   gr.contacts.pop();
   expect((await run([...DELETE, ...PICK_ALL, '--plan', code])).code).toBe(0);
   expect(ids()).toEqual([]);
