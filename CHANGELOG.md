@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.0 (2026-12-25)
 
 ### In short, for a project on 0.9.0
 

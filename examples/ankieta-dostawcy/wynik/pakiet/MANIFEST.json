@@ -2,7 +2,7 @@
   "kind": "stonekeep-ankieta-pakiet",
   "version": 1,
   "generatedAt": "2026-12-17",
-  "stonekeepVersion": "0.9.0",
+  "stonekeepVersion": "0.10.0",
   "title": "Ankieta bezpieczeństwa dostawcy",
   "customer": "Hurtownia Bałtyk Sp. z o.o. (przykład)",
   "questions": 20,
@@ -15,8 +15,8 @@
   "files": [
     {
       "path": "PODSUMOWANIE.md",
-      "bytes": 19878,
-      "sha256": "996eedd3bdc35494bdc6b1aa5a7f04c277220c013d4e7a252e0587b178e64b87"
+      "bytes": 19880,
+      "sha256": "f00891b720f4655b5d1244c48b3c2313afe9507b5ee62776a4bcaec239e9b5e4"
     },
     {
       "path": "ankieta.csv",
@@ -25,13 +25,13 @@
     },
     {
       "path": "ankieta.xlsx",
-      "bytes": 9066,
-      "sha256": "5cd479d4f9a7b01597b828013fb239db017466e650fedcf9bde9a6406ff54b65"
+      "bytes": 9067,
+      "sha256": "7e450a04d789ed5b5e555534ace4028cdd3952d716b7fb000ac68917164a6b64"
     },
     {
       "path": "dowody.csv",
-      "bytes": 3894,
-      "sha256": "fe50f8da040ad0ac46cac9d3d78f88ed3d9ff79278cd11d83cb5f8a95756a67e"
+      "bytes": 3895,
+      "sha256": "6132594bc2316784bcb163a9239556cbef88490e2f7036cbcc8c089a31a619af"
     },
     {
       "path": "dowody/E-004-reguly.yaml",

@@ -2,7 +2,7 @@
 
 Klient: Hurtownia Bałtyk Sp. z o.o. (przykład)  
 Stan na dzień: 2026-12-17  
-Przygotowano programem Stonekeep 0.9.0
+Przygotowano programem Stonekeep 0.10.0
 
 ## Jak czytać ten dokument
 
@@ -79,7 +79,7 @@ Sekcja: Przetwarzanie danych
   - ograniczenie: Heurystyczne rozpoznanie po nazwach pól; osoba odpowiedzialna sprawdza listę.
   - plik w pakiecie: dowody/E-008-stonekeep-datamap.json
 - E-009 (narzędzie): Kontrola `stonekeep check`: w kodzie wykryto 8 pól z danymi osobowymi; bez wpisu w mapie: 0; wpisów, których już nie ma w kodzie: 0; plików schematu przeczytano: 2.
-  - źródło: ustalone w dniu kontroli, bez pliku; ustalono: 2026-12-17; wersja: stonekeep 0.9.0; rola: zespół techniczny
+  - źródło: ustalone w dniu kontroli, bez pliku; ustalono: 2026-12-17; wersja: stonekeep 0.10.0; rola: zespół techniczny
   - zakres sprawdzenia: Schematy w folderze projektu w dniu kontroli. Nie obejmuje danych w działającej bazie ani zmian po tej dacie.
   - ważny do: 2027-06-15
 

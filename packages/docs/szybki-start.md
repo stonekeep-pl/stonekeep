@@ -21,12 +21,12 @@ Stonekeep:
   osobowymi (rozpoznaje m.in. `pesel`, `nip`, `imie`, `nazwisko`, `nr_dowodu`, `nr_rachunku`);
 - tworzy `stonekeep.config.json`, w którym poprawisz błędne wyniki;
 - tworzy szablon rejestru czynności przetwarzania `stonekeep.ropa.yaml`;
-- dodaje workflow GitHub Actions (albo pokazuje zadanie dla GitLab CI). Od następnej wersji po 0.9.0 plik podaje jedną
+- dodaje workflow GitHub Actions (albo pokazuje zadanie dla GitLab CI). Od wersji 0.10.0 plik podaje jedną
   wersję Stonekeep dla całego zespołu i poza mapą ocenia każdy pull request poleceniem [`pr`](zmiany.md). Bez zasad
   klienta `pr` tylko pokazuje zmiany. Pliku utworzonego przez starszą wersję `init` nie zmienia, ale mówi, czego w nim brakuje;
-- od następnej wersji po 0.9.0: zapisuje listę utworzonych plików `stonekeep-files.json`, z której korzysta
+- od wersji 0.10.0: zapisuje listę utworzonych plików `stonekeep-files.json`, z której korzysta
   [`odlacz`](usuwanie.md), gdy zechcesz usunąć Stonekeep;
-- od następnej wersji po 0.9.0: osobno wypisuje pola, których nazwa nie rozstrzyga, co w nich jest
+- od wersji 0.10.0: osobno wypisuje pola, których nazwa nie rozstrzyga, co w nich jest
   („Sprawdź sam”, np. `uwagi`), i miejsca, których nie umie odczytać. To pytania do człowieka: nie
   trafiają do mapy i nie blokują kontroli;
 - wypisuje, co zrobić dalej: `scan`, `check`, `flows`, `pr` i `wydanie`, gotowymi poleceniami dla tego projektu. Podaje
@@ -53,7 +53,7 @@ blokowała scalenie, ustaw ją w GitHub jako wymaganą (Settings, Rules, require
 
 ### Dwa schematy lub kilka baz w jednym projekcie
 
-Od następnej wersji po 0.9.0 `auth.users.email` i `app.users.email` to dwa pola, każde z własną decyzją.
+Od wersji 0.10.0 `auth.users.email` i `app.users.email` to dwa pola, każde z własną decyzją.
 Gdy kilka aplikacji w jednym repozytorium ma tabele o tych samych nazwach, nazwij ich bazy:
 
 ```json

@@ -1,5 +1,5 @@
 /** Package version, embedded in export manifests. */
-export const VERSION = '0.9.0';
+export const VERSION = '0.10.0';
 
 /**
  * True only in the pilot kit, where `tools/pilot-kit/zrob.mjs` writes it into the packed file. The

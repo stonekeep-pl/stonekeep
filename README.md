@@ -78,7 +78,7 @@ git add stonekeep-datamap.json && git commit -m "Add Stonekeep datamap"
 npx @stonekeep/cli check               # exit 0 when every detected PII field is mapped
 ```
 
-To take Stonekeep out again, run `npx @stonekeep/cli odlacz` (from the next version after 0.9.0). It removes the files that `init` created and
+To take Stonekeep out again, run `npx @stonekeep/cli odlacz` (from 0.10.0 on). It removes the files that `init` created and
 nobody changed, and asks first ([usuwanie.md](packages/docs/usuwanie.md)).
 
 Then, for a team without a legal department:
@@ -203,15 +203,15 @@ jobs:
           sarif_file: stonekeep.sarif
 ```
 
-| Input              | Default | Meaning                                                                                            |
-| ------------------ | ------- | -------------------------------------------------------------------------------------------------- |
-| `path`             | `.`     | Directory to scan                                                                                  |
-| `strict`           | `false` | Also fail on stale datamap entries and category changes                                            |
-| `allow-incomplete` | `false` | Pass even when some schema files could not be read                                                 |
-| `sarif`            | `true`  | Write `stonekeep.sarif` for Code Scanning                                                          |
-| `version`          | `0.9.0` | `@stonekeep/cli` version to run; each release of the action names its own. `latest` if you want it |
-| `base`             | empty   | Git ref to compare the map with (needs 0.10.0 or later; `fetch-depth: 0`)                          |
-| `cli`              | empty   | Path of an installed `stonekeep` to run instead of npx (to try a build before it is published)     |
+| Input              | Default  | Meaning                                                                                            |
+| ------------------ | -------- | -------------------------------------------------------------------------------------------------- |
+| `path`             | `.`      | Directory to scan                                                                                  |
+| `strict`           | `false`  | Also fail on stale datamap entries and category changes                                            |
+| `allow-incomplete` | `false`  | Pass even when some schema files could not be read                                                 |
+| `sarif`            | `true`   | Write `stonekeep.sarif` for Code Scanning                                                          |
+| `version`          | `0.10.0` | `@stonekeep/cli` version to run; each release of the action names its own. `latest` if you want it |
+| `base`             | empty    | Git ref to compare the map with (needs 0.10.0 or later; `fetch-depth: 0`)                          |
+| `cli`              | empty    | Path of an installed `stonekeep` to run instead of npx (to try a build before it is published)     |
 
 The action runs locally on the runner and reads schema definitions only, never data values. It runs `check`,
 which needs none of the extra packages of the database commands.
@@ -250,7 +250,7 @@ jobs:
 
 `stonekeep init` writes this file with the version of Stonekeep and the default branch of your repository in it, so that
 the whole team uses the same one. The
-last step is new after 0.9.0: it shows what the change does to personal data, and it stops the change only when
+last step is new in 0.10.0: it shows what the change does to personal data, and it stops the change only when
 `stonekeep.change-policy.yaml` says so.
 
 On GitHub Actions, unmapped fields show up as inline `::error` annotations on the migration or schema
@@ -351,7 +351,7 @@ mask:
 | `stonekeep delete --mode anonymize ...`         | Replaces PII in place and keeps rows and keys                                  |
 | `stonekeep mask [--apply] [--truncate]`         | Copies production to staging with names, emails, IPs and other PII replaced    |
 
-From the next version after 0.9.0 these commands need two packages that a scan does not download:
+From 0.10.0 on these commands need two packages that a scan does not download:
 `npx -p @stonekeep/cli -p pg@8 -p @faker-js/faker@10 stonekeep discover`, or `npm install --save-dev pg@8
 @faker-js/faker@10` in a project.
 

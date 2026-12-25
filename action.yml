@@ -22,7 +22,7 @@ inputs:
       @stonekeep/cli version to run. The default is the version this release of the action belongs to,
       so a new version on npm changes nothing here until you take a new release of the action. `latest`
       runs whatever npm serves that day.
-    default: '0.9.0'
+    default: '0.10.0'
   cli:
     description: >-
       Path of an already installed `stonekeep` executable to run instead of downloading

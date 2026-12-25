@@ -4,7 +4,7 @@
 npx @stonekeep/cli odlacz
 ```
 
-Polecenie jest od następnej wersji po 0.9.0. W PowerShell wpisz `npx.cmd`. Polecenie pokazuje pliki, które utworzyło `init`, pyta o zgodę i usuwa tylko te, których nikt od tego czasu nie zmienił. Zmienione pliki wymienia i zostawia, bo mogą być w nich Wasze decyzje, np. cele i podstawy prawne w `stonekeep.ropa.yaml`.
+Polecenie jest od wersji 0.10.0. W PowerShell wpisz `npx.cmd`. Polecenie pokazuje pliki, które utworzyło `init`, pyta o zgodę i usuwa tylko te, których nikt od tego czasu nie zmienił. Zmienione pliki wymienia i zostawia, bo mogą być w nich Wasze decyzje, np. cele i podstawy prawne w `stonekeep.ropa.yaml`.
 
 | Wywołanie           | Co robi                                             |
 | ------------------- | --------------------------------------------------- |

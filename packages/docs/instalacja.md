@@ -31,7 +31,7 @@ Uruchom `init` osobno dla każdego projektu, np. `npx @stonekeep/cli init apps/p
 
 ### Drugi klient agencji
 
-Od następnej wersji po 0.9.0.
+Od wersji 0.10.0.
 
 ```bash
 npx @stonekeep/cli init --from ../klient-a/stonekeep.config.json
@@ -41,7 +41,7 @@ Przechodzą reguły rozpoznawania i lista reguł blokujących. Decyzje o polach,
 
 ### Raport dla klienta o zmianie w danych
 
-Od następnej wersji po 0.9.0.
+Od wersji 0.10.0.
 
 ```bash
 npx @stonekeep/cli report create --client "Gabinet Wisła" --base main -o raport
@@ -55,7 +55,7 @@ Jeśli po przerwanym pobieraniu `npx` kończy się błędem, usuń niepełną ko
 
 ### Polecenia, które potrzebują dodatkowych pakietów
 
-Od następnej wersji po 0.9.0 pierwsze uruchomienie pobiera tylko to, czego potrzebuje skan. Sterowniki baz i SDK modelu instalujesz dopiero do poleceń, które z nich korzystają. Gdy czegoś brakuje, polecenie niczego nie zmienia, kończy się kodem 2 i podaje gotową komendę.
+Od wersji 0.10.0 pierwsze uruchomienie pobiera tylko to, czego potrzebuje skan. Sterowniki baz i SDK modelu instalujesz dopiero do poleceń, które z nich korzystają. Gdy czegoś brakuje, polecenie niczego nie zmienia, kończy się kodem 2 i podaje gotową komendę.
 
 | Polecenie                                          | Pakiety                                     |
 | -------------------------------------------------- | ------------------------------------------- |
@@ -80,7 +80,7 @@ npx -p @stonekeep/cli -p pg@8 -p @faker-js/faker@10 stonekeep discover
 
 ### Jak usunąć skaner
 
-Od następnej wersji po 0.9.0 `npx @stonekeep/cli odlacz` pokaże pliki utworzone przez `init`, zapyta i usunie te, których nikt nie zmienił. Reszta: [Usunięcie Stonekeep z projektu](usuwanie.md).
+Od wersji 0.10.0 `npx @stonekeep/cli odlacz` pokaże pliki utworzone przez `init`, zapyta i usunie te, których nikt nie zmienił. Reszta: [Usunięcie Stonekeep z projektu](usuwanie.md).
 
 ## 2. Konsola na własnym serwerze (licencja)
 
