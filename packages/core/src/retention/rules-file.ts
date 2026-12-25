@@ -1,7 +1,6 @@
 import { parseYamlText } from '../yaml-text.js';
 import { z } from 'zod';
 import { addDays } from '../dsar/calendar.js';
-import type { Catalog } from '../engine/catalog.js';
 import { StonekeepError } from '../errors.js';
 import {
   FACT_FLAGS,
@@ -153,8 +152,17 @@ const samePeriod = (a: RetentionRule, b: RetentionRule): boolean => {
   return key(a) === key(b);
 };
 
+/**
+ * What the check reads of a catalog; the engine's `Catalog` fits. Written out here, because the file of
+ * the engine names types of `pg` and this one is read through the main entry, which needs no other package.
+ */
+export interface PolicyCatalog {
+  tables: ReadonlyMap<string, { columns: readonly { name: string }[] }>;
+  foreignKeys: readonly { table: string; columns: readonly string[] }[];
+}
+
 /** Checks a policy from any origin. The columns are compared with the database when a catalog is given. */
-export function checkRetentionPolicy(raw: unknown, catalog?: Catalog): PolicyIssue[] {
+export function checkRetentionPolicy(raw: unknown, catalog?: PolicyCatalog): PolicyIssue[] {
   const parsed = policySchema.safeParse(raw);
   if (!parsed.success) return schemaIssues(raw, parsed.error);
   const policy = parsed.data as unknown as RetentionPolicy;
@@ -293,7 +301,7 @@ function parseFile(source: string, what: string): unknown {
 }
 
 /** Read the customer's rules (YAML or JSON). Nothing is filled in: a gap is an issue. */
-export function parseRetentionPolicy(source: string, catalog?: Catalog): RetentionPolicyFile {
+export function parseRetentionPolicy(source: string, catalog?: PolicyCatalog): RetentionPolicyFile {
   const raw = parseFile(source, 'The retention rules file');
   const [first, ...rest] = checkRetentionPolicy(raw, catalog);
   if (first) return { ok: false, issues: [first, ...rest] };

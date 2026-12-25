@@ -12,6 +12,10 @@ The main entry needs no other package. `@stonekeep/core/engine` needs `pg@8` and
 `@stonekeep/core/consent` needs `better-sqlite3@12` to open a ledger. Up to 0.9.0 they came with this
 package; now add them to your own `package.json`.
 
+TypeScript: the declarations of `/engine`, `/retention` and `/recovery` name types of `pg`, those of `/consent`
+types of `better-sqlite3`. A project that imports them and compiles with `skipLibCheck: false` needs `@types/pg`
+or `@types/better-sqlite3`. The main entry and `/scan` need neither.
+
 Rules are JSON (`rules/default-rules.json`) and recognise English and Polish field names such as
 `pesel`, `nip`, `imie` and `nazwisko`. Most people want [`@stonekeep/cli`](https://www.npmjs.com/package/@stonekeep/cli) instead.
 

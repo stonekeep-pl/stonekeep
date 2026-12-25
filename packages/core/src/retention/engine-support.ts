@@ -3,6 +3,9 @@ import { applyConfig, introspect, type Catalog, type ForeignKeyInfo } from '../e
 import type { ConnectorConfig } from '../engine/config.js';
 import { buildScopes } from '../engine/graph.js';
 import { freeColumns, rowSets } from '../engine/ownership.js';
+import type { EngineSupportProblem } from './types.js';
+
+export type { EngineSupportCode, EngineSupportProblem } from './types.js';
 
 /**
  * Can the engine's `retain` rule keep a legally required document intact? Pure check over the
@@ -17,24 +20,6 @@ import { freeColumns, rowSets } from '../engine/ownership.js';
  * Not covered (the engine cannot see them either): views, triggers, rules and soft references that
  * are not declared in the config. The caller must treat those as a manual check.
  */
-
-export type EngineSupportCode =
-  | 'mandatory_data_in_subject_table'
-  | 'mandatory_link_cut'
-  | 'mandatory_column_anonymized'
-  | 'mandatory_table_deleted'
-  | 'cascade_would_delete'
-  | 'not_null_link'
-  | 'delete_would_fail'
-  | 'unknown_reference';
-
-export interface EngineSupportProblem {
-  code: EngineSupportCode;
-  table: string;
-  column?: string;
-  /** Polish, for the data owner. Identifiers only, no data values. */
-  explanation: string;
-}
 
 export interface EngineSupportResult {
   /** False means the plan must not be executed. */

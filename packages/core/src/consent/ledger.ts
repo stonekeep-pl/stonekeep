@@ -303,6 +303,8 @@ function decidedAt(said: Date | string | undefined, now: Date): string | undefin
   return new Date(Math.min(time.getTime(), now.getTime())).toISOString();
 }
 
+const sqlite = (): typeof Database => loadSqlite() as typeof Database;
+
 /**
  * Open a SQLite file for reading without leaving `-wal` and `-shm` files next to it: work on a copy
  * in memory. When another process has unsaved changes in a `-wal` file, the copy would miss them,
@@ -323,11 +325,11 @@ function openWithoutTrace(path: string): Database.Database {
     const read = readFileSync(path);
     if (!unsaved() && state() === before) bytes = read;
   }
-  if (bytes === undefined) return new (loadSqlite())(path, { readonly: true, fileMustExist: true });
+  if (bytes === undefined) return new (sqlite())(path, { readonly: true, fileMustExist: true });
   // Bytes 18 and 19 of the header select the journal mode. WAL needs side files, which a database
   // in memory cannot have; 1 is the ordinary rollback journal.
   if (bytes.length > 19) bytes.fill(1, 18, 20);
-  return new (loadSqlite())(bytes, { readonly: true });
+  return new (sqlite())(bytes, { readonly: true });
 }
 
 export interface LedgerOptions {
@@ -419,7 +421,7 @@ export class ConsentLedger {
 
   /** Open (and create if needed) a ledger file. Use `:memory:` for tests. */
   static open(path: string, options: LedgerOptions): ConsentLedger {
-    const db = new (loadSqlite())(path);
+    const db = new (sqlite())(path);
     try {
       db.pragma('journal_mode = WAL');
       db.pragma(`synchronous = ${options.synchronous === 'NORMAL' ? 'NORMAL' : 'FULL'}`);

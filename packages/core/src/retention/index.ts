@@ -6,6 +6,7 @@ export {
   describePolicyIssuePl,
   parseRetentionFacts,
   parseRetentionPolicy,
+  type PolicyCatalog,
   type RetentionFactsFile,
   type RetentionPolicyFile,
 } from './rules-file.js';

@@ -3,7 +3,6 @@
  * Stonekeep, so a first scan stays small. Whoever uses such a command installs them by name.
  */
 import { createRequire } from 'node:module';
-import type Sqlite from 'better-sqlite3';
 import { StonekeepError } from './errors.js';
 
 /** Name and the major version Stonekeep is tested with (see `peerDependencies`). */
@@ -92,11 +91,14 @@ export async function loadOptional<T>(
   }
 }
 
-/** The native SQLite module, loaded when a file is opened and not when the code is imported. */
-export function loadSqlite(): typeof Sqlite {
+/**
+ * The native SQLite module, loaded when a file is opened and not when the code is imported. Its type is
+ * given by the caller: the declarations of the main entry would otherwise need `better-sqlite3`.
+ */
+export function loadSqlite(): unknown {
   refuseOtherVersion(['better-sqlite3']);
   try {
-    return require('better-sqlite3') as typeof Sqlite;
+    return require('better-sqlite3') as unknown;
   } catch (error) {
     if (missingPackage(error) === undefined) throw error;
     throw new MissingPackageError(['better-sqlite3'], { cause: error });

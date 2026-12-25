@@ -23,6 +23,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { createServer } from 'node:http';
+import { isBuiltin } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -258,6 +259,37 @@ try {
     );
     const mb = walk(modules).reduce((sum, f) => sum + statSync(join(modules, f)).size, 0) / 1e6;
     check(`${mb.toFixed(1)} MB unpacked, at most ${MAX_MB}`, mb <= MAX_MB);
+
+    // A project in TypeScript reads the declarations too (`skipLibCheck: false`). Those of the main entry
+    // and of `/scan` may name only what this installation has, and `typescript`, which such a project has.
+    const core = join(modules, '@stonekeep/core/dist');
+    const seen = new Set();
+    const foreign = new Set();
+    const follow = (file) => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      const text = readFileSync(file, 'utf8');
+      const named =
+        /^(?:import|export)\b[^\n'"]*?\bfrom\s+['"]([^'"\n]+)['"];$|\bimport\(['"]([^'"\n]+)['"]\)/gm;
+      for (const [, whole, inline] of text.matchAll(named)) {
+        const name = whole ?? inline;
+        if (name.startsWith('.')) follow(join(file, '..', name.replace(/\.js$/, '.d.ts')));
+        else if (!isBuiltin(name))
+          foreign.add(
+            name
+              .split('/')
+              .slice(0, name[0] === '@' ? 2 : 1)
+              .join('/'),
+          );
+      }
+    };
+    for (const entry of ['index.d.ts', 'scan-entry.d.ts']) follow(join(core, entry));
+    const lacking = [...foreign].filter((n) => !LIBRARIES.includes(n) && n !== 'typescript');
+    check(
+      'the declarations of @stonekeep/core and /scan need no other package',
+      lacking.length === 0,
+      `they name types of: ${lacking.join(', ')}`,
+    );
 
     // 3. The commands, as the installed program
     const bin = join(modules, '@stonekeep/cli/bin/stonekeep.js');

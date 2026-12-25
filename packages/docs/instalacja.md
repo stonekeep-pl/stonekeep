@@ -76,6 +76,8 @@ npx -p @stonekeep/cli -p pg@8 -p @faker-js/faker@10 stonekeep discover
 
 **Przejście z 0.9.0.** Tam te pakiety instalowały się zawsze. Jeśli w CI albo w skrypcie masz `npx @stonekeep/cli delete` lub inne polecenie z tabeli, zmień je na postać z `-p`. Kto używa biblioteki: `@stonekeep/core/engine` wymaga teraz `pg` i `@faker-js/faker` w Twoim `package.json`, a otwarcie rejestru zgód z `@stonekeep/core/consent` wymaga `better-sqlite3` (tak samo prototyp `@stonekeep/core/recovery`). Jeśli projekt ma własną, inną wersję główną któregoś pakietu, użyj postaci z `-p`: Stonekeep nie usuwa danych wersją, której nie testowano.
 
+**TypeScript.** Deklaracje `@stonekeep/core/engine`, `/retention` i `/recovery` używają typów pakietu `pg`, a `/consent` typów `better-sqlite3`. Projekt, który je importuje i kompiluje z `"skipLibCheck": false`, potrzebuje więc `@types/pg` lub `@types/better-sqlite3` w `devDependencies`; bez nich kompilator zgłasza TS2307. Główne wejście `@stonekeep/core` i `@stonekeep/core/scan` ich nie potrzebują.
+
 ### Jak usunąć skaner
 
 Od następnej wersji po 0.9.0 `npx @stonekeep/cli odlacz` pokaże pliki utworzone przez `init`, zapyta i usunie te, których nikt nie zmienił. Reszta: [Usunięcie Stonekeep z projektu](usuwanie.md).

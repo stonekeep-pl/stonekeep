@@ -315,6 +315,7 @@ export {
   describePolicyIssuePl,
   parseRetentionFacts,
   parseRetentionPolicy,
+  type PolicyCatalog,
   type RetentionFactsFile,
   type RetentionPolicyFile,
 } from './retention/rules-file.js';

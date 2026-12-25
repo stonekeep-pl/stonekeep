@@ -27,7 +27,27 @@
  *
  * Facts, decisions and issues carry identifiers, dates, flags and codes only, never data values.
  */
-import type { EngineSupportProblem } from './engine-support.js';
+/**
+ * Why the engine cannot keep a document whole. They stand here and not beside the check, because that file
+ * names types of `pg`, and this one is read through the main entry, which needs no other package.
+ */
+export type EngineSupportCode =
+  | 'mandatory_data_in_subject_table'
+  | 'mandatory_link_cut'
+  | 'mandatory_column_anonymized'
+  | 'mandatory_table_deleted'
+  | 'cascade_would_delete'
+  | 'not_null_link'
+  | 'delete_would_fail'
+  | 'unknown_reference';
+
+export interface EngineSupportProblem {
+  code: EngineSupportCode;
+  table: string;
+  column?: string;
+  /** Polish, for the data owner. Identifiers only, no data values. */
+  explanation: string;
+}
 
 /** Calendar day, `YYYY-MM-DD`, in Europe/Warsaw. */
 export type IsoDate = string;
