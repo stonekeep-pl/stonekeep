@@ -24,7 +24,7 @@ Wstawiasz znacznikiem `<!--dol:NAZWA-->`. Atrybuty: ../../ATRYBUTY.md.
 - polecenia-skutki-porady: 357 znaków
 - polecenia-skutki-check: 403 znaków
 - polecenia-plyta: 1695 znaków
-- ref-polecenia: 65658 znaków
+- ref-polecenia: 65650 znaków
 - ref-live: 65 znaków
 - polecenia-podpis: 102 znaków
 - projekt: 1929 znaków

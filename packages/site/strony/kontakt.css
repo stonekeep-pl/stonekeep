@@ -1,6 +1,7 @@
 /* demo.html and opinia.html: the wall of the home page. Text on the left, on the right the same hollow in the plaster that holds the form there; it runs off the window. No stone behind the header, so it keeps its dark text. */
 :root{--x:clamp(1.25rem,4vw,5rem);--pole:#e0dacb;--pelne:#fffdf6;--kontur:#1115178f}
-.kontakt .glowa{background:none}
+/* not sticky: it has no ground of its own, so on a phone it lay across the fields of the form */
+.kontakt .glowa{background:none;position:relative}
 .kontakt .menu summary{color:var(--tusz)}
 .uklad{display:grid;grid-template-columns:minmax(0,1fr);gap:2.4rem;padding:clamp(1rem,3vw,3rem) 0 clamp(3rem,6vw,6rem)}
 .wstep h1{font-size:min(11vw,4.8rem);line-height:1.02;font-weight:370;letter-spacing:-.02em;margin:.2em 0 .35em -.02em}

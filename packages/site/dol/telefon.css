@@ -96,9 +96,9 @@ html[data-dol=gotowe] .dol .d-zakres .sprawy{display:none}
 .dol .d-zakres .kto-co-panele{grid-row:4;grid-column:1;background:linear-gradient(#262626,#26262600 26% 82%,#262626),var(--z) 0 0/100% auto no-repeat;position:relative}
 .dol .d-zakres{--z1:url(../kadry/dol/zakres-1-wysoki.webp);--z2:url(../kadry/dol/zakres-2-wysoki.webp);--z3:url(../kadry/dol/zakres-3-wysoki.webp);--z4:url(../kadry/dol/zakres-4-wysoki.webp)}
 .dol .d-zakres{--z:var(--z3)}
-.dol .d-zakres:has([data-zasieg="1"]){--z:var(--z1)}
-.dol .d-zakres:has([data-zasieg="2"]){--z:var(--z2)}
-.dol .d-zakres:has([data-zasieg="4"]){--z:var(--z4)}
+.dol .d-zakres:has(fieldset[data-zasieg="1"]){--z:var(--z1)}
+.dol .d-zakres:has(fieldset[data-zasieg="2"]){--z:var(--z2)}
+.dol .d-zakres:has(fieldset[data-zasieg="4"]){--z:var(--z4)}
 .dol .d-zakres .kto-co-panele .sprawa{display:block;max-width:none}
 .dol .d-zakres .poziomy{display:grid;grid-template-rows:minmax(69.2vw,auto) minmax(75.8vw,auto) minmax(52vw,auto);gap:0;margin:0}
 .dol .d-zakres .poziomy li{margin:0;padding:5vw var(--os) 0;color:var(--jasny);font-size:max(1.25rem,6.67vw);line-height:1.12;letter-spacing:-.012em;font-weight:370;text-wrap:balance;text-shadow:0 0 .5em #141414e6,0 0 .15em #141414cc}

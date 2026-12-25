@@ -1681,3 +1681,63 @@ describe('a choice that swaps a panel is told to a screen reader (found 24.12.20
     assert.match(distText('dol/dol.js'), /wybor\.oglos\(zmiana\)/);
   });
 });
+
+describe('found 25.12.2026 on the way to 0.10.0', () => {
+  it('on a phone the picture of the depth follows the chosen case, not the cases that merely exist', () => {
+    // every article of a case carries data-zasieg; only the fieldset carries the one of the choice
+    const css = distText('dol/telefon.css');
+    const rules = [...css.matchAll(/\.d-zakres:has\(([^)]*)\)\{--z:/g)].map((m) => m[1]);
+    assert.equal(rules.length, 3);
+    for (const r of rules) assert.match(r, /^fieldset\[data-zasieg="[124]"\]$/);
+  });
+
+  it('a flag stands in the code face wherever a page names it, also after a hard space', () => {
+    // in Jost two hyphens join into a dash: „--offline” would read „–offline”
+    const bare = [];
+    for (const f of ['index.html', 'sprawdz-projekt.html', 'start.html', 'demo.html', 'opinia.html', 'raport-przykladowy.html']) {
+      const text = distText(f)
+        .replace(/<(pre|code|script|style|textarea)\b[\s\S]*?<\/\1>/g, ' ')
+        .replace(/<!--[\s\S]*?-->/g, ' ')
+        .replace(/<[^>]+>/g, ' ');
+      for (const m of text.matchAll(/.{0,24}--[a-z][a-z-]*/g)) bare.push(`${f}: ${m[0].trim()}`);
+    }
+    assert.deepEqual(bare, []);
+  });
+
+  it('the heading of the policy stays inside the page: no element is pushed out by a negative margin in vw', () => {
+    // at 1440 px the heading reached 86 px past the window and the page could be scrolled sideways
+    const style = pages['polityka-prywatnosci.html'].html.match(/<style>([\s\S]*?)<\/style>/)[1];
+    const pushed = [...style.matchAll(/([^{}]+)\{[^}]*margin:[^;}]*-[\d.]+vw[^;}]*/g)].map((m) => m[1].trim());
+    assert.deepEqual(pushed, ['.doc::before'], 'only the full-width strip, which the padding of the page takes back');
+    assert.match(style, /\.doc>h1\{grid-column:2\/-1;/);
+  });
+
+  it('on demo.html and opinia.html a header without a ground of its own does not stay over the form', () => {
+    // on a phone it stuck to the top of the window and its words lay across the fields while the page moved
+    for (const f of ['demo.html', 'opinia.html']) {
+      const css = pages[f].html.match(/<style>([\s\S]*?)<\/style>/)[1].replace(/@media[^{]*\{(?:[^{}]*\{[^}]*\})*[^{}]*\}/g, '');
+      const rules = [...css.matchAll(/(?:^|[}\s])\.glowa\{([^}]*)\}/g)].map((m) => m[1]);
+      const last = (prop) => rules.map((r) => r.match(new RegExp(`(?:^|;)${prop}:([^;]+)`))?.[1]).filter(Boolean).at(-1);
+      assert.equal(last('background'), 'none', f);
+      assert.equal(last('position'), 'relative', f);
+    }
+  });
+
+  it('the skip link lies above the header on every subpage that has both', () => {
+    // with z-index 20 under the header's 30 the logo was drawn across the focused link and took its clicks
+    let seen = 0;
+    for (const f of ['sprawdz-projekt.html', 'start.html', 'podglad.html', 'demo.html', 'opinia.html', 'raport-przykladowy.html']) {
+      const html = distText(f);
+      const z = (sel) => Number(html.match(new RegExp(`(?:^|[}\\s>])\\.${sel}\\{[^}]*z-index:(\\d+)`))?.[1]);
+      assert.ok(z('skip') > z('glowa'), `${f}: skip ${z('skip')}, header ${z('glowa')}`);
+      seen += 1;
+    }
+    assert.equal(seen, 6);
+  });
+
+  it('the card of the command export says what export does', () => {
+    const karta = norm(distText('sprawdz-projekt.html').match(/<details[^>]*id="ref-export"[\s\S]*?<\/details>/)[0]);
+    assert.match(karta, /Zapisuje kopię danych jednej osoby z PostgreSQL w pliku ZIP\./);
+    assert.doesNotMatch(karta, /usunięcie|wyczyszczenie/);
+  });
+});

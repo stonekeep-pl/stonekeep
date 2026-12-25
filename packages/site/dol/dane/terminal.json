@@ -2255,7 +2255,7 @@
         "id": "export",
         "kopiuj": "npx @stonekeep/cli export --subject-env KLIENT --out kopia.zip",
         "tytul": "Kopia danych jednej osoby",
-        "co": "Eksport, usunięcie albo wyczyszczenie danych osobowych w PostgreSQL.",
+        "co": "Zapisuje kopię danych jednej osoby z PostgreSQL w pliku ZIP.",
         "czyta": [
           "Bazę z STONEKEEP_DATABASE_URL i klucz osoby ze zmiennej KLIENT."
         ],

@@ -20,7 +20,7 @@ ul,ol{list-style:none}
 code,pre{font-family:var(--mono)}code{font-size:max(17px,.9em)}
 :focus-visible{outline:3px solid var(--tusz);outline-offset:3px;border-radius:2px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.skip{position:absolute;left:.5rem;top:-4rem;background:var(--tusz);color:var(--kreda);padding:.6rem 1rem;z-index:20}.skip:focus{top:.5rem}
+.skip{position:absolute;left:.5rem;top:-4rem;background:var(--tusz);color:var(--kreda);padding:.6rem 1rem;z-index:40}.skip:focus{top:.5rem}
 .rama{width:min(100% - 2*var(--m),84rem);margin-inline:auto}
 /* nagłówek: znak, dwie drogi, menu */
 .glowa{display:flex;align-items:center;justify-content:space-between;gap:1rem;height:var(--hh);padding-inline:var(--m);position:sticky;top:0;z-index:30;background:var(--papier);color:var(--tusz)}
