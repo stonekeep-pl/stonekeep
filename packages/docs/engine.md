@@ -338,6 +338,12 @@ value at all, in the count and as a number of hers; where at least 20 people hav
 (`kundennummer`, `numero_cliente`), and hers looks like a number (one word with a digit, no date), a row with it is
 asked about apart. With fewer people the name decides.
 
+**A number of hers that another row of the table of people has too is not passed over.** She was entered twice,
+and both accounts have `customer_number` 7001: a row with 7001 in a column that is compared with her id
+(`customer_ref`) is named apart ("ma numer tej osoby, który ma też inna osoba z tabeli klienci"), nothing of it goes,
+and the request stays open until a person says that none of the rows is hers (`=shared-not-hers`). Only for a number
+the lists of names know (`secondNumber` strong); a class, a city or a group that people share stays unasked.
+
 **"This column never names a person" settles the rows its question showed.** A row of the same column that holds
 ANOTHER number of hers was shown to nobody, so it is asked about all the same, in that run and in every later one, and
 the question recalls the answer: "Mówisz, że kolumna customer_ref nigdy nie wskazuje osoby, ale w tych wierszach jest
@@ -810,6 +816,8 @@ identical staging data.
 
 ## Known limitations
 
+- A shared second number under a name the lists do not know (`xyz_id` of two accounts of one customer) is not asked
+  about: it cannot be told from a group column cheaply.
 - A dialog answer "hers" about a column that becomes a key (`utworzyl_id`) plans her category like any row a key
   gives her: where a row below it stays or goes only by an answer for this request, the category is kept ("wiersze
   tej osoby zostają, bo potrzebują ich inne") and the request stays open, while the same answers with `--place` delete
@@ -825,7 +833,7 @@ identical staging data.
   (`users` beside `klienci`) is not asked, so a question can leave out that the value is a number there too.
 - Whether a column of the table of people numbers people is read from at most 5000 of its rows, and with fewer than
   20 filled values the name of the column decides. A second number under a name no list knows is then not compared
-  in a small shop; the plan says which numbers were looked for ("Szukano e-maila, telefonu i numerów tej osoby").
+  in a small shop, nor where a few of its values repeat; the plan says which numbers were looked for ("Szukano e-maila, telefonu i numerów tej osoby").
 - A column of the people that every person has another value in and that is no number (`punkty`) is compared like a
   second number where no list knows its name: one more question apart ("ma tę samą wartość, co u tej osoby kolumna
   punkty"), answered with `=side-not-hers:punkty`.

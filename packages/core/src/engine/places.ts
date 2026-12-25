@@ -461,6 +461,45 @@ export async function lookInPlaces(
           catalog.foreignKeys.some((fk) => fk.table === table && fk.columns.includes(column))
         )
           continue;
+        // A number of hers that another row of the people has too (she was entered twice, or it is his):
+        // nobody can say whose such a row is, but it is not passed over. Named, kept, and the request
+        // stays open. Only a number the lists of names know: a class or a city is shared by design.
+        const compared = new Set(keysFor(known, column).map((k) => k.value));
+        const twice = [
+          ...new Set(
+            known
+              .filter(
+                (k) =>
+                  k.own !== true &&
+                  k.weak !== true &&
+                  k.shared !== undefined &&
+                  !compared.has(k.value),
+              )
+              .map((k) => k.value),
+          ),
+        ];
+        if (twice.length > 0 && !never) {
+          ids ??= await RowIds.read(client, catalog);
+          const found2 = await ids.matching(
+            client,
+            table,
+            `${trimmed(q(column))} = ANY ($2::text[])${wall === undefined ? '' : ` AND NOT coalesce(${wall}, false)`}`,
+            [subject, twice],
+          );
+          const rows = [...found2].filter(
+            (k) => own.get(table)?.has(k) !== true && spoken.all.get(table)?.has(k) !== true,
+          );
+          if (rows.length > 0 && saidOf(answers, table, column, 'shared') === 'not_hers')
+            found.judged.push({ table, columns: [column], rows: rows.length });
+          else if (rows.length > 0)
+            found.open.push({
+              table,
+              reason: 'looks_linked',
+              sharedKey: true,
+              columns: [column],
+              rows: rows.length,
+            });
+        }
         const others = otherKeys(known, column);
         if (others.length === 0) continue;
         const first = [...new Set(keysFor(known, column).map((k) => k.column))];
