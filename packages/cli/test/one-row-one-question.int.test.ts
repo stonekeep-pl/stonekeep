@@ -218,6 +218,26 @@ const SHAPES: Record<string, Shape> = {
     his: 'SELECT * FROM zgloszenia WHERE id > 1 ORDER BY id',
     hers: 'SELECT id FROM zgloszenia WHERE id = 1',
   },
+  // C of the cloud: she was entered twice, and both accounts have the customer number 7001. The row with
+  // 7001 was in no question, no note and no count, and after "hers" it stayed in silence.
+  'her customer number is also the number of her second account': {
+    ddl: `CREATE TABLE klienci (id int PRIMARY KEY, email text, customer_number text); INSERT INTO klienci SELECT g, 'k' || g || '@sklep.test', CASE WHEN g = 200 THEN '7001' ELSE (7000 + g)::text END FROM generate_series(1, 200) g;
+      CREATE TABLE zgloszenia (id int PRIMARY KEY, customer_ref text, opis text); INSERT INTO zgloszenia VALUES (1,'1','jej'),(2,'7001','jej albo drugiego konta'),(3,'2','jego'),(4,'7002','jego');`,
+    tables: ['zgloszenia'],
+    askable: { zgloszenia: 2 },
+    his: 'SELECT * FROM zgloszenia WHERE id > 2 ORDER BY id',
+    hers: 'SELECT id FROM zgloszenia WHERE id < 3',
+    apart: { zgloszenia: 2 },
+  },
+  // And what must not come back with it: a class that people share is no number of anybody.
+  'her class, which other customers share, is asked about nowhere': {
+    ddl: `CREATE TABLE klienci (id int PRIMARY KEY, email text, klasa_id int, miasto_id int); INSERT INTO klienci SELECT g, 'k' || g || '@sklep.test', 7 + g % 3, 7 FROM generate_series(1, 60) g;
+      CREATE TABLE zgloszenia (id int PRIMARY KEY, customer_ref text, opis text); INSERT INTO zgloszenia VALUES (1,'1','jej'),(2,'8','klasa'),(3,'7','miasto'),(4,'2','jego');`,
+    tables: ['zgloszenia'],
+    askable: { zgloszenia: 1 },
+    his: 'SELECT * FROM zgloszenia WHERE id > 1 ORDER BY id',
+    hers: 'SELECT id FROM zgloszenia WHERE id = 1',
+  },
 };
 
 /** The same answer to every question, or answers in turn. */

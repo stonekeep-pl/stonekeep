@@ -383,6 +383,23 @@ export function keysFor<T extends Pick<HerKey, 'column' | 'own'>>(
 }
 
 /**
+ * A column of numbers that people write (`user_nr`), compared with her key only because the people have no
+ * column of such numbers. A row found that way is asked about; nothing found says nothing, because there
+ * was nothing of its kind to compare.
+ */
+export const onlyByKey = (
+  hers: readonly Pick<HerKey, 'column' | 'own'>[],
+  column: string,
+): boolean => {
+  const compared = keysFor(hers, column);
+  return (
+    (called(column) === 'number' || parts(column)?.number === true) &&
+    compared.length > 0 &&
+    compared.every((h) => h.own === true)
+  );
+};
+
+/**
  * Her other numbers, which `column` is not compared with (`keysFor`). A row with one of them may be hers
  * all the same, so it is asked about apart, with the name of her column, and never in one count or one
  * answer with the rows of `keysFor`.

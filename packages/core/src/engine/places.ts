@@ -14,6 +14,7 @@ import {
   holdsKey,
   isContact,
   keysFor,
+  onlyByKey,
   otherKeys,
   saysNumbering,
 } from './her-keys.js';
@@ -469,6 +470,45 @@ export async function lookInPlaces(
           catalog.foreignKeys.some((fk) => fk.table === table && fk.columns.includes(column))
         )
           continue;
+        // A number of hers that another row of the people has too (she was entered twice, or it is his):
+        // nobody can say whose such a row is, but it is not passed over. Named, kept, and the request
+        // stays open. Only a number the lists of names know: a class or a city is shared by design.
+        const compared = new Set(keysFor(known, column).map((k) => k.value));
+        const twice = [
+          ...new Set(
+            known
+              .filter(
+                (k) =>
+                  k.own !== true &&
+                  k.weak !== true &&
+                  k.shared !== undefined &&
+                  !compared.has(k.value),
+              )
+              .map((k) => k.value),
+          ),
+        ];
+        if (twice.length > 0 && !never) {
+          ids ??= await RowIds.read(client, catalog);
+          const found2 = await ids.matching(
+            client,
+            table,
+            `${sql.anyOf(trimmed(q(column)), 2)}${wall === undefined ? '' : ` AND NOT coalesce(${wall}, false)`}`,
+            [subject, twice],
+          );
+          const rows = [...found2].filter(
+            (k) => own.get(table)?.has(k) !== true && spoken.all.get(table)?.has(k) !== true,
+          );
+          if (rows.length > 0 && saidOf(answers, table, column, 'shared') === 'not_hers')
+            found.judged.push({ table, columns: [column], rows: rows.length });
+          else if (rows.length > 0)
+            found.open.push({
+              table,
+              reason: 'looks_linked',
+              sharedKey: true,
+              columns: [column],
+              rows: rows.length,
+            });
+        }
         const others = otherKeys(known, column);
         if (others.length === 0) continue;
         const first = [...new Set(keysFor(known, column).map((k) => k.column))];
@@ -725,8 +765,11 @@ export async function lookInPlaces(
         .filter((c) => !look.some((l) => l.column === c))
         .map((column) => ({ column, kind: 'guess' as const })),
     );
-    /** A column with the name of a key that nothing could be compared with. */
-    const blind = keys.filter((c) => keysFor(known, c).length === 0);
+    /**
+     * A column with the name of a key that nothing could be compared with, or nothing of its kind: a
+     * number that people write beside people who have only an id. Nothing found there is not "not there".
+     */
+    const blind = keys.filter((c) => keysFor(known, c).length === 0 || onlyByKey(known, c));
     // A clear key of the same table says whose its rows are.
     if (
       planned &&
