@@ -84,6 +84,10 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
 
 ### Breaking or visible changes
 
+- **The help is Polish and short.** `stonekeep --help` names every command in one line, in groups, and
+  `stonekeep <command> --help` (or `stonekeep help <command>`) prints the options of that command only. After an unknown
+  option or command one line points to the help instead of the whole text. A script that read the English text of
+  `--help` has to be changed; options and exit codes are the same.
 - **Whose row it is, where a number alone does not say.** A number two customers share (`nr` under `UNIQUE (sklep_id, nr)`)
   is hers only with the rest of that key; without it such rows are named, never deleted or copied, and keep the request
   open. An order with the key of another customer who exists is his also below a category she made, with a declared key

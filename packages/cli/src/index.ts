@@ -129,199 +129,6 @@ const defaultIo = (): Io => ({
   color: process.stdout.isTTY && !('NO_COLOR' in process.env),
 });
 
-const HELP = `stonekeep ${VERSION} — find personal data fields in your schemas and keep them mapped.
-
-Usage:
-  stonekeep init [path]      Start here: scan, write datamap, config, ROPA template and CI workflow
-  stonekeep scan [path]      Detect PII fields and write stonekeep-datamap.json
-  stonekeep check [path]     Fail (exit 1) if the code has PII fields missing from the datamap
-  stonekeep pr --base <ref>  New fields, recipients and AI transfers judged by the client's rules (Polish; see pr --help)
-  stonekeep wydanie --base <ref>  Report of a release for the client (Polish; see wydanie --help)
-  stonekeep panel plik|odpowiedzi   Files for and from the agency panel; nothing is sent (Polish; see panel --help)
-  stonekeep policy [path] --init   Start a record of purposes, owners and recipients per field
-  stonekeep porady [path]    RODO advice for this project, with article references (alias: advise)
-  stonekeep dokumenty [path] Polish RODO document pack in ./rodo: information clause, procedures, letters (alias: documents)
-  stonekeep ropa [path]      Write the GDPR Art. 30 record of processing from stonekeep.ropa.yaml + datamap
-  stonekeep discover         Show tables, relations and PII columns of the configured database
-  stonekeep export           Export one subject's data as a ZIP (JSON + CSV + SHA-256 manifest)
-  stonekeep delete           Delete (or --mode anonymize) one subject's data, honouring retain rules
-  stonekeep request-status <report.json>   Can the request be closed? Judge a saved report again with --decisions
-  stonekeep zamowienia plan <file>   Copies of one order in the shop, Base and Allegro (alias: orders); offline
-  stonekeep shop plan <report.json>  Plan for one request from a local WooCommerce report (alias: sklep); offline
-  stonekeep report create --client <c> --base <ref> -o <folder>   What a change brings: new data, gone data, open decisions (Polish)
-  stonekeep report create --client <c> --project <p> --case <n> -o <folder>   Polish report about a person's request + technical appendix
-  stonekeep report verify <folder>   Which report is it, and have its files changed? --client, --case, --release: exit 16 for another one
-  stonekeep przejrzystosc    Privacy notice vs data map: links, version diff, discrepancy queue, overdue reviews (Polish; alias: transparency)
-  stonekeep report keygen -o <file>  New Ed25519 signing key (private + .pub + fingerprint); offline
-  stonekeep report sign <folder> --key <file>   Sign a report folder (also: report create ... --key <file>)
-  stonekeep report verify <folder> --public-key <file.pub> | --fingerprint <fp>   Signature + files; exit 10-15 on failure
-  stonekeep retention plan --rules <f> --facts <f> [--request]   What may be erased and what stays; calculates only
-  stonekeep flows [path] [--base <folder|git ref>] [--fail-on-new]   Possible paths of personal data in TS, JS and PHP code: logs, AI, analytics, HTTP, files
-  stonekeep flows [path] --init   Write the section "flows" with the recipients found in the code, as a proposal, and show the paths
-  stonekeep flows [path] --pokaz <id> | --popraw <id> [--zastosuj]   One path in full; a fix as a diff, written only with --zastosuj
-  stonekeep flows [path] --akceptuj <id> --wlasciciel <who> --uzasadnienie <why> --do <date>   Accept one path, for this project only
-  stonekeep mask             Clone production into staging with personal data replaced by fakes
-  stonekeep breach --tables a,b   Breach impact (records, data subjects, categories) + Art. 33 draft
-  stonekeep breach-card      Breach decision card in Polish: facts, two assessments, a person's decision, history
-  stonekeep ankieta import|status|zaproponuj|dowod|odpowiedz|eksport|pakiet|weryfikuj   Ankiety klientów i dostawców: dowody, luki, pakiet z sumami SHA-256 (alias: questionnaire)
-  stonekeep evidence export <subject>   Verifiable consent history (JSON chain segment)
-  stonekeep evidence verify <file>      Verify an exported evidence segment
-  stonekeep evidence verify-ledger      Verify the whole consent ledger (chain + signed head)
-  stonekeep setup            Propose stonekeep.connector.yaml with AI from schema metadata (diff + confirm)
-  stonekeep skill            Write SKILL.md (instructions for AI coding agents)
-  stonekeep migracja [path]  Write full field names (schema, source) into the map and the decisions; preview first
-  stonekeep odlacz [path]    Remove what init created and nobody changed; asks first (alias: detach)
-
-Options (scan):
-  -c, --config <file>    Config file (default: <path>/stonekeep.config.json, optional)
-  -d, --datamap <file>   The same as --out: the map may lie next to the project only when a person says so here.
-                         Also in check, flows, pr, wydanie, ropa, porady, dokumenty, policy, migracja
-  -o, --out <file>       Datamap output path (default: <path>/stonekeep-datamap.json)
-      --dry-run          Print results without writing the datamap
-      --json             Print machine-readable JSON
-      --lang <l>         pl | en (default: "language" in the config, otherwise pl)
-      --allow-incomplete End with 0 although some schema files were not read; they are listed either way
-
-Options (check):
-  -c, --config <file>    Config file
-  -d, --datamap <file>   Datamap to compare against (default: <path>/stonekeep-datamap.json)
-      --format <fmt>     text | json | github | sarif | markdown (default: github on GitHub Actions, else
-                         text); markdown is the Polish summary for a pull request and needs --base
-      --strict           Also fail on stale entries and category changes
-      --lang <l>         pl | en (default: "language" in the config, otherwise pl)
-      --allow-incomplete Pass even when some schema files could not be read or parsed
-      --base <ref>       Also ask the owner about changes since this git version (local, e.g. origin/main):
-                         new fields without a purpose, changed meaning, new recipients. Questions only,
-                         unless stonekeep.policy.yaml lists the rule under "blocking"
-
-Options (policy):
-      --init             Write a starter <path>/stonekeep.policy.yaml; it lists the fields and decides nothing
-      --dry-run          Print it instead
-
-Options (init):
-      --lang <l>         pl | en (default: pl)
-      --ci <ci>          auto | github | gitlab | none (default: auto-detect)
-      --from <config>    Take the rules of another project, e.g. for the second client of an agency.
-                         Its decisions, notes and folder names stay there
-      --force            Overwrite files that already exist
-      --dry-run          Show what would be written
-
-Options (migracja):
-      --apply            Write the new names; the old files go to stonekeep-mapa-kopia.json. Without it: a preview
-      --undo             Put the old files back, unless somebody changed the new ones since
-      --rename <a=b>     A table or a field has another name: Klient=Customer, Klient.telefon=Customer.phone
-                         (repeatable). Its decisions, exceptions, bans and labels go along
-      --labels <file>    Also the names for the client's report; give it again with --undo
-      --zakazy-pelne     Full names in bans too. A ban keeps its short name otherwise, to cover later tables
-
-Options (odlacz):
-      --dry-run          Only show the files; the default in CI and without a terminal
-      --apply            Remove without a question
-
-Options (porady):
-      --lang <l>         pl | en (default: "language" in the config, otherwise pl)
-      --format <fmt>     text | markdown | json (default: text)
-  -o, --out <file>       Write to a file
-      --strict           Exit 1 when there is high-severity advice
-
-Options (dokumenty):
-  -o, --out <dir>        Output folder (default: <path>/rodo)
-      --date <date>      Date printed on the documents, YYYY-MM-DD (default: today)
-      --force            Overwrite existing files
-      --dry-run          Show what would be written
-
-Options (ropa):
-      --init             Write a starter stonekeep.ropa.yaml listing every PII entity
-      --ropa <file>      Activity file (default: <path>/stonekeep.ropa.yaml)
-      --lang <l>         en | pl (default: the file's "language")
-      --format <fmt>     markdown | json (default: markdown)
-      --date <date>      "As of" date, YYYY-MM-DD (default: today)
-  -o, --out <file>       Write to a file instead of stdout
-      --strict           Exit 1 when the record has open points (e.g. PII tables no activity covers)
-
-Options (breach):
-      --tables <list>    Affected tables, comma-separated (repeatable)
-      --aware <ts>       When the controller became aware of the breach (stwierdzenie naruszenia), not the
-                         time of the alert; e.g. 2026-11-08T10:30 (Polish time) or 2026-11-08T09:30:00Z.
-                         Starts the 72 hours; without it they are not calculated
-      --discovered <ts>  Older name of --aware
-      --lang <l>         pl | en (default: "language" in the config, otherwise pl)
-      --ropa <file>      DPO contact source (default: stonekeep.ropa.yaml next to the connector, if present)
-  -o, --out <file>       Write the report to a file
-      --json             Machine-readable impact instead of Markdown
-
-Options (breach-card); works on local files only and sends nothing:
-      --template         Print a commented entry file to fill in (with -o: save it)
-      --card <file>      Card file (JSON); the first entry creates it, later entries are appended to its history
-      --entry <file>     Entry (YAML or JSON) with new facts, a person's decision, or both
-      --confirm-deadline-change  Allow the entry to move or remove the start of the 72 hours
-      --dry-run          Show the result without saving the card
-      --json             Card and assessment as JSON instead of Polish Markdown
-  -o, --out <file>       Write the output to a file
-
-Options (setup):
-      --preview          Show in Polish exactly what would leave this device; sends and saves nothing
-      --send             Send the names without asking first. Without a terminal nothing is sent unless
-                         this is given. Saving is always asked about
-      --alias <names>    Replace these table/column names by pseudonyms before sending (comma-separated,
-                         repeatable), or "suggested" for names that look telling. The map stays in memory
-      --offline          Use local rules only; nothing is sent
-      --model <id>       Model to use
-      --connector <file> Connector config to propose changes for
-
-Options (request-status):
-      --decisions <file> Approved bases, manual confirmations and who does what, YAML
-      --assign-to <role> Give the manual steps to this role; written into the decisions file. Needs --received
-      --received <date>  Day the request arrived; the steps are due within the month for the answer
-      --due <date>       Another day for the steps; more than a month after the request only with --reason <why>
-                         --told-on <date the person was told>
-      --step <s:r>       Only this step, e.g. przelewy24:transaction (repeatable)
-      --confirm <s:r>    This step is done (repeatable); written into the decisions file. Needs --role and
-                         --evidence, e.g. a case number, without personal data
-
-Options (discover, export, delete, mask):
-      --connector <file> Connector config (default: stonekeep.connector.yaml)
-      --subject <key>    Subject key (export/delete); prefer --subject-env to keep it out of shell history
-      --subject-env <V>  Read the subject key from environment variable V
-      --mode <m>         delete | anonymize (delete; default: delete)
-      --saas-identity <c.f=v>  External id for a SaaS connector, e.g. stripe.customerId=cus_123 (repeatable);
-                         visible in shell history and the process list
-      --saas-identity-env <c.f=V>  The same, read from environment variable V
-      --finish-earlier-erasure <code>  Record in the consent ledger what an earlier run erased but could not
-                         record; that run prints the code (delete)
-      --with-providers   Also copy the person's data from the services in "saas", into <name>-uslugi.json next
-                         to the ZIP (export)
-  -o, --out <file>       ZIP path (export); JSON report of the run (delete), never overwritten
-      --apply            Actually change data (delete, mask); without it they are dry runs. In a terminal
-                         delete shows the plan and asks; elsewhere it needs --plan
-      --plan <code>      Do exactly the plan of that dry run, or stop (delete --apply); also the file of its -o
-      --accept-account <c=id>  This provider account is ours; kept in stonekeep.accounts.json (delete, repeatable)
-      --place <t.col=hers|not-hers>  About rows with the person's e-mail, phone or key in a table without a
-                         link, for this request only (delete, repeatable); =leave, =side-hers and =shared-not-hers as
-                         the dry run prints them
-      --retention-facts <file>  Facts about this person's records for the retention rules (delete)
-      --override-retention <reason>  Run once against the retention rules; the reason is kept in the report
-      --require-closable Strict mode for automation (delete): exit 4 when the run succeeded but the request
-                         cannot be closed; always the case for a dry run
-      --truncate         Replace existing rows in the target (mask)
-      --dry-run          Count only, write no file (export)
-      --json             Machine-readable output
-
-  -h, --help             Show help
-  -v, --version          Show version
-
-Database URLs and the mask secret are read from environment variables named in the connector config.
-Output never contains data values or the subject key.
-
-Exit codes: 0 ok, 1 unmapped personal data found, 2 usage, configuration, safety or database error,
-            3 partial failure (some connectors failed; see the report),
-            4 delete --require-closable, request-status: the request cannot be closed yet; export: the copy has gaps;
-              scan: some schema files were not read ("complete": false in --json), unless --allow-incomplete,
-            5 delete, also as a dry run: stopped on purpose, nothing was changed; "Zatrzymano" says why.
-              Also Ctrl+D at a question of any command.
-Stonekeep runs locally and sends no telemetry.
-`;
-
 function pad(s: string, n: number): string {
   return s.length >= n ? s : s + ' '.repeat(n - s.length);
 }
@@ -837,6 +644,107 @@ const SUBCOMMANDS: ReadonlySet<string> = new Set([
 ]);
 
 const REPOSITORY_COMMANDS = new Set(['pr', 'zmiany', 'wydanie', 'release', 'report', 'init']);
+/** Every option of the commands that do not parse their own arguments. The help has to name each. */
+export const OPTIONS = {
+  config: { type: 'string', short: 'c' },
+  out: { type: 'string', short: 'o' },
+  datamap: { type: 'string', short: 'd' },
+  format: { type: 'string' },
+  'dry-run': { type: 'boolean', default: false },
+  json: { type: 'boolean', default: false },
+  strict: { type: 'boolean', default: false },
+  'allow-incomplete': { type: 'boolean', default: false },
+  connector: { type: 'string' },
+  subject: { type: 'string' },
+  'subject-env': { type: 'string' },
+  'saas-identity': { type: 'string', multiple: true },
+  'saas-identity-env': { type: 'string', multiple: true },
+  'finish-earlier-erasure': { type: 'string' },
+  plan: { type: 'string' },
+  'accept-account': { type: 'string', multiple: true },
+  place: { type: 'string', multiple: true },
+  'retention-facts': { type: 'string' },
+  'override-retention': { type: 'string' },
+  mode: { type: 'string' },
+  apply: { type: 'boolean', default: false },
+  undo: { type: 'boolean', default: false },
+  'zakazy-pelne': { type: 'boolean', default: false },
+  rename: { type: 'string', multiple: true },
+  truncate: { type: 'boolean', default: false },
+  'require-closable': { type: 'boolean', default: false },
+  decisions: { type: 'string' },
+  'assign-to': { type: 'string' },
+  step: { type: 'string', multiple: true },
+  received: { type: 'string' },
+  reason: { type: 'string' },
+  'told-on': { type: 'string' },
+  due: { type: 'string' },
+  confirm: { type: 'string', multiple: true },
+  'with-providers': { type: 'boolean', default: false },
+  role: { type: 'string' },
+  client: { type: 'string' },
+  project: { type: 'string' },
+  case: { type: 'string' },
+  release: { type: 'string' },
+  'case-file': { type: 'string' },
+  deletion: { type: 'string' },
+  labels: { type: 'string' },
+  demonstration: { type: 'boolean', default: false },
+  'manifest-sha256': { type: 'string' },
+  key: { type: 'string' },
+  'public-key': { type: 'string' },
+  fingerprint: { type: 'string' },
+  'passphrase-env': { type: 'string' },
+  rules: { type: 'string' },
+  facts: { type: 'string' },
+  request: { type: 'boolean', default: false },
+  'shop-rules': { type: 'string' },
+  'request-date': { type: 'string' },
+  'request-ref': { type: 'string' },
+  'identity-confirmed': { type: 'boolean', default: false },
+  base: { type: 'string' },
+  'fail-on-new': { type: 'boolean', default: false },
+  pokaz: { type: 'string' },
+  popraw: { type: 'string' },
+  zastosuj: { type: 'boolean', default: false },
+  akceptuj: { type: 'string' },
+  wlasciciel: { type: 'string' },
+  uzasadnienie: { type: 'string' },
+  do: { type: 'string' },
+  engine: { type: 'string' },
+  model: { type: 'string' },
+  offline: { type: 'boolean', default: false },
+  preview: { type: 'boolean', default: false },
+  send: { type: 'boolean', default: false },
+  alias: { type: 'string', multiple: true },
+  ropa: { type: 'string' },
+  lang: { type: 'string' },
+  date: { type: 'string' },
+  init: { type: 'boolean', default: false },
+  ci: { type: 'string' },
+  from: { type: 'string' },
+  force: { type: 'boolean', default: false },
+  tables: { type: 'string', multiple: true },
+  aware: { type: 'string' },
+  discovered: { type: 'string' },
+  card: { type: 'string' },
+  entry: { type: 'string' },
+  questionnaire: { type: 'string' },
+  status: { type: 'string' },
+  evidence: { type: 'string', multiple: true },
+  note: { type: 'string' },
+  answer: { type: 'string' },
+  scope: { type: 'string' },
+  'valid-until': { type: 'string' },
+  revision: { type: 'string' },
+  zip: { type: 'boolean', default: false },
+  'nadpisz-nowsze': { type: 'boolean', default: false },
+  template: { type: 'boolean', default: false },
+  'confirm-deadline-change': { type: 'boolean', default: false },
+  help: { type: 'boolean', short: 'h', default: false },
+  version: { type: 'boolean', short: 'v', default: false },
+} as const;
+
 const readsRepository = (argv: readonly string[]): boolean =>
   REPOSITORY_COMMANDS.has(argv[0] ?? '') ||
   argv.some((a) => a === '--base' || a.startsWith('--base='));
@@ -881,108 +789,12 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
       args: [...argv],
       allowPositionals: true,
       strict: true,
-      options: {
-        config: { type: 'string', short: 'c' },
-        out: { type: 'string', short: 'o' },
-        datamap: { type: 'string', short: 'd' },
-        format: { type: 'string' },
-        'dry-run': { type: 'boolean', default: false },
-        json: { type: 'boolean', default: false },
-        strict: { type: 'boolean', default: false },
-        'allow-incomplete': { type: 'boolean', default: false },
-        connector: { type: 'string' },
-        subject: { type: 'string' },
-        'subject-env': { type: 'string' },
-        'saas-identity': { type: 'string', multiple: true },
-        'saas-identity-env': { type: 'string', multiple: true },
-        'finish-earlier-erasure': { type: 'string' },
-        plan: { type: 'string' },
-        'accept-account': { type: 'string', multiple: true },
-        place: { type: 'string', multiple: true },
-        'retention-facts': { type: 'string' },
-        'override-retention': { type: 'string' },
-        mode: { type: 'string' },
-        apply: { type: 'boolean', default: false },
-        undo: { type: 'boolean', default: false },
-        'zakazy-pelne': { type: 'boolean', default: false },
-        rename: { type: 'string', multiple: true },
-        truncate: { type: 'boolean', default: false },
-        'require-closable': { type: 'boolean', default: false },
-        decisions: { type: 'string' },
-        'assign-to': { type: 'string' },
-        step: { type: 'string', multiple: true },
-        received: { type: 'string' },
-        reason: { type: 'string' },
-        'told-on': { type: 'string' },
-        due: { type: 'string' },
-        confirm: { type: 'string', multiple: true },
-        'with-providers': { type: 'boolean', default: false },
-        role: { type: 'string' },
-        client: { type: 'string' },
-        project: { type: 'string' },
-        case: { type: 'string' },
-        release: { type: 'string' },
-        'case-file': { type: 'string' },
-        deletion: { type: 'string' },
-        labels: { type: 'string' },
-        demonstration: { type: 'boolean', default: false },
-        'manifest-sha256': { type: 'string' },
-        key: { type: 'string' },
-        'public-key': { type: 'string' },
-        fingerprint: { type: 'string' },
-        'passphrase-env': { type: 'string' },
-        rules: { type: 'string' },
-        facts: { type: 'string' },
-        request: { type: 'boolean', default: false },
-        'shop-rules': { type: 'string' },
-        'request-date': { type: 'string' },
-        'request-ref': { type: 'string' },
-        'identity-confirmed': { type: 'boolean', default: false },
-        base: { type: 'string' },
-        'fail-on-new': { type: 'boolean', default: false },
-        pokaz: { type: 'string' },
-        popraw: { type: 'string' },
-        zastosuj: { type: 'boolean', default: false },
-        akceptuj: { type: 'string' },
-        wlasciciel: { type: 'string' },
-        uzasadnienie: { type: 'string' },
-        do: { type: 'string' },
-        engine: { type: 'string' },
-        model: { type: 'string' },
-        offline: { type: 'boolean', default: false },
-        preview: { type: 'boolean', default: false },
-        send: { type: 'boolean', default: false },
-        alias: { type: 'string', multiple: true },
-        ropa: { type: 'string' },
-        lang: { type: 'string' },
-        date: { type: 'string' },
-        init: { type: 'boolean', default: false },
-        ci: { type: 'string' },
-        from: { type: 'string' },
-        force: { type: 'boolean', default: false },
-        tables: { type: 'string', multiple: true },
-        aware: { type: 'string' },
-        discovered: { type: 'string' },
-        card: { type: 'string' },
-        entry: { type: 'string' },
-        questionnaire: { type: 'string' },
-        status: { type: 'string' },
-        evidence: { type: 'string', multiple: true },
-        note: { type: 'string' },
-        answer: { type: 'string' },
-        scope: { type: 'string' },
-        'valid-until': { type: 'string' },
-        revision: { type: 'string' },
-        zip: { type: 'boolean', default: false },
-        'nadpisz-nowsze': { type: 'boolean', default: false },
-        template: { type: 'boolean', default: false },
-        'confirm-deadline-change': { type: 'boolean', default: false },
-        help: { type: 'boolean', short: 'h', default: false },
-        version: { type: 'boolean', short: 'v', default: false },
-      },
+      options: OPTIONS,
     });
   } catch (error) {
-    io.stderr(`error: ${errorMessage(error)}\n\n${HELP}`);
+    io.stderr(
+      `error: ${errorMessage(error)}\n${(await import('./help.js')).seeHelp(typedCommand(io.env))}`,
+    );
     return EXIT_ERROR;
   }
 
@@ -998,7 +810,10 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
   const parsesOwnArgs = isEngine || isEvidence || isAi || (command && SUBCOMMANDS.has(command));
   const [path = '.', ...extra] = parsesOwnArgs ? ['.'] : rest;
   if (values.help || command === undefined || command === 'help') {
-    io.stdout(HELP);
+    const about = command === 'help' ? rest[0] : values.help ? command : undefined;
+    // the texts are loaded only when somebody asks for them
+    const { helpFor } = await import('./help.js');
+    io.stdout(typed(helpFor(about, typedCommand(io.env)), io.env));
     return command === undefined && !values.help ? EXIT_ERROR : EXIT_OK;
   }
   if (extra.length > 0) {
@@ -1373,7 +1188,9 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
         );
       }
       default:
-        io.stderr(`error: unknown command "${command}"\n\n${HELP}`);
+        io.stderr(
+          `error: unknown command "${command}"\n${(await import('./help.js')).seeHelp(typedCommand(io.env))}`,
+        );
         return EXIT_ERROR;
     }
   } catch (error) {

@@ -337,9 +337,10 @@ describe('manual steps of a request', () => {
 
   it('the help names --due once, and a wrong day is refused in Polish', async () => {
     let out = '';
-    await main(['--help'], { stdout: (t) => (out += t), stderr: () => {}, cwd: dir, env: {} });
-    const part = /Options \(request-status\):[\s\S]*?\n\n/.exec(out)?.[0] ?? '';
-    expect(part.match(/^ +--due /gm)).toHaveLength(1);
+    const io = { stdout: (t: string) => (out += t), stderr: () => {}, cwd: dir, env: {} };
+    await main(['request-status', '--help'], io);
+    expect(out).toMatch(/^stonekeep(\.cmd)? request-status /);
+    expect(out.match(/^ +--due /gm)).toHaveLength(1);
     for (const args of [
       [...FILE, '--assign-to', 'sklep', '--received', '2026-02-30'],
       [...ASSIGN, '--due', 'jutro'],
