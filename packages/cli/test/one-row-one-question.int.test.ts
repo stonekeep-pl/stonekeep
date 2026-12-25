@@ -115,6 +115,24 @@ const SHAPES: Record<string, Shape> = {
     his: 'SELECT * FROM zgloszenia WHERE id IN (4, 6) ORDER BY id',
     hers: 'SELECT id FROM zgloszenia WHERE id IN (3, 5, 8)',
   },
+  // K2: where the column holds her login or her uuid as well, it does not hold "nothing but numbers", and
+  // the row with her id was in no question and stayed behind a request that was closed.
+  'her id beside her login in a column that says no numbering': {
+    ddl: `CREATE TABLE klienci (id int PRIMARY KEY, email text, login text); INSERT INTO klienci VALUES (1,'ola@sklep.test','ola77'),(2,'jan@sklep.test','jan88');
+      CREATE TABLE zgloszenia (id int PRIMARY KEY, customer_ref text, opis text); INSERT INTO zgloszenia VALUES (1,'1','jej'),(2,'ola77','jej'),(3,'2','jego'),(4,'jan88','jego');`,
+    tables: ['zgloszenia'],
+    askable: { zgloszenia: 2 },
+    his: 'SELECT * FROM zgloszenia WHERE id > 2 ORDER BY id',
+    hers: 'SELECT id FROM zgloszenia WHERE id < 3',
+  },
+  'her id beside her uuid in a column that says no numbering': {
+    ddl: `CREATE TABLE klienci (id int PRIMARY KEY, email text, uuid uuid); INSERT INTO klienci VALUES (1,'ola@sklep.test','11111111-1111-4111-8111-111111111111'),(2,'jan@sklep.test','22222222-2222-4222-8222-222222222222');
+      CREATE TABLE zgloszenia (id int PRIMARY KEY, customer_ref text, opis text); INSERT INTO zgloszenia VALUES (1,'1','jej'),(2,'11111111-1111-4111-8111-111111111111','jej'),(3,'2','jego'),(4,'22222222-2222-4222-8222-222222222222','jego');`,
+    tables: ['zgloszenia'],
+    askable: { zgloszenia: 2 },
+    his: 'SELECT * FROM zgloszenia WHERE id > 2 ORDER BY id',
+    hers: 'SELECT id FROM zgloszenia WHERE id < 3',
+  },
 };
 
 /** The same answer to every question, or answers in turn. */

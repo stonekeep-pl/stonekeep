@@ -9,7 +9,7 @@ import type { Catalog, ColumnInfo } from './catalog.js';
 import { countsThings, isFlag, isSmall } from './chance.js';
 import { canHoldValue, isFile, valueKind } from './coltypes.js';
 import type { ConnectorConfig } from './config.js';
-import { herKeys, holdsKey, keysFor } from './her-keys.js';
+import { herKeyColumns, herKeys, holdsKey, keysFor } from './her-keys.js';
 import {
   namesOtherTable,
   namesOwnRow,
@@ -32,7 +32,7 @@ import { pointers } from './links.js';
 import { touchingPeople } from './others.js';
 import type { PiiColumn } from './pii.js';
 import type { RowId, RowIds } from './row-plan.js';
-import { asText, q, qt } from './sql.js';
+import { asText, EQ, q, qt } from './sql.js';
 import type { UncoveredTable } from './types.js';
 import { keysWithoutLink, settledUnrelated } from './unclear-rows.js';
 
@@ -450,6 +450,8 @@ export async function guessedColumns(
     ];
     return parts.length === 0 ? undefined : `(${parts.join(' OR ')})`;
   };
+  /** The columns of the table of people that hold a number somebody is called by. */
+  const numbersOfPeople = herKeyColumns(catalog, config).map((c) => c.name);
   const found: Guess[] = [];
   const chance: Guesses['chance'] = [];
   const long = short.filter((v) => !isSmall(v));
@@ -551,8 +553,17 @@ export async function guessedColumns(
         // A column of text holds numbers of persons only when it holds nothing but numbers; `+12345`, `012345`
         // and `12345.0` are numbers too. A column that names a person holds hers whatever else stands in it.
         if (!l.strong && isText(l.c) && !ownAt(table, l.c.name)) {
+          // A login or a uuid of a person is a number of a person too, whatever it is written with: beside
+          // them the column still holds nothing else, and her id in it is asked about. One condition for
+          // each column of the people, so that the server can hash them.
+          const theirs = numbersOfPeople
+            .map(
+              (c) =>
+                ` AND NOT EXISTS (SELECT 1 FROM ${qt(catalog.schema, person)} p WHERE btrim(${asText(`p.${q(c)}`)}) ${EQ} btrim(${asText(`${at}.${q(l.c.name)}`)}))`,
+            )
+            .join('');
           const words = await reader.query(
-            `SELECT 1 FROM ${at} WHERE ${asText(q(l.c.name))} !~ '^\\s*[+]?[0-9]*(?:[.,][0-9]*)?\\s*$' LIMIT 1`,
+            `SELECT 1 FROM ${at} WHERE ${asText(q(l.c.name))} !~ '^\\s*[+]?[0-9]*(?:[.,][0-9]*)?\\s*$'${theirs} LIMIT 1`,
           );
           if ((words.rowCount ?? 0) > 0) continue;
         }

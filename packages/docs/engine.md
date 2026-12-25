@@ -652,7 +652,8 @@ replicas and backups. It also cannot tell that a table without a
 foreign key and without personal-data column names (an old JSON change log, for example) already
 holds copies from before this run, unless her e-mail, phone or number is in them. Nor does it see a person who is
 only mentioned inside a longer text by name or by a street address. A short number in a text column
-beside words, and one in a column called like an amount, are not found either. Run as a role that sees every table, and check those places by hand.
+beside words, and one in a column called like an amount, are not found either. A login or a uuid that some person of
+the table of people has is no such word: a column that holds ids, logins and uuids of people is still read for her id. Run as a role that sees every table, and check those places by hand.
 The server must count changes (`track_counts`, on by default); otherwise the run is refused.
 
 ## export
