@@ -278,6 +278,20 @@ const SHOP: Record<string, Shop> = {
     places: ['zgloszenia.customer_ref=hers', 'zgloszenia.customer_ref=side-hers'],
     place: 'closes',
   },
+  // Found by the cloud on 0a9ec10: "hers" about her id makes `klient_id` a key in the config, and a column
+  // with a key was no place for a second number any more. The rows with her `nr` vanished from the
+  // questions and from the report, and the request closed over them.
+  'her second number in a column that an answer has just made a key': {
+    who: '1',
+    ddl: `CREATE TABLE klienci (id int PRIMARY KEY, email text, nr int UNIQUE); INSERT INTO klienci VALUES (1,'ola@sklep.test',5001),(2,'jan@sklep.test',5002),(3,'ewa@sklep.test',5003);
+      CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int, opis text); INSERT INTO zamowienia VALUES (1,1,'jej zamowienie'),(2,5001,'jej zamowienie'),(3,2,'jego zamowienie'),(4,5002,'jego zamowienie');`,
+    his: 'SELECT * FROM zamowienia WHERE id > 2 ORDER BY id',
+    hers: 'SELECT id FROM zamowienia WHERE id < 3',
+    never: ['jego zamowienie'],
+    says: /zamowienia: w 1 wierszu kolumna klient_id ma numer tej osoby.* zamowienia: w 1 wierszu kolumna klient_id ma tę samą wartość, co u tej osoby kolumna nr w tabeli klienci\./,
+    places: ['zamowienia.klient_id=hers', 'zamowienia.klient_id=side-hers'],
+    place: 'closes',
+  },
   // Found by the cloud in 724 of 1,000 shops: every place was compared with all her numbers at once.
   'her old id is the id of another customer, in a column of old ids': {
     who: '1',

@@ -596,11 +596,20 @@ export async function guessedColumns(
     checked,
     late,
     notSearched,
-    riddle: (table, column) =>
-      table !== person &&
-      !namesOwnRow(catalog, table, column, person) &&
-      (numberColumns.has(`${table} ${column}`) || namesPerson(column)) &&
-      !catalog.foreignKeys.some((fk) => fk.table === table && fk.columns.includes(column)),
+    riddle: (table, column) => {
+      const keys = catalog.foreignKeys.filter(
+        (fk) => fk.table === table && fk.columns.includes(column),
+      );
+      // A key to the person that only the config knows holds whatever was written into the column: her
+      // second number stands there as before the answer that made it a key.
+      const said = keys.some((fk) => fk.source === 'config' && fk.refTable === person);
+      return (
+        table !== person &&
+        !namesOwnRow(catalog, table, column, person) &&
+        (numberColumns.has(`${table} ${column}`) || namesPerson(column) || said) &&
+        !keys.some((fk) => fk.source === 'database' || fk.refTable !== person)
+      );
+    },
     match: (table, column, params, numbers) => {
       const weak = numbers ? weakAt(table, column, params) : undefined;
       return `(${weak === undefined ? '' : `${weak} OR `}${isHers(table, column, params)})::text = 'true'`;
