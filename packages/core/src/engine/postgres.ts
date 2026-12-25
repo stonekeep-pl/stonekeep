@@ -1426,6 +1426,7 @@ export class PostgresConnector implements Connector {
             heldBelow: true,
             ...(gone.length > 0 ? { emptied: gone } : {}),
             ...(mine.unread.has(table) ? { unread: mine.unread.get(table) ?? [] } : {}),
+            ...(mine.guessed.has(table) ? { guessed: mine.guessed.get(table) ?? [] } : {}),
           });
         }
         // `placeSteps` plans nothing for them in an anonymization: a row of hers that stays keeps the

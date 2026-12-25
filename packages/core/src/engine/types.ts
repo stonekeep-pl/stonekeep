@@ -264,6 +264,12 @@ export interface UncoveredTable {
    * key to these rows or to rows below them. Nobody could say which rows they need, so all of them stay.
    */
   unread?: string[];
+  /**
+   * With `heldBelow`: columns (`table.column`) of rows below them that have no foreign key and are not
+   * called like a customer (`autor_id`), with the number of another customer in them. Such a row holds
+   * these; a person who knows that the column never names a customer says so (`notPerson`).
+   */
+  guessed?: string[];
   /** With `heldBelow`: nothing hangs below them, but an anonymization has no columns planned for them. */
   notCleared?: true;
   /** With `heldBelow`: columns with her number that this run empties in such rows. */

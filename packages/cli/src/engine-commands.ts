@@ -342,6 +342,15 @@ const unreadPl = (tables: readonly string[], below = false): string => {
     ? `tabela ${tables[0] ?? ''}, której ta rola nie może czytać, ma klucz obcy ${where}. Nie wiadomo, których z nich potrzebuje, więc zostają wszystkie. Uruchom polecenie rolą, która może ją czytać`
     : `tabele ${tables.join(', ')}, których ta rola nie może czytać, mają klucze obce ${where}. Nie wiadomo, których z nich potrzebują, więc zostają wszystkie. Uruchom polecenie rolą, która może je czytać`;
 };
+/** The way out for a script where a dialog would offer "this column never names a customer". */
+const guessedPl = (u: UncoveredTable): string =>
+  (u.guessed ?? [])
+    .map((g) => {
+      const table = g.slice(0, g.lastIndexOf('.'));
+      const c = g.slice(g.lastIndexOf('.') + 1);
+      return `. W wierszach pod nimi jest w kolumnie ${table}.${c} numer innego klienta. Jeśli ta kolumna nigdy nie wskazuje klienta (np. to numer pracownika), zapisz to w konfiguracji: tables: { ${table}: { notPerson: [{ column: ${c}, reason: 'dlaczego' }] } }`;
+    })
+    .join('');
 const untouchedPl = (u: UncoveredTable): string => {
   const n = rowsPl(u.rows ?? 0);
   if (u.reason === 'materialized_view')
@@ -361,9 +370,9 @@ const untouchedPl = (u: UncoveredTable): string => {
   if (u.heldBelow && u.unread?.length)
     return `${rowsStayPl(u.rows ?? 0)} mimo odpowiedzi „to jej dane”: ${unreadPl(u.unread, true)}${u.emptied?.length ? `. Znika z nich tylko numer tej osoby (${u.emptied.join(', ')})` : ''}`;
   if (u.heldBelow && u.emptied?.length)
-    return `${rowsStayPl(u.rows ?? 0)} mimo odpowiedzi „to jej dane”: zależą od nich wiersze innych osób albo zapisy, które muszą zostać. Znika z nich tylko numer tej osoby (${u.emptied.join(', ')})`;
+    return `${rowsStayPl(u.rows ?? 0)} mimo odpowiedzi „to jej dane”: zależą od nich wiersze innych osób albo zapisy, które muszą zostać. Znika z nich tylko numer tej osoby (${u.emptied.join(', ')})${guessedPl(u)}`;
   if (u.heldBelow)
-    return `${n} bez zmian mimo odpowiedzi „to jej dane”: zależą od nich wiersze innych osób albo zapisy, które muszą zostać`;
+    return `${n} bez zmian mimo odpowiedzi „to jej dane”: zależą od nich wiersze innych osób albo zapisy, które muszą zostać${guessedPl(u)}`;
   if (u.nobody !== undefined)
     return `${n} pod wierszami tej osoby (${u.nobody.parent}) bez wpisanej osoby. Nikt jeszcze nie rozstrzygnął, czyje to wiersze`;
   if (u.reason !== 'not_searched') return UNTOUCHED[u.reason];
