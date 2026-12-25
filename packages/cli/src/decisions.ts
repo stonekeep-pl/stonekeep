@@ -45,6 +45,15 @@ export interface Answers {
 /** `1 wiersz`, `3 wiersze`, `12 wierszy`. */
 export const rowsPl = (n: number): string =>
   `${n} ${n === 1 ? 'wiersz' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'wiersze' : 'wierszy'}`;
+/** `1 wiersz dotyczy`, `3 wiersze dotyczą`, `12 wierszy dotyczy`; the same for `2 z nich`. */
+export const concernPl = (n: number, may = false): string =>
+  /wiersze$/.test(rowsPl(n))
+    ? may
+      ? 'mogą dotyczyć'
+      : 'dotyczą'
+    : may
+      ? 'może dotyczyć'
+      : 'dotyczy';
 /** `1 wiersz zostaje`, `3 wiersze zostają`, `12 wierszy zostaje`. */
 export const rowsStayPl = (n: number): string =>
   `${rowsPl(n)} ${/wiersze$/.test(rowsPl(n)) ? 'zostają' : 'zostaje'}`;
@@ -146,7 +155,7 @@ const theirsPl = (u: UncoveredTable): string => {
   // Called hers by an answer, and naming somebody else too: hers AND his, not "a row of other people".
   if (columns.length > 0 && columns.every((c) => u.both?.includes(c) === true))
     return (
-      `${u.table}: ${rowsPl(u.rows ?? 0)} tej osoby (jej numer jest ${columns.length > 1 ? 'w kolumnach' : 'w kolumnie'} ${list(columns)}) dotyczy też innych osób. ` +
+      `${u.table}: ${rowsPl(u.rows ?? 0)} tej osoby (jej numer jest ${columns.length > 1 ? 'w kolumnach' : 'w kolumnie'} ${list(columns)}) ${concernPl(u.rows ?? 0)} też innych osób. ` +
       `O takich wierszach odpowiedź --place nie rozstrzyga, więc ich nie usuwam ani nie kopiuję.`
     );
   return (
@@ -313,7 +322,7 @@ const writtenPl = (u: UncoveredTable): string =>
     ? ` ${u.written === u.rows ? 'Numer' : `${inRowsPl(u.written).replace(/^w/, 'W')} numer`} jest zapisany inaczej niż w tabeli osób (np. „007” albo „7.0” zamiast „7”).`
     : '';
 const sharedPl = (d: Shared): string =>
-  `${rowsPl(d.rows)} tej osoby ${d.unsigned === d.rows ? 'może dotyczyć' : 'dotyczy'} też innych osób (${list(d.keys)}).${unsignedPl(d)}`;
+  `${rowsPl(d.rows)} tej osoby ${concernPl(d.rows, d.unsigned === d.rows)} też innych osób (${list(d.keys)}).${unsignedPl(d)}`;
 
 const copyPl = (d: CopyDecision): string =>
   d.why === 'names_other'
@@ -354,7 +363,7 @@ export function printDecisions(
     );
   for (const d of records)
     io.stdout(
-      `  ${d.table}: ${rowsPl(d.rows)}, które wyglądają na ${RECORDS[d.record]}. Prawo zwykle każe je zachować.\n` +
+      `  ${d.table}: ${rowsPl(d.rows)}, ${d.rows === 1 ? 'który wygląda' : 'które wyglądają'} na ${RECORDS[d.record]}. Prawo zwykle każe je zachować.\n` +
         `    zachowaj: tables: { ${quoted(d.table)}: { retain: { reason: '${KEPT[d.record]}' } } }\n` +
         `    usuń:     tables: { ${quoted(d.table)}: { erase: 'dlaczego wolno' } }\n`,
     );
@@ -384,7 +393,7 @@ export function printDecisions(
     );
     for (const k of d.keys)
       io.stdout(
-        `    to jej dane, ${forCopy ? 'do kopii' : 'usuń'} ${k.rows}:${' '.repeat(Math.max(1, 13 - String(k.rows).length))}tables: { ${quoted(d.table)}: { owner: [${[...d.owned, k.name].map(quoted).join(', ')}] } }${k.others > 0 ? `   (${k.others} z nich dotyczy też innych osób)` : ''}\n`,
+        `    to jej dane, ${forCopy ? 'do kopii' : 'usuń'} ${k.rows}:${' '.repeat(Math.max(1, 13 - String(k.rows).length))}tables: { ${quoted(d.table)}: { owner: [${[...d.owned, k.name].map(quoted).join(', ')}] } }${k.others > 0 ? `   (${k.others} z nich ${concernPl(k.others)} też innych osób)` : ''}\n`,
       );
   }
   const closed = unseen(uncovered);
@@ -661,7 +670,7 @@ export async function askDecisions(
       `${d.table}: ${sharedPl(d)}${belowPl(d.below)}${losesPl(d)}${heldPl(d)}${earlierPl(d)}`,
       [
         'Zostaw te wiersze. Zniknie tylko powiązanie z tą osobą, jeśli może być puste. Sprawa zostanie otwarta.',
-        `${clears ? 'Wyczyść' : 'Usuń'} ${rowsPl(d.rows)}, choć ${d.rows === 1 ? 'dotyczy' : 'dotyczą'} też innych osób.${along}`,
+        `${clears ? 'Wyczyść' : 'Usuń'} ${rowsPl(d.rows)}, choć ${concernPl(d.rows)} też innych osób.${along}`,
         ...(d.held?.guessed ?? []).map((g) => noCustomerPl(columnAt(g))),
       ],
     );

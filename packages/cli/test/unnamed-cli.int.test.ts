@@ -75,7 +75,7 @@ describe('delete', () => {
     const r = await run(DELETE, [], 'none');
     expect(r.stdout).toContain('users: wiersze tej osoby zostają, bo potrzebują ich inne');
     expect(r.stdout).toContain(
-      'odpowiedzi: 2 wiersze tej osoby dotyczy też innych osób (autor, tresc). W 1 z nich nic nie mówi, kto je wpisał.',
+      'odpowiedzi: 2 wiersze tej osoby dotyczą też innych osób (autor, tresc). W 1 z nich nic nie mówi, kto je wpisał.',
     );
     expect(r.code).toBe(4);
     expect(await ids('odpowiedzi')).toEqual([1, 2]);

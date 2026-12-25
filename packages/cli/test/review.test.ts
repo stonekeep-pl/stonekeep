@@ -546,7 +546,10 @@ describe('policy --init', () => {
     rmSync(join(dir, 'stonekeep.policy.yaml'));
     write('stonekeep.config.json', '{"datamap":"maps/pii.json"}');
     await run('scan');
-    expect((await run('policy', '--init')).code).toBe(0);
+    const made = await run('policy', '--init');
+    expect(made.code).toBe(0);
+    expect(made.out).toContain('Zapisano stonekeep.policy.yaml');
+    expect(made.out).not.toContain('Wrote');
     const text = readFileSync(join(dir, 'stonekeep.policy.yaml'), 'utf8');
     expect(text).toContain('blocking: []');
     write('stonekeep.policy.yaml', text.replace('blocking: []', 'blocking: [field-added]'));

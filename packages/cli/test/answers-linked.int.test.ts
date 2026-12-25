@@ -101,7 +101,7 @@ it('a question about a shared row names the rows below it, and the warning count
   );
   expect(r.stdout).toContain('Razem z nimi mogą zniknąć wiersze pod nimi: wpisy: 1 wiersz');
   expect(r.stdout).toMatch(
-    /UWAGA: 2 wiersze z usuwanych dotyczy też innych osób: projekty 1, wpisy 1\./,
+    /UWAGA: 2 wiersze z usuwanych dotyczą też innych osób: projekty 1, wpisy 1\./,
   );
 });
 
@@ -123,7 +123,7 @@ it('"delete the shared row" does not cover rows that a later answer adds: it is 
   expect(r.stdout).toContain('projekty: 1 wiersz tej osoby dotyczy też innych osób');
   expect(r.stdout).toContain('Zapytam jeszcze raz, jeśli nadal takie są: projekty.');
   expect(r.stdout).toContain(
-    'projekty: 3 wiersze tej osoby dotyczy też innych osób (updated_by, user_id). Od nich zależą 2 wiersze w innych tabelach (wpisy: 2 wiersze).',
+    'projekty: 3 wiersze tej osoby dotyczą też innych osób (updated_by, user_id). Od nich zależą 2 wiersze w innych tabelach (wpisy: 2 wiersze).',
   );
   expect(r.asked).toHaveLength(3);
   expect(readFileSync(file, 'utf8')).toContain('action: keep');

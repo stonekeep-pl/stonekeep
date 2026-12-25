@@ -49,6 +49,7 @@ import {
   kindsPl,
   onlyNamedPl,
   printDecisions,
+  concernPl,
   rowsPl,
   rowsStayPl,
   type PlaceAnswer,
@@ -60,7 +61,7 @@ import { identityHint } from './identity-hint.js';
 import { RECORDS_FILENAME, openRecords, passwordIn } from './records-file.js';
 import { hasLedger, openConfiguredLedger } from './evidence-commands.js';
 import { printRequestAssessment, reserveRunReport } from './request-status-command.js';
-import { noTableRightPl } from './parser-pl.js';
+import { noTableRightPl, reasonPl } from './parser-pl.js';
 import { explainLeftRun, leftRuns, startJournal, type NoteMarks } from './run-journal.js';
 import type { Io } from './index.js';
 
@@ -432,7 +433,7 @@ function printStaying(title: string, list: readonly StayingColumn[] | undefined,
   io.stdout(`${title}\n`);
   for (const c of list)
     io.stdout(
-      `  ${c.table}.${c.column}: ${WHY_STAYING[c.cause]}${c.reason !== undefined ? ` (${c.reason})` : ''}\n`,
+      `  ${c.table}.${c.column}: ${WHY_STAYING[c.cause]}${c.reason !== undefined ? ` (${reasonPl(c.reason)})` : ''}\n`,
     );
 }
 
@@ -467,11 +468,12 @@ function printDelete(r: DeleteResult, io: Io): void {
   const w = r.steps.reduce((w, s) => Math.max(w, s.table.length), 5);
   for (const s of r.steps) {
     const cols = s.columns.length > 0 ? `  [${s.columns.join(', ')}]` : '';
-    const reason = s.reason !== undefined ? `  (${s.reason})` : '';
+    const reason = s.reason !== undefined ? `  (${reasonPl(s.reason)})` : '';
     const line = `  ${pad(ACTION[s.action], 10)} ${pad(s.table, w)}  ${pad(rowsPl(s.rows), 10)}${cols}${reason}`;
     io.stdout(`${line.trimEnd()}\n`);
   }
-  for (const s of r.skipped) io.stdout(`  pominięto  ${s.table}.${s.column}: ${s.reason}\n`);
+  for (const s of r.skipped)
+    io.stdout(`  pominięto  ${s.table}.${s.column}: ${reasonPl(s.reason)}\n`);
   const unseen = (r.refusals ?? []).filter((f) => f.cause === 'unseen_function');
   if (unseen.length > 0)
     io.stdout(
@@ -536,9 +538,10 @@ function printDelete(r: DeleteResult, io: Io): void {
     r.staying,
     io,
   );
+  const others = (r.alsoOthers ?? []).reduce((n, a) => n + a.rows, 0);
   if (r.alsoOthers?.length)
     io.stdout(
-      `UWAGA: ${rowsPl(r.alsoOthers.reduce((n, a) => n + a.rows, 0))} z ${r.dryRun ? 'usuwanych' : 'usuniętych'} dotyczy też innych osób: ${r.alsoOthers.map((a) => `${a.table} ${a.rows}`).join(', ')}.\n`,
+      `UWAGA: ${rowsPl(others)} z ${r.dryRun ? 'usuwanych' : 'usuniętych'} ${concernPl(others)} też innych osób: ${r.alsoOthers.map((a) => `${a.table} ${a.rows}`).join(', ')}.\n`,
     );
   io.stdout(
     `${r.dryRun ? dryRunNote(r) : `Gotowe: w jednej transakcji zmieniono ${rowsPl(r.totalRows)}.`}\n`,
@@ -656,7 +659,7 @@ const TECHNICAL_PL: Readonly<Record<DeletionReport['status'], string>> = {
 function printRequestStatus(r: DeletionReport, io: Io, places = ''): void {
   if (r.stopped) io.stdout(`\nZatrzymano: ${r.stopped.messagePl}\n`);
   else io.stdout(`\nStan techniczny: ${TECHNICAL_PL[r.status]}\n`);
-  printRequestAssessment(r.request, io, r.id, places);
+  printRequestAssessment(r.request, io, r.id, places, r.stopped?.reason === 'decision_needed');
   if (!r.dryRun && r.request.nextActions.some((a) => a.code === 'do_manual_step'))
     io.stdout(
       'Instrukcje kroków ręcznych, kto je robi i do kiedy: stonekeep request-status <raport z -o>\n',

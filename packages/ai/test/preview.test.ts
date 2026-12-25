@@ -685,7 +685,7 @@ describe('runSetup: preview and alias', () => {
 
   it('offline mode never says it is sending, with or without preview and alias', async () => {
     await setup({ provider: heuristicProvider, alias: 'suggested' });
-    expect(out).toContain('nothing is sent');
+    expect(out).toContain('niczego nie wysłano');
     expect(out).not.toMatch(/Sending/);
     expect(readFileSync(join(dir, 'stonekeep.connector.yaml'), 'utf8')).toContain(
       'pacjenci_onkologia.wyznanie: token',

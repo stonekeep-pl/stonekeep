@@ -236,3 +236,23 @@ export function noTableRightPl(message: string, readsOnly = false): string | und
     );
   return `Baza odmówiła dostępu (42501)${table === undefined ? '' : ` do tabeli ${table}`}: tej roli brakuje jednego z praw, których potrzebuje to polecenie. Niczego nie zmieniono. Usuwanie i czyszczenie danych potrzebują praw SELECT, UPDATE i DELETE do tabel sprawy, a kopia danych samego SELECT. ${columns}`;
 }
+
+/**
+ * A reason that the program wrote in English, in Polish: what the engine says about a column it could
+ * not empty, and the reason that `setup` proposes for accounting records. Words of a person are returned
+ * as they are.
+ */
+export function reasonPl(reason: string): string {
+  const limit =
+    /^the (CHECK constraint|unique index|type) (.+) refuses a (second )?placeholder$/.exec(reason);
+  if (limit)
+    return limit[1] === 'CHECK constraint'
+      ? `ograniczenie CHECK ${limit[2] ?? ''} nie przyjmuje wartości zastępczej`
+      : limit[1] === 'unique index'
+        ? `indeks unikalny ${limit[2] ?? ''} nie przyjmuje drugiej takiej samej wartości zastępczej`
+        : `typ ${limit[2] ?? ''} nie przyjmuje wartości zastępczej`;
+  return reason ===
+    'Accounting records are usually subject to statutory retention (verify the period)'
+    ? 'dokumenty księgowe zwykle trzeba przechowywać przez okres wymagany prawem (sprawdź, jaki)'
+    : reason;
+}
