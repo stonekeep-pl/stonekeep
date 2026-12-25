@@ -176,8 +176,28 @@ export function mapTooLargePl(message: string): string {
   return `Mapa danych miałaby ${said[1] ?? ''} (pól: ${said[2] ?? ''}), a pozostałe polecenia czytają najwyżej ${said[3] ?? ''}. Nie zapisano jej, więc dotychczasowa mapa została bez zmian. Skanuj projekt w częściach, z których każda ma najwyżej około ${said[4] ?? ''} pól z danymi osobowymi (około ${said[5] ?? ''}, jeśli jej zasady mają objąć wszystkie): dla każdej części plik ustawień (wystarczy w nim „{}”) i własna mapa, „stonekeep scan <folder> --config <ustawienia> --datamap <mapa>”, a te same --config i --datamap dla check i pr. Część we własnym folderze ma tam własne zasady; części wycięte z jednego folderu przez „exclude” mają wspólne zasady tego folderu. Więcej: ${said[6] ?? ''}`;
 }
 
+/** A lock that another session holds: the same words for PostgreSQL (lock_timeout), MySQL and MariaDB. */
+function lockedPl(message: string): string | undefined {
+  const m =
+    /^Database error (?:55P03|ER_LOCK_WAIT_TIMEOUT|ER_LOCK_NOWAIT)\b[^,]* during [^,]+(?:, table "([^"]+)")?/.exec(
+      message,
+    );
+  if (!m) return undefined;
+  return `${m[1] === undefined ? 'Tabela, której potrzebuje ta operacja,' : `Tabela ${m[1]}`} jest zablokowana przez inną sesję bazy danych, która nie zwolniła blokady w wyznaczonym czasie. Niczego nie zmieniono. Spróbuj ponownie później, gdy tamta sesja skończy pracę (zamknie transakcję albo zwolni LOCK TABLES).`;
+}
+
+/** The refusal of a server that does not keep the setting the search needs. */
+function pushdownPl(message: string): string | undefined {
+  const m =
+    /^The server (.+?) did not keep derived_condition_pushdown=off for this connection\. With it on, MySQL left out a row of a search \(measured on ([^)]+)\)\./.exec(
+      message,
+    );
+  if (!m) return undefined;
+  return `Serwer ${m[1] ?? ''} nie zachował dla tego połączenia ustawienia derived_condition_pushdown=off. Gdy ta optymalizacja jest włączona, MySQL pomijał w wyszukiwaniu wiersz, który był w tabeli (zmierzone na ${(m[2] ?? '').replace(' and ', ' i ')}). Ustawienia sesji gubi zwykle pośrednik albo pula połączeń (proxy, pooler): połącz się z serwerem bezpośrednio. Niczego nie odczytano ani nie zmieniono.`;
+}
+
 export function mapProblemPl(message: string): string {
-  const refused = refusedDatabasePl(message);
+  const refused = refusedDatabasePl(message) ?? lockedPl(message) ?? pushdownPl(message);
   if (refused !== undefined) return refused;
   if (/^The data map would have /.test(message)) return mapTooLargePl(message);
   const policy = /^Policy (.+?) is too large: more than ([\d.]+) MB/.exec(message);

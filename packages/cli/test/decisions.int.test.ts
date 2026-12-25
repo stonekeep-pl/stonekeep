@@ -20,6 +20,11 @@ afterAll(async () => {
   await harness.stop();
   rmSync(dir, { recursive: true, force: true });
 });
+/**
+ * A table with a PESEL that nobody links to. On MySQL and MariaDB a schema is a database, which the engine does not
+ * read: there the same table stands in her database, so that every case of this file runs there too.
+ */
+const OSOBY = process.env.STONEKEEP_TEST_ENGINE === undefined ? 'crm.osoby' : 'osoby_crm';
 beforeEach(async () => {
   url = await harness.newDatabase();
   writeFileSync(file, BASE);
@@ -31,7 +36,7 @@ beforeEach(async () => {
      CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int NOT NULL REFERENCES klienci (id), obsluguje_id int REFERENCES klienci (id));
      CREATE TABLE faktury (id int PRIMARY KEY, klient_id int REFERENCES klienci (id), numer text);
      CREATE TABLE koszyk (id int PRIMARY KEY, klient_id int, produkt text);
-     CREATE SCHEMA crm; CREATE TABLE crm.osoby (id int, pesel text); INSERT INTO crm.osoby VALUES (7, '0');
+     ${OSOBY === 'crm.osoby' ? 'CREATE SCHEMA crm; ' : ''}CREATE TABLE ${OSOBY} (id int, pesel text); INSERT INTO ${OSOBY} VALUES (7, '0');
      INSERT INTO klienci VALUES (1, 'a@example.test'), (2, 'b@example.test');
      INSERT INTO zamowienia VALUES (10, 1, NULL), (20, 2, 1);
      INSERT INTO faktury VALUES (100, 1, 'FV/1'); INSERT INTO koszyk VALUES (7, 1, 'x'), (8, 2, 'y');`,
@@ -73,7 +78,8 @@ it('a script gets all questions at once, with lines that work, and exit code 5',
     'tables: { zamowienia: { owner: [klient_id, obsluguje_id] } }   (1 z nich dotyczy też innych osób)',
     "zachowaj: tables: { faktury: { retain: { reason: 'Dokumenty księgowe' } } }",
     'to jej dane: tables: { koszyk: { owner: klient_id, foreignKeys: [{ column: klient_id, references: klienci.id }] } }',
-    "unrelatedTables: { 'crm.osoby': { reason: 'dlaczego', on: 'RRRR-MM-DD', by: 'rola', columns: [id, pesel] } }",
+    // A name with a dot is quoted, one without is not.
+    `unrelatedTables: { ${OSOBY.includes('.') ? `'${OSOBY}'` : OSOBY}: { reason: 'dlaczego', on: 'RRRR-MM-DD', by: 'rola', columns: [id, pesel] } }`,
   ])
     expect(r.stdout).toContain(line);
   expect((await run([...DELETE, '--json'])).code).toBe(5);
@@ -84,7 +90,7 @@ it('a script gets all questions at once, with lines that work, and exit code 5',
   zamowienia: { owner: [klient_id] }
   faktury: { retain: { reason: 'Dokumenty księgowe' } }
   koszyk: { owner: klient_id, foreignKeys: [{ column: klient_id, references: klienci.id }] }
-unrelatedTables: { 'crm.osoby': { reason: 'dlaczego', columns: [id, pesel] } }\n`,
+unrelatedTables: { '${OSOBY}': { reason: 'dlaczego', columns: [id, pesel] } }\n`,
   );
   const next = await run(DELETE);
   expect(next.code).toBe(0);
@@ -163,7 +169,7 @@ it('names with Polish letters and spaces can be answered about', async () => {
   await sql(
     url,
     `CREATE TABLE "zamówienia hurt" (id int PRIMARY KEY, "dodał_id" int REFERENCES klienci (id), opis text);
-     INSERT INTO "zamówienia hurt" VALUES (1, 1);`,
+     INSERT INTO "zamówienia hurt" (id, "dodał_id") VALUES (1, 1);`,
   );
   const r = await run([...DELETE, '--apply'], ['', '', '', '', 'tak']);
   expect(r.code).toBe(0);
@@ -179,7 +185,7 @@ it('names with Polish letters and spaces can be answered about', async () => {
 it('her address in a newsletter is asked about in every case, and only where it is', async () => {
   writeFileSync(
     file,
-    `${BASE}tables: { zamowienia: { owner: klient_id }, faktury: { erase: test }, koszyk: { exclude: true } }\nunrelatedTables: { crm.osoby: { reason: x, columns: [id, pesel] } }\n`,
+    `${BASE}tables: { zamowienia: { owner: klient_id }, faktury: { erase: test }, koszyk: { exclude: true } }\nunrelatedTables: { ${OSOBY}: { reason: x, columns: [id, pesel] } }\n`,
   );
   await sql(
     url,

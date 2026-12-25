@@ -133,6 +133,8 @@ export class MysqlSession {
       // The text of the server can hold values. The code and the number cannot.
       throw Object.assign(new Error('database error'), {
         errno,
+        // A lock that another session holds: the table, as PostgreSQL names it, read from the statement.
+        ...(LOCKED.has(errno ?? 0) ? lockedTable(text) : {}),
         // The driver knows the names of MySQL; MariaDB counts its own errors on from 1900.
         code: this.maria && (errno ?? 0) >= 1900 ? `MARIADB_${errno}` : (code ?? 'unknown'),
         ...(sqlState !== undefined ? { severity: 'ERROR' } : {}),
@@ -145,8 +147,17 @@ export class MysqlSession {
   }
 }
 
+/** ER_LOCK_WAIT_TIMEOUT and ER_LOCK_NOWAIT: another session holds what this statement needs. */
+const LOCKED = new Set([1205, 3572]);
+/** The table a statement changes or reads first: only a name, never a value. */
+const lockedTable = (text: string): { table?: string } => {
+  const m = /\b(?:FROM|UPDATE|INTO|JOIN)\s+(?:"(?:[^"]|"")+"\.)?"((?:[^"]|"")+)"/i.exec(text);
+  return m?.[1] === undefined ? {} : { table: m[1].replaceAll('""', '"') };
+};
+
 /**
- * MySQL from 8.0.22 may push a condition of an outer query into a derived table. Measured on 8.4.7 (Windows): a
+ * MySQL from 8.0.22 may push a condition of an outer query into a derived table. Measured on 8.4.7 (Windows), and
+ * by the cloud on the three builds of 8.0.46: a
  * condition outside a UNION ALL over a CTE lost a row that was there, so the phone of another person was not seen
  * (`standsIn` of own-values.ts). The session of the program goes without it, and is checked: a server or a proxy
  * that does not take the setting is refused rather than searched with a wrong answer possible.
@@ -163,7 +174,7 @@ export async function withoutPushdown(client: pg.Client): Promise<void> {
   if (!/(?:^|,)derived_condition_pushdown=off(?:,|$)/.test(s?.s ?? ''))
     throw new StonekeepError(
       'DATABASE',
-      'The server did not keep derived_condition_pushdown=off for this connection; with it on, MySQL 8.4.7 left out a row of a search. Nothing was read or changed.',
+      `The server MySQL ${v?.v ?? '(version unknown)'} did not keep derived_condition_pushdown=off for this connection. With it on, MySQL left out a row of a search (measured on 8.4.7 and 8.0.46). A proxy or a pool of connections can drop the settings of a session: connect to the server directly. Nothing was read or changed.`,
     );
 }
 
@@ -293,6 +304,8 @@ export class MysqlConnector extends PostgresConnector {
             : connection,
       },
     });
+    // Until the server answers, the config says which one it is: a run that cannot connect names it too.
+    this.maria = options.config.connector === 'mariadb';
   }
 
   protected override async withClient<T>(

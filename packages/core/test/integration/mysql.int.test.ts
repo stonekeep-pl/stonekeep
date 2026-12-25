@@ -1017,7 +1017,14 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
             : plain.apply(this, args);
         });
         try {
-          await expect(look(p)).rejects.toThrow(/did not keep derived_condition_pushdown=off/);
+          const [{ v } = { v: '' }] = await run<{ v: string }>(
+            server.admin,
+            'SELECT VERSION() AS v',
+          );
+          // The server as it answered, never only the version the switch was measured on.
+          await expect(look(p)).rejects.toThrow(
+            `The server MySQL ${v} did not keep derived_condition_pushdown=off for this connection.`,
+          );
           await expect(go(p)).rejects.toThrow(/Nothing was read or changed/);
         } finally {
           spy.mockRestore();
@@ -1171,6 +1178,26 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       }
       throw new Error('nobody waited for the lock');
     };
+
+    it('a table that another session holds with LOCK TABLES: the table is named, and nothing changed', async () => {
+      const p = await shop();
+      const other = await open(p.admin);
+      await other.query('LOCK TABLES zamowienia WRITE');
+      try {
+        const error = await go(p, 'connection: { lockTimeoutMs: 1000 }\n').catch(
+          (e: unknown) => e as Error,
+        );
+        expect(error).toBeInstanceOf(Error);
+        expect((error as Error).message).toMatch(
+          /^Database error ER_LOCK_WAIT_TIMEOUT\b[^,]* during [^,]+, table "zamowienia"/,
+        );
+      } finally {
+        await other.query('UNLOCK TABLES');
+        await other.end();
+      }
+      expect(await ids(p, 'klienci')).toEqual([1, 2]);
+      expect((await ids(p, 'zamowienia')).length).toBeGreaterThan(0);
+    }, 60_000);
 
     it('a second operator waits for the first and then finds nobody', async () => {
       const p = await shop();

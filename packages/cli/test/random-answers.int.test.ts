@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { strFromU8, unzipSync } from 'fflate';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
+import { emptied, sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
 import { main, type Io } from '../src/index.js';
 
 const SEEDS = 60;
@@ -82,14 +82,17 @@ afterAll(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-it(
-  `${SEEDS} random databases, each with other random answers: nothing of others goes, nothing of theirs is copied`,
-  async () => {
+// In parts, so that one part stays well within its time also on a busy server; what the whole run must have
+// seen is checked at the end, over all parts.
+const PARTS = 4;
+const seen = { theirs: 0, taken: 0, copied: 0, codes: new Set<number>(), parts: 0 };
+it.each(Array.from({ length: PARTS }, (_, i) => i + 1))(
+  `${SEEDS} random databases, each with other random answers: nothing of others goes, nothing of theirs is copied, part %i of ${PARTS}`,
+  async (part) => {
     const url = await harness.newDatabase();
     const file = join(dir, 'stonekeep.connector.yaml');
     const zip = join(dir, 'kopia.zip');
     const wrong: string[] = [];
-    const seen = { theirs: 0, taken: 0, copied: 0, codes: new Set<number>() };
     const his = async (): Promise<string> =>
       JSON.stringify(
         await Promise.all(
@@ -105,10 +108,11 @@ it(
           )[0]?.n ?? 0;
       return n;
     };
-    for (let i = 0; i < SEEDS; i++) {
+    for (let i = ((part - 1) * SEEDS) / PARTS; i < (part * SEEDS) / PARTS; i++) {
       const seed = 20261500 + i;
       const roll = dice(seed);
-      await sql(url, `DROP SCHEMA public CASCADE; CREATE SCHEMA public; ${shop(roll)}`);
+      await emptied(url);
+      await sql(url, shop(roll));
       let out = '';
       const run = (args: string[]): Promise<number> => {
         writeFileSync(
@@ -147,11 +151,16 @@ it(
       if ((await nobody()) < free) seen.taken++;
     }
     expect(wrong).toEqual([]);
-    // It looked at something: rows of others were named, and a yes did delete rows of nobody.
-    expect(seen.theirs).toBeGreaterThan(20);
-    expect(seen.taken).toBeGreaterThan(5);
-    expect(seen.copied).toBeGreaterThan(5);
-    expect([...seen.codes]).toContain(4);
+    seen.parts++;
   },
   process.env.STONEKEEP_TEST_DATABASE_URL === undefined ? 300_000 : 900_000,
 );
+
+it(`the ${SEEDS} random databases looked at something`, () => {
+  expect(seen.parts).toBe(PARTS);
+  // Rows of others were named, and a yes did delete rows of nobody.
+  expect(seen.theirs).toBeGreaterThan(20);
+  expect(seen.taken).toBeGreaterThan(5);
+  expect(seen.copied).toBeGreaterThan(5);
+  expect([...seen.codes]).toContain(4);
+});

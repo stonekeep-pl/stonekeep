@@ -1125,6 +1125,7 @@ type Systems = readonly unknown[] | undefined;
 interface System {
   connector: string;
   database?: { server?: unknown } | null;
+  server?: unknown;
 }
 const isSystem = (s: unknown): s is System =>
   typeof s === 'object' &&
@@ -1135,9 +1136,10 @@ const isSystem = (s: unknown): s is System =>
  * and in every file it stays the id of the connector, `postgres` on every server.
  */
 export const systemNamePl = (connector: string, systems: Systems): string => {
-  const server = (Array.isArray(systems) ? systems : [])
+  const found = (Array.isArray(systems) ? systems : [])
     .filter(isSystem)
-    .find((s) => s.connector === connector)?.database?.server;
+    .find((s) => s.connector === connector);
+  const server = found?.server ?? found?.database?.server;
   return server === 'mysql' ? 'MySQL' : server === 'mariadb' ? 'MariaDB' : connector;
 };
 

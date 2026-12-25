@@ -29,3 +29,33 @@ describe('a database the server refuses, in Polish', () => {
     expect(maybe.split('\n').filter((l) => l.startsWith('- '))).toHaveLength(3);
   });
 });
+
+describe('a table that another session holds', () => {
+  it.each([
+    ['Database error ER_LOCK_WAIT_TIMEOUT during delete, table "notatki"', 'Tabela notatki'],
+    ['Database error ER_LOCK_NOWAIT during delete, table "notatki"', 'Tabela notatki'],
+    ['Database error 55P03 (lock_not_available) during delete, table "notatki"', 'Tabela notatki'],
+    [
+      'Database error 55P03 (lock_not_available) during delete',
+      'Tabela, której potrzebuje ta operacja,',
+    ],
+    ['Database error ER_LOCK_WAIT_TIMEOUT during export', 'Tabela, której potrzebuje ta operacja,'],
+  ])('%s: in Polish, the same words on PostgreSQL, MySQL and MariaDB', (message, table) => {
+    const said = mapProblemPl(message);
+    expect(said).toBe(
+      `${table} jest zablokowana przez inną sesję bazy danych, która nie zwolniła blokady w wyznaczonym czasie. Niczego nie zmieniono. Spróbuj ponownie później, gdy tamta sesja skończy pracę (zamknie transakcję albo zwolni LOCK TABLES).`,
+    );
+  });
+});
+
+describe('a server that does not keep derived_condition_pushdown=off', () => {
+  it('is named as it answered, and the way out is said in Polish', () => {
+    const said = mapProblemPl(
+      'The server MySQL 8.0.46-0ubuntu0.24.04.1 did not keep derived_condition_pushdown=off for this connection. With it on, MySQL left out a row of a search (measured on 8.4.7 and 8.0.46). A proxy or a pool of connections can drop the settings of a session: connect to the server directly. Nothing was read or changed.',
+    );
+    expect(said).toBe(
+      'Serwer MySQL 8.0.46-0ubuntu0.24.04.1 nie zachował dla tego połączenia ustawienia derived_condition_pushdown=off. Gdy ta optymalizacja jest włączona, MySQL pomijał w wyszukiwaniu wiersz, który był w tabeli (zmierzone na 8.4.7 i 8.0.46). Ustawienia sesji gubi zwykle pośrednik albo pula połączeń (proxy, pooler): połącz się z serwerem bezpośrednio. Niczego nie odczytano ani nie zmieniono.',
+    );
+    expect(said).not.toMatch(/8\.4\.7 \(|MySQL 8\.4\.7 left/);
+  });
+});

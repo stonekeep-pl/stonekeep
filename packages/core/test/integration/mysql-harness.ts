@@ -199,7 +199,8 @@ export const sqlHere = async <T>(url: string, text: string, params?: unknown[]):
  */
 const ONLY_POSTGRES: readonly [RegExp, string][] = [
   [
-    /CREATE SCHEMA/i,
+    // A second schema. Emptying `public` goes through `emptied()` of harness.ts, which drops the tables here.
+    /CREATE SCHEMA (?!public\b)/i,
     'a schema is a database here: mysql.int.test.ts has a second database of its own',
   ],
   [
@@ -236,6 +237,11 @@ const ONLY_POSTGRES: readonly [RegExp, string][] = [
   [/\btsvector\b/i, 'no such type: columns of files are in mysql-search.int.test.ts'],
 ];
 function onlyPostgres(text: string): void {
+  // Not skipped: such a test would never run here without anybody seeing it.
+  if (/CREATE SCHEMA public\b/i.test(text))
+    throw new Error(
+      'The test empties its database with CREATE SCHEMA public: use emptied() of harness.ts.',
+    );
   const reason = ONLY_POSTGRES.find(([pattern]) => pattern.test(text))?.[1];
   if (reason === undefined) return;
   getCurrentTest()?.context.skip(reason);
@@ -380,7 +386,7 @@ export function translate(text: string): string {
       )
       .replace(/\bcurrent_database\(\)/gi, 'DATABASE()')
       .replace(/(ADD COLUMN \w+ )money\b/gi, '$1decimal(20,2)')
-      .replace(/(ADD COLUMN \w+ )text( UNIQUE)/gi, '$1varchar(190)$2')
+      .replace(/(ADD COLUMN \w+ |[(,]\s*\w+ )text( UNIQUE)/gi, '$1varchar(190)$2')
       .replace(/'(\d{4}-\d\d-\d\d)T(\d\d:\d\d:\d\d)Z'/g, "'$1 $2'")
       .replace(/('(?:[^']|'')*')::\w+/g, '$1')
       .replace(/::(?:text|int|bigint)\b/g, '')

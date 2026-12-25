@@ -17,7 +17,7 @@ import {
   type DeleteResult,
   type UncoveredTable,
 } from '../../src/engine/index.js';
-import { CONNECTOR_YAML, sql, startHarness, type PgHarness } from './harness.js';
+import { CONNECTOR_YAML, emptied, sql, startHarness, type PgHarness } from './harness.js';
 
 const { pii } = loadEngineContext(CONNECTOR_YAML);
 let harness: PgHarness;
@@ -214,12 +214,17 @@ describe('only a name that points to the table counts', () => {
   });
 
   it('a sku leads to the table only where it is unique', async () => {
+    // MySQL and MariaDB index a text only with a length.
+    const sku = process.env.STONEKEEP_TEST_ENGINE === undefined ? 'text' : 'varchar(50)';
     const goods = (unique: string): string =>
-      `DROP SCHEMA public CASCADE; CREATE SCHEMA public; CREATE TABLE klienci (id int PRIMARY KEY, imie text); INSERT INTO klienci VALUES (1, 'k1');
-       CREATE TABLE projekty (id int PRIMARY KEY, klient_id int REFERENCES klienci (id), sku text ${unique}); INSERT INTO projekty VALUES (1, 1, 'P-77');
-       CREATE TABLE wydruki (id int PRIMARY KEY, sku text); INSERT INTO wydruki VALUES (1, 'P-77');`;
+      `CREATE TABLE klienci (id int PRIMARY KEY, imie text); INSERT INTO klienci VALUES (1, 'k1');
+       CREATE TABLE projekty (id int PRIMARY KEY, klient_id int REFERENCES klienci (id), sku ${sku} ${unique}); INSERT INTO projekty VALUES (1, 1, 'P-77');
+       CREATE TABLE wydruki (id int PRIMARY KEY, sku ${sku}); INSERT INTO wydruki VALUES (1, 'P-77');`;
+    await emptied(url);
     expect(await found(goods('UNIQUE'))).toEqual([['wydruki', 'sku', 'projekty', 'sku', 1]]);
+    await emptied(url);
     expect(await found(goods(''))).toEqual([]);
+    await emptied(url);
     expect(await found(`${goods('')} CREATE INDEX ON projekty (sku);`)).toEqual([]);
   });
 

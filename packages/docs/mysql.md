@@ -32,9 +32,10 @@ Wsparcie MySQL 8.0 zakończyło się w kwietniu 2026 r. wraz z wersją 8.0.46
 
 **Optymalizacja `derived_condition_pushdown`.** Od MySQL 8.0.22 program wyłącza ją dla swojego połączenia i sprawdza,
 czy została wyłączona. Połączenie, które tego nie zachowa (np. przez pośrednika), program odrzuca i niczego nie czyta.
-Zmierzyliśmy to na MySQL 8.4.7 w Windows: przy włączonej optymalizacji warunek poza `UNION ALL` ze wspólnego wyrażenia
-`WITH` pominął wiersz, który był w tabeli. Telefon, który ma też inna osoba, uchodził wtedy za jej własny. MariaDB
-odpowiedziała poprawnie.
+Zmierzyliśmy to na MySQL 8.4.7 w Windows i na trzech sprawdzonych wydaniach 8.0.46: przy włączonej optymalizacji
+warunek poza `UNION ALL` ze wspólnego wyrażenia `WITH` pominął wiersz, który był w tabeli. Telefon, który ma też inna
+osoba, uchodził wtedy za jej własny. MariaDB odpowiedziała poprawnie. Ustawienia sesji gubi zwykle pośrednik albo
+pula połączeń: wtedy połącz się z serwerem bezpośrednio.
 
 **Baza WordPressa i PrestaShop jest tylko do podglądu**, na każdym serwerze. Te programy trzymają dane także
 poza bazą (pliki, pamięć podręczna, drugi magazyn zamówień), więc zapis wprost do niej mógłby uszkodzić sklep.
