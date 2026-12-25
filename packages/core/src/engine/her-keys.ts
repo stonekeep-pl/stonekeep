@@ -184,7 +184,7 @@ export function numbering(
       // A placeholder is no value: `stary_id` 0 for everybody who came later says nothing about the rest.
       const value = (c: string): string =>
         `CASE WHEN btrim(${asText(q(c))}, '${EMPTY_CHARS}') = '' OR lower(btrim(${asText(q(c))})) IN (${EMPTY_WORDS.map((w) => `'${w}'`).join(', ')}) THEN NULL ELSE btrim(${asText(q(c))}) END`;
-      const r = await client.query<Record<string, number>>(
+      const r = await client.query<Record<string, number | string>>(
         `SELECT ${columns
           .map(
             (c, i) =>
@@ -196,7 +196,7 @@ export function numbering(
       );
       const [row = {}] = r.rows;
       columns.forEach((c, i) => {
-        const [filled, different] = [row[`f${i}`] ?? 0, row[`d${i}`] ?? 0];
+        const [filled, different] = [Number(row[`f${i}`] ?? 0), Number(row[`d${i}`] ?? 0)];
         out.set(
           c.name,
           different < filled * SHARED

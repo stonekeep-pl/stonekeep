@@ -431,7 +431,8 @@ describe.each(Object.entries(SHOP).filter(([, shop]) => shop.onlyPlaces !== true
             what === 'export' ? ['export', '-o', zip] : ['delete', '--apply', '--require-closable'];
           const code = await main([...args, '--subject-env', 'KTO', '--connector', file], io);
           const where = `${what}, answer "${choice}"`;
-          expect([where, notCarriedOut(args, code, out)]).toEqual([where, undefined]);
+          // With a cautious answer everything of hers may stay: then the run has to say that it changed nothing.
+          expect([where, notCarriedOut(args, code, out, 'any')]).toEqual([where, undefined]);
           expect([where, [0, 4, 5].includes(code)]).toEqual([where, true]);
           expect(out).not.toMatch(/błąd bazy|\[DATABASE\]/);
           // Rows the program kept itself are not rows that "the database kept in spite of the operation".

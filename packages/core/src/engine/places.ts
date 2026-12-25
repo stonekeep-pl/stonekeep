@@ -355,11 +355,12 @@ export async function nobodyBelow(
                   `lower(btrim(${asText(`o.${q(o)}`)})) = lower(btrim(${asText(`${at}.${q(c)}`)}))`,
               ),
             );
-            const r = await client.query<{ n: number }>(
+            // A count comes back as text from some drivers.
+            const r = await client.query<{ n: number | string }>(
               `SELECT count(*)::int AS n FROM ${at} WHERE ${among} AND EXISTS (SELECT 1 FROM ${qt(catalog.schema, person)} o WHERE NOT (o.${q(key)} = $1) AND (${same.join(' OR ')}))`,
               values,
             );
-            contactOfOther = r.rows[0]?.n ?? 0;
+            contactOfOther = Number(r.rows[0]?.n ?? 0);
           }
           out.open.push({
             table,
