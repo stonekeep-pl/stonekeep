@@ -270,11 +270,17 @@ async function begin(config: Loaded, flags: FlowsFlags, io: Io): Promise<void> {
   const raw = existsSync(file)
     ? (JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>)
     : {};
-  raw['flows'] = { ...section, ...(found.size > 0 ? { targets } : {}) };
+  const written = { ...section, ...(found.size > 0 ? { targets } : {}) };
+  raw['flows'] = written;
   writeFileSync(file, `${JSON.stringify(raw, null, 2)}\n`);
+  // what the file got, in words: an empty section is still what turns the check of the code on
+  const nobody =
+    Object.keys(written).length === 0
+      ? `Zapisano pustą sekcję "flows": {} w ${CONFIG_FILENAME}: w kodzie nie ma odbiorców, których trzeba by nazwać. Sama sekcja wystarcza, żeby „pr” i „flows” sprawdzały kod.`
+      : `Sekcja "flows" w ${CONFIG_FILENAME} zostaje taka, jaka była: w kodzie nie ma odbiorców, których trzeba by nazwać.`;
   io.stdout(
     found.size === 0
-      ? `Zapisano sekcję "flows" w ${CONFIG_FILENAME}. ${whatIsSent(report)}\n\n`
+      ? `${nobody} ${whatIsSent(report)}\n\n`
       : `Zapisano sekcję "flows" w ${CONFIG_FILENAME}. To propozycja, potwierdź ją: popraw nazwy odbiorców i rodzaj ("kind": own_service, external_service, ai_service albo analytics).\n` +
           Object.entries(targets)
             .map(

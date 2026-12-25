@@ -1579,7 +1579,10 @@ class FileLowering {
     )
       return this.expr(node.expression, name, exportName);
     if (ts.isAsExpression(node) || ts.isTypeAssertionExpression(node))
-      return this.withType(this.expr(node.expression, name), node.type);
+      return this.ofQueriedTable(
+        this.withType(this.expr(node.expression, name), node.type),
+        node.expression,
+      );
     if (ts.isNewExpression(node)) {
       const callee = this.expr(node.expression);
       const args = (node.arguments ?? []).map((a) => this.argument(a));
@@ -1734,6 +1737,48 @@ class FileLowering {
       : call;
   }
 
+  /**
+   * `r.rows as { email: string }[]` where `r` is the answer of a query whose text names one table: the
+   * fields are fields of that table. A type written in place has no name of its own, and without this
+   * every table of the map with such a field would be meant.
+   */
+  private ofQueriedTable(e: Expr, from: ts.Expression): Expr {
+    if (e.k !== 'typed' || e.hint.k !== 'shape' || e.hint.unnamed !== true) return e;
+    const table = this.queriedTable(from, 0);
+    if (table !== undefined) e.hint = { ...e.hint, name: table, queried: true };
+    return e;
+  }
+
+  private queriedTable(node: ts.Expression, depth: number): string | undefined {
+    const { ts } = this;
+    if (depth > 6) return undefined;
+    if (
+      ts.isParenthesizedExpression(node) ||
+      ts.isAwaitExpression(node) ||
+      ts.isNonNullExpression(node) ||
+      ts.isPropertyAccessExpression(node) ||
+      ts.isElementAccessExpression(node)
+    )
+      return this.queriedTable(node.expression, depth + 1);
+    if (ts.isIdentifier(node)) {
+      const decl = this.checker.getSymbolAtLocation(node)?.declarations?.[0];
+      const isConst =
+        decl !== undefined &&
+        ts.isVariableDeclaration(decl) &&
+        ts.isVariableDeclarationList(decl.parent) &&
+        (decl.parent.flags & ts.NodeFlags.Const) !== 0;
+      return isConst && decl.initializer && ts.isIdentifier(decl.name)
+        ? this.queriedTable(decl.initializer, depth + 1)
+        : undefined;
+    }
+    if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression))
+      return undefined;
+    if (!/^\$?(?:queryRaw(?:Unsafe)?|query|execute)$/.test(node.expression.name.text))
+      return undefined;
+    const [text] = node.arguments;
+    return text !== undefined && ts.isStringLiteralLike(text) ? tableOfSql(text.text) : undefined;
+  }
+
   private property(p: ts.ObjectLiteralElementLike): ObjProp[] {
     const { ts } = this;
     const pos = this.pos(p);
@@ -1883,4 +1928,22 @@ function isHandler(ts: TypeScript, node: ts.FunctionLikeDeclaration, i: number):
     return p && ts.isIdentifier(p) ? p.text : '';
   };
   return /^_?(?:req|request)$/.test(name(i)) && /^_?(?:res|response|reply)$/.test(name(i + 1));
+}
+
+/**
+ * The table a query reads, where its text names exactly one. Anything else (a join, a union, a second
+ * table after a comma, a word after FROM that may be a column, as in `EXTRACT(YEAR FROM born)`) is no
+ * answer: a table that is left out here would be a recipient that the report does not name.
+ */
+export function tableOfSql(sql: string): string | undefined {
+  if (!/^\s*select\b/i.test(sql) || /--|\/\*/.test(sql)) return undefined;
+  const sources = sql.match(/\b(?:from|join|into|update|union|intersect|except|apply)\b/gi) ?? [];
+  const read = /\bfrom\s+([A-Za-z_][\w.]*)(?![\w."`[(])(.*)$/is.exec(sql);
+  if (sources.length !== 1 || !read) return undefined;
+  const [, table, rest = ''] = read;
+  const others = rest.split(
+    /\b(?:where|group|order|having|limit|offset|fetch|for|window)\b/i,
+    1,
+  )[0];
+  return others?.includes(',') === true ? undefined : table;
 }

@@ -181,11 +181,39 @@ function hideNames(metadata: SchemaMetadata, alias: SetupOptions['alias']): Alia
  * explicit yes, and never in a non-interactive session. With `preview` it stops after showing
  * the request.
  */
+/** What the run says about the proposal itself. Warnings of the planner stay as it wrote them. */
+const SAID = {
+  pl: {
+    offline: (tables: number, columns: number) =>
+      `Bez sieci: propozycja z reguł programu (tabele: ${tables}, kolumny: ${columns}); niczego nie wysłano.`,
+    proposed: (file: string) => `Proponowane zmiany w ${file}:`,
+    same: 'Bez zmian.',
+    noTerminal:
+      'To nie jest terminal, w którym można odpowiedzieć: nic nie zapisano. Uruchom polecenie w terminalu, żeby zatwierdzić.',
+    ask: 'Zapisać te zmiany? Wpisz „tak” albo Y, żeby zapisać. Każda inna odpowiedź anuluje: ',
+    cancelled: 'Anulowano: nic nie zapisano.',
+    saved: (file: string) => `Zapisano ${file}. Przejrzyj ten plik.`,
+    next: 'Adres bazy program bierze ze zmiennej środowiskowej STONEKEEP_DATABASE_URL. Następny krok: stonekeep discover (porówna ten plik z bazą i niczego w niej nie zmieni).',
+  },
+  en: {
+    offline: (tables: number, columns: number) =>
+      `Offline: applying local rules to ${tables} entities, ${columns} columns; nothing is sent.`,
+    proposed: (file: string) => `Proposed changes to ${file}:`,
+    same: 'No changes.',
+    noTerminal: 'Not an interactive terminal: nothing was saved. Re-run in a terminal to confirm.',
+    ask: 'Save these changes? Type "tak" or Y to save, anything else to cancel: ',
+    cancelled: 'Cancelled: nothing was saved.',
+    saved: (file: string) => `Saved ${file}. Review it.`,
+    next: 'The address of the database is read from the environment variable STONEKEEP_DATABASE_URL. Next: stonekeep discover (checks this file against the database and changes nothing there).',
+  },
+} as const;
+
 export async function runSetup(options: SetupOptions): Promise<SetupResult> {
   const { io } = options;
   const datamap = readDataMap(options.datamapPath);
   const config = loadConfig(options.root);
   const lang = config.language ?? 'pl';
+  const said = SAID[lang];
   const fields = collectSchemaFields(config).fields;
   if (options.preview === true) {
     return runPreview(options, () => buildSchemaMetadata({ datamap, fields }));
@@ -203,7 +231,7 @@ export async function runSetup(options: SetupOptions): Promise<SetupResult> {
   let proposal: Proposal;
   let unmasked: string[] = [];
   if (local) {
-    io.stderr(`Offline: applying local rules to ${size}; nothing is sent.\n`);
+    io.stderr(`${said.offline(metadata.entities.length, columns)}\n`);
     proposal = await provider.propose(buildPrompt(metadata));
   } else {
     const prompt = buildPrompt(sent.metadata);
@@ -266,10 +294,10 @@ export async function runSetup(options: SetupOptions): Promise<SetupResult> {
 
   const diff = diffLines(existingText, rendered.yaml);
   const changed = diff.some((l) => l.op !== ' ');
-  io.stdout(`\nProposed changes to ${options.connectorPath}:\n\n`);
+  io.stdout(`\n${said.proposed(options.connectorPath)}\n\n`);
   io.stdout(renderDiff(diff, io.color === true));
   if (!changed) {
-    io.stdout('\nNo changes.\n');
+    io.stdout(`\n${said.same}\n`);
     return { saved: false, yaml: rendered.yaml, warnings: rendered.warnings, changed };
   }
   if (rendered.warnings.some((w) => w.startsWith('invalid:'))) {
@@ -279,21 +307,15 @@ export async function runSetup(options: SetupOptions): Promise<SetupResult> {
     );
   }
   if (!io.ask) {
-    io.stdout(
-      '\nNot an interactive terminal: nothing was saved. Re-run in a terminal to confirm.\n',
-    );
+    io.stdout(`\n${said.noTerminal}\n${said.next}\n`);
     return { saved: false, yaml: rendered.yaml, warnings: rendered.warnings, changed };
   }
-  const answer = await io.ask(
-    '\nSave these changes? Type "tak" or Y to save, anything else to cancel: ',
-  );
+  const answer = await io.ask(`\n${said.ask}`);
   if (!isYes(answer)) {
-    io.stdout('Cancelled: nothing was saved.\n');
+    io.stdout(`${said.cancelled}\n`);
     return { saved: false, yaml: rendered.yaml, warnings: rendered.warnings, changed };
   }
   writeFileSync(options.connectorPath, rendered.yaml, 'utf8');
-  io.stdout(
-    `Saved ${options.connectorPath}. Review it, then run \`stonekeep discover\` to check it against the database.\n`,
-  );
+  io.stdout(`${said.saved(options.connectorPath)}\n${said.next}\n`);
   return { saved: true, yaml: rendered.yaml, warnings: rendered.warnings, changed };
 }

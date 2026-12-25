@@ -204,6 +204,8 @@ export type ParamHint =
       name: string;
       /** Written in place, without a name of its own: `name` is a word of ours and says nothing. */
       unnamed?: true | undefined;
+      /** `name` is the one table that the query behind this value reads. */
+      queried?: true | undefined;
       fields: string[];
       /** Fields of `fields` that hold a number, a date or one of the words in their type. */
       plain?: string[] | undefined;

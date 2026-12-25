@@ -283,7 +283,10 @@ const KIND: [RegExp, Kind][] = [
   // Rows below hers that name no customer, for the copy: an answer about the column, kept in the config.
   [/^(\S+): (\d+) wiersz\S* pod wierszami tej osoby, ale kolumna osoby \((\S+)\) jest/, 'copy'],
   // Her own rows of the plan that concern others too: an answer for the config, not about a place.
-  [/^(\S+): (\d+) wiersz\S* tej osoby (?:dotyczy|może dotyczyć) też innych osób/, 'plan'],
+  [
+    /^(\S+): (\d+) wiersz\S* tej osoby (?:dotyczy|dotyczą|może dotyczyć|mogą dotyczyć) też innych osób/,
+    'plan',
+  ],
 ];
 
 /** The words of --place that say what the chosen answer said about rows of this kind. */

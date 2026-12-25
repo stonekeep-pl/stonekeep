@@ -380,12 +380,15 @@ function readSnapshot(
     (text, source) => connectorRecipients(text, source, map),
     unreadable,
   );
+  // A version without settings, without a map and without decisions had no rules: the first set of
+  // them is no change of rules. Settings are compared only when both versions have them.
+  const hadRules = settings.found || mapBytes !== undefined || policy !== undefined;
   const snapshot: ReviewSnapshot = {
     map,
     ...(policy && { policy }),
     ...(activities && { activities }),
     ...(recipients && { connectorRecipients: recipients }),
-    settings: settings.entries,
+    ...(hadRules && { settings: settings.entries }),
     files: {
       policy: toPosix(policyPath),
       config: toPosix(paths.configPath ?? CONFIG_FILENAME),
@@ -436,6 +439,8 @@ function refuseRepeatedIds(map: DataMap, source: string): void {
 // Settings
 
 interface Settings {
+  /** The version has a file of settings. */
+  found: boolean;
   datamap: string;
   entries: Record<string, ScanSetting>;
   rules: ScanRules;
@@ -524,6 +529,7 @@ function readSettings(
     ]),
   ];
   return {
+    found: exists(file),
     datamap: config.datamap,
     entries: Object.fromEntries(entries),
     rules: {

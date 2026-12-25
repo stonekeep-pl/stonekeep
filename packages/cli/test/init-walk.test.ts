@@ -214,7 +214,17 @@ describe('flows --init says what the code sends', () => {
       files: { 'db/001.sql': SHOP['db/001.sql'], 'src/a.ts': 'export const a = 1;\n' },
     });
     await run(quiet, ['init', '--ci', 'none']);
-    expect((await run(quiet, ['flows', '--init'])).out).toContain(NOTHING);
+    const said = (await run(quiet, ['flows', '--init'])).out;
+    expect(said).toContain(NOTHING);
+    // the file got `"flows": {}`: the output says that, and what an empty section is for
+    expect(
+      (JSON.parse(readFileSync(join(quiet, 'stonekeep.config.json'), 'utf8')) as { flows: object })
+        .flows,
+    ).toEqual({});
+    expect(said).not.toContain('Zapisano sekcję "flows"');
+    expect(said).toContain(
+      'Zapisano pustą sekcję "flows": {} w stonekeep.config.json: w kodzie nie ma odbiorców, których trzeba by nazwać.',
+    );
     const open = shop({
       files: { 'db/001.sql': SHOP['db/001.sql'], 'src/a.ts': server('nieznana[tel](email);') },
     });

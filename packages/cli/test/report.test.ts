@@ -82,6 +82,16 @@ const create = (...extra: string[]) =>
 const file = (name: string) => readFileSync(join(dir, 'raport', name), 'utf8');
 
 describe('stonekeep report', () => {
+  it('without a run report it names the option that attaches one', async () => {
+    const r = await create();
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('Dołącz raport z wykonania wniosku w systemach');
+    expect(r.out).toMatch(/--deletion <plik>/);
+    expect(r.out).toMatch(/--case-file <plik>/);
+    rmSync(join(dir, 'raport'), { recursive: true });
+    expect((await create('--deletion', 'delete.json')).out).not.toMatch(/--deletion <plik>/);
+  });
+
   it('shows what is open, in words the owner knows, and keeps the two documents apart', async () => {
     const r = await create('--deletion', 'delete.json', '--labels', 'nazwy.yaml');
     expect(r.err).toContain('nie rozpoznaje imion, nazwisk ani adresów, a hasła i klucze tylko');

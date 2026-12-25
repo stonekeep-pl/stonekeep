@@ -78,6 +78,8 @@ export function printRequestAssessment(
   places = '',
   /** The database as a person knows it: MySQL or MariaDB (`systemNamePl`). */
   systems?: Systems,
+  /** The run stopped because a person has to answer questions first. */
+  asked = false,
 ): void {
   if (reportId !== undefined) io.stdout(`Numer raportu: ${reportId}\n`);
   io.stdout(`Wniosek: ${DECISION_PL[r.decision]}\n`);
@@ -100,7 +102,14 @@ export function printRequestAssessment(
     for (const p of r.problems) io.stdout(`  - ${describeProblemPl(p, systems)}\n`);
   }
   for (const a of r.nextActions)
-    io.stdout(`Następny krok: ${describeNextActionPl(a, undefined, places, systems)}\n`);
+    io.stdout(
+      `Następny krok: ${
+        // the run stopped for questions: starting it again without answers would stop it again
+        asked && a.code === 'start_connector'
+          ? `Odpowiedz na pytania o tę bazę (pokazuje je próba bez --apply), potem uruchom polecenie ponownie${a.connector === undefined ? '' : ` (${systemPl(a.connector, systems)})`}`
+          : describeNextActionPl(a, undefined, places, systems)
+      }\n`,
+    );
   io.stdout('Ocena obejmuje tylko bazę i systemy wpisane w konfiguracji.\n');
 }
 

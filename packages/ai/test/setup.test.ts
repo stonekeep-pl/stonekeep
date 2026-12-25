@@ -56,7 +56,7 @@ describe('stonekeep setup (interactive diff)', () => {
     expect(declined.saved).toBe(false);
     expect(existsSync(join(dir, 'stonekeep.connector.yaml'))).toBe(false);
     expect(out).toMatch(/\+ subject:/);
-    expect(out).toContain('Cancelled: nothing was saved.');
+    expect(out).toContain('Anulowano: nic nie zapisano.');
 
     const empty = await runSetup(options(heuristicProvider, ''));
     expect(empty.saved).toBe(false);
@@ -72,7 +72,28 @@ describe('stonekeep setup (interactive diff)', () => {
   it('never saves in a non-interactive session', async () => {
     const r = await runSetup(options(heuristicProvider));
     expect(r.saved).toBe(false);
+    expect(out).toContain('To nie jest terminal, w którym można odpowiedzieć: nic nie zapisano.');
+  });
+
+  it('speaks Polish in a Polish project, and names the variable and the next command', async () => {
+    await runSetup(options(heuristicProvider));
+    expect(out).toMatch(
+      /Bez sieci: propozycja z reguł programu \(tabele: \d+, kolumny: \d+\); niczego nie wysłano\./,
+    );
+    expect(out).not.toMatch(/Offline: applying|Proposed changes|Not an interactive/);
+    const saved = await runSetup(options(heuristicProvider, 'tak'));
+    expect(saved.saved).toBe(true);
+    expect(out).toContain(
+      'Adres bazy program bierze ze zmiennej środowiskowej STONEKEEP_DATABASE_URL. Następny krok: stonekeep discover',
+    );
+  });
+
+  it('speaks English where the project says so', async () => {
+    writeFileSync(join(dir, 'stonekeep.config.json'), JSON.stringify({ language: 'en' }));
+    await runSetup(options(heuristicProvider));
+    expect(out).toContain('Offline: applying local rules to');
     expect(out).toContain('Not an interactive terminal: nothing was saved.');
+    expect(out).toContain('STONEKEEP_DATABASE_URL');
   });
 
   it('only sends schema metadata (names, types, classifications)', async () => {
@@ -202,7 +223,7 @@ describe('stonekeep setup (interactive diff)', () => {
     it('asks nothing when nothing is sent', async () => {
       const a = answers('n');
       await a.run({ provider: heuristicProvider });
-      expect(a.questions).toEqual([expect.stringContaining('Save these changes?')]);
+      expect(a.questions).toEqual([expect.stringContaining('Zapisać te zmiany?')]);
     });
   });
 

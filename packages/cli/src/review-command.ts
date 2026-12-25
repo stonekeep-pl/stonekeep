@@ -192,7 +192,7 @@ function startPolicy(path: string, flags: PolicyFlags, plain: Io, io: Io): numbe
   }
   writeFileSync(file, text, { flag: 'wx' });
   io.stdout(
-    `Wrote ${shown}\nUzupełnij cel i właściciela pól. Nowe pola bez decyzji pokaże: stonekeep check --base <gałąź>\n`,
+    `Zapisano ${shown}\nUzupełnij cel i właściciela pól. Nowe pola bez decyzji pokaże: stonekeep check --base <gałąź>\n`,
   );
   return code;
 }

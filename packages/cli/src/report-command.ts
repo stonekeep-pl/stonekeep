@@ -322,6 +322,20 @@ function create(flags: ReportFlags, io: Io): number {
     io.stdout(`  ${r.right}: ${r.result}${r.reason === null ? '' : ` (${r.reason})`}\n`);
   }
   for (const t of built.client.openTasks) io.stdout(`  do zrobienia: ${t.text} (${t.owner})\n`);
+  // The tasks are words for the client's report; the person at the keyboard needs the options.
+  if (!isChangeOnly(flags) && (flags.deletion === undefined || flags.caseFile === undefined))
+    io.stdout(
+      `  Jak dołączyć: ${[
+        ...(flags.deletion === undefined
+          ? [
+              'raport z wykonania to --deletion <plik>, czyli plik zapisany przez delete albo export z -o',
+            ]
+          : []),
+        ...(flags.caseFile === undefined
+          ? ['sprawę z rejestru wniosków podaje --case-file <plik>']
+          : []),
+      ].join('; ')}. Potem utwórz raport jeszcze raz w nowym folderze.\n`,
+    );
   io.stdout(
     `Suma manifestu SHA-256: ${written.manifestSha256}\n` +
       KEEP_SUM +
