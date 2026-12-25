@@ -352,14 +352,18 @@ export async function nobodyBelow(
             const among = ids.among(table, rows, values);
             const at = qt(catalog.schema, table);
             const same = here.flatMap((c) =>
-              theirs.map(
-                (o) =>
-                  `lower(${sql.trim(sql.asText(`o.${q(o)}`))}) = lower(${sql.trim(sql.asText(`${at}.${q(c)}`))})`,
+              theirs.map((o) =>
+                sql.inSelect(`lower(${sql.trim(sql.asText(`${at}.${q(c)}`))})`, [
+                  {
+                    value: `lower(${sql.trim(sql.asText(`o.${q(o)}`))})`,
+                    from: `${qt(catalog.schema, person)} o WHERE NOT (o.${q(key)} = $1)`,
+                  },
+                ]),
               ),
             );
             // A count comes back as text from some drivers.
             const r = await client.query<{ n: number | string }>(
-              `SELECT ${sql.toInt('count(*)')} AS n FROM ${at} WHERE ${among} AND EXISTS (SELECT 1 FROM ${qt(catalog.schema, person)} o WHERE NOT (o.${q(key)} = $1) AND (${same.join(' OR ')}))`,
+              `SELECT ${sql.toInt('count(*)')} AS n FROM ${at} WHERE ${among} AND (${same.join(' OR ')})`,
               values,
             );
             contactOfOther = Number(r.rows[0]?.n ?? 0);
@@ -491,7 +495,15 @@ export async function lookInPlaces(
         const also = numbers
           .map(
             (c, i) =>
-              `, ${sql.yesNo(`EXISTS (SELECT 1 FROM ${qt(schema, person)} o WHERE NOT (o.${q(key)} = $1) AND ${sql.eq(trimmed(`o.${q(c)}`), trimmed(`c.${q(column)}`))})`)} AS a${i}`,
+              // Not a search of the people for every row: the set is read once, and the server hashes it.
+              `, ${sql.yesNo(
+                sql.inSelect(trimmed(`c.${q(column)}`), [
+                  {
+                    value: trimmed(`o.${q(c)}`),
+                    from: `${qt(schema, person)} o WHERE NOT (o.${q(key)} = $1)`,
+                  },
+                ]),
+              )} AS a${i}`,
           )
           .join('');
         const r = await client.query<{ k: string; v: string; h: string } & Record<string, string>>(
@@ -1032,16 +1044,20 @@ export async function lookInPlaces(
           `SELECT ${numbers
             .map(
               (n, i) =>
+                // The numbers of the other people are read once for a column of theirs and hashed: a search
+                // of the people for every found row took 16 s where a million rows were looked through.
                 `${sql.yesNo(
                   sql.some(
-                    `EXISTS (SELECT 1 FROM ${qt(schema, person)} o WHERE NOT (o.${q(key)} = $1) AND (${numbered
+                    numbered
                       .map((c) =>
-                        sql.eq(
-                          sql.trim(sql.asText(`o.${q(n)}`)),
-                          sql.trim(sql.asText(`c.${q(c)}`)),
-                        ),
+                        sql.inSelect(sql.trim(sql.asText(`c.${q(c)}`)), [
+                          {
+                            value: sql.trim(sql.asText(`o.${q(n)}`)),
+                            from: `${qt(schema, person)} o WHERE NOT (o.${q(key)} = $1)`,
+                          },
+                        ]),
                       )
-                      .join(' OR ')}))`,
+                      .join(' OR '),
                   ),
                 )} AS a${i}`,
             )
