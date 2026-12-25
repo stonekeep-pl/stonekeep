@@ -351,6 +351,8 @@ const untouchedPl = (u: UncoveredTable): string => {
     return `${n} z tą samą wartością, co u tej osoby ${u.side.from.join(', ')}. Nikt jeszcze nie rozstrzygnął, czy to jej wiersze`;
   if (u.notCleared)
     return `${n} bez zmian mimo odpowiedzi „to jej dane”: anonimizacja nie obejmuje wierszy, których z tą osobą nie łączy żaden klucz. Usuń je zwykłym usuwaniem, bez --mode anonymize`;
+  if (u.heldBelow && u.emptied?.length)
+    return `${rowsStayPl(u.rows ?? 0)} mimo odpowiedzi „to jej dane”: zależą od nich wiersze innych osób albo zapisy, które muszą zostać. Znika z nich tylko numer tej osoby (${u.emptied.join(', ')})`;
   if (u.heldBelow)
     return `${n} bez zmian mimo odpowiedzi „to jej dane”: zależą od nich wiersze innych osób albo zapisy, które muszą zostać`;
   if (u.nobody !== undefined)
@@ -963,18 +965,24 @@ function printAccounts(accounts: readonly ShownAccount[], io: Io): void {
 export function nextAfterPlan(
   plan: { code: string; expiresAt: string },
   pilot: boolean = PILOT,
+  /** Answers of the dialog that are kept nowhere: the plan counts on them, so the line repeats them. */
+  said: readonly PlaceAnswer[] = [],
 ): string {
+  const places = said.map((a) => ` --place "${a.table}.${a.column}=${placeWord(a)}"`).join('');
   return pilot
     ? '\nTu kończy się wersja pilotażowa: pokazuje plan i niczego nie usuwa. Pełna wersja zapyta o zgodę, wykona dokładnie ten plan i zapisze dowód.\n'
-    : `\nKod tego planu, ważny do ${plan.expiresAt}:\n  ${plan.code}\n` +
-        `Aby wykonać dokładnie ten plan, powtórz polecenie z: --apply --plan ${plan.code}\n`;
+    : (said.length > 0
+        ? `\nOdpowiedzi o wierszach, których z tą osobą nie łączy żaden klucz (${said.length}), dotyczą tylko tej sprawy. Nie ma ich w konfiguracji, więc następne polecenie musi je powtórzyć:${places}\n`
+        : '') +
+        `\nKod tego planu, ważny do ${plan.expiresAt}:\n  ${plan.code}\n` +
+        `Aby wykonać dokładnie ten plan, powtórz polecenie z: --apply --plan ${plan.code}${places}\n`;
 }
 
-function printPlanCode(report: DeletionReport, io: Io): void {
+function printPlanCode(report: DeletionReport, io: Io, said: readonly PlaceAnswer[]): void {
   const { plan } = report;
   if (!plan || !report.dryRun || report.stopped) return;
   io.stdout(
-    nextAfterPlan(plan) +
+    nextAfterPlan(plan, PILOT, said) +
       (plan.coversPerson
         ? ''
         : 'Uwaga: kod nie obejmuje osoby, bo połączenie z bazą nie ma hasła i nie ma rejestru zgód. Sprawdź klucz sam.\n'),
@@ -992,6 +1000,8 @@ interface Questions {
 interface Talk {
   asked: Set<string>;
   places: PlaceAnswer[];
+  /** How many of `places` came with the command; the rest were said in the dialog. */
+  given: number;
   unsure: string[];
   /** The config that answers were written into, and the copy of what it was before this command. */
   saved?: { file: string; copy: string };
@@ -999,6 +1009,12 @@ interface Talk {
 const savedPl = ({ saved }: Talk): string | undefined =>
   saved &&
   `Zapisano tylko odpowiedzi w ${saved.file}; plik sprzed tego polecenia to ${saved.copy}.`;
+
+/** The word of `--place` for an answer. */
+const placeWord = (a: PlaceAnswer): string =>
+  a.answer === 'leave'
+    ? 'leave'
+    : `${a.side ? 'side-' : ''}${a.shared ? 'shared-' : ''}${a.answer === 'hers' ? 'hers' : 'not-hers'}`;
 
 /** `newsletter.email=hers` */
 function placesFrom(values: readonly string[] | undefined): PlaceAnswer[] {
@@ -1068,7 +1084,8 @@ async function settleDecisions(
     flags.mode === 'anonymize',
     forCopy,
   );
-  for (const x of [...questions.decisions, ...questions.uncovered]) asked.add(name(x));
+  for (const x of [...questions.decisions, ...questions.uncovered])
+    if (!answers.later.some((d) => d === x)) asked.add(name(x));
   // The same rows under another name once somebody pressed Enter: one question is enough.
   if (forCopy)
     for (const d of questions.decisions)
@@ -1307,7 +1324,7 @@ async function runDelete(
     const hint = report.dryRun ? identityHint(ctx) : undefined;
     if (hint !== undefined) io.stdout(`${hint}\n`);
     printAccounts(shown, io);
-    printPlanCode(report, io);
+    printPlanCode(report, io, talk.places.slice(talk.given));
     const saved = savedPl(talk);
     if (report.dryRun && saved !== undefined)
       io.stdout(`\nW bazie niczego nie zmieniono. ${saved}\n`);
@@ -1488,7 +1505,8 @@ export async function runEngineCommand(
           : asked
             ? `Usługi odczytano (${services.join(', ')}), ale ich danych też nie zapisano.\n`
             : `Nie zapytano usług: ${services.join(', ')}. Ich danych o tej osobie nikt jeszcze nie sprawdził.\n`;
-      const talk: Talk = { asked: new Set(), places: placesFrom(flags.place), unsure: [] };
+      const places = placesFrom(flags.place);
+      const talk: Talk = { asked: new Set(), places, given: places.length, unsure: [] };
       try {
         for (let now = ctx; ; now = engine.loadEngineContext(connectorPath)) {
           const copy = engine.createPostgresConnector(now, io.env, logger);
@@ -1608,7 +1626,8 @@ export async function runEngineCommand(
       }
     }
     case 'delete': {
-      const talk: Talk = { asked: new Set(), places: placesFrom(flags.place), unsure: [] };
+      const places = placesFrom(flags.place);
+      const talk: Talk = { asked: new Set(), places, given: places.length, unsure: [] };
       try {
         return await runDelete(ctx, connectorPath, flags, io, talk);
       } catch (error) {

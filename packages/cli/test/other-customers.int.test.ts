@@ -36,7 +36,10 @@ interface Shop {
   ddl: string;
   /** Rows of other customers: they are there afterwards, with these values. */
   his: string;
-  /** Rows of hers alone: while one is left, the request is open. */
+  /**
+   * Rows of hers alone: while one is left, the request is open. Named by their ids: an order that has to
+   * stay loses her number, and is her order all the same.
+   */
   hers: string;
   /** What a copy of hers never holds. */
   never: string[];
@@ -154,7 +157,7 @@ const SHOP: Record<string, Shop> = {
     ddl: `${ORDERS} CREATE TABLE opinie (id int PRIMARY KEY, zamowienie_id int NOT NULL REFERENCES zamowienia (id), autor_id int NOT NULL REFERENCES klienci (id), tresc text);
       INSERT INTO opinie VALUES (1,1,2,'opinia Jana');`,
     his: 'SELECT * FROM opinie',
-    hers: 'SELECT id FROM zamowienia WHERE klient_id = 1',
+    hers: 'SELECT id FROM zamowienia WHERE id < 3',
     never: ['opinia Jana'],
     places: ['zamowienia.klient_id=hers'],
   },
@@ -165,7 +168,7 @@ const SHOP: Record<string, Shop> = {
     ddl: `${ORDERS} CREATE TABLE opinie (id int PRIMARY KEY, zamowienie_id int NOT NULL REFERENCES zamowienia (id), autor_id int, tresc text);
       INSERT INTO opinie VALUES (1,1,2,'opinia Jana');`,
     his: 'SELECT * FROM opinie',
-    hers: 'SELECT id FROM zamowienia WHERE klient_id = 1',
+    hers: 'SELECT id FROM zamowienia WHERE id < 3',
     never: ['opinia Jana'],
     says: /Te wiersze wskazują wiersze innych osób \(opinie: 1 wiersz\): one zostają, cokolwiek odpowiesz\..* 4\. Kolumna opinie\.autor_id nigdy nie wskazuje klienta \(np\. to numer pracownika\)\. Zapamiętaj i zapytaj jeszcze raz\./,
     places: ['zamowienia.klient_id=hers'],
@@ -176,7 +179,7 @@ const SHOP: Record<string, Shop> = {
       INSERT INTO opinie VALUES (1,1,2,'opinia Jana');`,
     // The link to her order may be empty, so after a question about her order it may be emptied.
     his: 'SELECT id, autor_id, tresc FROM opinie',
-    hers: 'SELECT id FROM zamowienia WHERE klient_id = 1',
+    hers: 'SELECT id FROM zamowienia WHERE id < 3',
     never: ['opinia Jana'],
     places: ['zamowienia.klient_id=hers'],
   },
@@ -186,7 +189,7 @@ const SHOP: Record<string, Shop> = {
     ddl: `${ORDERS} CREATE SCHEMA obce; CREATE TABLE obce.opinie (id int PRIMARY KEY, zamowienie_id int NOT NULL REFERENCES public.zamowienia (id), autor_id int, tresc text);
       INSERT INTO obce.opinie VALUES (1,1,2,'opinia Jana');`,
     his: 'SELECT * FROM obce.opinie',
-    hers: 'SELECT id FROM zamowienia WHERE klient_id = 1',
+    hers: 'SELECT id FROM zamowienia WHERE id < 3',
     never: ['opinia Jana'],
     places: ['zamowienia.klient_id=hers'],
   },
@@ -195,7 +198,7 @@ const SHOP: Record<string, Shop> = {
     ddl: `${ORDERS} CREATE TABLE komentarze (id int PRIMARY KEY, zamowienie_id int REFERENCES zamowienia (id) ON DELETE CASCADE, napisal_id int REFERENCES klienci (id) ON DELETE CASCADE, tresc text);
       INSERT INTO komentarze VALUES (1,1,2,'komentarz Jana');`,
     his: 'SELECT id, napisal_id, tresc FROM komentarze',
-    hers: 'SELECT id FROM zamowienia WHERE klient_id = 1',
+    hers: 'SELECT id FROM zamowienia WHERE id < 3',
     never: ['komentarz Jana'],
     places: ['zamowienia.klient_id=hers'],
   },
@@ -204,7 +207,7 @@ const SHOP: Record<string, Shop> = {
     ddl: `${ORDERS} CREATE TABLE wiadomosci (id int PRIMARY KEY, zamowienie_id int NOT NULL REFERENCES zamowienia (id) ON DELETE CASCADE, od_id int REFERENCES klienci (id), do_id int REFERENCES klienci (id), tresc text);
       INSERT INTO wiadomosci VALUES (1,1,2,1,'wiadomosc Jana');`,
     his: 'SELECT id, od_id, tresc FROM wiadomosci',
-    hers: 'SELECT id FROM zamowienia WHERE klient_id = 1',
+    hers: 'SELECT id FROM zamowienia WHERE id < 3',
     // A message to her is hers as well: in the dialog a person may put it into her copy or delete it,
     // after a question that says so. Without that question it stays.
     never: [],
@@ -217,7 +220,7 @@ const SHOP: Record<string, Shop> = {
       CREATE TABLE pozycje (id int PRIMARY KEY, zamowienie_id int NOT NULL REFERENCES zamowienia (id) ON DELETE CASCADE, paczka_id int NOT NULL REFERENCES paczki (id), tresc text);
       INSERT INTO pozycje VALUES (1,1,1,'pozycja w paczce Jana');`,
     his: 'SELECT * FROM pozycje UNION ALL SELECT id, klient_id, NULL, NULL FROM paczki',
-    hers: 'SELECT id FROM zamowienia WHERE klient_id = 1',
+    hers: 'SELECT id FROM zamowienia WHERE id < 3',
     never: [],
     places: ['zamowienia.klient_id=hers'],
     // The item is of both: of her order and of his parcel. It stays with every answer about her orders;
@@ -1002,5 +1005,237 @@ describe('a key of the table itself that is called like a customer', () => {
       { user_id: null, imie: 'Ola' },
     ]);
     expect(r.code).not.toBe(0);
+  }, 120_000);
+});
+
+/**
+ * The cloud walked 1,434 sequences of answers on ff82916: a row of nobody below her order was asked about
+ * after the order, so no truthful answer closed the request; `--place` left her number in an order that
+ * had to stay; and the steps advised after a run could not work, because her own row was gone by then.
+ */
+describe('the way on: truthful answers close the request, and what is advised can be done', () => {
+  const ITEMS = `${TWO} CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int, kwota int); INSERT INTO zamowienia VALUES (1,1,10),(2,1,20),(9,2,90);
+    CREATE TABLE pozycje (id int PRIMARY KEY, zamowienie_id int NOT NULL REFERENCES zamowienia (id), klient_id int, produkt text); INSERT INTO pozycje VALUES (1,1,NULL,'a'),(9,9,2,'jan');`;
+  const HIS = { klienci: [2], zamowienia: [9], pozycje: [9] };
+  interface Way {
+    ddl: string;
+    config?: string;
+    /** The truthful answers, in the order of the questions. */
+    answers: string[];
+    places: string[];
+    code: number;
+    /** The ids left in every table, the same after both ways. */
+    left: Record<string, number[]>;
+    /** A column of a row that stays, with what it holds afterwards. */
+    holds?: [query: string, value: unknown];
+  }
+  const WAY: Record<string, Way> = {
+    'an item of nobody below her order': {
+      ddl: ITEMS,
+      answers: ['2', '2'],
+      places: ['zamowienia.klient_id=hers', 'pozycje.zamowienie_id=hers'],
+      code: 0,
+      left: HIS,
+    },
+    'the same with the key of the orders in the config': {
+      ddl: ITEMS,
+      config: `tables: { zamowienia: { owner: [klient_id], foreignKeys: [{ column: klient_id, references: klienci.id }] } }\n`,
+      answers: ['2'],
+      places: ['pozycje.zamowienie_id=hers'],
+      code: 0,
+      left: HIS,
+    },
+    'three levels: an extra of nobody below the item of nobody': {
+      ddl: `${ITEMS} CREATE TABLE dodatki (id int PRIMARY KEY, pozycja_id int NOT NULL REFERENCES pozycje (id), klient_id int, opis text); INSERT INTO dodatki VALUES (1,1,NULL,'d'),(9,9,2,'jan');`,
+      answers: ['2', '2', '2'],
+      places: [
+        'zamowienia.klient_id=hers',
+        'pozycje.zamowienie_id=hers',
+        'dodatki.pozycja_id=hers',
+      ],
+      code: 0,
+      left: { ...HIS, dodatki: [9] },
+    },
+    'a circle: her order names its main item': {
+      ddl: `${TWO} CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int, kwota int, glowna_id int); INSERT INTO zamowienia VALUES (1,1,10,1),(2,1,20,NULL),(9,2,90,9);
+        CREATE TABLE pozycje (id int PRIMARY KEY, zamowienie_id int NOT NULL REFERENCES zamowienia (id), klient_id int, produkt text); INSERT INTO pozycje VALUES (1,1,NULL,'a'),(9,9,2,'jan');
+        ALTER TABLE zamowienia ADD FOREIGN KEY (glowna_id) REFERENCES pozycje (id);`,
+      answers: ['2', '2'],
+      places: ['zamowienia.klient_id=hers', 'pozycje.zamowienie_id=hers'],
+      code: 0,
+      left: HIS,
+    },
+    'his opinion needs her order: the order stays without her number': {
+      ddl: `${TWO} CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int, kwota int); INSERT INTO zamowienia VALUES (1,1,10),(2,1,20),(3,2,30);
+        CREATE TABLE opinie (id int PRIMARY KEY, zamowienie_id int NOT NULL REFERENCES zamowienia (id), autor_id int REFERENCES klienci (id), tresc text); INSERT INTO opinie VALUES (1,1,2,'jego opinia');`,
+      answers: ['2', '1'],
+      places: ['zamowienia.klient_id=hers'],
+      code: 4,
+      left: { klienci: [2], zamowienia: [1, 3], opinie: [1] },
+      holds: ['SELECT klient_id AS v FROM zamowienia WHERE id = 1', null],
+    },
+  };
+  const BASE = ['delete', '--require-closable', '--subject-env', 'KTO', '--connector', file];
+  const start = async (way: Way): Promise<string> => {
+    const url = await harness.newDatabase();
+    await sql(url, way.ddl);
+    writeFileSync(
+      file,
+      `version: 1\nconnector: postgres\nsubject: { table: klienci, key: id }\n${way.config ?? ''}`,
+    );
+    return url;
+  };
+  const run = async (
+    url: string,
+    args: readonly string[],
+    answers?: string[],
+  ): Promise<{ code: number; out: string }> => {
+    let out = '';
+    const io: Io = {
+      stdout: (t) => (out += t),
+      stderr: (t) => (out += t),
+      cwd: dir,
+      env: { STONEKEEP_DATABASE_URL: url, KTO: '1' },
+      ...(answers
+        ? {
+            ask: (q: string) =>
+              Promise.resolve(/^Zapisać je\?|Wykona/.test(q) ? 'tak' : (answers.shift() ?? '1')),
+          }
+        : {}),
+    };
+    const code = await main([...BASE, ...args], io);
+    expect(out).not.toMatch(/błąd bazy|\[DATABASE\]/);
+    return { code, out };
+  };
+  /** What the program says to repeat the command with, word for word. */
+  const printed = (out: string): string[] | undefined =>
+    /powtórz polecenie z: (.+)$/m
+      .exec(out)?.[1]
+      ?.split(' ')
+      .map((x) => x.replace(/^"|"$/g, ''));
+  const left = async (url: string, way: Way): Promise<Record<string, number[]>> =>
+    Object.fromEntries(
+      await Promise.all(
+        Object.keys(way.left).map(
+          async (t) =>
+            [
+              t,
+              (await sql<{ id: number }>(url, `SELECT id FROM ${t} ORDER BY id`)).map((r) => r.id),
+            ] as const,
+        ),
+      ),
+    );
+  /** After a real run that took her own row away, no command is advised: none could find her. */
+  const nothingUndoable = (out: string): void => {
+    const after = out.slice(out.lastIndexOf('Gotowe: w jednej transakcji'));
+    expect(after).not.toMatch(/to samo polecenie z|uruchom ponownie z odpowiedzią|--place/);
+  };
+
+  it.each(Object.entries(WAY))(
+    '%s',
+    async (_, way) => {
+      const inDialog = await start(way);
+      const talk = await run(inDialog, ['--apply'], [...way.answers]);
+      expect(talk.out).toMatch(/Gotowe: w jednej transakcji zmieniono [1-9]/);
+      expect([talk.code, await left(inDialog, way)]).toEqual([way.code, way.left]);
+      nothingUndoable(talk.out);
+
+      const byPlace = await start(way);
+      const places = way.places.flatMap((p) => ['--place', p]);
+      const seen = await run(byPlace, places);
+      const next = printed(seen.out);
+      expect(next).toBeDefined();
+      const done = await run(byPlace, [...places, ...(next ?? [])]);
+      expect(done.out).toMatch(/Gotowe: w jednej transakcji zmieniono [1-9]/);
+      expect([done.code, await left(byPlace, way)]).toEqual([way.code, way.left]);
+      nothingUndoable(done.out);
+      for (const url of way.holds ? [inDialog, byPlace] : [])
+        expect(await sql(url, way.holds?.[0] ?? '')).toEqual([{ v: way.holds?.[1] }]);
+      // Her own row is gone, so the same command finds nobody: that is why nothing above may advise it.
+      expect((await run(byPlace, places)).code).toBe(5);
+    },
+    180_000,
+  );
+
+  it('the answers of a dialog about rows without a key are in the line that carries the plan out', async () => {
+    const way: Way = {
+      ddl: `${TWO} CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int, email text, kwota int); INSERT INTO zamowienia VALUES (1,1,'ola@sklep.test',10),(2,NULL,'ola@sklep.test',20),(3,0,'ola@sklep.test',30),(4,99,'ola@sklep.test',40),(5,2,'jan@sklep.test',50);`,
+      answers: ['2'],
+      places: [],
+      code: 0,
+      left: { klienci: [2], zamowienia: [5] },
+    };
+    const url = await start(way);
+    // A dry run in a terminal: the questions are answered, the plan is shown, nothing is changed.
+    const seen = await run(url, [], [...way.answers]);
+    expect(await left(url, way)).toEqual({ klienci: [1, 2], zamowienia: [1, 2, 3, 4, 5] });
+    expect(seen.out).toMatch(/usuń +zamowienia +3 wiersze/);
+    expect(seen.out).toMatch(
+      /dotyczą tylko tej sprawy\. Nie ma ich w konfiguracji, więc następne polecenie musi je powtórzyć: --place "zamowienia\.email=hers"/,
+    );
+    const next = printed(seen.out);
+    expect(next).toContain('--place');
+    // Word for word, in a script: exactly that plan.
+    const done = await run(url, next ?? []);
+    expect(done.out).toMatch(/Gotowe: w jednej transakcji zmieniono 5 wierszy/);
+    expect([done.code, await left(url, way)]).toEqual([way.code, way.left]);
+  }, 120_000);
+
+  it('before her own row goes, the dry run says that the rest has to be answered first', async () => {
+    const way = WAY['his opinion needs her order: the order stays without her number'];
+    if (!way) throw new Error('no such shop');
+    const url = await start(way);
+    const seen = await run(url, []);
+    expect(seen.out).toMatch(
+      /odpowiedz \(--place\) przed wykonaniem planu: po nim wpisu tej osoby nie będzie/,
+    );
+    // And it can be done: the same command with the answer finds her and plans her rows.
+    const again = await run(url, ['--place', 'zamowienia.klient_id=hers']);
+    expect(again.out).toMatch(/odłącz +zamowienia +1 wiersz +\[klient_id\]/);
+    expect(again.out).toMatch(/Znika z nich tylko numer tej osoby \(klient_id\)/);
+    // In the dialog the question about such a row says the same before the answer.
+    const asked = await run(await start(way), [], ['2', '1']);
+    expect(asked.out).toMatch(
+      /Wpis tej osoby też zniknie i żadne polecenie już jej potem nie znajdzie: jeśli w takim wierszu są jej dane, wyczyść je przed usuwaniem/,
+    );
+  }, 120_000);
+
+  it('where her own row stays, the advised anonymization is run as printed and clears it', async () => {
+    const way: Way = {
+      ddl: blog('NOT NULL REFERENCES posty (id)'),
+      answers: ['2'],
+      places: [],
+      code: 4,
+      left: { klienci: [1, 2], posty: [1, 2], komentarze: [1] },
+    };
+    const url = await start(way);
+    const first = await run(url, ['--apply'], [...way.answers]);
+    expect([first.code, await left(url, way)]).toEqual([way.code, way.left]);
+    const advice = /to samo polecenie z (--mode anonymize)/.exec(
+      first.out.slice(first.out.lastIndexOf('Gotowe: w jednej transakcji')),
+    )?.[1];
+    expect(advice).toBe('--mode anonymize');
+    const second = await run(url, ['--apply', ...(advice ?? '').split(' ')], []);
+    expect(second.out).toMatch(/Gotowe: w jednej transakcji zmieniono [1-9]/);
+    expect(second.code).not.toBe(5);
+    expect(
+      await sql(url, `SELECT count(*)::int AS n FROM klienci WHERE email LIKE 'ola@%'`),
+    ).toEqual([{ n: 0 }]);
+    expect(await sql(url, 'SELECT tresc FROM komentarze')).toEqual([{ tresc: 'jego komentarz' }]);
+  }, 120_000);
+
+  it('an anonymization does not offer to clear rows that it leaves as they are', async () => {
+    const way = WAY['the same with the key of the orders in the config'];
+    if (!way) throw new Error('no such shop');
+    const url = await start(way);
+    const { out } = await run(url, ['--apply', '--mode', 'anonymize'], ['2']);
+    expect(out).toMatch(/pozycje: 1 wiersz wskazuje na wiersze tej osoby/);
+    expect(out).toMatch(
+      /2\. To jej dane\. Anonimizacja takich wierszy nie obejmuje: 1 wiersz zostaje/,
+    );
+    expect(out).not.toMatch(/To jej dane: wyczyść 1 wiersz/);
+    expect(await sql(url, 'SELECT * FROM pozycje WHERE id = 1')).toEqual([
+      { id: 1, zamowienie_id: 1, klient_id: null, produkt: 'a' },
+    ]);
   }, 120_000);
 });

@@ -15,13 +15,14 @@ import { buildExportZip, sha256Hex, writeFileAtomic, type ExportTable } from './
 import { applyConfig, introspect, type Catalog } from './catalog.js';
 import { emptyTable, type ConnectorConfig } from './config.js';
 import { hisByGuess } from './walls.js';
+import { herKeys, holdsKey, keysFor } from './her-keys.js';
 import { buildScopes, childrenFirst, pointsAt, type Scope } from './graph.js';
 import { personKeys } from './key-names.js';
 import { withoutUnclearKeys } from './kinds.js';
 import { andBelow, holdsPeople, listsToName, usedLists } from './others.js';
 import { askOwnership, outgrownAnswers, askRetention } from './ownership.js';
 import { passwordMark } from './password-key.js';
-import { placeInto, placeSteps, withBelow } from './places.js';
+import { emptyStep, placeInto, placeSteps, withBelow } from './places.js';
 import { goingRows, planRows, type RowId, type RowPlan, type StayReason } from './row-plan.js';
 import { buildStatements, type PlannedStep, type Statements } from './statements.js';
 import { isMissing, schemaChanged, schemaMark, schemaText } from './schema-mark.js';
@@ -987,8 +988,8 @@ export class PostgresConnector implements Connector {
     mode: DeleteMode,
     subject: string,
     config: ConnectorConfig,
-    /** Tables where a person said that the rows below hers that name nobody are hers. */
-    saidHers: ReadonlySet<string>,
+    /** Tables, with the column, where a person said that the rows below hers that name nobody are hers. */
+    saidHers: ReadonlyMap<string, ReadonlySet<string>>,
   ): Promise<{
     rows: RowPlan;
     statements: Statements;
@@ -1002,7 +1003,7 @@ export class PostgresConnector implements Connector {
     /** The rows under other answers about shared rows, which do not change the keys followed. */
     replan: (other: ConnectorConfig) => Promise<RowPlan>;
   }> {
-    const scopes = buildScopes(catalog, config, { stopAtRetained: true });
+    const scopes = buildScopes(catalog, config, { stopAtRetained: true, nobodyHers: saidHers });
     const { byTable } = this.piiByTable(catalog);
     const active = [...scopes.values()].filter((s) => !config.tables[s.table]?.retain);
     const order = childrenFirst(
@@ -1021,7 +1022,7 @@ export class PostgresConnector implements Connector {
         order,
         (table) => holdsPeople(catalog, config, table, byTable),
         byTable,
-        saidHers,
+        new Set(saidHers.keys()),
       );
     const rows = await replan(config);
     const make = (choices: Choices): Statements =>
@@ -1238,6 +1239,7 @@ export class PostgresConnector implements Connector {
         DeleteResult,
         | 'alsoOthers'
         | 'unlinked'
+        | 'personGoes'
         | 'notFound'
         | 'judged'
         | 'layout'
@@ -1274,9 +1276,10 @@ export class PostgresConnector implements Connector {
         });
         // The catalog was read before this lock. Inside a dry run a change cannot be seen: see below.
         if (!dryRun && (await schemaMark(client, schema)) !== mark) throw schemaChanged();
-        const saidHers = new Set(
-          (options.places ?? []).filter((a) => a.answer === 'hers').map((a) => a.table),
-        );
+        const saidHers = new Map<string, Set<string>>();
+        for (const a of options.places ?? [])
+          if (a.answer === 'hers' && a.side !== true)
+            saidHers.set(a.table, (saidHers.get(a.table) ?? new Set<string>()).add(a.column));
         let plan = await this.plan(client, catalog, mode, subject, config, saidHers);
         const earlier = await outgrownAnswers(client, catalog, config, plan.rows, subject);
         if (earlier.before.size > 0) {
@@ -1371,7 +1374,40 @@ export class PostgresConnector implements Connector {
           subject,
           [...this.piiByTable(catalog).byTable.values()].flat(),
         );
-        for (const { table, rows: list } of mine.held)
+        // Her number in a row of hers that has to stay. Once her own row is gone no run finds such a row
+        // again, so the number goes now, as the link of a row that the plan keeps does.
+        const emptied: PlannedStep[] = [];
+        if (mode === 'delete' && goingRows(rows, subjectTable).length > 0 && mine.held.length > 0) {
+          const known = await herKeys(client, catalog, config, subject);
+          for (const { table, rows: list } of mine.held)
+            for (const a of what.answers) {
+              if (a.table !== table || a.answer !== 'hers' || a.side === true) continue;
+              const column = catalog.tables.get(table)?.columns.find((c) => c.name === a.column);
+              if (column?.nullable !== true) continue;
+              const params: unknown[] = [];
+              const among = ids.among(table, list, params);
+              const { hers } = holdsKey(
+                catalog,
+                table,
+                a.column,
+                keysFor(known, a.column),
+                params,
+                'hers',
+              );
+              const these = [
+                ...(await ids.matching(
+                  client,
+                  table,
+                  `${among} AND coalesce(${hers}, false)`,
+                  params,
+                )),
+              ];
+              if (these.length === 0) continue;
+              emptied.push(emptyStep(ids, { table, columns: [a.column], rows: these }));
+            }
+        }
+        for (const { table, rows: list } of mine.held) {
+          const gone = emptied.filter((s) => s.table === table).flatMap((s) => s.columns);
           uncovered.push({
             table,
             reason: 'looks_linked',
@@ -1380,7 +1416,9 @@ export class PostgresConnector implements Connector {
               .filter((a) => a.table === table && a.answer === 'hers')
               .map((a) => a.column),
             heldBelow: true,
+            ...(gone.length > 0 ? { emptied: gone } : {}),
           });
+        }
         // `placeSteps` plans nothing for them in an anonymization: a row of hers that stays keeps the
         // request open.
         if (mode !== 'delete')
@@ -1432,12 +1470,23 @@ export class PostgresConnector implements Connector {
                   ...d,
                   ...(these.below.length > 0 ? { below: these.below } : {}),
                   ...(these.loses.length > 0 ? { loses: these.loses } : {}),
-                  ...(these.held ? { held: these.held } : {}),
+                  ...(these.held
+                    ? {
+                        held: {
+                          ...these.held,
+                          ...(mode === 'delete' && goingRows(rows, subjectTable).length > 0
+                            ? { personGoes: true as const }
+                            : {}),
+                        },
+                      }
+                    : {}),
                 }
               : d;
           });
         }
-        placeInto(steps, placeSteps(ids, mode, mine.go), catalog);
+        // The links of a circle are emptied before anything of it is deleted.
+        if (mode === 'delete') steps.unshift(...mine.cuts.map((c) => emptyStep(ids, c)));
+        placeInto(steps, [...emptied, ...placeSteps(ids, mode, mine.go)], catalog);
         const gone = new Map([...going].map(([t, list]) => [t, new Set(list)]));
         for (const p of mine.go)
           gone.set(p.table, new Set([...(gone.get(p.table) ?? []), ...p.rows]));
@@ -1614,6 +1663,11 @@ export class PostgresConnector implements Connector {
           cutRows.forEach((r) => list.add(r));
           unlinked.set(fk.table, list);
         }
+        for (const step of emptied) {
+          const list = unlinked.get(step.table) ?? new Set<RowId>();
+          step.rows.forEach((r) => list.add(r));
+          unlinked.set(step.table, list);
+        }
         // Her rows that go although they also concern others, and what hangs below them and goes too.
         // A row decided so loses its protection of the rows below, also where it has to stay itself.
         const decided = new Map(
@@ -1630,6 +1684,9 @@ export class PostgresConnector implements Connector {
           .filter((a) => a.rows > 0)
           .sort((a, b) => (a.table < b.table ? -1 : 1));
         more = {
+          ...(mode === 'delete' && goingRows(rows, subjectTable).length > 0
+            ? { personGoes: true }
+            : {}),
           ...(also.length > 0 ? { alsoOthers: also } : {}),
           ...(unlinked.size > 0
             ? {

@@ -143,6 +143,17 @@ is asked about and waits, with what hangs below it, in the copy as in the deleti
 knows promises no customer: a guest and a customer who is gone are nobody behind it too, so an answer about her
 e-mail takes the same rows in the dialog and with `--place`.
 
+**An answer has a way on.** The dialog asks about a row of nobody before it asks about her row above it, and puts
+the question about the row above off until the next plan: after "hers" the row of nobody is hers by the row above
+again, level by level, with everything the plan does for her rows, so the truthful answers close the request and
+leave the same rows as the same answers with `--place`. Rows a person called hers that point at each other in a
+circle lose a link that may be empty first. A row she called hers that has to stay (a row of another person needs
+it) loses her number in the same run when her own row goes and the column may be empty: no later run would find
+her. For the same reason a report words its next steps by whether her own row goes: what needs her row is advised
+before the plan is carried out, and after it only what a person can do by hand. Answers of a dialog about rows
+without a key are kept nowhere, so the line that carries the plan out repeats them (`--apply --plan … --place …`).
+In an anonymization "hers" about such rows deletes and clears nothing, and the answer says so.
+
 **A number that two people have says nothing alone.** `nr = 5` in two shops (`UNIQUE (sklep_id, nr)`) is her number
 and his. A row with it is hers only together with the rest of that unique key, when its table has those columns too
 (`sklep_id` beside `klient_nr`, or `klient_sklep_id`). Without them, or where they are empty, nobody can say whose

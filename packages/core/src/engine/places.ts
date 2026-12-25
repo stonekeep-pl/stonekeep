@@ -3,7 +3,7 @@
  * values are looked for there, so that a person is asked only where they really are.
  */
 import type pg from 'pg';
-import type { Catalog } from './catalog.js';
+import type { Catalog, ForeignKeyInfo } from './catalog.js';
 import { pointsAt } from './graph.js';
 import { valueKind } from './coltypes.js';
 import type { ConnectorConfig } from './config.js';
@@ -232,61 +232,82 @@ export async function nobodyBelow(
 ): Promise<void> {
   const person = config.subject.table;
   let ids: RowIds | undefined;
-  for (const table of [...catalog.tables.keys()].sort()) {
-    const settings = config.tables[table];
-    if (table === person || limitedTo?.has(table) === false) continue;
-    if (settings?.exclude === true || settings?.owner !== undefined) continue;
-    // Also over a link that only the config knows, and over a column that points at her row by its name
-    // alone: "delete them with her rows" is an answer about these rows, not about a key.
-    const links = [...catalog.foreignKeys, ...impliedKeys(catalog, config)].filter(
-      (fk) =>
-        fk.table === table &&
-        fk.refTable !== person &&
-        fk.refTable !== table &&
-        (own.get(fk.refTable)?.size ?? 0) > 0,
-    );
-    if (links.length === 0) continue;
-    const nobody = nobodysOwn(catalog, config, table);
-    if (nobody === undefined) continue;
-    ids ??= await RowIds.read(client, catalog);
-    for (const fk of links) {
-      const params: unknown[] = [subject];
-      const above = ids.among(fk.refTable, [...(own.get(fk.refTable) ?? [])], params);
-      const found = await ids.matching(
-        client,
-        table,
-        `coalesce(${pointsAt(catalog.schema, fk, above)}, false) AND ${nobody.sql}`,
-        params,
+  // What a person called hers has rows of nobody below it too, and so on down: asked level by level.
+  const hers = new Map([...own].map(([t, rows]) => [t, new Set(rows)]));
+  const done = new Set<string>();
+  const level = async (): Promise<boolean> => {
+    let grown = false;
+    for (const table of [...catalog.tables.keys()].sort()) {
+      const settings = config.tables[table];
+      if (table === person || limitedTo?.has(table) === false) continue;
+      if (settings?.exclude === true || settings?.owner !== undefined) continue;
+      // Also over a link that only the config knows, and over a column that points at her row by its name
+      // alone: "delete them with her rows" is an answer about these rows, not about a key.
+      const links = [...catalog.foreignKeys, ...impliedKeys(catalog, config)].filter(
+        (fk) =>
+          fk.table === table &&
+          fk.refTable !== person &&
+          fk.refTable !== table &&
+          (hers.get(fk.refTable)?.size ?? 0) > 0,
       );
-      const rows = [...found].filter((r) => own.get(table)?.has(r) !== true);
-      if (rows.length === 0) continue;
-      const column = fk.columns.at(-1) ?? '';
-      const said = saidOf(answers, table, column, 'rest');
-      if (said === 'hers' && settings?.retain === undefined) out.hers.push({ table, rows });
-      else if (said === 'not_hers' || saidOf(answers, table, column, 'theirs') === 'leave')
-        out.judged.push({ table, columns: [column], rows: rows.length });
-      else {
-        // An answer about the copy given for another column of these rows (their text) decided them
-        // once. It must not stop deciding in silence.
-        const savedCopy = (settings?.copyRows ?? [])
-          .map((c) => c.column)
-          .filter((c) => !nobody.columns.includes(c));
-        out.asked ??= new Map();
-        out.asked.set(table, new Set([...(out.asked.get(table) ?? []), ...rows]));
-        out.open.push({
+      if (links.length === 0) continue;
+      const nobody = nobodysOwn(catalog, config, table);
+      if (nobody === undefined) continue;
+      ids ??= await RowIds.read(client, catalog);
+      for (const fk of links) {
+        const column = fk.columns.at(-1) ?? '';
+        const said = saidOf(answers, table, column, 'rest');
+        const taken = said === 'hers' && settings?.retain === undefined;
+        // Only "hers" adds rows to look below, so everything else is found once, at the end.
+        if (!taken && done.has(`${table} ${column} ${fk.refTable}`)) continue;
+        const params: unknown[] = [subject];
+        const above = ids.among(fk.refTable, [...(hers.get(fk.refTable) ?? [])], params);
+        const found = await ids.matching(
+          client,
           table,
-          reason: 'looks_linked',
-          columns: [column],
-          rows: rows.length,
-          nobody: {
-            parent: fk.refTable,
-            columns: nobody.columns,
-            ...(savedCopy.length > 0 ? { savedCopy } : {}),
-          },
-        });
+          `coalesce(${pointsAt(catalog.schema, fk, above)}, false) AND ${nobody.sql}`,
+          params,
+        );
+        const rows = [...found].filter((r) => hers.get(table)?.has(r) !== true);
+        if (rows.length === 0) continue;
+        if (taken) {
+          out.hers.push({ table, rows });
+          hers.set(table, new Set([...(hers.get(table) ?? []), ...rows]));
+          grown = true;
+          continue;
+        }
+        if (!last) continue;
+        done.add(`${table} ${column} ${fk.refTable}`);
+        if (said === 'not_hers' || saidOf(answers, table, column, 'theirs') === 'leave')
+          out.judged.push({ table, columns: [column], rows: rows.length });
+        else {
+          // An answer about the copy given for another column of these rows (their text) decided them
+          // once. It must not stop deciding in silence.
+          const savedCopy = (settings?.copyRows ?? [])
+            .map((c) => c.column)
+            .filter((c) => !nobody.columns.includes(c));
+          out.asked ??= new Map();
+          out.asked.set(table, new Set([...(out.asked.get(table) ?? []), ...rows]));
+          out.open.push({
+            table,
+            reason: 'looks_linked',
+            columns: [column],
+            rows: rows.length,
+            nobody: {
+              parent: fk.refTable,
+              columns: nobody.columns,
+              ...(savedCopy.length > 0 ? { savedCopy } : {}),
+            },
+          });
+        }
       }
     }
-  }
+    return grown;
+  };
+  let last = false;
+  while (await level());
+  last = true;
+  await level();
 }
 
 export async function lookInPlaces(
@@ -927,10 +948,11 @@ export async function withBelow(
   going: ReadonlyMap<string, readonly RowId[]>,
   subject: string,
   pii: readonly PiiColumn[],
-): Promise<{ go: HersHere[]; held: HersHere[] }> {
+): Promise<{ go: HersHere[]; held: HersHere[]; cuts: PlaceCut[] }> {
   const held: HersHere[] = [];
   const go: HersHere[] = [];
-  if (!hers.some((h) => h.rows.length > 0)) return { go, held };
+  const cuts: PlaceCut[] = [];
+  if (!hers.some((h) => h.rows.length > 0)) return { go, held, cuts };
   const planned = new Map([...going].map(([t, list]) => [t, new Set(list)]));
   // With the tables of other schemas that point at these rows: the database would refuse there too. The
   // links are the ones the plan follows, not those the program only infers.
@@ -1013,19 +1035,67 @@ export async function withBelow(
     ]),
   );
   const left = new Set([...all].filter(([, rows]) => rows.size > 0).map(([t]) => t));
+  const cut = new Set<ForeignKeyInfo>();
+  const between = (): ForeignKeyInfo[] =>
+    linked.foreignKeys.filter(
+      (fk) =>
+        !cut.has(fk) && fk.table !== fk.refTable && left.has(fk.table) && left.has(fk.refTable),
+    );
   while (left.size > 0) {
-    const next =
-      [...left].find(
-        (t) =>
-          !linked.foreignKeys.some(
-            (fk) => fk.refTable === t && fk.table !== t && left.has(fk.table),
-          ),
-      ) ?? [...left][0];
-    if (next === undefined) break;
-    left.delete(next);
-    go.push({ table: next, rows: [...(all.get(next) ?? [])] });
+    const next = [...left].find((t) => !between().some((fk) => fk.refTable === t));
+    if (next !== undefined) {
+      left.delete(next);
+      go.push({ table: next, rows: [...(all.get(next) ?? [])] });
+      continue;
+    }
+    // The rows point at each other in a circle: a link that may be empty is emptied first, as the plan
+    // does for its own rows. Where none may be, the database would refuse, so these rows stay.
+    const loose = between().find(
+      (fk) =>
+        !far(fk.table) &&
+        fk.columns.every(
+          (c) => catalog.tables.get(fk.table)?.columns.find((x) => x.name === c)?.nullable === true,
+        ),
+    );
+    if (loose === undefined) {
+      for (const t of left) held.push({ table: t, rows: [...(all.get(t) ?? [])] });
+      break;
+    }
+    cut.add(loose);
+    cuts.push({
+      table: loose.table,
+      columns: loose.columns,
+      rows: [...(all.get(loose.table) ?? [])],
+    });
   }
-  return { go, held };
+  return { go, held, cuts };
+}
+
+/** A link between rows that go together and point at each other: emptied before they are deleted. */
+export interface PlaceCut {
+  table: string;
+  columns: readonly string[];
+  rows: RowId[];
+}
+
+/** Empties these columns in these rows: a link, or her number in a row that has to stay. */
+export function emptyStep(ids: RowIds, cut: PlaceCut): PlannedStep {
+  const params: unknown[] = [];
+  const among = ids.among(cut.table, cut.rows, params);
+  const at = qt(ids.schema, cut.table);
+  return {
+    table: cut.table,
+    action: 'detach',
+    columns: [...cut.columns],
+    rows: cut.rows,
+    sql: `UPDATE ${at} SET ${cut.columns.map((c) => `${q(c)} = NULL`).join(', ')} WHERE ${among}`,
+    params,
+    touches: [{ columns: cut.columns, rows: new Set(cut.rows) }],
+    check: {
+      sql: `SELECT count(*)::text AS n FROM ${at} WHERE ${among} AND (${cut.columns.map((c) => `${q(c)} IS NOT NULL`).join(' OR ')})`,
+      params,
+    },
+  };
 }
 
 /** Puts each of these steps after everything that still points at its rows or changes them. */

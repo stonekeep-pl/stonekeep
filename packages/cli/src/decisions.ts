@@ -36,6 +36,8 @@ export interface Answers {
   places: PlaceAnswer[];
   /** Copy: tables where somebody did not know whose the rows are. For this one request. */
   unsure: string[];
+  /** Not asked yet: an answer of this round may change the question. */
+  later: Question[];
 }
 
 /** `1 wiersz`, `3 wiersze`, `12 wierszy`. */
@@ -179,7 +181,9 @@ const heldPl = (d: Shared): string =>
   d.held
     ? ` ${d.held.rows === d.rows ? (d.rows === 1 ? 'Tego wiersza' : 'Tych wierszy') : `${rowsPl(d.held.rows)} z nich`} nie da się usunąć: ` +
       `wskazują ${d.held.rows === 1 && d.held.rows === d.rows ? 'go' : 'je'} wiersze, które zostają (${list(d.held.by)}), a to powiązanie nie może być puste. ` +
-      `Cudzych wierszy nie usuwam. Odpowiedź 2 usunie tylko resztę, a dane tej osoby w ${d.held.rows === 1 ? 'takim wierszu' : 'takich wierszach'} wyczyścisz potem tym samym poleceniem z --mode anonymize.`
+      (d.held.personGoes
+        ? `Cudzych wierszy nie usuwam. Odpowiedź 2 usunie tylko resztę. Wpis tej osoby też zniknie i żadne polecenie już jej potem nie znajdzie: jeśli w ${d.held.rows === 1 ? 'takim wierszu' : 'takich wierszach'} są jej dane, wyczyść je przed usuwaniem (to samo polecenie z --mode anonymize) albo po nim sprawdź ${d.held.rows === 1 ? 'go' : 'je'} ręcznie.`
+        : `Cudzych wierszy nie usuwam. Odpowiedź 2 usunie tylko resztę, a dane tej osoby w ${d.held.rows === 1 ? 'takim wierszu' : 'takich wierszach'} wyczyścisz potem tym samym poleceniem z --mode anonymize.`)
     : '';
 /** Her number, and another person's too: nobody can say whose these rows are. */
 const sharedKeyPl = (u: UncoveredTable, subject: SubjectKey): string => {
@@ -485,7 +489,7 @@ export async function askDecisions(
   forCopy = false,
 ): Promise<Answers> {
   const remove = forCopy ? 'dodaj do kopii' : clears ? 'wyczyść' : 'usuń';
-  const out: Answers = { config: [], places: [], unsure: [] };
+  const out: Answers = { config: [], places: [], unsure: [], later: [] };
   const { records, shared, owner, copies } = byHarm(decisions);
   const open = places(uncovered).filter(found);
   const blind = places(uncovered).filter((u) => !found(u));
@@ -545,7 +549,43 @@ export async function askDecisions(
       );
   }
 
+  const PLACE_OPEN = forCopy
+    ? 'Nie wiem. Nie ma ich w kopii, a archiwum to zapisze.'
+    : 'Nie wiem. Wiersze zostają, sprawa zostanie otwarta.';
+  /** "Hers" about rows that no key links to her. An anonymization leaves such rows as they are. */
+  const hersPl = (rows: number, along = ''): string =>
+    clears
+      ? `To jej dane. Anonimizacja takich wierszy nie obejmuje: ${rowsStayPl(rows)}, a sprawa będzie otwarta, dopóki nie usuniesz ich zwykłym usuwaniem (bez --mode anonymize).`
+      : `To jej dane: ${remove} ${rowsPl(rows)}${along}.`;
+  const answered = new Map<UncoveredTable, number>();
+  const aboutNobody = async (u: UncoveredTable, column: string): Promise<number> => {
+    const before = answered.get(u);
+    if (before !== undefined) return before;
+    const answer = await choose(nobodyPl(u, forCopy), [
+      PLACE_OPEN,
+      hersPl(u.rows ?? 0),
+      forCopy
+        ? 'To nie są jej dane: nie ma ich w kopii.'
+        : `To nie są jej dane: zostają. Gdy jej wiersz z tabeli ${u.nobody?.parent ?? ''} ma zniknąć, zapytam osobno, co z tym powiązaniem.`,
+    ]);
+    answered.set(u, answer);
+    if (answer === 2 || answer === 3)
+      out.places.push({ table: u.table, column, answer: answer === 2 ? 'hers' : 'not_hers' });
+    return answer;
+  };
+
   for (const d of shared) {
+    // Whose the rows of nobody below these rows are comes first: "hers" may leave nothing that holds them.
+    let changed = false;
+    for (const u of open) {
+      const [column] = u.columns ?? [];
+      if (u.nobody?.parent === d.table && column !== undefined)
+        changed = (await aboutNobody(u, column)) !== 1 || changed;
+    }
+    if (changed) {
+      out.later.push(d);
+      continue;
+    }
     const along = d.below?.length
       ? clears
         ? ` Razem z nimi zostaną wyczyszczone wiersze pod nimi: ${byTable(d.below)}.`
@@ -756,9 +796,6 @@ export async function askDecisions(
     u.record !== undefined
       ? `Uwaga: to wygląda na ${RECORDS[u.record]}. Prawo zwykle każe je przechowywać przez lata.\n`
       : '';
-  const PLACE_OPEN = forCopy
-    ? 'Nie wiem. Nie ma ich w kopii, a archiwum to zapisze.'
-    : 'Nie wiem. Wiersze zostają, sprawa zostanie otwarta.';
   const withThem = (u: UncoveredTable): string =>
     u.below?.length ? `, razem z tym, co od nich zależy (${byTable(u.below)})` : '';
   const notHersPl = (u: UncoveredTable): string =>
@@ -767,10 +804,14 @@ export async function askDecisions(
       : forCopy
         ? 'To nie są jej dane: nie ma ich w kopii.'
         : 'To nie są jej dane: wiersze zostają, raport to zapisze.';
+  /** "Hers" about this column is kept as a key in the config, so every mode follows it. */
+  const becomesKey = (u: UncoveredTable, column: string): boolean =>
+    u.reason === 'looks_linked' &&
+    u.match !== undefined &&
+    (u.links ?? u.columns ?? []).includes(column);
   const settlePlace = (u: UncoveredTable, column: string, answer: number): void => {
     const { guess, rows } = about(u, column);
-    const fits = (u.links ?? u.columns ?? []).includes(column);
-    if (answer === 2 && u.reason === 'looks_linked' && u.match !== undefined && fits) {
+    if (answer === 2 && becomesKey(u, column)) {
       out.config.push({
         table: u.table,
         link: { column, references: `${subject.table}.${u.match}` },
@@ -810,21 +851,13 @@ export async function askDecisions(
       return;
     }
     if (u.nobody) {
-      const answer = await choose(nobodyPl(u, forCopy), [
-        PLACE_OPEN,
-        `To jej dane: ${remove} ${rowsPl(u.rows ?? 0)}.`,
-        forCopy
-          ? 'To nie są jej dane: nie ma ich w kopii.'
-          : `To nie są jej dane: zostają. Gdy jej wiersz z tabeli ${u.nobody.parent} ma zniknąć, zapytam osobno, co z tym powiązaniem.`,
-      ]);
-      if (answer === 2 || answer === 3)
-        out.places.push({ table: u.table, column, answer: answer === 2 ? 'hers' : 'not_hers' });
+      await aboutNobody(u, column);
       return;
     }
     if (u.side) {
       const answer = await choose(sidePl(u, subject), [
         PLACE_OPEN,
-        `To jej dane: ${remove} ${rowsPl(u.rows ?? 0)}.`,
+        hersPl(u.rows ?? 0),
         forCopy
           ? 'To nie są jej dane: nie ma ich w kopii.'
           : 'To nie są jej dane: wiersze zostają, raport to zapisze.',
@@ -890,7 +923,9 @@ export async function askDecisions(
         belowPl(u.below),
       [
         PLACE_OPEN,
-        `To jej dane: ${remove} ${rowsPl(rows)}${withThem(u)}.`,
+        becomesKey(u, column)
+          ? `To jej dane: ${remove} ${rowsPl(rows)}${withThem(u)}.`
+          : hersPl(rows, withThem(u)),
         guess
           ? `Kolumna ${column} nigdy nie wskazuje osoby z tabeli ${subject.table}. Zapamiętaj.`
           : notHersPl(u),
@@ -932,7 +967,9 @@ export async function askDecisions(
       `${recordPl(u)}${u.table}: ${inRowsPl(u.rows ?? 0)} są dane, które wskazują tę osobę:\n${columns.map(line).join('')}${typedPl(u).trim()}${u.typedBy?.length ? ' ' : ''}${writtenPl(u).trim()}${u.written ? ' ' : ''}${usedByPl(u, false).trim()}${u.usedBy?.length ? ' ' : ''}${belowPl(u.below).trim()}${u.below?.length ? ' ' : ''}Czyje to wiersze?`,
       [
         PLACE_OPEN,
-        `To jej dane: ${remove} ${rowsPl(u.rows ?? 0)}${withThem(u)}.`,
+        columns.some((c) => becomesKey(u, c))
+          ? `To jej dane: ${remove} ${rowsPl(u.rows ?? 0)}${withThem(u)}.`
+          : hersPl(u.rows ?? 0, withThem(u)),
         notHersPl(u),
         'Zapytaj o każdą kolumnę osobno. Wiersz, o którym raz powiesz „to jej dane”, jest jej w całości.',
         ...guessedOf(u).map(noCustomerPl),

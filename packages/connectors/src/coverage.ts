@@ -376,6 +376,11 @@ export interface NextAction {
   cause?: CoverageCause;
   /** For `check_text`: how many rows. */
   count?: number;
+  /**
+   * The plan deletes the row of the person (`goes`), or the run did (`gone`): the same command will not
+   * find her again, so it is not advised as something to do afterwards.
+   */
+  person?: 'goes' | 'gone';
 }
 
 export interface ConnectorCoverage extends ResourceCoverage {
@@ -656,6 +661,7 @@ function isDeleteResult(value: unknown): value is DeleteResult {
       steps: z.array(step),
       skipped: z.array(z.object({ table: z.string(), column: z.string() })),
       subjectFound: z.boolean().optional(),
+      personGoes: z.boolean().optional(),
       unverified: z.boolean().optional(),
       uncovered: z.array(z.object({ table: z.string(), reason: z.string() })).optional(),
       unlinked: z
@@ -966,6 +972,11 @@ export function assessRequest(
         ...(r.resource === '*' ? {} : { resource: r.resource }),
         ...(r.cause !== undefined ? { cause: r.cause } : {}),
         ...(code === 'check_text' && r.count !== null ? { count: r.count } : {}),
+        ...(r.cause !== undefined &&
+        WITHOUT_HER[r.cause] !== undefined &&
+        report.connectors.some((c) => c.connector === r.connector && c.database?.personGoes)
+          ? { person: real ? ('gone' as const) : ('goes' as const) }
+          : {}),
       });
     }
   }
@@ -1120,11 +1131,37 @@ export const describeStatePl = (r: Pick<ResourceCoverage, 'state' | 'reason' | '
 export const PILOT_ENDS_PL =
   'Obejrzyj plan. Wersja pilotażowa kończy się na nim, a wykona go dopiero pełna wersja';
 
+/**
+ * The same causes when the row of the person goes with the plan (`goes`) or is gone (`gone`): "the same
+ * command" finds nobody afterwards.
+ */
+const WITHOUT_HER: Readonly<
+  Partial<Record<CoverageCause, Readonly<Record<'goes' | 'gone', string>>>>
+> = {
+  value_found: {
+    goes: 'W tej tabeli jest adres, telefon albo numer tej osoby. Sprawdź wiersze i odpowiedz (--place) przed wykonaniem planu: po nim wpisu tej osoby nie będzie i żadne polecenie już jej nie znajdzie. Albo zapisz potem wynik dla tej sprawy',
+    gone: 'W tej tabeli jest adres, telefon albo numer tej osoby, a jej wpisu już nie ma, więc żadne polecenie jej nie znajdzie. Sprawdź wiersze ręcznie i zapisz wynik dla tej sprawy',
+  },
+  still_needed: {
+    goes: 'Te wiersze zostaną, bo potrzebują ich inne, a wpis tej osoby zniknie i żadne polecenie już jej nie znajdzie. Jeśli są w nich jej dane, wyczyść je przed wykonaniem planu (to samo polecenie z --mode anonymize) albo po nim sprawdź je ręcznie i zapisz wynik',
+    gone: 'Te wiersze zostały, bo potrzebują ich inne. Wpisu tej osoby już nie ma, więc żadne polecenie jej nie znajdzie: sprawdź te wiersze ręcznie i zapisz wynik',
+  },
+  record_needs: {
+    goes: 'Ten wiersz potrzebują zachowane dokumenty. Zatwierdź to w retentionApprovals. Wpis tej osoby zniknie i żadne polecenie już jej nie znajdzie: jeśli dokument nie wymaga tych danych, wyczyść je przed wykonaniem planu (to samo polecenie z --mode anonymize)',
+    gone: 'Ten wiersz potrzebują zachowane dokumenty. Zatwierdź to w retentionApprovals. Wpisu tej osoby już nie ma, więc żadne polecenie jej nie znajdzie: jeśli dokument nie wymaga tych danych, wyczyść je ręcznie',
+  },
+};
+
 export function describeNextActionPl(a: NextAction, pilot: boolean = PILOT): string {
   if (pilot && a.code === 'apply_plan') return PILOT_ENDS_PL;
   const where = [a.connector, a.resource].filter((x) => x !== undefined).join(': ');
+  const without =
+    a.cause !== undefined && a.person !== undefined ? WITHOUT_HER[a.cause] : undefined;
   const text =
-    (a.cause !== undefined ? CAUSE_PL[a.cause] : ACTION_PL[a.code]) +
-    (a.count !== undefined ? `, wierszy: ${a.count}` : '');
+    (without !== undefined && a.person !== undefined
+      ? without[a.person]
+      : a.cause !== undefined
+        ? CAUSE_PL[a.cause]
+        : ACTION_PL[a.code]) + (a.count !== undefined ? `, wierszy: ${a.count}` : '');
   return where === '' ? text : `${text} (${where})`;
 }

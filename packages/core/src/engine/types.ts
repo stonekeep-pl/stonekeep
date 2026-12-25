@@ -261,6 +261,8 @@ export interface UncoveredTable {
   heldBelow?: true;
   /** With `heldBelow`: nothing hangs below them, but an anonymization has no columns planned for them. */
   notCleared?: true;
+  /** With `heldBelow`: columns with her number that this run empties in such rows. */
+  emptied?: string[];
   /**
    * Her number in `columns` is the number of another person too (`nr = 5` in two shops), and nothing in the
    * row says which of them is meant. Such rows are never deleted or copied as hers.
@@ -344,7 +346,13 @@ type DecisionAbout =
        * `guessed`: columns (`table.column`) without a foreign key whose number of another customer makes
        * the rows that hold hers his, though their name only may mean a person (`autor_id`).
        */
-      held?: { rows: number; by: string[]; guessed?: string[] };
+      held?: {
+        rows: number;
+        by: string[];
+        guessed?: string[];
+        /** The row of the person goes all the same, so no later run can clear her data in these rows. */
+        personGoes?: true;
+      };
     }
   /** Records a law may order to keep: `tables.<table>.retain` or `erase`. */
   | { kind: 'retention'; table: string; record: 'accounting' | 'medical'; rows: number };
@@ -555,6 +563,11 @@ export interface DeleteResult {
   statements?: Statement[];
   /** Rows the plan deletes although they also point at other people, as decided in the config. */
   alsoOthers?: { table: string; rows: number }[];
+  /**
+   * The row of the person itself is deleted by this plan. No later run finds her then, so whatever is
+   * advised about rows that stay has to be done before, or by hand.
+   */
+  personGoes?: true;
   /** Rows of which only the link to the person is cut. `columns`: text that stays in them. */
   unlinked?: { table: string; rows: number; columns: string[] }[];
   /** Places without a link where the e-mail, phone or key of the person was looked for, in vain. */
