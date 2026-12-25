@@ -1723,6 +1723,18 @@ describe('found 25.12.2026 on the way to 0.10.0', () => {
     }
   });
 
+  it('the skip link lies above the header on every subpage that has both', () => {
+    // with z-index 20 under the header's 30 the logo was drawn across the focused link and took its clicks
+    let seen = 0;
+    for (const f of ['sprawdz-projekt.html', 'start.html', 'podglad.html', 'demo.html', 'opinia.html', 'raport-przykladowy.html']) {
+      const html = distText(f);
+      const z = (sel) => Number(html.match(new RegExp(`(?:^|[}\\s>])\\.${sel}\\{[^}]*z-index:(\\d+)`))?.[1]);
+      assert.ok(z('skip') > z('glowa'), `${f}: skip ${z('skip')}, header ${z('glowa')}`);
+      seen += 1;
+    }
+    assert.equal(seen, 6);
+  });
+
   it('the card of the command export says what export does', () => {
     const karta = norm(distText('sprawdz-projekt.html').match(/<details[^>]*id="ref-export"[\s\S]*?<\/details>/)[0]);
     assert.match(karta, /Zapisuje kopię danych jednej osoby z PostgreSQL w pliku ZIP\./);
