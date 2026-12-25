@@ -12,10 +12,13 @@ it('one invoice "wygląda", and after a stop for questions the next step is to a
   );
   const said = (await s.run(url, ['delete', '--subject-env', 'KTO'])).out.replace(/\s+/g, ' ');
   expect(said).toContain('faktury: 1 wiersz, który wygląda na dokumenty księgowe.');
+  // the plan shows the invoice as deleted until somebody answers, so it may not claim the first answer
+  expect(said).toContain('Plan poniżej policzono bez odpowiedzi');
+  expect(said).toMatch(/usuń faktury 1 wiersz/);
   expect(said).toMatch(/Zatrzymano: Ktoś musi najpierw rozstrzygnąć/);
   expect(said).not.toContain('ten system nie został jeszcze obsłużony');
   expect(said).toMatch(
-    /Następny krok: Odpowiedz na pytania[^.]*, potem uruchom polecenie ponownie \(postgres\)/,
+    /Następny krok: Odpowiedz na pytania[^.]*, potem uruchom polecenie ponownie \((postgres|MySQL|MariaDB)\)/,
   );
 }, 240_000);
 

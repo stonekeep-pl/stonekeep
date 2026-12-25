@@ -363,7 +363,7 @@ export function printDecisions(
     io.stdout(
       forCopy
         ? '\nZanim powstanie kopia, ktoś musi to rozstrzygnąć. Raz: odpowiedzi zostają w konfiguracji konektora.\n'
-        : '\nZanim cokolwiek zostanie usunięte, ktoś musi to rozstrzygnąć. Raz: odpowiedzi zostają w konfiguracji konektora.\nPierwsza odpowiedź jest zawsze bezpieczna i tak liczy plan poniżej.\n',
+        : '\nZanim cokolwiek zostanie usunięte, ktoś musi to rozstrzygnąć. Raz: odpowiedzi zostają w konfiguracji konektora.\nPierwsza odpowiedź jest zawsze bezpieczna. Plan poniżej policzono bez odpowiedzi: po nich uruchom próbę jeszcze raz.\n',
     );
   for (const d of records)
     io.stdout(
