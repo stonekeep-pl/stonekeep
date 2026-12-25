@@ -901,7 +901,7 @@ export async function lookInPlaces(
             ),
           );
     if (theirs.size > 0) {
-      const stay: { column: string; rows: RowId[] }[] = [];
+      const stay: { column: string; rows: RowId[]; both?: true }[] = [];
       for (const f of found) {
         // A column that could be a link asks for that link. Then the plan knows these rows, and asks
         // about every one that also concerns somebody else.
@@ -913,7 +913,13 @@ export async function lookInPlaces(
         f.rows = f.rows.filter((x) => !theirs.has(x));
         if (saidOf(answers, table, f.column, 'theirs') === 'leave')
           out.judged.push({ table, columns: [f.column], rows: these.length, theirs: true });
-        else stay.push({ column: f.column, rows: these });
+        else
+          stay.push({
+            column: f.column,
+            rows: these,
+            // The dialog would have declared the link and asked about each such row. Said to the user.
+            ...(link && answerOf(f.column) === 'hers' ? { both: true } : {}),
+          });
       }
       noted(
         seen.open,
@@ -930,6 +936,9 @@ export async function lookInPlaces(
           rows: new Set(stay.flatMap((x) => x.rows)).size,
           ...(stay.length > 1
             ? { hits: stay.map((x) => ({ column: x.column, rows: x.rows.length })) }
+            : {}),
+          ...(stay.some((x) => x.both)
+            ? { both: stay.filter((x) => x.both).map((x) => x.column) }
             : {}),
         });
     }
@@ -1140,11 +1149,24 @@ export async function withBelow(
   going: ReadonlyMap<string, readonly RowId[]>,
   subject: string,
   pii: readonly PiiColumn[],
-): Promise<{ go: HersHere[]; held: HersHere[]; cuts: PlaceCut[] }> {
+  /** Tables this role may not read, by the table they have a foreign key to: `unreadKeys`. */
+  unread?: ReadonlyMap<string, readonly string[]>,
+): Promise<{
+  go: HersHere[];
+  held: HersHere[];
+  cuts: PlaceCut[];
+  /** By table of `held`: the tables nobody could read that hold rows of it. */
+  unread: Map<string, string[]>;
+  /** By table of `held`: columns (`table.column`) below that hold its rows only by a guess. See `hisByGuess`. */
+  guessed: Map<string, string[]>;
+}> {
   const held: HersHere[] = [];
   const go: HersHere[] = [];
   const cuts: PlaceCut[] = [];
-  if (!hers.some((h) => h.rows.length > 0)) return { go, held, cuts };
+  const blind = new Map<string, string[]>();
+  const guessed = new Map<string, string[]>();
+  const byGuess = new Map<string, Set<RowId>>();
+  if (!hers.some((h) => h.rows.length > 0)) return { go, held, cuts, unread: blind, guessed };
   const planned = new Map([...going].map(([t, list]) => [t, new Set(list)]));
   // With the tables of other schemas that point at these rows: the database would refuse there too. The
   // links are the ones the plan follows, not those the program only infers.
@@ -1182,6 +1204,7 @@ export async function withBelow(
     if (rows.length === 0) continue;
     const whole =
       far(table) ||
+      unread?.has(table) === true ||
       table === config.subject.table ||
       config.tables[table]?.retain !== undefined ||
       config.tables[table]?.exclude === true;
@@ -1194,8 +1217,9 @@ export async function withBelow(
     if (condition !== undefined) {
       const params: unknown[] = [subject];
       const among = every.among(table, rows, params);
-      for (const r of await every.matching(client, table, `${among} AND ${condition}`, params))
-        stuck.add(r);
+      const his = await every.matching(client, table, `${among} AND ${condition}`, params);
+      for (const r of his) stuck.add(r);
+      if (his.size > 0 && hisByGuess(catalog, config, table).length > 0) byGuess.set(table, his);
     }
     // A row whose own column of a customer names nobody is not hers by the row above it either: it
     // stays until a person has said whose it is (`nobodyBelow` asks), and holds what it hangs below.
@@ -1213,10 +1237,25 @@ export async function withBelow(
     if (stuck.size > 0) holding.set(table, stuck);
   }
   const kept = await withAbove(client, linked, every, holding, under);
+  // Which of them stay only because nobody could read what may need them: said with the rows.
+  const unseen = [...holding].filter(([t]) => unread?.has(t) === true);
+  const dark =
+    unseen.length > 0 ? await withAbove(client, linked, every, new Map(unseen), under) : undefined;
+  // And which stay because a column that only may name a customer has the number of another one.
+  const dim = byGuess.size > 0 ? await withAbove(client, linked, every, byGuess, under) : undefined;
   const free = new Map<string, Set<RowId>>();
   for (const { table, rows } of hers) {
     const stuck = rows.filter((r) => kept.get(table)?.has(r) === true);
     if (stuck.length > 0) held.push({ table, rows: stuck });
+    if (stuck.some((r) => dim?.get(table)?.has(r) === true))
+      guessed.set(
+        table,
+        [...byGuess.keys()]
+          .flatMap((t) => hisByGuess(catalog, config, t).map((c) => `${t}.${c}`))
+          .sort(),
+      );
+    if (stuck.some((r) => dark?.get(table)?.has(r) === true))
+      blind.set(table, [...new Set(unseen.flatMap(([t]) => unread?.get(t) ?? []))].sort());
     const rest = rows.filter((r) => kept.get(table)?.has(r) !== true);
     if (rest.length > 0) free.set(table, new Set([...(free.get(table) ?? []), ...rest]));
   }
@@ -1260,7 +1299,7 @@ export async function withBelow(
       rows: [...(all.get(loose.table) ?? [])],
     });
   }
-  return { go, held, cuts };
+  return { go, held, cuts, unread: blind, guessed };
 }
 
 /** A link between rows that go together and point at each other: emptied before they are deleted. */

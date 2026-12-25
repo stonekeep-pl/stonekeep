@@ -236,6 +236,12 @@ export interface UncoveredTable {
    * them. They are never deleted or copied as hers.
    */
   theirs?: true;
+  /**
+   * With `theirs`: columns that could be a key to her and that an answer for one request called hers.
+   * Such a row is hers and somebody else's. An answer about a place does not decide that: the plan asks
+   * about each such row once the column is declared as a key (`sharedRows`).
+   */
+  both?: string[];
   /** The rows are other people: her value stands in them, and they are not hers. */
   people?: true;
   /**
@@ -264,6 +270,17 @@ export interface UncoveredTable {
    * below them.
    */
   heldBelow?: true;
+  /**
+   * With `heldBelow`, and for a finding `still_needed`: tables this role may not read that have a foreign
+   * key to these rows or to rows below them. Nobody could say which rows they need, so all of them stay.
+   */
+  unread?: string[];
+  /**
+   * With `heldBelow`: columns (`table.column`) of rows below them that have no foreign key and are not
+   * called like a customer (`autor_id`), with the number of another customer in them. Such a row holds
+   * these; a person who knows that the column never names a customer says so (`notPerson`).
+   */
+  guessed?: string[];
   /** With `heldBelow`: nothing hangs below them, but an anonymization has no columns planned for them. */
   notCleared?: true;
   /** With `heldBelow`: columns with her number that this run empties in such rows. */
@@ -454,6 +471,8 @@ export interface ScopeFinding {
    * for such a column says that it never names a customer.
    */
   guessed?: string[];
+  /** For `still_needed`: tables this role may not read that have a foreign key to these rows. */
+  unread?: string[];
   /** Id of the rule and its last day, for `retention`. */
   rule?: string;
   until?: string | null;

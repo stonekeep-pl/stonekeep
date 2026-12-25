@@ -10,6 +10,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
 import { main, type Io } from '../src/index.js';
+import { notCarriedOut } from './carried-out.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'stonekeep-one-'));
 const file = join(dir, 'stonekeep.connector.yaml');
@@ -421,6 +422,7 @@ describe.each(Object.entries(SHAPES))('%s', (_, shape) => {
           },
         };
         const code = await main([...args(zip), ...tail], io);
+        expect([where, notCarriedOut(args(zip), code, out)]).toEqual([where, undefined]);
         expect(out).not.toMatch(/błąd bazy|\[DATABASE\]/);
         // Every question of these shops is one this test can read.
         expect([where, unread]).toEqual([where, []]);
@@ -515,6 +517,7 @@ describe.each(Object.entries(SHAPES))('%s', (_, shape) => {
           );
         const seen = /--apply --plan (\S+)/.exec(said)?.[1];
         const codeAgain = await main(seen === undefined ? all : [...all, '--plan', seen], quiet);
+        expect([where, notCarriedOut(all, codeAgain, said)]).toEqual([where, undefined]);
         expect(said).not.toMatch(/błąd bazy|\[DATABASE\]/);
         expect([where, JSON.stringify(await sql(again, shape.his))]).toEqual([where, his]);
         if (shape.placeDiffers !== undefined) continue;

@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
 import { main, type Io } from '../src/index.js';
+import { notCarriedOut } from './carried-out.js';
 
 let harness: PgHarness;
 let url: string;
@@ -51,6 +52,7 @@ async function run(
     ask: (q) => Promise.resolve(/^Zapisać je\?|Wykona/.test(q) ? 'tak' : (answers.shift() ?? '')),
   };
   const code = await main(args, io);
+  expect(notCarriedOut(args, code, out)).toBeUndefined();
   return { code, out, config: readFileSync(file, 'utf8') };
 }
 const remove = (yaml = '', subject = '1', answers: string[] = []) => {

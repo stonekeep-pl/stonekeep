@@ -61,7 +61,13 @@ function describeProblemPl(p: NonNullable<RequestAssessment['problems']>[number]
 }
 
 /** Operator summary in Polish, shared by `delete` and `request-status`. */
-export function printRequestAssessment(r: RequestAssessment, io: Io, reportId?: string): void {
+export function printRequestAssessment(
+  r: RequestAssessment,
+  io: Io,
+  reportId?: string,
+  /** See `describeNextActionPl`. */
+  places = '',
+): void {
   if (reportId !== undefined) io.stdout(`Numer raportu: ${reportId}\n`);
   io.stdout(`Wniosek: ${DECISION_PL[r.decision]}\n`);
   for (const c of r.resources) {
@@ -82,7 +88,8 @@ export function printRequestAssessment(r: RequestAssessment, io: Io, reportId?: 
     );
     for (const p of r.problems) io.stdout(`  - ${describeProblemPl(p)}\n`);
   }
-  for (const a of r.nextActions) io.stdout(`Następny krok: ${describeNextActionPl(a)}\n`);
+  for (const a of r.nextActions)
+    io.stdout(`Następny krok: ${describeNextActionPl(a, undefined, places)}\n`);
   io.stdout('Ocena obejmuje tylko bazę i systemy wpisane w konfiguracji.\n');
 }
 

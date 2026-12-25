@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
 import { main, type Io } from '../src/index.js';
+import { notCarriedOut } from './carried-out.js';
 
 let harness: PgHarness;
 const dir = mkdtempSync(join(tmpdir(), 'stonekeep-shared-'));
@@ -45,6 +46,7 @@ it.each(['email', 'telefon'])(
         ask: (q) => Promise.resolve(q.includes('Wykona') ? 'tak' : ''),
       };
       const code = await main([...args, '--subject-env', 'KTO', '--connector', file], io);
+      expect(notCarriedOut(args, code, out)).toBeUndefined();
       return { code, out };
     };
     const copy = await run(['export', '-o', join(dir, 'kopia.zip')]);

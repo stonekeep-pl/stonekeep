@@ -10,6 +10,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
 import { main, type Io } from '../src/index.js';
+import { notCarriedOut } from './carried-out.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'stonekeep-whose-'));
 const file = join(dir, 'stonekeep.connector.yaml');
@@ -430,6 +431,7 @@ describe.each(Object.entries(SHOP).filter(([, shop]) => shop.onlyPlaces !== true
             what === 'export' ? ['export', '-o', zip] : ['delete', '--apply', '--require-closable'];
           const code = await main([...args, '--subject-env', 'KTO', '--connector', file], io);
           const where = `${what}, answer "${choice}"`;
+          expect([where, notCarriedOut(args, code, out)]).toEqual([where, undefined]);
           expect([where, [0, 4, 5].includes(code)]).toEqual([where, true]);
           expect(out).not.toMatch(/błąd bazy|\[DATABASE\]/);
           // Rows the program kept itself are not rows that "the database kept in spite of the operation".
@@ -513,6 +515,7 @@ describe.each(Object.entries(SHOP).filter(([, shop]) => shop.places !== undefine
           );
         const seen = /--apply --plan (\S+)/.exec(out)?.[1];
         const code = await main(seen === undefined ? all : [...all, '--plan', seen], io);
+        expect(notCarriedOut(all, code, out)).toBeUndefined();
         expect(out).not.toMatch(/błąd bazy|\[DATABASE\]/);
         if (what === 'delete' && shop.onlyPlaces === true) {
           // A row of both people needs an answer that --place cannot give: no plan is offered, and

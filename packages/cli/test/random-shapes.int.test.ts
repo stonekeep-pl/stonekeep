@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
 import { main, type Io } from '../src/index.js';
+import { notCarriedOut } from './carried-out.js';
 
 const EACH = 12;
 const KINDS = [
@@ -202,7 +203,10 @@ it.each(KINDS)(
       const run = (args: string[]): Promise<number> =>
         main([...args, '--subject-env', 'KTO', '--connector', file], io);
       const copy = await run(['export', '-o', join(dir, 'kopia.zip')]);
+      const from = out.length;
       const code = await run(['delete', '--apply', '--require-closable']);
+      const idle = notCarriedOut(['delete', '--apply'], code, out.slice(from), 'any');
+      if (idle !== undefined) wrong.push(`seed ${seed}: ${idle}`);
       codes.add(code);
       // Open for this reason and no other: otherwise the kind would prove nothing.
       if (kind === 'items without a key' && !/pozycje: \d+ wiersz\w* wskazuj/.test(out))

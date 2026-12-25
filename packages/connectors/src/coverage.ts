@@ -1152,7 +1152,15 @@ const WITHOUT_HER: Readonly<
   },
 };
 
-export function describeNextActionPl(a: NextAction, pilot: boolean = PILOT): string {
+/** How the texts above name the command a person runs next. */
+const SAME_COMMAND = 'to samo polecenie z --mode anonymize';
+
+export function describeNextActionPl(
+  a: NextAction,
+  pilot: boolean = PILOT,
+  /** Answers that are kept nowhere, as arguments: a command that is advised has to repeat them. */
+  places = '',
+): string {
   if (pilot && a.code === 'apply_plan') return PILOT_ENDS_PL;
   const where = [a.connector, a.resource].filter((x) => x !== undefined).join(': ');
   const without =
@@ -1162,6 +1170,8 @@ export function describeNextActionPl(a: NextAction, pilot: boolean = PILOT): str
       ? without[a.person]
       : a.cause !== undefined
         ? CAUSE_PL[a.cause]
-        : ACTION_PL[a.code]) + (a.count !== undefined ? `, wierszy: ${a.count}` : '');
+        : ACTION_PL[a.code]
+    ).replace(SAME_COMMAND, `${SAME_COMMAND}${places}`) +
+    (a.count !== undefined ? `, wierszy: ${a.count}` : '');
   return where === '' ? text : `${text} (${where})`;
 }
