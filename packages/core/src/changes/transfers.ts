@@ -85,7 +85,14 @@ export interface PathFindingV2 {
   transformations: readonly { kind: 'mask' | 'hash' | 'encrypt' }[];
   sink: {
     kind: 'log' | 'ai' | 'analytics' | 'http' | 'storage' | 'export';
-    recipient: { name: string; host?: string | undefined; kind: string };
+    recipient: {
+      name: string;
+      host?: string | undefined;
+      constant?: string | undefined;
+      declared?: string | undefined;
+      kind: string;
+      basis?: string | undefined;
+    };
     location: { file: string; line: number };
   };
   alsoAt: readonly { file: string; line: number }[];
@@ -130,6 +137,8 @@ export function transfersFromPaths(
       const ids = meant.length > 0 ? meant : guess.map((f) => f.id);
       const own = source.entity === '' ? source.field : `${source.entity}.${source.field}`;
       const names = ids.length > 0 ? ids : [own];
+      const constant =
+        sink.recipient.host === undefined ? sink.recipient.constant : sink.recipient.name;
       const places = [sink.location, ...alsoAt];
       return places.flatMap(({ file, line }) =>
         names.map((fieldId) => ({
@@ -148,7 +157,15 @@ export function transfersFromPaths(
             sink.recipient.kind !== 'unknown' && {
               recipient: sink.recipient.host ?? sink.recipient.name,
             }),
-          ...(sink.recipient.host !== undefined && { aliases: [sink.recipient.name] }),
+          ...(constant !== undefined && {
+            aliases: [constant, sink.recipient.declared ?? []].flat(),
+            inCode: constant,
+          }),
+          ...((sink.recipient.host !== undefined || sink.recipient.basis === 'written_address') && {
+            isHost: true as const,
+          }),
+          ...(sink.recipient.host === undefined &&
+            sink.recipient.basis === 'constant_name' && { isName: true as const }),
           ...((sink.kind === 'ai' || sink.recipient.kind === 'ai_service') && {
             ai: true as const,
           }),

@@ -20,6 +20,7 @@ import {
   readdirSync,
   realpathSync,
   statSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
@@ -449,6 +450,12 @@ function prepare(repo: Repository): Prepared | GitFailure {
     for (const name of ['HEAD', 'index', 'FETCH_HEAD', 'ORIG_HEAD', 'MERGE_HEAD', ...shared])
       if (plainFile(join(repo.gitDir, name)))
         copyFileSync(join(repo.gitDir, name), join(folder, name));
+    // git reads a file again when the index is not younger than the file. Outside of Windows a copy gets
+    // the time of now: a change of the same size in the second of the last commit would pass unseen
+    if (existsSync(index)) {
+      const written = Math.floor(statSync(index).mtimeMs / 1000);
+      utimesSync(join(folder, 'index'), written, written);
+    }
     for (const name of ['packed-refs', 'shallow'])
       if (plainFile(join(repo.common, name)))
         copyFileSync(join(repo.common, name), join(folder, name));

@@ -10,6 +10,7 @@ import {
   readFileSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -666,6 +667,21 @@ describe('Vue, Svelte and Astro', () => {
     ]);
     expect([code, review.gaps]).toEqual([0, []]);
     expect((await run('pr', '--base', 'main')).out).toContain('Vue: przeczytano skrypt');
+  });
+
+  it('a change of the same size in the second of the commit is seen', async () => {
+    before({ 'web/Stary.svelte': '<script>a()</script>\n' });
+    // git remembers size and time of a file, and reads it again when its index is not younger than that
+    const second = new Date('2026-12-01T10:00:00Z');
+    const [file, index] = [join(dir, 'web/Stary.svelte'), join(dir, '.git/index')];
+    utimesSync(file, second, second);
+    git('add', '-A');
+    utimesSync(index, second, second);
+    write('web/Stary.svelte', '<script>b()</script>\n');
+    utimesSync(file, second, second);
+    // without the option git would write what it found into the index
+    expect(git('--no-optional-locks', 'diff', '--name-only')).toBe('web/Stary.svelte\n');
+    expect(files((await pr()).review)).toEqual(['language web/Stary.svelte']);
   });
 
   it('a script that was read and no longer is stops the change', async () => {

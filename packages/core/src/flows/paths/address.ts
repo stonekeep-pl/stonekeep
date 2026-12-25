@@ -3,21 +3,137 @@
  * the page or the mail, sends the value there, with no call in the code.
  */
 
-/** Only here, or on the same network. A name without a dot is no address of another company. */
-const OWN =
-  /^(?:localhost|127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|0\.0\.0\.0)|\.(?:local|localhost|internal)$/i;
+/** Names that no public register gives out: only the network around the program knows them. */
+const INNER_NAME =
+  /^localhost$|\.(?:local|localhost|localdomain|internal|intranet|private|corp|home|lan|home\.arpa)$/i;
+const INNER_IPV4 =
+  /^(?:0\.0\.0\.0|(?:127|10)(?:\.\d{1,3}){3}|(?:192\.168|169\.254|172\.(?:1[6-9]|2\d|3[01]))(?:\.\d{1,3}){2})$/;
+/** Loopback, unique local and link-local. */
+const INNER_IPV6 = /^(?:::1?|f[cd][\da-f]{2}:[\da-f:.]*|fe[89ab][\da-f]:[\da-f:.]*)$/i;
 const OPEN =
   /(?:^|[\s"'`=(,>])(?:https?:)?\/\/(?:[^\s"'`<>/?#@]*@)?((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9])(?::\d+)?[/?#][^\s"'<>`]*$/i;
 
-export const isOwnHost = (host: string): boolean => OWN.test(host) || !host.includes('.');
-/** `10.0.0.7`, `crm.local`, `localhost`: a client gets no word of how the network is built. */
-export const isInnerAddress = (name: string): boolean =>
-  OWN.test(name) || /^(?:\d{1,3}\.){3}\d{1,3}$/.test(name);
+/** `10.0.0.7`, `crm.local`, `[::1]`: a client gets no word of how the network is built. */
+export function isInnerAddress(name: string): boolean {
+  const host = name.replace(/^\[(.*)\]$/, '$1').replace(/\.$/, '');
+  if (!host.includes(':')) return INNER_NAME.test(host) || INNER_IPV4.test(host);
+  const dotted = mappedIpv4(host);
+  return dotted === undefined ? INNER_IPV6.test(host) : INNER_IPV4.test(dotted);
+}
+/** `10.0.0.7` of `::ffff:10.0.0.7`, which a parser of addresses writes as `::ffff:a00:7`. */
+function mappedIpv4(host: string): string | undefined {
+  const [, dotted, high, low] =
+    /^::ffff:(?:([\d.]+)|([\da-f]{1,4}):([\da-f]{1,4}))$/i.exec(host) ?? [];
+  if (high === undefined || low === undefined) return dotted;
+  const [a, b] = [parseInt(high, 16), parseInt(low, 16)];
+  return [a >> 8, a & 255, b >> 8, b & 255].join('.');
+}
+/** The same for what is known to be a host: a name of one word (`crm`) is no address of another company. */
+export const isOwnHost = (host: string): boolean =>
+  isInnerAddress(host) || !/[.:]/.test(host.replace(/\.$/, ''));
+
+/** One key for `CRM_URL` and `URLS.CRM_URL` with this host behind it. */
+export const nameWithHost = (name: string, host: string): string =>
+  `${name.split('.').pop() ?? name}|${host.toLowerCase()}`;
+
+/**
+ * A host as `new URL` reads it, so that one address has one name: `3405803783`, `0xcb007107` and `203.7` are
+ * IPv4 too. Undefined when it is no host.
+ */
+export function normalHost(host: string): string | undefined {
+  const lower = host.toLowerCase();
+  if (/^[^.]*\.$/.test(lower)) return undefined;
+  if (!/^\[|(?:^|\.)(?:0x[\da-f]*|\d+)\.?$/.test(lower)) return lower;
+  let read: string;
+  try {
+    read = new URL(`http://${lower}`).hostname;
+  } catch {
+    return undefined;
+  }
+  // `[::ffff:cb00:7107]` is what a parser makes of `[::ffff:203.0.113.7]`
+  const dotted = mappedIpv4(read.slice(1, -1));
+  return dotted === undefined ? read : `[::ffff:${dotted}]`;
+}
+
+/** Stands for a piece that nobody knows. */
+const UNKNOWN = '\ufffc';
+
+/**
+ * The host of an address that is put together from pieces; undefined is one that nobody knows. `open`: the
+ * text ends with the host, so another piece can still make it longer. `host` is empty while it is no whole
+ * one: `https://api.`. `isSum`: `BASE + path`, where a public host counts though a value follows it.
+ */
+export function hostOf(
+  pieces: readonly (string | undefined)[],
+  isSum = false,
+): { host: string; open?: string } | undefined {
+  const [, all, end] =
+    /^https?:\/\/([^/?#\\]*)([/?#\\]?)/i.exec(pieces.map((p) => p ?? UNKNOWN).join('')) ?? [];
+  if (all === undefined) return undefined;
+  const authority = all.slice(all.lastIndexOf('@') + 1);
+  const written = /^(?:\[[^\]]*\]?|[^:]*)/.exec(authority)?.[0] ?? '';
+  const known = written.replace(new RegExp(`${UNKNOWN}+$`), '');
+  if (!/^(?:[a-z0-9_.-]+|\[[\da-f:.]*\]?)$/i.test(known)) return undefined;
+  const isEnded = end !== '' || written !== authority;
+  if (known !== written)
+    return isSum &&
+      known.toLowerCase() === normalHost(known) &&
+      !isOwnHost(known) &&
+      !/\.$/.test(known)
+      ? { host: known.toLowerCase() }
+      : undefined;
+  const host = normalHost(known);
+  if (!isEnded) return { host: known.endsWith('.') ? '' : (host ?? ''), open: known };
+  return host === undefined ? undefined : { host };
+}
+
+/**
+ * What the host of a text is made of: the host itself when it is written, otherwise `address`, the pieces up
+ * to its end with the numbers of the values between them. `texts`: a value is undefined. In a sum every
+ * piece has a number, in a template only the values. Nothing behind the host is kept, and no login.
+ */
+export function addressPieces(
+  texts: readonly (string | undefined)[],
+  isSum: boolean,
+): { host?: string; open?: string; address?: (string | number)[] } {
+  // an empty text says nothing: `${BASE}/v1` begins with a value
+  const first = texts.find((t) => t !== '');
+  if (first !== undefined && !/^https?:/i.test(first)) return {};
+  const address: (string | number)[] = [];
+  let [text, values] = ['', 0];
+  for (const [i, t] of texts.entries()) {
+    if (t === '') continue;
+    if (t === undefined) {
+      text += UNKNOWN;
+      address.push(isSum ? i : values);
+      if (++values > 8) break;
+      continue;
+    }
+    // `${name} (${city})` is no address
+    if (first === undefined && values === 1 && /^[^\w.:/?#@[-]/.test(t)) return {};
+    const from = text.length;
+    text += t;
+    const scheme = /^https?:\/\//i.exec(text)?.[0].length;
+    const start = first === undefined ? 0 : scheme;
+    const end = start === undefined ? -1 : text.slice(start).search(/[/?#\\\s]/);
+    const cut = start === undefined || end < 0 ? t : text.slice(from, start + end + 1);
+    address.push(cut.slice(0, 300).replace(/^(https?:\/\/)[^/?#\\]*@/i, '$1'));
+    if (end >= 0) break;
+  }
+  const written =
+    first === undefined
+      ? undefined
+      : hostOf(
+          address.map((p) => (typeof p === 'number' ? undefined : p)),
+          isSum,
+        );
+  return written ?? { address };
+}
 
 /** The host of another company in whose address the next piece of text stands. */
 export function hostBefore(text: string): string | undefined {
   const host = OPEN.exec(text.slice(-2000))?.[1]?.toLowerCase();
-  return host === undefined || OWN.test(host) ? undefined : host;
+  return host === undefined || isInnerAddress(host) ? undefined : host;
 }
 
 /** A form, from its tag to its end, that is sent to another company by `action` or by a button of it. */
@@ -30,7 +146,7 @@ export function foreignForms(text: string): { from: number; to: number; host: st
       /\s(?:form)?action\s*=\s*[{]?\s*["'`]?\s*(?:https?:)?\/\/(?:[^\s"'`<>/?#@]*@)?((?:[a-z0-9-]+\.)+[a-z][a-z0-9-]*)(?=[\s"'`>/:?#])/i
         .exec(text.slice(m.index, to))?.[1]
         ?.toLowerCase();
-    if (host !== undefined && !OWN.test(host)) out.push({ from: m.index, to, host });
+    if (host !== undefined && !isInnerAddress(host)) out.push({ from: m.index, to, host });
   }
   return out;
 }

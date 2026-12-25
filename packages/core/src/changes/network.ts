@@ -22,6 +22,7 @@ import {
   unwrap,
   walk,
 } from '../flows/sinks.js';
+import { isOwnHost, nameWithHost, normalHost } from '../flows/paths/address.js';
 import { buildModelIndex, createFileContext, resolveModule } from '../flows/sources.js';
 
 export interface NetworkCall {
@@ -33,6 +34,8 @@ export interface NetworkCall {
   recipient?: string | undefined;
   /** The recipient is a host, written in the code. */
   isHost?: true | undefined;
+  /** The constant that holds the address of `recipient`. */
+  inCode?: string | undefined;
   /** First and last line of the function around the call: what it sends is made there. */
   within?: readonly [number, number] | undefined;
   /** The file was read to its end, and nothing in that function goes out that is, or can be, data of a person. */
@@ -91,6 +94,8 @@ export async function changedNetworkCalls(
   map: DataMap,
   isLate: () => boolean = () => false,
   project?: { before: ProjectSources; now: ProjectSources },
+  /** See `hostsBefore` of `analysePaths`. */
+  hostsBefore?: ReadonlySet<string>,
 ): Promise<{
   calls: NetworkCall[];
   /** Files of `now` with syntax errors. */
@@ -107,8 +112,30 @@ export async function changedNetworkCalls(
     if ((++ticks & 255) === 0 && isLate()) throw new OutOfTime();
   };
   const opened = new Map<string, NetworkContext | undefined>();
+  type Settings = Map<string, { ctx: NetworkContext; value: ts.Expression }[]>;
+  const known = new Map<string, Settings>();
+  /** `process.env.CRM_URL = 'https://…'` in the files of the change. */
+  const settingsOf = (side: 'before' | 'now', config: FlowsConfig): Settings => {
+    const key = `${side} ${configs.indexOf(config)}`;
+    const old = known.get(key);
+    if (old) return old;
+    const found: Settings = new Map();
+    known.set(key, found);
+    for (const source of side === 'before' ? before : now) {
+      if (!SETS_ENV.test(source.text)) continue;
+      const ctx = opening(side, config, source.path, source.text);
+      if (ctx)
+        walk(ts, ctx.sourceFile, (node) => {
+          tick();
+          const set = setting(ctx, node);
+          if (set) found.set(set.name, [...(found.get(set.name) ?? []), { ctx, value: set.value }]);
+          return undefined;
+        });
+    }
+    return found;
+  };
   const contextIn = (
-    files: ProjectSources | undefined,
+    side: 'before' | 'now',
     config: FlowsConfig,
     file: string,
     sourceFile: ts.SourceFile,
@@ -125,17 +152,34 @@ export async function changedNetworkCalls(
     return {
       ...ctx,
       open: (specifier) => {
+        const files = project?.[side];
         const path = files && resolveModule(specifier, file, files);
         if (path === undefined) return undefined;
-        const key = JSON.stringify([files === project?.now, configs.indexOf(config), path]);
+        const key = JSON.stringify([side, configs.indexOf(config), path]);
         if (!opened.has(key)) {
-          const text = files?.read(path);
-          const other = text === undefined ? undefined : parse(ts, { path, text });
-          opened.set(key, other && contextIn(files, config, path, other));
+          if (isLate()) throw new OutOfTime();
+          opened.set(key, opening(side, config, path));
         }
         return opened.get(key);
       },
+      written: (name) => settingsOf(side, config).get(name) ?? [],
     };
+  };
+  /** A file next to the changed one, only for a constant: when it cannot be read, the name is left. */
+  const opening = (
+    side: 'before' | 'now',
+    config: FlowsConfig,
+    path: string,
+    given?: string,
+  ): NetworkContext | undefined => {
+    try {
+      const text = given ?? project?.[side].read(path);
+      const sourceFile = text === undefined ? undefined : parse(ts, { path, text });
+      return sourceFile && contextIn(side, config, path, sourceFile);
+    } catch (error) {
+      if (error instanceof OutOfTime || error instanceof StonekeepError) throw error;
+      return undefined;
+    }
   };
   const read = (source: SourceText, side: 'before' | 'now'): Found[] | undefined => {
     if (isLate()) throw new OutOfTime();
@@ -143,8 +187,8 @@ export async function changedNetworkCalls(
     if (sourceFile === undefined) return undefined;
     // unknown under any of the settings: an address that the same change adds to them is new
     const all = configs.flatMap((config) => {
-      const ctx = contextIn(project?.[side], config, source.path, sourceFile);
-      return callsOf(ctx, config.targets, tick);
+      const ctx = contextIn(side, config, source.path, sourceFile);
+      return callsOf(ctx, config.targets, hostsBefore, tick);
     });
     return [...new Map(all.map((c) => [`${c.at} ${c.call.via}`, c])).values()];
   };
@@ -209,6 +253,8 @@ class OutOfTime extends Error {}
 interface NetworkContext extends FileContext {
   /** The file that an import of this one means, when it is in the project and can be read. */
   open(specifier: string): NetworkContext | undefined;
+  /** What the changed files of this version write to a variable of the server. */
+  written(name: string): readonly { ctx: NetworkContext; value: ts.Expression }[];
 }
 
 interface Found {
@@ -234,7 +280,12 @@ function parse(ts: TypeScript, { path, text }: SourceText): ts.SourceFile | unde
   return ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
 }
 
-function callsOf(ctx: NetworkContext, targets: FlowsConfig['targets'], tick: () => void): Found[] {
+function callsOf(
+  ctx: NetworkContext,
+  settled: FlowsConfig['targets'],
+  hostsBefore: ReadonlySet<string> | undefined,
+  tick: () => void,
+): Found[] {
   const { ts } = ctx;
   const out: Found[] = [];
   const meanings = new Map<ts.Node, string>();
@@ -246,8 +297,9 @@ function callsOf(ctx: NetworkContext, targets: FlowsConfig['targets'], tick: () 
   walk(ts, ctx.sourceFile, (node) => {
     tick();
     if (!ts.isCallExpression(node) && !ts.isNewExpression(node)) return undefined;
-    const found = networkCall(ctx, node);
-    if (found && !isDescribed(ctx, found, node, targets)) {
+    const way = networkCall(ctx, node);
+    const found = way && undescribed(ctx, way, node, settled, hostsBefore);
+    if (found) {
       const around = surroundings(ts, node);
       const lines = ts.getLineAndCharacterOfPosition;
       out.push({
@@ -392,8 +444,11 @@ function parameterPlace(ctx: FileContext, node: ts.Identifier): string | undefin
 }
 
 type Call = ts.CallExpression | ts.NewExpression;
-type Way = Pick<NetworkCall, 'via' | 'recipient' | 'isHost'>;
-type Address = Required<Pick<NetworkCall, 'recipient'>> & Pick<NetworkCall, 'isHost'>;
+type Address = Required<Pick<NetworkCall, 'recipient'>> & Pick<NetworkCall, 'isHost' | 'inCode'>;
+interface Way extends Pick<NetworkCall, 'via'>, Partial<Address> {
+  /** The settings of the client say who that is, by a name in the code. */
+  isNamed?: true;
+}
 
 function networkCall(ctx: NetworkContext, node: Call): Way | undefined {
   const { ts } = ctx;
@@ -403,10 +458,9 @@ function networkCall(ctx: NetworkContext, node: Call): Way | undefined {
     // the configured client: only an address that the settings do not name
     const sink = sinkOf(ctx, node);
     if (sink?.kind === 'http') {
-      if (sink.recipientName !== undefined) return undefined;
-      return isOwnPath(ctx, first)
-        ? undefined
-        : named(ctx.config.http?.client ?? 'http', addressOf(ctx, first));
+      const via = ctx.config.http?.client ?? 'http';
+      if (sink.recipientName !== undefined) return { via, isNamed: true };
+      return isOwnPath(ctx, first) ? undefined : named(via, addressOf(ctx, first));
     }
     if (sink) return undefined;
   }
@@ -436,30 +490,71 @@ function networkCall(ctx: NetworkContext, node: Call): Way | undefined {
   return isOwnPath(ctx, first) ? undefined : named(module, addressOf(ctx, first));
 }
 
-/** Has a person written in `flows.targets` who that is, by any name that the address has in the code? */
-function isDescribed(
-  ctx: FileContext,
-  { via, recipient }: Way,
+/**
+ * The call as it is asked about. Undefined when a person has written in the settings who that is, by any
+ * name that the address has in the code. A name says it only while nobody knows the host behind it, or
+ * the host is the same as before or is named itself: `CRM_URL` can be filled with any address.
+ */
+function undescribed(
+  ctx: NetworkContext,
+  { isNamed, ...way }: Way,
   node: Call,
-  targets: FlowsConfig['targets'],
-): boolean {
+  settled: FlowsConfig['targets'],
+  hostsBefore: ReadonlySet<string> | undefined,
+): Way | undefined {
+  const { via, recipient, isHost } = way;
+  const targets = { ...(isNamed && ctx.config.http?.targets), ...settled };
+  const has = (name: string): boolean => Object.hasOwn(targets, name);
   // the package itself: what goes to a service is asked, unless the service is the company's own
   if (recipient !== undefined && recipient === via)
-    return Object.hasOwn(targets, via) && targets[via]?.kind === 'own_service';
-  const names = [
-    ...(recipient === undefined ? [] : [recipient]),
-    ...namesOf(ctx, node.arguments?.[0]),
-  ];
-  return names.some((n) => [n, n.split('.').pop() ?? n].some((x) => Object.hasOwn(targets, x)));
+    return has(via) && targets[via]?.kind === 'own_service' ? undefined : way;
+  if (isHost && recipient !== undefined && has(recipient)) return undefined;
+  const address = node.arguments?.[0];
+  const all = [...(recipient === undefined || isHost ? [] : [recipient]), ...namesOf(ctx, address)];
+  const names = all.filter((n) => has(n) || has(n.split('.').pop() ?? n));
+  const [name] = names;
+  const hosts = hostsBefore ? hostsOf(ctx, address) : [];
+  // `process.env.CRM_URL ?? 'https://…'`: a new default leads there until the server says otherwise
+  const isDefault = hosts.includes(undefined);
+  const other = hosts.find(
+    (h) =>
+      h !== undefined &&
+      !has(h) &&
+      !(isDefault && isOwnHost(h)) &&
+      !(isDefault ? all : names).some((n) => hostsBefore?.has(nameWithHost(n, h))),
+  );
+  if (name === undefined) {
+    if (!isDefault || other === undefined) return isNamed ? undefined : way;
+    const [inCode] = all;
+    return { via, recipient: other, isHost: true, ...(inCode !== undefined && { inCode }) };
+  }
+  return other === undefined ? undefined : { via, recipient: other, isHost: true, inCode: name };
 }
 
 /** `CRM_URL`, and what stands behind it: `process.env.CRM_URL`. */
 function namesOf(ctx: FileContext, address: ts.Expression | undefined, depth = 0): string[] {
-  const e = depth > MAX_DEPTH ? undefined : head(ctx, address);
+  const e = depth > MAX_DEPTH ? undefined : holderOf(ctx, address);
   const name = e && dottedName(ctx, e);
   if (!name) return [];
   const binding = name.root && ctx.resolve(name.root);
   return [name.name, ...namesOf(ctx, constantInitializer(ctx, binding), depth + 1)];
+}
+
+/** The part of an address that holds its host: `HOST` in `https://${HOST}/v1`. */
+function holderOf(ctx: FileContext, address: ts.Expression | undefined): ts.Expression | undefined {
+  const { ts } = ctx;
+  const scheme = /^https?:\/\/$/i;
+  let e = address && unwrap(ts, address);
+  let next: ts.Expression | undefined;
+  while (e && ts.isBinaryExpression(e)) {
+    next = e.right;
+    e = unwrap(ts, e.left);
+  }
+  if (e && next && ts.isStringLiteralLike(e) && scheme.test(e.text)) return head(ctx, next);
+  const first = head(ctx, address);
+  return first && ts.isTemplateExpression(first) && scheme.test(first.head.text)
+    ? head(ctx, first.templateSpans[0]?.expression)
+    : first;
 }
 
 const named = (via: string, address: Address | undefined): Way => ({ via, ...address });
@@ -578,13 +673,19 @@ function isOwnPath(ctx: FileContext, address: ts.Expression | undefined): boolea
 }
 
 /** A name or a host. The rest of an address can carry a key, so it is never kept. */
-function addressOf(ctx: NetworkContext, address: ts.Expression | undefined): Address | undefined {
+function addressOf(
+  ctx: NetworkContext,
+  address: ts.Expression | undefined,
+  depth = 0,
+): Address | undefined {
   const { ts } = ctx;
   const e = head(ctx, address);
   if (e === undefined) return undefined;
+  const host = hostOf(ctx, address);
   if (textOf(ts, e) !== undefined) {
-    const host = hostOf(ctx, e);
-    return host === undefined ? undefined : { recipient: host, isHost: true };
+    if (host === undefined) return undefined;
+    const [inCode] = namesOf(ctx, address);
+    return { recipient: host, isHost: true, ...(inCode !== undefined && { inCode }) };
   }
   const name = dottedName(ctx, e);
   if (name === undefined || name.name.length > 80) return undefined;
@@ -595,45 +696,126 @@ function addressOf(ctx: NetworkContext, address: ts.Expression | undefined): Add
     binding.kind === 'import' ||
     (binding.constant && binding.owner === ctx.sourceFile);
   if (!outside) return undefined;
-  const host = hostOf(ctx, e);
-  if (host !== undefined) return { recipient: host, isHost: true };
+  if (host !== undefined) return { recipient: host, isHost: true, inCode: name.name };
   const initializer = constantInitializer(ctx, binding);
   const inner =
-    initializer && !ts.isIdentifier(unwrap(ts, initializer))
-      ? addressOf(ctx, initializer)
+    initializer && depth < MAX_DEPTH && !ts.isIdentifier(unwrap(ts, initializer))
+      ? addressOf(ctx, initializer, depth + 1)
       : undefined;
   return inner ?? { recipient: name.name };
 }
 
 /** The host that stands in the code, here or behind constants: `ADRESY.partner`, also from another file. */
-function hostOf(
-  ctx: NetworkContext,
-  address: ts.Expression | undefined,
-  depth = 0,
-): string | undefined {
-  const { ts } = ctx;
-  const e = depth > MAX_DEPTH ? undefined : head(ctx, address);
-  if (e === undefined) return undefined;
-  const text = textOf(ts, e);
-  if (text !== undefined) {
-    const complete = ts.isStringLiteralLike(e) || /^[a-z]+:\/\/[^/]+\//i.test(text);
-    if (!complete) return undefined;
+function hostOf(ctx: NetworkContext, address: ts.Expression | undefined): string | undefined {
+  const [host, ...more] = new Set(hostsOf(ctx, address));
+  return more.length === 0 ? host : undefined;
+}
+
+/** One for each value that the address can have. Undefined for one that the code does not say. */
+const hostsOf = (ctx: NetworkContext, address: ts.Expression | undefined): (string | undefined)[] =>
+  textsOf(ctx, address, { left: MAX_LOOKS }).map(({ text, isWhole }) => {
+    // `https://api.` ends where something was cut off
+    if (!HAS_HOST.test(text) && (!isWhole || text.endsWith('.'))) return undefined;
     try {
-      return new URL(text).hostname || undefined;
+      return normalHost(new URL(text).hostname) || undefined;
     } catch {
       return undefined;
     }
+  });
+
+/** The host is written to its end, whatever comes after it. */
+const HAS_HOST = /^[a-z]+:\/\/[^/?#]+[/?#]/i;
+/** Expressions that are looked at for one address, and values that it may have. */
+const MAX_LOOKS = 200;
+const MAX_VALUES = 8;
+
+interface KnownText {
+  text: string;
+  /** Otherwise only its beginning is known. */
+  isWhole: boolean;
+}
+const NOT_KNOWN: KnownText = { text: '', isWhole: false };
+
+/** The text of an address as far as the code says it, from its beginning to the end of the host. */
+function textsOf(
+  ctx: NetworkContext,
+  expression: ts.Expression | undefined,
+  looks: { left: number },
+  depth = 0,
+): KnownText[] {
+  if (expression === undefined || depth > MAX_DEPTH || --looks.left < 0) return [NOT_KNOWN];
+  const { ts } = ctx;
+  const e = unwrap(ts, expression);
+  const next = (x: ts.Expression | undefined, from = ctx): KnownText[] =>
+    textsOf(from, x, looks, depth + 1);
+  const joined = (left: KnownText[], right: () => KnownText[]): KnownText[] => {
+    if (!left.some((l) => l.isWhole && !HAS_HOST.test(l.text))) return left;
+    const all = right();
+    return left
+      .flatMap((l) =>
+        l.isWhole && !HAS_HOST.test(l.text)
+          ? all.map((r) => ({ text: (l.text + r.text).slice(0, 2000), isWhole: r.isWhole }))
+          : [l],
+      )
+      .slice(0, MAX_VALUES);
+  };
+  const written = (text: string): KnownText[] => [{ text, isWhole: true }];
+  if (ts.isStringLiteralLike(e)) return written(e.text);
+  if (ts.isTemplateExpression(e))
+    return e.templateSpans.reduce(
+      (all, span) =>
+        joined(
+          joined(all, () => next(span.expression)),
+          () => written(span.literal.text),
+        ),
+      written(e.head.text),
+    );
+  if (ts.isConditionalExpression(e))
+    return [...next(e.whenTrue), ...next(e.whenFalse)].slice(0, MAX_VALUES);
+  if (ts.isBinaryExpression(e)) {
+    const { PlusToken, QuestionQuestionToken, BarBarToken } = ts.SyntaxKind;
+    const op = e.operatorToken.kind;
+    if (op !== PlusToken) {
+      const left = next(e.left);
+      return (op === QuestionQuestionToken || op === BarBarToken) && left.some((l) => !l.isWhole)
+        ? [...left, ...next(e.right)].slice(0, MAX_VALUES)
+        : left;
+    }
+    // a long sum leans to the left, and only its beginning matters
+    const parts: ts.Expression[] = [];
+    let left: ts.Expression = e;
+    while (ts.isBinaryExpression(left) && left.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+      parts.push(left.right);
+      left = unwrap(ts, left.left);
+    }
+    return parts.reduceRight((all, part) => joined(all, () => next(part)), next(left));
   }
+  if (ts.isNewExpression(e) && ['URL', 'Request'].includes(globalName(ctx, e.expression) ?? '')) {
+    const [path, base] = e.arguments ?? [];
+    return next(base ?? path);
+  }
+  /** The server knows the variable; the code can write an address to it too. */
+  const ofServer = (key: string | undefined): KnownText[] => [
+    NOT_KNOWN,
+    ...(key === undefined ? [] : ctx.written(key)).flatMap((x) => next(x.value, x.ctx)),
+  ];
   const name = dottedName(ctx, e);
   const binding = name?.root && ctx.resolve(name.root);
-  if (!binding) return undefined;
+  if (!binding) return ofServer(envName(name?.name)).slice(0, MAX_VALUES);
+  // `const { CRM_URL = 'https://…' } = process.env`
+  const { parent } = binding.identifier;
+  if (binding.kind === 'variable' && ts.isBindingElement(parent) && name.name === name.root?.text)
+    return [
+      ...ofServer(envName(destructured(ctx, parent))),
+      ...(parent.initializer ? next(parent.initializer) : []),
+    ].slice(0, MAX_VALUES);
   let at: { ctx: NetworkContext; value: ts.Expression | undefined } | undefined =
     binding.kind === 'import'
       ? importedValue(ctx, binding.identifier)
       : { ctx, value: constantInitializer(ctx, binding) };
   for (const key of name.name.split('.').slice(1)) {
     const object = at?.value && unwrap(ts, at.value);
-    if (!at || !object || !ts.isObjectLiteralExpression(object)) return undefined;
+    if (!at || !object || !ts.isObjectLiteralExpression(object)) return [NOT_KNOWN];
     const from = at.ctx;
     const property = object.properties.find(
       (p) => p.name !== undefined && propertyKey(from, p.name) === key,
@@ -643,7 +825,38 @@ function hostOf(
       value: property && ts.isPropertyAssignment(property) ? property.initializer : undefined,
     };
   }
-  return at && hostOf(at.ctx, at.value, depth + 1);
+  return at ? next(at.value, at.ctx) : [NOT_KNOWN];
+}
+
+const SETS_ENV = /\benv\s*(?:\.\s*\w+|\[[^\]]+\])\s*(?:\?\?|\|\|)?=(?!=)/;
+/** `CRM_URL` of `process.env.CRM_URL`. */
+const envName = (name: string | undefined): string | undefined =>
+  /^process\.env\.([^.]+)$/.exec(name ?? '')?.[1];
+
+/** `process.env.CRM_URL = value`, also with `??=` and `||=`. */
+function setting(
+  ctx: NetworkContext,
+  node: ts.Node,
+): { name: string; value: ts.Expression } | undefined {
+  const { ts } = ctx;
+  const { EqualsToken, QuestionQuestionEqualsToken, BarBarEqualsToken } = ts.SyntaxKind;
+  if (!ts.isBinaryExpression(node)) return undefined;
+  const { kind } = node.operatorToken;
+  if (![EqualsToken, QuestionQuestionEqualsToken, BarBarEqualsToken].some((k) => k === kind))
+    return undefined;
+  const target = dottedName(ctx, node.left);
+  const name = target?.root && !ctx.resolve(target.root) ? envName(target.name) : undefined;
+  return name === undefined ? undefined : { name, value: node.right };
+}
+
+/** `process.env.CRM_URL` of `const { CRM_URL } = process.env`. */
+function destructured(ctx: NetworkContext, element: ts.BindingElement): string | undefined {
+  const { ts } = ctx;
+  const whole = element.parent.parent;
+  const key = element.propertyName ?? element.name;
+  const from =
+    ts.isVariableDeclaration(whole) && whole.initializer && dottedName(ctx, whole.initializer);
+  return from && ts.isIdentifier(key) ? `${from.name}.${key.text}` : undefined;
 }
 
 /** What `export const X = …` in the imported file holds. */

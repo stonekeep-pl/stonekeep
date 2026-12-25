@@ -176,7 +176,18 @@ export interface Lib {
 }
 
 export type TargetName =
-  { k: 'const'; name: string } | { k: 'env'; name: string } | { k: 'endpoint'; host: string };
+  | { k: 'const'; name: string }
+  | { k: 'env'; name: string }
+  /** `open`: the text ends with this host, see `hostOf`. The host is empty when nobody knows it. */
+  | { k: 'endpoint'; host: string; open?: string | undefined };
+
+/** Every host that stands in the code for these names, also as the default of a variable of the server. */
+export const hostsIn = (names: readonly TargetName[]): string[] => [
+  ...new Set(names.flatMap((n) => (n.k === 'endpoint' && n.host !== '' ? [n.host] : []))),
+];
+/** The hosts behind these names. None when a variable of the server may hold another one. */
+export const writtenHosts = (names: readonly TargetName[]): string[] =>
+  names.some((n) => n.k === 'env') ? [] : hostsIn(names);
 
 export interface FnRef {
   fn: string;
@@ -328,7 +339,9 @@ const srcKey = kept(
 const libKey = (l: Lib): string =>
   `${l.pkg}|${l.path.join('.')}|${l.entity ?? ''}|${l.provider ?? ''}|${(l.names ?? []).map(nameKey).join(',')}`;
 export const nameKey = (n: TargetName): string =>
-  n.k === 'endpoint' ? `e:${n.host}` : `${n.k}:${n.name}`;
+  n.k === 'endpoint'
+    ? `e:${n.host}${n.open === undefined ? '' : `|${n.open}`}`
+    : `${n.k}:${n.name}`;
 const fnKey = (f: FnRef): string => f.fn;
 const id = (s: string): string => s;
 

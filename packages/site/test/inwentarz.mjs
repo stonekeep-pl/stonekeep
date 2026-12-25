@@ -500,14 +500,21 @@ export function sprawdz(distIn, inv) {
     for (const s of inv.artykuly)
       if (!all.includes(s)) add(`artykul:${s}`, `legal reference missing: "${s}"`);
     for (const s of inv.liczby) if (!all.includes(s)) add(`liczba:${s}`, `figure missing: "${s}"`);
+    // the words of the first screen, the sentence below it and the row of the report they lead to
     for (const s of [
       'Gdzie trafiają dane?',
-      'Brak w mapie',
+      'Stonekeep czyta kod sklepu i pokazuje pola, których brakuje w mapie, czyli w spisie danych osobowych.',
+      'Zobacz przykładowy raport',
+      'Sprawdź swój projekt',
+      'W kodzie przybyło jedno pole.',
+      'W mapie nie przybyło nic.',
+      'brak w mapie',
+      'Jedno pole bez wpisu w mapie',
       'users.pesel',
       'Zobacz, jak to działa',
       'Umów demo',
     ])
-      if (!all.includes(s)) add(`kadr:${s}`, `text of the scene missing: "${s}"`);
+      if (!all.includes(s)) add(`kadr:${s}`, `text of the first screen missing: "${s}"`);
   }
   for (const f of inv.pliki) if (!existsSync(join(dist, f))) add(`plik:${f}`, 'file missing');
   // mojibake and replacement characters: Polish letters must be intact in every page

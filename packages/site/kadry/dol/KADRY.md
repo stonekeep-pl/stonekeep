@@ -25,7 +25,7 @@ State 2026-12-16 evening: second version, dead pixels cleaned, calm grounds with
 | #cennik | `cennik` | one | not cover: width 100 %, 1920x1960 | #efebe4 |
 | #final | `final` | one | 64% 0% | #e4ded2 |
 | #demo | `nisza-gora`, `nisza-srodek`, `nisza-dol` (`-szeroki`, phone `-wysoki`, 780 px = the whole width) | one; the light is CSS | stretched, see Anchors | #cdc8bc, phone #d2cdc1 |
-| footer | `kamien-krawedz` (1920x325, 55 KB, clear above): the break of `../granica-szeroki.webp` at its own size, turned over, tone lowered, the square notch at x 1640 filled; no new render | one | 0% 0% | #1c1c1b |
+| footer | `kamien-krawedz` (1920x325, 55 KB, clear above): the break of the former still `granica-szeroki.webp` (removed with the scrolled chapter) at its own size, turned over, tone lowered, the square notch at x 1640 filled; no new render | one | 0% 0% | #1c1c1b |
 
 Case to lamp height in #zakres: 4 Baza PostgreSQL; 3 Nowe pole w kodzie, Stripe, Mailchimp i Auth0; 2 PayU, Faktury i kopie zapasowe, Naruszenie; 1 Przelewy24.
 Operation to border: skan and ai-offline `zamknieta`; instalacja `wejscie`; ai `wyjscie`; baza `oba`.

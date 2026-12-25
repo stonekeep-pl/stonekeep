@@ -3,7 +3,7 @@
  * of the agency, who gets neither. No source text, value or address in either. A path is always named
  * a possibility: the analysis reads the code and does not see what was sent.
  */
-import { isInnerAddress } from './address.js';
+import { isInnerAddress, isOwnHost } from './address.js';
 import { own } from './own.js';
 import { SERVICES } from './services.js';
 import { nothingRead } from './analyse.js';
@@ -216,8 +216,12 @@ function recipient(f: PathFinding): string {
 
 /** For the client of the agency: who it is, in words. Names from the code stay with the developer. */
 function plainRecipient(f: PathFinding): string {
-  const { name, kind, basis } = f.sink.recipient;
-  if (isInnerAddress(name)) return 'adres wewnętrzny';
+  const { name, host, kind, basis } = f.sink.recipient;
+  const isInner =
+    host !== undefined || basis === 'written_address'
+      ? isOwnHost(host ?? name)
+      : isInnerAddress(name);
+  if (isInner) return 'adres wewnętrzny';
   switch (kind) {
     case 'application_log':
       return 'dziennik zdarzeń sklepu lub aplikacji';

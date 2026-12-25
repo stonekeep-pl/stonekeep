@@ -192,82 +192,35 @@ form.addEventListener('submit', async (e) => {
 // Everything below is an addition: each part may fail to load without taking anything from the page.
 // The query of this file carries the build hash, so the modules are never mixed between two releases.
 const wersja = new URL(import.meta.url).search;
-const rozdzial = $('.rozdzial-sceny');
-const spokojnie = matchMedia('(prefers-reduced-motion: reduce)');
-
-function webgl2() {
-  try {
-    return !!document.createElement('canvas').getContext('webgl2');
-  } catch {
-    return false;
-  }
-}
-
-// The first WebGL context of a browser can hold the page for a quarter of a second, so a worker asks for one first and the page goes on.
-// Only its yes counts. When it cannot ask, says no (some browsers have WebGL on the page but not in workers), breaks or stays silent,
-// the page asks for itself as before, so the choice between canvas and stills is the same.
-function webgl2WWatku() {
-  return new Promise((gotowe) => {
-    if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined')
-      return gotowe(false);
-    let adres = '';
-    let watek = null;
-    let czas = 0;
-    const koniec = (odpowiedz) => {
-      clearTimeout(czas);
-      watek?.terminate();
-      if (adres) URL.revokeObjectURL(adres);
-      gotowe(odpowiedz);
-    };
-    try {
-      const pytanie = `let g = null;
-try { g = new OffscreenCanvas(1, 1).getContext('webgl2', { powerPreference: 'high-performance' }); } catch {}
-postMessage(!!g);`;
-      adres = URL.createObjectURL(new Blob([pytanie], { type: 'text/javascript' }));
-      watek = new Worker(adres);
-      watek.onmessage = (e) => koniec(e.data === true);
-      watek.onerror = () => koniec(false);
-      czas = setTimeout(() => koniec(false), 1500);
-    } catch {
-      koniec(false);
-    }
-  });
-}
+const rozdzial = $('.blok1');
+// the slab of the first block is whole only while its stone is still to break (blok1.js); nothing will break: two halves at once
+if (document.documentElement.dataset.pekniecie !== 'czeka') rozdzial?.querySelector('.plyta')?.removeAttribute('data-plyta-cala');
 
 if (rozdzial) {
-  import(`./sterowanie.js${wersja}`)
-    .then(({ startSterowanie }) => {
-      const sterowanie = startSterowanie({ rozdzial, spokojnie });
-      // The heavy part waits until the page is painted and idle, and until the chapter may be needed.
-      const pozniej = window.requestIdleCallback ?? ((fn) => setTimeout(fn, 200));
-      const wczytaj = async () => {
-        if (spokojnie.matches || navigator.connection?.saveData) return;
-        if (!(await webgl2WWatku()) && !webgl2()) return;
-        if (spokojnie.matches) return; // the setting may have changed meanwhile
-        performance.mark('scena-prosba'); // the request for the scene starts (lab: the three marks scena-prosba, scena-gotowa, scena-odpowiada)
-        import(`./scena/scena.js${wersja}`)
-          .then(({ createScene }) => sterowanie.podlacz(createScene))
-          .catch(() => undefined);
-        // The sundial of „Gdy dojdzie do naruszenia” borrows the picture of the chapter (PLOTNO.md). Its code comes when that section is two windows away
-        const miejsce = $('[data-dol-plotno]');
-        if (!miejsce || typeof IntersectionObserver === 'undefined') return;
-        const io = new IntersectionObserver(
-          ([e]) => {
-            if (!e.isIntersecting) return;
-            io.disconnect();
-            import(`./zegar.js${wersja}`)
-              .then(({ startZegar }) => startZegar({ sterowanie }))
-              .catch(() => undefined);
-          },
-          { rootMargin: '200% 0px' },
-        );
-        io.observe(miejsce);
-      };
-      const start = () => pozniej(wczytaj, { timeout: 2000 });
-      if (document.readyState === 'complete') start();
-      else addEventListener('load', start, { once: true });
+  // The block may have been started already by the head of the page, before the rest of the document was read (blok1.js, start)
+  import(`./blok1.js${wersja}`)
+    .then(({ start }) => start())
+    .then(async (blok) => {
+      if (!blok || !(await blok.zeScena)) return;
+      // The sundial of „Gdy dojdzie do naruszenia” borrows the canvas of the first block (PLOTNO.md). Its code comes when that section is two windows away
+      const miejsce = $('[data-dol-plotno]');
+      if (!miejsce || typeof IntersectionObserver === 'undefined') return;
+      const io = new IntersectionObserver(
+        ([e]) => {
+          if (!e.isIntersecting) return;
+          io.disconnect();
+          import(`./zegar.js${wersja}`)
+            .then(({ startZegar }) => startZegar({ sterowanie: blok }))
+            .catch(() => undefined);
+        },
+        { rootMargin: '200% 0px' },
+      );
+      io.observe(miejsce);
     })
-    .catch(() => undefined);
+    .catch(() => {
+      delete document.documentElement.dataset.pekniecie; // nothing will play: the open stone
+      rozdzial.querySelector('.plyta')?.removeAttribute('data-plyta-cala');
+    });
 }
 
 /* ---------- a link to a section ---------- */

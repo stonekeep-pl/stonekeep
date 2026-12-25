@@ -1,8 +1,6 @@
 // The pose: one flat record of numbers, the only thing the time-line says to the scene. No DOM here, no WebGL.
-// Two poses can be mixed key by key. POZA.md is made from this table: node narzedzia/poza-md.mjs
-import { PUNKT, naZewnatrz } from './przejscie.js';
-import { KAMIEN, SWIATLO } from './kamien-dane.js';
-import { KU, PRZEZ, przod } from './zlom.js';
+// POZA.md is made from this table: node narzedzia/poza-md.mjs
+import { SWIATLO } from './kamien-dane.js';
 
 // key: [least, most, default, unit, act, meaning]
 export const POZA = {
@@ -72,27 +70,6 @@ export const POZA = {
     'swiatlo',
     'light that stands in the open gap and lies on the fresh break',
   ],
-  okruchy: [
-    0,
-    1,
-    0,
-    '-',
-    'swiatlo',
-    'crumbs and a little dust that the break throws out: share of their fall, 0 and 1 show nothing',
-  ],
-
-  ziarno: [0, 6, 0, '-', 'swiatlo', 'size of the grain of sand; 0 hides it, 1 is 14 mm across'],
-  ziarnoX: [
-    -3,
-    3,
-    0,
-    'm',
-    'swiatlo',
-    'its place. torZiarna(t) gives a whole run: rolls down the sheared face, over the edge, into the crack',
-  ],
-  ziarnoY: [-1, 4, 3, 'm', 'swiatlo', ''],
-  ziarnoZ: [-3, 3, 0, 'm', 'swiatlo', ''],
-  ziarnoObrot: [-7200, 7200, 0, 'deg', 'swiatlo', 'how far it has rolled'],
 
   lampa: [0, 3, 1, '-', 'outside', 'raking lamp that only the stone sees'],
   lampaAzymut: [
@@ -184,14 +161,6 @@ export const POZA = {
     'cien',
     'the room becomes the sheet of the page: wall and floor go over to the colour of the paper, the lower edge first',
   ],
-  miejsce: [
-    0,
-    1,
-    0,
-    '-',
-    'inside',
-    'where on the way through the stone the eye is (the progress of the score): says which of the traced pictures lie on the rock (wnetrze.js)',
-  ],
   impuls: [
     0,
     4,
@@ -279,16 +248,6 @@ export const POZA = {
 
 export const domyslna = () => Object.fromEntries(Object.entries(POZA).map(([k, v]) => [k, v[2]]));
 
-/** Mixes two poses key by key; a key missing in one of them is taken from the other. t may be an object { key: t } with '*' for the rest. */
-export function miesz(a, b, t) {
-  const o = { ...a };
-  for (const k in b) {
-    const s = typeof t === 'number' ? t : (t[k] ?? t['*'] ?? 0);
-    o[k] = k in a ? a[k] + (b[k] - a[k]) * s : b[k];
-  }
-  return o;
-}
-
 /**
  * The first picture for every window, as the sculptor and the typographer laid it out: one eye, one stone; the window only moves the plate behind the
  * lens and turns the lamp of the late shadow. szer, wys: the canvas, CSS px; it is always the whole window. Which layout is for the page to say.
@@ -345,7 +304,7 @@ function obrotCienia(az) {
 export function lampaNa(
   u,
   x,
-  { odl = ODL, wys = u.wysLampy, wrab = u.wrab, od = 10, po = 60 } = {},
+  { odl = ODL, wys = u.wysLampy, wrab = u.wrab, od = -10, po = 60 } = {},
 ) {
   const [ox, , oz] = SWIATLO.oko,
     [kx, , kz] = SWIATLO.krawedz,
@@ -391,223 +350,3 @@ function kadr(oko, f, W, H, cx, cy) {
     osY: 1 - (2 * cy) / H,
   };
 }
-
-/** Poses with a name of their own, filled in by the scene as they are built. punkt: the only place from which users.pesel is whole. */
-const oko = naZewnatrz(PUNKT.oko),
-  cel = naZewnatrz([PUNKT.oko[0], PUNKT.oko[1], PUNKT.oko[2] - 11.2]);
-const punkt = {
-  okoX: oko[0],
-  okoY: oko[1],
-  okoZ: oko[2],
-  celX: cel[0],
-  celY: cel[1],
-  celZ: cel[2],
-  fov: PUNKT.fov,
-  osX: 0.325,
-  osY: 0.04,
-  swiat: 1,
-};
-export const KADRY = {
-  szeroki: { punkt },
-  wysoki: { punkt: { ...punkt, osX: 0, osY: 0.09 } },
-};
-const PRZOD = przod(oko[1]) - 0.045,
-  OS = oko; // depth of the ribbon behind the lips at the height of the eye; the axis of the way in
-const plynnie = (a, b, x) => {
-  const u = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return u * u * u * (u * (6 * u - 15) + 10);
-};
-/**
- * The way in, t 0..1 from the first picture to KADRY[uklad].punkt: camera keys only. The distance to the gap shrinks by a constant factor and
- * from t = 0.72 the eye runs along the line of sight. The eye passes the lips at t = DROGA.wargi:
- * there the crack must already be open by 110 mm (8 cm of free room on both sides). For the way out run t back.
- */
-export const DROGA = { wargi: 0.8 };
-export function droga(t0, hero, uklad = 'szeroki') {
-  const t = Math.min(1, Math.max(0, t0)) ** 2.142; // the lips fall on 0.8
-  const P = KADRY[uklad].punkt,
-    H = [hero.okoX, hero.okoY, hero.okoZ],
-    q = H.map((v, i) => v - OS[i]),
-    bok = PRZEZ[0] * q[0] + PRZEZ[2] * q[2],
-    k0 = KU[0] * OS[0] + KU[2] * OS[2];
-  const D0 = KU[0] * q[0] + KU[2] * q[2] + k0 - PRZOD,
-    D1 = k0 - PRZOD,
-    W = 0.78; // distance to the ribbon at the start and, below zero, at the point
-  const c = Math.log((D0 + W) / (D1 + W)),
-    D = (D0 + W) * Math.exp(-c * t) - W,
-    s = Math.max(0, (D - 0.35) / (D0 - 0.35));
-  const b = bok * s ** 1.12 * (1 - plynnie(0.2, 0.5, t)),
-    y = P.okoY + (H[1] - P.okoY) * (1 - plynnie(0.05, 0.5, t)),
-    w = plynnie(0, 0.5, t),
-    r = D - D1;
-  const o = [OS[0] + PRZEZ[0] * b + KU[0] * r, y, OS[2] + PRZEZ[2] * b + KU[2] * r],
-    m = (a, z, u) => a + (z - a) * u;
-  // Straight ahead at the start, along the axis at the end: the direction turns by four degrees on the way. The words stay on the left all the time.
-  return {
-    okoX: o[0],
-    okoY: o[1],
-    okoZ: o[2],
-    celX: o[0] - KU[0] * w,
-    celY: o[1],
-    celZ: o[2] - 1 + (1 - KU[2]) * w,
-    fov: m(hero.fov, P.fov, plynnie(0.15, 0.95, t)),
-    osX: m(hero.osX, P.osX, w),
-    osY: m(hero.osY, P.osY, w),
-  };
-}
-/** Camera keys for an eye inside the quarry, metres inside; obrot: degrees to the right of the axis, w gore: degrees up. */
-export function zWnetrza([x, y, z], obrot, gora, reszta) {
-  const e = naZewnatrz([x, y, z]),
-    a = (obrot * Math.PI) / 180,
-    b = (gora * Math.PI) / 180,
-    d = [Math.sin(a) * Math.cos(b), Math.sin(b), -Math.cos(a) * Math.cos(b)];
-  return {
-    okoX: e[0],
-    okoY: e[1],
-    okoZ: e[2],
-    celX: e[0] + PRZEZ[0] * d[0] + KU[0] * d[2],
-    celY: e[1] + d[1],
-    celZ: e[2] + PRZEZ[2] * d[0] + KU[2] * d[2],
-    osY: reszta.osX > 0.3 ? 0 : 0.09,
-    przechyl: 0,
-    ...reszta,
-  };
-}
-// Round the edge of the letter: places of the eye (X, Z) and how far it has turned
-const SLAD = [
-  [0.1, -7, 0],
-  [0.22, -10.2, 4],
-  [0.36, -13.4, 24],
-  [-0.75, -16.0, 57],
-  [-3.1, -17.6, 80],
-];
-/** From the point round the edge of the last letter to the other side, t 0..1. Camera keys only. */
-export function druga(t, uklad = 'szeroki') {
-  const n = SLAD.length - 1,
-    f = Math.min(n - 1e-6, Math.max(0, t) * n),
-    i = Math.floor(f),
-    u = f - i,
-    p = [SLAD[Math.max(0, i - 1)], SLAD[i], SLAD[i + 1], SLAD[Math.min(n, i + 2)]];
-  const cr = (j) =>
-    0.5 *
-    (2 * p[1][j] +
-      (p[2][j] - p[0][j]) * u +
-      (2 * p[0][j] - 5 * p[1][j] + 4 * p[2][j] - p[3][j]) * u * u +
-      (3 * p[1][j] - p[0][j] - 3 * p[2][j] + p[3][j]) * u ** 3);
-  const P = KADRY[uklad].punkt,
-    tel = uklad === 'wysoki',
-    w = plynnie(0.15, 0.95, t);
-  return zWnetrza([cr(0), PUNKT.oko[1], cr(1)], cr(2), 0, {
-    fov: P.fov + ((tel ? 57.5 : 51.5) - P.fov) * w,
-    osX: P.osX + ((tel ? 0.04 : 0.379) - P.osX) * w,
-  });
-}
-Object.assign(KADRY.szeroki, {
-  druga: druga(1, 'szeroki'),
-  dostep: zWnetrza([-2.8, 15.05, -17.65], 79, 0, { fov: 54.3, osX: 0.345 }),
-  usuniecie: zWnetrza([-2.75, 14.95, -17.35], 81, 0, { fov: 53.5, osX: 0.414 }),
-});
-Object.assign(KADRY.wysoki, {
-  druga: druga(1, 'wysoki'),
-  dostep: zWnetrza([-2.8, 15.05, -17.65], 79, 0, { fov: 60.5, osX: -0.01 }),
-  usuniecie: zWnetrza([-2.75, 14.95, -17.35], 81, 0, { fov: 59.7, osX: 0.09 }),
-});
-const CIEMNIA = { dostep: [-2.8, 15.05, -17.65, 79], usuniecie: [-2.75, 14.95, -17.35, 81] }; // where the eye stands at the choice
-const WSPINACZKA = [
-  [-2.35, 15.75, -17.9, 59, 0],
-  [-1.3, 17.1, -19.3, 33, 1],
-  [0.15, 18.9, -23.2, 10, 1],
-  [1.2, 19.8, -29.5, 1.5, 0],
-  [1.6, 20, -37.5, 0, 0],
-  [1.66, 20, -43.9, 0, 0],
-];
-/** Where the split of the late shadow stands on the wall at the height of the eye, and how near the eye comes to it. */
-const ROZDARCIE = { odKrawedzi: 0.69, y: 1.95, odl: 1.75 };
-/** Where the left edge of the late shadow stands on the wall: the lamp is turned per window, so the place belongs to the window. */
-const krawedz = (hero, [w, h], uklad) => {
-  const u = uklad0(w, h, uklad);
-  return hero.okoX + ((u.cien - u.cx) / u.f) * (hero.okoZ - SWIATLO.sala);
-};
-/**
- * The way out, t 0..1. To WYJSCIE.swiatlo inside: it turns away from the niches, climbs over the middle wall and runs into the blade of light until nothing
- * else is in the frame. That place lies in the room, 1 m before the wall: there the pose goes from the quarry to the gallery (swiat 1 to 0) and nobody sees it.
- * Then along the wall to the split of the shadow, and back from it to the first picture. The stone is closed by then.
- */
-export const WYJSCIE = { swiatlo: 0.56, cien: 0.7 };
-export function wyjscie(
-  t0,
-  hero,
-  uklad = 'szeroki',
-  galaz = 'dostep',
-  okno = uklad === 'wysoki' ? [390, 844] : [1440, 900],
-) {
-  const t = Math.min(1, Math.max(0, t0)),
-    tel = uklad === 'wysoki',
-    S0 = KADRY[uklad][galaz],
-    m = (a, z, u) => a + (z - a) * u;
-  if (t < WYJSCIE.swiatlo) {
-    const W = [[...CIEMNIA[galaz], 0], ...WSPINACZKA],
-      n = W.length - 1,
-      f = Math.min(n - 1e-6, (t / WYJSCIE.swiatlo) * n),
-      i = Math.floor(f),
-      u = f - i,
-      q = [W[Math.max(0, i - 1)], W[i], W[i + 1], W[Math.min(n, i + 2)]],
-      cr = (j) =>
-        0.5 *
-        (2 * q[1][j] +
-          (q[2][j] - q[0][j]) * u +
-          (2 * q[0][j] - 5 * q[1][j] + 4 * q[2][j] - q[3][j]) * u * u +
-          (3 * q[1][j] - q[0][j] - 3 * q[2][j] + q[3][j]) * u ** 3),
-      w = plynnie(0, 0.75, t / WYJSCIE.swiatlo);
-    return zWnetrza([cr(0), cr(1), cr(2)], cr(3), cr(4), {
-      fov: m(S0.fov, tel ? 52 : 46, w),
-      osX: m(S0.osX, 0, w),
-      osY: m(S0.osY, 0, w),
-    });
-  }
-  const E = naZewnatrz(WSPINACZKA.at(-1).slice(0, 3)),
-    R = { ...ROZDARCIE, x: krawedz(hero, okno, uklad) + ROZDARCIE.odKrawedzi },
-    z0 = SWIATLO.sala + R.odl,
-    u = plynnie(0, 1, (t - WYJSCIE.swiatlo) / (WYJSCIE.cien - WYJSCIE.swiatlo)),
-    s = plynnie(0, 1, (t - WYJSCIE.cien) / (1 - WYJSCIE.cien)),
-    D = hero.okoZ - SWIATLO.sala,
-    d = R.odl * (D / R.odl) ** s,
-    g = (d - R.odl) / (D - R.odl),
-    x = t < WYJSCIE.cien ? m(E[0], R.x, u) : m(R.x, hero.okoX, g),
-    y = t < WYJSCIE.cien ? m(E[1], R.y, u) : m(R.y, hero.okoY, g),
-    z = t < WYJSCIE.cien ? m(E[2], z0, u) : SWIATLO.sala + d,
-    k = t < WYJSCIE.cien ? 1 - u : 0,
-    fov = m(tel ? 52 : 46, hero.fov, s);
-  return {
-    okoX: x,
-    okoY: y,
-    okoZ: z,
-    celX: x - KU[0] * k,
-    celY: y,
-    celZ: z - 1 + (1 - KU[2]) * k,
-    fov,
-    osX: m(0, hero.osX, s),
-    osY: m(0, hero.osY, s),
-  };
-}
-/**
- * The run of the grain, t 0..1: to 0.45 it rolls down the sheared face to the mouth of the crack, then it falls in between the halves.
- * Give it size with the key ziarno. The turn is that of a real roll: path through radius.
- */
-export function torZiarna(t) {
-  const [A, S, B] = KAMIEN.tor,
-    u = Math.min(1, t / 0.45),
-    v = Math.max(0, (t - 0.45) / 0.55),
-    s = u ** 1.35,
-    r = 0.014;
-  const hop = 0.018 * Math.abs(Math.sin(u * 9.4)) * (1 - u) * Math.min(1, u * 6); // it is not round
-  const p = A.map((a, i) => a + (4 * S[i] - 3 * a - B[i]) * s + 2 * (a + B[i] - 2 * S[i]) * s * s); // the sheared top is a little hollow: a curve through three places of it
-  return {
-    ziarnoX: p[0] + 0.012 * v,
-    ziarnoY: p[1] + hop - 2.25 * v,
-    ziarnoZ: p[2] + 0.07 * v,
-    ziarnoObrot: -((0.42 * s + 0.5 * v) / r) * 57.3,
-  };
-}
-/** Keys the picture answers to; the document POZA.md marks them. */
-export const RYSOWANE = Object.keys(POZA);

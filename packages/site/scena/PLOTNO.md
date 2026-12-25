@@ -1,7 +1,7 @@
 # PLOTNO.md: how a lower section borrows the one picture of the page
 
 Owner: scene engineer. For: Editorial Designer (HTML, CSS), Product Experience Designer (data-*), Creative Director (stills). Version 1, 2026-12-16, works in the page as assembled at 21:10.
-Code: `zegar.js` (the sundial), `scena/wieczor.js` (its evening light and frames), `sterowanie.js` (`pozycz`, the loan), `przekroj.js` (loads `zegar.js` two windows before its section).
+Code: `zegar.js` (the sundial), `scena/wieczor.js` (its evening light and frames), `blok1.js` (`pozycz`, the loan; the sundial receives it as `sterowanie`), `przekroj.js` (loads `zegar.js` two windows before its section).
 
 There is one WebGL context on the page. It belongs to the chapter. While the chapter is out of sight the sundial of „Gdy dojdzie do naruszenia” has it; the chapter shows its still meanwhile and always gets it back first.
 

@@ -61,6 +61,12 @@ export interface Transfer {
   recipient?: string | undefined;
   /** Constants that hold the address of `recipient`, which is a host then. Rules may name them. */
   aliases?: readonly string[] | undefined;
+  /** The recipient is a host, written in the code. */
+  isHost?: true | undefined;
+  /** The recipient is only a name from the code: whose address it holds, nobody has said. */
+  isName?: true | undefined;
+  /** The constant that holds the address of `recipient`. */
+  inCode?: string | undefined;
   /** The analysis itself knows this service as one that runs a model. */
   ai?: true | undefined;
   places: readonly Place[];
@@ -227,8 +233,12 @@ export interface ChangeItem {
   unread?: Pick<UnreadFile, 'reason' | 'name'> | undefined;
   /** For `unknown-recipient`: what makes the call, e.g. `fetch`. */
   via?: string | undefined;
-  /** For `unknown-recipient`: the recipient is a host and not a name from the code. */
+  /** The recipient is a host, written in the code. */
   isHost?: true | undefined;
+  /** The recipient is only a name from the code. A client gets no word of it. */
+  isName?: true | undefined;
+  /** The constant of the code that holds the address of `recipient`. */
+  inCode?: string | undefined;
   /** For `unknown-recipient`: nothing in the code suggests that data of a person goes there. */
   isPlain?: true | undefined;
   /** For a new field: why it was taken for personal data, as a sentence. */
@@ -303,7 +313,13 @@ export interface ChangeReview {
    * Who can get which fields in the new version, new or not (`null`: the log). Where one way ended this
    * says what still goes there.
    */
-  receives: { recipient: string | null; fields: string[] }[];
+  receives: {
+    recipient: string | null;
+    fields: string[];
+    /** As in `ChangeItem`. */
+    isHost?: true | undefined;
+    isName?: true | undefined;
+  }[];
   policy: { accepted: PolicyRef | null; proposed: PolicyRef | null; changed: boolean };
   notes: string[];
 }

@@ -542,6 +542,7 @@ html[data-dol=gotowe] .d-naruszenie .artefakt .art{font:400 max(17px,.9em)/1.4 v
 @media (min-width:64em){
 .d-raport{--op:51.58% 73.47%;--os:max(5.6vw,calc(51.32vw - 91.43svh))}
 .d-raport .kadr{height:max(100svh,540px);background:var(--kreda)}
+.d-raport .kadr>.tlo{background:#e7e3d8}/* the paper the floor of the first screen runs into (blok1.css, .blok2): the stone stands once, above */
 .wiersze{left:var(--os);top:13.45svh;width:calc(51.58vw + 45.56svh - min(15.4svh,7.7vw) - var(--os));z-index:1;container-type:inline-size}
 .wiersze>li{border:0}
 .rz{grid-template-columns:46% minmax(0,1fr) auto;align-items:end;height:5.3svh;min-height:0;padding:0 0 1.25svh;border-bottom:1.3px solid var(--tusz);font-size:min(3.1svh,3.2cqi);line-height:1}
@@ -789,46 +790,7 @@ html[data-dol=gotowe] .d.d-start .kroki li>.skutki-polecenia{position:absolute;l
 .d-final .kadr>.plyta{top:74svh;bottom:auto}
 .d-final .plyta a{color:var(--jasny);font-weight:500}
 }
-@media screen and (min-width:64em) and (min-height:33.75em){
-html[data-styk] .rozdzial-sceny :is(.scena,.akty){margin-bottom:-100svh}
-html[data-styk] .d-raport{margin-top:-100svh;z-index:2;background:none;scroll-margin-top:-76svh;--wers:min(7.64vw,15.28svh);--R:max(52px,round(down,9.6svh,1px));--rk:5.3svh;--kt:32.9svh;--kr:12.63svh;--ko:49.47svh;--kg:2.8svh;--fo:calc(max(19px,var(--wers)*.1816)*1.12)}
-html[data-styk] .styk{height:200svh;pointer-events:none}
-html[data-styk]:not([data-styk="3"]) .styk *{scroll-margin:-95svh 0 95svh}
-html[data-styk] .d-raport .kadr{position:sticky;top:0;height:100svh;background:none;opacity:0}
-html[data-styk] .d-raport .kadr>.tlo{display:none}
-html[data-styk] .wiersze{top:calc(round(13.5svh,1px) - .25px);width:calc(var(--wers)*7.94)}
-html[data-styk] .rz{grid-template-columns:46% 1fr auto;gap:0;height:calc(var(--R) + (var(--rk) - var(--R))*var(--otw));padding:0 0 calc(.62em - .22em*var(--otw));border-bottom-width:1.5px;font-size:var(--fo);line-height:1.15}
-html[data-styk] .rz code{font-size:.94em}
-html[data-styk] .brak{margin:-.1em 0;padding:.1em .42em}
-html[data-styk] .klinowy[open]>.rz{height:var(--R);padding-bottom:.62em;font-size:var(--fo);border-bottom-color:rgb(17 21 23/calc((1 - var(--otw))*6))}
-html[data-styk] .klin-tresc{height:calc(var(--kt)*var(--otw));padding:0}
-html[data-styk] .kroki3{padding-top:var(--kg)}
-html[data-styk]:not([data-styk="3"]) .klin-tresc{pointer-events:none}
-html[data-styk] .klin-obraz{top:calc(var(--kr)*-1);height:var(--ko);clip-path:inset(calc(var(--kr) - 3px) 0 -1px 0)}
-html[data-styk] .klin-obraz img{transform:translateY(calc((var(--otw) - 1)*(var(--ko)*.9 - var(--kr))))}
-html[data-styk] .d-raport :is(.kroki3,.kadr>h2,.znacznik){opacity:0;transition:opacity 160ms}
-html[data-styk="3"] .d-raport .kadr .kroki3,html:is([data-styk="2"],[data-styk="3"]) .d-raport .kadr:nth-child(n)>:is(h2,.znacznik){opacity:1;transition:opacity 260ms 120ms}
-html[data-styk] .d-raport>.cisza{--a:51.58vw;--u:min(1svh,.5vw);--dno:linear-gradient(90deg,#e0dace calc(var(--a) - 103svh),#e8e3d8 calc(var(--a) - 53svh),#ede8de calc(var(--a) - 18*var(--u)),#ece7dd calc(var(--a) + 7*var(--u)),#e8e3d9 calc(var(--a) + 27*var(--u)),#e4ded4 calc(var(--a) + 37*var(--u)),#d8d1c5 calc(var(--a) + 47*var(--u)),#d0c9bc calc(var(--a) + 57*var(--u)),#d2ccbf calc(var(--a) + 67*var(--u)),#ddd7cb calc(var(--a) + 77*var(--u)),#e8e2d8 calc(var(--a) + 93*var(--u)));background:linear-gradient(rgb(245 242 234/0),rgb(245 242 234/.16) 6svh,rgb(245 242 234/.5) 12svh,rgb(245 242 234/.84) 18svh,#f5f2ea 24svh),var(--dno)}
-html[data-styk] .d-raport>.cisza::before{content:'';display:block;position:absolute;inset:auto 0 100%;height:4svh;background:var(--dno);-webkit-mask-image:linear-gradient(transparent,#000);mask-image:linear-gradient(transparent,#000);pointer-events:none}
-html[data-styk] .rozdzial-sceny[data-postep="1.0000"]:has([data-stan=pelny]) .wiersze-sc{visibility:hidden}
-html[data-styk] .rozdzial-sceny[data-postep="1.0000"]:has([data-stan=pelny])~.dol .d-raport .kadr{opacity:1}
-html[data-styk] .rozdzial-sceny[data-postep="1.0000"]:has([data-stan=pelny])~.dol .wiersze{pointer-events:auto}
-html[data-styk] :is(.przypis,.akt-7 .akt-w){transition:opacity 160ms}
-html:is([data-styk="1"],[data-styk="2"],[data-styk="3"]) :is(.przypis,.rozdzial-sceny .pomin:not(:focus-visible)),html:is([data-styk="2"],[data-styk="3"]) .akt-7 .akt-w{opacity:0;pointer-events:none}
-html:is([data-styk="2"],[data-styk="3"]) .akt-7 .akt-w *{pointer-events:none}
-}
-@media screen and (min-width:100em) and (min-height:33.75em){
-html[data-styk] .d-raport{--wers:min(7.69vw,15.38svh)}
-}
-@media screen and (min-width:64em) and (max-aspect-ratio:16/9) and (min-height:33.75em),screen and (min-width:64em) and (min-height:33.75em) and (max-height:760px){
-html[data-styk] .d-raport{--rk:4.8svh;--kt:37.3svh;--kr:14.3svh;--ko:56svh;--kg:1.8svh}
-}
-@media screen and (min-width:64em) and (max-width:79.99em) and (min-height:33.75em){
-html[data-styk] .d-raport{--kt:40svh;--kr:15.3svh;--ko:60svh}
-}
-@media (prefers-reduced-motion:reduce){
-html[data-styk] :is(.kroki3,.kadr>h2,.znacznik,.przypis,.akt-w){transition:none!important}
-}
+
 @media (min-width:64em){
 .d-funkcje .kadr{height:max(100svh,84vw)}
 html[data-dol=gotowe] .d-funkcje .kadr{height:max(100svh,60vw)}

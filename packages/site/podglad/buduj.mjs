@@ -171,6 +171,10 @@ const zamienniki = {
     }));
     // ropa.ts is needed for one file name; a test compares it
     b.onResolve({ filter: /^\.\/ropa\.js$/ }, () => ({ path: join(tu, 'zamiast/ropa.js') }));
+    // the page takes no file that is too large to parse
+    b.onResolve({ filter: /^\.\/parsers\/marks\.js$/ }, () => ({
+      path: join(tu, 'zamiast/znaki.js'),
+    }));
     b.onResolve({ filter: /^@stonekeep\/core$/ }, () => ({ path: join(tu, 'zamiast/rdzen.js') }));
   },
 };

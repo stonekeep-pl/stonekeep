@@ -47,6 +47,18 @@ Nie ma w nim treści kodu, innych napisów ani wartości. W raporcie dla klienta
 Bez wpisu w `targets` odbiorca ma nazwę stałej z kodu i dopisek, że właściciel nie jest opisany.
 Gdy adres stoi wprost w kodzie, odbiorcą jest nazwa hosta.
 
+Wpis dla stałej mówi o adresie, który ona wtedy miała. `pr` i `wydanie` przestają na nim polegać, gdy kod wpisuje do tej
+stałej inny host niż we wcześniejszej wersji: pytają o ten host i podają obie nazwy, np. „api.partner.example (w kodzie:
+CRM_URL)”. Pytania nie ma, gdy host jest ten sam co wcześniej, ma własny wpis w `targets` albo zna go tylko serwer
+(`process.env.CRM_URL`). Adres domyślny też jest w kodzie: o nowy albo zmieniony host w
+`process.env.CRM_URL ?? 'https://…'`, w `getenv('CRM_URL') ?: '…'` i w `env('CRM_URL', '…')` pada pytanie, chyba że to
+`localhost` albo adres wewnętrzny. Tak samo z adresem, który kod sam wpisuje do zmiennej:
+`process.env.CRM_URL = 'https://…'`, `putenv('CRM_URL=https://…')`, `$_ENV['CRM_URL'] = '…'`.
+
+Adres złożony z kawałków (`'https://api.' + 'partner.example/v1'`) Stonekeep czyta w całości, a adres IP zapisany inaczej
+(`http://3405803783/`) podaje w zwykłej postaci. „Adres wewnętrzny” pisze tylko wtedy, gdy cały host stoi w kodzie. Gdy
+hosta nie widać do końca (`'https://api.' + x`), odbiorca jest nieustalony.
+
 Stonekeep zna z nazwy usługi AI i analityki oraz 16 innych odbiorców, po pakiecie albo adresie: Stripe,
 PayU, Przelewy24, GetResponse, MailerLite, Mailchimp, SMSAPI, Twilio, SendGrid, Resend, Mailgun, Postmark,
 Sentry, Google Analytics, Meta i pocztę (nodemailer, PHPMailer). Lista ze źródłem przy każdej pozycji jest
@@ -184,7 +196,15 @@ Znamy też miejsca, w których raport milczy albo mówi za mało. Sprawdź je sa
 - pole klasy, np. `this.notatka`, któremu przeczytany kod nie nadaje wartości. `pr` pokazuje samo połączenie, bez nazwy
   pola i bez pytania;
 - cały obiekt opisany tylko w JSDoc (`@param {Klient} k`) i przekazany do usługi, np. Mixpanel. `pr` pokazuje
-  połączenie, ale nie pola. Pojedyncze pole (`k.email`) znajduje.
+  połączenie, ale nie pola. Pojedyncze pole (`k.email`) znajduje;
+- sama nazwa hosta jako wartość domyślna zmiennej serwera, wstawiona do adresu: `https://${process.env.HOST ?? 'api.crm.pl'}`.
+  Przy polach z mapy danych raport podaje wtedy nazwę zmiennej, a wpis w `targets` dla tej nazwy wystarcza, żeby `pr`
+  nie zapytał o ten host;
+- adres domyślny podany inaczej, np. jako wartość domyślna parametru funkcji albo w schemacie biblioteki ustawień;
+- zmiana pliku `.env` albo innego pliku z ustawieniami serwera, np. nowy host w `CRM_URL`. Stonekeep nie czyta z nich
+  adresów, więc `pr` o nic wtedy nie pyta;
+- adres wpisany do zmiennej serwera inaczej, np. `Object.assign(process.env, { CRM_URL: '…' })` albo `$_SERVER['CRM_URL'] = '…'`;
+- `WebSocket`. Raport podaje nazwę wywołania, a nie host, z którym program się łączy.
 
 Bardzo duży projekt może potrzebować kilku GB pamięci. W naszych próbach `flows` zajmował do około 2,4 GB,
 a `pr`, który czyta dwie wersje kodu, do około 5 GB.

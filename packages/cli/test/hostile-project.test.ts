@@ -11,6 +11,7 @@ import {
   readdirSync,
   rmSync,
   symlinkSync,
+  truncateSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -568,7 +569,7 @@ describe('a file over the size of a schema, with no earlier map', () => {
     "import { Column, Entity } from 'typeorm';\n@Entity()\nexport class Pacjent {\n  @Column() diagnoza: string;\n}\n";
   const padding = (kb: number): string => `// ${'x'.repeat(kb * 1024)}\n`;
 
-  it('is a hole when its beginning shows a schema, and a warning when it does not', async () => {
+  it('is a hole when it has the marks of a schema, and a warning when it has none', async () => {
     const big = 5 * 1024 + 10;
     const { top, dir } = place({
       'src/pacjent.ts': `${ENTITY}${padding(big)}`,
@@ -580,17 +581,98 @@ describe('a file over the size of a schema, with no earlier map', () => {
     for (const file of ['src/pacjent.ts', 'api/openapi.yaml'])
       expect(said.incomplete.join('\n')).toMatch(
         new RegExp(
-          `${file.replace('.', '\\.')}: larger than \\d+ bytes, and its beginning shows a schema`,
+          `${file.replace('.', '\\.')}: larger than \\d+ bytes, and it has the marks of a schema`,
         ),
       );
 
-    // a large file of data, as a fixture or a lock file: by its beginning no schema, a warning
+    // a large file of data, as a fixture or a lock file: no schema, a warning
     const data = place({ 'dane/zamowienia.json': `[${'{"a":1},'.repeat(800_000)}{"a":1}]` });
     const quiet = await run(['scan', data.dir, '--dry-run', '--json'], data.top);
     expect(quiet.code).toBe(EXIT_OK);
     expect((JSON.parse(quiet.stdout) as { warnings: string[] }).warnings.join()).toContain(
-      'by its beginning it holds no schema',
+      'it has no marks of a schema',
     );
+  }, 60_000);
+
+  it('marks far from the beginning, in different pieces, cut in two or in UTF-16 are seen', async () => {
+    const MB = 1024 * 1024;
+    const parts = '{"components":{"schemas":{"Pacjent":{"properties":{"pesel":{}}}}},"info":"';
+    /** The key `openapi` begins at this byte of the file. */
+    const sorted = (at: number): string =>
+      `${parts}${'x'.repeat(at - parts.length - 3)}","openapi":"3.0.0"}${' '.repeat(6 * MB)}`;
+    const files = {
+      'api/daleko.json': sorted(200 * 1024),
+      'api/dalej.json': sorted(5 * MB + 77),
+      'api/przeciety.json': sorted(MB - 4),
+      'api/przecinek.json': sorted(MB - 8),
+      'src/encja.ts': `${padding(5 * 1024)}${ENTITY}`,
+    };
+    const { top, dir } = place(files);
+    writeFileSync(
+      join(dir, 'api/utf16.json'),
+      Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(sorted(3 * MB), 'utf16le')]),
+    );
+    // a word that only ends like a mark, cut so that its end begins a piece
+    const text = '{"openapi":"3","a":"'.padEnd(MB - 256 - 4, 'x');
+    writeFileSync(join(dir, 'api/zaden.json'), `${text}mojecomponents${'x'.repeat(5 * MB)}"}`);
+    const r = await run(['scan', dir, '--dry-run', '--json'], top);
+    const said = JSON.parse(r.stdout) as { incomplete: string[]; warnings: string[] };
+    expect(said.incomplete.map((x) => /^Skipped (.+?):/.exec(x)?.[1]).sort()).toEqual(
+      [...Object.keys(files), 'api/utf16.json'].sort(),
+    );
+    expect(said.warnings.join()).toContain('api/zaden.json');
+  }, 60_000);
+
+  it('is a hole exactly when a small file with the same keys would be read as a schema', async () => {
+    const pad = 'x'.repeat(5 * 1024 * 1024);
+    const [json, yaml] = [`,"info":"${pad}"}`, `\nopis: ${pad}\n`];
+    const fields = '"properties":{"imie":{"type":"string"},"pesel":{"type":["string","null"]}}';
+    const schemas = {
+      'a/adres.json': `{"$schema":"https://json-schema.org/draft/2020-12/schema",${fields}${json}`,
+      'a/typ.json': `{"type":"object","properties":{"pesel":{}}${json}`,
+      'a/pola.json': `{${fields}${json}`,
+      'a/lista.json': `{"type":"array","items":{${fields}}${json}`,
+      'a/pola.yaml': `properties:\n  imie:\n    type: string\n  pesel: { type: string }${yaml}`,
+      'a/api.yaml': `openapi: 3.1.0\npaths:\n  /p:\n    get: {}${yaml}`,
+      'a/drugi.yaml': `a: 1\n---\nswagger: "2.0"\ndefinitions:\n  Pacjent: {}${yaml}`,
+    };
+    const data = {
+      'b/katalog.json': `{"$schema":"./katalog.schema.json","properties":{"pesel":{"waga":1,"type":"tekst"},"b":2}${json}`,
+      'b/wnetrze.json': `{"dane":[{"openapi":"3.0.0","components":{},${fields}}]${json}`,
+      'b/wiersze.json': `[{"openapi":"3.0.0","components":{},${fields}},"${pad}"]`,
+      'b/tlumaczenia.yaml': `swagger: Dokumentacja\ncomponents:\n  przycisk: Zapisz\nproperties:\n  kolor: Kolor${yaml}`,
+      'b/blok.yaml': `opis: |\n  openapi: 3.0.0\n  components:\n    a: b${yaml}`,
+    };
+    const read = async (files: Record<string, string>) => {
+      const { top, dir } = place(files);
+      const r = await run(['scan', dir, '--dry-run', '--json'], top);
+      return (JSON.parse(r.stdout) as { incomplete: string[] }).incomplete
+        .map((x) => /^Skipped (.+?):/.exec(x)?.[1] ?? '')
+        .filter((x) => x !== '')
+        .sort();
+    };
+    expect(await read({ ...schemas, ...data })).toEqual(Object.keys(schemas).sort());
+  }, 120_000);
+
+  it('is searched up to a limit, and says so', async () => {
+    const { top, dir } = place();
+    const file = join(dir, 'zrzut.json');
+    writeFileSync(file, '{"openapi":"3"');
+    truncateSync(file, 51 * 1024 * 1024);
+    const r = await run(['scan', dir, '--dry-run'], top);
+    expect(r.stderr).toContain('w pierwszych 50 MB nie widać schematu, reszty nie przejrzano');
+  }, 60_000);
+
+  it('the map has fields from it: that is what is said, and not that there is no schema', async () => {
+    const { top, dir } = place({ 'src/pacjent.ts': ENTITY });
+    await run(['scan', dir], top);
+    writeFileSync(join(dir, 'src/pacjent.ts'), padding(5 * 1024 + 10));
+    for (const command of ['scan', 'check']) {
+      const r = await run([command, dir], top);
+      expect(r.code).not.toBe(EXIT_OK);
+      expect(r.all).toContain('src/pacjent.ts: plik jest za duży (limit: 5 MB), a mapa danych ma');
+      expect(r.all).not.toContain('nie widać w nim schematu');
+    }
   }, 60_000);
 
   it('pr: a field of a file that is there and was not read is not gone, it is a gap', async () => {

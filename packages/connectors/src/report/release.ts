@@ -11,7 +11,7 @@
  */
 import { createHash } from 'node:crypto';
 import {
-  isInnerAddress,
+  isInnerRecipient,
   isKnownService,
   serviceLabel,
   RECORD_COLUMNS,
@@ -140,6 +140,8 @@ const TO_OWN = [
   'Dane mogą trafić do kolejnego własnego systemu',
   'Do czego ten system potrzebuje tych danych?',
 ] as const;
+/** An address inside the network of the client: whose system it is, the code does not say. */
+const TO_INNER = ['Dane mogą trafić do kolejnego systemu w sieci wewnętrznej', TO_OWN[1]] as const;
 const OTHER: Partial<Record<ChangeKind, string>> = {
   'control-changed': 'Zmieniono zasady kontroli',
   'exception-ended': 'Skończył się czas, na który dopuszczono przekazywanie danych',
@@ -199,7 +201,7 @@ function namesOfCalls(calls: readonly ChangeItem[]): string {
     isKnownService(i)
       ? serviceLabel(i.recipient ?? '')
       : i.isHost && i.recipient !== undefined
-        ? spokenRecipient(i.recipient)
+        ? spokenRecipient(i)
         : undefined,
   );
   const names = [...new Set(said.filter((x) => x !== undefined))].sort();
@@ -376,7 +378,11 @@ export function buildReleaseReport(input: ReleaseReportInput): {
         ? TO_UNKNOWN
         : i.kind === 'new-recipient' && i.sink === 'own'
           ? TO_OWN
-          : WAY_KINDS[i.kind];
+          : i.kind === 'new-recipient' && isInnerRecipient(i)
+            ? TO_INNER
+            : i.kind === 'new-recipient' && i.isName
+              ? TO_UNKNOWN
+              : WAY_KINDS[i.kind];
     const other = OTHER[i.kind];
     const fact = FACT[i.kind];
     const stopped = i.decision === 'block';
@@ -414,12 +420,7 @@ export function buildReleaseReport(input: ReleaseReportInput): {
       entries.push({
         ...base,
         what: way[0],
-        to:
-          i.recipient !== undefined
-            ? spokenRecipient(i.recipient)
-            : i.sink === 'log'
-              ? LOG
-              : 'odbiorca nieustalony',
+        to: i.recipient !== undefined ? spokenRecipient(i) : i.sink === 'log' ? LOG : NOT_KNOWN,
         state: stopped ? 'stopped' : i.decision === 'review' && !named ? 'open' : 'settled',
         question:
           i.decision === 'show' || named
@@ -435,7 +436,7 @@ export function buildReleaseReport(input: ReleaseReportInput): {
         ...base,
         what: other,
         about: i.kind === 'control-changed' ? 'zasady uzgodnione dla projektu' : base.about,
-        to: i.recipient === undefined ? null : spokenRecipient(i.recipient),
+        to: i.recipient === undefined ? null : spokenRecipient(i),
         state: stopped ? 'stopped' : 'open',
         question:
           i.kind === 'control-changed'
@@ -494,10 +495,14 @@ export function buildReleaseReport(input: ReleaseReportInput): {
   const line = (e: ReleaseEntry): string => `${e.what}: ${e.about}${e.to ? `, ${e.to}` : ''}`;
   // a way that ended says nothing about the others: the reader must not think that nothing goes there
   const still = (to: string | null, gone: string): string => {
-    const all = review.receives.find(
-      (x) => (x.recipient === null ? LOG : spokenRecipient(x.recipient)) === to,
+    // several recipients can have the same words: an inner address, one that nobody knows
+    const all = review.receives.filter(
+      ({ recipient, ...x }) =>
+        (recipient === null ? LOG : spokenRecipient({ recipient, ...x })) === to,
     );
-    const left = [...new Set((all?.fields ?? []).map((id) => about(id)))].filter((x) => x !== gone);
+    const left = [...new Set(all.flatMap((x) => x.fields).map((id) => about(id)))].filter(
+      (x) => x !== gone,
+    );
     return left.length === 0
       ? ''
       : `, ale ${to === LOG ? 'do tego dziennika' : 'do tego odbiorcy'} nadal trafia: ${left.join(', ')}`;
@@ -682,8 +687,14 @@ export function buildReleaseReport(input: ReleaseReportInput): {
   };
 }
 
-const spokenRecipient = (name: string): string =>
-  isInnerAddress(name) ? 'adres wewnętrzny' : flat(name).slice(0, 80);
+const NOT_KNOWN = 'odbiorca nieustalony';
+/** For the client: a host or a name that a person has given, and no name from the code. */
+const spokenRecipient = (i: Pick<ChangeItem, 'recipient' | 'isHost' | 'isName'>): string =>
+  isInnerRecipient(i)
+    ? 'adres wewnętrzny'
+    : i.isName || i.recipient === undefined
+      ? NOT_KNOWN
+      : flat(i.recipient).slice(0, 80);
 
 /** The part after the colon names files. The engineers have it in the technical file. */
 const withoutPlace = (gap: string): string => gap.replace(/ \([^)]*\)/g, '').split(':')[0] ?? gap;

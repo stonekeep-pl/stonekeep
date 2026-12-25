@@ -8,7 +8,7 @@
  */
 import { isComponentFile } from '../../changes/component.js';
 import { holdsCode } from '../analyse.js';
-import { foreignForms, addresses } from './address.js';
+import { foreignForms, addresses, addressPieces, hostOf } from './address.js';
 import { DECLARATIONS } from './files.js';
 import { ADDRESS_PROPS, OPENED } from './exits.js';
 import { own } from './own.js';
@@ -92,8 +92,8 @@ const MAX_TYPE_DEPTH = 6;
 const LIST_TYPES = new Set(['Array', 'ReadonlyArray', 'Set', 'Iterable']);
 
 export const IDENTIFIER_LIKE = /^[\p{L}_$][\p{L}\p{N}_$.:-]{0,79}$/u;
-/** The host alone: a login before `@` is skipped and never taken for one. */
-const URL_HOST = /^https?:\/\/(?:[^/?#@]*@)?(?![^/?#]*@)([a-z0-9.-]+)(?=$|[/:?#])/i;
+/** The only text of numbers that is kept: it can be the host of an address. */
+const IPV4 = /^(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?$/;
 const MASK_TEXT =
   /^(?=.*[*•xX#])[*•xX#.\s-]+$|\*{2,}|•{2,}|^\[?(?:redacted|masked|hidden|ukryt[eoy])\]?$/i;
 
@@ -105,11 +105,18 @@ const toAddress = (e: Expr, pos: Pos): Expr => ({
   args: [{ e, pos }],
 });
 
-export function literalFacts(text: string): { str?: string; host?: string; mask?: boolean } {
-  const host = URL_HOST.exec(text)?.[1]?.toLowerCase();
-  if (host !== undefined) return { host };
-  const out: { str?: string; host?: string; mask?: boolean } = {};
-  if (text === '' || text === '0' || IDENTIFIER_LIKE.test(text)) out.str = text;
+interface LiteralFacts {
+  str?: string;
+  host?: string;
+  /** See `hostOf`. */
+  open?: string;
+  mask?: boolean;
+}
+export function literalFacts(text: string): LiteralFacts {
+  const address = hostOf([text]);
+  if (address) return address;
+  const out: LiteralFacts = {};
+  if (text === '' || text === '0' || IDENTIFIER_LIKE.test(text) || IPV4.test(text)) out.str = text;
   if (MASK_TEXT.test(text)) out.mask = true;
   return out;
 }
@@ -1534,8 +1541,6 @@ class FileLowering {
           s.literal.getStart(this.source) + 1,
         );
       });
-      const { host } = literalFacts(`${node.head.text}${node.head.text.endsWith('/') ? '' : '/'}`);
-      const complete = host !== undefined && /^https?:\/\/[^/]+[/?]/.test(node.head.text);
       return {
         k: 'tmpl',
         pos,
@@ -1546,7 +1551,10 @@ class FileLowering {
           [node.head, ...node.templateSpans.map((s) => s.literal)].some(
             (x) => literalFacts(x.text).mask === true,
           ) || undefined,
-        host: complete ? host : undefined,
+        ...addressPieces(
+          [node.head.text, ...node.templateSpans.flatMap((s) => [undefined, s.literal.text])],
+          false,
+        ),
         start: node.head.text.slice(0, 4),
         into: addresses(
           node.templateSpans.map((_, i) =>
@@ -1764,14 +1772,16 @@ class FileLowering {
         }
         parts.unshift(left);
         const first = this.expr(left);
-        const host = first.k === 'lit' ? first.host : undefined;
         return {
           k: 'tmpl',
           pos,
           parts: parts.map((x, i) => (i === 0 ? first : this.expr(x))),
           partPos: parts.map((x) => this.pos(x)),
           concat: true,
-          host,
+          ...addressPieces(
+            parts.map((x) => (ts.isStringLiteralLike(x) ? x.text : undefined)),
+            true,
+          ),
           start: first.k === 'lit' ? first.start : undefined,
           into: addresses(
             parts.map((_, i) => {
@@ -1814,6 +1824,10 @@ class FileLowering {
           op: '+=',
           target: this.expr(node.left),
           value: this.expr(node.right),
+          address: addressPieces(
+            [undefined, ts.isStringLiteralLike(node.right) ? node.right.text : undefined],
+            true,
+          ).address,
         };
       case K.QuestionQuestionEqualsToken:
       case K.BarBarEqualsToken:

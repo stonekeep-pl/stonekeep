@@ -22,9 +22,9 @@ import {
 } from './mat.js';
 import { KAMIEN, SWIATLO } from './kamien-dane.js';
 import * as S from './skora.glsl.js';
-import { KADRY, POZA, cienHero, domyslna, droga } from './poza.js';
+import { POZA, cienHero, domyslna } from './poza.js';
 import { KSZTALT, NAJWEZSZY } from './przejscie.js';
-import { KU, LOSY, PRZEZ, linia, ustawLinie } from './zlom.js';
+import { KU, PRZEZ, linia, ustawLinie } from './zlom.js';
 
 const SPOKOJ = 260; // ms without a change before the refinement starts: longer than the pause between two steps of a wheel that is turned on
 const BIAS = [0.5, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 0.5, 0, 0.5, 0.5, 0.5, 1];
@@ -116,12 +116,6 @@ const pudlo = (l) => {
     b = Math.min(...y);
   return { x: a, y: b, szer: Math.max(...x) - a, wys: Math.max(...y) - b };
 };
-/** Azimuth 0 looks from the viewer, 90 from the right. */
-const kierunek = (az, el) => [
-  Math.sin(az * RAD) * Math.cos(el * RAD),
-  Math.sin(el * RAD),
-  Math.cos(az * RAD) * Math.cos(el * RAD),
-];
 
 /**
  * The late lamp. The shadow on the wall always shows the outline the viewer knows, so the stone that throws it is turned towards
@@ -228,7 +222,7 @@ export function createScene(canvas, opcje = {}) {
   function ustawLampe() {
     const klucz = gosc ? gosc.klucz(poza, ...box) : box.join();
     if (PN?.klucz === klucz) return;
-    PN = gosc ? gosc.lampa(poza, ...box) : cienHero(...box, uklad, opcje.rama);
+    PN = gosc ? gosc.lampa(poza, ...box) : cienHero(...box, uklad, typeof opcje.rama === 'function' ? opcje.rama(...box) : opcje.rama);
     PN.klucz = klucz;
     SLAJD = poznaLampa(PN);
   }
@@ -237,7 +231,6 @@ export function createScene(canvas, opcje = {}) {
   /* ---------- geometry: made once in a worker, kept for a lost context ---------- */
   let kamien,
     stopy,
-    modul = null, // the inside of the stone: wnetrze.js, fetched after the first picture
     kamienGotowy = null;
   const wersja = new URL(import.meta.url).search; // the query of this file carries the version of the release to everything it loads
   /** Work for a worker of its own, which goes when it is done. Where there is no worker the module is loaded into the page, and not before. */
@@ -268,6 +261,9 @@ export function createScene(canvas, opcje = {}) {
       r.postMessage([co, g]);
     });
 
+  // m: where the hairline from the top begins, a little above the rib of the honed face it is drawn on (opcje.rysaZGory may say it)
+  const RYSA_OD = typeof opcje.rysaZGory === 'number' ? opcje.rysaZGory : 2.93;
+
   /* ---------- programs ---------- */
   const E = G.VS_EKRAN;
   const PROGRAMY = {
@@ -288,8 +284,6 @@ export function createScene(canvas, opcje = {}) {
     potem: {
       glebia: [G.VS_GLEBIA, G.FS_GLEBIA],
       wstega: [G.VS_WSTEGA, G.FS_GLEBIA],
-      okruchy: [G.VS_OKRUCHY, G.FS_OKRUCHY],
-      pylek: [G.VS_PYLEK, G.FS_PYLEK],
       odbitka: [E, G.FS_ODBITKA],
       arkusz: [E, G.FS_ARKUSZ],
       dodaj: [E, G.FS_DODAJ],
@@ -373,12 +367,6 @@ export function createScene(canvas, opcje = {}) {
       e[k] = gl.getExtension(x);
     if (!e.f32) return porazka('brak renderowania do tekstur zmiennoprzecinkowych');
     const z = { e, p: {}, u: {}, vao: {}, teraz: '', stoper: [] };
-    // Without the quarry the stone goes on alone; the page shows its stills for the acts inside
-    const bezWnetrza = (tekst) => {
-      if (!aktualne()) return;
-      wnetrzeOk(false);
-      emit('blad', Object.assign(new Error(tekst), { kod: 'wnetrze' }));
-    };
     let reszta;
     try {
       const znacz = (k, t) => ((st.start ??= {})[k] = Math.round(performance.now() - (t ?? t00)));
@@ -404,12 +392,7 @@ export function createScene(canvas, opcje = {}) {
       znacz('wgrane');
       Z = z;
       // Where the visitor stands now the picture may need more than the stone: then it waits for that, and no still is taken away too early
-      if (
-        poza.ziarno > 0 ||
-        poza.prostowanie > 0 ||
-        (poza.okruchy > 0 && poza.okruchy < 1) ||
-        poza.swiat > 0
-      )
+      if (poza.prostowanie > 0 || poza.swiat > 0)
         z.reszta = await reszta;
       if (!aktualne()) return;
       rozmiar();
@@ -419,54 +402,17 @@ export function createScene(canvas, opcje = {}) {
       if (!z.reszta || !aktualne()) return;
       // The first opening of the stone must not pay for the first use of its programs
       for (const p of [
-        { swiat: 0, szczelina: 0, rysa: 1, ziarno: 1 },
-        { swiat: 0, szczelina: 20, okruchy: 0.5 },
+        { swiat: 0, szczelina: 0, rysa: 1 },
+        { swiat: 0, szczelina: 20 },
       ]) {
         await spokojnie(aktualne);
         if (!aktualne() || !(await rozgrzej([p], aktualne))) return;
       }
       zmien();
-      if (opcje.wnetrze === false) return;
+      wnetrzeOk(false); // the stone has no inside any more: the white room is the whole scene
     } catch (blad) {
       if (aktualne()) porazka(blad.message);
       return;
-    }
-    /* the inside: its code, its programs and its data come when the first picture stands, and are made behind it */
-    try {
-      modul ??= import(`./wnetrze.js${wersja}`).then(({ createWnetrze }) =>
-        createWnetrze(narzedzia),
-      );
-      const w = await modul;
-      if (!aktualne()) return;
-      const [ok] = await Promise.all([
-        kompiluj(z, w.PROGRAMY, bezWnetrza, 'kompilacjaWnetrzaMs'),
-        w.plan(),
-      ]);
-      if (!ok || !aktualne()) return;
-      const t1 = performance.now();
-      if (!(await w.wyslij(z, aktualne))) return;
-      z.wnetrze = w;
-      // First use of its programs: on a card that has never seen them the driver stops for a tenth of a second. So it waits for a pause of the visitor, until he comes
-      // to the break; not at all when the picture is needed now
-      for (const k of [droga(0.45, poza, uklad), droga(0.58, poza, uklad), KADRY[uklad].punkt]) {
-        await spokojnie(aktualne, 2e4, () => poza.szczelina > 0);
-        if (!aktualne()) return;
-        const p = { ...k, swiat: k === KADRY[uklad].punkt ? 1 : 0.3, szczelina: 110 };
-        if (!(await rozgrzej([{ ...p, kanal: 0.5, impuls: 1, wsiak: 0.5, dostep: 0.5 }], aktualne)))
-          return;
-        if (pilne()) break; // the visitor is already there: once is enough, so that the first whole picture does not stop him
-      }
-      if (!aktualne()) return;
-      zarysCienia(); // for the print of the shadow at the end of the chapter: made in this calm moment, not when it is asked for
-      st.wysylkaWnetrzaMs = performance.now() - t1;
-      st.wnetrzeMs ||= performance.now() - t00;
-      performance.mark?.('scena-wnetrze'); // for the tests: from here on every act is drawn live
-      wnetrzeOk(true);
-      emit('wnetrze', pomiary());
-      if (poza.swiat > 0) zmien();
-    } catch (blad) {
-      z.wnetrze = null;
-      bezWnetrza(blad.message);
     }
   }
   /** A moment of calm for work that could be felt: nothing moved for a fifth of a second; `najdluzej` at most; none at all when the picture is needed (now, or soon: dosc). */
@@ -661,39 +607,6 @@ export function createScene(canvas, opcje = {}) {
   }
   const TRI = gl.LINEAR_MIPMAP_LINEAR,
     gest = lekka ? 0.5 : 1;
-  /** Tools for things baked on the card; sprzatnij() throws the scaffolding away. */
-  function piec(z) {
-    gl.disable(gl.BLEND);
-    gl.disable(gl.DEPTH_TEST);
-    gl.disable(gl.CULL_FACE);
-    const zuzyte = [],
-      tymczasem = [];
-    const upiecz = (prog, w, h, u, ...cele) => {
-      zuzyte.push(plotno(...cele));
-      gl.viewport(0, 0, w, h);
-      uzyj(z, prog, u);
-      ekran(z);
-    };
-    const mip = (t, aniz = 4) => {
-      gl.activeTexture(gl.TEXTURE15);
-      gl.bindTexture(gl.TEXTURE_2D, t);
-      gl.generateMipmap(gl.TEXTURE_2D);
-      if (z.e.aniz) gl.texParameterf(gl.TEXTURE_2D, z.e.aniz.TEXTURE_MAX_ANISOTROPY_EXT, aniz);
-    };
-    const roboczo = (w, h, f) => {
-      const t = tekstura(w, h, f, 1, gl.NEAREST, gl.NEAREST);
-      tymczasem.push(t);
-      return t;
-    };
-    const uLos = [13, roboczo(256, 256, gl.R32F)];
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 256, gl.RED, gl.FLOAT, LOSY);
-    const sprzatnij = () => {
-      tymczasem.forEach((t) => gl.deleteTexture(t));
-      zuzyte.forEach((f) => gl.deleteFramebuffer(f));
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    };
-    return { upiecz, mip, roboczo, sprzatnij, uLos };
-  }
 
   /* ---------- buffers and maps of the stone, once per context ---------- */
   /** Lets the page breathe: goes on when the card has done what it was given, so nothing on the page ever waits for the card. */
@@ -1142,24 +1055,7 @@ export function createScene(canvas, opcje = {}) {
    * in the gap; past the lips there is only the quarry. A function of the pose, so it runs back the same way.
    */
   function zOka(p) {
-    if (p.szczelina < 25) return p;
-    const oko = [p.okoX, p.okoY, p.okoZ],
-      l = kamien.wstega.linia,
-      j = clamp(Math.round(((p.okoY + 0.3) / 3.6) * 1024 - 0.5), 0, 1023),
-      d = dot(oko, KU) - l[2 * j + 1],
-      bok = Math.abs(dot(oko, PRZEZ) - l[2 * j]);
-    if (d < 0.006 && d > -6 && bok < 3) return { ...p, swiat: 1 };
-    if (p.swiat >= 1 && d > 1.2) return p;
-    const g = plynnie(25, 70, p.szczelina),
-      w = Math.log(Math.max(d, 0.01)),
-      blisko = (a, b) => g * plynnie(-Math.log(a), -Math.log(b), -w);
-    return {
-      ...p,
-      // Before the lips the eye alone decides: the last bright strip of the gallery leaves the frame by itself and is never cut off
-      swiat: Math.max(d < 1.2 ? 0 : p.swiat, 0.62 * blisko(4.8, 1.7)),
-      podSwiatlo: Math.max(p.podSwiatlo, 0.55 * blisko(3.6, 0.8)),
-      przezSzpare: plynnie(0.15, 0.85, d),
-    };
+    return p; // no quarry behind the gap: through the open stone the room is seen, and its light on the break
   }
   /** The ribbon on the screen: the only part where the quarry can show. wewnatrz: the eye is already behind it. */
   function wstega(p, w, h) {
@@ -1208,44 +1104,6 @@ export function createScene(canvas, opcje = {}) {
   }
   const limo = (t, sila) =>
     [1, 0.96, 0.88].map((q, j) => (q * (1 - t) + LIMONKA[j] * 1.25 * t) * sila);
-  /** What the inside of the stone needs of the scene: one context, one set of tools. */
-  const narzedzia = {
-    gl,
-    uklad,
-    lekka,
-    st,
-    BIAS,
-    wzrok: (spocz) => wzrok(spocz),
-    TRI,
-    E,
-    FS_GLEBIA: G.FS_GLEBIA,
-    LIMONKA,
-    halton,
-    kierunek,
-    plynnie,
-    uzyj,
-    ekran,
-    siec,
-    tekstura,
-    plotno,
-    piec,
-    glebie,
-    pamiec,
-    kamera,
-    naPlotno: (...a) => naPlotno(...a),
-    oddech,
-    chwila,
-    pilne,
-    pelna: () => H, // height of the canvas, however small the picture in motion is
-    ruszaSie: () => performance.now() - zmiana < 120,
-    rzut: (...a) => rzut(...a),
-    pudlo,
-    zamow,
-    kamien: () => kamien,
-    pokojWDali: (...a) => pokojWDali(...a),
-    zaslon: (...a) => zaslon(...a),
-  };
-
   /**
    * One picture of the pose. i < 0: the frame of motion, straight to the canvas with MSAA;
    * i >= 0: sample i of the refined still, linear, to the target of the caller.
@@ -1259,21 +1117,19 @@ export function createScene(canvas, opcje = {}) {
     SW = gosc ? gosc.swiatlo(p) : DZIEN;
     // The first picture may stand before the programs of the break and of the report are there: until then the whole stone and its whole shadow
     if (!Z.reszta)
-      p = { ...p, swiat: +(p.swiat >= 1), prostowanie: 0, papier: 0, okruchy: 0, ziarno: 0 };
+      p = { ...p, swiat: +(p.swiat >= 1), prostowanie: 0, papier: 0 };
     if (p.prostowanie > 0 || p.papier > 0) odbij(p);
     const w0 = p.swiat > 0 && p.swiat < 1 ? wstega(p, w, h) : null; // where on the screen the gap lies; null: nowhere
-    // Until the quarry is ready there is only darkness behind the lips, never the gallery seen through the stone
-    const srodek = Z.wnetrze
-      ? Z.wnetrze.rysuj
-      : (p2, i2, c2, w2, h2, okno) => {
-          gl.bindFramebuffer(gl.FRAMEBUFFER, c2);
-          if (okno) {
-            gl.enable(gl.SCISSOR_TEST);
-            gl.scissor(...okno);
-          }
-          gl.clearBufferfv(gl.COLOR, 0, [0.004, 0.0045, 0.005, 1]);
-          gl.disable(gl.SCISSOR_TEST);
-        };
+    // There is no quarry behind the stone: a pose that asks for it gets darkness
+    const srodek = (p2, i2, c2, w2, h2, okno) => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, c2);
+      if (okno) {
+        gl.enable(gl.SCISSOR_TEST);
+        gl.scissor(...okno);
+      }
+      gl.clearBufferfv(gl.COLOR, 0, [0.004, 0.0045, 0.005, 1]);
+      gl.disable(gl.SCISSOR_TEST);
+    };
     if (p.swiat >= 1 || w0?.wewnatrz) return srodek(p, i, cel, w, h);
     if (w0?.okno) srodek(p, i, cel, w, h, w0.okno);
     zewnatrz(w0?.okno ? p : { ...p, swiat: 0 }, i, cel, w, h);
@@ -1290,22 +1146,6 @@ export function createScene(canvas, opcje = {}) {
     gl.cullFace(gl.BACK);
   };
 
-  /** The front of the stone, laid before everything in the depth alone: what the quarry would draw behind it costs nothing. */
-  function zaslon(p, dx, dy, w, h) {
-    const k = kamera(p, w, h, dx, dy),
-      MM = ruchy(p);
-    if (!MM || !Z.reszta) return;
-    gl.enable(gl.CULL_FACE); // only what looks at the eye: its far side lies behind the gap
-    gl.cullFace(gl.BACK);
-    gl.depthRange(0, 0);
-    gl.colorMask(false, false, false, false);
-    [
-      ['L', 0],
-      ['P', 2],
-    ].forEach((c, j) => rysujCzesci(Z, 'glebia', [c], { uPVM: mm(k.PV, MM[j]) }));
-    gl.colorMask(true, true, true, true);
-    gl.depthRange(0, 1);
-  }
   /** The feet of both parts on the floor, for the mirror of the stone in it. */
   const stopyU = (MM) =>
     stopy.flatMap((s, j) =>
@@ -1316,27 +1156,6 @@ export function createScene(canvas, opcje = {}) {
         return [q[0], q[2], q2[0], q2[2]];
       }),
     );
-  /**
-   * The real room where nothing nearer stands: seen from deep inside through the far opening. The way out of the stone and the way along the wall are one
-   * path, so the picture does not change when the eye comes out; spocz: one sample of the still.
-   */
-  function pokojWDali(p, spocz, dx, dy, w, h) {
-    const k = kamera(p, w, h, dx, dy);
-    uzyj(Z, 'sala', {
-      uJeden: 1,
-      uWyj: [2 ** p.ekspozycja, spocz ? 1 : 0, 1 / 255, 0],
-      ...Z.swiat,
-      ...SW.druk,
-      uKontR: [kamien.pokoj.kontakt.r, p.szczelina / 7000, (p.szczelina * 6) / 7000, linia(0)],
-      ...salaU(p),
-      uOko: k.oko,
-      uPromien: k.promien,
-      uStopy: stopyU(ruchy(p) ?? [I4()]),
-    });
-    ekran(Z);
-    st.rysowania++;
-    st.trojkaty++;
-  }
   const wzrok = (spocz, wSzparze = false) =>
     WZROK[spocz ? 0 : wSzparze || rozmiarKlatki < 0.85 ? 2 : 1];
   function zewnatrz(p, i, cel, w, h) {
@@ -1448,10 +1267,13 @@ export function createScene(canvas, opcje = {}) {
       uTryb: [
         ciemno ? 1 : 0,
         portal ? clamp(2 * p.swiat, 0.001, 1) : 0,
-        3.7 * rysa - 0.1,
-        M || !rysa ? 0 : 0.0021 * Math.min(1, 4 * rysa),
+        opcje.rysaZGory ? RYSA_OD - (RYSA_OD + 0.3) * rysa : 3.7 * rysa - 0.1,
+        // from the top the hairline stays under the first millimetres of the gap, so that the line never gets thinner as it opens
+        !rysa || (M && !(opcje.rysaZGory && p.szczelina < 4)) ? 0 : opcje.rysaZGory ? 0.003 : 0.0021 * Math.min(1, 4 * rysa),
       ],
+      uZGory: opcje.rysaZGory ? 1 : 0,
       uSzpara: sc([0.96, 1, 1.04], p.swiatloSzpary * (1 - 0.8 * p.podSwiatlo)),
+      uZlom: opcje.zlom ?? [0.18, 7, 1], // the break in the light of the room: how deep it reaches from the far rim (m), its strength, the glint of the crests
       uZyla: [0, 0.2, 0, 0],
       uLim: limo(1, 1),
       uRoz: M
@@ -1526,56 +1348,6 @@ export function createScene(canvas, opcje = {}) {
       gl.disable(gl.SCISSOR_TEST);
       gl.enable(gl.DEPTH_TEST);
     }
-    /* crumbs of the break, the grain */
-    const px = h / (2 * k.f),
-      sypie = p.okruchy > 0 && p.okruchy < 1;
-    if (sypie || p.ziarno > 0) {
-      gl.bindVertexArray(Z.pusty);
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      const w2 = {
-        uPV: k.PV,
-        uOko: k.oko,
-        uWyj: wsp.uWyj,
-        uPrzez: PRZEZ,
-        uKu: KU,
-        uLinia: [9, Z.linia],
-      };
-      if (sypie) {
-        uzyj(Z, 'okruchy', {
-          ...w2,
-          uOkr: [p.okruchy, p.szczelina / 1000, px, 0],
-        });
-        gl.drawArrays(gl.POINTS, 0, 150);
-        st.rysowania++;
-      }
-      if (p.ziarno > 0) {
-        const q = [p.ziarnoX, p.ziarnoY, p.ziarnoZ],
-          n2 = KAMIEN.sciecie,
-          rr2 = 0.007 * p.ziarno,
-          od = dot(q, n2) - n2[3];
-        const w3 = {
-          ...w2,
-          uSzum: wsp.uSzum,
-          uJeden: 1,
-          uL: wsp.uL,
-          uLk: wsp.uLk,
-          uPyl: [...add(q, n2.slice(0, 3), rr2), rr2],
-          uPylN: [n2[0], n2[1], n2[2], clamp(1 - Math.abs(od) / 0.02)],
-          uPyl3: q,
-          uOsX: k.v.x,
-          uOsY: k.v.y,
-          uOsZ: k.v.z,
-          uObrotZ: p.ziarnoObrot * RAD,
-        };
-        for (const cz of [1, 0]) {
-          uzyj(Z, 'pylek', { ...w3, uPx: [px, cz] });
-          gl.drawArrays(gl.POINTS, 0, 1);
-          st.rysowania++;
-        }
-      }
-      gl.disable(gl.BLEND);
-    }
     gl.depthMask(true);
   }
 
@@ -1643,7 +1415,7 @@ export function createScene(canvas, opcje = {}) {
               p.blysk,
               p.blyskDo,
               y,
-              0.6 * plynnie(0, 0.05, p.cienLont) * (1 - plynnie(0.95, 1, p.cienLont)),
+              0, // no glow at the tip: light that falls through a gap has no fuse
             ],
           }
         : { uWieO: [0, 0, 1, 0] }),
@@ -1777,14 +1549,12 @@ export function createScene(canvas, opcje = {}) {
           [0.8, 2.3],
         ].map(([x, y]) => R(naScianie(-x, y))),
       ),
-      ziarno: R([p.ziarnoX, p.ziarnoY, p.ziarnoZ]),
       napis: null,
       rozjazd: null,
       nisze: null,
       pasma: p.prostowanie > 0 && p.swiat === 0 ? miejscaPasm : null,
       czesci: M ? 2 : 1,
     };
-    if (Z.wnetrze && p.swiat > 0) Z.wnetrze.kotwice(o, p, W, H, sz, wy);
     return o;
   }
 
@@ -2026,7 +1796,6 @@ export function createScene(canvas, opcje = {}) {
         Z.kont,
         Z.stopa,
         Z.krysztal,
-        ...(Z.wnetrzeT ?? []),
       ])
         gl.deleteTexture(t ?? null);
       for (const f of Z.cienF ?? []) gl.deleteFramebuffer(f);

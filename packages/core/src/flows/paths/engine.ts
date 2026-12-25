@@ -22,7 +22,7 @@ import {
 } from './apis.js';
 import { callGlobal, callLib, callPhp, construct } from './calls.js';
 import type { Arg, Cls, Expr, Fn, Param, ParamHint, Pattern, Pos, Program, Stmt } from './ir.js';
-import { NAMES_ADDRESS, OWN_ADDRESS, isOwnHost } from './address.js';
+import { NAMES_ADDRESS, OWN_ADDRESS, hostOf, isOwnHost, nameWithHost } from './address.js';
 import { ADDRESS_PROPS, INSIDE, SOCKETS } from './exits.js';
 import { isContainer } from './fix.js';
 import type { PathRecipient } from './report.js';
@@ -52,6 +52,8 @@ import {
   calledFrom,
   keptInObject,
   oneOfMany,
+  hostsIn,
+  writtenHosts,
   retaint,
   taintKey,
   withoutFar,
@@ -107,6 +109,11 @@ export interface EngineOptions {
    * project that would be a question at every second log.
    */
   askIn?: ReadonlySet<string> | undefined;
+  /**
+   * Names with the hosts behind them (`nameWithHost`) in the earlier version. When it is there, `targets`
+   * says who a constant is only while its host is unknown, the same as before or named in `targets` itself.
+   */
+  hostsBefore?: ReadonlySet<string> | undefined;
   /** `"user": "users"` in `flows.models`: the name of a variable, exactly as it is written. */
   isNamed?: ((name: string) => boolean) | undefined;
   /** The project gives its client of HTTP a base address: a path alone then says nothing. */
@@ -244,6 +251,10 @@ const ADDRESS_NAME = /url|uri|endpoint|host|api|adres|base|^[A-Z][A-Z0-9_]*$/i;
 
 export class Engine {
   readonly program: Program;
+  /** `nameWithHost` of every constant whose host is written in the code. */
+  readonly hosts = new Set<string>();
+  /** Calls to a constant with another host than before, by their place: see `hostsBefore`. */
+  readonly moved = new Map<string, { api: string; host: string; name: string; pos: Pos }>();
   /** Addresses of curl handles, filled as they are set. */
   private readonly handles = new Map<string, TargetName[]>();
   /** Columns of tables defined in code (Drizzle, Sequelize). */
@@ -564,6 +575,7 @@ export class Engine {
         : f.hint
           ? this.fromHint(f.hint, module.fn.pos)
           : EMPTY;
+      this.know(f.name, value.names);
       if (!isEmpty(value)) this.setField(cls.id, f.isStatic ? `::${f.name}` : f.name, value);
     }
     const ctor = cls.ctor === undefined ? undefined : this.program.fns.get(cls.ctor);
@@ -982,14 +994,19 @@ export class Engine {
     return { t };
   }
 
+  /** The addresses that the code itself writes to a variable of the server. */
+  writtenEnv(name: string): TargetName[] {
+    return this.shared(`env:${name}`)?.names ?? [];
+  }
+
   private libProp(l: Lib, name: string, pos: Pos): Val {
     if (l.pkg === 'php' && l.path[0] === 'Context') {
       if (name === 'customer') return { src: [this.record('Customer', 'prestashop', pos)] };
       if (name === 'cart') return { src: [this.record('Cart', 'prestashop', pos)] };
       return EMPTY;
     }
-    if (l.pkg === 'js' && l.path[0] === 'process' && l.path[1] === 'env')
-      return { names: [{ k: 'env', name }] };
+    // what the code writes there itself is one address that the variable can have
+    if (isServerEnv(l)) return { names: [{ k: 'env', name }, ...this.writtenEnv(name)] };
     if (l.path.length > 12) return EMPTY;
     // `const x = require('pkg')` is the default export until a name of it is read
     const path = l.path[0] === REQUIRED && l.path.length === 1 ? [name] : [...l.path, name];
@@ -1188,6 +1205,7 @@ export class Engine {
   /** `isBack`: a container is put back where it lay, with one thing changed in it. */
   assignTo(target: Expr, v: Val, frame: Frame, from?: Pos, isBack = false): void {
     if (target.k === 'var') {
+      this.know(target.name, v.names);
       this.setVar(target.sym, named(v, target.name), frame);
       return;
     }
@@ -1229,6 +1247,12 @@ export class Engine {
       }
       for (const c of holder.inst ?? []) this.setField(c, key, value);
       for (const c of holder.cls ?? []) this.setField(c, `::${key}`, value);
+      return;
+    }
+    if (key !== undefined && holder.lib?.some(isServerEnv)) {
+      const written = v.names?.filter((n) => n.k === 'endpoint');
+      this.know(key, written);
+      if (written?.length) this.setGlobal(`env:${key}`, { names: written }, false);
       return;
     }
     if (target.obj.k === 'this' || target.obj.k === 'global') return;
@@ -1288,6 +1312,7 @@ export class Engine {
   private bind(p: Pattern, v: Val, frame: Frame, kind: StepKind = 'alias'): void {
     switch (p.k) {
       case 'bind':
+        this.know(p.name, v.names);
         this.setVar(p.sym, named(withStep(v, step(kind, p.pos, frame, p.name)), p.name), frame);
         return;
       case 'target':
@@ -1425,7 +1450,7 @@ export class Engine {
       case 'lit': {
         const v = compact({
           str: e.str,
-          names: e.host !== undefined ? [{ k: 'endpoint', host: e.host }] : undefined,
+          names: e.host !== undefined ? [{ k: 'endpoint', host: e.host, open: e.open }] : undefined,
           mask: e.mask,
           regex: e.regex,
           nullish: e.nullish,
@@ -1496,6 +1521,7 @@ export class Engine {
             continue;
           }
           const key = p.key ?? (p.keyExpr ? this.eval(p.keyExpr, frame).str : undefined);
+          if (key !== undefined) this.know(key, value.names);
           const v = withStep(value, step('property', p.pos, frame, key));
           if (key !== undefined && mine !== undefined && out.props === mine && !out.src?.length) {
             mine.set(key, v);
@@ -1563,7 +1589,7 @@ export class Engine {
                     merge(old, withStep(v, step('concat', e.value.pos, frame))),
                     e.pos,
                   ),
-                  names: old.names,
+                  names: (e.address && this.addressNames(e.address, [old, v], true)) ?? old.names,
                 })
               : merge(old, v);
         }
@@ -1615,7 +1641,7 @@ export class Engine {
     const t: Taint[] = [];
     let mask = e.mask === true;
     let names: TargetName[] | undefined =
-      e.host !== undefined ? [{ k: 'endpoint', host: e.host }] : undefined;
+      e.host !== undefined ? [{ k: 'endpoint', host: e.host, open: e.open }] : undefined;
     const values: Val[] = [];
     e.parts.forEach((p, i) => {
       const at = e.partPos[i] ?? p.pos;
@@ -1667,6 +1693,12 @@ export class Engine {
     const marked = whole.map((x) =>
       (count.get(fieldKey(x)) ?? 0) > 1 ? { ...x, isTwice: true } : x,
     );
+    if (e.address) {
+      const [first] = e.address;
+      // `'https://api' + x`: the written beginning alone is no host
+      const rest = typeof first === 'string' ? names?.filter((n) => n.k !== 'endpoint') : names;
+      names = this.addressNames(e.address, values, e.concat) ?? rest;
+    }
     return compact({
       t: merge({}, { t: marked }).t,
       names,
@@ -1674,6 +1706,33 @@ export class Engine {
       isPath: values[0]?.isPath,
       src: unknown,
     });
+  }
+
+  /** The host that the pieces of an address make, with the names of the value that it begins with. */
+  addressNames(
+    address: readonly (string | number)[],
+    values: readonly Val[],
+    isSum: boolean,
+  ): TargetName[] | undefined {
+    const [first, second] = address;
+    const texts = address.map((p) => (typeof p === 'number' ? values[p]?.str : p));
+    if (typeof first !== 'number') {
+      const found = hostOf(texts, isSum);
+      const isValue = typeof second === 'number' && /^https?:\/\/$/i.test(first ?? '');
+      const own = isValue ? values[second]?.names : undefined;
+      return found && [{ k: 'endpoint', ...found }, ...(own ?? [])];
+    }
+    // `const BASE = 'https://api'; BASE + '.partner.example/v1'`
+    const names = values[first]?.names;
+    if (!names?.some((n) => n.k === 'endpoint' && n.open !== undefined)) return undefined;
+    return names.map((n): TargetName =>
+      n.k === 'endpoint' && n.open !== undefined
+        ? {
+            k: 'endpoint',
+            ...(hostOf([`https://${n.open}`, ...texts.slice(1)], true) ?? { host: '' }),
+          }
+        : n,
+    );
   }
 
   /** The piece `i` of a text stands in an address: `into` is its host, or the number of the piece with it. */
@@ -1935,31 +1994,70 @@ export class Engine {
   private recipientOf(names: readonly TargetName[], written: readonly string[]): PathRecipient {
     const { targets } = this.options;
     const own = [...names.flatMap((n) => (n.k === 'endpoint' ? [] : [n.name])), ...written];
+    const hosts = writtenHosts(names);
+    for (const name of own) this.know(name, names);
+    // `process.env.CRM_URL ?? 'https://…'`: a new default leads there until the server says otherwise
+    const defaults =
+      hosts.length > 0
+        ? []
+        : hostsIn(names).filter(
+            (h) => !isOwnHost(h) && !targets.has(h) && !own.some((name) => this.wasBehind(name, h)),
+          );
+    let declared: { by: string; name: string } | undefined;
     for (const name of own) {
       const t = targets.get(name) ?? targets.get(name.split('.').pop() ?? name);
-      if (t) return { name: t.name, kind: t.kind, basis: 'configuration' };
+      if (!t) continue;
+      if (defaults.length === 0 && hosts.every((h) => this.wasBehind(name, h)))
+        return { name: t.name, kind: t.kind, basis: 'configuration' };
+      declared ??= { by: name, name: t.name };
     }
+    // with several addresses the one that nobody has named is asked about
+    const { by } = declared ?? {};
+    const left =
+      by === undefined || defaults.length > 0
+        ? defaults
+        : hosts.filter((h) => !targets.has(h) && !this.wasBehind(by, h));
     for (const n of names) {
+      if (left.length > 0 && !(n.k === 'endpoint' && left.includes(n.host))) continue;
       const t = n.k === 'endpoint' ? targets.get(n.host) : undefined;
       if (t) return { name: t.name, kind: t.kind, basis: 'configuration' };
       const known = n.k === 'endpoint' ? knownEndpoint(n.host) : undefined;
-      if (known) return { name: known.name, kind: known.kind, basis: 'known_endpoint' };
+      if (known)
+        return {
+          name: known.name,
+          kind: known.kind,
+          basis: 'known_endpoint',
+          ...(declared && { constant: declared.by, declared: declared.name }),
+        };
     }
-    const constant = own.find(
-      (n) => /^[\p{L}_$][\p{L}\p{N}_$.]*$/u.test(n) && ADDRESS_NAME.test(n),
-    );
-    // a second address, or a variable of the server: the constant may hold something else
-    const hosts = new Set(names.flatMap((n) => (n.k === 'endpoint' ? [n.host] : [])));
-    const [host] = hosts.size === 1 && !names.some((n) => n.k === 'env') ? hosts : [];
+    const constant =
+      declared?.by ??
+      own.find((n) => /^[\p{L}_$][\p{L}\p{N}_$.]*$/u.test(n) && ADDRESS_NAME.test(n));
+    const host = left[0] ?? (hosts.length === 1 ? hosts[0] : undefined);
     return constant !== undefined
-      ? { name: constant, ...(host && { host }), kind: 'unnamed', basis: 'constant_name' }
+      ? {
+          name: constant,
+          ...(host && { host }),
+          ...(declared && { declared: declared.name }),
+          kind: 'unnamed',
+          basis: 'constant_name',
+        }
       : (this.writtenHost(names) ?? { name: 'nieustalony', kind: 'unknown', basis: 'none' });
+  }
+
+  /** Remembers what a name holds, also when nothing is sent there yet. */
+  private know(name: string, names: readonly TargetName[] | undefined): void {
+    for (const host of hostsIn(names ?? [])) this.hosts.add(nameWithHost(name, host));
+  }
+
+  private wasBehind(name: string, host: string): boolean {
+    return this.options.hostsBefore?.has(nameWithHost(name, host)) ?? true;
   }
 
   /** `fetch('https://api.crm.example/contacts')`: nobody has said who that is, but the code has the address. */
   private writtenHost(names: readonly TargetName[]): PathRecipient | undefined {
     const host = names
-      .flatMap((n) => (n.k === 'endpoint' ? [n.host] : []))
+      .flatMap((n) => (n.k === 'endpoint' && n.host !== '' ? [n.host] : []))
       .sort((x, y) => Number(isOwnHost(x)) - Number(isOwnHost(y)))[0];
     if (host === undefined) return undefined;
     // an address inside: whose machine that is, the code does not say
@@ -2005,7 +2103,7 @@ export class Engine {
         ? [{ k: 'const', name: written }]
         : [];
     // an address written in the code is seen in the text itself
-    if (names.length === 0 || names.some((n) => n.k === 'endpoint')) return undefined;
+    if (names.length === 0 || writtenHosts(names).length > 0) return undefined;
     const isKnown = names.some((n) => n.k !== 'endpoint' && this.options.targets.has(n.name));
     const isOwn =
       this.isOwnPath(e, v) || names.some((n) => n.k !== 'endpoint' && OWN_ADDRESS.test(n.name));
@@ -2031,6 +2129,14 @@ export class Engine {
     frame: Frame,
     handle?: string,
   ): void {
+    const { host, name } = what.recipient;
+    if (
+      this.options.hostsBefore &&
+      what.api !== ADDRESS &&
+      host !== undefined &&
+      !this.wasBehind(name, host)
+    )
+      this.moved.set(`${pos.file}|${pos.start}`, { api: what.api, host, name, pos });
     for (const { v, pos: arg } of payload) {
       const done = new Set<string>();
       const isOutside =
@@ -2672,6 +2778,10 @@ export function named(v: Val, name: string): Val {
   if (v.names?.some((n) => n.k === 'const' && n.name === name) === true) return v;
   return { ...v, names: [...(v.names ?? []), { k: 'const', name }] };
 }
+
+/** `process.env`, and `$_ENV` in PHP. */
+const isServerEnv = (l: Lib): boolean =>
+  l.pkg === 'js' && l.path[0] === 'process' && l.path[1] === 'env' && l.path.length === 2;
 
 /** `KURIER_URL`, `URLS.courier`, `this.logger`: a chain of names as written. */
 export function dotted(e: Expr): string | undefined {

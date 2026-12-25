@@ -186,7 +186,8 @@ function svgRender(layer, g, P, id) {
       const prof = (u) => bump(u, S.u, sig);
       const uR = S.run >= 0 ? g.L * (-0.1 + 1.2 * S.run) : -1e6;
       const open = S.g; // 0..1
-      const gp = U.map((u, j) => g.G0k[j] + g.Gx * Math.max(open * prof(u), 1.15 * bump(u, uR, 45 * g.k)));
+      const c = S.c || 0; // whole slab: the two halves meet, and overlap by a pixel so that no seam is left between them
+      const gp = U.map((u, j) => (1 - c) * (g.G0k[j] + g.Gx * Math.max(open * prof(u), 1.15 * bump(u, uR, 45 * g.k))) - c);
       const eA = U.map((u, k) => at(u, V[k] - gp[k] / 2)),
         eB = U.map((u, k) => at(u, V[k] + gp[k] / 2));
       const A = g.lez ? [...eA, [g.W, 0], [0, 0]] : [...eA, [0, g.H], [0, 0]];
@@ -213,7 +214,7 @@ function svgRender(layer, g, P, id) {
         tb(1);
       }
       const far = S.hot < 0 ? -1 : 1 - S.hot;
-      const show = far >= 0 ? sm((S.n - 0.1) / 0.5) : 0;
+      const show = far >= 0 ? sm((S.n - 0.1) / 0.5) * (1 - c) : 0;
       const E = far ? eB : eA;
       const dir = far ? -1 : 1;
       if (far < 0 || show < 0.02) face.setAttribute('d', '');
@@ -242,14 +243,17 @@ function svgRender(layer, g, P, id) {
       // lime: one sharp line on the edge of the chosen half; persistent hairline for the chosen branch of the switch
       const ch = S.hot >= 0 ? S.hot : Math.max(S.selLime[1] > S.selLime[0] ? 1 : 0, 0);
       lm.setAttribute('d', dl(ch ? eB : eA));
-      lm.setAttribute('opacity', Math.min(1, S.hotAmt * S.n + (S.press[0] + S.press[1]) + Math.max(S.selLime[0], S.selLime[1]) * (S.hot >= 0 ? 0 : 1)));
+      lm.setAttribute('opacity', (1 - c) * Math.min(1, S.hotAmt * S.n + (S.press[0] + S.press[1]) + Math.max(S.selLime[0], S.selLime[1]) * (S.hot >= 0 ? 0 : 1)));
       hs.forEach((o, i) => {
-        const sc = 1 + 0.01 * S.lift[i] - 0.04 * S.press[i] - 0.012 * S.sel[i];
-        const v = (i ? -1 : 1) * 1.4 * g.k * S.press[i];
-        const dy = -0.6 * g.k * S.lift[i] + 1.6 * g.k * S.press[i] + 0.8 * g.k * S.sel[i];
+        // a whole slab answers as one body: both halves take the stronger of the two answers
+        const lf = S.lift[i] + c * (Math.max(S.lift[0], S.lift[1]) - S.lift[i]),
+          pr = S.press[i] + c * (Math.max(S.press[0], S.press[1]) - S.press[i]);
+        const sc = 1 + 0.01 * lf - 0.04 * pr - 0.012 * S.sel[i];
+        const v = (i ? -1 : 1) * 1.4 * g.k * S.press[i] * (1 - c);
+        const dy = -0.6 * g.k * lf + 1.6 * g.k * pr + 0.8 * g.k * S.sel[i];
         o.h.setAttribute('transform', `translate(${g.lez ? 0 : v} ${g.lez ? v + dy : dy}) translate(${cx} ${cy}) scale(${sc}) translate(${-cx} ${-cy})`);
         o.ov.setAttribute('opacity', 0.5 * S.press[i] + (o.Q.jasna ? 0.06 : 0.22) * S.sel[i]);
-        o.top.setAttribute('opacity', 0.9 * S.lift[i]);
+        o.top.setAttribute('opacity', 0.9 * lf);
       });
     },
   };
@@ -276,8 +280,12 @@ export function ozyw(pl, { tryb = pl.dataset.plytaTryb || 'svg' } = {}) {
   let g = null,
     R = null,
     P = null;
+  // whole only on a wide screen: on a phone the slab lies right under the stone and is in two from the first frame (blok1.css)
+  const szeroko = matchMedia('(min-width: 64em)');
+  const cala = () => pl.hasAttribute('data-plyta-cala') && szeroko.matches;
   const S = {
     n: 0, u: 0, px: 0, py: 0, hot: -1, hotAmt: 0, g: 0, foc: 0, run: -1,
+    c: cala() ? 1 : 0, // 1: the slab is still whole (data-plyta-cala), the break is closed in its own geometry
     lift: [0, 0], press: [0, 0], sel: [0, 0], selLime: [0, 0],
   };
   const T = { n: 0, hot: -1, hotAmt: 0, u: 0, lift: [0, 0], sel: [0, 0] };
@@ -390,6 +398,8 @@ export function ozyw(pl, { tryb = pl.dataset.plytaTryb || 'svg' } = {}) {
     S.hot = S.n > 0.004 || S.press[0] + S.press[1] > 0.004 ? T.hot : -1;
     const gT = sm((T.n - 0.12) / 0.88) + (dol >= 0 ? 0.12 * S.press[dol] : 0);
     to(S, 'g', gT, k2);
+    // the break of a whole slab opens in about 120 ms, and closes as fast
+    to(S, 'c', cala() ? 1 : 0, reduce.matches ? 1 : 1 - Math.exp(-dt / 0.032));
     for (let i = 0; i < 2; i++) {
       to(S.lift, i, T.lift[i], k2);
       to(S.sel, i, T.sel[i], k2);
@@ -446,6 +456,7 @@ export function ozyw(pl, { tryb = pl.dataset.plytaTryb || 'svg' } = {}) {
     if (vis) wake();
   }).observe(pl);
   new MutationObserver(() => buduj()).observe(pl, { attributes: true, subtree: true, attributeFilter: ['aria-pressed'] });
+  new MutationObserver(wake).observe(pl, { attributes: true, attributeFilter: ['data-plyta-cala'] });
   document.fonts?.ready.then(buduj);
   buduj();
   const w = { wake, pusc, sink: (i) => { dol = i; S.press[i] = 1; draw(); }, pl };

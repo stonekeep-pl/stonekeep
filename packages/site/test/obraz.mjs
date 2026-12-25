@@ -238,3 +238,51 @@ export async function jasnosc(helper, buf) {
     return t / (d.length / 4) / 255;
   }, b64(buf));
 }
+
+/**
+ * Clear air between a glyph and the light that an event has brought into the picture. `przed` and `po` are two
+ * screenshots of the same window (before and after the event), `pole` { x, y, w, h } the box of the glyph in CSS px,
+ * `scale` screenshot pixels per CSS pixel. Ink: the dark pixels of `po` in the box. Light: the pixels within `zasieg`
+ * CSS px of the box that became brighter by more than `prog` (luminance 0..1; the line of light lifts its shadow by
+ * about 0.15, so 0.07 is the middle of its edge and the small differences between two renderers stay out). Returns the smallest distance between
+ * the two sets in CSS px (0 when the light lies behind the ink box rows it touches), and how many pixels each set has.
+ */
+export async function odstep(helper, przed, po, pole, scale = 1, { zasieg = 40, prog = 0.07 } = {}) {
+  return helper.page.evaluate(
+    async ([A, B, pole, scale, zasieg, prog]) => {
+      const load = async (s) => createImageBitmap(new Blob([Uint8Array.from(atob(s), (c) => c.charCodeAt(0))]));
+      const [ia, ib] = [await load(A), await load(B)];
+      const x0 = Math.max(0, Math.floor((pole.x - zasieg) * scale)),
+        y0 = Math.max(0, Math.floor((pole.y - zasieg) * scale)),
+        w = Math.min(ia.width - x0, Math.ceil((pole.w + 2 * zasieg) * scale)),
+        h = Math.min(ia.height - y0, Math.ceil((pole.h + 2 * zasieg) * scale));
+      const dane = (img) => {
+        const c = new OffscreenCanvas(w, h);
+        const x = c.getContext('2d', { willReadFrequently: true });
+        x.drawImage(img, -x0, -y0);
+        const d = x.getImageData(0, 0, w, h).data;
+        const l = new Float32Array(w * h);
+        for (let i = 0; i < w * h; i++) l[i] = (0.2126 * d[i * 4] + 0.7152 * d[i * 4 + 1] + 0.0722 * d[i * 4 + 2]) / 255;
+        return l;
+      };
+      const [a, b] = [dane(ia), dane(ib)];
+      const wPolu = (x, y) => x >= (pole.x - 1) * scale - x0 && x <= (pole.x + pole.w + 1) * scale - x0 && y >= (pole.y - 1) * scale - y0 && y <= (pole.y + pole.h + 1) * scale - y0;
+      const tusz = [],
+        swiatlo = [];
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          const i = y * w + x;
+          if (b[i] < 0.25 && wPolu(x, y)) tusz.push(x, y);
+          else if (b[i] - a[i] > prog && b[i] > 0.25 && a[i] > 0.25) swiatlo.push(x, y);
+        }
+      let min = Infinity;
+      for (let i = 0; i < swiatlo.length; i += 2)
+        for (let j = 0; j < tusz.length; j += 2) {
+          const d = (swiatlo[i] - tusz[j]) ** 2 + (swiatlo[i + 1] - tusz[j + 1]) ** 2;
+          if (d < min) min = d;
+        }
+      return { odstep: Math.sqrt(min) / scale, tusz: tusz.length / 2, swiatlo: swiatlo.length / 2 };
+    },
+    [b64(przed), b64(po), pole, scale, zasieg, prog],
+  );
+}

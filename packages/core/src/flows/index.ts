@@ -25,6 +25,7 @@ export {
   projectScope,
   type AnalysePathsOptions,
   type LostField,
+  type MovedCall,
 } from './paths/analyse.js';
 export {
   CI_DIR,
@@ -48,7 +49,7 @@ export {
   type PathDecisions,
 } from './paths/decisions.js';
 export { prepareFix, type PathFix } from './paths/repair.js';
-export { isInnerAddress } from './paths/address.js';
+export { isInnerAddress, isOwnHost } from './paths/address.js';
 export type { Unassessed } from './paths/analyse.js';
 export {
   pathMessage,

@@ -8,6 +8,7 @@ import {
   isFormValue,
   foreignForms,
   addresses,
+  addressPieces,
   hostBefore,
   marker,
   pieceBefore,
@@ -626,7 +627,8 @@ class FileLowering {
           pos,
           str: x.value ?? facts.str,
           ...(/^\.{0,2}\//.test(raw) && { start: raw.slice(0, 4) }),
-          host: x.host,
+          host: facts.host,
+          open: facts.open,
           mask: x.maskLike === true || facts.mask === true || undefined,
         };
       }
@@ -635,7 +637,15 @@ class FileLowering {
           k: 'tmpl',
           pos,
           concat: false,
-          host: x.host,
+          ...addressPieces(
+            [...x.parts, undefined].flatMap((p, i) => {
+              const before = x.parts[i - 1];
+              const from = before ? (x.partSpans?.[i - 1] ?? before).end : x.start + 1;
+              const text = this.text.slice(from, p ? (x.partSpans?.[i] ?? p).start : x.end - 1);
+              return p ? [text, undefined] : [text];
+            }),
+            false,
+          ),
           mask: /\*{2,}/.test(this.text.slice(x.start, x.end)) || undefined,
           parts: x.parts.map((p) => this.expr(p)),
           partPos: x.parts.map((p, i) => this.pos(x.partSpans?.[i] ?? p)),
@@ -757,7 +767,19 @@ class FileLowering {
         const value = this.expr(x.value);
         if (x.target.kind === 'array')
           return { k: 'let_expr', pos, pattern: this.pattern(x.target), value };
-        return { k: 'assign', pos, op: x.op, target: this.expr(x.target), value };
+        const text =
+          x.value.kind === 'string'
+            ? this.text.slice(x.value.start + 1, x.value.end - 1)
+            : undefined;
+        const more = x.op === '.=' ? addressPieces([undefined, text], true) : {};
+        return {
+          k: 'assign',
+          pos,
+          op: x.op,
+          target: this.expr(x.target),
+          value,
+          address: more.address,
+        };
       }
       case 'ternary': {
         const test = this.expr(x.test);
@@ -797,6 +819,8 @@ class FileLowering {
       });
       return { k: 'obj', pos, props };
     }
+    const set = x.callee.kind === 'name' ? this.putenv(x.callee.name, x.args[0]?.value) : undefined;
+    if (set) return set;
     const format =
       x.callee.kind === 'name' ? this.formatOf(x.callee.name, x.args[0]?.value) : undefined;
     return {
@@ -806,6 +830,23 @@ class FileLowering {
       args: this.args(x.args),
       ...(format && { format }),
     };
+  }
+
+  /** `putenv('CRM_URL=https://…')` is `$_ENV['CRM_URL'] = 'https://…'`. */
+  private putenv(name: string, setting: PhpExpr | undefined): Expr | undefined {
+    if (!/^\\?putenv$/i.test(name) || !setting) return undefined;
+    const parts = setting.kind === 'binary' && setting.op === '.' ? setting : undefined;
+    const text = parts ? parts.left : setting;
+    if (text.kind !== 'string') return undefined;
+    const raw = this.text.slice(text.start + 1, text.end - 1);
+    const [, key, written = ''] = /^(\w+)=(.*)$/s.exec(raw) ?? [];
+    if (key === undefined || (parts && written !== '')) return undefined;
+    const pos = this.pos(setting);
+    const value: Expr = parts
+      ? this.expr(parts.right)
+      : { k: 'lit', pos, ...literalFacts(written) };
+    const env: Expr = { k: 'global', pos, name: '$_ENV' };
+    return { k: 'assign', pos, op: '=', target: { k: 'prop', pos, obj: env, name: key }, value };
   }
 
   /** `sprintf('Location: %s?e=%s', X_URL, $email)`: the places of the arguments in the text. */
@@ -826,7 +867,18 @@ class FileLowering {
       if (n !== undefined && at !== undefined && n < 100)
         into[n] ??= typeof at === 'number' ? from[at] : at;
     });
-    return { into, opens: holes[0]?.index === 0 && from[0] === 1 };
+    const { address } = addressPieces(
+      [...holes, undefined].flatMap((m, i) => {
+        const piece = raw.slice(ends[i - 1] ?? 0, m?.index);
+        return m ? [piece, undefined] : [piece];
+      }),
+      false,
+    );
+    return {
+      into,
+      opens: holes[0]?.index === 0 && from[0] === 1,
+      address: address?.map((p) => (typeof p === 'number' ? (from[p] ?? 0) : p)),
+    };
   }
 
   private binary(x: Extract<PhpExpr, { kind: 'binary' }>, pos: Pos): Expr {
@@ -840,12 +892,16 @@ class FileLowering {
       parts.push(left);
       parts.reverse();
       const exprs = parts.map((p) => this.expr(p));
-      const first = exprs[0];
       return {
         k: 'tmpl',
         pos,
         concat: true,
-        host: first?.k === 'lit' ? first.host : undefined,
+        ...addressPieces(
+          parts.map((p) =>
+            p.kind === 'string' ? this.text.slice(p.start + 1, p.end - 1) : undefined,
+          ),
+          true,
+        ),
         parts: exprs,
         partPos: parts.map((p) => this.pos(p)),
         into: addresses(

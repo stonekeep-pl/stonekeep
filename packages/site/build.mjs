@@ -38,11 +38,11 @@ if (errors.length) {
 const assets = [
   'przekroj.css',
   'przekroj-mobile.css',
+  'blok1.css',
   'przekroj.js',
-  'partytura.js',
-  'sterowanie.js',
+  'blok1.js',
+  'blok1-dane.js',
   'plyta.css',
-  'cien-wie.js',
   'zegar.js',
   'znak.svg',
   'znak-192.png',
@@ -89,13 +89,12 @@ mkdirSync(out, { recursive: true });
 const pictures = (text) => takePictures(root, text);
 // Cache busting: assets keep their names but pages ask for `name?v=<content hash>`, so a new deploy is
 // picked up at once even by browsers that still hold the previous file in their cache.
-const versioned = ['przekroj.css', 'przekroj-mobile.css', 'plyta.css', 'przekroj.js', ...scripts, ...stills, ...dolFiles.filter((f) => f.endsWith('.css'))];
+const versioned = ['przekroj.css', 'przekroj-mobile.css', 'blok1.css', 'plyta.css', 'przekroj.js', ...scripts, ...stills, ...dolFiles.filter((f) => f.endsWith('.css'))];
 // The entry script hands its own version to the modules it loads, so it stands for all of them.
 const modules = [
   'przekroj.js',
-  'partytura.js',
-  'sterowanie.js',
-  'cien-wie.js',
+  'blok1.js',
+  'blok1-dane.js',
   'zegar.js',
   ...scene,
 ];

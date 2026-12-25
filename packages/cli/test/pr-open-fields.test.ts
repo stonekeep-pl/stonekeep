@@ -3,12 +3,12 @@
  * report for the client, and never better than it is.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { ReleaseReport } from '@stonekeep/connectors';
-import type { ChangeReview, PathReport } from '@stonekeep/core';
+import { MAX_FILE_BYTES, type ChangeReview, type PathReport } from '@stonekeep/core';
 import { main } from '../src/index.js';
 
 const temps: string[] = [];
@@ -653,11 +653,47 @@ describe('an address behind a constant', () => {
     expect(calls).toEqual(Array(2).fill('show unknown-recipient api.partner.example'));
   });
 
-  it('a value that only the server knows keeps the name, and a default is no answer', async () => {
-    for (const value of ['process.env.ADRES', `process.env.ADRES ?? ${URL_}`])
-      expect(await to({ 'src/a.ts': `const ADRES = ${value};\n${send('ADRES!')}` })).toEqual([
-        'review new-recipient ADRES',
-      ]);
+  it('what an import may open: files of the project, no link out of it, no folder, no pipe, nothing huge', async () => {
+    const call = (from: string): string =>
+      `import { ADRES } from '${from}';\nexport const f = (n: number) => fetch(ADRES, { body: \`\${n}\` });\n`;
+    const adresy = `export const ADRES = ${URL_};\n`;
+    const s = await shop({}, { 'src/w/adresy.ts': adresy });
+    const outside = mkdtempSync(join(tmpdir(), 'stonekeep-open-'));
+    temps.push(outside);
+    writeFileSync(join(outside, 'adresy.ts'), adresy);
+    // git is not asked about these: they stand on the disk when an import is looked up
+    writeFileSync(join(s.dir, '.git/info/exclude'), 'src/link\nsrc/folder.ts\nsrc/potok.ts\n');
+    symlinkSync(outside, join(s.dir, 'src/link'), 'junction');
+    mkdirSync(join(s.dir, 'src/folder.ts'));
+    if (process.platform !== 'win32') execFileSync('mkfifo', [join(s.dir, 'src/potok.ts')]);
+    const up = relative(join(s.dir, 'src'), join(outside, 'adresy')).replaceAll('\\', '/');
+    s.commit({
+      'src/duzy.ts': `${adresy}// ${'x'.repeat(MAX_FILE_BYTES)}\n`,
+      'src/a1.ts': call('./w/adresy'),
+      'src/a2.ts': call('./link/adresy'),
+      'src/a3.ts': call(up),
+      'src/a4.ts': call('./folder'),
+      'src/a5.ts': call('./potok'),
+      'src/a6.ts': call('./duzy'),
+    });
+    const { items } = await s.review();
+    expect(
+      items
+        .filter((i) => i.kind === 'unknown-recipient')
+        .map((i) => `${i.location?.file ?? ''} ${i.recipient ?? ''}`)
+        .sort(),
+    ).toEqual([
+      'src/a1.ts api.partner.example',
+      ...[2, 3, 4, 5, 6].map((n) => `src/a${n}.ts ADRES`),
+    ]);
+  });
+
+  it('a value that only the server knows keeps the name, and a new default is asked about', async () => {
+    const code = (value: string) => ({ 'src/a.ts': `const ADRES = ${value};\n${send('ADRES!')}` });
+    const byDefault = code(`process.env.ADRES ?? ${URL_}`);
+    expect(await to(code('process.env.ADRES'))).toEqual(['review new-recipient ADRES']);
+    expect(await to(byDefault)).toEqual([HOST]);
+    expect(await to({ 'src/b.ts': 'export const b = 2;\n' }, byDefault)).toEqual([]);
   });
 
   it('another host behind the same constant is another recipient', async () => {
@@ -686,5 +722,356 @@ describe('an address behind a constant', () => {
     expect(json.entries).toMatchObject([{ category: null, to: 'api.partner.example' }]);
     expect(html).not.toContain('unknown');
     expect((await s.run('pr', '--base', 'main')).out).not.toContain('unknown');
+  });
+});
+
+describe('a constant that the settings explain', () => {
+  const PARTNER = "'https://api.partner.example/v1'";
+  const CRM = "'https://crm.sklep.example/api'";
+  const settings = (more: Record<string, { name: string; kind: string }> = {}) =>
+    JSON.stringify({
+      flows: {
+        models: { Klient: 'klienci' },
+        targets: { CRM_URL: { name: 'CRM', kind: 'own_service' }, ...more },
+      },
+    });
+  const own = { 'stonekeep.config.json': settings() };
+  const send = (value = 'u: k.uwagi', address = 'CRM_URL'): string =>
+    `${TYPE}export const f = (k: Klient) =>
+  fetch(${address}, { method: 'POST', body: JSON.stringify({ ${value} }) });
+`;
+  const imported = "import { CRM_URL } from './adresy';\n";
+  const adresy = (value: string) => ({ 'src/adresy.ts': `export const CRM_URL = ${value};\n` });
+  const to = async (now: Record<string, string>, before: Record<string, string> = {}) => {
+    const { items } = await (await shop({ ...own, ...before }, now)).review();
+    return items
+      .filter((i) => i.kind !== 'path-removed' && i.kind !== 'control-changed')
+      .map((i) => `${i.decision} ${i.kind} ${i.recipient ?? ''}`);
+  };
+  const ASKED = 'review new-recipient api.partner.example';
+
+  it.each<[string, Record<string, string>]>([
+    ['imported', { ...adresy(PARTNER), 'src/a.ts': imported + send() }],
+    ['in the file', { 'src/a.ts': `const CRM_URL = ${PARTNER};\n${send()}` }],
+    [
+      'one of two addresses',
+      { 'src/a.ts': `const CRM_URL = Date.now() > 5 ? ${PARTNER} : ${CRM};\n${send()}` },
+    ],
+    [
+      'in PHP',
+      {
+        'src/a.php': `<?php\nconst CRM_URL = ${PARTNER};\nfunction f($klient) { wp_remote_post(CRM_URL, ['body' => ['tel' => $klient['telefon']]]); }\n`,
+      },
+    ],
+  ])('holds a partner, %s: a question with both names', async (_, files) => {
+    const s = await shop({ ...own }, files);
+    const { items } = await s.review();
+    expect(items.map((i) => `${i.decision} ${i.kind} ${i.recipient ?? ''}`)).toContain(ASKED);
+    expect((await s.run('pr', '--base', 'main')).out).toContain(
+      '„api.partner.example” (w kodzie: „CRM_URL”)',
+    );
+    const { json, html } = await s.report('raport');
+    expect(json.entries.map((e) => e.to)).toContain('api.partner.example');
+    expect(html).not.toContain('CRM_URL');
+  });
+
+  it('a call without a field of the schema is asked about too', async () => {
+    const call = `${imported}export const f = (tresc: string) => fetch(CRM_URL, { body: tresc });\n`;
+    const files = { ...adresy(PARTNER), 'src/a.ts': call };
+    const asked = await to(files);
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.every((x) => x.startsWith('review ') && x.endsWith('api.partner.example'))).toBe(
+      true,
+    );
+    expect(await to({ 'src/a.ts': call }, adresy(CRM))).not.toContain(
+      'review unknown-recipient crm.sklep.example',
+    );
+  });
+
+  it('holds the own system as before: quiet, also when it was not used yet', async () => {
+    const before = { ...adresy(CRM), 'src/a.ts': imported + send() };
+    expect(await to({ 'src/b.ts': 'export const b = 2;\n' }, before)).toEqual([]);
+    expect(await to({ 'src/a.ts': `${imported}// opis\n${send()}` }, before)).toEqual([]);
+    expect(await to({ 'src/a.ts': imported + send() }, adresy(CRM))).toEqual([
+      'review new-recipient CRM',
+    ]);
+  });
+
+  it('gets another host, and only the file with the constant is changed', async () => {
+    const text = `${imported}export const f = (tresc: string) => fetch(CRM_URL, { method: 'POST', body: tresc });\n`;
+    for (const [caller, asked] of [
+      [imported + send('t: k.telefon'), ASKED],
+      [text, 'review unknown-recipient api.partner.example'],
+    ] as const)
+      expect(await to(adresy(PARTNER), { ...adresy(CRM), 'src/a.ts': caller })).toEqual([asked]);
+  });
+
+  it('a host that is named itself, and one that nobody knows, keep the word of the settings', async () => {
+    const partner = { 'api.partner.example': { name: 'Partner', kind: 'external_service' } };
+    const files = { ...adresy(PARTNER), 'src/a.ts': imported + send('t: k.telefon') };
+    expect(await to(files, { 'stonekeep.config.json': settings(partner) })).toEqual([
+      'review new-recipient Partner',
+    ]);
+    // the declaration that comes with the change says nothing yet
+    expect(await to({ ...files, 'stonekeep.config.json': settings(partner) })).toContain(ASKED);
+    expect(
+      await to({ ...adresy('process.env.CRM_URL!'), 'src/a.ts': imported + send('t: k.telefon') }),
+    ).toEqual(['review new-recipient CRM']);
+  });
+
+  it('leads to a known service: its name, and the name in the code', async () => {
+    const files = { 'src/a.ts': `const CRM_URL = 'https://api.openai.com/v1';\n${send()}` };
+    const s = await shop({ ...own }, files);
+    expect((await s.run('pr', '--base', 'main')).out).toMatch(
+      /AI: „openai” \(w kodzie: „CRM_URL”\)/i,
+    );
+  });
+
+  const php = (value: string): Record<string, string> => ({
+    'src/a.php': `<?php\nfunction f($klient) { wp_remote_post(${value}, ['body' => ['tel' => $klient['telefon']]]); }\n`,
+  });
+  const byDefault = (host: string): [string, Record<string, string>][] => [
+    ['??', { 'src/a.ts': `const CRM_URL = process.env.CRM_URL ?? '${host}';\n${send()}` }],
+    ['||', { 'src/a.ts': send('u: k.uwagi', `process.env.CRM_URL || '${host}'`) }],
+    [
+      'an import',
+      {
+        'src/adresy.ts': `export const CRM_URL = process.env.CRM_URL ?? '${host}';\n`,
+        'src/a.ts': imported + send(),
+      },
+    ],
+    ['a destructuring', { 'src/a.ts': `const { CRM_URL = '${host}' } = process.env;\n${send()}` }],
+    ['getenv', php(`getenv('CRM_URL') ?: '${host}'`)],
+    ['env', php(`env('CRM_URL', '${host}')`)],
+  ];
+  const text = (address: string): Record<string, string> => ({
+    'src/a.ts': `export const f = (tresc: string) =>
+  fetch(${address}, { method: 'POST', body: tresc });\n`,
+  });
+
+  it.each(byDefault('https://api.partner.example/v1'))(
+    'a new default of a variable is asked about: %s',
+    async (_, files) => {
+      const s = await shop({ ...own }, files);
+      const { items } = await s.review();
+      expect(items.map((i) => `${i.recipient ?? ''} ${i.inCode ?? ''}`)).toEqual([
+        expect.stringMatching(/^api\.partner\.example (?:process\.env\.)?CRM_URL$/),
+      ]);
+      // the same default again is no news
+      s.commit({ 'opis.md': 'x\n' });
+      expect(await to({ 'src/b.ts': 'export const b = 2;\n' }, files)).toEqual([]);
+      const [file = '', code = ''] = Object.entries(files).at(-1) ?? [];
+      expect(await to({ [file]: `${code}\n// opis\n` }, files)).toEqual([]);
+    },
+  );
+
+  it.each([...byDefault('http://localhost:3000'), ...byDefault('https://crm.internal/x')])(
+    'an inner default says nothing new: %s',
+    async (_, files) => {
+      expect(await to(files)).toEqual(['review new-recipient CRM']);
+    },
+  );
+
+  it('a default is asked about when nobody knows what is sent, and when it is changed', async () => {
+    const asked = 'review unknown-recipient api.partner.example';
+    const [was, now] = [CRM, PARTNER].map((x) => text(`process.env.CRM_URL ?? ${x}`));
+    for (const files of [now, text("`https://${process.env.CRM_URL ?? 'api.partner.example'}/v1`")])
+      expect(await to(files ?? {}, text('process.env.CRM_URL!'))).toEqual([asked]);
+    expect(await to(now ?? {}, was)).toEqual([asked]);
+    expect(await to({ ...now, 'src/b.ts': 'export const b = 2;\n' }, now)).toEqual([]);
+    // only the file with the default is changed
+    const file = (x: string) => ({
+      'src/adresy.ts': `export const CRM_URL = process.env.CRM_URL ?? ${x};\n`,
+    });
+    expect(
+      await to(file(PARTNER), {
+        ...file(CRM),
+        'src/a.ts': imported + (text('CRM_URL')['src/a.ts'] ?? ''),
+      }),
+    ).toEqual([asked]);
+  });
+
+  const inPhp = (setting: string, address: string): Record<string, string> => ({
+    'src/a.php': `<?php\n${setting};\n${(php(address)['src/a.php'] ?? '').slice(6)}`,
+  });
+  const bySetting = (host: string): [string, Record<string, string>][] => [
+    [
+      'process.env',
+      {
+        'src/a.ts': `process.env.CRM_URL = '${host}';\n${send('t: k.telefon', 'process.env.CRM_URL')}`,
+      },
+    ],
+    [
+      '??= in another file',
+      {
+        'src/start.ts': `process.env['CRM_URL'] ??= '${host}';\n`,
+        'src/a.ts': send('t: k.telefon', '`${process.env.CRM_URL}/x`'),
+      },
+    ],
+    ['putenv', inPhp(`putenv('CRM_URL=${host}')`, "getenv('CRM_URL')")],
+    ['$_ENV', inPhp(`$_ENV['CRM_URL'] = '${host}'`, "env('CRM_URL')")],
+    ['define', inPhp(`defined('CRM_URL') || define('CRM_URL', '${host}')`, 'CRM_URL')],
+  ];
+
+  it.each(bySetting('https://api.partner.example/v1'))(
+    'an address that the code writes to a variable is asked about: %s',
+    async (_, files) => {
+      const { items } = await (await shop({ ...own }, files)).review();
+      expect(items.map((i) => `${i.recipient ?? ''} ${i.inCode ?? ''}`)).toEqual([
+        expect.stringMatching(/^api\.partner\.example (?:process\.env\.)?CRM_URL$/),
+      ]);
+      const [file = '', code = ''] = Object.entries(files).at(-1) ?? [];
+      expect(await to({ [file]: `${code}\n// opis\n` }, files)).toEqual([]);
+    },
+  );
+
+  it.each(bySetting('http://localhost:3000').slice(0, 4))(
+    'an inner one that the code writes there says nothing new: %s',
+    async (_, files) => expect(await to(files)).toEqual(['review new-recipient CRM']),
+  );
+
+  it('an address in a variable is asked about when nobody knows what is sent, and when only it is changed', async () => {
+    const asked = 'review unknown-recipient api.partner.example';
+    const set = (x: string) => ({ 'src/start.ts': `process.env.CRM_URL = ${x};\n` });
+    const call = text('process.env.CRM_URL!');
+    expect(await to({ ...set(PARTNER), ...call })).toEqual([asked]);
+    expect(await to(set(PARTNER), { ...set(CRM), ...call })).toEqual([asked]);
+    expect(
+      await to({ ...set(PARTNER), 'src/b.ts': '// b\n' }, { ...set(PARTNER), ...call }),
+    ).toEqual([]);
+  });
+
+  it('a ban on the name in the settings or on the constant still holds', async () => {
+    const files = { ...adresy(PARTNER), 'src/a.ts': imported + send('t: k.telefon') };
+    for (const name of ['CRM', 'CRM_URL', 'api.partner.example'])
+      expect(
+        await to(files, {
+          'stonekeep.change-policy.yaml': RULES.replace('licznik.example.net', name),
+        }),
+      ).toEqual(['block new-recipient api.partner.example']);
+  });
+});
+
+describe('a host that stands in a constant of its own', () => {
+  const ts = (address: string, value = "'api.partner.example'"): Record<string, string> => ({
+    'src/a.ts': `const HOST = ${value};\n${TYPE}export const f = (k: Klient) =>
+  fetch(${address}, { method: 'POST', body: JSON.stringify({ t: k.telefon }) });
+export const g = (n: number) =>
+  fetch(${address}, { body: \`\${n}\` });
+`,
+  });
+  const php = (address: string): Record<string, string> => ({
+    'src/a.php': `<?php\nconst HOST = 'api.partner.example';\nfunction f($klient) { wp_remote_post(${address}, ['body' => ['tel' => $klient['telefon']]]); }\n`,
+  });
+
+  it.each<[string, Record<string, string>]>([
+    ['a template', ts('`https://${HOST}/v1`')],
+    ['a sum', ts("'https://' + HOST + '/v1'")],
+    ['a part of the host', ts('`https://${HOST}.example/v1`', "'api.partner'")],
+    ['a sum in PHP', php("'https://' . HOST . '/v1'")],
+  ])('%s: pr and the report say its value', async (_, files) => {
+    const s = await shop({}, files);
+    const { items } = await s.review();
+    expect([...new Set(items.map((i) => i.recipient))]).toEqual(['api.partner.example']);
+    const { json, html } = await s.report('raport');
+    expect(json.entries.map((e) => e.to ?? 'api.partner.example')).toContain('api.partner.example');
+    expect(html).not.toContain('HOST');
+  });
+
+  it('a value that only the server knows: the report has no name of the code', async () => {
+    const s = await shop({}, ts('`https://${HOST}/v1`', 'process.env.PARTNER_HOST!'));
+    const { json, html } = await s.report('raport');
+    expect(json.entries).toMatchObject([
+      { to: 'odbiorca nieustalony', what: 'Dane mogą wychodzić pod nieustalony adres' },
+    ]);
+    expect(html).not.toMatch(/HOST/);
+  });
+
+  it('an address of numbers is shown when it is public, and an inner one is no company', async () => {
+    const at = async (host: string) => {
+      const s = await shop({}, ts('`http://${HOST}/v1`', `'${host}'`));
+      return { ...(await s.report('raport')), pr: (await s.run('pr', '--base', 'main')).out };
+    };
+    const open = await at('203.0.113.7');
+    expect(open.json.entries[0]).toMatchObject({ to: '203.0.113.7' });
+    expect(open.json.entries[0]?.question).toContain('na jakiej umowie');
+    const inner = await at('10.0.0.7');
+    expect(inner.json.entries[0]).toMatchObject({
+      to: 'adres wewnętrzny',
+      question: expect.stringMatching(/Do czego ten system potrzebuje tych danych\?$/) as string,
+    });
+    expect(inner.html).not.toContain('10.0.0.7');
+    expect(inner.pr).toContain('Do czego ten system potrzebuje tego pola?');
+  });
+});
+
+describe('a host that is written in pieces, in numbers or cut off', () => {
+  const ts = (address: string, constant = ''): Record<string, string> => ({
+    'src/a.ts': `${constant}${TYPE}export const f = (k: Klient, x: string) =>
+  fetch(${address}, { method: 'POST', body: JSON.stringify({ t: k.telefon }) });
+`,
+  });
+  const php = (address: string, constant = ''): Record<string, string> => ({
+    'src/a.php': `<?php\n${constant}function f($klient, $x) { wp_remote_post(${address}, ['body' => ['tel' => $klient['telefon']]]); }\n`,
+  });
+  const told = async (files: Record<string, string>) => {
+    const s = await shop({}, files);
+    const { html, json } = await s.report('raport');
+    const flows = await s.run('flows', '--format', 'klient');
+    const { items } = await s.review();
+    return {
+      html: html + flows.out,
+      to: json.entries[0]?.to,
+      recipients: items.map((i) => i.recipient),
+    };
+  };
+  const API = "const API = 'https://api';\n";
+
+  it.each<[string, Record<string, string>]>([
+    ['a sum', ts("'https://api.' + 'partner.example/notatki'")],
+    ['a constant and a text', ts("API + '.partner.example/x'", API)],
+    ['a constant in a template', ts('`${API}.partner.example/x`', API)],
+    [
+      '+=',
+      {
+        'src/a.ts': `${TYPE}export const f = (k: Klient) => { let u = 'https://api'; u += '.partner.example/x'; return fetch(u, { method: 'POST', body: k.telefon }); };\n`,
+      },
+    ],
+    ['PHP', php("API . '.partner.example/x'", API)],
+    ['a login', ts('`https://admin:${x}@api.partner.example/x`')],
+  ])('%s: the host is read from all of it', async (_, files) => {
+    const { html, to, recipients } = await told(files);
+    expect(recipients).toEqual(['api.partner.example']);
+    expect(to).toBe('api.partner.example');
+    expect(html).not.toContain('adres wewnętrzny');
+  });
+
+  it.each<[string, Record<string, string>, string]>([
+    ['one number', ts("'http://3405803783/'"), '203.0.113.7'],
+    ['one number in PHP', php("'http://0xCB007107/x'"), '203.0.113.7'],
+    ['IPv6', ts("'http://[2001:db8::7]:8080/x'"), '[2001:db8::7]'],
+    ['IPv4 in IPv6', ts("'http://[::ffff:203.0.113.7]/x'"), '[::ffff:203.0.113.7]'],
+  ])('a public address of numbers is shown as such: %s', async (_, files, host) => {
+    const { html, to } = await told(files);
+    expect(to).toBe(host);
+    expect(html).not.toContain('adres wewnętrzny');
+  });
+
+  it.each<[string, Record<string, string>]>([
+    ['a dot at the end', ts("'https://api.' + x")],
+    ['one word', ts("'https://api' + x")],
+    ['a constant', ts('API + x', API)],
+    ['localhost', ts("'http://localhost' + x")],
+    ['PHP', php("'https://api.' . $x")],
+    ['a text with a place for the host', ts("'http://HOST/x'.replace('HOST', x)")],
+  ])('cut off by a value that nobody knows, it is no inner one: %s', async (_, files) => {
+    const { html, to } = await told(files);
+    expect(to).toBe('odbiorca nieustalony');
+    expect(html).not.toContain('adres wewnętrzny');
+  });
+
+  it('an inner one that is written to its end stays one, in any form', async () => {
+    for (const host of ['crm:8080', 'localhost:3000', '167772167', '127.1', '[fd12::1]'])
+      expect((await told(ts(`'http://${host}/x'`))).to).toBe('adres wewnętrzny');
   });
 });
