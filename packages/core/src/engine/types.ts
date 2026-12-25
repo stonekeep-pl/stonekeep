@@ -242,6 +242,11 @@ export interface UncoveredTable {
    * about each such row once the column is declared as a key (`sharedRows`).
    */
   both?: string[];
+  /**
+   * A table of another schema whose key points at rows of hers. The run stopped at questions before her
+   * rows go, so nothing has counted or refused these rows yet.
+   */
+  unreached?: true;
   /** The rows are other people: her value stands in them, and they are not hers. */
   people?: true;
   /**

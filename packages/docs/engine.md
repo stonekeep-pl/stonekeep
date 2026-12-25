@@ -802,6 +802,15 @@ identical staging data.
 
 ## Known limitations
 
+- A dialog answer "hers" about a column that becomes a key (`utworzyl_id`) plans her category like any row a key
+  gives her: where a row below it stays or goes only by an answer for this request, the category is kept ("wiersze
+  tej osoby zostają, bo potrzebują ich inne") and the request stays open, while the same answers with `--place` delete
+  it. The dialog is the more cautious of the two, and the next run finishes it.
+- Two answers of one dialog that contradict each other about a table ("wiersze zostają" and then "to jej dane: usuń"
+  about another column of it) are named ("te dwie odpowiedzi przeczą sobie"), the rows stay and the request stays
+  open. Answers given in different runs, or in the config by hand, are not compared.
+- A run that stops at questions names the tables of other schemas whose keys point at her rows ("Ten przebieg
+  zatrzymał się na pytaniach i tam nie doszedł"). It does not count their rows; the plan after the answers does.
 - The contact of another person in a row of nobody is recognised in columns called like an e-mail or a phone, as the
   same text without regard to case: a phone written another way, or an address inside a longer text, is not.
 - "Also the number of another person" is checked in the table of people of the config only. A second table of people

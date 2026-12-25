@@ -1625,6 +1625,24 @@ export class PostgresConnector implements Connector {
           if (!dryRun) throw scopeRefused(refusals);
         }
         if (!dryRun && decisions.length > 0) throw decisionNeeded(decisions);
+        // A run that waits for an answer keeps her rows, so nothing has looked at what needs them from
+        // another schema: that refusal comes only once they go. Such tables are named now.
+        if (decisions.length > 0)
+          for (const table of [...linked].sort()) {
+            const rel = around.relations.get(table);
+            if (rel === undefined || rel.schema === catalog.schema) continue;
+            if (uncovered.some((u) => u.table === table)) continue;
+            if (refusals.some((f) => f.table === table)) continue;
+            const columns = around.foreignKeys
+              .filter((fk) => fk.child === table && scopes.has(fk.parent))
+              .flatMap((fk) => fk.columns);
+            uncovered.push({
+              table,
+              reason: 'other_schema',
+              columns: [...new Set(columns)].sort(),
+              unreached: true,
+            });
+          }
         for (const { fk, rows: n } of rows.dangling)
           sideEffects.push({
             table: fk.table,

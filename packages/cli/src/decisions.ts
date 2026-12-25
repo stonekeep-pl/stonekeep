@@ -132,7 +132,9 @@ const places = (uncovered: readonly UncoveredTable[]): UncoveredTable[] =>
     (u) =>
       ['looks_linked', 'other_schema', 'not_linked', 'free_form'].includes(u.reason) &&
       // Found in another schema: there is nothing to decide, only to delete there by hand.
-      !(u.reason === 'other_schema' && u.rows !== undefined),
+      !(u.reason === 'other_schema' && u.rows !== undefined) &&
+      // Nothing to answer here either: the plan line says what to do.
+      u.unreached !== true,
   );
 /** Her e-mail, phone or key was really found there. */
 const found = (u: UncoveredTable): boolean => (u.rows ?? 0) > 0 && (u.columns?.length ?? 0) > 0;
@@ -140,6 +142,13 @@ const found = (u: UncoveredTable): boolean => (u.rows ?? 0) > 0 && (u.columns?.l
 /** Rows of somebody else in which something of hers is written. */
 const theirsPl = (u: UncoveredTable): string => {
   const one = u.rows === 1;
+  const columns = u.columns ?? [];
+  // Called hers by an answer, and naming somebody else too: hers AND his, not "a row of other people".
+  if (columns.length > 0 && columns.every((c) => u.both?.includes(c) === true))
+    return (
+      `${u.table}: ${rowsPl(u.rows ?? 0)} tej osoby (jej numer jest ${columns.length > 1 ? 'w kolumnach' : 'w kolumnie'} ${list(columns)}) dotyczy też innych osób. ` +
+      `O takich wierszach odpowiedź --place nie rozstrzyga, więc ich nie usuwam ani nie kopiuję.`
+    );
   return (
     `${u.table}: ${rowsPl(u.rows ?? 0)} ${one ? 'należy' : 'należą'} do innych osób, a ${(u.columns?.length ?? 0) > 1 ? 'w kolumnach' : 'w kolumnie'} ${list(u.columns ?? [])} ` +
     `${one ? 'są' : 'są w nich'} dane tej osoby (np. jej telefon, e-mail albo numer). Tych wierszy nie usuwam ani nie kopiuję.`
@@ -531,6 +540,8 @@ export async function askDecisions(
   forCopy = false,
 ): Promise<Answers> {
   const remove = forCopy ? 'dodaj do kopii' : clears ? 'wyczyść' : 'usuń';
+  /** Tables about whose rows this dialog was told "they stay". */
+  const stay = new Set<string>();
   const out: Answers = { config: [], places: [], unsure: [], later: [] };
   const { records, shared, owner, copies } = byHarm(decisions);
   const open = places(uncovered).filter(found);
@@ -708,6 +719,7 @@ export async function askDecisions(
       );
       if (answer === 2) hers.push(k);
     }
+    if (hers.length < d.keys.length) stay.add(d.table);
     out.config.push({
       table: d.table,
       owner: [...d.owned, ...hers.map((k) => k.name)],
@@ -735,7 +747,10 @@ export async function askDecisions(
     );
     if (answer === 1 && forCopy) for (const one of owner.map((d) => d.table)) out.unsure.push(one);
     else if (answer === 1)
-      for (const d of owner) out.config.push({ table: d.table, owner: [...d.owned] });
+      for (const d of owner) {
+        stay.add(d.table);
+        out.config.push({ table: d.table, owner: [...d.owned] });
+      }
     else for (const d of owner) await separately(d);
   }
 
@@ -856,6 +871,13 @@ export async function askDecisions(
     (u.links ?? u.columns ?? []).includes(column);
   const settlePlace = (u: UncoveredTable, column: string, answer: number): void => {
     const { guess, rows } = about(u, column);
+    // One row, two answers: "the rows stay" about the table a moment ago, and now "hers, delete" about a
+    // column of it. Neither wins in silence: the rows stay, and the request stays open.
+    if (answer === 2 && stay.has(u.table))
+      io.stdout(
+        `${u.table}: te dwie odpowiedzi przeczą sobie. O wierszach tej tabeli padło przed chwilą „wiersze zostają”, a teraz o kolumnie ${column} „to jej dane: usuń”. ` +
+          `Wiersze zostają, a sprawa zostanie otwarta. Jeśli mają zniknąć, uruchom polecenie jeszcze raz i odpowiedz o tabeli ${u.table} „to jej własne dane”.\n`,
+      );
     if (answer === 2 && becomesKey(u, column)) {
       out.config.push({
         table: u.table,

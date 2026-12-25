@@ -21,6 +21,11 @@ describe('a row of hers that names another customer too, answered with --place',
     expect(held.code).toBe(4);
     const said = held.out.replace(/\s+/g, ' ');
     expect(said).toMatch(/bez --place/);
+    // The row is hers and concerns him too. It is no "row of other people".
+    expect(said).toMatch(
+      /zamowienia: 1 wiersz tej osoby \(jej numer jest w kolumnie klient_id\) dotyczy też innych osób\./,
+    );
+    expect(said).not.toMatch(/zamowienia: 1 wiersz należy do innych osób/);
     const line = /(tables: \{ zamowienia: \{.*sharedRows: \{ action: delete.*\} \} \})$/m.exec(
       held.out,
     )?.[1];
