@@ -74,17 +74,21 @@ describe('a role with rights to single columns of a table', () => {
     240_000,
   );
 
-  it('without UPDATE the real run stops at the lock, and the hint names UPDATE, not SELECT', async () => {
-    const all = (role: string): string =>
-      `GRANT USAGE ON SCHEMA public TO ${role}; GRANT SELECT, INSERT, DELETE ON klienci, zamowienia TO ${role};`;
-    const r = await run('', all, ['delete', '--subject-env', 'KTO'], 'apply');
-    expect(r.out).toMatch(/42501 \(insufficient_privilege\) during subject lock/);
-    expect(r.code).toBe(2);
-    expect(r.left).toEqual([{ k: 2, z: 2 }]);
-    expect(r.out).toMatch(/tej roli brakuje prawa UPDATE/);
-    expect(r.out).toMatch(/GRANT UPDATE ON/);
-    expect(r.out).not.toMatch(/GRANT SELECT|nie ma prawa czytać/);
-  }, 240_000);
+  it.each(['SELECT', 'UPDATE'])(
+    'without %s the real run stops at the lock, and the hint names both rights it needs',
+    async (missing) => {
+      const rest = ['SELECT', 'INSERT', 'UPDATE', 'DELETE'].filter((x) => x !== missing).join(', ');
+      const all = (role: string): string =>
+        `GRANT USAGE ON SCHEMA public TO ${role}; GRANT SELECT, INSERT, UPDATE, DELETE ON zamowienia TO ${role}; GRANT ${rest} ON klienci TO ${role};`;
+      const r = await run('', all, ['delete', '--subject-env', 'KTO'], 'apply');
+      expect(r.out).toMatch(/42501 \(insufficient_privilege\) during subject lock/);
+      expect(r.code).toBe(2);
+      expect(r.left).toEqual([{ k: 2, z: 2 }]);
+      expect(r.out).toMatch(/wymaga praw SELECT i UPDATE do tabeli klienci/);
+      expect(r.out).toMatch(/GRANT SELECT, UPDATE ON klienci TO/);
+    },
+    240_000,
+  );
 
   // It reads the catalog and no row here. Where a command does read rows, the same sentence stands
   // beside the error: it is added where every command ends with an error of the database.
