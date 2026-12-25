@@ -235,7 +235,7 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       if (server.name === 'mysql')
         // MySQL refuses to give the whole rows, and names the table; the Polish sentence is in parser-pl.
         expect((dry as Error).message).toBe(
-          'Database error ER_TABLEACCESS_DENIED_ERROR during delete, table "opinie"',
+          'Database error ER_TABLEACCESS_DENIED_ERROR during delete, table "opinie", command "SELECT"',
         );
       // MariaDB gives the plan; a run, as on MySQL, is refused before it changes anything.
       else expect((dry as DeleteResult).refusals?.map((f) => f.why)).toContain('no_proof');

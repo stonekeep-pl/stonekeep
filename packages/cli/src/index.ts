@@ -1394,7 +1394,10 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
           values.config && resolve(io.cwd, values.config),
         ) === 'en';
       io.stderr(`error: ${typed(english ? error.message : mapProblemPl(error.message), io.env)}\n`);
-      const rights = error.code === 'DATABASE' ? noTableRightPl(error.message) : undefined;
+      const rights =
+        error.code === 'DATABASE'
+          ? noTableRightPl(error.message, command === 'export' || command === 'discover')
+          : undefined;
       if (rights !== undefined) io.stderr(`wskazówka: ${rights}\n`);
       return EXIT_ERROR;
     }

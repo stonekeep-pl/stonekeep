@@ -240,25 +240,49 @@ export function parserProblemPl(sentence: string): string {
 }
 
 /**
- * 42501 from a role that may read single columns of a table: the engine reads whole rows and does not work
- * with such rights. Undefined for any other error. `message` is the sanitized one of the engine, which
- * names the table only where the server named it plainly.
+ * 42501, in words: which right is missing, by what the run was doing when the server refused, and what to
+ * grant. Undefined for any other error. `message` is the sanitized one of the engine, which names the table
+ * only where the server named it plainly. `readsOnly`: the command changes nothing (a dry run, a copy), so
+ * the right can only be the one to read. Where nothing tells, no single right is named.
  */
-export function noTableRightPl(message: string): string | undefined {
+export function noTableRightPl(message: string, readsOnly = false): string | undefined {
   const mysql = /\b(ER_TABLEACCESS_DENIED_ERROR|ER_COLUMNACCESS_DENIED_ERROR)\b/.exec(message)?.[1];
   if (!/\b42501\b/.test(message) && mysql === undefined) return undefined;
   const table = /table "([^"]+)"/.exec(message)?.[1];
-  const which = table === undefined ? 'jednej z tabel' : `tabeli ${table}`;
-  // MySQL and MariaDB show no table this login has no right to: it cannot be named, and a run without the
-  // rights to the whole database is refused before it changes anything.
-  if (mysql !== undefined)
+  const on = table ?? 'tabela';
+  const where = table === undefined ? 'jednej z tabel' : `tabeli ${table}`;
+  // MySQL and MariaDB name the right themselves (`DELETE command denied`), so that is exact there. They show
+  // no table this login has no right to: it cannot be named, and a run without the rights to the whole
+  // database is refused before it changes anything.
+  if (mysql !== undefined) {
+    const right =
+      /command "(SELECT|INSERT|UPDATE|DELETE)"/.exec(message)?.[1] ??
+      (readsOnly ? 'SELECT' : undefined);
+    const unseen =
+      'Tabeli, do której login nie ma żadnych praw, MySQL i MariaDB nie pokazują wcale, więc program jej nie nazwie; bez praw do całej bazy żaden przebieg niczego nie usunie.';
+    if (right === 'SELECT')
+      return `Baza odmówiła dostępu (${mysql}): ten login nie może czytać całych wierszy ${where}. Niczego nie zmieniono. Nadaj mu prawo do całej tabeli (GRANT SELECT ON baza.${on} TO 'login'@'host') albo odbierz mu prawa do pojedynczych kolumn: program czyta całe wiersze. ${unseen}`;
+    if (right !== undefined)
+      return `Baza odmówiła dostępu (${mysql}): temu loginowi brakuje prawa ${right} do ${where}. Niczego nie zmieniono. Nadaj je (GRANT ${right} ON baza.${on} TO 'login'@'host') i uruchom polecenie ponownie.`;
+    return `Baza odmówiła dostępu (${mysql})${table === undefined ? '' : ` do tabeli ${table}`}: temu loginowi brakuje jednego z praw, których potrzebuje to polecenie. Niczego nie zmieniono. ${unseen}`;
+  }
+  const step = /during (subject lock|delete on|detach on|anonymize on|copying)/.exec(message)?.[1];
+  const right =
+    step === 'subject lock' || step === 'detach on' || step === 'anonymize on'
+      ? 'UPDATE'
+      : step === 'delete on'
+        ? 'DELETE'
+        : step === 'copying' || readsOnly
+          ? 'SELECT'
+          : undefined;
+  const columns =
+    'Prawa tylko do pojedynczych kolumn nie wystarczą, bo program czyta i zmienia całe wiersze: nadaj prawo do całej tabeli albo odbierz jej prawa do pojedynczych kolumn. Tabelę, której rola nie może czytać wcale, program pomija, nazywa i zostawia wiersze, których ta tabela może potrzebować.';
+  if (right === 'SELECT')
+    return `Baza odmówiła dostępu (42501): ta rola nie może czytać całych wierszy ${where}. Niczego nie zmieniono. Nadaj jej prawo do całej tabeli (GRANT SELECT ON ${on} TO rola). ${columns}`;
+  if (right !== undefined)
     return (
-      `Baza odmówiła dostępu (${mysql}): ten login nie ma prawa czytać całej ${which}. Zwykle ma prawa tylko do pojedynczych kolumn, a program czyta całe wiersze. Niczego nie zmieniono. ` +
-      `Nadaj mu prawo do całej tabeli (GRANT SELECT ON baza.${table ?? 'tabela'} TO 'login'@'host') albo odbierz mu prawa do pojedynczych kolumn. ` +
-      'Tabeli, do której login nie ma żadnych praw, MySQL i MariaDB nie pokazują wcale, więc program jej nie nazwie; bez praw do całej bazy żaden przebieg niczego nie usunie.'
+      `Baza odmówiła dostępu (42501): tej roli brakuje prawa ${right} do ${where}${step === 'subject lock' ? ' (blokada wiersza osoby przed zmianą wymaga prawa UPDATE)' : ''}. Niczego nie zmieniono. ` +
+      `Nadaj je (GRANT ${right} ON ${on} TO rola) i uruchom polecenie ponownie.`
     );
-  return (
-    `Baza odmówiła dostępu (42501): ta rola nie ma prawa czytać całej ${which}. Zwykle ma prawa tylko do pojedynczych kolumn, a program czyta całe wiersze. Niczego nie zmieniono. ` +
-    `Nadaj jej prawo do całej tabeli (GRANT SELECT ON ${table ?? 'tabela'} TO rola) albo odbierz jej prawa do pojedynczych kolumn: tabelę, której rola nie może czytać wcale, program pomija, nazywa i zostawia wiersze, których ta tabela może potrzebować.`
-  );
+  return `Baza odmówiła dostępu (42501)${table === undefined ? '' : ` do tabeli ${table}`}: tej roli brakuje jednego z praw, których potrzebuje to polecenie. Niczego nie zmieniono. Usuwanie i czyszczenie danych potrzebują praw SELECT, UPDATE i DELETE do tabel sprawy, a kopia danych samego SELECT. ${columns}`;
 }

@@ -412,7 +412,7 @@ const untouchedPl = (u: UncoveredTable, person?: 'goes' | 'gone'): string => {
   if (u.reason === 'materialized_view')
     return `widok zmaterializowany, ${n} z danymi tej osoby. Odśwież go: REFRESH MATERIALIZED VIEW ${u.table}`;
   if (u.unreached)
-    return `tabela w innym schemacie wskazuje wiersze tej osoby kluczem. Ten przebieg zatrzymał się na pytaniach i tam nie doszedł: po odpowiedziach plan je policzy`;
+    return `tabela w innym schemacie ma klucz obcy do tabeli z tej sprawy, więc może wskazywać wiersze tej osoby. Ten przebieg czeka na odpowiedzi i tam nie zajrzał: po odpowiedziach plan to sprawdzi`;
   if (u.reason === 'other_schema' && u.rows !== undefined)
     return `w innym schemacie: ${n} z danymi tej osoby. Plan tam nie sięga, usuń je ręcznie`;
   // Her address in a line of a log is no key to a person.
@@ -685,7 +685,7 @@ export function printDeletionReport(
       );
     if (c.note !== undefined) io.stdout(`  informacja: ${c.note}\n`);
     if (c.error) io.stdout(`  błąd: ${mapProblemPl(c.error.message)}\n`);
-    const rights = c.error ? noTableRightPl(c.error.message) : undefined;
+    const rights = c.error ? noTableRightPl(c.error.message, r.dryRun) : undefined;
     if (rights !== undefined) io.stdout(`  wskazówka: ${rights}\n`);
     io.stdout('\n');
   }

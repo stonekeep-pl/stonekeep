@@ -412,6 +412,7 @@ function unseenPl(found: readonly ScopeFinding[]): string {
 export function refusalsPl(findings: unknown): string[] {
   if (!Array.isArray(findings)) return [];
   const groups = new Map<string, Set<string>>();
+  const blind = new Set<string>();
   const unseen = (findings as ScopeFinding[]).filter((f) => f.cause === 'unseen_function');
   for (const f of findings as ScopeFinding[]) {
     if (f.cause === 'unseen_function') continue;
@@ -420,6 +421,8 @@ export function refusalsPl(findings: unknown): string[] {
       (f.why !== undefined ? UNSUPPORTED_PL[f.why] : undefined) ??
       REFUSED_PL[f.cause] ??
       CASCADE_PL;
+    // Nobody could count or look at what the database would delete there: said with the table.
+    if (f.cause === 'cascade_outside_plan' && f.unread?.length) blind.add(f.table);
     groups.set(
       why,
       (groups.get(why) ?? new Set()).add(
@@ -427,11 +430,22 @@ export function refusalsPl(findings: unknown): string[] {
       ),
     );
   }
+  const unreadPl = (tables: ReadonlySet<string>): string => {
+    const these = [...tables].filter((t) => blind.has(t));
+    if (these.length === 0) return '';
+    const which =
+      tables.size === 1
+        ? 'Tej tabeli'
+        : these.length === 1
+          ? `Tabeli ${these[0] ?? ''}`
+          : `Tabel ${these.join(', ')}`;
+    return ` ${which} ta rola nie może czytać, więc nie wiadomo, ile to wierszy i czyje: uruchom polecenie rolą, która może ${these.length === 1 ? 'ją' : 'je'} czytać.`;
+  };
   // 4. The lines that take a right away, so that the owner knows what to change.
   const grants = [...new Set((findings as ScopeFinding[]).flatMap((f) => f.grants ?? []))];
   const each = (findings as ScopeFinding[]).some((f) => f.grantsBy === 'each');
   return [
-    ...[...groups].map(([why, tables]) => `${[...tables].join(', ')}: ${why}.`),
+    ...[...groups].map(([why, tables]) => `${[...tables].join(', ')}: ${why}.${unreadPl(tables)}`),
     ...(grants.length > 0
       ? [
           each

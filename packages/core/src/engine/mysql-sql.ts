@@ -48,7 +48,8 @@ const list = (values: readonly unknown[]): string =>
  */
 export function render(text: string, params: readonly unknown[] = []): string {
   return text.replace(
-    /'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|count\(\*\)::text|\$(\d+)/g,
+    // A comment as the server reads it: `/* */`, `-- ` and `#` to the end of the line. Nothing in it is a text or a mark.
+    /\/\*[\s\S]*?\*\/|--(?=[ \t\r\n])[^\n]*|#[^\n]*|'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|count\(\*\)::text|\$(\d+)/g,
     (found, place?: string) => {
       if (found === 'count(*)::text') return 'count(*)';
       if (place === undefined) return found;

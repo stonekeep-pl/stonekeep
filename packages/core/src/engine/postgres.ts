@@ -1766,15 +1766,33 @@ export class PostgresConnector implements Connector {
         }
         if (!dryRun && decisions.length > 0) throw decisionNeeded(decisions);
         // A run that waits for an answer keeps her rows, so nothing has looked at what needs them from
-        // another schema: that refusal comes only once they go. Such tables are named now.
-        if (decisions.length > 0)
-          for (const table of [...linked].sort()) {
+        // another schema: that refusal comes only once they go. Such tables are named now, by their key
+        // alone: a key to a table of the plan while a decision is open, or to a table that a question
+        // about a place is about. Nobody has read their rows, and the text claims nothing about them.
+        const openPlaces = new Set(
+          uncovered
+            .filter(
+              (u) =>
+                catalog.tables.has(u.table) &&
+                (u.rows ?? 0) > 0 &&
+                !u.heldBelow &&
+                (u.reason === 'looks_linked' || u.reason === 'not_linked'),
+            )
+            .map((u) => u.table),
+        );
+        const waits = (parent: string): boolean =>
+          openPlaces.has(parent) || (decisions.length > 0 && scopes.has(parent));
+        const beyond = new Set(
+          around.foreignKeys.filter((fk) => waits(fk.parent)).map((fk) => fk.child),
+        );
+        if (beyond.size > 0)
+          for (const table of [...beyond].sort()) {
             const rel = around.relations.get(table);
             if (rel === undefined || rel.schema === catalog.schema) continue;
             if (uncovered.some((u) => u.table === table)) continue;
             if (refusals.some((f) => f.table === table)) continue;
             const columns = around.foreignKeys
-              .filter((fk) => fk.child === table && scopes.has(fk.parent))
+              .filter((fk) => fk.child === table && waits(fk.parent))
               .flatMap((fk) => fk.columns);
             uncovered.push({
               table,

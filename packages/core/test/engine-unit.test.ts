@@ -176,6 +176,16 @@ describe('a statement put together from optional parts', () => {
     expect(() => render('SELECT $2', ['a'])).toThrow('No value for $2');
   });
 
+  it('MySQL and MariaDB: a comment is no text and holds no mark, as the server reads it', () => {
+    // An apostrophe in a comment would otherwise open a text, and the marks after it would stay unfilled.
+    expect(
+      render("/* it's $1 */ SELECT $1 AS a -- don't $2\n, $2 AS b # it's $1\n FROM t", ['x', 'y']),
+    ).toBe("/* it's $1 */ SELECT 'x' AS a -- don't $2\n, 'y' AS b # it's $1\n FROM t");
+    expect(render('/* schema mark */ SELECT $1', ['s'])).toBe("/* schema mark */ SELECT 's'");
+    // A mark inside a text stays a mark of nobody, a dash pair without a space is no comment for MySQL.
+    expect(render("SELECT '--' AS c, 5--$1", [2])).toBe("SELECT '--' AS c, 5--2");
+  });
+
   it('a lock that another session holds names the table only where the statement has no other', () => {
     expect(lockedTable(`DELETE FROM "sklep"."zamowienia" WHERE "id" IN ('1', '2')`)).toEqual({
       table: 'zamowienia',
@@ -205,9 +215,20 @@ describe('a statement put together from optional parts', () => {
       "SELECT command denied to user 'anna'@'h' for table `sklep`.`opinie`",
       "SELECT command denied to user 'anna'@'h' for column 'tresc' in table 'opinie'",
     ])
-      expect([message, deniedTable(message, two)]).toEqual([message, { table: 'opinie' }]);
+      expect([message, deniedTable(message, two)]).toEqual([
+        message,
+        { table: 'opinie', command: 'SELECT' },
+      ]);
     // Never the login, and nothing that is no plain name: then the statement, which has two tables here.
-    expect(deniedTable("SELECT command denied to user 'anna'@'h'", two)).toEqual({});
+    expect(deniedTable("SELECT command denied to user 'anna'@'h'", two)).toEqual({
+      command: 'SELECT',
+    });
+    expect(
+      deniedTable("DELETE command denied to user 'anna'@'h' for table 'pozycje'", two),
+    ).toEqual({
+      table: 'pozycje',
+      command: 'DELETE',
+    });
     expect(deniedTable("for table 'a b'", 'DELETE FROM "s"."c" WHERE "x" = 1')).toEqual({
       table: 'c',
     });

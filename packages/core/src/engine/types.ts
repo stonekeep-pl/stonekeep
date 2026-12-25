@@ -256,8 +256,9 @@ export interface UncoveredTable {
    */
   both?: string[];
   /**
-   * A table of another schema whose key points at rows of hers. The run stopped at questions before her
-   * rows go, so nothing has counted or refused these rows yet.
+   * A table of another schema with a foreign key to a table of the plan or to a table a question is about.
+   * The run waits for answers, so nothing has read, counted or refused its rows: it may point at rows of
+   * hers, and nothing says that it does.
    */
   unreached?: true;
   /** The rows are other people: her value stands in them, and they are not hers. */

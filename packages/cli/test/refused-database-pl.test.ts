@@ -60,22 +60,31 @@ describe('a server that does not keep derived_condition_pushdown=off', () => {
   });
 });
 
-describe('a login that may read single columns of a table, on MySQL and MariaDB', () => {
-  it('names the table, the code of the server and a GRANT line of these servers', () => {
-    const said = noTableRightPl(
-      'Database error ER_TABLEACCESS_DENIED_ERROR during delete, table "opinie"',
+describe('a right that MySQL or MariaDB says is missing', () => {
+  it('names the right the server named, the table, and a GRANT line of these servers', () => {
+    const read = noTableRightPl(
+      'Database error ER_TABLEACCESS_DENIED_ERROR during delete, table "opinie", command "SELECT"',
     );
-    expect(said).toContain(
-      'Baza odmówiła dostępu (ER_TABLEACCESS_DENIED_ERROR): ten login nie ma prawa czytać całej tabeli opinie.',
+    expect(read).toContain(
+      'Baza odmówiła dostępu (ER_TABLEACCESS_DENIED_ERROR): ten login nie może czytać całych wierszy tabeli opinie.',
     );
-    expect(said).toContain("GRANT SELECT ON baza.opinie TO 'login'@'host'");
-    expect(said).toContain('MySQL i MariaDB nie pokazują wcale');
-    expect(said).not.toContain('program pomija, nazywa');
-    expect(noTableRightPl('Database error ER_COLUMNACCESS_DENIED_ERROR during export')).toContain(
-      'całej jednej z tabel',
+    expect(read).toContain("GRANT SELECT ON baza.opinie TO 'login'@'host'");
+    expect(read).toContain('MySQL i MariaDB nie pokazują wcale');
+    expect(read).not.toContain('program pomija, nazywa');
+    const gone = noTableRightPl(
+      'Database error ER_TABLEACCESS_DENIED_ERROR during delete on "pozycje", table "pozycje", command "DELETE"',
     );
-    // PostgreSQL keeps its own sentence.
-    expect(noTableRightPl('Database error 42501 during delete, table "opinie"')).toContain(
+    expect(gone).toContain('temu loginowi brakuje prawa DELETE do tabeli pozycje.');
+    expect(gone).toContain("GRANT DELETE ON baza.pozycje TO 'login'@'host'");
+    // Without a word of the server a dry run can only have needed to read; otherwise no right is guessed.
+    expect(
+      noTableRightPl('Database error ER_COLUMNACCESS_DENIED_ERROR during export', true),
+    ).toContain('ten login nie może czytać całych wierszy jednej z tabel');
+    expect(noTableRightPl('Database error ER_COLUMNACCESS_DENIED_ERROR during delete')).toContain(
+      'brakuje jednego z praw',
+    );
+    // PostgreSQL keeps its own sentences.
+    expect(noTableRightPl('Database error 42501 during copying, table "opinie"')).toContain(
       'GRANT SELECT ON opinie TO rola',
     );
   });

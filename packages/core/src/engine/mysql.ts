@@ -159,12 +159,17 @@ const DENIED = new Set([1142, 1143]);
  * 1143 `for column 'c' in table 't'`). Only a plain name is taken, never the login or anything else of the
  * message; without one, the table of a statement that names only one.
  */
-export const deniedTable = (message: string, text: string): { table?: string } => {
+export const deniedTable = (
+  message: string,
+  text: string,
+): { table?: string; command?: string } => {
+  const command = /^(SELECT|INSERT|UPDATE|DELETE) command denied/.exec(message)?.[1];
+  const right = command === undefined ? {} : { command };
   const m =
     /(?:for|in) table [`']?(?:[^`'.\s]+[`']?\.[`']?)?([\p{L}_][\p{L}\p{N}_$]{0,63})[`']?$/u.exec(
       message,
     );
-  return m?.[1] === undefined ? lockedTable(text) : { table: m[1] };
+  return { ...(m?.[1] === undefined ? lockedTable(text) : { table: m[1] }), ...right };
 };
 /**
  * The table of a statement that names exactly one: only a name, never a value. A statement with `WITH`, or with
