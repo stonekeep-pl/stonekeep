@@ -81,6 +81,22 @@ describe('a printed command of the kit names the launcher', () => {
     }
   });
 
+  it.each([
+    ['win32', 'C:\\narzedzia\\stonekeep\\stonekeep.cmd'],
+    ['win32', 'C:\\Program Files\\stonekeep\\stonekeep.cmd'],
+    ['linux', "/home/o'la/x y/stonekeep"],
+  ] as const)('a result for a program stays JSON: %s %s', (platform, launcher) => {
+    const result = { hint: 'pokaż ponownie: `stonekeep flows --pokaz abc`', n: 1 };
+    for (const text of [JSON.stringify(result), `${JSON.stringify([result], null, 2)}\n`]) {
+      const once = typed(text, {}, platform, launcher);
+      const read = JSON.parse(once) as typeof result | [typeof result];
+      expect((Array.isArray(read) ? read[0] : read).hint).toBe(
+        `pokaż ponownie: \`${asCommand(launcher, platform)} flows --pokaz abc\``,
+      );
+      expect(typed(once, {}, platform, launcher)).toBe(once);
+    }
+  });
+
   it('npx and an ordinary installation stay as they were', () => {
     expect(typedCommand({ npm_command: 'exec' }, 'linux', '1.2.3', undefined)).toBe(
       'npx @stonekeep/cli@1.2.3',

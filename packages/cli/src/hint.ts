@@ -74,26 +74,39 @@ export function typed(
   platform?: NodeJS.Platform,
   launcher: string | undefined = ownLauncher(platform ?? process.platform),
 ): string {
-  if (launcher === undefined) return typedOnce(text, env, platform, launcher);
-  // a folder may be called "moje stonekeep narzedzia": what is already the launcher is left alone
+  if (launcher === undefined) return typedOnce(text, env, platform);
+  // a path of Windows has `\`, and a result for a program (--format json, sarif) has to stay one
   const own = asCommand(launcher, platform);
+  const shown = isJson(text) ? JSON.stringify(own).slice(1, -1) : own;
+  // a folder may be called "moje stonekeep narzedzia": what is already the launcher is left alone
   return text
-    .split(own)
-    .map((part) => typedOnce(part, env, platform, launcher))
-    .join(own);
+    .split(shown)
+    .map((part) => typedOnce(part, env, platform, shown))
+    .join(shown);
 }
 
+function isJson(text: string): boolean {
+  if (!/^\s*[{[]/.test(text)) return false;
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** `launcher`: the launcher of the kit as it has to stand in this text. */
 function typedOnce(
   text: string,
   env: Io['env'],
   platform: NodeJS.Platform | undefined,
-  launcher: string | undefined,
+  launcher?: string,
 ): string {
   return text.replace(
     /(?<!typescript@\d[\d.]* )(^|(?<!typescript@\d[\d.]*)[\s`("„])stonekeep (?=([a-z]+))/gm,
     (_, before: string, command: string) => {
       // npx fetches exactly the version that is named, so it has to know this command.
-      const plain = typedCommand(env, platform, versionFor(command), launcher);
+      const plain = launcher ?? typedCommand(env, platform, versionFor(command), undefined);
       const withCompiler = plain.replace(/^(npx\S*) (\S+)$/, '$1 -p $2 -p typescript@5 stonekeep');
       return `${before}${READS_CODE.test(command) ? withCompiler : plain} `;
     },
