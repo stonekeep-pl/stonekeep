@@ -6,6 +6,7 @@
 import type pg from 'pg';
 import type { Dialect } from './dialect.js';
 import { NOTHING_FOREIGN } from './parts.js';
+import { onlyUsed } from './sql.js';
 
 interface Limits {
   statementTimeoutMs: number;
@@ -110,7 +111,11 @@ export function limited(client: pg.Client, sql: Dialect, end: number, usual: num
     get: (target, name): unknown => {
       const value: unknown = Reflect.get(target, name);
       return name === 'query'
-        ? async (...args: unknown[]) => {
+        ? async (...given: unknown[]) => {
+            // The statements of the search are put together from optional parts.
+            const [text, values] = given;
+            const args =
+              typeof text === 'string' && Array.isArray(values) ? onlyUsed(text, values) : given;
             const r = await withinTime(client, sql, end, usual, async (reader) => ({
               answer: await (Reflect.get(reader, 'query') as Send).apply(reader, args),
             }));

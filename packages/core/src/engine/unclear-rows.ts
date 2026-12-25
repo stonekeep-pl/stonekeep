@@ -8,7 +8,7 @@ import { valueKind } from './coltypes.js';
 import type { ConnectorConfig } from './config.js';
 import { sqlOf } from './dialect.js';
 import { pointsAt, type Scope } from './graph.js';
-import { namesSomebody, personKeys } from './key-names.js';
+import { namesOtherTable, namesOwnRow, namesSomebody, personKeys } from './key-names.js';
 import type { PiiContext } from './pii.js';
 import type { Surroundings } from './scope.js';
 import { q, qt } from './sql.js';
@@ -25,6 +25,8 @@ export const keysWithoutLink = (
     .filter(
       (c) =>
         namesSomebody(c, config.subject.table) &&
+        !namesOtherTable(catalog, c, config.subject.table) &&
+        !namesOwnRow(catalog, table, c, config.subject.table) &&
         config.tables[table]?.notPerson.some((n) => n.column === c) !== true &&
         !catalog.foreignKeys.some((fk) => fk.table === table && fk.columns.includes(c)),
     );

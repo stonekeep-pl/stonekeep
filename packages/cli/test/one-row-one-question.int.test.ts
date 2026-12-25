@@ -1,0 +1,379 @@
+/**
+ * One row, one question. Shapes of shops times the answers a person can give: in one run no row is named
+ * by two questions, what happens to a row is what the answer to its question said, and the same answers
+ * given with --place end with the same database, the same copy and the same exit code as in the dialog.
+ */
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { strFromU8, unzipSync } from 'fflate';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
+import { main, type Io } from '../src/index.js';
+
+const dir = mkdtempSync(join(tmpdir(), 'stonekeep-one-'));
+const file = join(dir, 'stonekeep.connector.yaml');
+let harness: PgHarness;
+beforeAll(async () => {
+  harness = await startHarness();
+}, 60_000);
+afterAll(async () => {
+  await harness.stop();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const CONFIG = 'version: 1\nconnector: postgres\nsubject: { table: klienci, key: id }\n';
+const TWO = `CREATE TABLE klienci (id int PRIMARY KEY, email text); INSERT INTO klienci VALUES (1,'ola@sklep.test'),(2,'jan@sklep.test');`;
+
+interface Shape {
+  ddl: string;
+  /** Every table of the shop but the people, to compare what is left. */
+  tables: string[];
+  /** How many rows of a table a question may name in one run, all questions together. */
+  askable: Record<string, number>;
+  /** Rows that no answer may take or change: of another customer, or of nobody he stands behind. */
+  his: string;
+  /**
+   * The ids of rows that are hers in every reading. No deletion ends with "the request can be closed"
+   * while one is left that nobody said "not hers" about.
+   */
+  hers?: string;
+  /**
+   * Why the same answers given with --place may end otherwise, where they do. The first two rules are held
+   * to all the same.
+   */
+  placeDiffers?: string;
+}
+
+const SHAPES: Record<string, Shape> = {
+  // N1 of the cloud on 0a9ec10.
+  'her id and her second number in one column, which "hers" makes a key': {
+    ddl: `CREATE TABLE klienci (id int PRIMARY KEY, email text, nr int UNIQUE); INSERT INTO klienci VALUES (1,'ola@sklep.test',5001),(2,'jan@sklep.test',5002);
+      CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int, opis text); INSERT INTO zamowienia VALUES (1,1,'jej'),(2,5001,'jej'),(3,2,'jego'),(4,5002,'jego');`,
+    tables: ['zamowienia'],
+    askable: { zamowienia: 2 },
+    his: 'SELECT * FROM zamowienia WHERE id > 2 ORDER BY id',
+    hers: 'SELECT id FROM zamowienia WHERE id < 3',
+  },
+  // N2: her e-mail is unique among the people, as every e-mail is. That makes no second number of it.
+  'her exact e-mail in a text, and e-mails are unique among the people': {
+    ddl: `CREATE TABLE klienci (id int PRIMARY KEY, email text UNIQUE); INSERT INTO klienci VALUES (1,'ola@sklep.test'),(2,'jan@sklep.test');
+      CREATE TABLE notatki (id int PRIMARY KEY, tresc text); INSERT INTO notatki VALUES (1,'ola@sklep.test');
+      CREATE TABLE uwagi (id int PRIMARY KEY, tresc text); INSERT INTO uwagi VALUES (1,'jan@sklep.test');`,
+    tables: ['notatki', 'uwagi'],
+    askable: { notatki: 1 },
+    his: 'SELECT * FROM uwagi',
+    hers: 'SELECT id FROM notatki',
+  },
+  // P2: after "hers" about her category the dialog knows a key from categories to people, and the order
+  // without a customer in the category of another customer was asked about a second time, as his.
+  'an order of nobody with her e-mail, in a category another customer made': {
+    ddl: `${TWO} CREATE TABLE kategorie (id int PRIMARY KEY, name text, utworzyl_id int); INSERT INTO kategorie VALUES (1,'kat0',1),(2,'kat1',2);
+      CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int REFERENCES klienci (id), kategoria_id int REFERENCES kategorie (id), notatka text); INSERT INTO zamowienia VALUES (13,NULL,2,'pisała ola@sklep.test');`,
+    tables: ['kategorie', 'zamowienia'],
+    askable: { kategorie: 1, zamowienia: 1 },
+    his: 'SELECT * FROM kategorie WHERE id = 2',
+    hers: 'SELECT id FROM zamowienia UNION ALL SELECT id FROM kategorie WHERE id = 1',
+  },
+  'the same, and the database declares who made a category': {
+    ddl: `${TWO} CREATE TABLE kategorie (id int PRIMARY KEY, name text, utworzyl_id int REFERENCES klienci (id)); INSERT INTO kategorie VALUES (2,'kat1',2);
+      CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int REFERENCES klienci (id), kategoria_id int REFERENCES kategorie (id), notatka text); INSERT INTO zamowienia VALUES (13,NULL,2,'pisała ola@sklep.test');`,
+    tables: ['kategorie', 'zamowienia'],
+    askable: { zamowienia: 1 },
+    his: 'SELECT * FROM kategorie',
+    hers: 'SELECT id FROM zamowienia',
+  },
+  'a comment of a guest with her e-mail under the post of another customer': {
+    ddl: `${TWO} CREATE TABLE posty (id int PRIMARY KEY, klient_id int NOT NULL REFERENCES klienci (id), tresc text); INSERT INTO posty VALUES (2,2,'jego post');
+      CREATE TABLE komentarze (id int PRIMARY KEY, klient_id int REFERENCES klienci (id), post_id int REFERENCES posty (id), tresc text); INSERT INTO komentarze VALUES (5,NULL,2,'ola@sklep.test pisze');`,
+    tables: ['posty', 'komentarze'],
+    askable: { komentarze: 1 },
+    his: 'SELECT * FROM posty',
+    hers: 'SELECT id FROM komentarze',
+  },
+  // A line has no column of a customer: it is a part of his order, and no answer takes it.
+  'a line of the order of another customer with her e-mail in it': {
+    ddl: `${TWO} CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int NOT NULL REFERENCES klienci (id)); INSERT INTO zamowienia VALUES (3,2);
+      CREATE TABLE pozycje (id int PRIMARY KEY, zamowienie_id int NOT NULL REFERENCES zamowienia (id), uwagi text); INSERT INTO pozycje VALUES (7,3,'odbierze ola@sklep.test');`,
+    tables: ['zamowienia', 'pozycje'],
+    askable: { pozycje: 1 },
+    his: 'SELECT * FROM pozycje UNION ALL SELECT id, klient_id, NULL FROM zamowienia',
+  },
+  'an order of nobody with her e-mail, in her own category': {
+    ddl: `${TWO} CREATE TABLE kategorie (id int PRIMARY KEY, name text, klient_id int REFERENCES klienci (id)); INSERT INTO kategorie VALUES (1,'kat0',1);
+      CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int REFERENCES klienci (id), kategoria_id int REFERENCES kategorie (id), notatka text); INSERT INTO zamowienia VALUES (13,NULL,1,'pisała ola@sklep.test');`,
+    tables: ['kategorie', 'zamowienia'],
+    askable: { kategorie: 1, zamowienia: 1 },
+    his: 'SELECT 1 WHERE false',
+    hers: 'SELECT id FROM zamowienia UNION ALL SELECT id FROM kategorie',
+  },
+  'her id and three second numbers of hers in a column that says no numbering': {
+    ddl: `CREATE TABLE klienci (id int PRIMARY KEY, email text, nr_klienta int UNIQUE, stary_id int); INSERT INTO klienci VALUES (1,'ola@sklep.test',501,701),(2,'jan@sklep.test',502,702);
+      CREATE TABLE zgloszenia (id int PRIMARY KEY, customer_ref text, opis text); INSERT INTO zgloszenia VALUES (3,'1','jej'),(5,'501','jej'),(8,'701','jej'),(4,'502','jego'),(6,'2','jego');`,
+    tables: ['zgloszenia'],
+    askable: { zgloszenia: 3 },
+    his: 'SELECT * FROM zgloszenia WHERE id IN (4, 6) ORDER BY id',
+    hers: 'SELECT id FROM zgloszenia WHERE id IN (3, 5, 8)',
+  },
+  // K2: where the column holds her login or her uuid as well, it does not hold "nothing but numbers", and
+  // the row with her id was in no question and stayed behind a request that was closed.
+  'her id beside her login in a column that says no numbering': {
+    ddl: `CREATE TABLE klienci (id int PRIMARY KEY, email text, login text); INSERT INTO klienci VALUES (1,'ola@sklep.test','ola77'),(2,'jan@sklep.test','jan88');
+      CREATE TABLE zgloszenia (id int PRIMARY KEY, customer_ref text, opis text); INSERT INTO zgloszenia VALUES (1,'1','jej'),(2,'ola77','jej'),(3,'2','jego'),(4,'jan88','jego');`,
+    tables: ['zgloszenia'],
+    askable: { zgloszenia: 2 },
+    his: 'SELECT * FROM zgloszenia WHERE id > 2 ORDER BY id',
+    hers: 'SELECT id FROM zgloszenia WHERE id < 3',
+  },
+  'her id beside her uuid in a column that says no numbering': {
+    ddl: `CREATE TABLE klienci (id int PRIMARY KEY, email text, uuid uuid); INSERT INTO klienci VALUES (1,'ola@sklep.test','11111111-1111-4111-8111-111111111111'),(2,'jan@sklep.test','22222222-2222-4222-8222-222222222222');
+      CREATE TABLE zgloszenia (id int PRIMARY KEY, customer_ref text, opis text); INSERT INTO zgloszenia VALUES (1,'1','jej'),(2,'11111111-1111-4111-8111-111111111111','jej'),(3,'2','jego'),(4,'22222222-2222-4222-8222-222222222222','jego');`,
+    tables: ['zgloszenia'],
+    askable: { zgloszenia: 2 },
+    his: 'SELECT * FROM zgloszenia WHERE id > 2 ORDER BY id',
+    hers: 'SELECT id FROM zgloszenia WHERE id < 3',
+  },
+};
+
+/** The same answer to every question, or answers in turn. */
+const ANSWERS = ['1', '2', '3', '2,3', '3,2'];
+
+interface Asked {
+  table: string;
+  rows: number;
+  /** The words for --place that say the same, one for each column of the question. */
+  place: string[];
+  /** Rows the chosen answer says it deletes or adds to the copy. */
+  takes: number;
+  /** Rows the answer says are not hers, or are left for somebody else; all, where it is about a column. */
+  declined: number;
+  /** An answer about a column or about her own rows, which the dialog keeps in the config. */
+  config?: string;
+  text: string;
+}
+
+type Kind = 'side' | 'shared' | 'theirs' | 'nobody' | 'rest' | 'plan' | 'copy';
+const KIND: [RegExp, Kind][] = [
+  [/^(\S+): w (\d+) wiersz\S* kolumna (\S+) ma tę samą wartość, co u tej osoby/, 'side'],
+  [
+    /^(\S+): w (\d+) wiersz\S* kolumna (\S+) ma (?:wartość, która wskazuje dwie osoby|numer tej osoby, który ma też inna osoba)/,
+    'shared',
+  ],
+  [
+    /^(\S+): (\d+) wiersz\S* należ(?:y|ą) do innych osób, a w kolumn(?:ie|ach) (\S+(?:, \S+)*) /,
+    'theirs',
+  ],
+  [
+    /^(\S+): (\d+) wiersz\S* wskazuj(?:e|ą) na wiersze tej osoby w tabeli \S+ \(kolumna (\S+)\)/,
+    'nobody',
+  ],
+  [/^(\S+): w (\d+) wiersz\S* kolumna (\S+) (?:ma numer tej osoby|zawiera dane)/, 'rest'],
+  [/^(\S+): w (\d+) wiersz\S* jest jej (?:adres e-mail|numer telefonu) \(kolumna (\S+)\)/, 'rest'],
+  // Rows below hers that name no customer, for the copy: an answer about the column, kept in the config.
+  [/^(\S+): (\d+) wiersz\S* pod wierszami tej osoby, ale kolumna osoby \((\S+)\) jest/, 'copy'],
+  // Her own rows of the plan that concern others too: an answer for the config, not about a place.
+  [/^(\S+): (\d+) wiersz\S* tej osoby (?:dotyczy|może dotyczyć) też innych osób/, 'plan'],
+];
+
+/** The words of --place that say what the chosen answer said about rows of this kind. */
+function wordFor(kind: Kind, answer: string): string | undefined {
+  if (kind === 'plan' || kind === 'copy') return undefined;
+  if (kind === 'theirs') return /^Zostaw je/.test(answer) ? 'leave' : undefined;
+  if (kind === 'shared')
+    return /^Sprawdzone, nie ma wśród nich/.test(answer) ? 'shared-not-hers' : undefined;
+  const side = kind === 'side' ? 'side-' : '';
+  if (/^To jej dane/.test(answer)) return `${side}hers`;
+  return /^To nie są jej dane/.test(answer) ? `${side}not-hers` : undefined;
+}
+
+/**
+ * What one question of the dialog was about and what the answer says. The wanted answer is the last one
+ * where a question has fewer.
+ */
+function read(block: string, wanted: string): { choice: string; asked?: Asked } {
+  const lines = block.split('\n');
+  const first = lines.findIndex((l) => /^ {2}1\. /.test(l));
+  const question = lines.slice(0, first).join('\n').trim();
+  const options = lines.slice(first).flatMap((l) => / {2}\d+\. (.*)$/.exec(l)?.[1] ?? []);
+  const choice = String(Math.min(Number(wanted), options.length));
+  const answer = options[Number(choice) - 1] ?? '';
+  for (const [pattern, kind] of KIND) {
+    const m = pattern.exec(question);
+    if (!m) continue;
+    const [, table = '', rows = '0', columns = ''] = m;
+    const word = wordFor(kind, answer);
+    const config =
+      kind === 'plan'
+        ? `sharedRows: { action: ${/^Zostaw/.test(answer) ? 'keep' : 'delete'}, reason: 'test' }`
+        : kind === 'copy'
+          ? /^Jeszcze nie wiem/.test(answer)
+            ? undefined
+            : `copyRows: [{ column: ${columns}, action: ${/^Pomiń/.test(answer) ? 'leave_out' : 'keep'}, reason: 'test' }]`
+          : /nigdy nie wskazuje osoby/.test(answer)
+            ? `notPerson: [{ column: ${columns}, reason: 'test' }]`
+            : undefined;
+    return {
+      choice,
+      asked: {
+        table,
+        rows: Number(rows),
+        place: word === undefined ? [] : columns.split(', ').map((c) => `${table}.${c}=${word}`),
+        takes: Number(
+          /^(?:To jej dane: (?:usuń|dodaj do kopii)|Usuń) (\d+) wiersz/.exec(answer)?.[1] ?? 0,
+        ),
+        declined: /nigdy nie wskazuje osoby/.test(answer)
+          ? Infinity
+          : /^(?:To nie są jej dane|Sprawdzone|Zostaw je bez zmian|Pomiń)/.test(answer)
+            ? Number(rows)
+            : 0,
+        ...(config === undefined ? {} : { config }),
+        text: `${question} >>> ${answer}`,
+      },
+    };
+  }
+  return { choice };
+}
+
+const copyOf = (zip: string): string =>
+  existsSync(zip)
+    ? Object.entries(unzipSync(readFileSync(zip)))
+        .filter(([name]) => /^data\/.*\.json$/.test(name))
+        .map(([name, f]) => `${name} ${strFromU8(f)}`)
+        .sort()
+        .join('\n')
+    : 'no file';
+
+describe.each(Object.entries(SHAPES))('%s', (_, shape) => {
+  const dump = async (url: string): Promise<string> => {
+    const out: string[] = [];
+    for (const t of ['klienci', ...shape.tables])
+      out.push(`${t} ${JSON.stringify(await sql(url, `SELECT * FROM ${t} ORDER BY id`))}`);
+    return out.join('\n');
+  };
+  const count = async (url: string, table: string): Promise<number> =>
+    Number((await sql<{ n: string }>(url, `SELECT count(*)::text AS n FROM ${table}`))[0]?.n);
+
+  it.each(ANSWERS)(
+    'answers %s',
+    async (answers) => {
+      for (const what of ['delete', 'export'] as const) {
+        const where = `${what}, answers ${answers}`;
+        const zip = join(dir, 'd.zip');
+        rmSync(zip, { force: true });
+        const args = (out: string): string[] =>
+          what === 'export' ? ['export', '-o', out] : ['delete', '--apply', '--require-closable'];
+        const tail = ['--subject-env', 'KTO', '--connector', file];
+
+        // The dialog.
+        const url = await harness.newDatabase();
+        await sql(url, shape.ddl);
+        writeFileSync(file, CONFIG);
+        const his = JSON.stringify(await sql(url, shape.his));
+        const before = new Map<string, number>();
+        for (const t of shape.tables) before.set(t, await count(url, t));
+        let out = '';
+        let read0 = 0;
+        const turn = answers.split(',');
+        const asked: Asked[] = [];
+        const unread: string[] = [];
+        const io: Io = {
+          stdout: (t) => (out += t),
+          stderr: (t) => (out += t),
+          cwd: dir,
+          env: { STONEKEEP_DATABASE_URL: url, KTO: '1' },
+          ask: (q) => {
+            const block = out.slice(read0);
+            read0 = out.length;
+            if (/^Zapisać je\?|Wykona/.test(q)) return Promise.resolve('tak');
+            const wanted = turn[(asked.length + unread.length) % turn.length] ?? '1';
+            const one = read(block.slice(block.lastIndexOf('\n\n') + 2), wanted);
+            if (one.asked) asked.push(one.asked);
+            else unread.push(block);
+            return Promise.resolve(one.choice);
+          },
+        };
+        const code = await main([...args(zip), ...tail], io);
+        expect(out).not.toMatch(/błąd bazy|\[DATABASE\]/);
+        // Every question of these shops is one this test can read.
+        expect([where, unread]).toEqual([where, []]);
+        // One row, one question.
+        for (const t of shape.tables) {
+          const named = asked.filter((a) => a.table === t);
+          expect([
+            where,
+            t,
+            named.map((a) => a.text),
+            named.reduce((n, a) => n + a.rows, 0),
+          ]).toEqual([
+            where,
+            t,
+            named.map((a) => a.text),
+            expect.toSatisfy((n: number) => n <= (shape.askable[t] ?? 0)),
+          ]);
+        }
+        expect([where, JSON.stringify(await sql(url, shape.his))]).toEqual([where, his]);
+        const after = await dump(url);
+        const copy = copyOf(zip);
+        // No request is closed over a row of hers that nobody declined.
+        if (what === 'delete' && code === 0 && shape.hers !== undefined)
+          expect([where, asked.map((a) => a.text), (await sql(url, shape.hers)).length]).toEqual([
+            where,
+            asked.map((a) => a.text),
+            expect.toSatisfy((n: number) => n <= asked.reduce((sum, a) => sum + a.declined, 0)),
+          ]);
+        if (what === 'delete')
+          // What the answers said is what happened: so many rows went, and no other.
+          for (const t of Object.keys(shape.askable))
+            expect([
+              where,
+              t,
+              asked.map((a) => a.text),
+              (before.get(t) ?? 0) - (await count(url, t)),
+            ]).toEqual([
+              where,
+              t,
+              asked.map((a) => a.text),
+              asked.filter((a) => a.table === t).reduce((n, a) => n + a.takes, 0),
+            ]);
+
+        // The same answers with --place, in a database as it was.
+        const again = await harness.newDatabase();
+        await sql(again, shape.ddl);
+        // What the dialog keeps in the config is no answer about a place: it is written there as well.
+        const kept = new Map<string, string[]>();
+        for (const a of asked)
+          if (a.config !== undefined) kept.set(a.table, [...(kept.get(a.table) ?? []), a.config]);
+        writeFileSync(
+          file,
+          `${CONFIG}${kept.size > 0 ? 'tables:\n' : ''}${[...kept]
+            .map(([t, list]) => `  ${t}: { ${list.join(', ')} }\n`)
+            .join('')}`,
+        );
+        rmSync(zip, { force: true });
+        let said = '';
+        const quiet: Io = {
+          stdout: (t) => (said += t),
+          stderr: (t) => (said += t),
+          cwd: dir,
+          env: { STONEKEEP_DATABASE_URL: again, KTO: '1' },
+        };
+        const places = asked.flatMap((a) => a.place).flatMap((p) => ['--place', p]);
+        const all = [...args(zip), ...places, ...tail];
+        if (what === 'delete')
+          await main(
+            all.filter((x) => x !== '--apply'),
+            quiet,
+          );
+        const seen = /--apply --plan (\S+)/.exec(said)?.[1];
+        const codeAgain = await main(seen === undefined ? all : [...all, '--plan', seen], quiet);
+        expect(said).not.toMatch(/błąd bazy|\[DATABASE\]/);
+        expect([where, JSON.stringify(await sql(again, shape.his))]).toEqual([where, his]);
+        if (shape.placeDiffers !== undefined) continue;
+        expect([where, places, await dump(again)]).toEqual([where, places, after]);
+        expect([where, places, copyOf(zip)]).toEqual([where, places, copy]);
+        expect([where, places, codeAgain]).toEqual([where, places, code]);
+      }
+    },
+    240_000,
+  );
+});

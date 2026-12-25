@@ -1179,7 +1179,7 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       throw new Error('nobody waited for the lock');
     };
 
-    it('a table that another session holds with LOCK TABLES: the table is named, and nothing changed', async () => {
+    it('a table that another session holds with LOCK TABLES: never a wrong table, and nothing changed', async () => {
       const p = await shop();
       const other = await open(p.admin);
       await other.query('LOCK TABLES zamowienia WRITE');
@@ -1188,15 +1188,64 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
           (e: unknown) => e as Error,
         );
         expect(error).toBeInstanceOf(Error);
-        expect((error as Error).message).toMatch(
-          /^Database error ER_LOCK_WAIT_TIMEOUT\b[^,]* during [^,]+, table "zamowienia"/,
-        );
+        expect((error as Error).message).toMatch(/^Database error ER_LOCK_WAIT_TIMEOUT\b/);
+        // The statement that waits reads her orders through a subquery of klienci: it has two tables, and
+        // whichever of them it waited for, a name could be the wrong one.
+        expect((error as Error).message).not.toMatch(/table "(?!zamowienia")/);
       } finally {
         await other.query('UNLOCK TABLES');
         await other.end();
       }
       expect(await ids(p, 'klienci')).toEqual([1, 2]);
       expect((await ids(p, 'zamowienia')).length).toBeGreaterThan(0);
+    }, 60_000);
+
+    it('a lock that comes after the first changes: everything goes back, so "nothing was changed" is true', async () => {
+      // Her notes hang straight below her: no earlier statement reads them, so the steps before them change
+      // rows first. In the shop above every deletion also reads her orders, and the first one would wait.
+      const p = await shop(
+        `${SHOP}
+         CREATE TABLE notatki (id int PRIMARY KEY, klient_id int NOT NULL, tresc varchar(60),
+           FOREIGN KEY (klient_id) REFERENCES klienci (id) ON DELETE CASCADE);
+         INSERT INTO notatki VALUES (1, 1, 'a'), (2, 1, 'b'), (3, 2, 'c');`,
+      );
+      const all = async (): Promise<string> =>
+        JSON.stringify(
+          await Promise.all(
+            ['klienci', 'zamowienia', 'pozycje', 'notatki'].map((t) =>
+              run(p.admin, `SELECT * FROM ${t} ORDER BY id`),
+            ),
+          ),
+        );
+      const before = await all();
+      const other = await open(p.admin);
+      // One of her notes, held by somebody else.
+      await other.query('START TRANSACTION; SELECT 1 FROM notatki WHERE id = 2 FOR UPDATE');
+      const plain = Object.getOwnPropertyDescriptor(MysqlSession.prototype, 'query')
+        ?.value as MysqlSession['query'];
+      const changed: string[] = [];
+      const spy = vi.spyOn(MysqlSession.prototype, 'query').mockImplementation(async function (
+        this: MysqlSession,
+        ...args
+      ) {
+        const text = typeof args[0] === 'string' ? args[0] : args[0].text;
+        const r = await plain.apply(this, args);
+        if (/^\s*(?:DELETE|UPDATE)\b/i.test(text) && r.rowCount > 0) changed.push(text);
+        return r;
+      });
+      try {
+        const error = await go(p, 'connection: { lockTimeoutMs: 1000 }\n').catch(
+          (e: unknown) => e as Error,
+        );
+        expect((error as Error).message).toMatch(/^Database error ER_LOCK_WAIT_TIMEOUT\b/);
+      } finally {
+        spy.mockRestore();
+        await other.query('ROLLBACK');
+        await other.end();
+      }
+      // A change had been made before the lock, and it went back with the rest.
+      expect(changed.length).toBeGreaterThan(0);
+      expect(await all()).toBe(before);
     }, 60_000);
 
     it('a second operator waits for the first and then finds nobody', async () => {

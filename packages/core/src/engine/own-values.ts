@@ -737,7 +737,8 @@ export async function herPattern(
     const patterns: Patterns = new Map();
     const shared = (x: Compared & { s: string }): boolean => others.has(named(x, x.s));
     for (const x of row) if (!shared(x)) add(x.kind, x.v, patterns);
-    for (const k of keys) if (k.shared === undefined) add('text', k.value, patterns);
+    for (const k of keys)
+      if (k.shared === undefined && k.weak !== true) add('text', k.value, patterns);
     const more = await hersAmong(
       client,
       catalog,

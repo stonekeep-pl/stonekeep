@@ -324,6 +324,7 @@ export async function planCopy(
 
   // --- rows in which she is only named, and nobody else: whose else should they be?
   const onlyNamed: Rows = new Map();
+  const askedBelow: Rows = new Map();
   for (const table of catalog.tables.keys()) {
     if (table === person || config.tables[table]?.exclude === true) continue;
     const keys = personKeys(catalog, person, table);
@@ -361,6 +362,7 @@ export async function planCopy(
         await nobodyBelow(client, catalog, config, subject, answers, start, below, undefined);
         for (const one of below.open) plan.uncovered.push(one);
         for (const one of below.judged) plan.judged.push(one);
+        for (const [t, l] of below.asked ?? []) add(askedBelow, t, l);
         const also: Rows = new Map();
         for (const one of below.hers) add(also, one.table, one.rows);
         await belowSaid(start, also);
@@ -383,6 +385,19 @@ export async function planCopy(
     if (theirs.size === 0) continue;
     for (const r of theirs) list.delete(r);
     plan.uncovered.push({ table: t, reason: 'shared_rows', rows: theirs.size, settled: true });
+    // And nothing that hangs below it: an item is in no copy that its own order is not in.
+    const under = await andBelow(client, catalog, ids, undefined, new Map([[t, theirs]]));
+    for (const [below, rows] of under) {
+      const there = extra.get(below);
+      const gone = [...rows].filter((r) => !(below === t && theirs.has(r)) && there?.delete(r));
+      if (gone.length > 0)
+        plan.uncovered.push({
+          table: below,
+          reason: 'shared_rows',
+          rows: gone.length,
+          settled: true,
+        });
+    }
   }
   plan.extra = extra;
 
@@ -390,7 +405,8 @@ export async function planCopy(
   const inside = without(own);
   for (const [t, l] of extra) add(inside, t, l);
   const known = new Map([...own].map(([t, l]) => [t, new Set(l)]));
-  for (const [t, l] of unowned) add(known, t, l);
+  for (const [t, l] of places.asked ?? []) add(known, t, l);
+  for (const [t, l] of askedBelow) add(known, t, l);
   const hanging = await hangingRows(client, catalog, config, ids, inside, known, nobodyElse);
   for (const one of hanging.open) plan.uncovered.push(one);
   plan.judged = [...plan.judged, ...hanging.kept];

@@ -3,7 +3,7 @@ import type pg from 'pg';
 import { normalizeName } from '../normalize.js';
 import type { Catalog, ColumnInfo } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
-import { isDeed } from './key-names.js';
+import { isDeed, PERSON_WORDS } from './key-names.js';
 import { sqlOf } from './dialect.js';
 import { q, qt } from './sql.js';
 
@@ -20,6 +20,11 @@ export interface HerKey {
   shared?: { column: string; value: string }[];
   /** The key of the request or of the table: any column that names a person may hold it. */
   own?: true;
+  /**
+   * A column whose name is not known as a second number of hers (`xyz_id`): never compared like one, only
+   * asked about apart where another table has the same value under the name of a person (`otherKeys`).
+   */
+  weak?: true;
 }
 
 /** What a column names beside the person: `firma` for `firma_id`, `crm` for `id_crm`; nothing for `id`. */
@@ -31,36 +36,123 @@ const thingOf = (column: string): string | undefined => {
 const groupOf = (column: string, own: boolean): string =>
   called(column) === 'number' ? 'number' : own ? '' : `id ${thingOf(column) ?? ''}`.trim();
 
-/** `klient_id` holds an id, `klient_nr` a number people are called by: not the same values. */
+/** `klient_id` holds an id, `klient_nr` and `nr_klienta` a number people are called by: not the same values. */
 const called = (column: string): 'number' | 'id' =>
-  /(?:^|_)(?:nr|no|numer|number|num|kod|code)$/.test(normalizeName(column)) ? 'number' : 'id';
+  /(?:^|_)(?:nr|no|numer|number|num|kod|code)$|^(?:nr|numer|kod|symbol|identyfikator)_/.test(
+    normalizeName(column),
+  )
+    ? 'number'
+    : 'id';
 
-/** Words of lists: `kraj_id = 2` in her row is her country, and 2 is no number of hers. */
-const LIST =
-  /^(?:kraj|country|jezyk|language|lang|locale|waluta|currency|region|wojewodztwo|province|state|stan|status|typ|type|grupa|group|kategoria|category|sklep|shop|store|oddzial|branch|plec|gender|strefa|zone|podatek|tax|tryb|mode|zrodlo|source|kanal|channel)$/;
+const FORM_END = 'id|uid|uuid|guid|nr|no|numer|number|num|kod|code|ref|reference|login|username';
+const FORM_START = 'id|nr|numer|kod|symbol|identyfikator';
+const ENDS = new RegExp(`^(.+)_(${FORM_END})$`);
+const STARTS = new RegExp(`^(${FORM_START})_(.+)$`);
+const FORM = new RegExp(`^(?:${FORM_END}|${FORM_START})$`);
+const BARE = new RegExp(`^(?:${FORM_END}|handle|barcode|symbol|identyfikator)$`);
+const NO_NUMBER = /^(?:id|uid|uuid|guid|login|username|ref|reference)$/;
+/** Words for the person herself, also as Polish writes them after `nr_`: `klienta`, `konta`. */
+const HERSELF = new RegExp(`^(?:${PERSON_WORDS}|konta|kontrahent|debtor|dluznik)(?:s|a|u|ow)?$`);
+/**
+ * Words under which the same person has a number somewhere else: `external_id`, `stary_id`, `crm_id`,
+ * `stripe_customer_id`, `nr_karty`.
+ */
+const ALIAS = new RegExp(
+  '^(?:external|ext|legacy|old|stare?|stary|stalego|dawn[aey]|poprzedni[ae]?|previous|prev|orig|original|remote|zewnetrzn[aey]|zewn|import|importu|imported|migration|migracji|sync|public|global|internal|wewnetrzn[aey]|w|' +
+    'crm|erp|sap|system|sys|api|app|sso|oauth|ldap|auth|card|kart[ay]|loyalty|lojalnosciow[aey]|member|membership|czlonkowski|legitymacji|ewidencyjny|umowy|umowa|abonenta|accounting|kreskowy|ref|profile|profil|' +
+    'stripe|auth0|mailchimp|payu|przelewy24|p24|paypal|braintree|adyen|tpay|hubspot|salesforce|sf|pipedrive|intercom|zendesk|freshdesk|sendgrid|klaviyo|getresponse|mailerlite|freshmail|brevo|firebase|cognito|okta|clerk|keycloak|supabase|shopify|baselinker|fakturownia|wfirma|ifirma|infakt|inpost|furgonetka|' +
+    'allegro|ebay|amazon|subiekt|symfonia|optima|enova|comarch|sage|xero|quickbooks|navision|idosell|shoper|presta|prestashop|woo|woocommerce|wp|wordpress|magento|facebook|fb|google|apple|microsoft|github)$',
+);
+/** Another person: `opiekun_id = 3` in her row is her carer, and customer 3 is somebody else. */
+const RELATION =
+  /^(?:parent|nadrzedn\w*|referrer|referred|polecajac\w*|payer|platnik|manager|opiekun\w*|handlow\w*|rep|salesperson|sales|przedstawiciel\w*|sprzedawc\w*|affiliate|aff|partner|reseller|default|last|sp)$/;
+/** A kind of thing: `kraj_id = 2` in her row is her country, and 2 is no number of hers. */
+const THING =
+  /^(?:kraj\w*|country|cntry|jezyk\w*|language|lang|locale|walut[ay]|currency|region|wojewodztwo|province|state|stan|status|typ|type|grup[ay]|group|grp|cg|kategori[ai]|category|sklep|shop|store|website|oddzial|branch|plec|gender|strefa|zone|podatek|tax|tryb|mode|zrodl[oa]|source|kanal\w*|channel|tier|poziom\w*|level|segment|plan|risk|company|firm[ay]?|comp|organization|organisation|org|tenant|workspace|team|department|dzial|warehouse|magazyn\w*|price|pricelist|cennik\w*|pl|cenow\w*|class|klasa|address|adres\w*|addr|billing|shipping|bill|ship|stage|pipeline|lead|campaign|kampani[ai]|payment|method|form[ay]|platnosci|sposob|dostawy|cart|koszyk|order|zamowieni[ae]|avatar|image|zdjeci[ae]|lojalnosci|pozyskania|rozliczeniowy|list)$/;
+/** A number, but of her house, her phone or a rebate: it says nothing about who she is. */
+const NOT_HER =
+  /^(?:domu|lokalu|mieszkania|house|flat|street|ulicy|building|budynku|apartment|phone|telefon\w*|tel|fax|faks\w*|mobile|komork\w*|pocztow\w*|postal|zip|post|reset|sms|pin|otp|token|security|cvv|verification|weryfikacyjn\w*|activation|aktywacyjn\w*|invite|zaproszeni\w*|promo|promocyjn\w*|discount|rabat\w*|coupon|kupon\w*|voucher|bon\w*)$/;
 
-/** The columns of the table of people that hold a number she is called by, not a pointer to anything. */
-export function herKeyColumns(catalog: Catalog, config: ConnectorConfig): ColumnInfo[] {
+/**
+ * An e-mail or a phone, by a word of the name. The search by value owns these: it finds them in every
+ * column and inside a text. Unique among the people as they are, they are no number she is called by.
+ */
+const CONTACT = /^(?:e?mails?|telefon\w*|tel|phones?|mobile|komork\w*|gsm|msisdn|fax|faks)$/;
+const isContact = (column: string): boolean =>
+  normalizeName(column)
+    .split('_')
+    .some((w) => CONTACT.test(w));
+
+/** A column name as the form of a number (`_id`, `nr_`) and the words that say whose or of what. */
+function parts(column: string): { words: string[]; number: boolean } | undefined {
+  const n = normalizeName(column);
+  if (BARE.test(n)) return { words: [], number: !NO_NUMBER.test(n) };
+  const end = ENDS.exec(n);
+  if (end) return { words: (end[1] ?? '').split('_'), number: !NO_NUMBER.test(end[2] ?? '') };
+  const start = STARTS.exec(n);
+  return start ? { words: (start[2] ?? '').split('_'), number: start[1] !== 'id' } : undefined;
+}
+
+/**
+ * Is a column of the table of people a second number she is called by? `strong`: the name says so
+ * (`nr_klienta`, `external_id`, `stripe_customer_id`), or the table allows the value once. `none`: the
+ * name says that it is something else, a kind of thing or another person (`firma_id`, `kraj_id`,
+ * `opiekun_id`), with or without a table or a foreign key behind it. `weak`: no list knows the name.
+ * Nothing that is safe depends on this: it only decides what is asked (see `keysFor`, `otherKeys`).
+ */
+export function secondNumber(
+  column: string,
+  once = false,
+  tables: readonly string[] = [],
+): 'strong' | 'weak' | 'none' {
+  const n = normalizeName(column);
+  const read = parts(column);
+  if (read === undefined) return once ? 'strong' : 'none';
+  const { words, number } = read;
+  if (words.length === 0)
+    return once || !/^(?:handle|barcode|symbol|identyfikator|ref|reference|uid)$/.test(n)
+      ? 'strong'
+      : 'weak';
+  const stem = words.join('_');
+  if (tables.some((t) => [stem, `${stem}s`, `${stem}es`].includes(normalizeName(t)))) return 'none';
+  const thing = (w: string): boolean =>
+    (THING.test(w) && !(number && words.length === 1 && /^(?:tax|podatek)$/.test(w))) ||
+    (!number && w === 'membership');
+  const rest = words.filter((w) => !HERSELF.test(w));
+  if (rest.length === 0) return 'strong';
+  if (rest.some((w) => ALIAS.test(w)) && !words.some(thing)) return 'strong';
+  if (words.some((w) => RELATION.test(w) || NOT_HER.test(w))) return 'none';
+  if (words.some(thing)) {
+    const [first = '', last = ''] = [words[0], words.at(-1)];
+    const mixed = words.some((w) => HERSELF.test(w));
+    // `customer_group_id`, `grupa_klienta_id`; not `source_customer_id`.
+    if (!mixed || thing(last) || (thing(first) && HERSELF.test(last) && /(?:a|u|ow)$/.test(last)))
+      return 'none';
+  }
+  return once ? 'strong' : 'weak';
+}
+
+/**
+ * The columns of the table of people that hold a number she is called by, or may hold one (`weak`), and
+ * not a pointer to anything.
+ */
+export function herKeyColumns(
+  catalog: Catalog,
+  config: ConnectorConfig,
+): (ColumnInfo & { weak?: true })[] {
   const { table: person, key } = config.subject;
   const info = catalog.tables.get(person);
-  return (info?.columns ?? []).filter(({ name }) => {
-    const n = normalizeName(name);
-    const pointer = /^(.+)_id$/.exec(n)?.[1] ?? /^id_(.+)$/.exec(n)?.[1];
-    return (
-      (name === key ||
-        info?.primaryKey.includes(name) === true ||
-        // A number the table of people allows only once (`nr_klienta int UNIQUE`) is a number of hers.
-        info?.unique?.some((u) => u.length === 1 && u[0] === name) === true ||
-        /(?:^|_)(?:id|uuid|guid|nr|no|numer|number|num|kod|code|login|username)$/.test(n)) &&
-      !catalog.foreignKeys.some((fk) => fk.table === person && fk.columns.includes(name)) &&
-      (name === key ||
-        pointer === undefined ||
-        (!LIST.test(pointer) &&
-          ![...catalog.tables.keys()].some(
-            (t) =>
-              t !== person && [pointer, `${pointer}s`, `${pointer}es`].includes(normalizeName(t)),
-          )))
-    );
+  const tables = [...catalog.tables.keys()].filter((t) => t !== person);
+  return (info?.columns ?? []).flatMap((c) => {
+    const { name } = c;
+    if (name === key || info?.primaryKey.includes(name) === true) return [c];
+    if (catalog.foreignKeys.some((fk) => fk.table === person && fk.columns.includes(name)))
+      return [];
+    if (isContact(name)) return [];
+    // A number the table of people allows only once (`nr_klienta int UNIQUE`) is a number of hers.
+    const once = info?.unique?.some((u) => u.length === 1 && u[0] === name) === true;
+    const is = secondNumber(name, once, tables);
+    return is === 'none' ? [] : is === 'weak' ? [{ ...c, weak: true as const }] : [c];
   });
 }
 
@@ -114,6 +206,8 @@ export async function herKeys(
     for (const row of r.rows) {
       const value = row.v?.trim() ?? '';
       if (value === '') continue;
+      // An address, whatever the column is called (`login`): the search by value looks for it.
+      if (!isOwn(name) && value.includes('@')) continue;
       const parts = beside.map((c, i) => ({ column: c, value: row[`b${i}`] ?? '' }));
       out.push({
         column: name,
@@ -121,6 +215,7 @@ export async function herKeys(
         type: column.udtName,
         ...(isOwn(name) ? { own: true as const } : {}),
         ...(row.n === 'true' ? { shared: parts.some((p) => p.value === '') ? [] : parts } : {}),
+        ...(column.weak === true ? { weak: true as const } : {}),
       });
     }
   }
@@ -128,22 +223,68 @@ export async function herKeys(
 }
 
 /**
- * What to look for in a column that is called like the key of a person; nothing: not settled. A column of
- * the table of people that names something else (`firma_id`, `crm_id`) is compared only where the column
- * carries that word too (`klient_crm_id`): `klient_id` holds her id, never the number of her firm.
+ * Does the name of a column say which numbering it holds? `klient_id` an id, `nr_klienta` a number; not
+ * `customer_ref`, `klient` or `nr_klienta_txt`. Where it does not, a value that is her id and his number, or
+ * her number and his id, names two people, and nobody can say which of them is meant.
+ */
+export function saysNumbering(column: string): boolean {
+  const n = normalizeName(column);
+  if (/(?:^|_)(?:id|uid|uuid|guid|nr|no|numer|number|num|kod|code)$/.test(n)) return true;
+  const start = STARTS.exec(n);
+  return (
+    start !== null && (start[2] ?? '').split('_').every((w) => HERSELF.test(w) || ALIAS.test(w))
+  );
+}
+
+/** The words of a column name without the person and without `id`: what kind of number it holds. */
+const kindOf = (column: string): string[] =>
+  normalizeName(column)
+    .split('_')
+    .filter((w) => w !== '' && w !== 'id' && !HERSELF.test(w));
+
+/**
+ * The ONE column of the table of people that a column called like the key of a person is compared with;
+ * nothing: not settled. A column refers to one thing: `stary_id` to her `stary_id` and not to her id,
+ * `klient_crm_id` to her `crm_id`, `klient_nr` to her `nr`, and `klient_id` to the key of the request and to
+ * no second number of hers. Never to all her numbers at once: his id is her old id in some shop.
  */
 export function keysFor<T extends Pick<HerKey, 'column' | 'own'>>(
   hers: readonly T[],
   column: string,
 ): T[] {
-  const numbers = hers.filter((h) => called(h.column) === 'number');
-  if (called(column) === 'number') return numbers;
-  const words = normalizeName(column).split('_');
-  return hers.filter((h) => {
-    if (numbers.includes(h)) return false;
-    const thing = h.own === true ? undefined : thingOf(h.column);
-    return thing === undefined || thing.split('_').every((w) => words.includes(w));
+  const here = kindOf(column);
+  const number = called(column) === 'number' || parts(column)?.number === true;
+  const exact = hers.filter(
+    (h) => h.own !== true && normalizeName(h.column) === normalizeName(column),
+  );
+  if (exact.length > 0) return exact;
+  const form = (w: string): boolean => FORM.test(w);
+  const second = hers.filter((h) => {
+    if (h.own === true) return false;
+    const kind = kindOf(h.column);
+    const numbered = parts(h.column)?.number === true;
+    // `nr` and `kod_klienta` for `klient_nr`: a number of the person, whatever the word for "number".
+    if (number && numbered && kind.every(form) && here.every(form)) return true;
+    return (
+      kind.length > 0 &&
+      (!numbered || kind.some((w) => !form(w))) &&
+      !numbered === !number &&
+      kind.every((w) => here.includes(w))
+    );
   });
+  if (second.length > 0 || number) return second;
+  return hers.filter((h) => h.own === true);
+}
+
+/**
+ * Her other numbers, which `column` is not compared with (`keysFor`). A row with one of them may be hers
+ * all the same, so it is asked about apart, with the name of her column, and never in one count or one
+ * answer with the rows of `keysFor`.
+ */
+export function otherKeys(hers: readonly HerKey[], column: string): HerKey[] {
+  const first = keysFor(hers, column);
+  const taken = new Set(first.map((k) => k.value));
+  return hers.filter((h) => h.shared === undefined && !first.includes(h) && !taken.has(h.value));
 }
 
 /** In a column of whole numbers 7 is written in one way only. */

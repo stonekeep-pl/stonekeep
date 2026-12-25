@@ -392,8 +392,15 @@ it('a standing decision about a table does not settle a person whose key is real
   const r = await run();
   const approvals = [approval('invoices'), approval('wpisy')];
   expect(assessRequest(r, { approvals }).decision).toBe('open');
+  // Her own row is gone with this run: the step says so, because the same command finds nobody now.
   expect(r.request.nextActions).toEqual([
-    { code: 'check_table', connector: 'postgres', resource: 'wpisy', cause: 'value_found' },
+    {
+      code: 'check_table',
+      connector: 'postgres',
+      resource: 'wpisy',
+      cause: 'value_found',
+      person: 'gone',
+    },
   ]);
   const judged = await run({
     subject: '2',

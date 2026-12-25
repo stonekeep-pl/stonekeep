@@ -6,8 +6,9 @@ import type { Catalog, ForeignKeyInfo } from './catalog.js';
  * A closed list. A key with any other name (`lekarz_id`, `autor_id`, `created_by`, `owner_id`) leads to
  * a person too, but it may say who did something, so a person is asked.
  */
-const PERSON =
-  /^(?:user|uzytkownik|klient|client|customer|account|konto|member|czlonek|person|osoba|pacjent|patient|subscriber|subskrybent|abonent|kursant|uczen|student)s?$/;
+export const PERSON_WORDS =
+  'user|uzytkownik|klient|client|customer|account|konto|member|czlonek|person|osoba|pacjent|patient|subscriber|subskrybent|abonent|kursant|uczen|student';
+const PERSON = new RegExp(`^(?:${PERSON_WORDS})s?$`);
 
 export const bareName = (column: string): string =>
   normalizeName(column).replace(/_?(?:id|uuid|key|nr|no|email|mail)$/, '');
@@ -74,6 +75,57 @@ const byItsForm = (column: string, subjectTable: string): boolean => {
  */
 export const givesWay = (column: string, subjectTable: string): boolean =>
   byItsForm(column, subjectTable) && !saysSomebody(column, subjectTable);
+
+/**
+ * `user_id` beside a table `users`, `pracownik_id` beside `pracownicy`: an undeclared key to that table and
+ * no column of the table of people, however much its name sounds like a person.
+ */
+export const namesOtherTable = (
+  catalog: Pick<Catalog, 'tables'>,
+  column: string,
+  subjectTable: string,
+): boolean => {
+  const name = bareName(column);
+  // Polish plurals change the last letter too: `pracownik` and `pracownicy`, `klient` and `klienci`.
+  const stem = (x: string): string =>
+    normalizeName(x)
+      .replace(/(?:ies|owie|cy|ci|ki|s|y|i|e|a)$/, '')
+      .replace(/[tkc]$/, '');
+  const names = (t: string): boolean => namesTable(name, t) || stem(name) === stem(t);
+  return (
+    name !== normalizeName(column) &&
+    name.length >= 3 &&
+    !names(subjectTable) &&
+    [...catalog.tables.keys()].some((t) => t !== subjectTable && names(t))
+  );
+};
+
+/**
+ * `wc_customer_lookup.customer_id`: the key of the table itself, or what other tables point at, in a table
+ * that has another link to the person (`user_id`). It numbers the rows of this table and names no person,
+ * whatever it is called. Without another link the key may well be the number of the customer
+ * (`profil.klient_id PRIMARY KEY`): then it is compared, and asked about.
+ */
+export const namesOwnRow = (
+  catalog: Pick<Catalog, 'tables' | 'foreignKeys'>,
+  table: string,
+  column: string,
+  subjectTable: string,
+): boolean => {
+  const key = catalog.tables.get(table)?.primaryKey ?? [];
+  const own =
+    (key.length === 1 && key[0] === column) ||
+    catalog.foreignKeys.some(
+      (fk) => fk.refTable === table && fk.table !== table && fk.refColumns.includes(column),
+    );
+  return (
+    own &&
+    table !== subjectTable &&
+    catalog.foreignKeys.some(
+      (fk) => fk.table === table && fk.refTable === subjectTable && !fk.columns.includes(column),
+    )
+  );
+};
 
 /** One name for a whole key. Parts of a composite key are no key of their own. */
 export const keyName = (fk: Pick<ForeignKeyInfo, 'columns'>): string => fk.columns.join('+');

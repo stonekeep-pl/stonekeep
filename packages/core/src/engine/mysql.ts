@@ -149,10 +149,20 @@ export class MysqlSession {
 
 /** ER_LOCK_WAIT_TIMEOUT and ER_LOCK_NOWAIT: another session holds what this statement needs. */
 const LOCKED = new Set([1205, 3572]);
-/** The table a statement changes or reads first: only a name, never a value. */
-const lockedTable = (text: string): { table?: string } => {
-  const m = /\b(?:FROM|UPDATE|INTO|JOIN)\s+(?:"(?:[^"]|"")+"\.)?"((?:[^"]|"")+)"/i.exec(text);
-  return m?.[1] === undefined ? {} : { table: m[1].replaceAll('""', '"') };
+/**
+ * The table of a statement that names exactly one: only a name, never a value. A statement with `WITH`, or with
+ * a second table in a subquery or a join, could have waited for any of them, so it names none.
+ */
+export const lockedTable = (text: string): { table?: string } => {
+  if (/^\s*WITH\b/i.test(text)) return {};
+  const names = new Set(
+    [...text.matchAll(/\b(?:FROM|UPDATE|INTO|JOIN)\s+(?:"(?:[^"]|"")+"\.)?"((?:[^"]|"")+)"/gi)].map(
+      (m) => (m[1] ?? '').replaceAll('""', '"'),
+    ),
+  );
+  const bare = /\b(?:FROM|UPDATE|INTO|JOIN)\s+(?!")/i.test(text);
+  const [only] = [...names];
+  return names.size === 1 && !bare && only !== undefined ? { table: only } : {};
 };
 
 /**

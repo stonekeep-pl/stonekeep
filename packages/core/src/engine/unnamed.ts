@@ -10,8 +10,15 @@ import { countsThings, isFlag, isSmall } from './chance.js';
 import { canHoldValue, isFile, valueKind } from './coltypes.js';
 import type { ConnectorConfig } from './config.js';
 import { sqlOf } from './dialect.js';
-import { herKeys, holdsKey } from './her-keys.js';
-import { namesSomebody, namesTable, bareName, personKeys } from './key-names.js';
+import { herKeyColumns, herKeys, holdsKey, keysFor } from './her-keys.js';
+import {
+  namesOtherTable,
+  namesOwnRow,
+  namesSomebody,
+  namesTable,
+  bareName,
+  personKeys,
+} from './key-names.js';
 import {
   herPattern,
   hersIn,
@@ -283,6 +290,8 @@ export interface Guesses {
    * nothing but numbers of persons. In any other text a row with "1" alone says nothing about her.
    */
   match: (table: string, column: string, params: unknown[], numbers: boolean) => string;
+  /** Is this a column that may hold the number of a person, whatever was found in it? */
+  riddle: (table: string, column: string) => boolean;
 }
 export const noGuesses: Guesses = {
   found: [],
@@ -294,6 +303,7 @@ export const noGuesses: Guesses = {
   checked: new Map(),
   late: false,
   match: () => 'false',
+  riddle: () => false,
 };
 
 /** Everything that can show a value of hers as text; files and impossible types are no text. */
@@ -354,12 +364,22 @@ export async function guessedColumns(
   end: number = Date.now() + config.connection.searchTimeoutMs,
 ): Promise<Guesses> {
   const person = config.subject.table;
-  const namesPerson = namesPersonOf(person);
-  const short = (await herKeys(client, catalog, config, subject))
-    // A number that somebody else has too points at nobody: like an e-mail of two people.
-    .filter((k) => k.shared === undefined)
+  const named = namesPersonOf(person);
+  const namesPerson = (column: string): boolean =>
+    named(column) && !namesOtherTable(catalog, column, person);
+  const keys = await herKeys(client, catalog, config, subject);
+  // A number that somebody else has too points at nobody: like an e-mail of two people.
+  const alone = keys.filter((k) => k.shared === undefined);
+  const isShort = (v: string): boolean => /^\d+$/.test(v) && !isLongNumber(v);
+  /** Her short numbers that this column is compared with: those of one column of hers (`keysFor`). */
+  const shortAt = (column: string): string[] =>
+    keysFor(alone, column)
+      .map((k) => k.value)
+      .filter(isShort);
+  const short = alone
+    .filter((k) => k.weak !== true)
     .map((k) => k.value)
-    .filter((v) => /^\d+$/.test(v) && !isLongNumber(v));
+    .filter(isShort);
   const {
     pattern,
     left,
@@ -373,7 +393,7 @@ export async function guessedColumns(
   const reader = limited(client, sql, end, config.connection.statementTimeoutMs);
   const elsewhere = new Set(pointers(catalog, config).map((p) => `${p.table} ${p.column}`));
   const isNumbers = (column: string, params: unknown[]): string => {
-    params.push(short);
+    params.push(shortAt(column));
     return sql.anyOf(sql.numberText(q(column)), params.length);
   };
   // `2223344` in the key of a log or in an order number is chance; in a text, or in a column of phones, of
@@ -407,9 +427,16 @@ export async function guessedColumns(
     return sql.anyOf(sql.numberText(q(column)), params.length);
   };
   /** Her short number in a column that names a person: compared, and asked about. */
+  // A second number of hers only in the column that is compared with it: her old id 3 is no customer 3.
+  const numbered = new Set(keys.map((k) => k.value));
+  const shortHere = (column: string): string[] => {
+    const first = new Set(keysFor(alone, column).map((k) => k.value));
+    return hersShort.filter((v) => !numbered.has(v) || first.has(v));
+  };
   const ownAt = (table: string, column: string): boolean =>
-    hersShort.length > 0 &&
+    shortHere(column).length > 0 &&
     table !== person &&
+    !namesOwnRow(catalog, table, column, person) &&
     namesPerson(column) &&
     !catalog.foreignKeys.some((fk) => fk.table === table && fk.columns.includes(column));
   // Compared the way her keys are (`holdsKey`): `007`, `7.0` and `+7` in a text are her 7 as well.
@@ -418,7 +445,7 @@ export async function guessedColumns(
       catalog,
       table,
       column,
-      hersShort.map((value) => ({ column, value, type: 'text' })),
+      shortHere(column).map((value) => ({ column, value, type: 'text' })),
       params,
       'hers',
     ).hers;
@@ -433,6 +460,8 @@ export async function guessedColumns(
     ];
     return parts.length === 0 ? undefined : `(${parts.join(' OR ')})`;
   };
+  /** The columns of the table of people that hold a number somebody is called by. */
+  const numbersOfPeople = herKeyColumns(catalog, config).map((c) => c.name);
   const found: Guess[] = [];
   const chance: Guesses['chance'] = [];
   const long = short.filter((v) => !isSmall(v));
@@ -534,8 +563,17 @@ export async function guessedColumns(
         // A column of text holds numbers of persons only when it holds nothing but numbers; `+12345`, `012345`
         // and `12345.0` are numbers too. A column that names a person holds hers whatever else stands in it.
         if (!l.strong && isText(l.c) && !ownAt(table, l.c.name)) {
+          // A login or a uuid of a person is a number of a person too, whatever it is written with: beside
+          // them the column still holds nothing else, and her id in it is asked about. One condition for
+          // each column of the people, so that the server can hash them.
+          const theirs = numbersOfPeople
+            .map(
+              (c) =>
+                ` AND NOT EXISTS (SELECT 1 FROM ${qt(catalog.schema, person)} p WHERE ${sql.eq(sql.trim(sql.asText(`p.${q(c)}`)), sql.trim(sql.asText(`${at}.${q(l.c.name)}`)))})`,
+            )
+            .join('');
           const words = await reader.query(
-            `SELECT 1 FROM ${at} WHERE ${sql.notOnlyDigits(q(l.c.name))} LIMIT 1`,
+            `SELECT 1 FROM ${at} WHERE ${sql.notOnlyDigits(q(l.c.name))}${theirs} LIMIT 1`,
           );
           if ((words.rowCount ?? 0) > 0) continue;
         }
@@ -579,8 +617,20 @@ export async function guessedColumns(
     checked,
     late,
     notSearched,
-    // Compared as a text: of a bare condition the server expects that half of the table meets it, and then it
-    // reads a large table with one process instead of several. The rows are the same.
+    riddle: (table, column) => {
+      const keys = catalog.foreignKeys.filter(
+        (fk) => fk.table === table && fk.columns.includes(column),
+      );
+      // A key to the person that only the config knows holds whatever was written into the column: her
+      // second number stands there as before the answer that made it a key.
+      const said = keys.some((fk) => fk.source === 'config' && fk.refTable === person);
+      return (
+        table !== person &&
+        !namesOwnRow(catalog, table, column, person) &&
+        (numberColumns.has(`${table} ${column}`) || namesPerson(column) || said) &&
+        !keys.some((fk) => fk.source === 'database' || fk.refTable !== person)
+      );
+    },
     match: (table, column, params, numbers) => {
       const weak = numbers ? weakAt(table, column, params) : undefined;
       return `${sql.yesNo(`${weak === undefined ? '' : `${weak} OR `}${isHers(table, column, params)}`)} = 'true'`;

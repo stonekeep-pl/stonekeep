@@ -52,6 +52,7 @@ const phrase = (words: string): string => {
   const list = words.split('_');
   return [...list.slice(0, -1), root(list.at(-1) ?? '')].join('_');
 };
+const [POSTS, ORDER] = [phrase('posts'), phrase('order')];
 const NUMBER = /^(?:nr|no|num|numer|number)$/;
 /** Codes that mean one thing wherever they are written, as long as they are unique there. */
 const CODE = /^(?:sku|ean|isbn|gtin|uuid|guid)$/;
@@ -139,12 +140,15 @@ export function pointers(
   const tables = [...catalog.tables.values()].filter((t) => t.name !== person);
   const plain = plainNames(catalog, person);
   const called = tables.map((t) => ({ t, p: phrase(plain(t.name)) }));
+  // A name is read once for its table, not once for every column it is compared with.
+  const phraseOf = new Map(called.map((f) => [f.t.name, f.p]));
   return [...catalog.tables.values()].flatMap((table) =>
     table.columns.flatMap((column): Pointer[] => {
       const n = normalizeName(column.name);
       const named = nameOfKey(column.name);
       // `guest_id` may be a person, and where there is a table of guests it is a key to it.
-      const exactly = named === undefined ? [] : called.filter((f) => f.p === phrase(named.words));
+      const wanted = named === undefined ? undefined : phrase(named.words);
+      const exactly = wanted === undefined ? [] : called.filter((f) => f.p === wanted);
       if (
         (namesSomebody(column.name, person) &&
           (exactly.length === 0 || (strict && !givesWay(column.name, person)))) ||
@@ -176,7 +180,7 @@ export function pointers(
       if (
         table.name !== person &&
         ((named && ABOVE.test(named.words)) ||
-          (above && (above[1] === undefined || phrase(above[1]) === phrase(plain(table.name)))))
+          (above && (above[1] === undefined || phrase(above[1]) === phraseOf.get(table.name))))
       )
         return to(table.name, keyOf(table.name));
       // The same unique column there: `order_number` in payments and in orders, or a `sku`.
@@ -187,8 +191,7 @@ export function pointers(
               normalizeName(c) === n &&
               t.name !== table.name &&
               !t.primaryKey.includes(c) &&
-              (CODE.test(n) ||
-                (named !== undefined && phrase(named.words) === phrase(plain(t.name)))),
+              (CODE.test(n) || (wanted !== undefined && wanted === phraseOf.get(t.name))),
           )
           .flatMap((c) => to(t.name, c)),
       );
@@ -210,9 +213,9 @@ export function pointers(
       const whose = tried.find((f) => f.length > 0);
       // A known product, not a guess: WooCommerce kept its orders in `wp_posts` before it had a table.
       const posts = called.find(
-        (f) => f.p === phrase('posts') && f.t.columns.some((c) => c.name === 'post_type'),
+        (f) => f.p === POSTS && f.t.columns.some((c) => c.name === 'post_type'),
       );
-      if (whose === undefined && posts && phrase(named.words) === phrase('order'))
+      if (whose === undefined && posts && wanted === ORDER)
         return to(posts.t.name, keyOf(posts.t.name)).map((p) => ({
           ...p,
           where: { column: 'post_type', value: 'shop_order' },

@@ -299,7 +299,8 @@ Options (discover, export, delete, mask):
       --plan <code>      Do exactly the plan of that dry run, or stop (delete --apply); also the file of its -o
       --accept-account <c=id>  This provider account is ours; kept in stonekeep.accounts.json (delete, repeatable)
       --place <t.col=hers|not-hers>  About rows with the person's e-mail, phone or key in a table without a
-                         link, for this request only (delete, repeatable)
+                         link, for this request only (delete, repeatable); =leave, =side-hers and =shared-not-hers as
+                         the dry run prints them
       --retention-facts <file>  Facts about this person's records for the retention rules (delete)
       --override-retention <reason>  Run once against the retention rules; the reason is kept in the report
       --require-closable Strict mode for automation (delete): exit 4 when the run succeeded but the request

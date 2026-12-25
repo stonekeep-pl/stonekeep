@@ -307,6 +307,10 @@ export async function takeOver(
       hers: now.hers,
       notFound: [...others(places.notFound), ...now.notFound],
       judged: [...others(places.judged), ...now.judged],
+      asked: new Map([
+        ...[...(places.asked ?? [])].filter(([t]) => !certain.has(t)),
+        ...(now.asked ?? []),
+      ]),
     },
   };
 }

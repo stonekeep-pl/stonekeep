@@ -146,11 +146,22 @@ is asked about and waits, with what hangs below it, in the copy as in the deleti
 knows promises no customer: a guest and a customer who is gone are nobody behind it too, so an answer about her
 e-mail takes the same rows in the dialog and with `--place`.
 
+**An answer has a way on.** The dialog asks about a row of nobody before it asks about her row above it, and puts
+the question about the row above off until the next plan: after "hers" the row of nobody is hers by the row above
+again, level by level, with everything the plan does for her rows, so the truthful answers close the request and
+leave the same rows as the same answers with `--place`. Rows a person called hers that point at each other in a
+circle lose a link that may be empty first. A row she called hers that has to stay (a row of another person needs
+it) loses her number in the same run when her own row goes and the column may be empty: no later run would find
+her. For the same reason a report words its next steps by whether her own row goes: what needs her row is advised
+before the plan is carried out, and after it only what a person can do by hand. Answers of a dialog about rows
+without a key are kept nowhere, so the line that carries the plan out repeats them (`--apply --plan … --place …`).
+In an anonymization "hers" about such rows deletes and clears nothing, and the answer says so.
+
 **A number that two people have says nothing alone.** `nr = 5` in two shops (`UNIQUE (sklep_id, nr)`) is her number
 and his. A row with it is hers only together with the rest of that unique key, when its table has those columns too
 (`sklep_id` beside `klient_nr`, or `klient_sklep_id`). Without them, or where they are empty, nobody can say whose
 the row is: it is named as such (`sharedKey`), it is never deleted or copied as hers whatever is answered, and the
-request stays open until a person says that none of these rows is hers (`--place table.column=not-hers`). The key of
+request stays open until a person says that none of these rows is hers (`--place table.column=shared-not-hers`). The key of
 the request itself and a column with a unique index of its own are never such a number. The wall goes by the same
 rule: below a row of hers, over a declared key, a row with such a number is hers only by the whole key; his row
 (the other shop) and a row nobody can place are not in the plan. A column of the table of people with a unique
@@ -280,6 +291,32 @@ means something else, write `owner` for the table yourself next to `foreignKeys`
 e-mail, phone or key of the person: an id column for her ids, a number column such as `customer_no` for her
 numbers, whatever column the config uses as the key. With nothing to compare, the place stays open. Not there: the report says so. There: asked in every case, because one
 answer says nothing about the next person (`--place "newsletter.email=hers"` or `=not-hers` in a script).
+
+**A column refers to one column of the table of people, never to all her numbers at once.** `klient_id`, `id_klienta`
+and `customer_ref` are compared with the key of the request; `stary_id` with her `stary_id`, `klient_nr` with her `nr`,
+`klient_crm_id` with her `crm_id`. His id is her old id in some shop, so a union of her numbers would hand her his
+rows. A row that holds the value of ANOTHER column of her row is his where another person has that value in the column
+that is compared, and nothing is said. Otherwise it is asked about apart, with the name of her column
+(`=side-hers`, `=side-not-hers`), and it is never in one count or one answer with the rows found by the right number.
+Which columns of her row are numbers at all goes by their names (`secondNumber`): a name that says something else
+(`firma_id`, `kraj_id`, `opiekun_id`, `nr_domu`) is none, and that only saves questions. A column called like another
+table (`user_id` beside `users`, `pracownik_id` beside `pracownicy`) is a key to that table and no place of the person.
+
+**An answer counts for the rows its question named, no more and no less.** One column can have several questions: about
+rows of other people with her value in them (`=leave`), about rows with a number that two people have
+(`=shared-not-hers`), about rows with another number of hers (`=side-hers`, `=side-not-hers`), and about the rest
+(`=hers`, `=not-hers`). Each answer settles its own rows only, in the dialog and
+on the command line, in any order; `hers` and `not-hers` given for the same rows are no answer.
+
+**One row is in one question of a run.** A row that a question about a value in it names (her e-mail in its note, her
+id in `customer_ref`) is in no second question of another kind: not in the one about her other numbers, and not in the
+one about rows of nobody below hers. What its one answer says is what happens to it. An e-mail or a phone of the table
+of people is no second number of hers, however unique it is: the search by value finds it in every column. A row whose
+own column of a customer names nobody is nobody's below a row of another customer as it is below a row of hers (who
+made a category owns no order in it), so a person can say that it is hers; a row of a table without such a column (a
+line of his order) stays his. After "this column never names a person" the dialog asks nothing more about that column.
+The same answers given in the dialog and with `--place` end with the same database, the same copy and the same exit
+code; `packages/cli/test/one-row-one-question.int.test.ts` holds that for a table of shops times answers.
 
 **A row that a key gives to somebody else is never deleted or copied as hers**, whatever is written in it and
 whatever is answered. Her phone in the note of another customer's order says nothing about whose order it is. The
@@ -618,7 +655,8 @@ replicas and backups. It also cannot tell that a table without a
 foreign key and without personal-data column names (an old JSON change log, for example) already
 holds copies from before this run, unless her e-mail, phone or number is in them. Nor does it see a person who is
 only mentioned inside a longer text by name or by a street address. A short number in a text column
-beside words, and one in a column called like an amount, are not found either. Run as a role that sees every table, and check those places by hand.
+beside words, and one in a column called like an amount, are not found either. A login or a uuid that some person of
+the table of people has is no such word: a column that holds ids, logins and uuids of people is still read for her id. Run as a role that sees every table, and check those places by hand.
 The server must count changes (`track_counts`, on by default); otherwise the run is refused.
 
 ## export
