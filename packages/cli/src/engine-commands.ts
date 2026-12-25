@@ -581,7 +581,12 @@ const BASIS_PL: Readonly<Record<PickedRecords['basis'], string>> = {
 };
 const FATE_PL = { delete: 'usunięcia', anonymize: 'wyczyszczenia' } as const;
 
-export function printDeletionReport(r: DeletionReport, io: Io): void {
+export function printDeletionReport(
+  r: DeletionReport,
+  io: Io,
+  /** Answers of the dialog that are kept nowhere: a command that the report advises repeats them. */
+  said: readonly PlaceAnswer[] = [],
+): void {
   const label = r.stopped
     ? 'ZATRZYMANO'
     : { completed: 'ZAKOŃCZONO', partial: 'CZĘŚCIOWY BŁĄD', failed: 'BŁĄD' }[r.status];
@@ -614,7 +619,7 @@ export function printDeletionReport(r: DeletionReport, io: Io): void {
   // The plan of the database ends with the same line already.
   if (r.dryRun && !r.stopped && !r.connectors.some((c) => c.database))
     io.stdout(`${DRY_RUN_NOTE}\n`);
-  printRequestStatus(r, io);
+  printRequestStatus(r, io, placeArgs(said));
 }
 
 const TECHNICAL_PL: Readonly<Record<DeletionReport['status'], string>> = {
@@ -624,10 +629,10 @@ const TECHNICAL_PL: Readonly<Record<DeletionReport['status'], string>> = {
 };
 
 /** Operator summary in Polish: the technical status is not the answer to "can we close the request". */
-function printRequestStatus(r: DeletionReport, io: Io): void {
+function printRequestStatus(r: DeletionReport, io: Io, places = ''): void {
   if (r.stopped) io.stdout(`\nZatrzymano: ${r.stopped.messagePl}\n`);
   else io.stdout(`\nStan techniczny: ${TECHNICAL_PL[r.status]}\n`);
-  printRequestAssessment(r.request, io, r.id);
+  printRequestAssessment(r.request, io, r.id, places);
   if (!r.dryRun && r.request.nextActions.some((a) => a.code === 'do_manual_step'))
     io.stdout(
       'Instrukcje kroków ręcznych, kto je robi i do kiedy: stonekeep request-status <raport z -o>\n',
@@ -978,7 +983,7 @@ export function nextAfterPlan(
   /** Answers of the dialog that are kept nowhere: the plan counts on them, so the line repeats them. */
   said: readonly PlaceAnswer[] = [],
 ): string {
-  const places = said.map((a) => ` --place "${a.table}.${a.column}=${placeWord(a)}"`).join('');
+  const places = placeArgs(said);
   return pilot
     ? '\nTu kończy się wersja pilotażowa: pokazuje plan i niczego nie usuwa. Pełna wersja zapyta o zgodę, wykona dokładnie ten plan i zapisze dowód.\n'
     : (said.length > 0
@@ -1021,10 +1026,15 @@ const savedPl = ({ saved }: Talk): string | undefined =>
   `Zapisano tylko odpowiedzi w ${saved.file}; plik sprzed tego polecenia to ${saved.copy}.`;
 
 /** The word of `--place` for an answer. */
-const placeWord = (a: PlaceAnswer): string =>
-  a.answer === 'leave'
+function placeWord(a: PlaceAnswer): string {
+  return a.answer === 'leave'
     ? 'leave'
     : `${a.side ? 'side-' : ''}${a.shared ? 'shared-' : ''}${a.answer === 'hers' ? 'hers' : 'not-hers'}`;
+}
+/** The answers as a person types them: ` --place "t.c=hers"` for each. */
+function placeArgs(said: readonly PlaceAnswer[]): string {
+  return said.map((a) => ` --place "${a.table}.${a.column}=${placeWord(a)}"`).join('');
+}
 
 /** `newsletter.email=hers` */
 function placesFrom(values: readonly string[] | undefined): PlaceAnswer[] {
@@ -1330,7 +1340,7 @@ async function runDelete(
       io.stdout(`${JSON.stringify(report, null, 2)}\n`);
       return;
     }
-    printDeletionReport(report, io);
+    printDeletionReport(report, io, talk.places.slice(talk.given));
     const hint = report.dryRun ? identityHint(ctx) : undefined;
     if (hint !== undefined) io.stdout(`${hint}\n`);
     printAccounts(shown, io);
