@@ -355,6 +355,15 @@ and both accounts have `customer_number` 7001: a row with 7001 in a column that 
 and the request stays open until a person says that none of the rows is hers (`=shared-not-hers`). Only for a number
 the lists of names know (`secondNumber` strong); a class, a city or a group that people share stays unasked.
 
+**Her key or number under a name that does not name her is never "data that point only at her".** A long id or a
+uuid of hers is found by the search of values. Where the rows hold it whole and the column is not called like her
+(`dziecko_id`), the question is the plain one with its warning ("to może być numer kogoś lub czegoś innego…"), in the
+dialog and in the output of a script; `klient_uuid` keeps the sentence about data that point only at her.
+
+**Her number with letters is compared without regard to case.** `ab12` in `historia.nr_klienta` is her `AB12` written
+another way: found, and asked about. Where another customer has the same number but for case, the question warns that
+the value is his number too.
+
 **In a column of whole numbers her number is compared without its leading zeros.** Her `nr_klienta` '0012' is 12 in
 `historia.nr_klienta int`. Where another customer has the number '12', the question warns that the value is his number
 too; it is not the question about a number of two people, because the two texts differ.

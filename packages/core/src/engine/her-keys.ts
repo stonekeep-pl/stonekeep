@@ -522,9 +522,20 @@ export function holdsKey(
   }
   let alike = 'false';
   const text = !WHOLE.test(columns.find((c) => c.name === column)?.udtName ?? '');
+  // `ab12` for her `AB12`: her number written another way, like `007` for her 7.
+  const cased = [
+    ...new Set(
+      alone
+        .map((k) => k.value)
+        .filter((x) => /\p{L}/u.test(x))
+        .map((x) => x.toLowerCase()),
+    ),
+  ];
+  const otherCase = (): string => sql.eqAny(`lower(${v})`, add(cased, 'text[]'));
   if (!all && text) {
     const other = writtenOtherwise(keys.map((k) => k.value));
     if (other !== undefined) hers.push(sql.regex(v, add(other, 'text')));
+    if (cased.length > 0) hers.push(otherCase());
   }
   if (all && text) {
     const exact = (): string =>
@@ -536,7 +547,11 @@ export function holdsKey(
         ),
       );
     const [mine, both] = [alone, twice].map((list) => writtenOtherwise(list.map((k) => k.value)));
-    if (mine !== undefined) alike = `(${sql.regex(v, add(mine, 'text'))} AND NOT ${exact()})`;
+    const ways = [
+      ...(mine !== undefined ? [sql.regex(v, add(mine, 'text'))] : []),
+      ...(cased.length > 0 ? [otherCase()] : []),
+    ];
+    if (ways.length > 0) alike = `((${ways.join(' OR ')}) AND NOT ${exact()})`;
     if (both !== undefined) shared.push(`(${sql.regex(v, add(both, 'text'))} AND NOT ${exact()})`);
   }
   return {
