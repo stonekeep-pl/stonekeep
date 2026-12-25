@@ -6,7 +6,7 @@
   "client": "Sklep Wisła",
   "project": "sklep-wisla",
   "caseNumber": "WISLA-DEMO-1",
-  "createdOn": "2026-12-23",
+  "createdOn": "2026-12-25",
   "state": "simulation",
   "results": [
     {
@@ -183,6 +183,6 @@
   ],
   "nextDate": {
     "on": "2027-01-22",
-    "meaning": "Zalecany dzień odpowiedzi osobie. Ostatni dzień terminu: 2027-01-22."
+    "meaning": "Zalecany dzień odpowiedzi osobie. Ostatni dzień terminu: 2027-01-25."
   }
 }

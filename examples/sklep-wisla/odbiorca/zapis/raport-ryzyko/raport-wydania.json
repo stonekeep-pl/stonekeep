@@ -5,16 +5,16 @@
   "title": "Dane osobowe w nowej wersji",
   "client": "Sklep Wisła",
   "project": "Sklep internetowy",
-  "createdOn": "2026-12-24",
+  "createdOn": "2026-12-25",
   "from": {
     "label": "przed",
-    "on": "2026-12-24"
+    "on": "2026-12-25"
   },
   "to": {
     "label": "z asystentem",
-    "on": "2026-12-24"
+    "on": "2026-12-25"
   },
-  "fromKey": "946ac8927b6a2df4",
+  "fromKey": "6ddb847494ab3531",
   "scopeKey": "78b94631b948ec64",
   "state": "stopped",
   "gaps": [],
