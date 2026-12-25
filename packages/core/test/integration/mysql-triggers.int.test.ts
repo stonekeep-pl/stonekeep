@@ -397,17 +397,18 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
     });
   });
 
-  it.runIf(server.name === 'mariadb')(
-    'a number from a sequence is named, not refused',
-    async () => {
-      const p = await shop('CREATE SEQUENCE licznik', ON_HER('SET @x = NEXT VALUE FOR licznik'));
-      const r = await engine(p).delete('1', 'delete');
-      expect([r.refusals ?? [], r.notes]).toEqual([
-        [],
-        expect.arrayContaining([{ kind: 'sequence', name: 'licznik' }]),
-      ]);
-    },
-  );
+  it('a number from a sequence is named, not refused', async ({ skip }) => {
+    if (server.name !== 'mariadb')
+      skip(
+        'only MariaDB has sequences (CREATE SEQUENCE): MySQL has none that a trigger could take a number from',
+      );
+    const p = await shop('CREATE SEQUENCE licznik', ON_HER('SET @x = NEXT VALUE FOR licznik'));
+    const r = await engine(p).delete('1', 'delete');
+    expect([r.refusals ?? [], r.notes]).toEqual([
+      [],
+      expect.arrayContaining([{ kind: 'sequence', name: 'licznik' }]),
+    ]);
+  });
 
   it('an accepted function whose text is hidden has to be older than one second', async () => {
     const p = await shop(

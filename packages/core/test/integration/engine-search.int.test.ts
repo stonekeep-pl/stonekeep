@@ -3,6 +3,7 @@
  * request that ends as done leaves nothing of hers behind that the result does not name.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { getCurrentTest } from 'vitest/suite';
 import {
   PostgresConnector,
   loadEngineContext,
@@ -249,7 +250,10 @@ describe('what the server keeps or compares in its own way', () => {
       () => true,
       () => false,
     );
-    if (!there) return skip();
+    if (!there)
+      return skip(
+        'no collation of ICU that ignores case can be made here (PGlite, MySQL, MariaDB): MySQL and MariaDB compare without regard to case in their own collations, proven in own-values.int',
+      );
     await sql(
       url,
       `CREATE TABLE klienci (id int PRIMARY KEY, email text COLLATE bez_wielkosci UNIQUE, telefon text COLLATE bez_wielkosci); INSERT INTO klienci VALUES (1, 'Anna@Example.pl', '600 700 800'), (2, 'b@example.pl', NULL);
@@ -414,7 +418,7 @@ describe('a short number of hers in a column of whole numbers is chance', () => 
 
 describe('a database whose encoding has one byte for each sign', () => {
   const admin = process.env.STONEKEEP_TEST_DATABASE_URL;
-  it.skipIf(admin === undefined).each([
+  it.each([
     [
       'LATIN2',
       "LC_COLLATE 'C' LC_CTYPE 'C'",
@@ -448,6 +452,10 @@ describe('a database whose encoding has one byte for each sign', () => {
   ])(
     '%s %s: her address in the other letters is found, and nothing fails',
     async (encoding, how, hers, other) => {
+      if (admin === undefined)
+        getCurrentTest()?.context.skip(
+          'a database of another encoding needs a server of PostgreSQL (STONEKEEP_TEST_DATABASE_URL): PGlite has only UTF8, and the latin2 columns of MySQL and MariaDB are in own-values.int',
+        );
       const [{ v } = { v: '0' }] = await sql<{ v: string }>(
         admin ?? '',
         'SELECT current_setting($1) AS v',

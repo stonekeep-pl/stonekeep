@@ -42,8 +42,16 @@ if (process.env.STONEKEEP_TEST_REQUIRE_MYSQL === '1' && SERVERS.length < 2)
   throw new Error('STONEKEEP_TEST_MYSQL_URL and STONEKEEP_TEST_MARIADB_URL are required');
 
 /** The same session settings as an ordinary shop, but with quotes as in the other suites. */
-const MODE =
-  "SET SESSION sql_mode = 'ANSI_QUOTES,PIPES_AS_CONCAT,NO_BACKSLASH_ESCAPES,STRICT_TRANS_TABLES'";
+/**
+ * The session of a test, whatever the server says for everybody: mysql.int sets global values for a moment
+ * (`sql_select_limit = 1`, `autocommit = 0`, `foreign_key_checks = 0`), and a session opened meanwhile would
+ * take them over, as the program does not (`withClient` of mysql.ts).
+ */
+const MODE = [
+  "SET SESSION sql_mode = 'ANSI_QUOTES,PIPES_AS_CONCAT,NO_BACKSLASH_ESCAPES,STRICT_TRANS_TABLES'",
+  'SET SESSION autocommit = 1, completion_type = 0, foreign_key_checks = 1, unique_checks = 1',
+  'SET SESSION sql_safe_updates = 0, sql_select_limit = 18446744073709551615, sql_big_selects = 1',
+].join('; ');
 
 /** Sessions a failed test left open hold locks that the clean-up would wait for. */
 const sessions = new Set<mysql.Connection>();

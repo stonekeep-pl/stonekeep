@@ -230,23 +230,24 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
     }
   });
 
-  it.runIf(server.name === 'mariadb')(
-    'one number over several periods (WITHOUT OVERLAPS) is refused, and every row stays',
-    async () => {
-      const p = await harness.place();
-      await run(
-        p.admin,
-        'CREATE TABLE klienci (id int, od date, do_dnia date, email varchar(190), PERIOD FOR okres (od, do_dnia), PRIMARY KEY (id, okres WITHOUT OVERLAPS))',
-      );
-      await run(
-        p.admin,
-        "INSERT INTO klienci VALUES (1, '2024-01-01', '2025-01-01', 'stary@example.test'), (1, '2025-01-01', '2026-01-01', 'anna@example.test'), (2, '2024-01-01', '2026-01-01', 'b@example.test')",
-      );
-      for (const dryRun of [true, false])
-        await expect(go(p, { dryRun })).rejects.toMatchObject({ reason: 'subject_not_unique' });
-      expect(await ids(p, 'klienci')).toEqual([1, 1, 2]);
-    },
-  );
+  it('one number over several periods (WITHOUT OVERLAPS) is refused, and every row stays', async ({
+    skip,
+  }) => {
+    if (server.name !== 'mariadb')
+      skip('only MariaDB has keys over periods of time (WITHOUT OVERLAPS): MySQL has no such key');
+    const p = await harness.place();
+    await run(
+      p.admin,
+      'CREATE TABLE klienci (id int, od date, do_dnia date, email varchar(190), PERIOD FOR okres (od, do_dnia), PRIMARY KEY (id, okres WITHOUT OVERLAPS))',
+    );
+    await run(
+      p.admin,
+      "INSERT INTO klienci VALUES (1, '2024-01-01', '2025-01-01', 'stary@example.test'), (1, '2025-01-01', '2026-01-01', 'anna@example.test'), (2, '2024-01-01', '2026-01-01', 'b@example.test')",
+    );
+    for (const dryRun of [true, false])
+      await expect(go(p, { dryRun })).rejects.toMatchObject({ reason: 'subject_not_unique' });
+    expect(await ids(p, 'klienci')).toEqual([1, 1, 2]);
+  });
 
   describe('names that this server calls equal', () => {
     class Inside extends MysqlConnector {

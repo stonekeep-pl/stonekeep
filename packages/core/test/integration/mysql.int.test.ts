@@ -997,43 +997,43 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       expect(await ids(p, 'klienci')).toEqual([1, 2]);
     });
 
-    it.runIf(name === 'mysql')(
-      'a session that does not keep derived_condition_pushdown=off is refused, and nothing is read',
-      async () => {
-        const p = await shop(SHOP);
-        // As a proxy would answer that takes the setting and drops it.
-        const plain = Object.getOwnPropertyDescriptor(MysqlSession.prototype, 'query')
-          ?.value as MysqlSession['query'];
-        const spy = vi.spyOn(MysqlSession.prototype, 'query').mockImplementation(function (
-          this: MysqlSession,
-          ...args
-        ) {
-          const text = typeof args[0] === 'string' ? args[0] : args[0].text;
-          return text === 'SELECT @@SESSION.optimizer_switch AS s'
-            ? Promise.resolve({
-                rows: [{ s: 'derived_merge=on,derived_condition_pushdown=on' }],
-                rowCount: 1,
-              })
-            : plain.apply(this, args);
-        });
-        try {
-          const [{ v } = { v: '' }] = await run<{ v: string }>(
-            server.admin,
-            'SELECT VERSION() AS v',
-          );
-          // The server as it answered, never only the version the switch was measured on.
-          await expect(look(p)).rejects.toThrow(
-            `The server MySQL ${v} did not keep derived_condition_pushdown=off for this connection.`,
-          );
-          await expect(go(p)).rejects.toThrow(/Nothing was read or changed/);
-        } finally {
-          spy.mockRestore();
-        }
-        expect(await ids(p, 'klienci')).toEqual([1, 2]);
-        // Without the proxy the same server is searched as before.
-        expect(whys(await look(p))).toEqual([]);
-      },
-    );
+    it('a session that does not keep derived_condition_pushdown=off is refused, and nothing is read', async ({
+      skip,
+    }) => {
+      if (name !== 'mysql')
+        skip(
+          'the wrong answer of derived_condition_pushdown was measured on MySQL only: MariaDB answered right, so its session keeps its own optimizer',
+        );
+      const p = await shop(SHOP);
+      // As a proxy would answer that takes the setting and drops it.
+      const plain = Object.getOwnPropertyDescriptor(MysqlSession.prototype, 'query')
+        ?.value as MysqlSession['query'];
+      const spy = vi.spyOn(MysqlSession.prototype, 'query').mockImplementation(function (
+        this: MysqlSession,
+        ...args
+      ) {
+        const text = typeof args[0] === 'string' ? args[0] : args[0].text;
+        return text === 'SELECT @@SESSION.optimizer_switch AS s'
+          ? Promise.resolve({
+              rows: [{ s: 'derived_merge=on,derived_condition_pushdown=on' }],
+              rowCount: 1,
+            })
+          : plain.apply(this, args);
+      });
+      try {
+        const [{ v } = { v: '' }] = await run<{ v: string }>(server.admin, 'SELECT VERSION() AS v');
+        // The server as it answered, never only the version the switch was measured on.
+        await expect(look(p)).rejects.toThrow(
+          `The server MySQL ${v} did not keep derived_condition_pushdown=off for this connection.`,
+        );
+        await expect(go(p)).rejects.toThrow(/Nothing was read or changed/);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(await ids(p, 'klienci')).toEqual([1, 2]);
+      // Without the proxy the same server is searched as before.
+      expect(whys(await look(p))).toEqual([]);
+    });
 
     it('a cluster is refused as one, also on a tested version', async () => {
       const p = await shop(SHOP);
@@ -1057,7 +1057,11 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       expect(await ids(p, 'klienci')).toEqual([1, 2]);
     });
 
-    it.runIf(name === 'mariadb')('a table that keeps its deleted rows', async () => {
+    it('a table that keeps its deleted rows', async ({ skip }) => {
+      if (name !== 'mariadb')
+        skip(
+          'only MariaDB has tables WITH SYSTEM VERSIONING, which keep their deleted rows: MySQL has none',
+        );
       const p = await shop(
         `CREATE TABLE klienci (id int PRIMARY KEY, email varchar(190)) WITH SYSTEM VERSIONING; INSERT INTO klienci VALUES (1, 'a'), (2, 'b');`,
       );
@@ -1498,36 +1502,34 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       for (const s of back.splice(0)) await run(server.admin, s);
     });
 
-    it.runIf(name === 'mysql')(
-      'partial_revokes: a name in a grant is the name itself, and the missing grant is printed so',
-      async () => {
-        const p = await shop(SHOP, { rights: 'SELECT, SHOW VIEW' });
-        const [old] = await run<{ v: number }>(
-          server.admin,
-          'SELECT @@GLOBAL.partial_revokes AS v',
-        );
-        back = [`SET GLOBAL partial_revokes = ${String(old?.v)}`];
-        const copy = () =>
-          new MysqlConnector({
-            config: configOf(),
-            url: p.url,
-            pii: { ...pii, datamap: undefined },
-          }).export('1', { dryRun: true });
-        const open = async () =>
-          ((await copy()).uncovered ?? []).find((u) => u.reason === 'not_readable')?.grant;
-        expect(await open()).toBeUndefined();
-        // The grant of the test has the signs `\_`. With the setting it is for another database.
-        await run(server.admin, 'SET GLOBAL partial_revokes = ON');
-        await run(
-          server.admin,
-          `GRANT SELECT ON "${p.name}".klienci TO ${p.login}; GRANT SELECT ON "${p.name}".zamowienia TO ${p.login}`,
-        );
-        const grant = (await open()) ?? '';
-        expect(grant).toContain(`ON \`${p.name}\`.*`);
-        await run(server.admin, grant);
-        expect(await open()).toBeUndefined();
-      },
-    );
+    it('partial_revokes: a name in a grant is the name itself, and the missing grant is printed so', async ({
+      skip,
+    }) => {
+      if (name !== 'mysql')
+        skip('partial_revokes is a setting of MySQL only: MariaDB has no such setting');
+      const p = await shop(SHOP, { rights: 'SELECT, SHOW VIEW' });
+      const [old] = await run<{ v: number }>(server.admin, 'SELECT @@GLOBAL.partial_revokes AS v');
+      back = [`SET GLOBAL partial_revokes = ${String(old?.v)}`];
+      const copy = () =>
+        new MysqlConnector({
+          config: configOf(),
+          url: p.url,
+          pii: { ...pii, datamap: undefined },
+        }).export('1', { dryRun: true });
+      const open = async () =>
+        ((await copy()).uncovered ?? []).find((u) => u.reason === 'not_readable')?.grant;
+      expect(await open()).toBeUndefined();
+      // The grant of the test has the signs `\_`. With the setting it is for another database.
+      await run(server.admin, 'SET GLOBAL partial_revokes = ON');
+      await run(
+        server.admin,
+        `GRANT SELECT ON "${p.name}".klienci TO ${p.login}; GRANT SELECT ON "${p.name}".zamowienia TO ${p.login}`,
+      );
+      const grant = (await open()) ?? '';
+      expect(grant).toContain(`ON \`${p.name}\`.*`);
+      await run(server.admin, grant);
+      expect(await open()).toBeUndefined();
+    });
 
     it('events of databases this login does not see are said where the server runs events (He)', async () => {
       const p = await shop();
