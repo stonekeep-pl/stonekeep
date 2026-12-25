@@ -40,7 +40,39 @@ it('a run that stops at questions names the table of another schema that points 
   const said = r.out.replace(/\s+/g, ' ');
   expect(said).toMatch(/Zatrzymano: Ktoś musi najpierw rozstrzygnąć/);
   expect(said).toContain(
-    'archiwum.zamowienia_stare (klient_id): tabela w innym schemacie wskazuje wiersze tej osoby kluczem. Ten przebieg zatrzymał się na pytaniach i tam nie doszedł: po odpowiedziach plan je policzy',
+    'archiwum.zamowienia_stare (klient_id): tabela w innym schemacie ma klucz obcy do tabeli z tej sprawy, więc może wskazywać wiersze tej osoby. Ten przebieg czeka na odpowiedzi i tam nie zajrzał: po odpowiedziach plan to sprawdzi',
   );
   expect(await sql(url, 'SELECT id FROM archiwum.zamowienia_stare')).toEqual([{ id: 1 }]);
+}, 240_000);
+
+// The table of another schema is named for its key, not for its rows: nobody has looked at them.
+it('such a table is named also when it is empty or holds only the order of another customer, and never as pointing at her', async () => {
+  const QUESTION = `${TWO} CREATE TABLE przelewy (id int PRIMARY KEY, od_klienta_id int NOT NULL REFERENCES klienci, do_klienta_id int NOT NULL REFERENCES klienci); INSERT INTO przelewy VALUES (1,1,2);
+     CREATE SCHEMA archiwum; CREATE TABLE archiwum.zamowienia_stare (id int PRIMARY KEY, klient_id int REFERENCES public.klienci, kwota int);`;
+  for (const rows of ['', 'INSERT INTO archiwum.zamowienia_stare VALUES (2,2,20);']) {
+    const url = await s.start(`${QUESTION} ${rows}`);
+    const said = (await s.run(url, ['delete'])).out.replace(/\s+/g, ' ');
+    expect(said).toMatch(/Zatrzymano: Ktoś musi najpierw rozstrzygnąć/);
+    expect(said).toMatch(
+      /archiwum\.zamowienia_stare \(klient_id\): [^.]*może wskazywać wiersze tej osoby/,
+    );
+    expect(said).not.toMatch(
+      /archiwum\.zamowienia_stare \(klient_id\): [^.]*innym schemacie wskazuje wiersze/,
+    );
+  }
+}, 240_000);
+
+it('a table of another schema with a key to the table a question is about is named too', async () => {
+  // Her orders are a question (no key gives them to her), and the note in the archive hangs on one.
+  const url = await s.start(
+    `${TWO} CREATE TABLE przelewy (id int PRIMARY KEY, od_klienta_id int NOT NULL REFERENCES klienci, do_klienta_id int NOT NULL REFERENCES klienci); INSERT INTO przelewy VALUES (1,1,2);
+     CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int, kwota int); INSERT INTO zamowienia VALUES (1,1,10),(3,2,30);
+     CREATE SCHEMA archiwum; CREATE TABLE archiwum.notatki (id int PRIMARY KEY, zamowienie_id int REFERENCES public.zamowienia (id), ile int); INSERT INTO archiwum.notatki VALUES (1,1,5);`,
+  );
+  const said = (await s.run(url, ['delete'])).out.replace(/\s+/g, ' ');
+  expect(said).toMatch(/zamowienia: w 1 wierszu jest wartość tej osoby \(klient_id\)/);
+  expect(said).toMatch(
+    /archiwum\.notatki \(zamowienie_id\): [^.]*może wskazywać wiersze tej osoby/,
+  );
+  expect(await sql(url, 'SELECT id FROM archiwum.notatki')).toEqual([{ id: 1 }]);
 }, 240_000);
