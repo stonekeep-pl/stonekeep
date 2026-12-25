@@ -49,6 +49,7 @@ import {
   EngineStop,
   acceptedTriggerTables,
   analyseScope,
+  unreadKeys,
   assertChangesCounted,
   assertOnlyPlanned,
   assertSameDay,
@@ -990,6 +991,8 @@ export class PostgresConnector implements Connector {
     config: ConnectorConfig,
     /** Tables, with the column, where a person said that the rows below hers that name nobody are hers. */
     saidHers: ReadonlyMap<string, ReadonlySet<string>>,
+    /** See `unreadKeys`. */
+    unread?: ReadonlyMap<string, readonly string[]>,
   ): Promise<{
     rows: RowPlan;
     statements: Statements;
@@ -1023,6 +1026,7 @@ export class PostgresConnector implements Connector {
         (table) => holdsPeople(catalog, config, table, byTable),
         byTable,
         new Set(saidHers.keys()),
+        unread,
       );
     const rows = await replan(config);
     const make = (choices: Choices): Statements =>
@@ -1280,11 +1284,13 @@ export class PostgresConnector implements Connector {
         for (const a of options.places ?? [])
           if (a.answer === 'hers' && a.side !== true)
             saidHers.set(a.table, (saidHers.get(a.table) ?? new Set<string>()).add(a.column));
-        let plan = await this.plan(client, catalog, mode, subject, config, saidHers);
+        const around = await readSurroundings(client, schema);
+        const unread = unreadKeys(around, catalog);
+        let plan = await this.plan(client, catalog, mode, subject, config, saidHers, unread);
         const earlier = await outgrownAnswers(client, catalog, config, plan.rows, subject);
         if (earlier.before.size > 0) {
           ({ config } = earlier);
-          plan = await this.plan(client, catalog, mode, subject, config, saidHers);
+          plan = await this.plan(client, catalog, mode, subject, config, saidHers, unread);
         }
         const { rows, scopes } = plan;
         const { ids } = rows;
@@ -1300,7 +1306,6 @@ export class PostgresConnector implements Connector {
             ...(reason !== undefined ? { reason } : {}),
           }));
 
-        const around = await readSurroundings(client, schema);
         config = currentStatements(config, around);
         const going = new Map([...rows.stay.keys()].map((t) => [t, goingRows(rows, t)]));
         // Her rows that stay, each group with the reason.
@@ -1322,7 +1327,8 @@ export class PostgresConnector implements Connector {
               (s) => s.reason === 'needed' && (s.record === true) === (cause === 'record_needs'),
             );
             if (these.length === 0) continue;
-            const by = [...new Set(these.map((s) => s.by))].sort();
+            const by = [...new Set(these.filter((s) => !s.unread).map((s) => s.by))].sort();
+            const blind = [...new Set(these.filter((s) => s.unread).map((s) => s.by))].sort();
             const { guessed } = heldBy(catalog, config, these.length, by);
             sideEffects.push({
               table,
@@ -1330,6 +1336,7 @@ export class PostgresConnector implements Connector {
               rows: these.length,
               columns: by,
               ...(cause === 'still_needed' && guessed ? { guessed } : {}),
+              ...(blind.length > 0 ? { unread: blind } : {}),
             });
           }
           if (table === subjectTable && needs.length > 0) needed = true;
@@ -1373,6 +1380,7 @@ export class PostgresConnector implements Connector {
           going,
           subject,
           [...this.piiByTable(catalog).byTable.values()].flat(),
+          unread,
         );
         // Her number in a row of hers that has to stay. Once her own row is gone no run finds such a row
         // again, so the number goes now, as the link of a row that the plan keeps does.
@@ -1417,6 +1425,7 @@ export class PostgresConnector implements Connector {
               .map((a) => a.column),
             heldBelow: true,
             ...(gone.length > 0 ? { emptied: gone } : {}),
+            ...(mine.unread.has(table) ? { unread: mine.unread.get(table) ?? [] } : {}),
           });
         }
         // `placeSteps` plans nothing for them in an anonymization: a row of hers that stays keeps the

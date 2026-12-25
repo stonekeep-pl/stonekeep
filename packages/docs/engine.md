@@ -192,6 +192,17 @@ command line, a saved answer): his opinion below her order, a comment of his und
 would delete with it (`ON DELETE CASCADE`) are his, they stay, and the row of hers that they need stays with them and
 keeps the request open.
 
+**A table this role may not read holds every row it may point at.** The catalog shows the foreign keys of a
+table to every role, and its rows only to a role with the right to read. Where such a table, in this schema or in
+another, has a key to a table with rows of hers, nobody here can say which of them it needs, or whose rows the
+database would delete or empty there by itself. So all her rows of that table stay, in the plan and below a place
+a person called hers, with the name of the table (`unread`), and the request stays open; the rest of hers goes.
+An empty table holds as well: without the right to read nobody can tell that it is empty. A role that may read
+the table lets go what no row needs. The dialog saves no answer about a table that nobody read; a person who
+looked there in another way writes `unrelatedTables` by hand, and that line ends the search there but lets no
+row go. A table with row level security is not covered by this: the database refuses then (23503), and nothing
+is changed.
+
 **A list that many share is nobody.** A country, a language, a currency, a state or a tax above her row is no
 question, with or without declared keys, and neither is what else hangs on that list: an employee who lives in the
 same country says nothing about her address. Evidence in the table itself outweighs every word in its name: a name that is no label (`nazwisko`, `first_name`), a

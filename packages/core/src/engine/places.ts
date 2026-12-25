@@ -1009,11 +1009,20 @@ export async function withBelow(
   going: ReadonlyMap<string, readonly RowId[]>,
   subject: string,
   pii: readonly PiiColumn[],
-): Promise<{ go: HersHere[]; held: HersHere[]; cuts: PlaceCut[] }> {
+  /** Tables this role may not read, by the table they have a foreign key to: `unreadKeys`. */
+  unread?: ReadonlyMap<string, readonly string[]>,
+): Promise<{
+  go: HersHere[];
+  held: HersHere[];
+  cuts: PlaceCut[];
+  /** By table of `held`: the tables nobody could read that hold rows of it. */
+  unread: Map<string, string[]>;
+}> {
   const held: HersHere[] = [];
   const go: HersHere[] = [];
   const cuts: PlaceCut[] = [];
-  if (!hers.some((h) => h.rows.length > 0)) return { go, held, cuts };
+  const blind = new Map<string, string[]>();
+  if (!hers.some((h) => h.rows.length > 0)) return { go, held, cuts, unread: blind };
   const planned = new Map([...going].map(([t, list]) => [t, new Set(list)]));
   // With the tables of other schemas that point at these rows: the database would refuse there too. The
   // links are the ones the plan follows, not those the program only infers.
@@ -1051,6 +1060,7 @@ export async function withBelow(
     if (rows.length === 0) continue;
     const whole =
       far(table) ||
+      unread?.has(table) === true ||
       table === config.subject.table ||
       config.tables[table]?.retain !== undefined ||
       config.tables[table]?.exclude === true;
@@ -1082,10 +1092,16 @@ export async function withBelow(
     if (stuck.size > 0) holding.set(table, stuck);
   }
   const kept = await withAbove(client, linked, every, holding, under);
+  // Which of them stay only because nobody could read what may need them: said with the rows.
+  const unseen = [...holding].filter(([t]) => unread?.has(t) === true);
+  const dark =
+    unseen.length > 0 ? await withAbove(client, linked, every, new Map(unseen), under) : undefined;
   const free = new Map<string, Set<RowId>>();
   for (const { table, rows } of hers) {
     const stuck = rows.filter((r) => kept.get(table)?.has(r) === true);
     if (stuck.length > 0) held.push({ table, rows: stuck });
+    if (stuck.some((r) => dark?.get(table)?.has(r) === true))
+      blind.set(table, [...new Set(unseen.flatMap(([t]) => unread?.get(t) ?? []))].sort());
     const rest = rows.filter((r) => kept.get(table)?.has(r) !== true);
     if (rest.length > 0) free.set(table, new Set([...(free.get(table) ?? []), ...rest]));
   }
@@ -1129,7 +1145,7 @@ export async function withBelow(
       rows: [...(all.get(loose.table) ?? [])],
     });
   }
-  return { go, held, cuts };
+  return { go, held, cuts, unread: blind };
 }
 
 /** A link between rows that go together and point at each other: emptied before they are deleted. */

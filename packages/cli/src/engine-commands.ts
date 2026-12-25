@@ -335,6 +335,13 @@ const NOT_SEARCHED: Readonly<Record<NonNullable<UncoveredTable['why']>, string>>
   shared:
     'tę wartość tej osoby ma też inna osoba, więc nie szukano jej w innych tabelach; sprawa zostaje otwarta, dopóki ktoś nie sprawdzi jej wierszy ręcznie',
 };
+/** Why rows stay that a table needs, or may need, which this role may not read. */
+const unreadPl = (tables: readonly string[], below = false): string => {
+  const where = below ? 'do tych wierszy albo do wierszy pod nimi' : 'do tych wierszy';
+  return tables.length === 1
+    ? `tabela ${tables[0] ?? ''}, której ta rola nie może czytać, ma klucz obcy ${where}. Nie wiadomo, których z nich potrzebuje, więc zostają wszystkie. Uruchom polecenie rolą, która może ją czytać`
+    : `tabele ${tables.join(', ')}, których ta rola nie może czytać, mają klucze obce ${where}. Nie wiadomo, których z nich potrzebują, więc zostają wszystkie. Uruchom polecenie rolą, która może je czytać`;
+};
 const untouchedPl = (u: UncoveredTable): string => {
   const n = rowsPl(u.rows ?? 0);
   if (u.reason === 'materialized_view')
@@ -351,6 +358,8 @@ const untouchedPl = (u: UncoveredTable): string => {
     return `${n} z tą samą wartością, co u tej osoby ${u.side.from.join(', ')}. Nikt jeszcze nie rozstrzygnął, czy to jej wiersze`;
   if (u.notCleared)
     return `${n} bez zmian mimo odpowiedzi „to jej dane”: anonimizacja nie obejmuje wierszy, których z tą osobą nie łączy żaden klucz. Usuń je zwykłym usuwaniem, bez --mode anonymize`;
+  if (u.heldBelow && u.unread?.length)
+    return `${rowsStayPl(u.rows ?? 0)} mimo odpowiedzi „to jej dane”: ${unreadPl(u.unread, true)}${u.emptied?.length ? `. Znika z nich tylko numer tej osoby (${u.emptied.join(', ')})` : ''}`;
   if (u.heldBelow && u.emptied?.length)
     return `${rowsStayPl(u.rows ?? 0)} mimo odpowiedzi „to jej dane”: zależą od nich wiersze innych osób albo zapisy, które muszą zostać. Znika z nich tylko numer tej osoby (${u.emptied.join(', ')})`;
   if (u.heldBelow)
@@ -464,6 +473,7 @@ function printDelete(r: DeleteResult, io: Io): void {
   for (const f of r.sideEffects ?? [])
     io.stdout(
       `  sprawdź    ${f.trigger === undefined ? f.table : `${f.table}.${f.trigger}`}: ${CHECK[f.cause] ?? f.cause}\n` +
+        (f.unread?.length ? `             ${unreadPl(f.unread)}.\n` : '') +
         (f.guessed ?? [])
           .map((g) => {
             const t = g.slice(0, g.lastIndexOf('.'));

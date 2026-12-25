@@ -496,13 +496,16 @@ export async function askDecisions(
   const told = `decyzja w terminalu ${today}`;
   const hanging = hangs(uncovered);
   const naming = onlyNamed(uncovered);
-  const closed = unseen(uncovered);
+  // Nobody here read a table without rights, so no answer of this dialog is written down about it.
+  const unread = unseen(uncovered).filter((u) => u.why === 'no_rights');
+  const closed = unseen(uncovered).filter((u) => u.why !== 'no_rights');
   if (
     decisions.length +
       open.length +
       blind.length +
       hanging.length +
       naming.length +
+      unread.length +
       closed.length ===
     0
   )
@@ -984,10 +987,14 @@ export async function askDecisions(
     else if (answer === 4) for (const column of columns) await onePlace(u, column);
     else for (const column of columns) settlePlace(u, column, answer);
   }
+  if (unread.length > 0)
+    io.stdout(
+      `\nTu ta rola nie może czytać, więc nie szukano danych tej osoby i niczego o tych tabelach nie zapisuję:\n${unread.map((u) => `     ${unseenPl(u)}\n`).join('')}${forCopy ? 'Kopia nie będzie pełna.' : 'Sprawa zostanie otwarta.'} Uruchom polecenie rolą, która może tam czytać. Jeśli ktoś sprawdził to inaczej, niech sam wpisze do konfiguracji, co ustalił:\n${unread.map((u) => `     unrelatedTables: { ${quoted(u.table)}: { reason: 'dlaczego', on: 'RRRR-MM-DD', by: 'rola', columns: [${columnsOf(u.table).map(quoted).join(', ')}] } }\n`).join('')}`,
+    );
   if (closed.length > 0) {
     const one = closed.length === 1;
     const answer = await choose(
-      `Tu nie umiem szukać danych tej osoby (pliki, indeksy wyszukiwania, tabele bez prawa odczytu):\n${closed.map((u) => `     ${unseenPl(u)}\n`).join('')}Zdanie „zostaje, bo …” tu nie wystarcza. Czy są tam dane osób?`,
+      `Tu nie umiem szukać danych tej osoby (pliki, indeksy wyszukiwania, tabele na innym serwerze):\n${closed.map((u) => `     ${unseenPl(u)}\n`).join('')}Zdanie „zostaje, bo …” tu nie wystarcza. Czy są tam dane osób?`,
       [
         `Nie wiem. ${forCopy ? 'Kopia nie będzie pełna.' : 'Sprawa zostanie otwarta.'}`,
         `Sprawdzone: ${one ? 'nie ma tam' : 'nigdzie tam nie ma'} danych tych osób. Zapamiętaj.`,

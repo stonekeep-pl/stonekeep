@@ -259,6 +259,11 @@ export interface UncoveredTable {
    * below them.
    */
   heldBelow?: true;
+  /**
+   * With `heldBelow`, and for a finding `still_needed`: tables this role may not read that have a foreign
+   * key to these rows or to rows below them. Nobody could say which rows they need, so all of them stay.
+   */
+  unread?: string[];
   /** With `heldBelow`: nothing hangs below them, but an anonymization has no columns planned for them. */
   notCleared?: true;
   /** With `heldBelow`: columns with her number that this run empties in such rows. */
@@ -426,6 +431,8 @@ export interface ScopeFinding {
    * for such a column says that it never names a customer.
    */
   guessed?: string[];
+  /** For `still_needed`: tables this role may not read that have a foreign key to these rows. */
+  unread?: string[];
   /** Id of the rule and its last day, for `retention`. */
   rule?: string;
   until?: string | null;
