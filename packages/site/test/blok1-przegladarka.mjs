@@ -97,6 +97,7 @@ async function otworz(o, opcje = {}, przed = null) {
   // the states of the event as the page writes them, and every layout shift
   await page.addInitScript(() => {
     window.__stany = [];
+    window.__rendery = []; // who draws the block, and in which state of the event it changed
     window.__cls = 0;
     const zapisz = () => {
       const html = document.documentElement;
@@ -106,6 +107,10 @@ async function otworz(o, opcje = {}, przed = null) {
     };
     // the document has no root element yet when this runs
     new MutationObserver(zapisz).observe(document, { attributes: true, subtree: true, attributeFilter: ['data-pekniecie'] });
+    new MutationObserver(() => {
+      const r = document.querySelector('section.blok1')?.dataset.render ?? '';
+      if (window.__rendery.at(-1)?.[0] !== r) window.__rendery.push([r, document.documentElement.dataset.pekniecie ?? '', Math.round(performance.now())]);
+    }).observe(document, { attributes: true, subtree: true, attributeFilter: ['data-render'] });
     addEventListener('DOMContentLoaded', zapisz);
     try {
       new PerformanceObserver((l) => {
@@ -222,6 +227,8 @@ try {
       const [a, b] = [await zrzutBloku(page), (await sleep(400), await zrzutBloku(page))];
       const d = await rozni(pomoc, a, b, 320);
       sprawdz(o.n, 'at rest nothing moves', d.mean < 0.0005 && d.share === 0, `mean ${d.mean.toFixed(5)}, cells ${d.share}`);
+      const zmiany = await page.evaluate(() => window.__rendery);
+      sprawdz(o.n, 'after the end nobody else takes over the picture while it is in the window', zmiany.every((z) => z[1] !== 'bylo'), JSON.stringify(zmiany));
     }
     sprawdz(o.n, 'afterwards the whole stone is gone and the picture is the open one', !k.calyWidac && k.plocien <= 1 && k.ukryte, `render=${k.render}`);
     sprawdz(o.n, 'layout shift over the whole event below 0.01', k.cls < 0.01, k.cls.toFixed(4));
@@ -399,6 +406,39 @@ try {
         const d3 = await rozni(pomoc, obrazBezWebgl, await zrzutBloku(page));
         sprawdz('lost context', 'after the context is back the picture is complete and nothing has failed', d3.mean <= 0.03 && d3.share <= 0.02 && dziennik.bledy.length === 0, `mean ${d3.mean.toFixed(4)} ${dziennik.bledy.join(' | ')}`);
       }
+    }
+    await ctx.close();
+  }
+
+  /* ---------- a scene that arrives after the end (found 25.12.2026 in the first window of a fresh browser: the canvas came
+     up over the still 70 ms after the stone had come to rest): in the window the still stays, untouched; the canvas takes
+     over when the block is out of the window, and what the visitor finds on the way back is the same picture ---------- */
+  {
+    const { ctx, page, dziennik } = await otworz(szer);
+    await page.route(/\/scena\/scena\.js/, async (r) => {
+      await sleep(6500);
+      await r.continue().catch(() => {});
+    });
+    await page.goto(`${base}/`, { waitUntil: 'load' });
+    await koniecZdarzenia(page);
+    await sleep(900); // as in every window: the browser draws the letters once more when the layers of the event are gone
+    const a = await zrzutBloku(page);
+    await sleep(7000); // the scene has come and is ready by now
+    const [b, render] = [await zrzutBloku(page), await page.evaluate(() => document.querySelector('section.blok1').dataset.render)];
+    const d = await rozni(pomoc, a, b, 320);
+    sprawdz('late scene', 'in the window the still stays and nothing changes', render === 'still' && d.mean < 0.0002 && d.share === 0, `render=${render}, mean ${d.mean.toFixed(5)}, cells ${d.share}`);
+    await page.evaluate(() => scrollTo(0, 2 * innerHeight));
+    const przejal = await page.waitForFunction(() => document.querySelector('section.blok1').dataset.render === 'canvas', null, { timeout: 12000 }).then(
+      () => true,
+      () => false,
+    );
+    if (!przejal) process.stdout.write('skip late scene, the way back: this machine did not bring the scene up\n');
+    else {
+      await page.evaluate(() => scrollTo(0, 0));
+      await sleep(1500);
+      const c = await zrzutBloku(page);
+      const d2 = await rozni(pomoc, a, c);
+      sprawdz('late scene', 'out of the window the canvas takes over, and on the way back the picture is the same (mean at most 0.03, no moved object)', d2.mean <= 0.03 && d2.share <= 0.02 && dziennik.bledy.length === 0, `mean ${d2.mean.toFixed(4)}, cells over 0.15: ${(d2.share * 100).toFixed(2)} % ${dziennik.bledy.join(' | ')}`);
     }
     await ctx.close();
   }

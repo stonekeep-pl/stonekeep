@@ -12,7 +12,7 @@ import { createScene } from './scena/scena.js';
 const scena = createScene(canvas, { uklad: 'szeroki' | 'wysoki', jakosc: 'pelna' | 'lekka' }); // made for one layout: when the window takes the other one, make it again
 await scena.gotowa;            // true when the card has finished the first frame, false when the scene cannot run (keep the still)
 await scena.naEkranie();       // true when the pose given last stands on the canvas (also after a lost context); then, and not before, show the canvas. false: the scene is gone
-await scena.wnetrze;           // true when the quarry is ready, false when it will never be. Until then the gap and the inside are dark
+await scena.wnetrze;           // always false since 2026-12-24: the stone has no inside, the white room is the whole scene
 scena.ustaw(poza);             // any number of times a frame; one picture is drawn at the next animation frame
 scena.kotwice();               // places on the screen in CSS px, see below; null before the first frame
 scena.naCieniu(x, y);          // where a point of the canvas lies in the late shadow: metres on the stone, [to the right, up]; null when it meets neither floor nor wall
@@ -78,7 +78,6 @@ carries the camera over by itself, so 1 cm of the path inside is 11 cm of the qu
 | `rekaX` | -3 … 3 | 0 | m | przed | yes | where it is: metres on the stone, to the right |
 | `rekaY` | -2 … 5 | 1.5 | m | przed | yes | and up |
 | `papier` | 0 … 1 | 0 | - | cien | yes | the room becomes the sheet of the page: wall and floor go over to the colour of the paper, the lower edge first |
-| `miejsce` | 0 … 1 | 0 | - | inside the quarry | yes | where on the way through the stone the eye is (the time of the score, `czas(p)` in partytura.js): says which of the traced pictures lie on the rock (wnetrze.js) |
 | `impuls` | 0 … 4 | 0 | - | anamorfoza | yes | lime glint that runs along the rims of the strokes; zylaGdzie says how far |
 | `czytelne` | 0 … 1 | 0 | - | skala | yes | the reading light comes over the word from left to right: 0 as dim as at the entrance, 1 as traced at the pause |
 | `wsiak` | 0 … 2 | 0 | - | anamorfoza | yes | light that has sunk into the strokes and shines back out of the rock |
@@ -92,7 +91,7 @@ carries the camera over by itself, so 1 cm of the path inside is 11 cm of the qu
 | `usuniecie` | 0 … 1 | 0 | - | wybor | yes | branch „Usunięcie”: the profile closes flush with the wall, the cards in PayU close by half, at Przelewy24 the light stops at the threshold, the invoice stays standing |
 
 ## Files
-Before the first picture: scena.js and what it imports, one set of the stone per device. After it: wnetrze*.js (the inside), and near its section wieczor.js (the evening of the sundial). The set: `kamien-2048.bin` and `skora-{l,p}-{a,b}-2048.webp` for `jakosc: 'pelna'`, the same names with 1024 for `'lekka'`.
+Before the first picture: scena.js and what it imports, one set of the stone per device. After it, near its section: wieczor.js (the evening of the sundial). The stone has no inside since 2026-12-24. The set: `kamien-2048.bin` and `skora-{l,p}-{a,b}-2048.webp` for `jakosc: 'pelna'`, the same names with 1024 for `'lekka'`.
 The mesh is deflated numbers (siatka.js reads them), the pictures are grey planes: slopes, height, tone, openness and the light of the room on every place of the stone (skora.glsl.js
 puts them together). `sala-dane.js`: wall, floor and the weight of the stone on the floor. `pekniecie.js`: the line of the break for the page. All of it is made by the
 sculptor's own numbers, nothing is drawn by hand; the bake is not part of the page.

@@ -60,11 +60,17 @@ html[data-pekniecie='bylo'] .kadr-caly {
   z-index: 1;
   display: block;
   opacity: 0;
+  /* not only transparent: a canvas that waits is no layer at all, so the browser does not draw the letters over it anew */
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.3s;
+  transition:
+    opacity 0.3s,
+    visibility 0s 0.3s;
 }
 .blok1[data-render='canvas'] .plotno {
   opacity: 1;
+  visibility: visible;
+  transition: opacity 0.3s;
 }
 .b1-tekst {
   position: absolute;

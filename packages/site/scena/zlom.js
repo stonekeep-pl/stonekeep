@@ -22,14 +22,3 @@ export function przod(y) {
     x = p[0] + ((q[0] - p[0]) * (p[1] - y)) / (p[1] - q[1]);
   return (d - n[0] * PRZEZ[0] * x - n[1] * y - n[2] * PRZEZ[2] * x) / (n[0] * KU[0] + n[2] * KU[2]);
 }
-/** One table of random numbers, 256 x 256, for the tiles of grain. */
-export const LOSY = (() => {
-  const t = new Float32Array(65536);
-  for (let i = 0; i < 65536; i++) {
-    let h = Math.imul(i + 1, 0x9e3779b1);
-    h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
-    h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
-    t[i] = ((h ^ (h >>> 16)) >>> 8) / 16777216;
-  }
-  return t;
-})();

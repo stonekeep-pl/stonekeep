@@ -24,7 +24,7 @@ import { KAMIEN, SWIATLO } from './kamien-dane.js';
 import * as S from './skora.glsl.js';
 import { POZA, cienHero, domyslna } from './poza.js';
 import { KSZTALT, NAJWEZSZY } from './przejscie.js';
-import { KU, LOSY, PRZEZ, linia, ustawLinie } from './zlom.js';
+import { KU, PRZEZ, linia, ustawLinie } from './zlom.js';
 
 const SPOKOJ = 260; // ms without a change before the refinement starts: longer than the pause between two steps of a wheel that is turned on
 const BIAS = [0.5, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 0.5, 0, 0.5, 0.5, 0.5, 1];
@@ -116,12 +116,6 @@ const pudlo = (l) => {
     b = Math.min(...y);
   return { x: a, y: b, szer: Math.max(...x) - a, wys: Math.max(...y) - b };
 };
-/** Azimuth 0 looks from the viewer, 90 from the right. */
-const kierunek = (az, el) => [
-  Math.sin(az * RAD) * Math.cos(el * RAD),
-  Math.sin(el * RAD),
-  Math.cos(az * RAD) * Math.cos(el * RAD),
-];
 
 /**
  * The late lamp. The shadow on the wall always shows the outline the viewer knows, so the stone that throws it is turned towards
@@ -613,39 +607,6 @@ export function createScene(canvas, opcje = {}) {
   }
   const TRI = gl.LINEAR_MIPMAP_LINEAR,
     gest = lekka ? 0.5 : 1;
-  /** Tools for things baked on the card; sprzatnij() throws the scaffolding away. */
-  function piec(z) {
-    gl.disable(gl.BLEND);
-    gl.disable(gl.DEPTH_TEST);
-    gl.disable(gl.CULL_FACE);
-    const zuzyte = [],
-      tymczasem = [];
-    const upiecz = (prog, w, h, u, ...cele) => {
-      zuzyte.push(plotno(...cele));
-      gl.viewport(0, 0, w, h);
-      uzyj(z, prog, u);
-      ekran(z);
-    };
-    const mip = (t, aniz = 4) => {
-      gl.activeTexture(gl.TEXTURE15);
-      gl.bindTexture(gl.TEXTURE_2D, t);
-      gl.generateMipmap(gl.TEXTURE_2D);
-      if (z.e.aniz) gl.texParameterf(gl.TEXTURE_2D, z.e.aniz.TEXTURE_MAX_ANISOTROPY_EXT, aniz);
-    };
-    const roboczo = (w, h, f) => {
-      const t = tekstura(w, h, f, 1, gl.NEAREST, gl.NEAREST);
-      tymczasem.push(t);
-      return t;
-    };
-    const uLos = [13, roboczo(256, 256, gl.R32F)];
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 256, gl.RED, gl.FLOAT, LOSY);
-    const sprzatnij = () => {
-      tymczasem.forEach((t) => gl.deleteTexture(t));
-      zuzyte.forEach((f) => gl.deleteFramebuffer(f));
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    };
-    return { upiecz, mip, roboczo, sprzatnij, uLos };
-  }
 
   /* ---------- buffers and maps of the stone, once per context ---------- */
   /** Lets the page breathe: goes on when the card has done what it was given, so nothing on the page ever waits for the card. */
@@ -1143,44 +1104,6 @@ export function createScene(canvas, opcje = {}) {
   }
   const limo = (t, sila) =>
     [1, 0.96, 0.88].map((q, j) => (q * (1 - t) + LIMONKA[j] * 1.25 * t) * sila);
-  /** What the inside of the stone needs of the scene: one context, one set of tools. */
-  const narzedzia = {
-    gl,
-    uklad,
-    lekka,
-    st,
-    BIAS,
-    wzrok: (spocz) => wzrok(spocz),
-    TRI,
-    E,
-    FS_GLEBIA: G.FS_GLEBIA,
-    LIMONKA,
-    halton,
-    kierunek,
-    plynnie,
-    uzyj,
-    ekran,
-    siec,
-    tekstura,
-    plotno,
-    piec,
-    glebie,
-    pamiec,
-    kamera,
-    naPlotno: (...a) => naPlotno(...a),
-    oddech,
-    chwila,
-    pilne,
-    pelna: () => H, // height of the canvas, however small the picture in motion is
-    ruszaSie: () => performance.now() - zmiana < 120,
-    rzut: (...a) => rzut(...a),
-    pudlo,
-    zamow,
-    kamien: () => kamien,
-    pokojWDali: (...a) => pokojWDali(...a),
-    zaslon: (...a) => zaslon(...a),
-  };
-
   /**
    * One picture of the pose. i < 0: the frame of motion, straight to the canvas with MSAA;
    * i >= 0: sample i of the refined still, linear, to the target of the caller.
@@ -1223,22 +1146,6 @@ export function createScene(canvas, opcje = {}) {
     gl.cullFace(gl.BACK);
   };
 
-  /** The front of the stone, laid before everything in the depth alone: what the quarry would draw behind it costs nothing. */
-  function zaslon(p, dx, dy, w, h) {
-    const k = kamera(p, w, h, dx, dy),
-      MM = ruchy(p);
-    if (!MM || !Z.reszta) return;
-    gl.enable(gl.CULL_FACE); // only what looks at the eye: its far side lies behind the gap
-    gl.cullFace(gl.BACK);
-    gl.depthRange(0, 0);
-    gl.colorMask(false, false, false, false);
-    [
-      ['L', 0],
-      ['P', 2],
-    ].forEach((c, j) => rysujCzesci(Z, 'glebia', [c], { uPVM: mm(k.PV, MM[j]) }));
-    gl.colorMask(true, true, true, true);
-    gl.depthRange(0, 1);
-  }
   /** The feet of both parts on the floor, for the mirror of the stone in it. */
   const stopyU = (MM) =>
     stopy.flatMap((s, j) =>
@@ -1249,27 +1156,6 @@ export function createScene(canvas, opcje = {}) {
         return [q[0], q[2], q2[0], q2[2]];
       }),
     );
-  /**
-   * The real room where nothing nearer stands: seen from deep inside through the far opening. The way out of the stone and the way along the wall are one
-   * path, so the picture does not change when the eye comes out; spocz: one sample of the still.
-   */
-  function pokojWDali(p, spocz, dx, dy, w, h) {
-    const k = kamera(p, w, h, dx, dy);
-    uzyj(Z, 'sala', {
-      uJeden: 1,
-      uWyj: [2 ** p.ekspozycja, spocz ? 1 : 0, 1 / 255, 0],
-      ...Z.swiat,
-      ...SW.druk,
-      uKontR: [kamien.pokoj.kontakt.r, p.szczelina / 7000, (p.szczelina * 6) / 7000, linia(0)],
-      ...salaU(p),
-      uOko: k.oko,
-      uPromien: k.promien,
-      uStopy: stopyU(ruchy(p) ?? [I4()]),
-    });
-    ekran(Z);
-    st.rysowania++;
-    st.trojkaty++;
-  }
   const wzrok = (spocz, wSzparze = false) =>
     WZROK[spocz ? 0 : wSzparze || rozmiarKlatki < 0.85 ? 2 : 1];
   function zewnatrz(p, i, cel, w, h) {

@@ -54,6 +54,8 @@ export function startBlok1({ blok, spokojnie }) {
     uklad: '',
     najem: null,
     wWidoku: true,
+    widac: true, // any of the block is in the window
+    bylo: false, // the canvas has shown this block before
     blisko: true,
     stoiOd: 0, // since when the whole picture stands complete
     t0: 0,
@@ -112,7 +114,7 @@ export function startBlok1({ blok, spokojnie }) {
     S.zapas?.usun();
     if (!S.scena || S.najem) return;
     S.scena.ustaw(pozaTeraz());
-    if (!naPlotnie()) void wejdz(); // it came too late for the event: now it takes over the open stone
+    if (!naPlotnie()) void wejdz(); // it came too late for the event: it takes over the open stone once the block is out of the window
   }
   function klatka() {
     S.raf = 0;
@@ -331,7 +333,9 @@ export function startBlok1({ blok, spokojnie }) {
     const io = new IntersectionObserver(
       ([e]) => {
         S.wWidoku = e.intersectionRatio > 0.35;
+        S.widac = e.isIntersecting && e.intersectionRatio > 0;
         if (!S.wWidoku && S.stan !== 'bylo') koniec();
+        else if (!S.widac && S.stan === 'bylo' && S.scena && !naPlotnie()) void wejdz(); // unseen, the canvas takes over
       },
       { threshold: [0, 0.35, 0.6] },
     );
@@ -436,10 +440,16 @@ export function startBlok1({ blok, spokojnie }) {
     const zaPozno = () =>
       !!S.zapas && !(S.stan === 'rysa' && performance.now() - S.t0 < CHWILE.zerwanie - PRZEJECIE - 40);
     if (zaPozno()) return false;
+    // After the end the picture stands still. A canvas that comes only now would lay its own drawing over the still: a small
+    // change nobody asked for. It waits until the block has left the window (the observer below calls again); one that has
+    // shown the block before (a lost context that is back) returns at once
+    if (S.stan === 'bylo' && S.widac && !S.bylo) return false;
     sc.ustaw(pozaTeraz());
     const stoi = (await (sc.naEkranie?.() ?? true)) !== false;
     if (!stoi || S.scena !== sc || S.najem || zaPozno()) return false;
     if (S.zapas) sc.ustaw(pozaTeraz());
+    if (S.stan === 'bylo' && S.widac && !S.bylo) return false; // the event ended, or the block came back, while the frame was awaited
+    S.bylo = true;
     render('canvas');
     if (S.stan === 'czeka') {
       S.stoiOd = Math.max(S.stoiOd, performance.now() - CISZA + PRZEJECIE + 60); // the take-over has to be over and forgotten before anything moves

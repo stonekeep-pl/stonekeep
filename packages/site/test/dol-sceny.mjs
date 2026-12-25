@@ -430,7 +430,7 @@ for (const okno of OKNA) {
     const { ctx, p } = await zywaOkno(okno.width, okno.height);
     const wszystkie = [];
     const zapisz = (co, lista) => lista.forEach((x) => wszystkie.push(`${okno.nazwa} ${co}: ${x}`));
-    // od 1024 px raport otwiera klin dopiero w swoim miejscu strony (dol/styk.js), więc jego wiersze mierzy się tam
+    // wiersze raportu mierzy się wtedy, gdy raport stoi w oknie
     const doRaportu = () => p.evaluate(() => document.getElementById('raport').scrollIntoView({ behavior: 'instant' }));
     for (const [k, v, sel] of WYBORY) {
       if (k === 'pole') await doRaportu();

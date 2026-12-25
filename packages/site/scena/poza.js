@@ -161,14 +161,6 @@ export const POZA = {
     'cien',
     'the room becomes the sheet of the page: wall and floor go over to the colour of the paper, the lower edge first',
   ],
-  miejsce: [
-    0,
-    1,
-    0,
-    '-',
-    'inside',
-    'where on the way through the stone the eye is (the progress of the score): says which of the traced pictures lie on the rock (wnetrze.js)',
-  ],
   impuls: [
     0,
     4,
