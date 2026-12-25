@@ -39,6 +39,12 @@ const OURS = ['core', 'connectors', 'ai', 'cli'];
  * @anthropic-ai/sdk sends data out. The instruction says so.
  */
 const OPTIONAL = ['typescript', 'pg', '@faker-js/faker'];
+/**
+ * In the kit as soon as the core names it among its optional packages, with all that it needs: the
+ * library for MySQL and MariaDB, where WooCommerce and PrestaShop keep their data. The lockfile says
+ * which version; until the core knows these databases the kit is made without it.
+ */
+const WHEN_DECLARED = ['mysql2'];
 /** The release that the kit is a trial of. The repository keeps its own number until then. */
 const NEXT = '0.10.0';
 const NATIVE = /\.(?:node|so|dylib|dll)$|(?:^|\/)binding\.gyp$/;
@@ -179,7 +185,9 @@ function collect(work, version) {
     packages.set(manifest.name, { manifest, files });
     queue.push([Object.keys(manifest.dependencies ?? {}), join(ROOT, 'packages', name)]);
   }
-  queue.push([OPTIONAL, join(ROOT, 'packages/core')]);
+  const core = JSON.parse(readFileSync(join(ROOT, 'packages/core/package.json'), 'utf8'));
+  const declared = WHEN_DECLARED.filter((name) => name in (core.peerDependencies ?? {}));
+  queue.push([[...OPTIONAL, ...declared], join(ROOT, 'packages/core')]);
   for (const [names, from] of queue)
     for (const name of names) {
       if (name.startsWith('@stonekeep/')) continue;
@@ -323,13 +331,17 @@ async function main() {
       date,
       name,
       count: String(list.length),
+      engines: packages.has('mysql2')
+        ? 'PostgreSQL, MySQL albo MariaDB'
+        : 'PostgreSQL. Baz MySQL i MariaDB, na których działają WooCommerce i PrestaShop, ta wersja jeszcze nie obsługuje',
     };
     write(
       'INSTRUKCJA.md',
-      readFileSync(join(HERE, 'instrukcja.md'), 'utf8').replace(
-        /\{\{(\w+)\}\}/g,
-        (_, k) => facts[k],
-      ),
+      readFileSync(join(HERE, 'instrukcja.md'), 'utf8').replace(/\{\{(\w+)\}\}/g, (_, k) => {
+        if (!(k in facts))
+          throw new Error(`instrukcja.md asks for {{${k}}}, which nobody fills in`);
+        return facts[k];
+      }),
     );
     for (const f of readdirSync(join(HERE, 'ci')))
       write(`ci/${f}`, readFileSync(join(HERE, 'ci', f)));

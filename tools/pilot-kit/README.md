@@ -21,3 +21,10 @@ and has passed the attack on it.
 
 - "Maszyna potrzebuje kilku sekund; ile potrzebuje człowiek, sprawdzimy razem z Państwem." Nobody has timed a person yet.
 - Tried on Windows 11 (x64) and Linux (x64) with Node.js 20, 22 and 24. macOS not yet. Add a system to `instrukcja.md` only after `pnpm test:kit` has passed on it.
+
+## MySQL and MariaDB
+
+WooCommerce and PrestaShop keep their data there. `zrob.mjs` puts `mysql2` and what it needs into the kit as soon as
+`packages/core/package.json` names it among `peerDependencies`; the lockfile says which version. Until then the kit is
+made without it, and `INSTRUKCJA.md` says that these databases are not served yet. `sprawdz.mjs` reads from
+`zestaw.json` which of the two it has to prove.
