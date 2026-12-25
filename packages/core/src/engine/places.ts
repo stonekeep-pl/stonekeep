@@ -13,6 +13,7 @@ import {
   holdsKey,
   isContact,
   keysFor,
+  onlyByKey,
   otherKeys,
   saysNumbering,
 } from './her-keys.js';
@@ -749,8 +750,11 @@ export async function lookInPlaces(
         .filter((c) => !look.some((l) => l.column === c))
         .map((column) => ({ column, kind: 'guess' as const })),
     );
-    /** A column with the name of a key that nothing could be compared with. */
-    const blind = keys.filter((c) => keysFor(known, c).length === 0);
+    /**
+     * A column with the name of a key that nothing could be compared with, or nothing of its kind: a
+     * number that people write beside people who have only an id. Nothing found there is not "not there".
+     */
+    const blind = keys.filter((c) => keysFor(known, c).length === 0 || onlyByKey(known, c));
     // A clear key of the same table says whose its rows are.
     if (
       planned &&

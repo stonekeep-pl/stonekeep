@@ -319,7 +319,7 @@ means something else, write `owner` for the table yourself next to `foreignKeys`
 
 **Places without a link** (`newsletter.email`, `basket.user_id` without a foreign key) are searched for the
 e-mail, phone or key of the person: an id column for her ids, a number column such as `customer_no` for her
-numbers, whatever column the config uses as the key. With nothing to compare, the place stays open. Not there: the report says so. There: asked in every case, because one
+numbers, whatever column the config uses as the key. With nothing to compare, the place stays open; so does a column of numbers that people write (`user_nr`) beside people who have only an id: it is compared with her id, a row found is asked about, and nothing found is not "not there". Not there: the report says so. There: asked in every case, because one
 answer says nothing about the next person (`--place "newsletter.email=hers"` or `=not-hers` in a script).
 
 **A column refers to one column of the table of people, never to all her numbers at once.** `klient_id`, `id_klienta`
@@ -816,6 +816,8 @@ identical staging data.
 
 ## Known limitations
 
+- Two answers about two columns of one table ("nie jej: zostają" about `autor_id`, then "jej: usuń" about
+  `dotyczy_id`): for a row under both, the later answer holds, without a sentence that says so.
 - A shared second number under a name the lists do not know (`xyz_id` of two accounts of one customer) is not asked
   about: it cannot be told from a group column cheaply.
 - A dialog answer "hers" about a column that becomes a key (`utworzyl_id`) plans her category like any row a key

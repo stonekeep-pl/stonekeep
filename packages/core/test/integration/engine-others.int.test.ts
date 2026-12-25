@@ -288,8 +288,16 @@ describe('her key in a table without a link', () => {
       `${PEOPLE} CREATE TABLE wiadomosci (id int PRIMARY KEY, user_id int, tresc text); INSERT INTO wiadomosci VALUES (1, 1, 'x');`,
     );
     const r = await run({ table: 'klienci', key: 'email', who: 'a@x.test' });
+    // Since f18199e the question says what the column was compared with, and that 1 is also the `nr` of
+    // the other customer: the row is found by her id, and nobody but a person can say it is not his number.
     expect(r.uncovered).toEqual([
-      { table: 'wiadomosci', reason: 'looks_linked', columns: ['user_id'], rows: 1 },
+      {
+        table: 'wiadomosci',
+        reason: 'looks_linked',
+        columns: ['user_id'],
+        rows: 1,
+        by: { from: ['email', 'id'], alsoHis: ['nr'] },
+      },
     ]);
   });
 
