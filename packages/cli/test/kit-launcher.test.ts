@@ -142,6 +142,20 @@ describe('whatever part of the program prints a command', () => {
     );
   });
 
+  it('but a line of a diff stays what the file will hold', () => {
+    const { program } = installed('diff');
+    const launcher = kitLauncher(process.platform, program);
+    let out = '';
+    const io = readable(
+      { stdout: (t) => (out += t), stderr: () => {}, cwd: work, env: {} },
+      launcher,
+    );
+    const diff = '+ # proposed by `stonekeep setup`\n- # written by stonekeep init\n';
+    io.stdout(`Proposed changes:\n\n${diff}\nThen run \`stonekeep discover\`.\n`);
+    expect(out).toContain(diff);
+    expect(out).toContain(`Then run \`${asCommand(launcher ?? '', process.platform)} discover\`.`);
+  });
+
   it('elsewhere the text is left to the command, as before', () => {
     expect(said(undefined)).toBe(
       'Najpierw uruchom `stonekeep scan`.\nz niej korzysta „stonekeep odlacz”\n',

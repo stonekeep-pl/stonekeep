@@ -116,6 +116,8 @@ function typedOnce(
 /** The two colours of the diff in `stonekeep setup`, and only where the terminal has colours. */
 const COLOURS = /(\x1b\[(?:0|31|32)m)/; // eslint-disable-line no-control-regex
 
+const DIFF_LINE = /^(?:\x1b\[\d+m)?[+-] /m; // eslint-disable-line no-control-regex
+
 /**
  * Names of fields, tables and files come from the project. An escape sequence in one could clear the
  * screen or write over a result, so nothing that a command prints is left raw.
@@ -134,7 +136,17 @@ export function readable(io: Io, launcher: string | undefined = ownLauncher(proc
   const clean =
     launcher === undefined
       ? safe
-      : (text: string): string => typed(safe(text), io.env, process.platform, launcher);
+      : (text: string): string => {
+          const name = (part: string): string => typed(part, io.env, process.platform, launcher);
+          const shown = safe(text);
+          // a line of a diff shows what a file will hold, and the file is not changed here
+          return DIFF_LINE.test(shown)
+            ? shown
+                .split('\n')
+                .map((line) => (DIFF_LINE.test(line) ? line : name(line)))
+                .join('\n')
+            : name(shown);
+        };
   return {
     ...io,
     stdout: (t) => io.stdout(clean(t)),
