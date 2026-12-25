@@ -107,6 +107,7 @@ Plan. Dane są nietknięte.,terminal: objaśnienia po linii,Objaśnienie jednej 
 Powód wpisał właściciel sklepu w konfiguracji. Program go nie ocenia.,terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok delete-plan-regula, linia z „(Zamówienie zostaje jako dowód sprzedaży”",0.9.0,sprawdz-projekt
 Z flagą --apply i regułą,terminal: scenariusz,Podpis wariantu.,"nagranie.json, krok delete-apply",0.9.0,sprawdz-projekt
 "Dwa wiersze: osoba usunięta, zamówienie oczyszczone. Jedna transakcja w PostgreSQL.",terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok delete-apply, linia z „Done: 2 rows affected in one transaction.”",0.9.0,sprawdz-projekt
+Zapisuje kopię danych jednej osoby z PostgreSQL w pliku ZIP.,"terminal: export, co","Polecenie export tylko kopiuje: zdanie o usuwaniu i czyszczeniu stało tu przez pomyłkę.","nagranie.json, krok export, linia z „Wrote kopia.zip”",0.9.0,sprawdz-projekt
 Bazę z STONEKEEP_DATABASE_URL i klucz osoby ze zmiennej KLIENT.,"terminal: export, czyta",Z czego składa się kopia.,"nagranie.json, krok export",0.9.0,sprawdz-projekt
 Nie pyta usług zewnętrznych: w nagraniu 0 prób połączenia poza bazą.,"terminal: export, nigdy",Straż.,"nagranie.json, krok export (probyPolaczenOutside=0)",0.9.0,sprawdz-projekt
 Kopia zapisana.,"terminal: export, kody",Znaczenie kodu 0.,"nagranie.json, krok export",0.9.0,sprawdz-projekt
