@@ -279,6 +279,12 @@ export interface UncoveredTable {
    */
   numbering?: { hers: string[]; his: string[] };
   /**
+   * For rows found by a number of hers: the columns of her row that the place was compared with (`from`),
+   * and the columns of the table of people in which ANOTHER person has the value of one of these rows
+   * (`alsoHis`): it may be his number, and the question has to say so before anybody answers "hers".
+   */
+  by?: { from: string[]; alsoHis?: string[] };
+  /**
    * `columns` is compared with one column of hers (`klient_id` with her id). These rows hold the value of
    * another column of her row instead (`from`: her `stary_id`, her `xyz_id`), and no other person has that
    * value where `columns` is compared. Hers or not, only a person can say; asked apart from every other row.
@@ -292,6 +298,8 @@ export interface UncoveredTable {
     several?: true;
     /** An answer was given without that name. It was not taken. */
     short?: true;
+    /** The config says that the column never names a person (`notPerson`). Her other number is in it all the same. */
+    never?: true;
   };
   /**
    * These rows point at rows of hers in `parent` through `columns` of the entry, and their own columns of a
@@ -299,7 +307,13 @@ export interface UncoveredTable {
    * a person says so: neither deleted nor copied. `savedCopy`: columns of an answer about the copy in the
    * config (`copyRows`) that decided such rows before and does not any more; a run says so.
    */
-  nobody?: { parent: string; columns: string[]; savedCopy?: string[] };
+  nobody?: {
+    parent: string;
+    columns: string[];
+    savedCopy?: string[];
+    /** Of `rows`: those that hold the exact e-mail or phone of ANOTHER person of the table of people. */
+    contactOfOther?: number;
+  };
   /** Of `rows`: those that write her number another way, `007`, `7.0` or `+7` for 7. */
   written?: number;
 }

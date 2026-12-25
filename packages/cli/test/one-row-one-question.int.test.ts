@@ -155,6 +155,48 @@ const SHAPES: Record<string, Shape> = {
       apart: { wnioski_txt: 2 },
       alsoHis: true,
     },
+  // K3: the rules for personal data call `tax_class_id` a tax number, and so her tax class 2 was looked for
+  // as a number of hers: the ticket of customer 2 was asked about as hers and went with "hers".
+  'her tax class is the id of another customer': {
+    ddl: `CREATE TABLE klienci (id int PRIMARY KEY, email text, tax_class_id int, tax_group_id int); INSERT INTO klienci VALUES (1,'ola@sklep.test',2,3),(2,'jan@sklep.test',1,1),(3,'ewa@sklep.test',1,1);
+      CREATE TABLE zgloszenia (id int PRIMARY KEY, klient int, opis text); INSERT INTO zgloszenia VALUES (1,1,'jej'),(2,2,'jego'),(3,3,'jej');`,
+    tables: ['zgloszenia'],
+    askable: { zgloszenia: 1 },
+    his: 'SELECT * FROM zgloszenia WHERE id > 1 ORDER BY id',
+    hers: 'SELECT id FROM zgloszenia WHERE id = 1',
+  },
+  // P3: the row matches her customer number 2, and 2 is the id of Jan. The question said neither.
+  'her customer number, in a column of such numbers, is the id of another customer': {
+    ddl: `CREATE TABLE klienci (id int PRIMARY KEY, email text, nr_klienta int UNIQUE); INSERT INTO klienci VALUES (1,'ola@sklep.test',2),(2,'jan@sklep.test',1);
+      CREATE TABLE zgloszenia (id int PRIMARY KEY, nr_klienta text, opis text); INSERT INTO zgloszenia VALUES (1,'001','jego'),(4,'2','jej');`,
+    tables: ['zgloszenia'],
+    askable: { zgloszenia: 1 },
+    his: 'SELECT * FROM zgloszenia WHERE id = 1',
+    hers: 'SELECT id FROM zgloszenia WHERE id = 4',
+    apart: { zgloszenia: 1 },
+    alsoHis: true,
+  },
+  // K4: no list knows the word `kundennummer`, but every one of 25 customers has another value in it, so
+  // it numbers them. The row with hers was in no question, and the request closed over it.
+  'her number in a column of the people that no list of names knows': {
+    ddl: `CREATE TABLE klienci (id int PRIMARY KEY, email text, kundennummer int); INSERT INTO klienci SELECT g, 'k' || g || '@sklep.test', 9000 + g FROM generate_series(1, 25) g;
+      CREATE TABLE zgloszenia (id int PRIMARY KEY, klient text, opis text); INSERT INTO zgloszenia VALUES (1,'1','jej'),(2,'9001','jej'),(3,'2','jego'),(4,'9002','jego');`,
+    tables: ['zgloszenia'],
+    askable: { zgloszenia: 2 },
+    his: 'SELECT * FROM zgloszenia WHERE id > 2 ORDER BY id',
+    hers: 'SELECT id FROM zgloszenia WHERE id < 3',
+    apart: { zgloszenia: 2 },
+  },
+  // K4 the other way: customers share the values of `xyz_id`, so it numbers something else, and the row
+  // with her value in it is the row of nobody here. It was asked about as perhaps hers.
+  'a column of the people with an unknown name whose values repeat': {
+    ddl: `CREATE TABLE klienci (id int PRIMARY KEY, email text, xyz_id int); INSERT INTO klienci VALUES (1,'ola@sklep.test',7),(2,'jan@sklep.test',8),(3,'ewa@sklep.test',8);
+      CREATE TABLE zgloszenia (id int PRIMARY KEY, klient text, opis text); INSERT INTO zgloszenia VALUES (1,'1','jej'),(2,'7','niczyje'),(3,'2','jego');`,
+    tables: ['zgloszenia'],
+    askable: { zgloszenia: 1 },
+    his: 'SELECT * FROM zgloszenia WHERE id > 1 ORDER BY id',
+    hers: 'SELECT id FROM zgloszenia WHERE id = 1',
+  },
 };
 
 /** The same answer to every question, or answers in turn. */
@@ -272,6 +314,43 @@ const copyOf = (zip: string): string =>
         .join('\n')
     : 'no file';
 
+// G2 of the cloud: a guest order below her category holds the address of Jan. It was asked about as a row
+// of nobody, and nothing said whose address is in it.
+it('a row of nobody that holds the address of another customer is named as such, without the address', async () => {
+  const url = await harness.newDatabase();
+  await sql(
+    url,
+    `CREATE TABLE klienci (id int PRIMARY KEY, email text UNIQUE); INSERT INTO klienci VALUES (1,'ola@sklep.test'),(2,'jan@sklep.test'),(3,'ewa@sklep.test');
+     CREATE TABLE kategorie (id int PRIMARY KEY, utworzyl_id int, nazwa text); INSERT INTO kategorie VALUES (1,1,'Oli'),(2,2,'Jana');
+     CREATE TABLE zamowienia (id int PRIMARY KEY, kategoria_id int NOT NULL REFERENCES kategorie, klient_id int REFERENCES klienci, email text, kwota int); INSERT INTO zamowienia VALUES (1,1,NULL,'jan@sklep.test',10),(2,1,NULL,'gosc@poczta.test',20),(3,1,1,'ola@sklep.test',30);`,
+  );
+  writeFileSync(file, CONFIG);
+  let out = '';
+  const io: Io = {
+    stdout: (t) => (out += t),
+    stderr: (t) => (out += t),
+    cwd: dir,
+    env: { STONEKEEP_DATABASE_URL: url, KTO: '1' },
+  };
+  await main(
+    [
+      'delete',
+      '--place',
+      'kategorie.utworzyl_id=hers',
+      '--subject-env',
+      'KTO',
+      '--connector',
+      file,
+    ],
+    io,
+  );
+  const flat = out.replace(/\s+/g, ' ');
+  expect(flat).toMatch(
+    /zamowienia: 2 wiersze wskazują na wiersze tej osoby w tabeli kategorie .* Uwaga: w 1 wierszu z nich jest adres e-mail albo telefon innej osoby z tabeli osób, więc to może być jej wiersz, a nie osoby z wniosku\./,
+  );
+  expect(out).not.toContain('jan@sklep.test');
+}, 120_000);
+
 describe.each(Object.entries(SHAPES))('%s', (_, shape) => {
   const dump = async (url: string): Promise<string> => {
     const out: string[] = [];
@@ -343,8 +422,6 @@ describe.each(Object.entries(SHAPES))('%s', (_, shape) => {
         expect([where, JSON.stringify(await sql(url, shape.his))]).toEqual([where, his]);
         for (const [t, least] of Object.entries(shape.apart ?? {})) {
           const texts = asked.filter((a) => a.table === t).map((a) => a.text);
-          // After "this column never names a person" nothing more is asked about it.
-          if (asked.some((a) => a.table === t && a.declined === Infinity)) continue;
           expect([where, texts, texts.length]).toEqual([
             where,
             texts,

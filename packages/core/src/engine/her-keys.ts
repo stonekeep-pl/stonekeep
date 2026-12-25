@@ -77,7 +77,7 @@ const NOT_HER =
  * column and inside a text. Unique among the people as they are, they are no number she is called by.
  */
 const CONTACT = /^(?:e?mails?|telefon\w*|tel|phones?|mobile|komork\w*|gsm|msisdn|fax|faks)$/;
-const isContact = (column: string): boolean =>
+export const isContact = (column: string): boolean =>
   normalizeName(column)
     .split('_')
     .some((w) => CONTACT.test(w));
@@ -132,8 +132,80 @@ export function secondNumber(
 }
 
 /**
+ * What the rows of the table of people say about a column: `once`, every value is there once among enough
+ * people, so it numbers them; `repeats`, people share values, so it numbers something else (a class, a
+ * group, a city); `few`, too few values to say.
+ */
+export type Numbering = 'once' | 'repeats' | 'few';
+/** Filled values with no repeat among them that are enough to say that a column numbers people. */
+export const ENOUGH = 20;
+/** Rows of the table of people that are read for it: a repeat shows early, and no shop waits for it. */
+const SAMPLE = 5000;
+/** Types a number of a person is kept in: not a date, an amount with a fraction, yes or no, or a document. */
+const KEY_TYPE = /^(?:int[248]|numeric|oid|text|varchar|bpchar|citext|uuid)$/;
+const read = new WeakMap<object, Map<string, Numbering>>();
+const reading = new WeakMap<object, Promise<Map<string, Numbering>>>();
+
+/**
+ * Reads once for a run, in one statement, how the columns of the table of people are filled. The names of
+ * columns are only a hint (`secondNumber`); where the rows say more, `herKeyColumns` goes by the rows.
+ */
+export function numbering(
+  client: Pick<pg.Client, 'query'>,
+  catalog: Catalog,
+  config: ConnectorConfig,
+): Promise<Map<string, Numbering>> {
+  const known = reading.get(catalog.tables);
+  if (known) return known;
+  const { table: person, key } = config.subject;
+  const info = catalog.tables.get(person);
+  const columns = (info?.columns ?? []).filter(
+    (c) =>
+      c.name !== key &&
+      info?.primaryKey.includes(c.name) !== true &&
+      KEY_TYPE.test(c.udtName) &&
+      !isContact(c.name) &&
+      !catalog.foreignKeys.some((fk) => fk.table === person && fk.columns.includes(c.name)),
+  );
+  const run = async (): Promise<Map<string, Numbering>> => {
+    const out = new Map<string, Numbering>();
+    if (columns.length > 0) {
+      const value = (c: string): string => `nullif(btrim(${asText(q(c))}), '')`;
+      const r = await client.query<Record<string, number>>(
+        `SELECT ${columns
+          .map(
+            (c, i) =>
+              `count(${value(c.name)})::int AS f${i}, count(DISTINCT ${value(c.name)})::int AS d${i}`,
+          )
+          .join(
+            ', ',
+          )} FROM (SELECT ${columns.map((c) => q(c.name)).join(', ')} FROM ${qt(catalog.schema, person)} LIMIT ${SAMPLE}) s`,
+      );
+      const [row = {}] = r.rows;
+      columns.forEach((c, i) => {
+        const [filled, different] = [row[`f${i}`] ?? 0, row[`d${i}`] ?? 0];
+        out.set(c.name, different < filled ? 'repeats' : filled >= ENOUGH ? 'once' : 'few');
+      });
+    }
+    read.set(catalog.tables, out);
+    return out;
+  };
+  const promise = run();
+  reading.set(catalog.tables, promise);
+  return promise;
+}
+
+/** A value that can be a number of a person: one word with a digit in it, not a name, a sentence or a date. */
+export const likeKey = (value: string): boolean =>
+  /^[\w.\-/#]{1,64}$/.test(value) &&
+  /\d/.test(value) &&
+  !/^\d{4}-\d{2}-\d{2}|^\d{1,2}[./]\d{1,2}[./]\d{2,4}$/.test(value);
+
+/**
  * The columns of the table of people that hold a number she is called by, or may hold one (`weak`), and
- * not a pointer to anything.
+ * not a pointer to anything. By the name, and by the rows of the table where a run has read them
+ * (`numbering`): a column people share values of is no number of a person whatever it is called, and a
+ * column that no name list knows is asked about apart where every person has another value.
  */
 export function herKeyColumns(
   catalog: Catalog,
@@ -151,6 +223,11 @@ export function herKeyColumns(
     // A number the table of people allows only once (`nr_klienta int UNIQUE`) is a number of hers.
     const once = info?.unique?.some((u) => u.length === 1 && u[0] === name) === true;
     const is = secondNumber(name, once, tables);
+    const rows = once ? 'once' : read.get(catalog.tables)?.get(name);
+    // Names the lists do not know: the rows decide. Values that repeat number something else.
+    if (is === 'weak' && rows === 'repeats') return [];
+    if (is === 'none' && rows === 'once' && parts(name) === undefined)
+      return [{ ...c, weak: true as const }];
     return is === 'none' ? [] : is === 'weak' ? [{ ...c, weak: true as const }] : [c];
   });
 }
@@ -176,6 +253,7 @@ export async function herKeys(
   const { table: person, key } = config.subject;
   const at = qt(catalog.schema, person);
   const out: HerKey[] = [];
+  await numbering(client, catalog, config);
   const all = herKeyColumns(catalog, config);
   const isOwn = (c: string): boolean =>
     c === key || catalog.tables.get(person)?.primaryKey.includes(c) === true;
@@ -206,6 +284,8 @@ export async function herKeys(
       if (value === '') continue;
       // An address, whatever the column is called (`login`): the search by value looks for it.
       if (!isOwn(name) && value.includes('@')) continue;
+      // A name no list knows is a number only where the value looks like one.
+      if (column.weak === true && secondNumber(name) === 'none' && !likeKey(value)) continue;
       const parts = beside.map((c, i) => ({ column: c, value: row[`b${i}`] ?? '' }));
       out.push({
         column: name,

@@ -295,8 +295,29 @@ and `customer_ref` are compared with the key of the request; `stary_id` with her
 rows. A row that holds the value of ANOTHER column of her row is his where another person has that value in the column
 that is compared, and nothing is said. Otherwise it is asked about apart, with the name of her column
 (`=side-hers`, `=side-not-hers`), and it is never in one count or one answer with the rows found by the right number.
-Which columns of her row are numbers at all goes by their names (`secondNumber`): a name that says something else
-(`firma_id`, `kraj_id`, `opiekun_id`, `nr_domu`) is none, and that only saves questions. A column called like another
+Which columns of her row are numbers at all goes by their names (`secondNumber`) and by the rows of the table of
+people, read once for a run in one statement over at most 5000 of its rows (`numbering`). A name that says something
+else (`firma_id`, `kraj_id`, `opiekun_id`, `nr_domu`, `tax_class_id`) is none, whatever a rule for personal data calls
+the column: her tax class 2 is no number of hers. A name that no list knows is decided by the rows: where people share
+its values it numbers something else and is never compared; where at least 20 people have a value and no two the same
+(`kundennummer`, `numero_cliente`), and hers looks like a number (one word with a digit, no date), a row with it is
+asked about apart. With fewer people the name decides.
+
+**"This column never names a person" settles the rows its question showed.** A row of the same column that holds
+ANOTHER number of hers was shown to nobody, so it is asked about all the same, in that run and in every later one, and
+the question recalls the answer: "Mówisz, że kolumna customer_ref nigdy nie wskazuje osoby, ale w tych wierszach jest
+wartość z kolumny nr_klienta tej osoby, a tych wierszy tamto pytanie nie pokazało." No request closes over such a row.
+
+**A row of nobody that holds the contact of another person says so.** Where a row below hers names no customer but one
+of its columns called like an e-mail or a phone holds exactly the value another person of the table of people has in
+such a column, the question counts these rows apart and never prints the address: "Uwaga: w tym wierszu jest adres
+e-mail albo telefon innej osoby z tabeli osób, więc to może być jej wiersz, a nie osoby z wniosku."
+
+**A question about a number of hers says which column of her row it is and whose number it is as well.** Where the
+rows were not compared with the key of the request alone, or where another person has the same value in a column of
+numbers of the table of people: "U tej osoby ten numer jest w kolumnie nr_klienta tabeli klienci. Uwaga: ta wartość
+jest też numerem innej osoby (kolumna id w tabeli klienci), więc te wiersze mogą należeć do niej, a nie do osoby z
+wniosku." The value itself is not printed, since a report holds no number of the person. A column called like another
 table (`user_id` beside `users`, `pracownik_id` beside `pracownicy`) is a key to that table and no place of the person.
 
 **An answer counts for the rows its question named, no more and no less.** One column can have several questions: about
@@ -754,6 +775,16 @@ identical staging data.
 
 ## Known limitations
 
+- The contact of another person in a row of nobody is recognised in columns called like an e-mail or a phone, as the
+  same text without regard to case: a phone written another way, or an address inside a longer text, is not.
+- "Also the number of another person" is checked in the table of people of the config only. A second table of people
+  (`users` beside `klienci`) is not asked, so a question can leave out that the value is a number there too.
+- Whether a column of the table of people numbers people is read from at most 5000 of its rows, and with fewer than
+  20 filled values the name of the column decides. A second number under a name no list knows is then not compared
+  in a small shop; the plan says which numbers were looked for ("Szukano e-maila, telefonu i numerów tej osoby").
+- A column of the people that every person has another value in and that is no number (`punkty`) is compared like a
+  second number where no list knows its name: one more question apart ("ma tę samą wartość, co u tej osoby kolumna
+  punkty"), answered with `=side-not-hers:punkty`.
 - Only Postgres is supported, and only one schema per config.
 - Foreign-key cycles between different tables aren't supported for masking. Self-references are
   supported.

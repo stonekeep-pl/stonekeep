@@ -7,7 +7,15 @@ import type { Catalog, ForeignKeyInfo } from './catalog.js';
 import { pointsAt } from './graph.js';
 import { valueKind } from './coltypes.js';
 import type { ConnectorConfig } from './config.js';
-import { herKeyColumns, herKeys, holdsKey, keysFor, otherKeys, saysNumbering } from './her-keys.js';
+import {
+  herKeyColumns,
+  herKeys,
+  holdsKey,
+  isContact,
+  keysFor,
+  otherKeys,
+  saysNumbering,
+} from './her-keys.js';
 import {
   namesOtherTable,
   namesOwnRow,
@@ -326,6 +334,33 @@ export async function nobodyBelow(
             .filter((c) => !nobody.columns.includes(c));
           out.asked ??= new Map();
           out.asked.set(table, new Set([...(out.asked.get(table) ?? []), ...rows]));
+          // A row that names no customer but holds the address or the phone of ANOTHER one is most
+          // likely his: the question has to say so before anybody calls these rows hers.
+          const { table: person, key } = config.subject;
+          const contacts = (t: string): string[] =>
+            (catalog.tables.get(t)?.columns ?? [])
+              .filter(
+                (c) => isContact(c.name) && /^(?:text|varchar|bpchar|citext)$/.test(c.udtName),
+              )
+              .map((c) => c.name);
+          const [theirs, here] = [contacts(person), contacts(table)];
+          let contactOfOther = 0;
+          if (theirs.length > 0 && here.length > 0) {
+            const values: unknown[] = [subject];
+            const among = ids.among(table, rows, values);
+            const at = qt(catalog.schema, table);
+            const same = here.flatMap((c) =>
+              theirs.map(
+                (o) =>
+                  `lower(btrim(${asText(`o.${q(o)}`)})) = lower(btrim(${asText(`${at}.${q(c)}`)}))`,
+              ),
+            );
+            const r = await client.query<{ n: number }>(
+              `SELECT count(*)::int AS n FROM ${at} WHERE ${among} AND EXISTS (SELECT 1 FROM ${qt(catalog.schema, person)} o WHERE NOT (o.${q(key)} = $1) AND (${same.join(' OR ')}))`,
+              values,
+            );
+            contactOfOther = r.rows[0]?.n ?? 0;
+          }
           out.open.push({
             table,
             reason: 'looks_linked',
@@ -335,6 +370,7 @@ export async function nobodyBelow(
               parent: fk.refTable,
               columns: nobody.columns,
               ...(savedCopy.length > 0 ? { savedCopy } : {}),
+              ...(contactOfOther > 0 ? { contactOfOther } : {}),
             },
           });
         }
@@ -414,8 +450,16 @@ export async function lookInPlaces(
       if (settledUnrelated(config, table, info.columns)) continue;
       const wall = hisOwn(catalog, config, table);
       for (const { name: column } of info.columns) {
-        if (!guesses.riddle(table, column)) continue;
-        if (settings?.notPerson.some((n) => n.column === column) === true) continue;
+        // "This column never names a person" was said about the rows that held her id. A row with ANOTHER
+        // number of hers in it was shown to nobody then: it is asked about all the same, or the request
+        // would close over it.
+        const never = settings?.notPerson.some((n) => n.column === column) === true;
+        if (!guesses.riddle(table, column) && !never) continue;
+        if (
+          never &&
+          catalog.foreignKeys.some((fk) => fk.table === table && fk.columns.includes(column))
+        )
+          continue;
         const others = otherKeys(known, column);
         if (others.length === 0) continue;
         const first = [...new Set(keysFor(known, column).map((k) => k.column))];
@@ -460,7 +504,7 @@ export async function lookInPlaces(
               others.filter((k) => list.some((x) => x.v === k.value)).map((k) => k.column),
             ),
           ].sort();
-        const both = all.filter((x) => x.h === 'true');
+        const both = never ? [] : all.filter((x) => x.h === 'true');
         if (both.length > 0 && saidOf(answers, table, column, 'shared') === 'not_hers')
           found.judged.push({ table, columns: [column], rows: both.length });
         else if (both.length > 0)
@@ -514,6 +558,7 @@ export async function lookInPlaces(
               side: {
                 from: [name],
                 ...(alsoHis.length > 0 ? { alsoHis } : {}),
+                ...(never ? { never: true as const } : {}),
                 ...(several ? { several: true as const } : {}),
                 ...(several && sides.some((a) => a.from === undefined)
                   ? { short: true as const }
@@ -955,8 +1000,38 @@ export async function lookInPlaces(
         if (rows.length > his) below.push({ table: t, rows: rows.length - his });
       }
       const written = left.reduce((n, l) => n + l.alike, 0);
+      // Which column of hers these rows were compared with, and whose number the value is as well.
+      const numbered = left
+        .map((l) => l.column)
+        .filter((c) => keys.includes(c) || riddles.includes(c));
+      const from = [
+        ...new Set(numbered.flatMap((c) => keysFor(known, c).map((k) => k.column))),
+      ].sort();
+      const alsoHis: string[] = [];
+      if (numbered.length > 0 && table !== person) {
+        const numbers = herKeyColumns(catalog, config).map((c) => c.name);
+        const params: unknown[] = [subject];
+        const among = ids.among(table, [...these], params);
+        const r = await client.query<Record<string, string | null>>(
+          `SELECT ${numbers
+            .map(
+              (n, i) =>
+                `bool_or(EXISTS (SELECT 1 FROM ${qt(schema, person)} o WHERE NOT (o.${q(key)} = $1) AND (${numbered
+                  .map((c) => `btrim(${asText(`o.${q(n)}`)}) ${EQ} btrim(${asText(`c.${q(c)}`)})`)
+                  .join(' OR ')})))::text AS a${i}`,
+            )
+            .join(', ')} FROM ${qt(schema, table)} c WHERE ${among}`,
+          params,
+        );
+        numbers.forEach((n, i) => {
+          if (r.rows[0]?.[`a${i}`] === 'true') alsoHis.push(n);
+        });
+      }
       out.open.push({
         ...place,
+        ...(from.length > 0 && (alsoHis.length > 0 || from.some((c) => c !== key))
+          ? { by: { from, ...(alsoHis.length > 0 ? { alsoHis } : {}) } }
+          : {}),
         ...(record !== undefined ? { record } : {}),
         ...(links.length > 0 ? { match: key } : {}),
         // Said when it is not true for all of them.
