@@ -1492,6 +1492,12 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
         ? 'Nie wiadomo, czy baza zatwierdziła zmianę. Zanim uruchomisz ponownie, sprawdź, czy ta osoba nadal jest w bazie.'
         : 'Baza wycofała transakcję: żaden wiersz nie został zmieniony.',
     );
+    // 57014: the server ended a statement. The message of the error names no limit and no way on.
+    if (!commitUnknown && /\b57014\b/.test(describeError(db.error).message))
+      hints.push(
+        'Zabrakło czasu: baza przerwała zapytanie (57014). Zwykle znaczy to, że trwało dłużej niż limit czasu jednego zapytania ' +
+          `(connection.statementTimeoutMs, bez wpisu w konfiguracji 60 sekund). Daj więcej czasu w konfiguracji konektora, np. 5 minut: ${MORE_TIME}, i uruchom polecenie ponownie.`,
+      );
     if (options.saas.length > 0) {
       hints.push('Nie wywołano żadnego dostawcy, bo baza jest pierwsza.');
       if (commitUnknown && code !== undefined)
