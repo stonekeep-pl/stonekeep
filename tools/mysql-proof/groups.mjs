@@ -41,7 +41,7 @@ export const GROUPS = {
       ...['request-status', 'saas-cli', 'time-limit', 'unnamed-cli', 'engine-answers-saved'],
       ...['other-customers', 'shared-value', 'statement', 'one-row-one-question'],
       ...['advised-command', 'both-people-place', 'copy-note', 'held-by-guess', 'loses-far'],
-      ...['out-of-time', 'role-rights', 'stops-and-contradictions', 'unread-table'],
+      ...['out-of-time', 'role-rights', 'stops-and-contradictions', 'unread-table', 'key-types'],
     ]),
   },
   // a request from the first lookup to its end, with stand-ins for the services
