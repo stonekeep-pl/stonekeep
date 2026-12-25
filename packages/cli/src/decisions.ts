@@ -451,7 +451,7 @@ export function printDecisions(
         (u.match !== undefined || !found(u))
       )
         io.stdout(
-          `    to jej dane: tables: { ${quoted(u.table)}: { ${u.keyed ? '' : `owner: ${quoted(column)}, `}foreignKeys: [{ column: ${quoted(column)}, references: ${subject.table}.${subject.key} }] } }\n`,
+          `    to jej dane: tables: { ${quoted(u.table)}: { ${u.keyed ? '' : `owner: ${quoted(column)}, `}foreignKeys: [{ column: ${quoted(column)}, references: ${subject.table}.${u.match ?? subject.key} }] } }\n`,
         );
       if (
         found(u) &&
