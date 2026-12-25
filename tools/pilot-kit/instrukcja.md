@@ -113,10 +113,15 @@ Rób to na bazie **testowej**, czyli na kopii ze zmyślonymi danymi, nigdy na pr
    z nazw. Bez terminala, np. w skrypcie, polecenie tylko pokazuje propozycję, niczego nie zapisuje
    i kończy się kodem 1.
 
+   Sklep WooCommerce albo PrestaShop: zamiast `setup` ustaw najpierw adres bazy (krok 2), a potem wpisz
+   `stonekeep shop config`. Polecenie rozpoznaje sklep i wypisuje gotowy plik. Zapisz go jako `stonekeep.connector.yaml`.
+
 2. Adres bazy testowej program czyta ze zmiennej środowiskowej `STONEKEEP_DATABASE_URL`. W pliku go nie zapisuj.
 
    - Windows (PowerShell): `$env:STONEKEEP_DATABASE_URL = "postgres://uzytkownik:haslo@127.0.0.1:5432/sklep_test"`
    - Linux i macOS: `export STONEKEEP_DATABASE_URL="postgres://uzytkownik:haslo@127.0.0.1:5432/sklep_test"`
+
+   Baza MySQL albo MariaDB ma adres `mysql://uzytkownik:haslo@127.0.0.1:3306/sklep_test`.
 
    Zmienna żyje do zamknięcia terminala. Hasło zostaje w jego historii, więc niech to będzie konto bazy testowej.
 
@@ -126,7 +131,7 @@ Rób to na bazie **testowej**, czyli na kopii ze zmyślonymi danymi, nigdy na pr
    stonekeep discover
    ```
 
-4. Znajdź klucz osoby. Program nie szuka osoby po adresie e-mail. Klucz to wartość kolumny z `subject` w pliku
+4. Znajdź klucz osoby. Klucz to wartość kolumny z `subject` w pliku
    konektora, np. `id` w tabeli `users`. Znajdź go sam w bazie testowej, w programie, którym ją przeglądasz:
 
    ```sql
@@ -134,6 +139,9 @@ Rób to na bazie **testowej**, czyli na kopii ze zmyślonymi danymi, nigdy na pr
    ```
 
    Kilka kont z tym samym adresem to kilka kluczy i kilka planów.
+
+   W bazie WooCommerce albo PrestaShop klucz znajdzie program. Wpisz adres do zmiennej, np. `EMAIL`,
+   i uruchom `stonekeep shop find --subject-env EMAIL`. W innych bazach program nie szuka osoby po adresie e-mail.
 
 5. Plan usunięcia i plan kopii. Zamiast `1` wpisz klucz osoby:
 
