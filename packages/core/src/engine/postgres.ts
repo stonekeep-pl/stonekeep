@@ -76,6 +76,7 @@ import {
   q,
   qList,
   qt,
+  qTuple,
   rawTypes,
   sanitizeDbError,
 } from './sql.js';
@@ -163,6 +164,7 @@ async function belowShared(
   plan: { rows: RowPlan; replan: (other: ConnectorConfig) => Promise<RowPlan> },
   going: ReadonlyMap<string, readonly RowId[]>,
   asked: readonly string[],
+  around: Surroundings,
 ): Promise<Map<string, { below: { table: string; rows: number }[]; loses: Loses; held?: Held }>> {
   const tables = { ...config.tables };
   for (const table of asked)
@@ -200,6 +202,26 @@ async function belowShared(
           rows,
           value: [...cut.values.values()].every((v) => v === null) ? 'empty' : 'placeholder',
         });
+    }
+    // And rows of another schema, where the plan cuts nothing: the database empties their key itself.
+    for (const fk of around.foreignKeys) {
+      const child = around.relations.get(fk.child);
+      const parent = around.relations.get(fk.parent);
+      if (fk.onDelete !== 'n' || !child?.readable || child.rowSecurity) continue;
+      if (child.schema === catalog.schema || parent?.schema !== catalog.schema) continue;
+      const before = new Set(going.get(fk.parent) ?? []);
+      const gone = goingRows(then, fk.parent).filter(
+        (r) => under.get(fk.parent)?.has(r) === true && !before.has(r),
+      );
+      if (gone.length === 0) continue;
+      const params: unknown[] = [];
+      const among = then.ids.among(fk.parent, gone, params);
+      const counted = await client.query<{ n: string }>(
+        `SELECT count(*)::text AS n FROM ${qt(child.schema, child.name)} WHERE ${qTuple(fk.columns)} IN (SELECT ${qList(fk.refColumns)} FROM ${qt(parent.schema, parent.name)} WHERE ${among})`,
+        params,
+      );
+      const rows = Number(counted.rows[0]?.n ?? 0);
+      if (rows > 0) loses.push({ table: fk.child, columns: [...fk.columns], rows, value: 'empty' });
     }
     out.set(table, {
       below: [...under]
@@ -1472,7 +1494,7 @@ export class PostgresConnector implements Connector {
         });
         const asked = decisions.flatMap((d) => (d.kind === 'shared' ? [d.table] : []));
         if (dryRun && asked.length > 0) {
-          const below = await belowShared(client, catalog, config, plan, going, asked);
+          const below = await belowShared(client, catalog, config, plan, going, asked, around);
           decisions = decisions.map((d) => {
             const these = d.kind === 'shared' ? below.get(d.table) : undefined;
             return d.kind === 'shared' && these
