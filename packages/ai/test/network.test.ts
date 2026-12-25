@@ -305,7 +305,7 @@ describe('offline paths make zero network attempts', () => {
     expect(checked.code).toBe(0);
     const setup = await run(['setup', '--offline'], dir);
     expect([0, 1]).toContain(setup.code); // 1 = proposal differs, nothing saved (no terminal)
-    expect(setup.stdout).toContain('Not an interactive terminal');
+    expect(setup.stdout).toContain('To nie jest terminal, w którym można odpowiedzieć');
     expect(tripwire.attempts).toEqual([]);
   });
 
@@ -542,7 +542,7 @@ describe('declining the diff writes nothing', () => {
         expect(result.changed).toBe(true); // there was something to decline
         expect(result.saved).toBe(false);
         expect(snapshot(dir)).toEqual(before);
-        expect(out).toMatch(answer === undefined ? /nothing was saved/i : /Cancelled/);
+        expect(out).toMatch(answer === undefined ? /nic nie zapisano/i : /Anulowano/);
         expect(tripwire.attempts).toEqual([]);
       });
     }

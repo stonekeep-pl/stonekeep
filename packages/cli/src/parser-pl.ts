@@ -169,6 +169,9 @@ export function mapProblemPl(message: string): string {
   const gone = /^Datamap not found: (.+)\n/.exec(message);
   if (gone)
     return `Nie ma mapy danych: ${gone[1] ?? ''}\nNajpierw uruchom \`stonekeep scan\` i dodaj do repozytorium plik, który powstanie. Jeśli scan odpowiedział, że mapa byłaby za duża, podaj tu też każdej części projektu jej własne --config i --datamap.`;
+  const connector = /^Cannot read connector config (.+?): ENOENT\b/.exec(message);
+  if (connector)
+    return `Nie ma pliku ${connector[1] ?? ''}. Ten plik mówi programowi, która tabela opisuje osobę i co wolno usunąć. Propozycję przygotuje \`stonekeep setup --offline\` (niczego nie wysyła, pyta przed zapisem); można go też napisać ręcznie według packages/docs/engine.md.`;
   const kind = /^Cannot read datamap (.+?): (not a file|larger than ([\d.]+) MB)/.exec(message);
   if (kind)
     return `Nie da się odczytać mapy danych ${kind[1] ?? ''}: ${kind[3] === undefined ? 'to nie jest zwykły plik.' : `plik jest większy niż ${kind[3]} MB, a tyle wynosi granica dla pliku JSON projektu. ${RIGHT_FILE_PL}`}`;
