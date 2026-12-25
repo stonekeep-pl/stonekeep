@@ -67,12 +67,8 @@ describe('comments of others under her posts (E04 in an export)', () => {
       expect(text).toContain(hers);
     for (const other of ['bartek under anna', 'like of bartek comment', 'post of bartek'])
       expect(text).not.toContain(other);
-    expect(r.uncovered).toContainEqual(
-      expect.objectContaining({ table: 'comments', reason: 'shared_rows', rows: 1 }),
-    );
-    expect(r.uncovered).toContainEqual(
-      expect.objectContaining({ table: 'likes', reason: 'shared_rows', rows: 1 }),
-    );
+    // The comment of Bartek and the like below it are his: no rows of hers that were left out.
+    expect((r.uncovered ?? []).filter((u) => u.reason === 'shared_rows')).toEqual([]);
   });
 
   it('the dry run counts the same rows as the file', async () => {
@@ -94,13 +90,42 @@ describe('comments of others under her posts (E04 in an export)', () => {
 
   it('an empty column says nothing about another person, nor that it is hers: it is asked', async () => {
     await sql(url, `${BLOG('')} INSERT INTO comments VALUES (4, NULL, 1, 'nobody under anna');`);
-    const rows = (action: string): string =>
-      `tables: { comments: { copyRows: [{ column: tresc, action: ${action}, reason: x }] } }\n`;
-    expect((await engine().export('1', { dryRun: true })).decisions).toEqual([
-      { kind: 'copy', table: 'comments', column: 'tresc', rows: 1, why: 'unsigned' },
-    ]);
-    expect((await copy(rows('keep'))).text).toContain('nobody under anna');
-    expect((await copy(rows('leave_out'))).text).not.toContain('nobody under anna');
+    // Until 2db15ad this was a question of the copy about the text (`copyRows`, why `unsigned`). Since a
+    // deletion asks about such a row too, both ask the same thing: whose is the row that points at her
+    // post and names nobody. Before the answer it is in no copy.
+    const dry = await engine().export('1', { dryRun: true });
+    expect(dry.decisions).toBeUndefined();
+    expect(dry.uncovered).toContainEqual(
+      expect.objectContaining({
+        table: 'comments',
+        columns: ['post_id'],
+        rows: 1,
+        nobody: { parent: 'posts', columns: ['user_id'] },
+      }),
+    );
+    const said = async (answer?: 'hers' | 'not_hers'): Promise<string> => {
+      const file = join(dir, `copy-${++n}.zip`);
+      await engine().export('1', {
+        outFile: file,
+        ...(answer ? { places: [{ table: 'comments', column: 'post_id', answer }] } : {}),
+      });
+      return Object.values(unzipSync(readFileSync(file)))
+        .map((f) => strFromU8(f))
+        .join('\n');
+    };
+    expect(await said()).not.toContain('nobody under anna');
+    // The old answer about the text of these rows is named, so that it does not stop deciding in silence.
+    const old = await engine(
+      'tables: { comments: { copyRows: [{ column: tresc, action: keep, reason: x }] } }\n',
+    ).export('1', { dryRun: true });
+    expect(old.uncovered).toContainEqual(
+      expect.objectContaining({
+        table: 'comments',
+        nobody: { parent: 'posts', columns: ['user_id'], savedCopy: ['tresc'] },
+      }),
+    );
+    expect(await said('hers')).toContain('nobody under anna');
+    expect(await said('not_hers')).not.toContain('nobody under anna');
   });
 });
 

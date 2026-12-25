@@ -9,7 +9,7 @@ import { canHoldValue, isFile } from './coltypes.js';
 import type { ConnectorConfig } from './config.js';
 import type { Surroundings } from './scope.js';
 import { withinTime } from './short-reads.js';
-import { holdsHers, type Hers } from './own-values.js';
+import { hersIn, holdsHers, isNumberType, isPhoneName, type Hers } from './own-values.js';
 import { q, qt } from './sql.js';
 import type { UncoveredTable } from './types.js';
 import { settledUnrelated } from './unclear-rows.js';
@@ -54,6 +54,8 @@ export async function searchElsewhere(
     })),
   ].sort((a, b) => (a.table < b.table ? -1 : 1));
   for (const { table, rel, kind, readable } of places) {
+    // Its parts are in this list themselves, and large objects are looked at in `object-places.ts`.
+    if (kind === 'parts' || kind === 'objects') continue;
     if (settledUnrelated(config, table, rel.fields)) continue;
     // A key to a row of the plan is looked after where links are counted, and the database keeps it right.
     const columns = rel.fields
@@ -61,7 +63,8 @@ export async function searchElsewhere(
         (f) =>
           canHoldValue(f.type) &&
           !isFile(f.type) &&
-          !around.foreignKeys.some((fk) => fk.child === table && fk.columns.includes(f.name)),
+          (kind === 'heir abroad' ||
+            !around.foreignKeys.some((fk) => fk.child === table && fk.columns.includes(f.name))),
       )
       .map((f) => f.name);
     const files = rel.fields.filter((f) => isFile(f.type)).map((f) => f.name);
@@ -75,8 +78,8 @@ export async function searchElsewhere(
       continue;
     }
     // Reading it would start queries on another server, and nobody knows what they do there.
-    if (kind === 'foreign table') {
-      name('foreign', [...columns, ...files]);
+    if (kind === 'foreign table' || kind === 'heir abroad') {
+      name(kind === 'heir abroad' ? 'foreign_part' : 'foreign', [...columns, ...files]);
       continue;
     }
     // Called like a table about people, and without a row: there is nothing to look at and nothing to ask.
@@ -106,8 +109,17 @@ export async function searchElsewhere(
       continue;
     }
     const params: unknown[] = [];
-    const holds = holdsHers(pattern, params);
-    const here = columns.map((c) => holds(q(c)));
+    // A whole number holds a phone or a short number of hers only by chance, unless the column is called so.
+    const typeOf = (c: string): string => rel.fields.find((f) => f.name === c)?.type ?? '';
+    const asked = columns.flatMap((c) => {
+      const these = hersIn(pattern, isPhoneName(c) || !isNumberType(typeOf(c)) ? 'text' : 'number');
+      return these ? [{ c, sql: holdsHers(these, params)(q(c)) }] : [];
+    });
+    if (asked.length === 0) {
+      searched.set(table, new Set(columns));
+      continue;
+    }
+    const here = asked.map((a) => a.sql);
     const r = await withinTime(client, end, statementTimeoutMs, (reader) =>
       reader.query<Record<string, string | null>>(
         `SELECT count(*)::text AS n, ${here.map((h, i) => `(bool_or(${h}))::text AS c${i}`).join(', ')} FROM ${qt(rel.schema, rel.name)} WHERE ${here.join(' OR ')}`,
@@ -120,7 +132,7 @@ export async function searchElsewhere(
     }
     searched.set(table, new Set(columns));
     const row = r.rows[0] ?? {};
-    const values = columns.filter((_, i) => row[`c${i}`] === 'true');
+    const values = asked.filter((_, i) => row[`c${i}`] === 'true').map((a) => a.c);
     if (values.length === 0) continue;
     const of = around.materialized.filter((m) => m.view === table).map((m) => m.table);
     const repeats = of.length > 0 && of.every((t) => known.has(t));

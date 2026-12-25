@@ -30,7 +30,7 @@ const HINT = (code: string): string =>
 const MANY = 20_000;
 
 describe('what the program writes is never refused', () => {
-  it(`${MANY} commits, sums, runs, marks, plan codes and resume codes`, () => {
+  it(`${MANY} commits, sums, runs, marks, seals, plan codes and resume codes`, () => {
     let risky = 0;
     const refused: string[] = [];
     for (let i = 0; i < MANY; i++) {
@@ -48,6 +48,7 @@ describe('what the program writes is never refused', () => {
         startedAt: new Date(1_700_000_000_000 + i * 9_999_991).toISOString(),
         plan: { code: planOf(i), accounts: [{ mark: hex(`k ${i}`).slice(0, 16) }] },
         hints: [HINT(resumeOf(i))],
+        seal: hex(`seal ${i}`).slice(0, 32),
       };
       if (findPerson(APPENDIX, appendix, ['1']) ?? findPerson('raport.json', run, ['1']))
         refused.push(`${appendix.commit} ${run.plan.code} ${run.hints[0]}`);

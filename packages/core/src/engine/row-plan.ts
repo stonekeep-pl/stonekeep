@@ -12,7 +12,8 @@ import type { PiiColumn } from './pii.js';
 import { signedByOthers, type Unsigned } from './unnamed.js';
 import { widen } from './links.js';
 import { rowsOfOthers } from './others.js';
-import { plainType, q, qt } from './sql.js';
+import { hisOwn } from './walls.js';
+import { EQ, plainType, q, qt } from './sql.js';
 
 /** Primary key values as a JSON text, or the place of the row in a table without a key. */
 export type RowId = string;
@@ -27,6 +28,9 @@ interface Identity {
 
 /** Name for the id of a row in a subquery; no column of anybody is called like that. */
 export const ROW = '"stonekeep: row"';
+
+const BUILT_IN =
+  /^(?:smallint|integer|bigint|oid|tid|text|name|uuid|date|boolean|(?:numeric|character|timestamp|time)\b[ a-z()0-9,]*)$/;
 
 /** SQL about single rows of the tables of one catalog. */
 export class RowIds {
@@ -96,9 +100,11 @@ export class RowIds {
     const first = params.length + 1;
     types.forEach((_, i) => params.push(values.map((v) => v[i])));
     const [type = 'text'] = types;
+    // A type of an extension has an operator of its own, for example without regard to capital letters.
+    const same = types.every((t) => BUILT_IN.test(t)) ? EQ : '=';
     return columns.length === 1
-      ? `${columns[0] ?? ''} = ANY ($${first}::${type}[])`
-      : `(${columns.join(', ')}) IN (SELECT * FROM unnest(${types.map((t, i) => `$${first + i}::${t}[]`).join(', ')}))`;
+      ? `${columns[0] ?? ''} ${same} ANY ($${first}::${type}[])`
+      : `(${columns.join(', ')}) ${same} ANY (SELECT * FROM unnest(${types.map((t, i) => `$${first + i}::${t}[]`).join(', ')}))`;
   }
   /** Ids of the rows a condition selects. `$1` is the key of the person. */
   async select(
@@ -148,6 +154,8 @@ export interface Stay {
   by: string;
   /** `needed` by a record that is kept on purpose, which may need what is written in this row. */
   record?: true;
+  /** `needed`, as far as anybody can tell: `by` is a table this role may not read (`unreadKeys`). */
+  unread?: true;
 }
 
 /** A link from rows that stay to rows that go. */
@@ -205,6 +213,10 @@ export async function planRows(
   order: readonly string[],
   isPeople: (table: string) => boolean,
   pii: ReadonlyMap<string, readonly PiiColumn[]>,
+  /** See `rowsOfOthers`. A copy changes no row, so it passes nothing. */
+  nobodyIsSomebody?: ReadonlySet<string>,
+  /** Tables this role may not read, by the table they have a foreign key to: `unreadKeys`. */
+  unread?: ReadonlyMap<string, readonly string[]>,
 ): Promise<RowPlan> {
   const { schema } = catalog;
   // Whose rows these are is asked over every link, also undeclared ones and those into other schemas.
@@ -269,6 +281,9 @@ export async function planRows(
     subject,
     isPeople,
     signed,
+    own,
+    false,
+    nobodyIsSomebody,
   );
   for (const [list, asked] of [
     [shared, true],
@@ -299,6 +314,13 @@ export async function planRows(
     const free = nullable(catalog, fk);
     return free.length > 0 ? new Map(free.map((c) => [c, null])) : undefined;
   };
+
+  // Nobody can say which of her rows a table needs that this role may not read: all of them stay.
+  if (erases)
+    for (const [table, by] of unread ?? [])
+      for (const r of own.get(table) ?? [])
+        if (stay.get(table)?.has(r) === false)
+          stay.get(table)?.set(r, { reason: 'needed', by: by.join(', '), unread: true });
 
   // A row that stays keeps its own parts, and the rows it cannot do without.
   for (let changed = true; changed;) {
@@ -364,10 +386,20 @@ export async function planRows(
         )
         .map(([c]) => c),
     );
+    // Only the config knows this link: the row of another customer keeps it, and that is said.
+    const his = fk.source === 'database' ? undefined : hisOwn(catalog, config, fk.table);
+    if (his !== undefined && rows.size > 0) {
+      const params: unknown[] = [subject];
+      const among = ids.among(fk.table, rows, params);
+      for (const r of await ids.matching(client, fk.table, `${among} AND ${his}`, params))
+        rows.delete(r);
+    }
     if (values && rows.size > 0) cuts.push({ fk, rows, values });
-    if (!values && fk.source === 'config') {
+    if (fk.source === 'config') {
       const gone = new Set(pairs.filter(([, p]) => goes(fk.refTable, p)).map(([c]) => c));
-      const left = [...rows].filter((r) => gone.has(r)).length;
+      const left = pairs.filter(
+        ([c]) => gone.has(c) && !goes(fk.table, c) && !(values && rows.has(c)),
+      ).length;
       if (left > 0) dangling.push({ fk, rows: left });
     }
     if (fk.table === fk.refTable) continue;

@@ -8,6 +8,7 @@
  * it and before the row is changed, within milliseconds, is not seen: nothing can lock a function.
  */
 import type pg from 'pg';
+import { isDivided } from './parts.js';
 import { EngineStop } from './scope.js';
 
 const USER = `n.nspname <> 'information_schema' AND n.nspname !~ '^pg_'`;
@@ -19,6 +20,7 @@ const RUNS_BY_ITSELF = `
          WHERE classid IN ('pg_operator'::regclass, 'pg_cast'::regclass) AND objid >= 16384
        UNION ALL SELECT concat_ws(' ', 'extension', oid::text, extversion) FROM pg_extension
        UNION ALL SELECT concat_ws(' ', 'server', oid::text) FROM pg_foreign_server
+       UNION ALL SELECT concat_ws(' ', 'far part', i.inhrelid::text, i.inhparent::text) FROM pg_inherits i WHERE ${isDivided('i.inhparent')}
        UNION ALL SELECT concat_ws(' ', 'rule', r.oid::text, r.ev_enabled::text, md5(r.ev_action::text), md5(r.ev_qual::text)) FROM pg_rewrite r JOIN pg_class c ON c.oid = r.ev_class JOIN pg_namespace n ON n.oid = c.relnamespace WHERE ${USER}
        UNION ALL SELECT concat_ws(' ', 'default', d.oid::text, md5(d.adbin::text)) FROM pg_attrdef d JOIN pg_class c ON c.oid = d.adrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE ${USER}
        UNION ALL SELECT concat_ws(' ', 'check', k.oid::text, md5(k.conbin::text)) FROM pg_constraint k JOIN pg_namespace n ON n.oid = k.connamespace WHERE k.contype = 'c' AND ${USER}

@@ -369,7 +369,7 @@ describe('mandatory_table_deleted and dependents', () => {
     expect(await s.rows('order_items')).toEqual([]);
     expect(await s.rows('users', 'id = 1')).toEqual([]);
   });
-  it('a row below an order that has to stay is deleted, and no trigger is blamed (smallest case of the random runs)', async () => {
+  it('an order that a row of nobody needs stays without her, and no trigger is blamed (smallest case of the random runs)', async () => {
     const url = await harness.newDatabase();
     await sql(
       url,
@@ -379,9 +379,10 @@ describe('mandatory_table_deleted and dependents', () => {
        CREATE TABLE linie (id int PRIMARY KEY, klient_id int REFERENCES klienci (id), zamowienie_id int NOT NULL REFERENCES zamowienia (id)); INSERT INTO linie VALUES (4, NULL, 6);`,
     );
     const { config } = parseConnectorConfig(
-      `version: 1\nconnector: postgres\nsubject: { table: klienci, key: id }\ntables: { linie: { sharedRows: { action: keep, reason: x } } }\n`,
+      `version: 1\nconnector: postgres\nsubject: { table: klienci, key: id }\ntables: { linie: { sharedRows: { action: keep, reason: x } }, zamowienia: { sharedRows: { action: keep, reason: x } } }\n`,
       CONNECTOR_YAML,
     );
+    // Line 4 names no customer of its own: whose it is was a question, answered here for the order.
     const r = await new PostgresConnector({ config, url, pii }).delete('1', 'delete', {
       dryRun: false,
     });
@@ -391,7 +392,19 @@ describe('mandatory_table_deleted and dependents', () => {
         async (t) => await sql(url, `SELECT * FROM ${t}`),
       ),
     );
-    expect([left[0], left[2]?.length === 0 || left[1]?.length === 1]).toEqual([[{ id: 2 }], true]);
+    expect(left).toEqual([
+      [{ id: 2 }],
+      [{ id: 6, klient_id: null }],
+      [{ id: 3, zamowienie_id: 6 }],
+      [{ id: 4, klient_id: null, zamowienie_id: 6 }],
+    ]);
+    expect(r.uncovered).toContainEqual(
+      expect.objectContaining({
+        table: 'linie',
+        rows: 1,
+        nobody: { parent: 'zamowienia', columns: ['klient_id'] },
+      }),
+    );
   });
   it('the same two steps further down: the row between them stays', async () => {
     const url = await harness.newDatabase();

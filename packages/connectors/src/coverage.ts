@@ -7,6 +7,7 @@
  *
  * Everything here carries identifiers and counts only, never personal data.
  */
+import { createHash } from 'node:crypto';
 import { PILOT, dateInZone } from '@stonekeep/core';
 import type { DeleteResult } from '@stonekeep/core/engine';
 import { z } from 'zod';
@@ -114,12 +115,18 @@ export const COVERAGE_CAUSES = [
   'no_rights',
   /** The search had no time left for this table. */
   'not_reached',
+  /** The run stopped before its first change: another plan than the one shown, and a search without time. */
+  'time_over',
   /** The program should have searched here and did not. */
   'search_failed',
   /** Too many different addresses in her rows: some were not looked for. */
   'too_many_values',
+  /** A value of her own row that another person has too: not looked for elsewhere. */
+  'shared_value',
   /** A table of the plan, or the people themselves, where something was left out. */
   'plan_table',
+  /** Files, an index of words, a table on another server: the program can never look there. */
+  'cannot_look',
   /** The saved report contradicts itself. No confirmation can settle that. */
   'report_inconsistent',
   /** The saved report holds nothing that would allow to check it. No confirmation settles that. */
@@ -168,9 +175,12 @@ const STANDING: Readonly<Record<CoverageCause, boolean>> = {
   row_security: false,
   no_rights: false,
   not_reached: false,
+  time_over: false,
   search_failed: false,
   too_many_values: false,
+  shared_value: false,
   plan_table: false,
+  cannot_look: false,
   report_inconsistent: false,
   older_format: false,
 };
@@ -179,10 +189,12 @@ const UNSEARCHED: ReadonlySet<CoverageCause | undefined> = new Set<CoverageCause
   'not_reached',
   'search_failed',
   'too_many_values',
+  'shared_value',
   'no_rights',
   'row_security',
   'replication_slots_hidden',
   'plan_table',
+  'cannot_look',
 ]);
 
 /** What happened to one kind of record in one system. */
@@ -277,6 +289,14 @@ const approvalSchema = z.object({
   approvedOn: isoDate,
   reviewBy: isoDate.optional(),
 });
+/**
+ * How somebody looked where the program could not: a sentence, so that the next person understands it. "x" or
+ * "ok" says nothing. Other confirmations name a case or a ticket, and that is enough for them.
+ */
+const tellsHow = (evidence: string): boolean => {
+  const t = evidence.trim();
+  return t.length >= 20 && t.split(/\s+/).length >= 3;
+};
 const confirmationSchema = z.object({
   report: text,
   connector: text,
@@ -356,6 +376,11 @@ export interface NextAction {
   cause?: CoverageCause;
   /** For `check_text`: how many rows. */
   count?: number;
+  /**
+   * The plan deletes the row of the person (`goes`), or the run did (`gone`): the same command will not
+   * find her again, so it is not advised as something to do afterwards.
+   */
+  person?: 'goes' | 'gone';
 }
 
 export interface ConnectorCoverage extends ResourceCoverage {
@@ -411,11 +436,15 @@ export interface AssessableConnector {
         status?: number | undefined;
         code?: string | undefined;
         attempts?: number | undefined;
+        outOfTime?: boolean | undefined;
       }
     | undefined;
 }
 
 export interface AssessableReport {
+  /** Ties the number of the report to its plan, and so to the person. See `sealOf`. */
+  seal?: string;
+  plan?: { code?: string | undefined } | undefined;
   /** Missing in reports of 0.9.0 and older; those accept no confirmation. */
   id?: string;
   startedAt?: string;
@@ -486,9 +515,17 @@ export function databaseCoverage(result: DeleteResult): ResourceCoverage[] {
 
     byTable.set(step.table, entry);
   }
+  // Rows the program left itself, because rows that stay need them, are said with that cause below. Only
+  // what is left beyond them did the database keep (a trigger, a soft delete).
+  const kept = new Map<string, number>();
+  for (const f of result.sideEffects ?? [])
+    if (f.cause === 'still_needed' || f.cause === 'record_needs')
+      kept.set(f.table, (kept.get(f.table) ?? 0) + (f.rows ?? 0));
   for (const [resource, { rows, retained, remaining }] of byTable) {
+    const byDatabase = remaining - (kept.get(resource) ?? 0);
+    if (remaining > 0 && byDatabase <= 0) continue;
     if (remaining > 0)
-      out.push({ resource, state: 'unknown', reason: 'still_present', count: remaining });
+      out.push({ resource, state: 'unknown', reason: 'still_present', count: byDatabase });
     // 0 rows of a retained table may also mean that an earlier run already cut the link to the
     // person, so the rule needs an approval either way.
     else if (retained)
@@ -587,12 +624,17 @@ function causeOf(
         return 'no_rights';
       case 'too_many':
         return 'too_many_values';
+      case 'shared':
+        return 'shared_value';
       case 'unknown':
         return 'search_failed';
-      // Files and tables of another server: nobody can look there, in this run or in the next one.
+      // Files and tables of another server. "It stays, because ..." does not say that nobody is in there;
+      // only a statement about the table does (`unrelatedTables`, `notSearched`), or a person who looked.
       case 'type':
       case 'foreign':
-        return planned ? 'plan_table' : undefined;
+      case 'foreign_part':
+      case 'objects':
+        return planned ? 'plan_table' : 'cannot_look';
     }
   if (t.reason === 'not_readable') return 'row_security';
   // Her own value stands there, wherever it is.
@@ -619,6 +661,7 @@ function isDeleteResult(value: unknown): value is DeleteResult {
       steps: z.array(step),
       skipped: z.array(z.object({ table: z.string(), column: z.string() })),
       subjectFound: z.boolean().optional(),
+      personGoes: z.boolean().optional(),
       unverified: z.boolean().optional(),
       uncovered: z.array(z.object({ table: z.string(), reason: z.string() })).optional(),
       unlinked: z
@@ -656,7 +699,13 @@ function coverageOf(c: AssessableConnector, dryRun: boolean): ResourceCoverage[]
             count: null,
             cause: 'answer_lost',
           }
-        : { resource: '*', state: 'error', reason: 'operation_failed', count: null },
+        : {
+            resource: '*',
+            state: 'error',
+            reason: 'operation_failed',
+            count: null,
+            ...(c.error?.outOfTime === true ? { cause: 'time_over' as const } : {}),
+          },
     ];
   // The type says this cannot happen; a report read from a file may say anything.
   if (!['succeeded', 'skipped'].includes(c.status)) return [invalid()];
@@ -790,6 +839,17 @@ function problemsOf(
   ];
 }
 
+/**
+ * The number of a report, its time and the code of its plan, which holds a mark of the person, in one value.
+ * It notices a number that was moved into another report. It is no signature: whoever changes everything in
+ * a file can change this as well.
+ */
+export const sealOf = (report: Pick<AssessableReport, 'id' | 'startedAt' | 'plan'>): string =>
+  createHash('sha256')
+    .update(JSON.stringify([report.id, report.startedAt, report.plan?.code ?? null]))
+    .digest('hex')
+    .slice(0, 32);
+
 /** An approval counts only for the same records, once it was given and until its review date. */
 function approvalFor(
   connector: string,
@@ -874,7 +934,11 @@ export function assessRequest(
               x.confirmedOn >= ranOn &&
               x.connector === c.connector &&
               x.resource === r.resource &&
-              x.confirmedOn <= today,
+              x.confirmedOn <= today &&
+              // Nobody searched there, so this is the only look: it has to say how, and to belong to this
+              // person. Her number in the report of somebody else breaks the seal of that report.
+              (!UNSEARCHED.has(r.cause) ||
+                (tellsHow(x.evidence) && report.seal === sealOf(report))),
           )
         : undefined;
       return {
@@ -908,6 +972,11 @@ export function assessRequest(
         ...(r.resource === '*' ? {} : { resource: r.resource }),
         ...(r.cause !== undefined ? { cause: r.cause } : {}),
         ...(code === 'check_text' && r.count !== null ? { count: r.count } : {}),
+        ...(r.cause !== undefined &&
+        WITHOUT_HER[r.cause] !== undefined &&
+        report.connectors.some((c) => c.connector === r.connector && c.database?.personGoes)
+          ? { person: real ? ('gone' as const) : ('goes' as const) }
+          : {}),
       });
     }
   }
@@ -948,6 +1017,8 @@ export const COVERAGE_STATE_PL: Readonly<Record<CoverageState, string>> = {
 /** One case, one report. After the deletion nobody can search again: her address is gone from the database. */
 const BY_HAND =
   'Stałe zatwierdzenie tabeli tego nie rozstrzyga. Po usunięciu program nie zna już adresu tej osoby, więc sprawdź to miejsce ręcznie i zapisz wynik dla tej jednej sprawy (request-status raport.json --decisions plik.yaml, w pliku confirmations: kto, kiedy i jak sprawdził)';
+/** What to write into the config of the connector when the search ran out of time. */
+export const MORE_TIME = 'connection: { searchTimeoutMs: 300000, statementTimeoutMs: 300000 }';
 const ACTION_PL: Readonly<Record<NextActionCode, string>> = {
   apply_plan: 'Sprawdź plan i uruchom go z --apply',
   fix_error_and_retry: 'Usuń przyczynę błędu i uruchom ponownie',
@@ -1029,9 +1100,12 @@ const CAUSE_PL: Readonly<Record<CoverageCause, string>> = {
     'Widok zmaterializowany przechowuje kopię danych do czasu odświeżenia: odśwież go i potwierdź',
   row_security: `Zabezpieczenia na poziomie wierszy mogą ukrywać część danych przed tą rolą. Przed usunięciem uruchom próbę rolą, która widzi wszystko. ${BY_HAND}`,
   no_rights: `Rola nie ma praw do tej tabeli albo części jej kolumn, więc nikt tu nie szukał. Przed usunięciem uruchom próbę rolą, która je widzi. ${BY_HAND}`,
-  not_reached: `Zabrakło czasu, więc tej tabeli nikt nie przeszukał. Przed usunięciem daj więcej czasu w konfiguracji konektora, np. 5 minut: connection: { searchTimeoutMs: 300000, statementTimeoutMs: 300000 }. ${BY_HAND}`,
+  not_reached: `Zabrakło czasu, więc tej tabeli nikt nie przeszukał. Przed usunięciem daj więcej czasu w konfiguracji konektora, np. 5 minut: ${MORE_TIME}. ${BY_HAND}`,
+  time_over: `Zabrakło czasu na część szukania, a plan wyszedł inny niż pokazany, więc przebieg zatrzymano, zanim cokolwiek zmienił. Daj więcej czasu w konfiguracji konektora, np. 5 minut: ${MORE_TIME}, i zacznij od nowego planu`,
   search_failed: `Program nie przeszukał tego miejsca, choć powinien. To błąd programu: zgłoś go. ${BY_HAND}`,
   too_many_values: `W wierszach tej osoby jest za dużo różnych adresów i telefonów, więc części z nich nie szukano w innych tabelach. ${BY_HAND}`,
+  cannot_look: `Program nie umie tu szukać (pliki, także duże obiekty, indeks wyszukiwania albo tabela, której dane leżą poza tą bazą). Jeśli nigdy nie ma tu danych osób, powiedz to raz o tej tabeli: unrelatedTables albo notSearched, z datą i rolą; gotowy wiersz pokazuje próba. Zatwierdzenie „zostaje, bo …” tego nie mówi. Jeśli dane mogą tu być: ${BY_HAND}`,
+  shared_value: `Tę wartość tej osoby ma też inna osoba, więc nie szukano jej w innych tabelach: wiersze tej osoby z tą wartością mogą zostać. Sprawdź je ręcznie. ${BY_HAND}`,
   plan_table: `To tabela z planu, a części jej wierszy albo kolumn nikt nie sprawdził. ${BY_HAND}`,
   older_format:
     'Raport ma starszy format (wersja 0.9.0 lub wcześniejsza). Nie da się sprawdzić, czy niczego w nim nie brakuje, więc na jego podstawie wniosku nie można zamknąć. Sprawdź bazę i dostawców od nowa i zapisz wynik',
@@ -1057,11 +1131,47 @@ export const describeStatePl = (r: Pick<ResourceCoverage, 'state' | 'reason' | '
 export const PILOT_ENDS_PL =
   'Obejrzyj plan. Wersja pilotażowa kończy się na nim, a wykona go dopiero pełna wersja';
 
-export function describeNextActionPl(a: NextAction, pilot: boolean = PILOT): string {
+/**
+ * The same causes when the row of the person goes with the plan (`goes`) or is gone (`gone`): "the same
+ * command" finds nobody afterwards.
+ */
+const WITHOUT_HER: Readonly<
+  Partial<Record<CoverageCause, Readonly<Record<'goes' | 'gone', string>>>>
+> = {
+  value_found: {
+    goes: 'W tej tabeli jest adres, telefon albo numer tej osoby. Sprawdź wiersze i odpowiedz (--place) przed wykonaniem planu: po nim wpisu tej osoby nie będzie i żadne polecenie już jej nie znajdzie. Albo zapisz potem wynik dla tej sprawy',
+    gone: 'W tej tabeli jest adres, telefon albo numer tej osoby, a jej wpisu już nie ma, więc żadne polecenie jej nie znajdzie. Sprawdź wiersze ręcznie i zapisz wynik dla tej sprawy',
+  },
+  still_needed: {
+    goes: 'Te wiersze zostaną, bo potrzebują ich inne, a wpis tej osoby zniknie i żadne polecenie już jej nie znajdzie. Jeśli są w nich jej dane, wyczyść je przed wykonaniem planu (to samo polecenie z --mode anonymize) albo po nim sprawdź je ręcznie i zapisz wynik',
+    gone: 'Te wiersze zostały, bo potrzebują ich inne. Wpisu tej osoby już nie ma, więc żadne polecenie jej nie znajdzie: sprawdź te wiersze ręcznie i zapisz wynik',
+  },
+  record_needs: {
+    goes: 'Ten wiersz potrzebują zachowane dokumenty. Zatwierdź to w retentionApprovals. Wpis tej osoby zniknie i żadne polecenie już jej nie znajdzie: jeśli dokument nie wymaga tych danych, wyczyść je przed wykonaniem planu (to samo polecenie z --mode anonymize)',
+    gone: 'Ten wiersz potrzebują zachowane dokumenty. Zatwierdź to w retentionApprovals. Wpisu tej osoby już nie ma, więc żadne polecenie jej nie znajdzie: jeśli dokument nie wymaga tych danych, wyczyść je ręcznie',
+  },
+};
+
+/** How the texts above name the command a person runs next. */
+const SAME_COMMAND = 'to samo polecenie z --mode anonymize';
+
+export function describeNextActionPl(
+  a: NextAction,
+  pilot: boolean = PILOT,
+  /** Answers that are kept nowhere, as arguments: a command that is advised has to repeat them. */
+  places = '',
+): string {
   if (pilot && a.code === 'apply_plan') return PILOT_ENDS_PL;
   const where = [a.connector, a.resource].filter((x) => x !== undefined).join(': ');
+  const without =
+    a.cause !== undefined && a.person !== undefined ? WITHOUT_HER[a.cause] : undefined;
   const text =
-    (a.cause !== undefined ? CAUSE_PL[a.cause] : ACTION_PL[a.code]) +
+    (without !== undefined && a.person !== undefined
+      ? without[a.person]
+      : a.cause !== undefined
+        ? CAUSE_PL[a.cause]
+        : ACTION_PL[a.code]
+    ).replace(SAME_COMMAND, `${SAME_COMMAND}${places}`) +
     (a.count !== undefined ? `, wierszy: ${a.count}` : '');
   return where === '' ? text : `${text} (${where})`;
 }

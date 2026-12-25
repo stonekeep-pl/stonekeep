@@ -309,3 +309,323 @@ describe('what the server keeps or compares in its own way', () => {
     expect(await orders()).toEqual(before);
   });
 });
+
+describe('letters and phones that programs write in more than one way', () => {
+  it.each(['İLKER@example.com.tr', 'Straße.SÖZ@example.de', 'ΟΔΟΣ@example.gr'])(
+    '%s is found in the identical text, and in her orders',
+    async (mail) => {
+      await sql(
+        url,
+        `CREATE TABLE klienci (id int PRIMARY KEY, email text); INSERT INTO klienci VALUES (1, '${mail}'), (2, 'b@example.pl'), (3, 'c@example.pl');
+         CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int NOT NULL REFERENCES klienci (id), kontakt text);
+         INSERT INTO zamowienia VALUES (1, 1, 'x${mail}'), (2, 1, 'SKLEP.${mail}'), (3, 2, 'sklep.${mail}'), (4, 3, 'SKLEP.${mail}');
+         CREATE TABLE wpisy (id int PRIMARY KEY, tresc text); INSERT INTO wpisy VALUES (1, 'do ${mail}'), (2, 'do x${mail}'), (3, 'nic');`,
+      );
+      const r = await plan();
+      expect(open(r, 'wpisy')).toMatchObject([{ columns: ['tresc'], rows: 2 }]);
+      // Two other people have it in their orders, so it is the address of the shop.
+      expect(r.shopWide).toEqual([{ table: 'zamowienia', column: 'kontakt', values: 1 }]);
+    },
+  );
+
+  it('a phone and its desk: her desk is hers, another desk of the same phone is somebody else', async () => {
+    await sql(
+      url,
+      `CREATE TABLE klienci (id int PRIMARY KEY, email text, telefon text);
+       INSERT INTO klienci VALUES (1, 'anna@example.pl', '22 123 45 67 wew. 12'), (2, 'b@example.pl', '22 123 45 67 wew. 15');
+       CREATE TABLE wpisy (id int PRIMARY KEY, tresc text);
+       INSERT INTO wpisy VALUES (1, 'dzwonić 22-123-45-67 w. 12'), (2, 'Bartek: 22 123 45 67 wew. 15'), (3, 'centrala 22 123 45 67'), (4, 'nr 234567125');
+       CREATE TABLE newsletter (id int PRIMARY KEY, telefon text);
+       INSERT INTO newsletter VALUES (1, '+48 22 123 45 67 wew.12'), (2, '22 123 45 67 ext 15'), (3, '221234567');`,
+    );
+    const r = await plan();
+    expect(open(r, 'wpisy')).toMatchObject([{ columns: ['tresc'], rows: 1 }]);
+    expect(open(r, 'newsletter')).toMatchObject([{ columns: ['telefon'], rows: 1 }]);
+    // Whatever is answered, the rows of Bartek and of the switchboard stay.
+    await engine().delete('1', 'delete', {
+      dryRun: false,
+      places: [
+        { table: 'wpisy', column: 'tresc', answer: 'hers' },
+        { table: 'newsletter', column: 'telefon', answer: 'hers' },
+      ],
+    });
+    expect(await sql(url, 'SELECT id FROM wpisy ORDER BY id')).toEqual([
+      { id: 2 },
+      { id: 3 },
+      { id: 4 },
+    ]);
+    expect(await sql(url, 'SELECT id FROM newsletter ORDER BY id')).toEqual([{ id: 2 }, { id: 3 }]);
+  });
+
+  it('the same desk of the same phone for two people points at nobody alone', async () => {
+    await sql(
+      url,
+      `CREATE TABLE klienci (id int PRIMARY KEY, email text, telefon text);
+       INSERT INTO klienci VALUES (1, 'anna@example.pl', '22 123 45 67 wew. 12'), (2, 'b@example.pl', '+48 22 123-45-67 w.012');
+       CREATE TABLE wpisy (id int PRIMARY KEY, tresc text); INSERT INTO wpisy VALUES (1, 'dzwonić 22 123 45 67 w. 12');`,
+    );
+    expect(open(await plan(), 'wpisy')).toEqual([]);
+  });
+});
+
+describe('a short number of hers in a column of whole numbers is chance', () => {
+  it('a phone of 7 digits: found in a text and in a column of phones, never in a key or an order number', async () => {
+    await sql(
+      url,
+      `CREATE TABLE klienci (id int PRIMARY KEY, email text, telefon text);
+       INSERT INTO klienci VALUES (1, 'iii@ii.pl', '222 33 44'), (2, 'b@example.pl', '500 100 200');
+       CREATE TABLE zdarzenia (id int PRIMARY KEY, tresc text);
+       INSERT INTO zdarzenia VALUES (2223344, 'logowanie ok: klient515427@example.pl'), (5, 'oddzwonić 222-33-44'), (6, 'nic');
+       CREATE TABLE pozycje (id bigint PRIMARY KEY, ilosc int, numer_zamowienia bigint, cena numeric);
+       INSERT INTO pozycje VALUES (2223344, 2223344, 2223344, 2223344), (7, 1, 1, 1);
+       CREATE TABLE kontakty (id int PRIMARY KEY, telefon_kontaktowy bigint, nr text);
+       INSERT INTO kontakty VALUES (1, 2223344, NULL), (2, NULL, 'tel. 222 33 44'), (3, 5, 'x');`,
+    );
+    const r = await plan();
+    expect(open(r, 'zdarzenia')).toMatchObject([{ columns: ['tresc'], rows: 1 }]);
+    // Equal to her phone in whole numbers: chance, so only asked about as a number, never as her value.
+    expect(open(r, 'pozycje')).toMatchObject([
+      { guess: ['ilosc', 'numer_zamowienia', 'cena'], rows: 1 },
+    ]);
+    expect(open(r, 'pozycje')[0]?.values).toBeUndefined();
+    expect(open(r, 'kontakty')).toMatchObject([{ rows: 2 }]);
+    expect(open(r, 'kontakty')[0]?.columns?.sort()).toEqual(['nr', 'telefon_kontaktowy']);
+    // Whatever is answered, the row of the log is no row of hers.
+    await engine().delete('1', 'delete', {
+      dryRun: false,
+      places: [{ table: 'zdarzenia', column: 'tresc', answer: 'hers' }],
+    });
+    expect(await sql(url, 'SELECT id FROM zdarzenia ORDER BY id')).toEqual([
+      { id: 6 },
+      { id: 2223344 },
+    ]);
+  });
+
+  it('a phone of 9 digits in an order number is chance too', async () => {
+    await sql(
+      url,
+      `${K} CREATE TABLE archiwum (id int PRIMARY KEY, numer bigint, opis text);
+       INSERT INTO archiwum VALUES (1, 600700800, 'x'), (2, NULL, 'tel 600 700 800');`,
+    );
+    const [found] = open(await plan(), 'archiwum');
+    expect(found).toMatchObject({ values: ['opis'], guess: ['numer'] });
+  });
+});
+
+describe('a database whose encoding has one byte for each sign', () => {
+  const admin = process.env.STONEKEEP_TEST_DATABASE_URL;
+  it.skipIf(admin === undefined).each([
+    [
+      'LATIN2',
+      "LC_COLLATE 'C' LC_CTYPE 'C'",
+      'żaneta.łącka@sklep.example',
+      'ŻANETA.ŁĄCKA@SKLEP.EXAMPLE',
+    ],
+    [
+      'WIN1250',
+      "LC_COLLATE 'C' LC_CTYPE 'C'",
+      'żaneta.łącka@sklep.example',
+      'ŻANETA.ŁĄCKA@SKLEP.EXAMPLE',
+    ],
+    [
+      'SQL_ASCII',
+      "LC_COLLATE 'C' LC_CTYPE 'C'",
+      'żaneta.łącka@sklep.example',
+      'ŻANETA.ŁĄCKA@SKLEP.EXAMPLE',
+    ],
+    [
+      'LATIN2',
+      "LOCALE_PROVIDER icu ICU_LOCALE 'tr-TR' LOCALE 'C'",
+      'IZA.KILIC@sklep.example',
+      'iza.kilic@sklep.example',
+    ],
+    [
+      'WIN1250',
+      "LOCALE_PROVIDER icu ICU_LOCALE 'tr-TR' LOCALE 'C'",
+      'IZA.KILIC@sklep.example',
+      'IZA.KILIC@SKLEP.EXAMPLE',
+    ],
+  ])(
+    '%s %s: her address in the other letters is found, and nothing fails',
+    async (encoding, how, hers, other) => {
+      const [{ v } = { v: '0' }] = await sql<{ v: string }>(
+        admin ?? '',
+        'SELECT current_setting($1) AS v',
+        ['server_version_num'],
+      );
+      // PostgreSQL before 15 has no LOCALE_PROVIDER: such a database cannot be made there.
+      if (how.includes('LOCALE_PROVIDER') && Number(v) < 150_000) return;
+      const name = `${(process.env.STONEKEEP_TEST_DB_PREFIX ?? 'stonekeep_test').replace(/\W/g, '_')}_${encoding.toLowerCase()}_${String(process.pid)}_${String(Date.now())}`;
+      await sql(
+        admin ?? '',
+        `CREATE DATABASE "${name}" ENCODING '${encoding}' ${how} TEMPLATE template0`,
+      );
+      try {
+        const there = new URL(admin ?? '');
+        there.pathname = `/${name}`;
+        await sql(
+          there.toString(),
+          `CREATE TABLE klienci (id int PRIMARY KEY, email text); INSERT INTO klienci VALUES (1, '${hers}'), (2, 'b@example.pl');
+         CREATE TABLE wpisy (id int PRIMARY KEY, tresc text);
+         INSERT INTO wpisy VALUES (1, 'do ${other}'), (2, 'do ${hers}'), (3, 'do x${hers}'), (4, 'nic');`,
+        );
+        const r = await plan('', there.toString());
+        expect([encoding, how, open(r, 'wpisy')]).toMatchObject([
+          encoding,
+          how,
+          [{ columns: ['tresc'], rows: 2 }],
+        ]);
+      } finally {
+        await sql(admin ?? '', `DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+      }
+    },
+  );
+});
+
+it('a value of her own row that another customer has too: not looked for, and that is said and asked', async () => {
+  const shop = `CREATE TABLE klienci (id int PRIMARY KEY, email text, telefon text);
+    INSERT INTO klienci VALUES (1, 'anna@example.pl', '22 123 45 67 wew. 12'), (2, 'jan@example.pl', '+48 22 123-45-67 w. 12');
+    CREATE TABLE newsletter (id int PRIMARY KEY, telefon text); INSERT INTO newsletter VALUES (1, '22 123 45 67 wew. 12'), (2, '22 123 45 67');`;
+  await sql(url, shop);
+  const r = await plan();
+  expect(r.shopWide).toContainEqual({ table: 'klienci', column: 'telefon', values: 1, own: true });
+  expect(open(r, 'newsletter')).toEqual([
+    { table: 'newsletter', reason: 'not_linked', columns: ['telefon'], othersHave: ['telefon'] },
+  ]);
+  for (const answer of ['hers', 'not_hers', 'leave'] as const) {
+    url = await harness.newDatabase();
+    await sql(url, shop);
+    await engine().delete('1', 'delete', {
+      dryRun: false,
+      places: [{ table: 'newsletter', column: 'telefon', answer }],
+    });
+    expect([answer, await sql(url, 'SELECT id FROM newsletter ORDER BY id')]).toEqual([
+      answer,
+      [{ id: 1 }, { id: 2 }],
+    ]);
+    expect([answer, await sql(url, 'SELECT id FROM klienci ORDER BY id')]).toEqual([
+      answer,
+      [{ id: 2 }],
+    ]);
+  }
+});
+
+describe('no number of hers is left out in silence', () => {
+  const PEOPLE = `CREATE TABLE klienci (id int PRIMARY KEY, email text, telefon text, nr_klienta int UNIQUE);
+    INSERT INTO klienci VALUES (1, 'anna.kowalska@example.pl', '+48 600 700 800', 12345678), (2, 'jan@example.pl', '+48 500 100 200', 87654321);`;
+
+  it.each([12345678, 123456])(
+    'her number of a customer (%i) in a column that names one',
+    async (nr) => {
+      await sql(
+        url,
+        `${PEOPLE.replace('12345678', String(nr))}
+       CREATE TABLE reklamacje (id int PRIMARY KEY, nr_klienta int, opis text);
+       INSERT INTO reklamacje VALUES (1, ${String(nr)}, 'pękł kubek'), (2, 87654321, 'rysa');`,
+      );
+      expect(open(await plan(), 'reklamacje')).toMatchObject([
+        { columns: ['nr_klienta'], rows: 1 },
+      ]);
+    },
+  );
+
+  it('her phone as a whole number in a column of phones, also with the prefix of the country', async () => {
+    await sql(
+      url,
+      `${PEOPLE} CREATE TABLE sms (id int PRIMARY KEY, kom numeric(15)); INSERT INTO sms VALUES (1, 48600700800), (2, 48500100200);`,
+    );
+    expect(open(await plan(), 'sms')).toMatchObject([{ columns: ['kom'], rows: 1 }]);
+  });
+
+  it.each([
+    ['kontrahent', 'int', '12345678'],
+    ['numer', 'int', '12345678'],
+    ['kom', 'bigint', '48600700800'],
+    ['nr_kom', 'bigint', '600700800'],
+    ['msisdn', 'bigint', '48600700800'],
+    ['kontakt', 'bigint', '600700800'],
+    ['klient', 'bigint', '48600700800'],
+    ['odbiorca', 'bigint', '600700800'],
+  ])('%s %s with %s is found, as before', async (column, type, value) => {
+    await sql(
+      url,
+      `${PEOPLE} CREATE TABLE wpisy (id int PRIMARY KEY, ${column} ${type}); INSERT INTO wpisy VALUES (1, ${value}), (2, 87654321)${type === 'int' ? '' : ', (3, 48500100200)'};`,
+    );
+    const [found] = open(await plan(), 'wpisy');
+    expect(found).toMatchObject({ columns: [column], rows: 1 });
+    // Her number of a customer or her phone in such a column is her value, not a number that may be chance.
+    expect(found?.guess ?? []).not.toContain(column);
+  });
+
+  it('a number of an order or of a row equal to her phone is no value of hers', async () => {
+    await sql(
+      url,
+      `${PEOPLE} CREATE TABLE zamowienia (id bigint PRIMARY KEY, numer bigint, kwota numeric);
+       INSERT INTO zamowienia VALUES (600700800, 1, 10), (2, 600700800, 20), (3, 3, 600700800);`,
+    );
+    const [found] = open(await plan(), 'zamowienia');
+    // Named as a number that may be hers, and asked about; the key of the row is no question at all.
+    expect(found).toMatchObject({ guess: ['numer', 'kwota'], rows: 2 });
+    expect(found?.values).toBeUndefined();
+  });
+
+  it('a value she shares with another customer keeps the case open', async () => {
+    await sql(
+      url,
+      `CREATE TABLE klienci (id int PRIMARY KEY, email text, telefon text);
+       INSERT INTO klienci VALUES (1, 'anna@example.pl', '+48 600 700 800'), (2, 'jan@example.pl', '600-700-800');`,
+    );
+    expect(open(await plan(), 'klienci')).toContainEqual({
+      table: 'klienci',
+      reason: 'not_searched',
+      columns: ['telefon'],
+      why: 'shared',
+    });
+  });
+
+  it('seven digits in a row in a text are no phone of hers; written as a phone they are', async () => {
+    await sql(
+      url,
+      `CREATE TABLE klienci (id int PRIMARY KEY, email text, telefon text);
+       INSERT INTO klienci VALUES (1, 'anna@example.pl', '222 33 44'), (2, 'jan@example.pl', '500 100 200');
+       CREATE TABLE wpisy (id int PRIMARY KEY, tresc text);
+       INSERT INTO wpisy VALUES (1, 'zamówienie nr 2223344 wysłane'), (2, 'oddzwonić 222 33 44'), (3, 'tel. 2223344'), (4, 'kom.:2223344'), (5, 'faktura 2223344/2026');`,
+    );
+    const r = await plan();
+    expect(open(r, 'wpisy')).toMatchObject([{ columns: ['tresc'], rows: 3 }]);
+    expect(r.shopWide).toContainEqual({
+      table: 'klienci',
+      column: 'telefon',
+      values: 1,
+      grouped: true,
+    });
+  });
+});
+
+describe('her short number in a column of text that names a person', () => {
+  const SHOP = `CREATE TABLE klienci (id int PRIMARY KEY, email text, nr_klienta int UNIQUE);
+    INSERT INTO klienci VALUES (1, 'ola@sklep.pl', 12345), (2, 'jan@sklep.pl', 123450);`;
+  it.each([
+    [['12345', '+12345'], 2],
+    [['12345', '12345.0'], 2],
+    [['0012345', '12345.0', '+12345', '12345', '123450'], 4],
+    [['12345', 'nie wiem'], 1],
+    [['12345', '123450'], 1],
+  ])('%j: named, whatever else stands in the column', async (values, rows) => {
+    await sql(
+      url,
+      `${SHOP} CREATE TABLE reklamacje (id int PRIMARY KEY, nr_klienta text, opis text);
+       INSERT INTO reklamacje VALUES ${values.map((v, i) => `(${String(i + 1)}, '${v}', 'x')`).join(', ')};`,
+    );
+    expect(open(await plan(), 'reklamacje')).toMatchObject([{ columns: ['nr_klienta'], rows }]);
+  });
+
+  it('the number of somebody else alone is no number of hers', async () => {
+    await sql(
+      url,
+      `${SHOP} CREATE TABLE reklamacje (id int PRIMARY KEY, nr_klienta text, opis text);
+       INSERT INTO reklamacje VALUES (1, '123450', 'x'), (2, '99999', 'x'), (3, '+123450', 'x');`,
+    );
+    expect(open(await plan(), 'reklamacje')).toEqual([]);
+  });
+});

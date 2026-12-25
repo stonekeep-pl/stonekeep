@@ -27,13 +27,14 @@ async function run(
   args: string[],
   limit: number,
   more = '',
+  rows = '',
 ): Promise<{ code: number; out: string }> {
   // Her address is nowhere else, so without the limit the request can be closed.
   await sql(
     url,
     `DROP TABLE IF EXISTS klienci, dziennik; CREATE TABLE klienci (id int PRIMARY KEY, email text);
      INSERT INTO klienci VALUES (1, 'ola@sklep.pl'), (2, 'jan@sklep.pl');
-     CREATE TABLE dziennik (id int PRIMARY KEY, linia text${more}); INSERT INTO dziennik (id, linia) SELECT g, repeat('wpis ', 400) || g FROM generate_series(1, 4000) g;`,
+     CREATE TABLE dziennik (id int PRIMARY KEY, linia text${more}); INSERT INTO dziennik (id, linia) SELECT g, repeat('wpis ', 400) || g FROM generate_series(1, 4000) g${rows};`,
   );
   const file = join(dir, 'stonekeep.connector.yaml');
   writeFileSync(
@@ -89,6 +90,8 @@ it('a column of JSON beside it raises no question that could settle the table un
   const done = await run(DELETE, 1, ', dane jsonb');
   expect(done.code).toBe(4);
   expect(done.out).not.toContain('Nie ma tu danych');
+  // The database holds no large object, and a slow table is no reason to ask about them.
+  expect(done.out).not.toContain('pg_largeobject');
   expect(readFileSync(join(dir, 'stonekeep.connector.yaml'), 'utf8')).not.toContain('unrelated');
   expect((await run(COPY, 1, ', dane jsonb')).code).toBe(4);
 });
@@ -140,4 +143,19 @@ it('a dry run in the terminal looks once, and a second time only after an answer
   } finally {
     Reflect.set(pg.Client.prototype, 'query', plain);
   }
+});
+
+it('a stop because the time ran out says so, with what to change', async () => {
+  // Her address stands in the log. The plan names it; the run after it has no time to look there.
+  const log = `; INSERT INTO dziennik VALUES (0, 'mail do ola@sklep.pl')`;
+  const dry = await run(['delete'], 60_000, '', log);
+  const code = /plan1-[0-9a-z]+-[0-9a-f]+-[0-9a-f]+/.exec(dry.out)?.[0] ?? '';
+  expect(dry.out).toContain('dziennik');
+  const late = await run(['delete', '--apply', '--plan', code], 1, '', log);
+  expect(late.code).toBe(5);
+  const said = late.out.slice(late.out.indexOf('To nie jest już plan'));
+  expect(said).toMatch(/zabrakło czasu na przeszukanie: [^.]*dziennik/);
+  expect(said).toContain('searchTimeoutMs');
+  expect(late.out).not.toContain('Usuń przyczynę błędu');
+  expect(late.out).toMatch(/Następny krok: Zabrakło czasu.*searchTimeoutMs/);
 });

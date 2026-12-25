@@ -19,6 +19,7 @@ import type {
   SkippedColumn,
   StayingColumn,
   StepReport,
+  UncoveredTable,
 } from './types.js';
 
 const digest = (value: unknown): string =>
@@ -56,6 +57,8 @@ export function planFacts(input: {
   /** The key of the person and the primary keys of her rows, by step. */
   subject: string;
   keys: Readonly<Record<string, readonly string[]>>;
+  /** What the plan names as open. Where her data was found counts, not in how many rows. */
+  uncovered: readonly UncoveredTable[];
   catalog: Catalog;
   around: Surroundings;
   /** The text of all that runs by itself, by names: the same after a dump and a restore. */
@@ -70,6 +73,13 @@ export function planFacts(input: {
   // Masking and timeouts do not decide what is deleted.
   const config = Object.entries(input.config).filter(([k]) => k !== 'mask' && k !== 'connection');
   const { schema, urlEnv } = input.config.connection;
+  const places = input.uncovered
+    .filter((u) => (u.rows ?? 0) > 0)
+    .map((u) => canonicalJson([u.table, u.reason, [...(u.columns ?? [])].sort()]))
+    .sort();
+  const late = [
+    ...new Set(input.uncovered.filter((u) => u.why === 'time').map((u) => u.table)),
+  ].sort();
   const key = input.secret !== undefined ? `${input.secret}|${input.server ?? ''}` : input.server;
   return {
     // A server that does not say who it is gives the same mark as any other such server.
@@ -83,6 +93,8 @@ export function planFacts(input: {
         .sort(),
       input.skipped.map((c) => canonicalJson([c.table, c.column, c.reason])).sort(),
       input.staying.map((c) => canonicalJson([c.table, c.column, c.cause])).sort(),
+      // Without any key the places are at least held here.
+      ...(key === undefined ? [places] : []),
     ]),
     rows: rowsOf(input.steps),
     // Keyed with the password, or with what the database says about itself: a plain digest of small
@@ -90,11 +102,12 @@ export function planFacts(input: {
     ...(key !== undefined
       ? {
           keys: createHmac('sha256', key)
-            .update(canonicalJson([input.subject, input.keys]))
+            .update(canonicalJson([input.subject, input.keys, places]))
             .digest('hex'),
         }
       : {}),
     ...(input.retention ? { retention: digest(input.retention) } : {}),
+    ...(late.length > 0 ? { late } : {}),
   };
 }
 

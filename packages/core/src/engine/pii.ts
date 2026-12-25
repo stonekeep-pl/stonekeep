@@ -1,4 +1,4 @@
-import { classify } from '../classifier.js';
+import { classify, entityKind } from '../classifier.js';
 import type { FieldOverride } from '../config.js';
 import { normalizeName } from '../normalize.js';
 import type { RuleSet } from '../rules.js';
@@ -31,6 +31,8 @@ export interface PiiColumn {
    * "no" leaves somebody's data behind.
    */
   question?: FieldToCheck['why'];
+  /** The name of the table is a role of a person, by the words of the rules: `visitors`, `odbiorcy`. */
+  role?: true;
 }
 
 export interface PiiResolution {
@@ -40,6 +42,14 @@ export interface PiiResolution {
 }
 
 const DB_SOURCES = new Set(['sql', 'prisma', 'typeorm']);
+
+/**
+ * What only a person has, row by row: a name that is no label, a birth date, a number of the state, an own
+ * e-mail or phone. It counts also where the name of the table made the rules unsure (`zespol`, `sklep`).
+ */
+export const EVIDENCE = /(?:^|-)(?:person-name|government-id|date-of-birth|email|phone)$/;
+/** A name every list has. Alone it names a thing. */
+export const LABEL = /^(?:name|nazwa|title|tytul|label|etykieta)$/;
 
 function entityMatchesTable(entity: string, table: string): boolean {
   const e = normalizeName(entity);
@@ -122,6 +132,27 @@ export function resolvePiiColumns(
     }
     for (const { column, category, rule } of judged.found)
       add({ table: table.name, column, category, rule, source: 'rules' });
+    // Read by its name alone, the column is about a person, and only the name of the table said otherwise.
+    for (const column of table.columns) {
+      const at = key(table.name, column.name);
+      if (
+        found.has(at) ||
+        judged.questions.some((q) => q.column === column.name) ||
+        ignored(table.name, column.name) ||
+        LABEL.test(normalizeName(column.name))
+      )
+        continue;
+      const alone = classify({ names: [column.name], rawType: column.udtName }, ctx.ruleSet);
+      if (alone && alone.confidence >= ctx.minConfidence && EVIDENCE.test(alone.rule))
+        questions.push({
+          table: table.name,
+          column: column.name,
+          category: alone.category,
+          rule: alone.rule,
+          source: 'rules',
+          question: 'unclear',
+        });
+    }
     for (const { column, category, why } of judged.questions)
       questions.push({
         table: table.name,
@@ -152,9 +183,11 @@ export function resolvePiiColumns(
     if (!isLink(catalog, c.table, c.column)) add(c);
   }
 
-  const columns = [...found.values()].sort((a, b) =>
-    key(a.table, a.column) < key(b.table, b.column) ? -1 : 1,
-  );
+  const columns = [...found.values()]
+    .map((c) =>
+      entityKind(c.table, ctx.ruleSet, false) === 'person' ? { ...c, role: true as const } : c,
+    )
+    .sort((a, b) => (key(a.table, a.column) < key(b.table, b.column) ? -1 : 1));
   return { columns, unmatchedDatamap: unmatched.sort() };
 }
 

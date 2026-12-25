@@ -111,6 +111,154 @@ with it. A separate table of employees (`pracownicy`, `employees`, `staff` and s
 to the customers) does not make the order somebody else's. When the request is about an employee, or the
 name is another one, the cautious rule stays.
 
+**A row that its own key gives to another customer is his.** `klient_id = 2` in an order, with a key or without one,
+makes the order customer 2's, and no answer about something else pulls it in: not a link of the config written after a
+question about other rows, not a link the program infers, not a list she added an entry to, and not a declared key
+from a row of hers above it: his order in a category she made is his order, and it is never offered for deletion as a
+row of hers that also concerns others. Only where a person wrote `owner` for the table, a declared key named there
+decides. No link of the config is cut in such a row; it is named instead. A yes about a place holds the rows of the place
+when such a row hangs below it. A copy never holds it, whatever was answered, and says so. Her own pointer to a list
+(`kraj_id` in her row) is no number of hers.
+
+The same holds for a column without a foreign key whose name only may mean a person (`autor_id`, `od_id`): the
+number of another customer who exists makes a row below hers his, as long as no key of hers is in the row (a
+message from her to him stays a question). It is in no plan and no copy after any answer, and the row of hers it
+needs stays. Where such a column holds the number of an employee, a person says so about the column
+(`notPerson`): the dialog offers it as the last answer, and without a dialog the run prints the line for the
+config (`guessed`). A column that says who typed a row in (`created_by`), an e-mail and a column called like
+another table (`pracownik_id` beside `pracownicy`) are not read this way.
+
+"Another customer" is a person who exists in the table of people. A guest (`0`, `-1`, an empty text) and a customer
+who is gone are nobody: a row with such a key is asked about as before, never left out in silence and never called his.
+
+**A row below hers whose own column of a customer names nobody is asked about.** A guest order in her category
+(`klient_id` empty, `0`, or the number of a customer who is gone) points at her row, yet nothing says that it is
+hers. It is neither deleted nor copied with her row: it is named with the row above and the column that is empty
+(`nobody`), and a person says "hers" or "not hers" about the link (`--place zamowienia.kategoria_id=hers`). After
+"not hers", or without an answer, her row above is a row that others point at, with its own question and its
+consequence. A row without any column of a customer (an item of her order) stays hers without a question, and so
+does every row of a table for which a person wrote `owner`. The rows a person called hers are "above" in the same
+way: below a place answered with "hers", and below a row put into the copy with `copyRows: keep`, a row of nobody
+is asked about and waits, with what hangs below it, in the copy as in the deletion. A link that only the config
+knows promises no customer: a guest and a customer who is gone are nobody behind it too, so an answer about her
+e-mail takes the same rows in the dialog and with `--place`.
+
+**An answer has a way on.** The dialog asks about a row of nobody before it asks about her row above it, and puts
+the question about the row above off until the next plan: after "hers" the row of nobody is hers by the row above
+again, level by level, with everything the plan does for her rows, so the truthful answers close the request and
+leave the same rows as the same answers with `--place`. Rows a person called hers that point at each other in a
+circle lose a link that may be empty first. A row she called hers that has to stay (a row of another person needs
+it) loses her number in the same run when her own row goes and the column may be empty: no later run would find
+her. For the same reason a report words its next steps by whether her own row goes: what needs her row is advised
+before the plan is carried out, and after it only what a person can do by hand. Answers of a dialog about rows
+without a key are kept nowhere, so the line that carries the plan out repeats them (`--apply --plan … --place …`).
+In an anonymization "hers" about such rows deletes and clears nothing, and the answer says so.
+
+**A number that two people have says nothing alone.** `nr = 5` in two shops (`UNIQUE (sklep_id, nr)`) is her number
+and his. A row with it is hers only together with the rest of that unique key, when its table has those columns too
+(`sklep_id` beside `klient_nr`, or `klient_sklep_id`). Without them, or where they are empty, nobody can say whose
+the row is: it is named as such (`sharedKey`), it is never deleted or copied as hers whatever is answered, and the
+request stays open until a person says that none of these rows is hers (`--place table.column=shared-not-hers`). The key of
+the request itself and a column with a unique index of its own are never such a number. The wall goes by the same
+rule: below a row of hers, over a declared key, a row with such a number is hers only by the whole key; his row
+(the other shop) and a row nobody can place are not in the plan. A column of the table of people with a unique
+index of its own (`nr_klienta int UNIQUE`) is a number of hers like `nr` or `kod`. A column of the table of
+people that names something else (`firma_id`, `crm_id`) is compared only with a column that carries that word
+too (`klient_crm_id`): `klient_id` holds her id, never the number of her firm. Whether somebody else has a
+number is asked across the columns that are compared with the same columns elsewhere (her `nr` 5 and his `kod`
+5), and her own key is she whatever else has the same value.
+
+**Her number written another way is found.** `007`, `7.0` and `+7` in a text column against the number 7 are counted
+with the rows that hold `7`, the question says how many they are (`written`), and no link is offered for such a
+column, because a link would pass over them. `70`, `17` and `7.5` are other numbers.
+
+**A question says what the answer does to rows of other people.** Where her row is one that rows of others point at
+(her category, his orders in it), the question about it names the tables, the columns and the number of rows of other
+people in which "delete" empties that column or writes the value of the config (`loses`), before the answer. A row
+found by her clear key (`klient_id`) is not called a row of other people because their rows point at it; those rows
+are named beside it (`usedBy`) and stay whatever is answered.
+
+Where the link of his row may not be empty (`post_id NOT NULL`, with `ON DELETE CASCADE` or without), her row cannot
+go: no row of another person is deleted for it and the database is never left to cascade. The question says so
+before the answer (`held`: how many of the rows stay whatever is answered, and through which column), "delete" then
+takes only what else hangs below, the request stays open, and the next step is named: the same command with
+`--mode anonymize` clears her data in the row that stays.
+
+A yes about a place (`--place table.column=hers`) holds the rows below which a row of another customer hangs, and
+takes the others, however many rows the place has: the rows that concern others are found once, and one walk up
+the links gives the rows they hold (`heldBelow`). A row in another schema below holds too. What hangs below the rows
+of a place is judged by the same rule as everything else, in the engine and so for every caller (the dialog, the
+command line, a saved answer): his opinion below her order, a comment of his under it and what the database itself
+would delete with it (`ON DELETE CASCADE`) are his, they stay, and the row of hers that they need stays with them and
+keeps the request open.
+
+**A table this role may not read holds every row it may point at.** The catalog shows the foreign keys of a
+table to every role, and its rows only to a role with the right to read. Where such a table, in this schema or in
+another, has a key to a table with rows of hers, nobody here can say which of them it needs, or whose rows the
+database would delete or empty there by itself. So all her rows of that table stay, in the plan and below a place
+a person called hers, with the name of the table (`unread`), and the request stays open; the rest of hers goes.
+An empty table holds as well: without the right to read nobody can tell that it is empty. A role that may read
+the table lets go what no row needs. The dialog saves no answer about a table that nobody read; a person who
+looked there in another way writes `unrelatedTables` by hand, and that line ends the search there but lets no
+row go. A table with row level security is not covered by this: the database refuses then (23503), and nothing
+is changed. A key
+of such a table onto a column that the run empties (her number in a row that stays) is not seen either:
+the database refuses with 23503 and nothing is changed. Where the plan deletes her own row, the advice
+to run the command with another role is given for the time before the plan; after the run the text
+says that her record is gone and the rows have to be checked by hand.
+
+**Rights to single columns are not supported.** A role that may read some columns of a table and not
+the whole table (`has_any_column_privilege` without `has_table_privilege`) is no reader of that table
+for the plan, and the commands that read rows end with 42501, exit 2, nothing changed. The engine does
+not learn to work with such rights: the CLI says beside the error which table it is, where the server
+named it plainly, and what to grant (SELECT on the whole table, or no right at all, and then the table
+is held and named as above). `ON DELETE CASCADE` from a table this role may not read is refused as
+before; the refusal says that the role may not read it, in the line of the plan and in the sentence
+that says why the run stopped ("Tej tabeli ta rola nie może czytać").
+
+**Which right is missing is said by what the run was doing.** 42501 at the lock of her row, at a step
+that cuts a link or empties columns: UPDATE (`SELECT ... FOR UPDATE` needs it, so a role with SELECT
+and DELETE alone gets a plan from the dry run and exit 2 from the real one). At a step that deletes:
+DELETE. In a dry run or a copy: SELECT. Anywhere else the hint names no single right and lists what
+the commands need (SELECT, UPDATE and DELETE to delete or empty, SELECT to copy). The hint is a guess
+from the step, not a reading of the role's rights.
+
+**What a script is told where a dialog would ask.** A row that `--place` called hers and that stays
+because a row below it has the number of another customer in a column without a key and without the
+name of a customer (`autor_id`) carries those columns (`guessed`), and the output prints the
+`notPerson` line for the config. A row with her number that names another customer too is not decided
+by `--place`: the entry carries the column (`both`), and the output names the dialog and the config
+lines with the key and `sharedRows`. The question about a shared row also counts rows of another
+schema whose key the database empties itself (`ON DELETE SET NULL`), where this role can read them.
+In a copy, a row that an answer made hers is looked at like a row of the plan: if it points at a row
+of another customer, `alsoOthers` names it.
+
+**A list that many share is nobody.** A country, a language, a currency, a state or a tax above her row is no
+question, with or without declared keys, and neither is what else hangs on that list: an employee who lives in the
+same country says nothing about her address. Evidence in the table itself outweighs every word in its name: a name that is no label (`nazwisko`, `first_name`), a
+birth date, a number of the state, an e-mail or a phone of its own make it a table of people, also where the name
+made the rules unsure (`zespol`, `sklep`, `workspace`). So a carrier with a phone of its own is asked about. A word
+decides only where there is no evidence. A table holds people when
+
+- it is the table of people, or its name is a role of a person (`agents`, `kierowcy`, `visitors`),
+- one of its columns can only be about a person: `nazwisko`, `first_name`, `full_name`, a birth date, a number of the
+  state, or a column that the config of the scanner or the data map calls `identity` by a decision,
+- it has a `name`, `nazwa`, `title` or `label` **and** an e-mail, a phone, an address or a login beside it, or a key
+  called like somebody leads to it (`opiekun_id`, `created_by`).
+
+A lone `name` does not: every list has one. `id_tax` where there is a table of taxes is the key of a list and no tax
+number. A carrier with a phone is a carrier. A category or a shop with a key to a person stays that person's. A
+table in `unrelatedTables` holds nobody, whatever its columns are called, unless its name is a role.
+
+Somebody who typed an entry of a list of the world in (`created_by` in countries, languages, currencies, regions,
+taxes) does not stand behind the rows that use it. The word has to be the whole name, apart from a prefix such as
+`ps_` that most tables have: `user_taxes` is no such list, also where most tables begin with `user_`. Where a row holds her value and such an entry and nothing
+else that says whose it is, the question names the key (`typedBy`).
+
+No list of words knows every table of people. So the lists that rows of other tables use, with a `name` and nothing
+else personal in them, are named in one line and in `lists`: her numbers, e-mail and phone were looked for there, a
+name was not. A table that nobody points at stays a question (`not_linked`), because it may be a guest book.
+
 The plan says this and asks, once for each table where the person has such rows (so a later request can bring
 a question about a table that had none before): in a terminal in words, in a script with lines for the
 config and exit code 5. The first answer, Enter and "yes" always mean what the plan does by itself. Deleting
@@ -179,8 +327,86 @@ means something else, write `owner` for the table yourself next to `foreignKeys`
 
 **Places without a link** (`newsletter.email`, `basket.user_id` without a foreign key) are searched for the
 e-mail, phone or key of the person: an id column for her ids, a number column such as `customer_no` for her
-numbers, whatever column the config uses as the key. With nothing to compare, the place stays open. Not there: the report says so. There: asked in every case, because one
+numbers, whatever column the config uses as the key. With nothing to compare, the place stays open; so does a column of numbers that people write (`user_nr`) beside people who have only an id: it is compared with her id, a row found is asked about, and nothing found is not "not there". Not there: the report says so. There: asked in every case, because one
 answer says nothing about the next person (`--place "newsletter.email=hers"` or `=not-hers` in a script).
+
+**A column refers to one column of the table of people, never to all her numbers at once.** `klient_id`, `id_klienta`
+and `customer_ref` are compared with the key of the request; `stary_id` with her `stary_id`, `klient_nr` with her `nr`,
+`klient_crm_id` with her `crm_id`. His id is her old id in some shop, so a union of her numbers would hand her his
+rows. A row that holds the value of ANOTHER column of her row is his where another person has that value in the column
+that is compared, and nothing is said. Otherwise it is asked about apart, with the name of her column
+(`=side-hers`, `=side-not-hers`), and it is never in one count or one answer with the rows found by the right number.
+Which columns of her row are numbers at all goes by their names (`secondNumber`) and by the rows of the table of
+people, read once for a run in one statement over at most 5000 of its rows (`numbering`). A name that says something
+else (`firma_id`, `kraj_id`, `opiekun_id`, `nr_domu`, `tax_class_id`) is none, whatever a rule for personal data calls
+the column: her tax class 2 is no number of hers. A name that no list knows is decided by the rows: where people share
+its values as a rule (fewer than nine in ten are different) it numbers something else and is never compared; a repeat
+here and there (two customers entered twice) changes nothing, and a placeholder (`0`, `000`, `-`, `brak`, `n/a`) is no
+value at all, in the count and as a number of hers; where at least 20 people have a value and no two the same
+(`kundennummer`, `numero_cliente`), and hers looks like a number (one word with a digit, no date), a row with it is
+asked about apart. With fewer people the name decides.
+
+**A number of hers that another row of the table of people has too is not passed over.** She was entered twice,
+and both accounts have `customer_number` 7001: a row with 7001 in a column that is compared with her id
+(`customer_ref`) is named apart ("ma numer tej osoby, który ma też inna osoba z tabeli klienci"), nothing of it goes,
+and the request stays open until a person says that none of the rows is hers (`=shared-not-hers`). Only for a number
+the lists of names know (`secondNumber` strong); a class, a city or a group that people share stays unasked.
+
+**In a column of whole numbers her number is compared without its leading zeros.** Her `nr_klienta` '0012' is 12 in
+`historia.nr_klienta int`. Where another customer has the number '12', the question warns that the value is his number
+too; it is not the question about a number of two people, because the two texts differ.
+
+**A value that is the key or a number of another person is never said to point only at her.** Her long number
+9000000002 found in `notatki.kto` is "hers alone" by the search of values, and the id of another customer as well: the
+question then says "ma wartość, która jest numerem tej osoby" with "Uwaga: ta wartość jest też numerem innej osoby
+(kolumna id w tabeli klienci)…", in the dialog and in the output of a script.
+
+**"This column never names a person" settles the rows its question showed.** A row of the same column that holds
+ANOTHER number of hers was shown to nobody, so it is asked about all the same, in that run and in every later one, and
+the question recalls the answer: "Mówisz, że kolumna customer_ref nigdy nie wskazuje osoby, ale w tych wierszach jest
+wartość z kolumny nr_klienta tej osoby, a tych wierszy tamto pytanie nie pokazało." No request closes over such a row.
+
+**A row of nobody that holds the contact of another person says so.** Where a row below hers names no customer but one
+of its columns called like an e-mail or a phone holds exactly the value another person of the table of people has in
+such a column, the question counts these rows apart and never prints the address: "Uwaga: w tym wierszu jest adres
+e-mail albo telefon innej osoby z tabeli osób, więc to może być jej wiersz, a nie osoby z wniosku."
+
+**A question about a number of hers says which column of her row it is and whose number it is as well.** Where the
+rows were not compared with the key of the request alone, or where another person has the same value in a column of
+numbers of the table of people: "U tej osoby ten numer jest w kolumnie nr_klienta tabeli klienci. Uwaga: ta wartość
+jest też numerem innej osoby (kolumna id w tabeli klienci), więc te wiersze mogą należeć do niej, a nie do osoby z
+wniosku." The value itself is not printed, since a report holds no number of the person. A column called like another
+table (`user_id` beside `users`, `pracownik_id` beside `pracownicy`) is a key to that table and no place of the person.
+
+**An answer counts for the rows its question named, no more and no less.** One column can have several questions: about
+rows of other people with her value in them (`=leave`), about rows with a number that two people have
+(`=shared-not-hers`), about rows with another number of hers (`=side-hers`, `=side-not-hers`), and about the rest
+(`=hers`, `=not-hers`). Each answer settles its own rows only, in the dialog and
+on the command line, in any order; `hers` and `not-hers` given for the same rows are no answer.
+
+**A side question is about rows that match through one column of hers.** Rows with her old id and rows with her
+card number are two questions, each with the name of her column, and where another person has the same value in a
+column of numbers of the table of people the question says so and names that column ("Uwaga: ta wartość jest też
+numerem innej osoby (kolumna id w tabeli klienci)"). Where a value is her number in one column and the number of
+another person in the column that is compared, the row is named as a row of two people and no answer makes it hers.
+On the command line `--place "t.c=side-hers"` is enough while the column has one side question. Where it has several,
+the word carries the column of hers: `--place "t.c=side-hers:stary_id"`, `=side-not-hers:stary_id`. The short form is
+then no answer: the request stays open and the dry run prints "Odpowiedź --place "t.c=side-..." nie mówi, o którą
+kolumnę tej osoby chodzi, więc jej nie biorę. Podaj ją tak:" with the exact words. A row with another number of hers
+in a column that also holds her id (her uuid in `customer_ref`) is in the side question, not in the main one. A column
+called like a number of a person (`nr_klienta_txt`) is compared with the key of the request where the table of people
+has no such number at all. The questions do not print the value itself: a report holds no number of the person; the
+value is the one her row has in the named column.
+
+**One row is in one question of a run.** A row that a question about a value in it names (her e-mail in its note, her
+id in `customer_ref`) is in no second question of another kind: not in the one about her other numbers, and not in the
+one about rows of nobody below hers. What its one answer says is what happens to it. An e-mail or a phone of the table
+of people is no second number of hers, however unique it is: the search by value finds it in every column. A row whose
+own column of a customer names nobody is nobody's below a row of another customer as it is below a row of hers (who
+made a category owns no order in it), so a person can say that it is hers; a row of a table without such a column (a
+line of his order) stays his. After "this column never names a person" the dialog asks nothing more about that column.
+The same answers given in the dialog and with `--place` end with the same database, the same copy and the same exit
+code; `packages/cli/test/one-row-one-question.int.test.ts` holds that for a table of shops times answers.
 
 **A row that a key gives to somebody else is never deleted or copied as hers**, whatever is written in it and
 whatever is answered. Her phone in the note of another customer's order says nothing about whose order it is. The
@@ -218,7 +444,19 @@ deletion after it are two runs. One query never takes longer than `connection.st
 did not finish in time is listed as `not_searched` with `why: time`, and for nothing else, and keeps the
 request open; if the time ends before her values are known, that is every table. A short number is looked for too, except where the name says that it is something else: an amount, a
 state, an order of things, the key of a table that exists (`post_id` where there is `wp_posts`). Where her value is found, the request stays open
-and the plan names the column and the rows (`guess`). Nobody else is asked about it. One line settles a
+and the plan names the column and the rows (`guess`). Nobody else is asked about it.
+**An empty table asks nothing.** A table that only its name or its columns speak for, and that has no row, is named
+(`empty`, "Puste: ...") and keeps nothing open. The server has to say so to a role that would see every row: not with row
+level security, without the full right to read, for a table on another server, for the parent of partitions or of
+tables that inherit, or when the look ran out of time. It is asked again inside the transaction of the real run
+and of the copy; with a row in it the question is back.
+
+**A number can be chance.** She is customer 2 and a currency has 2 decimals. A whole number of at most three digits
+that equals hers is named in one line and in `byChance`, and keeps nothing open, when the name of the column says
+that it counts something (`decimals`, `precision`, `scale`) or is a flag (`recyclable`, `is_gift`) in a column that
+holds only 0 and 1, and when the table holds nothing personal, no row of hers and no key that leads to a person over
+any number of tables. Every name that the program does not know (`polecajacy`, `patron`, `ref`) stays a question.
+One line settles a
 column for good, for numbers only; her other values are still looked for there. A table marked in
 `unrelatedTables` or `exclude` is not searched:
 
@@ -300,18 +538,28 @@ nothing.
 
 A dry run, a search, a question and a copy only read. Reading can still start functions of your database. The rule:
 a function that is neither built in nor part of a harmless extension, and that nobody accepted with its text, is not
-started where that can be avoided. What cannot be avoided is named before the first table is read, and the result
-does not say "nothing was changed" then.
+started where that can be avoided. Being built in is not enough where we try a value, because some built-in functions
+run a query that they get as text. What cannot be avoided is named before the first table is read, and the result
+does not say "nothing was changed" then. It says that reading may have started them (`mayRun`), because nobody can tell
+from here whether the server did. What a value was tried against is in `ran`.
 
-| What we send                                                                                         | What of yours it could start                                                                  | What we do                                                                                                                                                         |
-| ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| A placeholder tried against a `CHECK`, a domain or a unique index (`--mode anonymize`, kept records) | The functions of the `CHECK` and of the domain                                                | Not tried until somebody accepted each of them. The plan names the column, the rule, the functions and the line to write. With built-in functions only it is tried |
-| The key of the person, ids of rows                                                                   | The checks of a domain, if the value is turned into it                                        | Avoided: the value gets the type under the domain                                                                                                                  |
-| Every `SELECT` on a table                                                                            | Policies of row level security, also through a view they read                                 | Cannot be avoided. Named first                                                                                                                                     |
-| A column as text, and the copy itself                                                                | A function behind a cast; a generated column that is not stored                               | Cannot be avoided. Named first                                                                                                                                     |
-| Comparisons and built-in functions in our statements                                                 | An operator with the same sign, or a function with the same name, where your types fit better | Cannot be excluded. Named first, also when it may not run in the end                                                                                               |
-| Catalog queries                                                                                      | Nothing: the server writes out texts without running them                                     |                                                                                                                                                                    |
-| None                                                                                                 | Triggers, rules, defaults, checks in other columns, views, expression indexes                 | Not started by reading. We never read a view, and a materialized view only as it is stored                                                                         |
+| What we send                                                                                         | What of yours it could start                                                                                                   | What we do                                                                                                                                                                                                                                                                                                                                                                      |
+| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A placeholder tried against a `CHECK`, a domain or a unique index (`--mode anonymize`, kept records) | The functions of the `CHECK` and of the domain, and whatever a built-in function runs that gets a text, such as `query_to_xml` | Tried only where every function, operator and type in the rule is on our short list of those that compute and do nothing else: comparing, lengths, parts of texts, regular expressions, numbers, dates, arrays, JSON. Anything else, built in or not, is not tried until somebody accepted it. The plan names the column, the rule, what is unknown in it and the line to write |
+| The key of the person, ids of rows                                                                   | The checks of a domain, if the value is turned into it                                                                         | Avoided: the value gets the type under the domain                                                                                                                                                                                                                                                                                                                               |
+| Every `SELECT` on a table                                                                            | Policies of row level security, also through a view they read                                                                  | Cannot be avoided. Named first, also a built-in function that is not on that list                                                                                                                                                                                                                                                                                               |
+| A column as text, and the copy itself                                                                | A function behind a cast; a generated column that is not stored                                                                | Cannot be avoided. Named first                                                                                                                                                                                                                                                                                                                                                  |
+| Comparisons and built-in functions in our statements                                                 | An operator with the same sign, or a function with the same name, where your types fit better                                  | Cannot be excluded. Named first, also when it may not run in the end                                                                                                                                                                                                                                                                                                            |
+| Catalog queries                                                                                      | Nothing: the server writes out texts without running them                                                                      |                                                                                                                                                                                                                                                                                                                                                                                 |
+| None                                                                                                 | Triggers, rules, defaults, checks in other columns, views, expression indexes                                                  | Not started by reading. We never read a view, and a materialized view only as it is stored                                                                                                                                                                                                                                                                                      |
+
+A rule that was not tried can be accepted as a whole after somebody read it: `trigger-function:rule <table>.<name>#<mark>`
+in `retentionApprovals`. The mark stands for the text of the rule, so another text asks again. A function of yours whose
+name stands in that text has a line of its own.
+
+Whether a unique index takes two placeholders is asked with the operator of that index and the type under a domain,
+never with `=` alone: that could be an operator of yours. A `to_char`, `concat` or `format` prints a value with the
+output function of its type, so it is tried only where all types of the rule are built in.
 
 Where something in the database can leave the transaction (`dblink`, a foreign server, a program), reading does not
 begin at all while one of the functions that could use it is not accepted.
@@ -323,10 +571,43 @@ there until a person accepted it.
 ## What an approval settles
 
 `retentionApprovals` hold for every case, so they settle only what is the same for every person: that a table is kept,
-what a trigger does, that a table outside of the plan holds nothing personal. They never settle a fact of one run: the
+what a trigger does. They never settle a fact of one run: the
 search had no time, no right to read, or failed, or her own value was found in a row. They never settle an unchecked
 part of a table of the plan either, and the people themselves are one. Such a place has its own next step
 (`check_unsearched`).
+
+A table can have a part on another server: a foreign table that is one of its partitions or inherits from it. A
+statement about the whole table would go there too. So the program does not read, copy or change such a table as a
+whole. Its partitions in your database are tables of their own in the plan, and the foreign part is a place to say
+something about, like any table on another server. A table with a foreign heir is not read either, also not its own rows:
+it is named as such a place, and where a key of it with `ON DELETE CASCADE` leads to the person, the deletion is refused.
+
+"It stays, because ..." does not say that nobody is in there. So an approval closes no table that the program can never
+search: files (`bytea`, large objects), an index of words, a table on another server. There are two ways. Say it once about the table,
+with the day and the role; the report of every case shows it, and it ends when the columns change, or the place a
+table on another server leads to. That place is the `source`: the name of the server and a mark of the options that are
+known to name a place, such as host, port, database and table. Of any other option only the name is in the mark, never
+the value, because it may be a password; so a change of such a value is not noticed:
+
+```yaml
+unrelatedTables:
+  partner_prices:
+    {
+      reason: 'prices only',
+      on: '2026-12-20',
+      by: właściciel sklepu,
+      source: 'partner#1f0c5a7be2d94c36',
+      columns: [id, price],
+    }
+tables:
+  products:
+    {
+      notSearched:
+        [{ column: photo, reason: 'pictures of goods', on: '2026-12-20', by: właściciel sklepu }],
+    }
+```
+
+Or a person looks for the one case, as below, and says how in a sentence.
 
 Give the search more time before the deletion. Afterwards her address is gone from the database, and no further run can
 look for it. What is left then is a person who looks, for this one report:
@@ -464,7 +745,8 @@ replicas and backups. It also cannot tell that a table without a
 foreign key and without personal-data column names (an old JSON change log, for example) already
 holds copies from before this run, unless her e-mail, phone or number is in them. Nor does it see a person who is
 only mentioned inside a longer text by name or by a street address. A short number in a text column
-beside words, and one in a column called like an amount, are not found either. Run as a role that sees every table, and check those places by hand.
+beside words, and one in a column called like an amount, are not found either. A login or a uuid that some person of
+the table of people has is no such word: a column that holds ids, logins and uuids of people is still read for her id. Run as a role that sees every table, and check those places by hand.
 The server must count changes (`track_counts`, on by default); otherwise the run is refused.
 
 ## export
@@ -551,6 +833,43 @@ identical staging data.
 
 ## Known limitations
 
+- With about a million people, a large table of text without a key to them may not be searched within
+  `connection.searchTimeoutMs`: whose number each found value also is needs all the people read for every found row,
+  because PostgreSQL does not hash a set that does not fit `work_mem`. The run says which table was not searched, and
+  the request stays open. With tens of thousands of people such a table takes seconds.
+- A column whose name is no regular singular of another table (`dziecko_id` beside `dzieci`, `person_id` beside
+  `people`, `child_id`, `gosc_id`, `prac_id`) is not known to point at that table. Where it holds her number, the
+  question is the plain one, and it warns: "to może być numer kogoś lub czegoś innego. Zajrzyj do wiersza, zanim
+  odpowiesz." No list of words and no look into the other table.
+- Her number with letters that is shorter than six characters (`N-70`, `AB12`) is compared whole in a column the lists
+  of names compare with her column (`nr_klienta`, `klient_nr`), and only when her column has a known name and nobody
+  else has the value. Inside a longer text, or under a name no list knows, it is not looked for.
+- Two answers about two columns of one table ("nie jej: zostają" about `autor_id`, then "jej: usuń" about
+  `dotyczy_id`): for a row under both, the later answer holds, without a sentence that says so.
+- A shared second number under a name the lists do not know (`xyz_id` of two accounts of one customer) is not asked
+  about: it cannot be told from a group column cheaply.
+- A dialog answer "hers" about a column that becomes a key (`utworzyl_id`) plans her category like any row a key
+  gives her: where a row below it stays or goes only by an answer for this request, the category is kept ("wiersze
+  tej osoby zostają, bo potrzebują ich inne") and the request stays open, while the same answers with `--place` delete
+  it. The dialog is the more cautious of the two, and the next run finishes it.
+- Two answers of one dialog that contradict each other about a table ("wiersze zostają" and then "to jej dane: usuń"
+  about another column of it) are named ("te dwie odpowiedzi przeczą sobie"), the rows stay and the request stays
+  open. Answers given in different runs, or in the config by hand, are not compared.
+- A run that waits for answers names every table of another schema with a foreign key to a table of the plan or
+  to a table that an open question about a place is about ("może wskazywać wiersze tej osoby. Ten przebieg czeka
+  na odpowiedzi i tam nie zajrzał"). It reads no row there, so an empty table and one with rows of other people
+  only are named as well; the plan after the answers counts. Tables one key further (a key to such a table) are
+  not named.
+- The contact of another person in a row of nobody is recognised in columns called like an e-mail or a phone, as the
+  same text without regard to case: a phone written another way, or an address inside a longer text, is not.
+- "Also the number of another person" is checked in the table of people of the config only. A second table of people
+  (`users` beside `klienci`) is not asked, so a question can leave out that the value is a number there too.
+- Whether a column of the table of people numbers people is read from at most 5000 of its rows, and with fewer than
+  20 filled values the name of the column decides. A second number under a name no list knows is then not compared
+  in a small shop, nor where a few of its values repeat; the plan says which numbers were looked for ("Szukano e-maila, telefonu i numerów tej osoby").
+- A column of the people that every person has another value in and that is no number (`punkty`) is compared like a
+  second number where no list knows its name: one more question apart ("ma tę samą wartość, co u tej osoby kolumna
+  punkty"), answered with `=side-not-hers:punkty`.
 - Only Postgres is supported, and only one schema per config.
 - Foreign-key cycles between different tables aren't supported for masking. Self-references are
   supported.

@@ -9,6 +9,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
 import { main, type Io } from '../src/index.js';
+import { notCarriedOut } from './carried-out.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'stonekeep-places-'));
 const file = join(dir, 'stonekeep.connector.yaml');
@@ -44,6 +45,7 @@ async function run(args: string[], answers: string[]) {
     },
   };
   const code = await main([...args, '--subject-env', 'KTO'], io);
+  expect(notCarriedOut(args, code, stdout)).toBeUndefined();
   return { code, stdout, stderr, asked };
 }
 const DELETE = ['delete', '--apply', '--require-closable'];
@@ -187,15 +189,16 @@ describe('one question about one table', () => {
   const TWO = `${K} CREATE TABLE notatki (id int PRIMARY KEY, email text, telefon text, tresc text, dotyczy int);
     INSERT INTO notatki VALUES (1, 'ola@sklep.pl', NULL, NULL, NULL), (2, NULL, '600 700 800', NULL, NULL), (3, NULL, NULL, 'x', 1), (4, 'jan@sklep.pl', NULL, 'y', 2);`;
 
-  it('names every column with its own number of rows, and is asked once', async () => {
+  // A number that may be hers by chance (`dotyczy`) is no one answer with her address and phone, so each
+  // column is its own question since 0.10.0; the outcome is the same.
+  it('names every column with its own number of rows, a number that may be chance apart', async () => {
     await sql(url, TWO);
-    const r = await run(DELETE, ['2']);
-    expect(r.asked).toBe(1);
-    expect(r.stdout).toContain('notatki: w 3 wierszach są dane, które wskazują tę osobę:');
+    const r = await run(DELETE, ['2', '2', '2']);
+    expect(r.asked).toBe(3);
     for (const line of [
-      'email: jej adres e-mail (1 wiersz)',
-      'telefon: jej numer telefonu (1 wiersz)',
-      'dotyczy: jej numer, ale nazwa kolumny nie mówi, że chodzi o osobę (1 wiersz)',
+      'notatki: w 1 wierszu jest jej adres e-mail (kolumna email).',
+      'notatki: w 1 wierszu jest jej numer telefonu (kolumna telefon).',
+      'notatki: w 1 wierszu kolumna dotyczy ma numer tej osoby, ale jej nazwa nie mówi, że chodzi o osobę: to może być numer kogoś lub czegoś innego. Zajrzyj do wiersza, zanim odpowiesz.',
     ])
       expect(r.stdout).toContain(line);
     expect(r.code).toBe(0);
@@ -231,4 +234,15 @@ it('says what was looked for, and that names and streets were not', async () => 
     'Szukano e-maila, telefonu i numerów tej osoby. Imienia, nazwiska ani adresu w tekstach nie szukano.';
   expect((await run(['delete'], [])).stdout).toContain(said);
   expect((await run(EXPORT, [])).stdout).toContain(said);
+});
+
+it('says that a short number of hers was not looked for inside a text', async () => {
+  await sql(
+    url,
+    `${K} CREATE TABLE notatki (id int PRIMARY KEY, tresc text); INSERT INTO notatki VALUES (1, 'klient nr 1 dzwonił');`,
+  );
+  for (const args of [['delete'], EXPORT])
+    expect((await run(args, [])).stdout).toContain(
+      'a numeru krótszego niż 7 cyfr także wewnątrz dłuższego tekstu',
+    );
 });

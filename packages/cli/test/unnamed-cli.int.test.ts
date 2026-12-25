@@ -9,6 +9,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { pg, sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
 import { main, type Io } from '../src/index.js';
+import { notCarriedOut } from './carried-out.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'stonekeep-unnamed-'));
 const file = join(dir, 'stonekeep.connector.yaml');
@@ -31,7 +32,7 @@ beforeEach(async () => {
 });
 
 /** `answers`: a person at the terminal; `undefined`: a script. */
-async function run(args: string[], answers?: string[]) {
+async function run(args: string[], answers?: string[], rows: 'some' | 'none' = 'some') {
   let stdout = '';
   let stderr = '';
   const asked: string[] = [];
@@ -51,6 +52,7 @@ async function run(args: string[], answers?: string[]) {
       : {}),
   };
   const code = await main([...args, '--subject-env', 'KTO'], io);
+  expect(notCarriedOut(args, code, stdout, rows)).toBeUndefined();
   return { code, stdout, stderr, asked };
 }
 const DELETE = ['delete', '--apply', '--require-closable'];
@@ -69,7 +71,9 @@ const NOTES = `${USERS}
 describe('delete', () => {
   it('Enter on a reply signed only with a text: it stays, and the request is not closed', async () => {
     await sql(url, FORUM);
-    const r = await run(DELETE, []);
+    // Her thread holds replies of others, and her own row holds the thread: the run changes no row.
+    const r = await run(DELETE, [], 'none');
+    expect(r.stdout).toContain('users: wiersze tej osoby zostają, bo potrzebują ich inne');
     expect(r.stdout).toContain(
       'odpowiedzi: 2 wiersze tej osoby dotyczy też innych osób (autor, tresc). W 1 z nich nic nie mówi, kto je wpisał.',
     );
@@ -90,7 +94,7 @@ describe('delete', () => {
     await sql(url, NOTES);
     const r = await run(DELETE, []);
     expect(r.stdout).toContain(
-      'uwagi: w 1 wierszu kolumna dotyczy ma numer tej osoby, ale jej nazwa nie mówi, że chodzi o osobę.',
+      'uwagi: w 1 wierszu kolumna dotyczy ma numer tej osoby, ale jej nazwa nie mówi, że chodzi o osobę: to może być numer kogoś lub czegoś innego. Zajrzyj do wiersza, zanim odpowiesz.',
     );
     expect(r.code).toBe(4);
     expect(await ids('uwagi')).toEqual([1, 2]);
@@ -116,7 +120,10 @@ describe('delete', () => {
       `${USERS} CREATE TABLE orders (id int PRIMARY KEY, user_id int NOT NULL REFERENCES users (id), wystawil int);
        INSERT INTO orders VALUES (1, 1, 2), (2, 2, 1);`,
     );
-    const r = await run(DELETE, ['2', '1', '1', '1']);
+    // Her order names him too and stays, and it holds her own row: the run changes no row.
+    const r = await run(DELETE, ['2', '1', '1', '1'], 'none');
+    expect(r.code).toBe(4);
+    expect(r.stdout).toContain('users: wiersze tej osoby zostają, bo potrzebują ich inne');
     expect(yaml()).not.toContain('owner: [ wystawil ]');
     expect(await ids('orders')).toEqual([1, 2]);
     expect(r.stdout).toContain('wystawil');
@@ -316,6 +323,24 @@ describe('the base changes between the plan on the screen and the file', () => {
     }
     expect((await run(EXPORT)).code).toBe(0);
   });
+});
+
+it('a number equal to hers by chance is said in one line, stops no copy and closes the request', async () => {
+  await sql(
+    url,
+    `${USERS} CREATE TABLE currencies (id int PRIMARY KEY, iso text, decimals int, recyclable int); INSERT INTO currencies VALUES (7, 'PLN', 1, 1);`,
+  );
+  const line =
+    'Liczby równe jej numerowi, uznane za przypadek: currencies.decimals, currencies.recyclable.\n';
+  const copy = await run(EXPORT);
+  expect([copy.code, existsSync(zip)]).toEqual([0, true]);
+  expect(copy.stdout).toContain(line);
+  const json = await run(['delete', '--json']);
+  expect(json.stdout).toContain('"byChance"');
+  const done = await run(DELETE, []);
+  expect(done.code).toBe(0);
+  expect(done.stdout).toContain(line);
+  expect(done.asked).toHaveLength(1);
 });
 
 describe('a copy of rows in which she is only named', () => {

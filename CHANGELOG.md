@@ -70,6 +70,10 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   project needs more: a name of the project or the organization, a column settled with `ignore`, two schemas or several
   sources; `scan` then says so and keeps the old map in `stonekeep-mapa-kopia.json`. Every
   command of 0.9.0 that reads them exits 2. Commit the files before you update, and let the whole team update together.
+- **An answer about the copy saved for the text of rows without a person (`copyRows` on `tresc` and the like, for
+  a comment under her post whose `user_id` is empty) no longer decides them.** Such rows are asked about once, for
+  the copy and the deletion alike, with `--place table.column=hers` or `=not-hers`; before the answer they are in no
+  copy, and `export` says that the saved answer no longer counts.
 - **Scripts that read the text of `check` lose their numbers:** "personal data fields detected" is now "pola z danymi osobowymi: N".
   Read `--format json` (`ok`, `unmapped`) or the exit code.
 - **`scan` ends with 4 when it did not read every schema file** (a file it cannot parse, a project over 25 MB, five minutes
@@ -79,6 +83,25 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   stay the same. A project whose schemas are all read ends with 0 as before.
 
 ### Breaking or visible changes
+
+- **Whose row it is, where a number alone does not say.** A number two customers share (`nr` under `UNIQUE (sklep_id, nr)`)
+  is hers only with the rest of that key; without it such rows are named, never deleted or copied, and keep the request
+  open. An order with the key of another customer who exists is his also below a category she made, with a declared key
+  or without one: it is no longer offered for deletion as "her row that also concerns others". The question about her
+  row that rows of others point at says in how many of their rows a column is emptied. Her number written another way
+  (`007`, `7.0`, `+7`) is found and counted. A guest (`0`, `-1`, empty) and a customer who is gone are nobody, not
+  another customer. Where his row needs hers through a link that may not be empty, the question says that her row
+  stays and names `--mode anonymize`. New in the JSON of a plan: `sharedKey`, `written` and `usedBy` in `uncovered`,
+  `loses` and `held` in a decision of the kind `shared`. "Hers" about a place (`--place t.c=hers`) no longer takes the
+  rows of another customer that hang below those rows: they stay, the row of hers they need stays, and the request
+  stays open. A row below hers whose own column of a customer is empty or names nobody (a guest order in her
+  category) is a question of its own (`nobody` in `uncovered`) and is neither deleted nor copied before the answer.
+  Rows the program kept itself are no longer reported as rows "the database kept in spite of the operation".
+  A row below hers with the number of another customer in a column that only may name a person (`autor_id`) is his
+  after every answer; `notPerson` for the column, offered in the dialog, says that it never names a customer. A place
+  of more than 500 rows is no longer held as a whole: only the rows that rows of others hang below stay (`heldBelow`).
+  The copy asks about a row of nobody also below a row a person put into the copy or called hers, and a guest or a
+  customer who is gone behind a link of the config is nobody, as in a column without a link.
 
 - **Reports use the words of their reader:** "Nic nie blokuje, ale N pytań czeka" while questions wait; data no longer
   kept are named; a report about a request with nothing compared is called "Raport realizacji wniosku"; both reports say
@@ -216,6 +239,10 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   that fits several fields counts for none of them, and `check` says so in Polish.
 - **A deletion plan approved before this version has to be looked at again.** The code of a plan now also holds
   the text of everything that runs by itself in the database, so an old code never fits.
+- **A plan is stale once data of the person stands in a place that the plan did not name**, for example in a table of
+  another schema that was empty when the plan was made, or in a log. The run stops before the first change and asks for a
+  new plan. Before, the place was named only after the deletion. More rows in a place that the plan named change nothing.
+  When the run had no time to search some places, the stop says so, names them and `searchTimeoutMs`.
 - **`stonekeep migracja`** writes the full names into the map, the config, the policy and the record: a preview
   first, `--apply` with a backup, `--undo`. An unclear name is left open and listed.
 - **`pr` and `wydanie` follow personal data between functions and files, in TypeScript, JavaScript and PHP.** Until
@@ -284,6 +311,20 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
 - **The advice on the record of processing (Art. 30) names the adopted change:** once the new Art. 30(5) is
   in force, most companies under 1000 people keep the record only for high-risk processing. The rule of
   today still comes first; the date enters after publication in the Official Journal.
+- **`stonekeep delete` and `export` no longer take lists for people.** The address of a customer "concerned other
+  people" because it lies in a country, and her cart because it has a language, so every request in a shop such as
+  PrestaShop had questions and no copy was made. A lone column `name`, `nazwa`, `title` or `label` does not make a
+  table of people any more; the name of a role, a surname, a birth date, or a name beside an e-mail, phone, address or
+  login does. `unrelatedTables` counts here too. A small number that equals hers in a column such as
+  `currencies.decimals` is named (`byChance`) and no question; so are the lists in which no name was looked for
+  (`lists`). A table without a row is named (`empty`) instead of asked about. A row that names another person stays one.
+- **No answer about something else deletes, changes or copies a row of another customer.** A row that its own key
+  gives to somebody else (`klient_id = 2`, with a key or without one) is never pulled in over a link of the config or
+  one the program infers, nor through a list she added an entry to; a copy never holds it. Her pointer to a list
+  (`kraj_id`) is no longer taken for a number of hers.
+- **Evidence of people in a table outweighs its name.** A birth date, a state number, a name that is no label, an own
+  e-mail or phone make a table one of people also when it is called `zespol`, `sklep` or `workspace`. A carrier with
+  a phone of its own is a question now.
 - **`delete` and `export` ask before they write your answers** into `stonekeep.connector.yaml`. They show the lines and
   keep the file as it was beside it (`stonekeep.connector.yaml.kopia-1`). The dry run wrote them without a word and
   ended with "niczego nie zmieniono"; it speaks of the database now and names the file. **0.9.0 does not read a file
@@ -360,7 +401,29 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   On a large database more tables may be named as not reached; give the search more time there.
 - **The search reads each table fewer times.** A short comparison goes before the long pattern, the table of people is
   read once for everything somebody else may have too. A dry run in the terminal searches once. The
-  same places and the same spellings are looked for.
+  same places and the same spellings are looked for. The rows that were found are read with several processes of the
+  server where it has them.
+- **An address is found in the letters of every locale.** `İLKER@…`, `Straße@…` or a Greek address was made small here in
+  one way and by the database in another, and then not found even in the identical text. The same holds for databases with
+  the locale C, where a large `Ż` stays large.
+- **A phone with an extension is the phone.** `600 700 800 wew. 12` was looked for as 070 080 012. What follows `wew.`,
+  `w.`, `ext.`, `x` or `#` is left out now, here and in the rows of other people: several customers behind the phone of one
+  company no longer count as one person. A number of 7 or 8 digits is looked for as it stands.
+- **A short number of hers is no evidence in a column of whole numbers.** A phone of 7 digits found the row of a log
+  whose key had the same digits, and "hers" deleted it. A phone, or a number of up to 9 digits, is now looked for in
+  texts and in columns called like a phone; a value that is only digits never in the key of a row or in a column that
+  names a row elsewhere. A place found by such a number and by her address in a text asks about each column apart.
+- **A phone with an extension is that extension.** `22 123 45 67 wew. 15` of Bartek was offered as hers because she has
+  `wew. 12`. Now another extension of the same phone is somebody else, and a phone without one is neither; `w.` needs
+  its dot, because `w 5 minut` is a word.
+- **A database in LATIN2, WIN1250 or SQL_ASCII finds her address in large letters too.** Its `lower()` leaves `Ż` as
+  it is, and the other form of a letter was sent as a code of Unicode, which such a database reads as one of its own
+  encoding. Now each form is written as the encoding has it, and left out where it has not. With ICU tr-TR such a
+  database writes the small `I` as the sign 0x1A, and that counts as an `i` there.
+- **A value of her own row that another customer has too is said.** Her phone was not looked for, and the run still
+  said that her phone was. Now the report names the column, and a place with such a value says that another customer
+  has it, and offers nothing as hers.
+- **A table that ran out of time is in one list only.** It could stand among the searched tables as well.
 - **Codes are slow to guess against.** The code of a plan, the code to finish an erasure and the note of an interrupted
   run are keyed with scrypt, so none of them helps to try out the password of the database. A note that cannot be
   compared, of an earlier version or after a new password, says so instead of naming another person.
@@ -369,10 +432,32 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   written with `BEGIN ATOMIC` are read now, and a function behind an operator of your own is followed. Before, such a
   body was not seen at all, also where it writes to a table on another server.
 - **A look starts no function of yours that nobody accepted.** A dry run of an anonymization tried its placeholders
-  against `CHECK` constraints and domains, and that ran the functions behind them. Now it says what it did not try. What
+  against `CHECK` constraints and domains, and that ran the functions behind them. Now a value is tried only where the
+  whole rule is known to compute and nothing else, and the plan says what it did not try. What
   reading alone starts, such as a policy of row level security, is named before the first table is read, and the
   result does not say "nothing was changed" then.
+- **Two placeholders are compared with the operator of the unique index.** With `=` alone, an operator of yours could
+  answer for a column with a domain type, or where `public` stands first in `search_path`: it ran without a question,
+  and its answer decided the plan. Columns that an index only carries along (`INCLUDE`) are not compared any more.
+  Where a class of operators that you made would hash or sort the values, the look is left out and the plan says so.
+  It also says that an `EXCLUDE` constraint cannot be tried without writing. The look after a write uses the operators
+  of the server.
 - **The report names who declared a table unrelated**, with the day. The statement ends when the columns change.
+- **Nothing of ours reaches a part of a table on another server.** A partition or an inheriting table can be a foreign
+  table. A search of the local table went into it: the e-mail of the person was sent to the other server, and after an
+  answer about the table a deletion removed rows there, reported like rows of your own. Now the local parts are read one
+  by one, the foreign part is named as a place the program cannot search, and no answer about the whole table is taken.
+  A server that knows how (PostgreSQL 13 and newer with the updates of August 2024) refuses such tables to us as well.
+- **Large objects are named.** A column of type `oid` (or `lo`, a domain over them, an array) holds only the number of a
+  file inside the database, so the search passed it without a word and the request could be closed. Such a column is a
+  place the program cannot search now, as a `bytea` is, where its numbers lead to objects. Objects that no such column
+  names are one place of their own, `pg_catalog.pg_largeobject`. A number that leads to nothing asks nothing.
+- **"It stays, because ..." no longer closes a table that the program can never search**: files, an index of words, a
+  table on another server. Say once that nobody is in there (`unrelatedTables` or `notSearched`, with `on` and `by`), or
+  let a person look for the one case. For a table on another server the statement ends when it leads somewhere else.
+- **A confirmation of such a look says how, in a sentence, and belongs to its report.** "x" is refused. The number of a
+  report moved into the report of somebody else closes nothing. A report written by an older version has no seal: run
+  the dry run and the deletion again for such a place.
 - **An approval of a table no longer closes a case in which nobody searched it.** A search without time, a missing right
   and a failure are facts of one run. They have their own next step, and only a person who looked can settle them, for
   one report. The report says then that a person checked and not the program.

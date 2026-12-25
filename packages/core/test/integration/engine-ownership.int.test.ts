@@ -501,7 +501,7 @@ describe('traces that no key shows', () => {
     await sql(
       url,
       `CREATE TABLE users (id int PRIMARY KEY, email text, skan oid, stripe_customer_id text, auth0_user_id text);
-       CREATE TABLE zdarzenia (id int PRIMARY KEY, dane jsonb);
+       CREATE TABLE zdarzenia (id int PRIMARY KEY, dane jsonb); INSERT INTO zdarzenia VALUES (1, '{}');
        INSERT INTO users VALUES (1, 'a@example.test', lo_from_bytea(0, 'x'), 'cus_test', NULL);`,
     );
     const r = await run();

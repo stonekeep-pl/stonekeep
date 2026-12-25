@@ -20,6 +20,13 @@ export function qList(columns: readonly string[]): string {
  */
 export const asText = (expression: string): string => `(${expression})::text COLLATE "default"`;
 
+/** Equal, as the server means it. `=` alone is whatever stands first in `search_path` or fits best. */
+export const EQ = 'OPERATOR(pg_catalog.=)';
+/** Not equal, as the server means it. */
+export const NE = 'OPERATOR(pg_catalog.<>)';
+/** A text against a pattern, as the server means it: `~` alone is looked up in `search_path` too. */
+export const MATCHES = 'OPERATOR(pg_catalog.~)';
+
 /**
  * The type of a column as it is written, and for a domain the type under it: a value that is turned into a
  * domain runs the checks of that domain, and those may be functions of the shop.
@@ -103,7 +110,15 @@ export function sanitizeDbError(error: unknown, context: string): StonekeepError
     const parts = [
       `Database error ${code}${CONDITION_NAMES[code] ? ` (${CONDITION_NAMES[code]})` : ''} during ${context}`,
     ];
-    if (error.table) parts.push(`table "${error.table}"`);
+    // 42501 names the table only in its text. A name is taken from the English text alone, and only
+    // where it is a plain name: nothing else of a message of the server is ever repeated.
+    const denied =
+      code === '42501' && !error.table
+        ? /^permission denied for (?:table|view|materialized view|foreign table|relation) ([\p{L}_][\p{L}\p{N}_$]{0,62})$/u.exec(
+            error.message,
+          )?.[1]
+        : undefined;
+    if (error.table ?? denied) parts.push(`table "${error.table ?? denied ?? ''}"`);
     if (error.column) parts.push(`column "${error.column}"`);
     if (error.constraint) parts.push(`constraint "${error.constraint}"`);
     return new StonekeepError('DATABASE', parts.join(', '));
@@ -116,4 +131,39 @@ export function sanitizeDbError(error: unknown, context: string): StonekeepError
     'DATABASE',
     `Database connection or driver error during ${context}${code ? ` (${code})` : ''}`,
   );
+}
+
+/**
+ * A quoted name, a text, or a mark for a value outside both: `"cena$1"` and `'$1'` hold no mark. With the
+ * mark comes the type it is cast to on the spot (`$1::text`, `$2::text[]`), if any.
+ */
+const MARK = /"(?:[^"]|"")*"|'(?:[^']|'')*'|\$(\d+)(\s*::\s*[A-Za-z_][A-Za-z0-9_.]*(?:\s*\[\])?)?/g;
+
+/**
+ * A statement as the server can type it, with its values numbered again from 1.
+ *
+ * Only the values its text uses: a value that an optional part of the text would have used cannot be typed
+ * by the server (42P18), and with positional marks it would shift every value after it.
+ *
+ * And one mark for one type: the server types a mark once, by its first use, so `$1::text IS NOT NULL AND
+ * "id" = $1` compares an integer key with a text (42883). A value that is cast in one place and bare in
+ * another, or cast to two types, gets a mark for each, with the same value behind them. Every statement of
+ * a run passes here, so no statement has to remember it.
+ */
+export function onlyUsed(text: string, values: readonly unknown[]): [string, unknown[]] {
+  const kind = (cast?: string): string => (cast ?? '').replace(/\s+/g, '').toLowerCase();
+  /** `3` for the bare `$3`, `3::text` for the cast one: each is a mark of its own. */
+  const seen = new Map<string, number>();
+  for (const m of text.matchAll(MARK))
+    if (m[1] !== undefined) seen.set(`${m[1]}${kind(m[2])}`, Number(m[1]));
+  const used = [...seen].sort(([, a], [, b]) => a - b);
+  if (used.length === values.length && used.every(([, n], i) => n === i + 1))
+    return [text, [...values]];
+  const now = new Map(used.map(([key], i) => [key, i + 1]));
+  return [
+    text.replace(MARK, (whole: string, n?: string, cast?: string) =>
+      n === undefined ? whole : `$${now.get(`${n}${kind(cast)}`) ?? n}${cast ?? ''}`,
+    ),
+    used.map(([, n]) => values[n - 1]),
+  ];
 }

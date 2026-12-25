@@ -9,15 +9,18 @@ import { normalizeName } from '../normalize.js';
 import type { Catalog, ForeignKeyInfo } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
 import { buildScopes, isOwner, pointsAt, type Scope } from './graph.js';
-import { herKeys, keysFor } from './her-keys.js';
+import { herKeys, holdsKey, keysFor } from './her-keys.js';
 import { isClearKey, keyName, personKeys } from './key-names.js';
 import { hangingRows } from './hanging.js';
-import { andBelow } from './others.js';
+import { widen } from './links.js';
+import { andBelow, listsToName, rowsOfOthers } from './others.js';
+import { nobodyBelow, nowhere } from './places.js';
+import { hisOwn, nobodysOwn } from './walls.js';
 import { askOwnership } from './ownership.js';
 import type { PiiColumn } from './pii.js';
 import type { Looked, ToLook } from './looking.js';
 import { planRows, type RowId, type RowIds } from './row-plan.js';
-import { q } from './sql.js';
+import { EQ, q } from './sql.js';
 import type {
   CopyDecision,
   Decision,
@@ -51,6 +54,9 @@ export interface CopyPlan {
   notFound: NonNullable<DeleteResult['notFound']>;
   looked: NonNullable<DeleteResult['looked']>;
   shopWide: NonNullable<DeleteResult['shopWide']>;
+  byChance: NonNullable<DeleteResult['byChance']>;
+  lists: string[];
+  empty: string[];
   judged: NonNullable<DeleteResult['judged']>;
 }
 
@@ -98,6 +104,9 @@ export async function planCopy(
     notFound: [],
     looked: [],
     shopWide: [],
+    byChance: [],
+    lists: [],
+    empty: [],
     judged: [],
   };
   // Whose the rows are comes first: every other question is about her rows.
@@ -199,8 +208,8 @@ export async function planCopy(
       ...keysWithoutLink(catalog, config, table)
         .filter((c) => !/(?:mail|email)$/.test(normalizeName(c)))
         .map((c) => {
-          params.push(keysFor(herNumbers, c).map((k) => k.value));
-          return `(coalesce(${value(c)}, '') = '' OR ${value(c)} = ANY ($${params.length}::text[]))`;
+          const { hers } = holdsKey(catalog, table, c, keysFor(herNumbers, c), params, 'hers');
+          return `(coalesce(${value(c)}, '') ${EQ} '' OR coalesce(${hers}, false))`;
         }),
     ].join(' AND ');
   const without = (list: ReadonlyMap<string, ReadonlySet<RowId>>): Rows => {
@@ -252,7 +261,7 @@ export async function planCopy(
 
   // --- rows that no key gives to her
   const uncovered = uncoveredOf(scopes);
-  const { places, elsewhere, looked, guesses } = await look({
+  const { places, elsewhere, looked, guesses, empty } = await look({
     catalog,
     config,
     forPlaces: asCopy,
@@ -275,25 +284,46 @@ export async function planCopy(
   for (const one of [places.open, elsewhere].flat()) plan.uncovered.push(one);
   plan.looked = looked;
   plan.shopWide = guesses.shared;
+  plan.byChance = guesses.chance;
+  plan.empty = empty;
+  plan.lists = listsToName(catalog, config, pii, scopes);
   plan.notFound = places.notFound;
   plan.judged = places.judged;
-  for (const place of places.hers)
-    for (const [t, l] of await andBelow(
-      client,
-      catalog,
-      ids,
-      undefined,
-      new Map([[place.table, new Set(place.rows)]]),
-      nobodyElse,
-    ))
+  /**
+   * What hangs below rows a person called hers, for the copy. A row whose own column of a customer names
+   * nobody is not hers by the row above it: it is asked about (`nobody` in `uncovered`), and what hangs
+   * below it waits with it, unless it is one of the rows called hers itself (`also`).
+   */
+  const belowSaid = async (start: Rows, also: Rows): Promise<void> => {
+    const under = await andBelow(client, catalog, ids, undefined, start, nobodyElse);
+    const asked: Rows = new Map();
+    for (const [t, l] of under) {
+      const nobody =
+        config.tables[t]?.owner === undefined ? nobodysOwn(catalog, config, t) : undefined;
+      const rows = [...l].filter(
+        (r) => start.get(t)?.has(r) !== true && also.get(t)?.has(r) !== true,
+      );
+      if (nobody === undefined || rows.length === 0) continue;
+      const params: unknown[] = [subject];
+      const among = ids.among(t, rows, params);
+      add(asked, t, await ids.matching(client, t, `${among} AND ${nobody.sql}`, params));
+    }
+    const waits = await andBelow(client, catalog, ids, undefined, asked);
+    for (const [t, l] of under)
       add(
         extra,
         t,
-        [...l].filter((r) => own.get(t)?.has(r) !== true),
+        [...l].filter((r) => own.get(t)?.has(r) !== true && waits.get(t)?.has(r) !== true),
       );
+  };
+  const saidHers: Rows = new Map();
+  for (const { table, rows } of places.hers) add(saidHers, table, rows);
+  for (const place of places.hers)
+    await belowSaid(new Map([[place.table, new Set(place.rows)]]), saidHers);
 
   // --- rows in which she is only named, and nobody else: whose else should they be?
   const onlyNamed: Rows = new Map();
+  const askedBelow: Rows = new Map();
   for (const table of catalog.tables.keys()) {
     if (table === person || config.tables[table]?.exclude === true) continue;
     const keys = personKeys(catalog, person, table);
@@ -325,19 +355,17 @@ export async function planCopy(
       const column = keyName(fk);
       const answer = said(table, column);
       if (answer === 'keep') {
-        for (const [t, l] of await andBelow(
-          client,
-          catalog,
-          ids,
-          undefined,
-          new Map([[table, new Set(these)]]),
-          nobodyElse,
-        ))
-          add(
-            extra,
-            t,
-            [...l].filter((r) => own.get(t)?.has(r) !== true),
-          );
+        // Rows below them that name nobody are asked about like below any other row of hers.
+        const start: Rows = new Map([[table, new Set(these)]]);
+        const below = nowhere();
+        await nobodyBelow(client, catalog, config, subject, answers, start, below, undefined);
+        for (const one of below.open) plan.uncovered.push(one);
+        for (const one of below.judged) plan.judged.push(one);
+        for (const [t, l] of below.asked ?? []) add(askedBelow, t, l);
+        const also: Rows = new Map();
+        for (const one of below.hers) add(also, one.table, one.rows);
+        await belowSaid(start, also);
+        for (const [t, l] of also) await belowSaid(new Map([[t, l]]), also);
         continue;
       }
       add(onlyNamed, table, these);
@@ -346,13 +374,38 @@ export async function planCopy(
       else plan.uncovered.push({ ...found, reason: 'only_named' });
     }
   }
+  // However it came here, a row that its own key gives to another customer is no part of her copy.
+  for (const [t, list] of extra) {
+    const his = hisOwn(catalog, config, t);
+    if (his === undefined || list.size === 0) continue;
+    const params: unknown[] = [subject];
+    const among = ids.among(t, list, params);
+    const theirs = await ids.matching(client, t, `${among} AND ${his}`, params);
+    if (theirs.size === 0) continue;
+    for (const r of theirs) list.delete(r);
+    plan.uncovered.push({ table: t, reason: 'shared_rows', rows: theirs.size, settled: true });
+    // And nothing that hangs below it: an item is in no copy that its own order is not in.
+    const under = await andBelow(client, catalog, ids, undefined, new Map([[t, theirs]]));
+    for (const [below, rows] of under) {
+      const there = extra.get(below);
+      const gone = [...rows].filter((r) => !(below === t && theirs.has(r)) && there?.delete(r));
+      if (gone.length > 0)
+        plan.uncovered.push({
+          table: below,
+          reason: 'shared_rows',
+          rows: gone.length,
+          settled: true,
+        });
+    }
+  }
   plan.extra = extra;
 
   // --- rows that hang on rows of the copy through a column nobody declared as a key
   const inside = without(own);
   for (const [t, l] of extra) add(inside, t, l);
   const known = new Map([...own].map(([t, l]) => [t, new Set(l)]));
-  for (const [t, l] of unowned) add(known, t, l);
+  for (const [t, l] of places.asked ?? []) add(known, t, l);
+  for (const [t, l] of askedBelow) add(known, t, l);
   const hanging = await hangingRows(client, catalog, config, ids, inside, known, nobodyElse);
   for (const one of hanging.open) plan.uncovered.push(one);
   plan.judged = [...plan.judged, ...hanging.kept];
@@ -412,7 +465,30 @@ export async function planCopy(
     plan.leftOut.push({ table, rows: list.size, columns: [...new Set(columns)].sort() });
   }
   plan.leftOut.sort((a, b) => (a.table < b.table ? -1 : 1));
-  plan.alsoOthers = [...rows.mentions]
+  // A row that an answer made hers gets the look that a row of the plan gets: what else it points at.
+  const mentions = new Map([...rows.mentions].map(([t, l]) => [t, new Map(l)]));
+  if ([...extra.values()].some((l) => l.size > 0)) {
+    const mine: Rows = new Map([...own].map(([t, l]) => [t, new Set(l)]));
+    for (const [t, l] of extra) add(mine, t, l);
+    // With the links that names imply, as the plan looks at her own rows.
+    const found = await rowsOfOthers(
+      client,
+      await widen(client, catalog, config),
+      asCopy,
+      ids,
+      mine,
+      subject,
+      isPeople,
+      new Map(),
+      extra,
+    );
+    for (const [t, l] of found.mentions)
+      for (const [r, column] of l) {
+        if (extra.get(t)?.has(r) !== true || mentions.get(t)?.has(r) === true) continue;
+        mentions.set(t, (mentions.get(t) ?? new Map<RowId, string>()).set(r, column));
+      }
+  }
+  plan.alsoOthers = [...mentions]
     .map(([table, list]) => {
       const inside = [...list].filter(([r]) => !isOut(table, r));
       return {

@@ -227,12 +227,14 @@ export async function watchRowsThatStay(
         const among = ids.among(table, rows.keys(), params);
         const holds = hers === undefined ? undefined : holdsHers(hers, params);
         const r = await client.query<{ k: string; v: string | null; h: string }>(
-          `SELECT ${ids.id(table)} AS k, lower(${q(c)}::text) AS v, ${holds === undefined ? 'false' : `coalesce(${holds(q(c))}, false)`}::text AS h
+          `SELECT ${ids.id(table)} AS k, ${q(c)}::text AS v, ${holds === undefined ? 'false' : `coalesce(${holds(q(c))}, false)`}::text AS h
              FROM ${qt(ids.schema, table)} WHERE ${among}`,
           params,
         );
         const holding = r.rows.filter(
-          (x) => x.h === 'true' || old.get(x.k)?.some((v) => x.v?.includes(v) === true) === true,
+          (x) =>
+            x.h === 'true' ||
+            old.get(x.k)?.some((v) => x.v?.toLowerCase().includes(v) === true) === true,
         );
         if (holding.length > 0) out.push({ ...finding(table, holding.length, [c]), holds: true });
         else if (changed.trigger.has(c))

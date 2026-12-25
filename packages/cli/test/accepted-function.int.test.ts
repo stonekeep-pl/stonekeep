@@ -57,6 +57,9 @@ it('the printed line is the whole answer, until the function is another one', as
   const first = await run();
   expect(first.code).toBe(EXIT_STOPPED);
   expect(first.out).not.toContain('od akceptacji');
+  // Each way out is said in words, not only by its technical name.
+  expect(first.out).toContain('uruchamia program na serwerze bazy');
+  expect(first.out).toContain('zdalny (rozszerzenie, język albo sterownik innego serwera)');
   // What nobody can follow is said, with what helps: the date of the next look.
   expect(first.out).toContain('reviewBy');
   const line = pasted(first.out);
@@ -77,4 +80,17 @@ it('the printed line is the whole answer, until the function is another one', as
 
   expect((await run(next)).code).toBe(0);
   expect(await sql(url, 'SELECT id FROM klienci')).toEqual([{ id: 2 }]);
+});
+
+it('what is only named in advance is printed as a possibility, not as something that happened', async () => {
+  url = await harness.newDatabase();
+  await sql(
+    url,
+    `CREATE TABLE klienci (id int PRIMARY KEY, email text); INSERT INTO klienci VALUES (1, 'ola@sklep.pl'), (2, 'jan@sklep.pl');
+     CREATE TYPE stan AS ENUM ('a'); CREATE FUNCTION na_tekst(s stan) RETURNS text LANGUAGE sql AS $$SELECT 'a'$$; CREATE CAST (stan AS text) WITH FUNCTION na_tekst(stan);`,
+  );
+  const { out } = await run();
+  expect(out).toMatch(/uwaga: samo czytanie tabel może uruchomić funkcje tej bazy: [^.]*na_tekst/);
+  expect(out).not.toMatch(/uruchomiono|uruchomiły się|uruchomiło/i);
+  expect(out).not.toContain('niczego nie zmieniono');
 });

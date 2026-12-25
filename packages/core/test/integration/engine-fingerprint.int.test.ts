@@ -9,7 +9,14 @@ import {
   parseConnectorConfig,
   type ScopeFinding,
 } from '../../src/engine/index.js';
-import { CONNECTOR_YAML, sql, startHarness, type PgHarness } from './harness.js';
+import {
+  CONNECTOR_YAML,
+  sql,
+  startHarness,
+  type PgHarness,
+  NO_ATOMIC,
+  majorVersion,
+} from './harness.js';
 
 const { pii } = loadEngineContext(CONNECTOR_YAML);
 let harness: PgHarness;
@@ -129,7 +136,8 @@ describe('a function that was accepted', () => {
     ]);
   });
 
-  it('a function written as SQL of the server has a text too', async () => {
+  it('a function written as SQL of the server has a text too', async (ctx) => {
+    if ((await majorVersion(url)) < 14) ctx.skip(NO_ATOMIC);
     const body = (n: number): string =>
       `CREATE OR REPLACE FUNCTION liczy() RETURNS int LANGUAGE sql BEGIN ATOMIC SELECT ${n}; END;`;
     await sql(url, `${SHOP} ${body(1)} ${fn('w', `${SENDS}; PERFORM liczy()`)}`);

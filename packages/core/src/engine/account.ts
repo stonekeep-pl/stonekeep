@@ -4,8 +4,10 @@
  * the search walked through: a place that some rule forgot is in it without a state, and that is open.
  */
 import type pg from 'pg';
+import { isDivided, isPart } from './parts.js';
 import { canHoldValue, isFile } from './coltypes.js';
 import type { ToLook } from './looking.js';
+import { plainType } from './sql.js';
 import type { UncoveredTable } from './types.js';
 import { keysWithoutLink, settledUnrelated } from './unclear-rows.js';
 
@@ -20,7 +22,7 @@ export type ColumnState =
   | 'owned'
   /** The database makes it of other columns of the same row. */
   | 'derived'
-  /** A view stores nothing; its tables are in this list. */
+  /** A view stores nothing, and a table made of parts neither; what they read is in this list. */
   | 'view'
   /** A part of a table that is in this list. */
   | 'partition'
@@ -42,9 +44,12 @@ interface Row {
   t: string;
   k: string;
   p: string;
+  d: string;
   e: string;
   c: string;
   ty: string;
+  /** Names a large object, also through a domain (`object-places.ts`). */
+  o: string;
   g: string;
 }
 
@@ -57,9 +62,10 @@ export async function accountFor(
   open: readonly UncoveredTable[],
 ): Promise<{ looked: LookedAt[]; left: UncoveredTable[] }> {
   const r = await client.query<Row>(
-    `SELECT n.nspname::text AS s, c.relname::text AS t, c.relkind::text AS k, c.relispartition::text AS p,
+    `SELECT n.nspname::text AS s, c.relname::text AS t, c.relkind::text AS k, ${isPart('c')}::text AS p,
+            (c.relkind = 'p' AND ${isDivided('c.oid')})::text AS d,
             (EXISTS (SELECT 1 FROM pg_depend e WHERE e.classid = 'pg_class'::regclass AND e.objid = c.oid AND e.deptype = 'e'))::text AS e,
-            a.attname::text AS c, y.typname::text AS ty, (a.attgenerated <> '')::text AS g
+            a.attname::text AS c, y.typname::text AS ty, (CASE WHEN y.typtype = 'd' THEN ${plainType('a.atttypid', '-1')} ELSE y.typname END ~ '^_?(oid|(.*[.])?lo)(\\[\\])?$')::text AS o, (a.attgenerated <> '')::text AS g
        FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace
        JOIN pg_type y ON y.oid = a.atttypid
       WHERE c.relkind IN ('r', 'p', 'm', 'f', 'v') AND a.attnum > 0 AND NOT a.attisdropped
@@ -100,8 +106,8 @@ function stateOf(
   open: readonly UncoveredTable[],
 ): ColumnState | undefined {
   const { catalog, config, around } = w;
-  if (x.k === 'v') return 'view';
-  // A partition is read through its table, also where it lies on another server.
+  if (x.k === 'v' || x.d === 'true') return 'view';
+  // A partition is read through its table, unless a part of that lies on another server (`parts.ts`).
   if (x.p === 'true') return 'partition';
   if (searched.get(table)?.has(x.c) === true) return 'searched';
   if (x.e === 'true') return 'extension';
@@ -113,13 +119,20 @@ function stateOf(
     return 'key';
   // Compared with her numbers because of its name; what was found or could not be compared is open.
   if (info && keysWithoutLink(catalog, config, table).includes(x.c)) return 'searched';
-  if (!canHoldValue(x.ty)) return 'no_value';
+  // The number of a large object is no value, but what lies behind it may be.
+  if (
+    open.some(
+      (u) => u.table === table && u.reason === 'not_searched' && u.columns?.includes(x.c) === true,
+    )
+  )
+    return 'open';
+  if (!canHoldValue(x.ty) || x.o === 'true') return 'no_value';
   const fields =
     info?.columns ?? around.relations.get(table)?.fields ?? around.stored.get(table)?.fields;
   if (
     config.tables[table]?.exclude === true ||
     // Only where nobody can look: a decision never stands in for a search that is possible.
-    ((isFile(x.ty) || x.ty === 'tsvector') &&
+    ((isFile(x.ty) || x.ty === 'tsvector' || x.o === 'true') &&
       config.tables[table]?.notSearched.some((n) => n.column === x.c) === true) ||
     (fields !== undefined && settledUnrelated(config, table, fields))
   )

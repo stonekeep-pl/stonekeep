@@ -60,6 +60,7 @@ import { identityHint } from './identity-hint.js';
 import { RECORDS_FILENAME, openRecords, passwordIn } from './records-file.js';
 import { hasLedger, openConfiguredLedger } from './evidence-commands.js';
 import { printRequestAssessment, reserveRunReport } from './request-status-command.js';
+import { noTableRightPl } from './parser-pl.js';
 import { explainLeftRun, leftRuns, startJournal, type NoteMarks } from './run-journal.js';
 import type { Io } from './index.js';
 
@@ -131,11 +132,20 @@ const EXPORT_STOPS: Readonly<Partial<Record<string, string>>> = {
 const DRY_RUN_NOTE = 'PRÓBA: w bazie niczego nie zmieniono.';
 const namesOf = (code: readonly { function: string }[]): string =>
   [...new Set(code.map((c) => c.function))].join(', ');
-/** "Nothing was changed" is true only where nothing of the shop ran. */
-const dryRunNote = (ran: DeleteResult['ran']): string =>
-  ran?.length
-    ? `PRÓBA: program niczego w bazie nie zapisał. Uruchomiły się jednak funkcje tej bazy: ${namesOf(ran)}. Co zrobiły poza nią, tego program nie widzi.`
-    : DRY_RUN_NOTE;
+/**
+ * "Nothing was changed" is true only where nothing of the shop ran. What was only named in advance is said as
+ * a possibility: the report must not state what nobody saw.
+ */
+const dryRunNote = ({ ran = [], mayRun = [] }: Pick<DeleteResult, 'ran' | 'mayRun'>): string =>
+  ran.length + mayRun.length === 0
+    ? DRY_RUN_NOTE
+    : `PRÓBA: program niczego w bazie nie zapisał.${
+        ran.length > 0 ? ` Wypróbowano jednak warunki, w których jest: ${namesOf(ran)}.` : ''
+      }${
+        mayRun.length > 0
+          ? ` Samo czytanie mogło uruchomić funkcje tej bazy: ${namesOf(mayRun)}.`
+          : ''
+      } Czy coś zrobiły poza nią, tego program nie widzi.`;
 const WHY_RAN: Readonly<Record<OwnCode['why'], string>> = {
   policy: 'zasada dostępu do wierszy',
   generated: 'kolumna wyliczana przy czytaniu',
@@ -153,7 +163,7 @@ const tellOwnCode = (io: Io): EngineLogger => {
     names.forEach((f) => told.add(f));
     if (names.length > 0)
       io.stderr(
-        `uwaga: samo czytanie tabel uruchamia funkcje tej bazy: ${names.join(', ')}. Tego nie da się ominąć. Jeśli nie wiesz, co robią, przerwij teraz.\n`,
+        `uwaga: samo czytanie tabel może uruchomić funkcje tej bazy: ${names.join(', ')}. Program nie może tego wykluczyć ani ominąć. Jeśli nie wiesz, co robią, przerwij teraz.\n`,
       );
   };
 };
@@ -167,19 +177,25 @@ function printTrusted(r: Pick<DeleteResult, 'trusted'>, io: Io): void {
   );
   if (blind.length > 0)
     io.stdout(
-      `${blind.join(', ')}: część tej drogi powstaje dopiero podczas działania (EXECUTE) albo jest biblioteką w C, więc zmiany tam program nie zauważy. Pomaga tylko ponowne sprawdzenie w terminie (reviewBy).\n`,
+      `${blind.join(', ')}: część tej drogi powstaje dopiero podczas działania (EXECUTE) albo jest kodem, którego program nie czyta (biblioteka w C, język taki jak plperlu), więc zmiany tam program nie zauważy. Pomaga tylko ponowne sprawdzenie w terminie (reviewBy).\n`,
     );
 }
-function printOwnCode(r: Pick<DeleteResult, 'ran' | 'untried'>, io: Io): void {
+function printOwnCode(r: Pick<DeleteResult, 'ran' | 'mayRun' | 'untried'>, io: Io): void {
   for (const c of r.ran ?? [])
-    io.stdout(`Uruchomiono funkcję tej bazy: ${c.function} (${c.on}, ${WHY_RAN[c.why]}).\n`);
+    io.stdout(`Wypróbowano: ${c.function} (${c.on}, ${WHY_RAN[c.why]}).\n`);
+  for (const c of r.mayRun ?? [])
+    io.stdout(
+      `Czytanie może uruchomić funkcję tej bazy: ${c.function} (${c.on}, ${WHY_RAN[c.why]}).\n`,
+    );
   for (const u of r.untried ?? [])
     io.stdout(
-      `${u.table} (${u.columns.join(', ')}): nie sprawdzono, czy baza przyjmie wartość zastępczą. Warunek ${u.guard} uruchamia ${u.functions.join(', ')}, a funkcji tej bazy nikt jeszcze nie zaakceptował.${
-        u.accept.length > 0
-          ? ` Po przeczytaniu: ${u.accept.map((a) => `{ connector: postgres, resource: 'trigger-function:${a.replaceAll("'", "''")}', reference: 'dlaczego', approvedBy: 'właściciel sklepu', approvedOn: 'RRRR-MM-DD' }`).join(', ')} w retentionApprovals.`
-          : ''
-      }\n`,
+      u.functions.length === 0
+        ? `${u.table} (${u.columns.join(', ')}): nie sprawdzono, czy baza przyjmie wartość zastępczą. Reguły ${u.guard} (EXCLUDE) nie da się wypróbować bez zapisu. Jeśli odrzuci tę wartość, przebieg zatrzyma się i wycofa zmiany w tej bazie.\n`
+        : `${u.table} (${u.columns.join(', ')}): nie sprawdzono, czy baza przyjmie wartość zastępczą. W warunku ${u.guard} jest coś, o czym nie wiadomo, czy tylko liczy: ${u.functions.join(', ')}. Nikt tego jeszcze nie zaakceptował.${
+            u.accept.length > 0
+              ? ` Po przeczytaniu: ${u.accept.map((a) => `{ connector: postgres, resource: 'trigger-function:${a.replaceAll("'", "''")}', reference: 'dlaczego', approvedBy: 'właściciel sklepu', approvedOn: 'RRRR-MM-DD' }`).join(', ')} w retentionApprovals.`
+              : ''
+          }\n`,
     );
 }
 const MODE_PL: Readonly<Record<DeleteMode, string>> = {
@@ -273,7 +289,10 @@ const UNTOUCHED: Readonly<Record<UncoveredTable['reason'], string>> = {
   linked_text: 'wiersze wskazują tę osobę, ich tekstu nikt nie wyczyścił',
 };
 /** What was left out on purpose, so that nobody takes it for looked at. */
-function printLooked(r: Pick<DeleteResult, 'looked' | 'shopWide'>, io: Io): void {
+export function printLooked(
+  r: Pick<DeleteResult, 'looked' | 'shopWide' | 'byChance' | 'lists' | 'empty'>,
+  io: Io,
+): void {
   const of = (r.looked ?? []).filter((t) => t.columns.some((c) => c.state === 'extension'));
   if (of.length > 0)
     io.stdout(
@@ -281,32 +300,96 @@ function printLooked(r: Pick<DeleteResult, 'looked' | 'shopWide'>, io: Io): void
     );
   for (const s of r.shopWide ?? [])
     io.stdout(
-      `${s.table}.${s.column}: adresy albo telefony z jej wierszy, które mają też inne osoby (${s.values}), to raczej dane sklepu. Nie szukano ich gdzie indziej.\n`,
+      s.grouped
+        ? `${s.table}.${s.column}: krótki numer telefonu tej osoby (7 lub 8 cyfr) liczę w tekstach tylko tam, gdzie tekst mówi, że to telefon, albo cyfry są pogrupowane. Samych 7 cyfr z rzędu nie uznano za nią.\n`
+        : s.own
+          ? `${s.table}.${s.column}: tę wartość tej osoby ma też inna osoba w tej tabeli, więc wskazuje ona nie tylko ją. Nie szukano jej w innych tabelach: jej wiersze z tą wartością mogą zostać. Sprawdź je ręcznie.\n`
+          : `${s.table}.${s.column}: adresy albo telefony z jej wierszy, które mają też inne osoby (${s.values}), to raczej dane sklepu. Nie szukano ich gdzie indziej.\n`,
     );
+  if (r.byChance?.length)
+    io.stdout(
+      `Liczby równe jej numerowi, uznane za przypadek: ${r.byChance.flatMap((t) => t.columns.map((c) => `${t.table}.${c}`)).join(', ')}.\n`,
+    );
+  if (r.lists?.length)
+    io.stdout(
+      `Listy, z których korzystają inne tabele. Szukano w nich numerów, e-maila i telefonu tej osoby, nazwiska nie: ${r.lists.join(', ')}.\n`,
+    );
+  if (r.empty?.length) io.stdout(`Puste: ${r.empty.join(', ')}.\n`);
 }
 /** Said every time: nobody should think that a name in a remark was looked for. */
 const SEARCHED_PL =
-  'Szukano e-maila, telefonu i numerów tej osoby. Imienia, nazwiska ani adresu w tekstach nie szukano.';
+  'Szukano e-maila, telefonu i numerów tej osoby. Imienia, nazwiska ani adresu w tekstach nie szukano. ' +
+  'Jej numerów nie szukano w kluczach wierszy ani w kolumnach, które wskazują wiersze innych tabel, a numeru krótszego niż 7 cyfr także wewnątrz dłuższego tekstu.';
 /** Why a place was left as it is, with what is known about it. */
 const NOT_SEARCHED: Readonly<Record<NonNullable<UncoveredTable['why']>, string>> = {
   time: 'zabrakło czasu na szukanie danych tej osoby, więc sprawa zostaje otwarta. Daj więcej czasu w konfiguracji konektora, np. 5 minut: connection: { searchTimeoutMs: 300000, statementTimeoutMs: 300000 }',
   type: 'pliki albo indeks wyszukiwania: tu nie umiem szukać danych tej osoby',
   no_rights: 'ta rola nie może tu czytać, więc nie szukano danych tej osoby',
   foreign: 'tabela na innym serwerze: nie szukano tu danych tej osoby',
+  foreign_part:
+    'część tej tabeli leży na innym serwerze (dziedziczy z niej tabela stamtąd), więc nie szukano danych tej osoby także w jej własnych wierszach',
+  objects:
+    'duże obiekty (pliki w bazie), których nie wskazuje żadna kolumna typu oid: tu nie umiem szukać danych tej osoby',
   unknown:
     'program nie przeszukał tych kolumn, choć powinien, więc sprawa zostaje otwarta. To błąd programu: zgłoś go',
   too_many: 'w jej wierszach jest za dużo różnych adresów i telefonów',
+  shared:
+    'tę wartość tej osoby ma też inna osoba, więc nie szukano jej w innych tabelach; sprawa zostaje otwarta, dopóki ktoś nie sprawdzi jej wierszy ręcznie',
 };
-const untouchedPl = (u: UncoveredTable): string => {
+/** Why rows stay that a table needs, or may need, which this role may not read. */
+const unreadPl = (tables: readonly string[], below = false, person?: 'goes' | 'gone'): string => {
+  const where = below ? 'do tych wierszy albo do wierszy pod nimi' : 'do tych wierszy';
+  const one = tables.length === 1;
+  const role = `rolą, która może ${one ? 'ją' : 'je'} czytać`;
+  // Another role finds her only while her own row is there: as in `WITHOUT_HER` of the report.
+  const way =
+    person === 'gone'
+      ? `Wpisu tej osoby już nie ma, więc żadne polecenie jej nie znajdzie: sprawdź te wiersze ręcznie ${role}, i zapisz wynik`
+      : `Uruchom polecenie ${role}${person === 'goes' ? ', przed wykonaniem planu: po nim wpisu tej osoby nie będzie i żadne polecenie już jej nie znajdzie' : ''}`;
+  return one
+    ? `tabela ${tables[0] ?? ''}, której ta rola nie może czytać, ma klucz obcy ${where}. Nie wiadomo, których z nich potrzebuje, więc zostają wszystkie. ${way}`
+    : `tabele ${tables.join(', ')}, których ta rola nie może czytać, mają klucze obce ${where}. Nie wiadomo, których z nich potrzebują, więc zostają wszystkie. ${way}`;
+};
+/** The way out for a script where a dialog would offer "this column never names a customer". */
+const guessedPl = (u: UncoveredTable): string =>
+  (u.guessed ?? [])
+    .map((g) => {
+      const table = g.slice(0, g.lastIndexOf('.'));
+      const c = g.slice(g.lastIndexOf('.') + 1);
+      return `. W wierszach pod nimi jest w kolumnie ${table}.${c} numer innego klienta. Jeśli ta kolumna nigdy nie wskazuje klienta (np. to numer pracownika), zapisz to w konfiguracji: tables: { ${table}: { notPerson: [{ column: ${c}, reason: 'dlaczego' }] } }`;
+    })
+    .join('');
+const untouchedPl = (u: UncoveredTable, person?: 'goes' | 'gone'): string => {
   const n = rowsPl(u.rows ?? 0);
   if (u.reason === 'materialized_view')
     return `widok zmaterializowany, ${n} z danymi tej osoby. Odśwież go: REFRESH MATERIALIZED VIEW ${u.table}`;
+  if (u.unreached)
+    return `tabela w innym schemacie ma klucz obcy do tabeli z tej sprawy, więc może wskazywać wiersze tej osoby. Ten przebieg czeka na odpowiedzi i tam nie zajrzał: po odpowiedziach plan to sprawdzi`;
   if (u.reason === 'other_schema' && u.rows !== undefined)
     return `w innym schemacie: ${n} z danymi tej osoby. Plan tam nie sięga, usuń je ręcznie`;
   // Her address in a line of a log is no key to a person.
   if (u.reason === 'looks_linked' && (u.values?.length ?? 0) > 0 && !u.guess?.length)
-    return `${n} z danymi, które wskazują tę osobę${u.people || u.theirs ? '. To wiersze innych osób: popraw je ręcznie' : ''}`;
+    return u.both?.length
+      ? `${n} z numerem tej osoby, które wskazują też inną osobę. Odpowiedź --place o nich nie rozstrzyga`
+      : `${n} z danymi, które wskazują tę osobę${u.people || u.theirs ? '. To wiersze innych osób: popraw je ręcznie' : ''}`;
+  // Found, and nobody has said yet whose it is.
+  if (u.reason === 'not_linked' && u.rows !== undefined && u.rows > 0)
+    return `${n} z danymi, które wskazują tę osobę. Nikt jeszcze nie rozstrzygnął, czyje to wiersze`;
+  if (u.side !== undefined)
+    return `${n} z tą samą wartością, co u tej osoby ${u.side.from.join(', ')}. Nikt jeszcze nie rozstrzygnął, czy to jej wiersze`;
+  if (u.notCleared)
+    return `${n} bez zmian mimo odpowiedzi „to jej dane”: anonimizacja nie obejmuje wierszy, których z tą osobą nie łączy żaden klucz. Usuń je zwykłym usuwaniem, bez --mode anonymize`;
+  if (u.heldBelow && u.unread?.length)
+    return `${rowsStayPl(u.rows ?? 0)} mimo odpowiedzi „to jej dane”: ${unreadPl(u.unread, true, person)}${u.emptied?.length ? `. Znika z nich tylko numer tej osoby (${u.emptied.join(', ')})` : ''}`;
+  if (u.heldBelow && u.emptied?.length)
+    return `${rowsStayPl(u.rows ?? 0)} mimo odpowiedzi „to jej dane”: zależą od nich wiersze innych osób albo zapisy, które muszą zostać. Znika z nich tylko numer tej osoby (${u.emptied.join(', ')})${guessedPl(u)}`;
+  if (u.heldBelow)
+    return `${n} bez zmian mimo odpowiedzi „to jej dane”: zależą od nich wiersze innych osób albo zapisy, które muszą zostać${guessedPl(u)}`;
+  if (u.nobody !== undefined)
+    return `${n} pod wierszami tej osoby (${u.nobody.parent}) bez wpisanej osoby. Nikt jeszcze nie rozstrzygnął, czyje to wiersze`;
   if (u.reason !== 'not_searched') return UNTOUCHED[u.reason];
+  if (u.file)
+    return 'tabela czyta plik albo wynik programu na serwerze bazy (file_fdw): nie szukano tu danych tej osoby';
   return u.why === 'too_many'
     ? `${NOT_SEARCHED.too_many}, ${u.more ?? 0} z nich nie szukano w innych tabelach`
     : NOT_SEARCHED[u.why ?? 'time'];
@@ -380,6 +463,7 @@ function printDelete(r: DeleteResult, io: Io): void {
   io.stdout(
     `${r.mode === 'delete' ? 'Plan usunięcia' : 'Plan czyszczenia danych'} (klucza osoby nie pokazuję):\n`,
   );
+  const person = r.personGoes ? (r.dryRun ? 'goes' : 'gone') : undefined;
   const w = r.steps.reduce((w, s) => Math.max(w, s.table.length), 5);
   for (const s of r.steps) {
     const cols = s.columns.length > 0 ? `  [${s.columns.join(', ')}]` : '';
@@ -396,21 +480,29 @@ function printDelete(r: DeleteResult, io: Io): void {
   for (const f of r.refusals ?? [])
     if (f.cause !== 'unseen_function')
       io.stdout(
-        `  ODMOWA     ${f.table}: ${REFUSED[f.cause] ?? 'baza skasowałaby tu wiersze poza planem'}${f.rows === null ? '' : ` (${rowsPl(f.rows)})`}\n`,
+        `  ODMOWA     ${f.table}: ${REFUSED[f.cause] ?? 'baza skasowałaby tu wiersze poza planem'}${f.rows === null ? '' : ` (${rowsPl(f.rows)})`}${f.unread?.length ? ', a tej tabeli ta rola nie może czytać, więc nie wiadomo, ile i czyje. Uruchom polecenie rolą, która może ją czytać, albo zmień ten klucz obcy w bazie tak, żeby nie kasował wierszy' : ''}\n`,
       );
   for (const u of r.uncovered ?? [])
     io.stdout(
-      `  bez zmian  ${u.table}${u.columns?.length ? ` (${u.columns.join(', ')})` : ''}: ${untouchedPl(u)}${u.parent !== undefined ? ` ${u.parent}` : ''}\n`,
+      `  bez zmian  ${u.table}${u.columns?.length ? ` (${u.columns.join(', ')})` : ''}: ${untouchedPl(u, person)}${u.parent !== undefined ? ` ${u.parent}` : ''}\n`,
     );
   if (r.unrelated?.length)
     io.stdout(`  uznane za niezwiązane z tymi osobami: ${r.unrelated.join(', ')}\n`);
   for (const t of r.statements ?? [])
     io.stdout(
-      `    ${t.table}: ${t.reason} (${t.on ?? 'bez daty'}, ${t.by ?? 'nie zapisano, kto'}). Przestaje obowiązywać, gdy zmienią się kolumny.\n`,
+      `    ${t.table}${t.column !== undefined ? `.${t.column}` : ''}: ${t.reason} (${t.on ?? 'bez daty'}, ${t.by ?? 'nie zapisano, kto'}). Przestaje obowiązywać, gdy zmienią się kolumny.\n`,
     );
   for (const f of r.sideEffects ?? [])
     io.stdout(
-      `  sprawdź    ${f.trigger === undefined ? f.table : `${f.table}.${f.trigger}`}: ${CHECK[f.cause] ?? f.cause}\n`,
+      `  sprawdź    ${f.trigger === undefined ? f.table : `${f.table}.${f.trigger}`}: ${CHECK[f.cause] ?? f.cause}\n` +
+        (f.unread?.length ? `             ${unreadPl(f.unread, false, person)}.\n` : '') +
+        (f.guessed ?? [])
+          .map((g) => {
+            const t = g.slice(0, g.lastIndexOf('.'));
+            const c = g.slice(g.lastIndexOf('.') + 1);
+            return `             wiersze, które ich potrzebują, mają w kolumnie ${g} numer innego klienta, więc są jego. Jeśli ta kolumna nigdy nie wskazuje klienta (np. to numer pracownika), zapisz to w konfiguracji: tables: { ${t}: { notPerson: [{ column: ${c}, reason: 'dlaczego' }] } }\n`;
+          })
+          .join(''),
     );
   if (r.subjectFound === false) {
     io.stdout('Nie ma osoby o tym kluczu: niczego nie próbowano zmienić.\n');
@@ -449,7 +541,7 @@ function printDelete(r: DeleteResult, io: Io): void {
       `UWAGA: ${rowsPl(r.alsoOthers.reduce((n, a) => n + a.rows, 0))} z ${r.dryRun ? 'usuwanych' : 'usuniętych'} dotyczy też innych osób: ${r.alsoOthers.map((a) => `${a.table} ${a.rows}`).join(', ')}.\n`,
     );
   io.stdout(
-    `${r.dryRun ? dryRunNote(r.ran) : `Gotowe: w jednej transakcji zmieniono ${rowsPl(r.totalRows)}.`}\n`,
+    `${r.dryRun ? dryRunNote(r) : `Gotowe: w jednej transakcji zmieniono ${rowsPl(r.totalRows)}.`}\n`,
   );
 }
 
@@ -511,7 +603,12 @@ const BASIS_PL: Readonly<Record<PickedRecords['basis'], string>> = {
 };
 const FATE_PL = { delete: 'usunięcia', anonymize: 'wyczyszczenia' } as const;
 
-export function printDeletionReport(r: DeletionReport, io: Io): void {
+export function printDeletionReport(
+  r: DeletionReport,
+  io: Io,
+  /** Answers of the dialog that are kept nowhere: a command that the report advises repeats them. */
+  said: readonly PlaceAnswer[] = [],
+): void {
   const label = r.stopped
     ? 'ZATRZYMANO'
     : { completed: 'ZAKOŃCZONO', partial: 'CZĘŚCIOWY BŁĄD', failed: 'BŁĄD' }[r.status];
@@ -537,6 +634,8 @@ export function printDeletionReport(r: DeletionReport, io: Io): void {
       );
     if (c.note !== undefined) io.stdout(`  informacja: ${c.note}\n`);
     if (c.error) io.stdout(`  błąd: ${c.error.message}\n`);
+    const rights = c.error ? noTableRightPl(c.error.message, r.dryRun) : undefined;
+    if (rights !== undefined) io.stdout(`  wskazówka: ${rights}\n`);
     io.stdout('\n');
   }
   // Why a run stopped is said in Polish at the end (`Zatrzymano:`).
@@ -544,7 +643,7 @@ export function printDeletionReport(r: DeletionReport, io: Io): void {
   // The plan of the database ends with the same line already.
   if (r.dryRun && !r.stopped && !r.connectors.some((c) => c.database))
     io.stdout(`${DRY_RUN_NOTE}\n`);
-  printRequestStatus(r, io);
+  printRequestStatus(r, io, placeArgs(said));
 }
 
 const TECHNICAL_PL: Readonly<Record<DeletionReport['status'], string>> = {
@@ -554,10 +653,10 @@ const TECHNICAL_PL: Readonly<Record<DeletionReport['status'], string>> = {
 };
 
 /** Operator summary in Polish: the technical status is not the answer to "can we close the request". */
-function printRequestStatus(r: DeletionReport, io: Io): void {
+function printRequestStatus(r: DeletionReport, io: Io, places = ''): void {
   if (r.stopped) io.stdout(`\nZatrzymano: ${r.stopped.messagePl}\n`);
   else io.stdout(`\nStan techniczny: ${TECHNICAL_PL[r.status]}\n`);
-  printRequestAssessment(r.request, io, r.id);
+  printRequestAssessment(r.request, io, r.id, places);
   if (!r.dryRun && r.request.nextActions.some((a) => a.code === 'do_manual_step'))
     io.stdout(
       'Instrukcje kroków ręcznych, kto je robi i do kiedy: stonekeep request-status <raport z -o>\n',
@@ -905,18 +1004,24 @@ function printAccounts(accounts: readonly ShownAccount[], io: Io): void {
 export function nextAfterPlan(
   plan: { code: string; expiresAt: string },
   pilot: boolean = PILOT,
+  /** Answers of the dialog that are kept nowhere: the plan counts on them, so the line repeats them. */
+  said: readonly PlaceAnswer[] = [],
 ): string {
+  const places = placeArgs(said);
   return pilot
     ? '\nTu kończy się wersja pilotażowa: pokazuje plan i niczego nie usuwa. Pełna wersja zapyta o zgodę, wykona dokładnie ten plan i zapisze dowód.\n'
-    : `\nKod tego planu, ważny do ${plan.expiresAt}:\n  ${plan.code}\n` +
-        `Aby wykonać dokładnie ten plan, powtórz polecenie z: --apply --plan ${plan.code}\n`;
+    : (said.length > 0
+        ? `\nOdpowiedzi o wierszach, których z tą osobą nie łączy żaden klucz (${said.length}), dotyczą tylko tej sprawy. Nie ma ich w konfiguracji, więc następne polecenie musi je powtórzyć:${places}\n`
+        : '') +
+        `\nKod tego planu, ważny do ${plan.expiresAt}:\n  ${plan.code}\n` +
+        `Aby wykonać dokładnie ten plan, powtórz polecenie z: --apply --plan ${plan.code}${places}\n`;
 }
 
-function printPlanCode(report: DeletionReport, io: Io): void {
+function printPlanCode(report: DeletionReport, io: Io, said: readonly PlaceAnswer[]): void {
   const { plan } = report;
   if (!plan || !report.dryRun || report.stopped) return;
   io.stdout(
-    nextAfterPlan(plan) +
+    nextAfterPlan(plan, PILOT, said) +
       (plan.coversPerson
         ? ''
         : 'Uwaga: kod nie obejmuje osoby, bo połączenie z bazą nie ma hasła i nie ma rejestru zgód. Sprawdź klucz sam.\n'),
@@ -934,6 +1039,8 @@ interface Questions {
 interface Talk {
   asked: Set<string>;
   places: PlaceAnswer[];
+  /** How many of `places` came with the command; the rest were said in the dialog. */
+  given: number;
   unsure: string[];
   /** The config that answers were written into, and the copy of what it was before this command. */
   saved?: { file: string; copy: string };
@@ -942,17 +1049,39 @@ const savedPl = ({ saved }: Talk): string | undefined =>
   saved &&
   `Zapisano tylko odpowiedzi w ${saved.file}; plik sprzed tego polecenia to ${saved.copy}.`;
 
+/** The word of `--place` for an answer. */
+function placeWord(a: PlaceAnswer): string {
+  return a.answer === 'leave'
+    ? 'leave'
+    : `${a.side ? 'side-' : ''}${a.shared ? 'shared-' : ''}${a.answer === 'hers' ? 'hers' : 'not-hers'}${a.from === undefined ? '' : `:${a.from}`}`;
+}
+/** The answers as a person types them: ` --place "t.c=hers"` for each. */
+function placeArgs(said: readonly PlaceAnswer[]): string {
+  return said.map((a) => ` --place "${a.table}.${a.column}=${placeWord(a)}"`).join('');
+}
+
 /** `newsletter.email=hers` */
 function placesFrom(values: readonly string[] | undefined): PlaceAnswer[] {
   return (values ?? []).map((v) => {
-    const m = /^([^.=]+)\.([^.=]+)=(hers|not-hers|leave)$/.exec(v);
-    if (!m?.[1] || !m[2])
+    const m =
+      /^([^.=]+)\.([^.=]+)=(hers|not-hers|shared-not-hers|leave|side-hers|side-not-hers)(?::([^.=:]+))?$/.exec(
+        v,
+      );
+    if (!m?.[1] || !m[2] || (m[4] !== undefined && !m[3]?.startsWith('side-')))
       throw new StonekeepError(
         'CONFIG',
-        '--place ma postać <tabela>.<kolumna>=hers, =not-hers albo =leave, tak jak wypisuje ją próba.',
+        '--place ma postać <tabela>.<kolumna>=hers, =not-hers, =side-hers, =side-not-hers, =shared-not-hers albo =leave, tak jak wypisuje ją próba. Po side-hers i side-not-hers może stać :<kolumna tej osoby>.',
       );
-    const answer = m[3] === 'hers' || m[3] === 'leave' ? m[3] : 'not_hers';
-    return { table: m[1], column: m[2], answer };
+    const said = m[3] ?? '';
+    const answer = said === 'leave' ? said : said.endsWith('not-hers') ? 'not_hers' : 'hers';
+    return {
+      table: m[1],
+      column: m[2],
+      answer,
+      ...(said.startsWith('shared-') ? { shared: true as const } : {}),
+      ...(said.startsWith('side-') ? { side: true as const } : {}),
+      ...(m[4] === undefined ? {} : { from: m[4] }),
+    };
   });
 }
 
@@ -1002,7 +1131,8 @@ async function settleDecisions(
     flags.mode === 'anonymize',
     forCopy,
   );
-  for (const x of [...questions.decisions, ...questions.uncovered]) asked.add(name(x));
+  for (const x of [...questions.decisions, ...questions.uncovered])
+    if (!answers.later.some((d) => d === x)) asked.add(name(x));
   // The same rows under another name once somebody pressed Enter: one question is enough.
   if (forCopy)
     for (const d of questions.decisions)
@@ -1237,11 +1367,11 @@ async function runDelete(
       io.stdout(`${JSON.stringify(report, null, 2)}\n`);
       return;
     }
-    printDeletionReport(report, io);
+    printDeletionReport(report, io, talk.places.slice(talk.given));
     const hint = report.dryRun ? identityHint(ctx) : undefined;
     if (hint !== undefined) io.stdout(`${hint}\n`);
     printAccounts(shown, io);
-    printPlanCode(report, io);
+    printPlanCode(report, io, talk.places.slice(talk.given));
     const saved = savedPl(talk);
     if (report.dryRun && saved !== undefined)
       io.stdout(`\nW bazie niczego nie zmieniono. ${saved}\n`);
@@ -1302,7 +1432,9 @@ async function runDelete(
     report =
       seenNow ??
       (await once(!flags.apply, {
-        ...(expectedPlan !== undefined ? { expectedPlan } : {}),
+        ...(expectedPlan !== undefined
+          ? { expectedPlan, planShownHere: flags.plan === undefined }
+          : {}),
         ...(journal
           ? {
               onFinishCode: (code) => {
@@ -1407,7 +1539,7 @@ export async function runEngineCommand(
           : error.reason === 'plan_changed'
             ? `Od pokazania planu baza się zmieniła (${error.findings.map((f) => f.table).join(', ')}). Nie utworzono pliku. Uruchom polecenie jeszcze raz i obejrzyj nowy plan.`
             : error.reason === 'scope_refused'
-              ? `Nie utworzono pliku: samo czytanie tabel uruchamia tu funkcje (na przykład przez zasady row level security), a w bazie jest coś, co sięga poza transakcję. Przeczytaj je i zatwierdź po nazwie w retentionApprovals (resource: 'trigger-function:<nazwa>'): ${error.findings.map((f) => f.function ?? f.table).join(', ')}.`
+              ? `Nie utworzono pliku: samo czytanie tabel może tu uruchomić funkcje (na przykład przez zasady row level security), a w bazie jest coś, co sięga poza transakcję. Przeczytaj je i zatwierdź po nazwie w retentionApprovals (resource: 'trigger-function:<nazwa>'): ${error.findings.map((f) => f.function ?? f.table).join(', ')}.`
               : EXPORT_STOPS[error.reason];
       // An early end must not pass over them in silence: what do the services hold about her?
       const services = flags.withProviders
@@ -1420,7 +1552,8 @@ export async function runEngineCommand(
           : asked
             ? `Usługi odczytano (${services.join(', ')}), ale ich danych też nie zapisano.\n`
             : `Nie zapytano usług: ${services.join(', ')}. Ich danych o tej osobie nikt jeszcze nie sprawdził.\n`;
-      const talk: Talk = { asked: new Set(), places: placesFrom(flags.place), unsure: [] };
+      const places = placesFrom(flags.place);
+      const talk: Talk = { asked: new Set(), places, given: places.length, unsure: [] };
       try {
         for (let now = ctx; ; now = engine.loadEngineContext(connectorPath)) {
           const copy = engine.createPostgresConnector(now, io.env, logger);
@@ -1540,7 +1673,8 @@ export async function runEngineCommand(
       }
     }
     case 'delete': {
-      const talk: Talk = { asked: new Set(), places: placesFrom(flags.place), unsure: [] };
+      const places = placesFrom(flags.place);
+      const talk: Talk = { asked: new Set(), places, given: places.length, unsure: [] };
       try {
         return await runDelete(ctx, connectorPath, flags, io, talk);
       } catch (error) {

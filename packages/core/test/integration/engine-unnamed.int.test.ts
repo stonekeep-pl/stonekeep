@@ -137,8 +137,18 @@ describe('rows below hers whose author is only a text, or nobody', () => {
        INSERT INTO comments VALUES (1, 1, 'Gosc', 'g@example.test', 'c', NULL), (2, 1, 'Ania', 'ania@inna.test', 'c', 1), (3, 1, NULL, NULL, 'c', NULL);`,
     );
     const r = await plan();
-    // Number 2 has her number: not one of the two.
-    expect(shared(r, 'comments')).toMatchObject({ rows: 2, unsigned: 1 });
+    // Number 2 has her number: not one of the two. Until 2db15ad the two were rows of hers that also
+    // concern others (`shared`, one of them unsigned). Their own column of a person is empty, so they are
+    // rows of nobody now: out of the plan, and asked about for the copy and the deletion alike.
+    expect(shared(r, 'comments')).toBeUndefined();
+    expect(r.uncovered).toContainEqual(
+      expect.objectContaining({
+        table: 'comments',
+        columns: ['post_id'],
+        rows: 2,
+        nobody: { parent: 'posts', columns: ['user_id'] },
+      }),
+    );
   });
 
   it('a row with her own key is hers, whatever else is written in it', async () => {
@@ -341,4 +351,31 @@ it('the number of a thing is no number of hers, also where its table has no key 
     .filter((u) => u.table === 'ruchy')
     .flatMap((u) => u.columns ?? []);
   expect(asked).toEqual(['zmiana_id']);
+});
+
+/**
+ * 344 of 1,000 generated shops ended every deletion and every copy with 42P18 on 0a9ec10: the statement
+ * about a second number of hers passed her key as $1 and, in a table without any other column of a
+ * person, did not use it.
+ */
+describe('a second number of hers beside a table with one column that may hold it', () => {
+  const SHOP = `CREATE TABLE users (id int PRIMARY KEY, email text, nr_klienta int);
+    INSERT INTO users VALUES (1, 'ola@sklep.test', 5), (2, 'jan@sklep.test', 6);
+    CREATE TABLE wnioski_txt (id int PRIMARY KEY, nr_klienta_txt text);`;
+  it.each(['', `INSERT INTO wnioski_txt VALUES (1, '5'), (2, '6');`])(
+    'the search runs, and her rows there are a question (%s)',
+    async (rows) => {
+      await sql(url, SHOP + rows);
+      const planned = await engine().delete('1', 'delete', { dryRun: true });
+      expect(planned.subjectFound).toBe(true);
+      const open = (planned.uncovered ?? []).filter((u) => u.table === 'wnioski_txt');
+      if (rows === '') expect(open.filter((u) => (u.rows ?? 0) > 0)).toEqual([]);
+      else
+        expect(open).toContainEqual(
+          expect.objectContaining({ rows: 1, side: { from: ['nr_klienta'] } }),
+        );
+      await expect(engine().export('1', { dryRun: true })).resolves.toBeDefined();
+      expect(await sql(url, 'SELECT id FROM wnioski_txt ORDER BY id')).toHaveLength(rows ? 2 : 0);
+    },
+  );
 });

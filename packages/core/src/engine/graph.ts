@@ -3,6 +3,7 @@ import type { Catalog, ForeignKeyInfo } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
 import { isClearKey, keyName, personKeys } from './key-names.js';
 import { q, qList, qTuple, qt } from './sql.js';
+import { hisOwn, nobodysOwn } from './walls.js';
 
 const MAX_DEPTH = 16;
 
@@ -22,6 +23,11 @@ export interface ScopeOptions {
   everyKey?: boolean;
   /** Leave out rows that a value two people have (an e-mail) gives to both: nobody can say whose. */
   onlyHers?: boolean;
+  /**
+   * Table and column of a key: a person said that the rows below hers over it that name nobody are hers.
+   * They are hers by the row above again, with everything the plan does for such rows.
+   */
+  nobodyHers?: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
 /**
@@ -122,6 +128,34 @@ export function buildScopes(
     if (!done.has(table)) {
       const keys = scope.via.map((fk) => pointsAt(schema, fk, predicate(fk.refTable)));
       scope.predicate = keys.length === 1 ? (keys[0] ?? 'false') : `(${keys.join(' OR ')})`;
+      // A row that its own key gives to another customer is his, however it was reached: see `walls.ts`.
+      // Reached over her own clear key it cannot be such a row. Where a person wrote `owner` for the
+      // table, a declared key named there decides, and only links of the config are held.
+      const person = config.subject.table;
+      const decided = config.tables[table]?.owner !== undefined;
+      const held = scope.via.some((fk) =>
+        decided ? fk.source !== 'database' : !(fk.refTable === person && isClearKey(fk, person)),
+      );
+      const walled = options.everyKey !== true && held;
+      // What its own column gives to nobody (empty, a guest) is not hers by the row above it either: a
+      // person is asked (`nobodyBelow`). Where a person wrote `owner`, that key decides.
+      const said = options.nobodyHers?.get(table);
+      const answered = scope.via
+        .filter((fk) => said?.has(fk.columns.at(-1) ?? '') === true)
+        .map((fk) => pointsAt(schema, fk, predicate(fk.refTable)));
+      const nobodys = walled && !decided ? nobodysOwn(catalog, config, table)?.sql : undefined;
+      const nobody =
+        nobodys !== undefined && answered.length > 0
+          ? `(${nobodys} AND NOT coalesce((${answered.join(' OR ')}), false))`
+          : nobodys;
+      const other = walled ? hisOwn(catalog, config, table) : undefined;
+      const his = other !== undefined && nobody !== undefined ? `(${other} OR ${nobody})` : other;
+      if (his !== undefined) {
+        const declared = scope.via
+          .filter((fk) => decided && fk.source === 'database')
+          .map((fk) => pointsAt(schema, fk, predicate(fk.refTable)));
+        scope.predicate = `(${scope.predicate} AND NOT (${his}${declared.length > 0 ? ` AND NOT coalesce((${declared.join(' OR ')}), false)` : ''}))`;
+      }
       if (options.onlyHers === true) {
         const others = scope.via.flatMap((fk) => {
           const hers = predicate(fk.refTable);

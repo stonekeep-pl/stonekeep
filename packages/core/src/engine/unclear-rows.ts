@@ -7,7 +7,7 @@ import type { Catalog, ForeignKeyInfo } from './catalog.js';
 import { valueKind } from './coltypes.js';
 import type { ConnectorConfig } from './config.js';
 import { pointsAt, type Scope } from './graph.js';
-import { namesSomebody, personKeys } from './key-names.js';
+import { namesOtherTable, namesOwnRow, namesSomebody, personKeys } from './key-names.js';
 import type { PiiContext } from './pii.js';
 import type { Surroundings } from './scope.js';
 import { q, qt } from './sql.js';
@@ -24,6 +24,8 @@ export const keysWithoutLink = (
     .filter(
       (c) =>
         namesSomebody(c, config.subject.table) &&
+        !namesOtherTable(catalog, c, config.subject.table) &&
+        !namesOwnRow(catalog, table, c, config.subject.table) &&
         config.tables[table]?.notPerson.some((n) => n.column === c) !== true &&
         !catalog.foreignKeys.some((fk) => fk.table === table && fk.columns.includes(c)),
     );
@@ -46,6 +48,19 @@ export const looseKeys = (
     const columns = keysWithoutLink(catalog, config, table);
     return columns.length > 0 ? [{ table, reason: 'looks_linked', columns }] : [];
   });
+
+/**
+ * Without statements about tables on another server that lead somewhere else now. Their columns may be the
+ * same, and the table behind them another one.
+ */
+export function currentStatements(config: ConnectorConfig, around: Surroundings): ConnectorConfig {
+  const still = Object.entries(config.unrelatedTables).filter(
+    ([table, said]) => (around.stored.get(table)?.source ?? undefined) === said.source,
+  );
+  return still.length === Object.keys(config.unrelatedTables).length
+    ? config
+    : { ...config, unrelatedTables: Object.fromEntries(still) };
+}
 
 /** A decision about a table counts as long as the table has the columns it had then. */
 export const settledUnrelated = (

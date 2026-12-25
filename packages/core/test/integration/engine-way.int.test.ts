@@ -10,7 +10,14 @@ import {
   parseConnectorConfig,
   type DeleteResult,
 } from '../../src/engine/index.js';
-import { CONNECTOR_YAML, sql, startHarness, type PgHarness } from './harness.js';
+import {
+  CONNECTOR_YAML,
+  sql,
+  startHarness,
+  type PgHarness,
+  NO_ATOMIC,
+  majorVersion,
+} from './harness.js';
 
 const { pii } = loadEngineContext(CONNECTOR_YAML);
 let harness: PgHarness;
@@ -138,6 +145,9 @@ describe('what has nothing to do with it does not ask', () => {
 });
 
 describe('a function whose body the server keeps in its own form (BEGIN ATOMIC)', () => {
+  beforeEach(async (ctx) => {
+    if ((await majorVersion(url)) < 14) ctx.skip(NO_ATOMIC);
+  });
   const names = async (): Promise<(string | undefined)[]> =>
     ((await run()).refusals ?? []).map((f) => f.function);
   const FAR = `CREATE SERVER daleko FOREIGN DATA WRAPPER zdalny; CREATE FOREIGN TABLE zdalne_log (x text) SERVER daleko;`;

@@ -6,6 +6,7 @@ import type { DeletionReport } from '@stonekeep/connectors';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
 import { main, type Io } from '../src/index.js';
+import { notCarriedOut } from './carried-out.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'stonekeep-decisions-'));
 const file = join(dir, 'stonekeep.connector.yaml');
@@ -56,7 +57,9 @@ async function run(argv: string[], answers?: string[]) {
         }
       : {}),
   };
-  return { code: await main(argv, io), stdout, asked };
+  const code = await main(argv, io);
+  expect(notCarriedOut(argv, code, stdout)).toBeUndefined();
+  return { code, stdout, asked };
 }
 const DELETE = ['delete', '--subject-env', 'KTO'];
 
@@ -190,6 +193,9 @@ it('her address in a newsletter is asked about in every case, and only where it 
   expect(unsure.stdout).toContain('newsletter: w 1 wierszu jest jej adres e-mail (kolumna email).');
   const r = await run([...DELETE, '--apply', '-o', 'raport.json'], ['2', 'tak']);
   expect(r.code).toBe(0);
+  // Nobody said whose the row is, so the summary says just that.
+  expect(unsure.stdout).toContain('Nikt jeszcze nie rozstrzygnął, czyje to wiersze');
+  expect(unsure.stdout).not.toContain('bez powiązania z osobą');
   expect(await sql(url, 'SELECT id FROM newsletter')).toEqual([{ id: 2 }]);
   // nothing about it in the config: the next person is another question
   expect(readFileSync(file, 'utf8')).not.toContain('newsletter');

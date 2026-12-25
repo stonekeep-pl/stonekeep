@@ -132,7 +132,10 @@ describe('anonymize', () => {
   });
 
   it('keeps tables that hold only a question from passing without a word', async () => {
-    await sql(url, 'CREATE TABLE pacjenci (id int PRIMARY KEY, uwagi text)');
+    await sql(
+      url,
+      "CREATE TABLE pacjenci (id int PRIMARY KEY, uwagi text); INSERT INTO pacjenci VALUES (1, 'x');",
+    );
     const r = await anonymize('', true);
     expect(r.uncovered).toContainEqual({
       table: 'pacjenci',
@@ -299,7 +302,10 @@ describe('the copy for the person (art. 15)', () => {
   });
 
   it('says which tables it could not include', async () => {
-    await sql(url, 'CREATE TABLE pacjenci (id int PRIMARY KEY, uwagi text)');
+    await sql(
+      url,
+      "CREATE TABLE pacjenci (id int PRIMARY KEY, uwagi text); INSERT INTO pacjenci VALUES (1, 'x');",
+    );
     const r = await engine().export('1', { dryRun: true });
     expect(r.uncovered).toEqual([{ table: 'pacjenci', reason: 'not_linked', columns: ['uwagi'] }]);
   });

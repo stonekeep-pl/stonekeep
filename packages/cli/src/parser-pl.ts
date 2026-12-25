@@ -195,3 +195,41 @@ export function parserProblemPl(sentence: string): string {
   }
   return sentence;
 }
+
+/**
+ * 42501, in words: which right is missing, by what the run was doing when the server refused, and what to
+ * grant. Undefined for any other error. `message` is the sanitized one of the engine, which names the table
+ * only where the server named it plainly. `readsOnly`: the command changes nothing (a dry run, a copy), so
+ * the right can only be the one to read. Where nothing tells, no single right is named.
+ */
+export function noTableRightPl(message: string, readsOnly = false): string | undefined {
+  if (!/\b42501\b/.test(message)) return undefined;
+  const table = /table "([^"]+)"/.exec(message)?.[1];
+  const on = table ?? 'tabela';
+  const where = table === undefined ? 'jednej z tabel' : `tabeli ${table}`;
+  const step = /during (subject lock|delete on|detach on|anonymize on|copying)/.exec(message)?.[1];
+  const right =
+    step === 'detach on' || step === 'anonymize on'
+      ? 'UPDATE'
+      : step === 'delete on'
+        ? 'DELETE'
+        : step === 'copying' || readsOnly
+          ? 'SELECT'
+          : undefined;
+  const columns =
+    'Prawa tylko do pojedynczych kolumn nie wystarczą, bo program czyta i zmienia całe wiersze: nadaj prawo do całej tabeli albo odbierz jej prawa do pojedynczych kolumn. Tabelę, której rola nie może czytać wcale, program pomija, nazywa i zostawia wiersze, których ta tabela może potrzebować.';
+  if (right === 'SELECT')
+    return `Baza odmówiła dostępu (42501): ta rola nie może czytać całych wierszy ${where}. Niczego nie zmieniono. Nadaj jej prawo do całej tabeli (GRANT SELECT ON ${on} TO rola). ${columns}`;
+  // The lock (`SELECT ... FOR UPDATE`) needs both, and the server does not say which of them is missing.
+  if (step === 'subject lock')
+    return (
+      `Baza odmówiła dostępu (42501): blokada wiersza osoby przed zmianą wymaga praw SELECT i UPDATE do ${where}, a tej roli brakuje co najmniej jednego z nich. Niczego nie zmieniono. ` +
+      `Nadaj oba (GRANT SELECT, UPDATE ON ${on} TO rola) i uruchom polecenie ponownie.`
+    );
+  if (right !== undefined)
+    return (
+      `Baza odmówiła dostępu (42501): tej roli brakuje prawa ${right} do ${where}. Niczego nie zmieniono. ` +
+      `Nadaj je (GRANT ${right} ON ${on} TO rola) i uruchom polecenie ponownie.`
+    );
+  return `Baza odmówiła dostępu (42501)${table === undefined ? '' : ` do tabeli ${table}`}: tej roli brakuje jednego z praw, których potrzebuje to polecenie. Niczego nie zmieniono. Usuwanie i czyszczenie danych potrzebują praw SELECT, UPDATE i DELETE do tabel sprawy, a kopia danych samego SELECT. ${columns}`;
+}

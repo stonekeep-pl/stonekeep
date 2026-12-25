@@ -11,7 +11,7 @@ import {
   type ColumnInfo,
   type ForeignKeyInfo,
 } from '../src/engine/index.js';
-import { qt } from '../src/engine/sql.js';
+import { onlyUsed, qt } from '../src/engine/sql.js';
 
 const col = (over: Partial<ColumnInfo> = {}): ColumnInfo => ({
   name: 'email',
@@ -140,6 +140,62 @@ describe('Masker', () => {
     expect(defaultStrategy(col({ name: 'first_name' }), 'person-name')).toBe('first-name');
     expect(defaultStrategy(col({ name: 'postal_code' }), 'postal-address')).toBe('zip');
     expect(defaultStrategy(col({ udtName: 'jsonb', nullable: false }), 'x')).toBe('json-empty');
+  });
+});
+
+describe('a statement put together from optional parts', () => {
+  it('keeps what its text uses, numbered again, and nothing else', () => {
+    expect(onlyUsed('SELECT $1::int, $2::text', [1, 'a'])).toEqual([
+      'SELECT $1::int, $2::text',
+      [1, 'a'],
+    ]);
+    expect(onlyUsed('SELECT x = ANY ($2::text[])', ['key', ['5']])).toEqual([
+      'SELECT x = ANY ($1::text[])',
+      [['5']],
+    ]);
+    expect(onlyUsed('SELECT $3, $1, $3, $12', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])).toEqual([
+      'SELECT $2, $1, $2, $3',
+      [1, 3, 12],
+    ]);
+    expect(onlyUsed("SELECT 'a' ~ '^[0-9]+$'", ['key'])).toEqual(["SELECT 'a' ~ '^[0-9]+$'", []]);
+  });
+
+  it('gives a value that is needed in two types a mark for each', () => {
+    // The key of the request as a text, and bare beside an integer key: typed once, it is 42883.
+    expect(
+      onlyUsed('SELECT 1 WHERE $1::text IS NOT NULL AND "id" = $1 AND x = ANY ($2::text[])', [
+        7,
+        ['5'],
+      ]),
+    ).toEqual([
+      'SELECT 1 WHERE $1::text IS NOT NULL AND "id" = $2 AND x = ANY ($3::text[])',
+      [7, 7, ['5']],
+    ]);
+    // Two casts of one value are two marks; the same cast twice, written either way, is one.
+    expect(onlyUsed('SELECT $1::int, $1::text, $1 :: TEXT, $1::int', ['7'])).toEqual([
+      'SELECT $1::int, $2::text, $2 :: TEXT, $1::int',
+      ['7', '7'],
+    ]);
+    // Nothing to split: the statement stays as it was.
+    const same =
+      'SELECT 1 WHERE a = $1 AND b = $1 AND c = ANY ($2::text[]) AND d = ANY ($2::text[])';
+    expect(onlyUsed(same, ['k', ['5']])).toEqual([same, ['k', ['5']]]);
+  });
+
+  it('reads no mark inside a quoted name or a text: a column may be called "cena$1"', () => {
+    // Both values are used, by $1 and $2 outside the quotes: nothing may change.
+    const same = `SELECT "cena$3", 'od $4 do $1' FROM t WHERE "a""$5" = $1 AND b = $2`;
+    expect(onlyUsed(same, ['k', 'v'])).toEqual([same, ['k', 'v']]);
+    // $1 stands only inside quotes, so its value is left out and $2 becomes $1; the quoted parts stay.
+    expect(
+      onlyUsed(`SELECT "cena$1", 'it''s $1', "x""$1" FROM t WHERE "cena$2" = ANY ($2::text[])`, [
+        'key',
+        ['5'],
+      ]),
+    ).toEqual([
+      `SELECT "cena$1", 'it''s $1', "x""$1" FROM t WHERE "cena$2" = ANY ($1::text[])`,
+      [['5']],
+    ]);
   });
 });
 

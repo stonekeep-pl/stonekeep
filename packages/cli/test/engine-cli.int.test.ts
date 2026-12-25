@@ -12,6 +12,7 @@ import {
   type PgHarness,
 } from '../../core/test/integration/harness.js';
 import { EXIT_ERROR, EXIT_OK, main, type Io } from '../src/index.js';
+import { notCarriedOut } from './carried-out.js';
 import { needsPlan, planned } from './planned.js';
 
 let harness: PgHarness;
@@ -40,6 +41,7 @@ async function run(
     },
   };
   const code = await main([...argv, '--connector', CONNECTOR_YAML], io);
+  expect(notCarriedOut(argv, code, stdout)).toBeUndefined();
   transcript.push(stdout, stderr);
   return { code, stdout, stderr };
 }

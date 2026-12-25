@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import pg from 'pg';
+import { NOTHING_FOREIGN, letTriggersReachThem } from './parts.js';
 import { dateInZone } from '../dsar/calendar.js';
 import { summarizeBreach, type BreachImpact, type BreachTableImpact } from '../breach.js';
 import { CommitUnknownError, StonekeepError } from '../errors.js';
@@ -13,17 +14,20 @@ import { hangingRows } from './hanging.js';
 import { buildExportZip, sha256Hex, writeFileAtomic, type ExportTable } from './bundle.js';
 import { applyConfig, introspect, type Catalog } from './catalog.js';
 import { emptyTable, type ConnectorConfig } from './config.js';
+import { hisByGuess } from './walls.js';
+import { herKeys, holdsKey, keysFor } from './her-keys.js';
 import { buildScopes, childrenFirst, pointsAt, type Scope } from './graph.js';
 import { personKeys } from './key-names.js';
 import { withoutUnclearKeys } from './kinds.js';
-import { andBelow, holdsPeople } from './others.js';
+import { andBelow, holdsPeople, listsToName, usedLists } from './others.js';
 import { askOwnership, outgrownAnswers, askRetention } from './ownership.js';
 import { passwordMark } from './password-key.js';
-import { placeInto, placeSteps, withBelow } from './places.js';
+import { emptyStep, placeInto, placeSteps, withBelow } from './places.js';
 import { goingRows, planRows, type RowId, type RowPlan, type StayReason } from './row-plan.js';
 import { buildStatements, type PlannedStep, type Statements } from './statements.js';
 import { isMissing, schemaChanged, schemaMark, schemaText } from './schema-mark.js';
 import { largeObjectsOf, onlyHersGone } from './large-objects.js';
+import { objectColumns } from './object-places.js';
 import { Rehearsed, lookEverywhere, takeOver, type Looked, type ToLook } from './looking.js';
 import { shortly } from './short-reads.js';
 import { publications, replicationSlots } from './replication.js';
@@ -37,6 +41,7 @@ import {
   looseKeys,
   otherSchemas,
   rowsSharedByValue,
+  currentStatements,
   settledUnrelated,
 } from './unclear-rows.js';
 import { planFacts, retentionFindings, retentionVerdict } from './plan-facts.js';
@@ -44,6 +49,7 @@ import {
   EngineStop,
   acceptedTriggerTables,
   analyseScope,
+  unreadKeys,
   assertChangesCounted,
   assertOnlyPlanned,
   assertSameDay,
@@ -70,6 +76,7 @@ import {
   q,
   qList,
   qt,
+  qTuple,
   rawTypes,
   sanitizeDbError,
 } from './sql.js';
@@ -94,6 +101,7 @@ import type {
   StepReport,
   UncoveredTable,
   UntriedValue,
+  Statement,
 } from './types.js';
 
 type Types = typeof rawTypes | typeof exportTypes;
@@ -131,6 +139,19 @@ const textColumns = (catalog: Catalog, table: string): string[] =>
     .filter((c) => !NO_TEXT.test(c.udtName) && !isLink(catalog, table, c.name))
     .map((c) => c.name);
 
+type Loses = NonNullable<Extract<Decision, { kind: 'shared' }>['loses']>;
+type Held = NonNullable<Extract<Decision, { kind: 'shared' }>['held']>;
+
+/** The rows that hold hers, with the columns that make them his only by a guess about their name. */
+function heldBy(catalog: Catalog, config: ConnectorConfig, rows: number, keys: string[]): Held {
+  const by = [...new Set(keys)].sort();
+  const guessed = by.flatMap((b) => {
+    const t = b.slice(0, b.lastIndexOf('.'));
+    return hisByGuess(catalog, config, t).map((c) => `${t}.${c}`);
+  });
+  return { rows, by, ...(guessed.length > 0 ? { guessed } : {}) };
+}
+
 /**
  * Rows of other tables that hang below the shared rows of each asked table and go only if those are
  * deleted. Counted as if every one of these questions were answered "delete", because answers work
@@ -143,7 +164,8 @@ async function belowShared(
   plan: { rows: RowPlan; replan: (other: ConnectorConfig) => Promise<RowPlan> },
   going: ReadonlyMap<string, readonly RowId[]>,
   asked: readonly string[],
-): Promise<Map<string, { table: string; rows: number }[]>> {
+  around: Surroundings,
+): Promise<Map<string, { below: { table: string; rows: number }[]; loses: Loses; held?: Held }>> {
   const tables = { ...config.tables };
   for (const table of asked)
     tables[table] = {
@@ -151,13 +173,58 @@ async function belowShared(
       sharedRows: { action: 'delete', reason: 'what if' },
     };
   const then = await plan.replan({ ...config, tables });
-  const out = new Map<string, { table: string; rows: number }[]>();
+  const out = new Map<
+    string,
+    { below: { table: string; rows: number }[]; loses: Loses; held?: Held }
+  >();
   for (const table of asked) {
     const start = plan.rows.shared.get(table) ?? new Map<RowId, string>();
     const under = await andBelow(client, catalog, then.ids, then.own, new Map([[table, start]]));
-    out.set(
-      table,
-      [...under]
+    // Rows that stay whatever is answered: a row that stays needs them, and its link may not be empty.
+    const needed = [...start.keys()].flatMap((r) => {
+      const stays = then.stay.get(table)?.get(r);
+      return stays?.reason === 'needed' ? [stays] : [];
+    });
+    // Rows of other people that point at what goes then: they stay and lose that link.
+    const loses: Loses = [];
+    for (const cut of then.cuts) {
+      if (!under.has(cut.fk.refTable)) continue;
+      const now = plan.rows.cuts.find(
+        (c) => c.fk.table === cut.fk.table && c.fk.name === cut.fk.name,
+      )?.rows;
+      const rows = [...cut.rows].filter(
+        (r) => now?.has(r) !== true && then.own.get(cut.fk.table)?.has(r) !== true,
+      ).length;
+      if (rows > 0)
+        loses.push({
+          table: cut.fk.table,
+          columns: [...cut.values.keys()],
+          rows,
+          value: [...cut.values.values()].every((v) => v === null) ? 'empty' : 'placeholder',
+        });
+    }
+    // And rows of another schema, where the plan cuts nothing: the database empties their key itself.
+    for (const fk of around.foreignKeys) {
+      const child = around.relations.get(fk.child);
+      const parent = around.relations.get(fk.parent);
+      if (fk.onDelete !== 'n' || !child?.readable || child.rowSecurity) continue;
+      if (child.schema === catalog.schema || parent?.schema !== catalog.schema) continue;
+      const before = new Set(going.get(fk.parent) ?? []);
+      const gone = goingRows(then, fk.parent).filter(
+        (r) => under.get(fk.parent)?.has(r) === true && !before.has(r),
+      );
+      if (gone.length === 0) continue;
+      const params: unknown[] = [];
+      const among = then.ids.among(fk.parent, gone, params);
+      const counted = await client.query<{ n: string }>(
+        `SELECT count(*)::text AS n FROM ${qt(child.schema, child.name)} WHERE ${qTuple(fk.columns)} IN (SELECT ${qList(fk.refColumns)} FROM ${qt(parent.schema, parent.name)} WHERE ${among})`,
+        params,
+      );
+      const rows = Number(counted.rows[0]?.n ?? 0);
+      if (rows > 0) loses.push({ table: fk.child, columns: [...fk.columns], rows, value: 'empty' });
+    }
+    out.set(table, {
+      below: [...under]
         .flatMap(([name, list]) => {
           if (name === table) return [];
           const before = new Set(going.get(name) ?? []);
@@ -165,7 +232,18 @@ async function belowShared(
           return n > 0 ? [{ table: name, rows: n }] : [];
         })
         .sort((a, b) => (a.table < b.table ? -1 : 1)),
-    );
+      loses: loses.sort((a, b) => (a.table < b.table ? -1 : 1)),
+      ...(needed.length > 0
+        ? {
+            held: heldBy(
+              catalog,
+              config,
+              needed.length,
+              needed.map((s) => s.by),
+            ),
+          }
+        : {}),
+    });
   }
   return out;
 }
@@ -193,6 +271,30 @@ const columnsOf = (around: Surroundings, table: string): string[] =>
       around.stored.get(table)?.fields.map((f) => f.name) ??
       []),
   ].sort();
+
+/** What people said about tables, and about columns nobody can search, in the order of their names. */
+function statementsOf(config: ConnectorConfig): Statement[] {
+  const said = (x: { reason: string; on?: string | undefined; by?: string | undefined }) => ({
+    reason: x.reason,
+    ...(x.on !== undefined ? { on: x.on } : {}),
+    ...(x.by !== undefined ? { by: x.by } : {}),
+  });
+  return [
+    ...Object.entries(config.unrelatedTables).map(([table, x]) => ({ table, ...said(x) })),
+    ...Object.entries(config.tables).flatMap(([table, t]) =>
+      t.notSearched.map((x) => ({ table, column: x.column, ...said(x) })),
+    ),
+  ].sort((a, b) => (a.table < b.table ? -1 : 1));
+}
+/** For a question about a table on another server: where it leads. */
+const withSource = (u: UncoveredTable, around: Surroundings): UncoveredTable => {
+  const far = u.why === 'foreign' ? around.stored.get(u.table) : undefined;
+  return {
+    ...u,
+    ...(far?.source !== undefined ? { source: far.source } : {}),
+    ...(far?.file === true ? { file: true } : {}),
+  };
+};
 
 /** Why a table of `unrelatedTables` cannot be one: the key that leads to it from the person. */
 function unrelatedButLinked(
@@ -391,7 +493,9 @@ export class PostgresConnector implements Connector {
       await client.query(
         `SET LOCAL statement_timeout = ${this.config.connection.statementTimeoutMs}`,
       );
-      await client.query(`SET LOCAL lock_timeout = ${this.config.connection.lockTimeoutMs}`);
+      await client.query(
+        `SET LOCAL lock_timeout = ${this.config.connection.lockTimeoutMs}; ${NOTHING_FOREIGN}`,
+      );
       const result = await fn();
       if (unchanged()) await client.query('ROLLBACK').catch(() => undefined);
       else if (begin.includes('READ ONLY')) await client.query('COMMIT');
@@ -713,9 +817,9 @@ export class PostgresConnector implements Connector {
         const catalog = await this.catalog(client);
         if (!(await onePerson(client, schema, this.config.subject, subject)))
           throw subjectNotFound();
-        const { config } = this;
         const { byTable } = this.piiByTable(catalog);
         const around = await readSurroundings(client, catalog.schema);
+        const config = currentStatements(this.config, around);
         const copy = await planCopy(
           client,
           catalog,
@@ -844,6 +948,7 @@ export class PostgresConnector implements Connector {
     const report = tables.map((t) => ({ table: t.table, rows: t.rows.length }));
     const { uncovered = [], alsoOthers = [], decisions = [], leftOut = [] } = plan ?? {};
     const { notFound = [], judged = [], looked = [], shopWide = [] } = plan ?? {};
+    const { byChance = [], lists = [], empty = [] } = plan ?? {};
     const missing = uncovered.filter((u) => u.settled !== true);
     const complete = decisions.length === 0 && missing.length === 0;
     const result: ExportResult = {
@@ -859,9 +964,12 @@ export class PostgresConnector implements Connector {
       ...(judged.length > 0 ? { judged } : {}),
       ...(looked.length > 0 ? { looked } : {}),
       ...(shopWide.length > 0 ? { shopWide } : {}),
+      ...(byChance.length > 0 ? { byChance } : {}),
+      ...(lists.length > 0 ? { lists } : {}),
+      ...(empty.length > 0 ? { empty } : {}),
       ...(decisions.length > 0 ? { decisions } : {}),
       ...(dryRun && uncovered.length > 0 ? { layout } : {}),
-      ...(this.started.length > 0 ? { ran: [...this.started] } : {}),
+      ...(this.started.length > 0 ? { mayRun: [...this.started] } : {}),
     };
     // A warning belongs to what is in the file, so a changed one counts like a changed row.
     for (const x of [...uncovered, ...alsoOthers, ...leftOut, ...judged, ...notFound])
@@ -903,6 +1011,10 @@ export class PostgresConnector implements Connector {
     mode: DeleteMode,
     subject: string,
     config: ConnectorConfig,
+    /** Tables, with the column, where a person said that the rows below hers that name nobody are hers. */
+    saidHers: ReadonlyMap<string, ReadonlySet<string>>,
+    /** See `unreadKeys`. */
+    unread?: ReadonlyMap<string, readonly string[]>,
   ): Promise<{
     rows: RowPlan;
     statements: Statements;
@@ -916,7 +1028,7 @@ export class PostgresConnector implements Connector {
     /** The rows under other answers about shared rows, which do not change the keys followed. */
     replan: (other: ConnectorConfig) => Promise<RowPlan>;
   }> {
-    const scopes = buildScopes(catalog, config, { stopAtRetained: true });
+    const scopes = buildScopes(catalog, config, { stopAtRetained: true, nobodyHers: saidHers });
     const { byTable } = this.piiByTable(catalog);
     const active = [...scopes.values()].filter((s) => !config.tables[s.table]?.retain);
     const order = childrenFirst(
@@ -935,6 +1047,8 @@ export class PostgresConnector implements Connector {
         order,
         (table) => holdsPeople(catalog, config, table, byTable),
         byTable,
+        new Set(saidHers.keys()),
+        unread,
       );
     const rows = await replan(config);
     const make = (choices: Choices): Statements =>
@@ -1062,6 +1176,7 @@ export class PostgresConnector implements Connector {
   ): UncoveredTable[] {
     const reachable = buildScopes(catalog, config, { stopAtRetained: false });
     const out: UncoveredTable[] = [];
+    const isList = usedLists(catalog, config, pii);
     for (const table of [...catalog.tables.keys()].sort()) {
       const settled = settledUnrelated(config, table, catalog.tables.get(table)?.columns ?? []);
       if (config.unrelatedTables[table] && reachable.has(table))
@@ -1093,7 +1208,7 @@ export class PostgresConnector implements Connector {
         if (linked || pii.has(table)) out.push({ table, reason: 'excluded' });
       } else {
         const keys = keysWithoutLink(catalog, config, table);
-        const columns = (pii.get(table) ?? []).map((c) => c.column);
+        const columns = isList(table) ? [] : (pii.get(table) ?? []).map((c) => c.column);
         const free = (catalog.tables.get(table)?.columns ?? [])
           .filter((c) => /^(?:jsonb?|hstore|xml)$/.test(c.udtName))
           .map((c) => c.name);
@@ -1135,23 +1250,30 @@ export class PostgresConnector implements Connector {
       let facts: PlanFacts | undefined;
       let retention: RetentionVerdict | undefined;
       let subjectFound = false as boolean;
+      /** Somebody accepted code that may write to another server. */
+      let reachesOut = false as boolean;
       // Before BEGIN: a refused query would abort the transaction.
       const server = await this.serverMark(client);
       const place = server ?? (await this.planMark(client));
       this.place ??= server ?? this.address();
       let decisions: Decision[] = [];
       let untried: UntriedValue[] = [];
-      let ran: readonly OwnCode[] = this.started;
+      const said = statementsOf(this.config);
+      let ran: readonly OwnCode[] = [];
       let elsewhere: string[] = [];
       let more: Pick<
         DeleteResult,
         | 'alsoOthers'
         | 'unlinked'
+        | 'personGoes'
         | 'notFound'
         | 'judged'
         | 'layout'
         | 'looked'
         | 'shopWide'
+        | 'byChance'
+        | 'lists'
+        | 'empty'
         | 'trusted'
       > = {};
       let needed = false;
@@ -1180,16 +1302,22 @@ export class PostgresConnector implements Connector {
         });
         // The catalog was read before this lock. Inside a dry run a change cannot be seen: see below.
         if (!dryRun && (await schemaMark(client, schema)) !== mark) throw schemaChanged();
-        let plan = await this.plan(client, catalog, mode, subject, config);
+        const saidHers = new Map<string, Set<string>>();
+        for (const a of options.places ?? [])
+          if (a.answer === 'hers' && a.side !== true)
+            saidHers.set(a.table, (saidHers.get(a.table) ?? new Set<string>()).add(a.column));
+        const around = await readSurroundings(client, schema);
+        const unread = unreadKeys(around, catalog);
+        let plan = await this.plan(client, catalog, mode, subject, config, saidHers, unread);
         const earlier = await outgrownAnswers(client, catalog, config, plan.rows, subject);
         if (earlier.before.size > 0) {
           ({ config } = earlier);
-          plan = await this.plan(client, catalog, mode, subject, config);
+          plan = await this.plan(client, catalog, mode, subject, config, saidHers, unread);
         }
         const { rows, scopes } = plan;
         const { ids } = rows;
         ({ uncovered, staying, untried } = plan);
-        ran = [...this.started, ...plan.ran];
+        ({ ran } = plan);
         ({ steps, skipped, questions } = plan.statements);
         if (!subjectFound)
           return steps.map(({ table, action, columns, reason }): StepReport => ({
@@ -1200,7 +1328,7 @@ export class PostgresConnector implements Connector {
             ...(reason !== undefined ? { reason } : {}),
           }));
 
-        const around = await readSurroundings(client, schema);
+        config = currentStatements(config, around);
         const going = new Map([...rows.stay.keys()].map((t) => [t, goingRows(rows, t)]));
         // Her rows that stay, each group with the reason.
         for (const [table, list] of rows.stay) {
@@ -1220,16 +1348,22 @@ export class PostgresConnector implements Connector {
             const these = [...list.values()].filter(
               (s) => s.reason === 'needed' && (s.record === true) === (cause === 'record_needs'),
             );
-            if (these.length > 0)
-              sideEffects.push({
-                table,
-                cause,
-                rows: these.length,
-                columns: [...new Set(these.map((s) => s.by))].sort(),
-              });
+            if (these.length === 0) continue;
+            const by = [...new Set(these.filter((s) => !s.unread).map((s) => s.by))].sort();
+            const blind = [...new Set(these.filter((s) => s.unread).map((s) => s.by))].sort();
+            const { guessed } = heldBy(catalog, config, these.length, by);
+            sideEffects.push({
+              table,
+              cause,
+              rows: these.length,
+              columns: by,
+              ...(cause === 'still_needed' && guessed ? { guessed } : {}),
+              ...(blind.length > 0 ? { unread: blind } : {}),
+            });
           }
           if (table === subjectTable && needs.length > 0) needed = true;
         }
+        const lists = listsToName(catalog, config, this.piiByTable(catalog).byTable, scopes);
         const linked = new Set(
           around.foreignKeys.filter((fk) => scopes.has(fk.parent)).map((fk) => fk.child),
         );
@@ -1258,8 +1392,52 @@ export class PostgresConnector implements Connector {
         const looked = await takeOver(client, what, before);
         const places = { ...looked.places, open: [...looked.places.open] };
         uncovered = places.open;
-        const mine = await withBelow(client, catalog, config, ids, places.hers, rows.own, going);
-        for (const { table, rows: list } of mine.held)
+        const mine = await withBelow(
+          client,
+          catalog,
+          config,
+          ids,
+          places.hers,
+          rows.own,
+          going,
+          subject,
+          [...this.piiByTable(catalog).byTable.values()].flat(),
+          unread,
+        );
+        // Her number in a row of hers that has to stay. Once her own row is gone no run finds such a row
+        // again, so the number goes now, as the link of a row that the plan keeps does.
+        const emptied: PlannedStep[] = [];
+        if (mode === 'delete' && goingRows(rows, subjectTable).length > 0 && mine.held.length > 0) {
+          const known = await herKeys(client, catalog, config, subject);
+          for (const { table, rows: list } of mine.held)
+            for (const a of what.answers) {
+              if (a.table !== table || a.answer !== 'hers' || a.side === true) continue;
+              const column = catalog.tables.get(table)?.columns.find((c) => c.name === a.column);
+              if (column?.nullable !== true) continue;
+              const params: unknown[] = [];
+              const among = ids.among(table, list, params);
+              const { hers } = holdsKey(
+                catalog,
+                table,
+                a.column,
+                keysFor(known, a.column),
+                params,
+                'hers',
+              );
+              const these = [
+                ...(await ids.matching(
+                  client,
+                  table,
+                  `${among} AND coalesce(${hers}, false)`,
+                  params,
+                )),
+              ];
+              if (these.length === 0) continue;
+              emptied.push(emptyStep(ids, { table, columns: [a.column], rows: these }));
+            }
+        }
+        for (const { table, rows: list } of mine.held) {
+          const gone = emptied.filter((s) => s.table === table).flatMap((s) => s.columns);
           uncovered.push({
             table,
             reason: 'looks_linked',
@@ -1267,7 +1445,26 @@ export class PostgresConnector implements Connector {
             columns: what.answers
               .filter((a) => a.table === table && a.answer === 'hers')
               .map((a) => a.column),
+            heldBelow: true,
+            ...(gone.length > 0 ? { emptied: gone } : {}),
+            ...(mine.unread.has(table) ? { unread: mine.unread.get(table) ?? [] } : {}),
+            ...(mine.guessed.has(table) ? { guessed: mine.guessed.get(table) ?? [] } : {}),
           });
+        }
+        // `placeSteps` plans nothing for them in an anonymization: a row of hers that stays keeps the
+        // request open.
+        if (mode !== 'delete')
+          for (const { table, rows: list } of mine.go)
+            uncovered.push({
+              table,
+              reason: 'looks_linked',
+              rows: list.length,
+              columns: what.answers
+                .filter((a) => a.table === table && a.answer === 'hers')
+                .map((a) => a.column),
+              heldBelow: true,
+              notCleared: true,
+            });
         const policy = options.retention?.policy;
         decisions = [
           ...(await askOwnership(
@@ -1284,6 +1481,7 @@ export class PostgresConnector implements Connector {
                 ...places.open.flatMap((p) =>
                   (p.reason === 'looks_linked' || p.reason === 'not_linked') &&
                   p.theirs !== true &&
+                  p.sharedKey !== true &&
                   p.rows !== undefined
                     ? [{ table: p.table, rows: p.rows }]
                     : [],
@@ -1296,20 +1494,50 @@ export class PostgresConnector implements Connector {
         });
         const asked = decisions.flatMap((d) => (d.kind === 'shared' ? [d.table] : []));
         if (dryRun && asked.length > 0) {
-          const below = await belowShared(client, catalog, config, plan, going, asked);
+          const below = await belowShared(client, catalog, config, plan, going, asked, around);
           decisions = decisions.map((d) => {
             const these = d.kind === 'shared' ? below.get(d.table) : undefined;
-            return d.kind === 'shared' && these?.length ? { ...d, below: these } : d;
+            return d.kind === 'shared' && these
+              ? {
+                  ...d,
+                  ...(these.below.length > 0 ? { below: these.below } : {}),
+                  ...(these.loses.length > 0 ? { loses: these.loses } : {}),
+                  ...(these.held
+                    ? {
+                        held: {
+                          ...these.held,
+                          ...(mode === 'delete' && goingRows(rows, subjectTable).length > 0
+                            ? { personGoes: true as const }
+                            : {}),
+                        },
+                      }
+                    : {}),
+                }
+              : d;
           });
         }
-        placeInto(steps, placeSteps(ids, mode, mine.go), catalog);
+        // The links of a circle are emptied before anything of it is deleted.
+        if (mode === 'delete') steps.unshift(...mine.cuts.map((c) => emptyStep(ids, c)));
+        placeInto(steps, [...emptied, ...placeSteps(ids, mode, mine.go)], catalog);
         const gone = new Map([...going].map(([t, list]) => [t, new Set(list)]));
         for (const p of mine.go)
           gone.set(p.table, new Set([...(gone.get(p.table) ?? []), ...p.rows]));
-        const hanging = await hangingRows(client, catalog, config, ids, gone, rows.own);
+        const hanging = await hangingRows(
+          client,
+          catalog,
+          config,
+          ids,
+          gone,
+          new Map(
+            [...new Set([...rows.own.keys(), ...(places.asked?.keys() ?? [])])].map((t) => [
+              t,
+              new Set([...(rows.own.get(t) ?? []), ...(places.asked?.get(t) ?? [])]),
+            ]),
+          ),
+        );
         for (const one of hanging.open) uncovered.push(one);
         const judged = [...places.judged, ...hanging.kept];
-        for (const one of looked.elsewhere) uncovered.push(one);
+        for (const one of looked.elsewhere) uncovered.push(withSource(one, around));
         const scope = await analyseScope(
           client,
           {
@@ -1364,6 +1592,7 @@ export class PostgresConnector implements Connector {
           },
         );
         for (const one of unseen.refused) refusals.push(one);
+        reachesOut = unseen.trusted.length > 0;
         const named = (action: (a: StepReport['action']) => boolean): string[] => [
           ...new Set(
             steps.filter((s) => s.rows.length > 0 && action(s.action)).map((s) => s.table),
@@ -1396,6 +1625,42 @@ export class PostgresConnector implements Connector {
           if (!dryRun) throw scopeRefused(refusals);
         }
         if (!dryRun && decisions.length > 0) throw decisionNeeded(decisions);
+        // A run that waits for an answer keeps her rows, so nothing has looked at what needs them from
+        // another schema: that refusal comes only once they go. Such tables are named now, by their key
+        // alone: a key to a table of the plan while a decision is open, or to a table that a question
+        // about a place is about. Nobody has read their rows, and the text claims nothing about them.
+        const openPlaces = new Set(
+          uncovered
+            .filter(
+              (u) =>
+                catalog.tables.has(u.table) &&
+                (u.rows ?? 0) > 0 &&
+                !u.heldBelow &&
+                (u.reason === 'looks_linked' || u.reason === 'not_linked'),
+            )
+            .map((u) => u.table),
+        );
+        const waits = (parent: string): boolean =>
+          openPlaces.has(parent) || (decisions.length > 0 && scopes.has(parent));
+        const beyond = new Set(
+          around.foreignKeys.filter((fk) => waits(fk.parent)).map((fk) => fk.child),
+        );
+        if (beyond.size > 0)
+          for (const table of [...beyond].sort()) {
+            const rel = around.relations.get(table);
+            if (rel === undefined || rel.schema === catalog.schema) continue;
+            if (uncovered.some((u) => u.table === table)) continue;
+            if (refusals.some((f) => f.table === table)) continue;
+            const columns = around.foreignKeys
+              .filter((fk) => fk.child === table && waits(fk.parent))
+              .flatMap((fk) => fk.columns);
+            uncovered.push({
+              table,
+              reason: 'other_schema',
+              columns: [...new Set(columns)].sort(),
+              unreached: true,
+            });
+          }
         for (const { fk, rows: n } of rows.dangling)
           sideEffects.push({
             table: fk.table,
@@ -1420,9 +1685,15 @@ export class PostgresConnector implements Connector {
           );
           if (n > 0) sideEffects.push({ table: fk.table, cause: 'link_cleared', rows: n });
         }
+        const naming = await objectColumns(client, around);
         for (const [name, list] of going) {
           const objects = (catalog.tables.get(name)?.columns ?? [])
-            .filter((c) => c.udtName === 'oid' || c.udtName === 'lo')
+            .filter(
+              (c) =>
+                c.udtName === 'oid' ||
+                c.udtName === 'lo' ||
+                naming.some((x) => x.table === name && x.column === c.name),
+            )
             .map((c) => c.name);
           const params: unknown[] = [];
           const among = ids.among(name, list, params);
@@ -1460,6 +1731,11 @@ export class PostgresConnector implements Connector {
           cutRows.forEach((r) => list.add(r));
           unlinked.set(fk.table, list);
         }
+        for (const step of emptied) {
+          const list = unlinked.get(step.table) ?? new Set<RowId>();
+          step.rows.forEach((r) => list.add(r));
+          unlinked.set(step.table, list);
+        }
         // Her rows that go although they also concern others, and what hangs below them and goes too.
         // A row decided so loses its protection of the rows below, also where it has to stay itself.
         const decided = new Map(
@@ -1476,6 +1752,9 @@ export class PostgresConnector implements Connector {
           .filter((a) => a.rows > 0)
           .sort((a, b) => (a.table < b.table ? -1 : 1));
         more = {
+          ...(mode === 'delete' && goingRows(rows, subjectTable).length > 0
+            ? { personGoes: true }
+            : {}),
           ...(also.length > 0 ? { alsoOthers: also } : {}),
           ...(unlinked.size > 0
             ? {
@@ -1492,6 +1771,9 @@ export class PostgresConnector implements Connector {
           looked: looked.looked,
           ...(unseen.trusted.length > 0 ? { trusted: unseen.trusted } : {}),
           ...(looked.guesses.shared.length > 0 ? { shopWide: looked.guesses.shared } : {}),
+          ...(looked.guesses.chance.length > 0 ? { byChance: looked.guesses.chance } : {}),
+          ...(lists.length > 0 ? { lists } : {}),
+          ...(looked.empty.length > 0 ? { empty: looked.empty } : {}),
           ...(dryRun && uncovered.length > 0
             ? {
                 layout: Object.fromEntries(
@@ -1529,6 +1811,7 @@ export class PostgresConnector implements Connector {
           secret: this.finishCode('', 'plan keys'),
           subject,
           keys,
+          uncovered,
           catalog,
           around,
           mark: await schemaText(client),
@@ -1587,6 +1870,7 @@ export class PostgresConnector implements Connector {
         };
         // The last look before the first change: what runs by itself is still what was looked at.
         if (!dryRun && (await schemaMark(client, schema)) !== mark) throw schemaChanged();
+        if (!dryRun && reachesOut) await letTriggersReachThem(client);
         for (const step of steps) {
           const planned = step.rows.length;
           let changed = planned;
@@ -1736,19 +2020,11 @@ export class PostgresConnector implements Connector {
         ...(elsewhere.length > 0 ? { elsewhere } : {}),
         ...more,
         ...(Object.keys(this.config.unrelatedTables).length > 0
-          ? {
-              unrelated: Object.keys(this.config.unrelatedTables).sort(),
-              statements: Object.entries(this.config.unrelatedTables)
-                .map(([table, { reason, on, by }]) => ({
-                  table,
-                  reason,
-                  ...(on !== undefined ? { on } : {}),
-                  ...(by !== undefined ? { by } : {}),
-                }))
-                .sort((a, b) => (a.table < b.table ? -1 : 1)),
-            }
+          ? { unrelated: Object.keys(this.config.unrelatedTables).sort() }
           : {}),
+        ...(said.length > 0 ? { statements: said } : {}),
         ...(ran.length > 0 ? { ran: [...ran] } : {}),
+        ...(this.started.length > 0 ? { mayRun: [...this.started] } : {}),
         ...(untried.length > 0 ? { untried } : {}),
         ...(sideEffects.length > 0 ? { sideEffects } : {}),
       };

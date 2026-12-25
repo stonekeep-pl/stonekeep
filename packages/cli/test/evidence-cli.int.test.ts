@@ -21,6 +21,7 @@ import {
   type PgHarness,
 } from '../../core/test/integration/harness.js';
 import { main, type Io } from '../src/index.js';
+import { notCarriedOut } from './carried-out.js';
 import { needsPlan, planned } from './planned.js';
 
 // SQLite comes with the core; the CLI has none of its own.
@@ -81,7 +82,9 @@ async function run(argv: string[]): Promise<{ code: number; stdout: string; stde
     cwd: dir,
     env: { STONEKEEP_DATABASE_URL: url, STONEKEEP_LEDGER_SECRET: SECRET },
   };
-  return { code: await main([...argv, '--connector', yamlPath], io), stdout, stderr };
+  const code = await main([...argv, '--connector', yamlPath], io);
+  expect(notCarriedOut(argv, code, stdout)).toBeUndefined();
+  return { code, stdout, stderr };
 }
 
 describe('stonekeep evidence', () => {
