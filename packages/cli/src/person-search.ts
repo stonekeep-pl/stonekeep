@@ -18,6 +18,8 @@ export const FORMS = {
   commit: exact('[0-9a-f]{40}(?:[0-9a-f]{24})?(?: \\(są niezatwierdzone zmiany\\))?'),
   run: exact(UUID),
   mark: exact('[0-9a-f]{16}'),
+  /** `sealOf`: ties the number of a report to its plan. */
+  seal: exact('[0-9a-f]{32}'),
   plan: exact('plan\\d{1,2}-[0-9a-z]{1,8}-[0-9a-f]{32}-[0-9a-f]{24}'),
   instant: exact('20\\d\\d-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(?:\\.\\d{1,3})?Z'),
   version: exact('\\d{1,4}\\.\\d{1,4}\\.\\d{1,4}(?:-[a-z]{1,10}(?:\\.\\d{1,4})?)?'),
@@ -28,6 +30,7 @@ export const MADE: Readonly<Record<string, RegExp>> = {
   'raport.json.id': FORMS.run,
   'raport.json.startedAt': FORMS.instant,
   'raport.json.finishedAt': FORMS.instant,
+  'raport.json.seal': FORMS.seal,
   'raport.json.plan.code': FORMS.plan,
   'raport.json.plan.issuedAt': FORMS.instant,
   'raport.json.plan.expiresAt': FORMS.instant,
