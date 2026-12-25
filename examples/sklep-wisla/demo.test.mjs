@@ -517,7 +517,7 @@ describe('5. environment and cleanliness', () => {
   test('no processes, ports or temporary files are left behind', async () => {
     for (const r of [runs.A, runs.B]) {
       await czekaj(500);
-      const pidy = [...new Set(r.zdarzenia.filter((z) => z.t === 'start').map((z) => z.pid))];
+      const pidy = bezKonca(r);
       for (let i = 0; i < 10 && pidy.some(zyje); i++) await czekaj(300);
       assert.deepEqual(pidy.filter(zyje), [], 'process still alive');
       const porty = [...new Set(r.zdarzenia.filter((z) => z.t === 'listen').map((z) => z.port))];
