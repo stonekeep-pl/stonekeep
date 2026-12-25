@@ -5,19 +5,56 @@ import {
   StonekeepError,
   VERSION,
 } from '@stonekeep/core/scan';
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { Io } from './index.js';
+
+/** What the installer of the pilot kit writes beside its two launchers. */
+const KIT_LIST = 'zestaw-lista.json';
+
+/**
+ * The launcher of the pilot kit that this program belongs to, if it was installed by one. The kit's
+ * folder is not on the PATH, so `stonekeep check` does not run there: only the whole path does.
+ * `program` is the folder of this file, `<kit>/node_modules/@stonekeep/cli/dist`.
+ */
+export function kitLauncher(
+  platform: NodeJS.Platform = process.platform,
+  program: string = dirname(fileURLToPath(import.meta.url)),
+): string | undefined {
+  const folder = join(program, '..', '..', '..', '..');
+  const launcher = join(folder, platform === 'win32' ? 'stonekeep.cmd' : 'stonekeep');
+  return existsSync(join(folder, KIT_LIST)) && existsSync(launcher) ? launcher : undefined;
+}
+
+/**
+ * A path as a command that runs as it stands. With a space it needs quotes, and PowerShell, the
+ * terminal of Windows, runs a quoted path only after `&` (in cmd.exe the same without `& `).
+ */
+export function asCommand(path: string, platform: NodeJS.Platform = process.platform): string {
+  // cmd.exe splits a command at `,`, `;` and `=` too
+  const plain = platform === 'win32' ? /^[\w.:\\/-]+$/ : /^[\w@%+=:,./-]+$/;
+  if (plain.test(path)) return path;
+  return platform === 'win32' ? `& "${path}"` : `'${path.replaceAll("'", "'\\''")}'`;
+}
+
+let found: { launcher: string | undefined } | undefined;
+const ownLauncher = (platform: NodeJS.Platform): string | undefined =>
+  platform === process.platform ? (found ??= { launcher: kitLauncher() }).launcher : undefined;
 
 /**
  * How this person can start the program again. After `npx` there is no command `stonekeep`, and the
  * version keeps it the same program, also without a network. On Windows the `.cmd` form works in
  * every shell: PowerShell blocks the other one (`npx.ps1 cannot be loaded`) until somebody changes
- * the policy of the system.
+ * the policy of the system. A program of the pilot kit is named by the path of its launcher.
  */
 export function typedCommand(
   env: Io['env'],
   platform: NodeJS.Platform = process.platform,
   version: string = VERSION,
+  launcher: string | undefined = ownLauncher(platform),
 ): string {
+  if (launcher !== undefined) return asCommand(launcher, platform);
   const suffix = platform === 'win32' ? '.cmd' : '';
   return env.npm_command === 'exec'
     ? `npx${suffix} @stonekeep/cli@${version}`
@@ -31,12 +68,32 @@ const READS_CODE = /^(?:flows|pr|zmiany|wydanie|release)$/;
  * Replace `stonekeep <command>` in a message by what can be typed. A second time changes nothing, and
  * neither does a command that already names the compiler, also with a fixed version as in a CI file.
  */
-export function typed(text: string, env: Io['env'], platform?: NodeJS.Platform): string {
+export function typed(
+  text: string,
+  env: Io['env'],
+  platform?: NodeJS.Platform,
+  launcher: string | undefined = ownLauncher(platform ?? process.platform),
+): string {
+  if (launcher === undefined) return typedOnce(text, env, platform, launcher);
+  // a folder may be called "moje stonekeep narzedzia": what is already the launcher is left alone
+  const own = asCommand(launcher, platform);
+  return text
+    .split(own)
+    .map((part) => typedOnce(part, env, platform, launcher))
+    .join(own);
+}
+
+function typedOnce(
+  text: string,
+  env: Io['env'],
+  platform: NodeJS.Platform | undefined,
+  launcher: string | undefined,
+): string {
   return text.replace(
     /(?<!typescript@\d[\d.]* )(^|(?<!typescript@\d[\d.]*)[\s`("„])stonekeep (?=([a-z]+))/gm,
     (_, before: string, command: string) => {
       // npx fetches exactly the version that is named, so it has to know this command.
-      const plain = typedCommand(env, platform, versionFor(command));
+      const plain = typedCommand(env, platform, versionFor(command), launcher);
       const withCompiler = plain.replace(/^(npx\S*) (\S+)$/, '$1 -p $2 -p typescript@5 stonekeep');
       return `${before}${READS_CODE.test(command) ? withCompiler : plain} `;
     },
