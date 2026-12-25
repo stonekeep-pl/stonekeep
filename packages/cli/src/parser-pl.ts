@@ -189,3 +189,18 @@ export function parserProblemPl(sentence: string): string {
   }
   return sentence;
 }
+
+/**
+ * 42501 from a role that may read single columns of a table: the engine reads whole rows and does not work
+ * with such rights. Undefined for any other error. `message` is the sanitized one of the engine, which
+ * names the table only where the server named it plainly.
+ */
+export function noTableRightPl(message: string): string | undefined {
+  if (!/\b42501\b/.test(message)) return undefined;
+  const table = /table "([^"]+)"/.exec(message)?.[1];
+  const which = table === undefined ? 'jednej z tabel' : `tabeli ${table}`;
+  return (
+    `Baza odmówiła dostępu (42501): ta rola nie ma prawa czytać całej ${which}. Zwykle ma prawa tylko do pojedynczych kolumn, a program czyta całe wiersze. Niczego nie zmieniono. ` +
+    `Nadaj jej prawo do całej tabeli (GRANT SELECT ON ${table ?? 'tabela'} TO rola) albo odbierz jej prawa do pojedynczych kolumn: tabelę, której rola nie może czytać wcale, program pomija, nazywa i zostawia wiersze, których ta tabela może potrzebować.`
+  );
+}
