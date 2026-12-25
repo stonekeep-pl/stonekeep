@@ -6,6 +6,7 @@ import type { DeletionReport } from '@stonekeep/connectors';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
 import { main, type Io } from '../src/index.js';
+import { notCarriedOut } from './carried-out.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'stonekeep-decisions-'));
 const file = join(dir, 'stonekeep.connector.yaml');
@@ -56,7 +57,9 @@ async function run(argv: string[], answers?: string[]) {
         }
       : {}),
   };
-  return { code: await main(argv, io), stdout, asked };
+  const code = await main(argv, io);
+  expect(notCarriedOut(argv, code, stdout)).toBeUndefined();
+  return { code, stdout, asked };
 }
 const DELETE = ['delete', '--subject-env', 'KTO'];
 

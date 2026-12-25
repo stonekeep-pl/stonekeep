@@ -17,6 +17,7 @@ import { ConsentLedger } from '@stonekeep/core/consent';
 import { main, type Io } from '../src/index.js';
 import { needsPlan, planned } from './planned.js';
 import { EXIT_NOT_CLOSABLE, EXIT_PARTIAL } from '../src/engine-commands.js';
+import { notCarriedOut } from './carried-out.js';
 
 // Przelewy24 is a local fake: it says nothing about how the real provider behaves.
 const server = setupServer(
@@ -84,6 +85,7 @@ async function run(
     },
   };
   const code = await main([...argv, '--connector', yamlPath], io);
+  expect(notCarriedOut(argv, code, stdout)).toBeUndefined();
   return { code, stdout, stderr };
 }
 
@@ -194,6 +196,8 @@ describe('stonekeep delete: request status', () => {
 
   it('never prints the subject key or an e-mail address', async () => {
     const r = await run(APPROVAL + P24, ['delete', '--subject', '1', '--apply']);
+    // A run that refused would print nothing to look at.
+    expect(r.code).toBe(0);
     expect(findPii(r.stdout)).toEqual([]);
     expect(r.stdout).not.toMatch(/[\w.+-]+@[\w-]+\.[a-z]{2,}/i);
     expect(r.stdout).not.toContain('p24-test-key');
@@ -301,7 +305,7 @@ confirmations:
 
   it('approvals from the connector config need not be repeated', async () => {
     const file = join(dir, `report-${++seq}.json`);
-    await run(APPROVAL, ['delete', '--subject', '1', '--apply', '-o', file]);
+    expect((await run(APPROVAL, ['delete', '--subject', '1', '--apply', '-o', file])).code).toBe(0);
     const io: Io = { stdout: () => undefined, stderr: () => undefined, cwd: dir, env: {} };
     expect(await main(['request-status', file], io)).toBe(0);
   });

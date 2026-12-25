@@ -14,6 +14,7 @@ import {
 } from '../../core/test/integration/harness.js';
 import { EXIT_STOPPED } from '../src/engine-commands.js';
 import { main, type Io } from '../src/index.js';
+import { notCarriedOut } from './carried-out.js';
 import { needsPlan, planned } from './planned.js';
 
 const APPROVAL = `
@@ -57,7 +58,9 @@ async function run(
     env: { STONEKEEP_DATABASE_URL: url, NOBODY: '999999' },
   };
   const args = argv[0] === 'request-status' ? argv : [...argv, '--connector', file];
-  return { code: await main(args, io), stdout, stderr };
+  const code = await main(args, io);
+  expect(notCarriedOut(args, code, stdout)).toBeUndefined();
+  return { code, stdout, stderr };
 }
 
 describe('stonekeep delete stops', () => {
@@ -117,6 +120,7 @@ describe('stonekeep delete stops', () => {
     const real = await run(['delete', '--subject', '1', '--apply', '--require-closable']);
     expect(real.code).toBe(4);
     expect(real.stdout).toContain('Sprawdź, co robi wyzwalacz');
+    expect(await sql(url, 'SELECT 1 FROM users WHERE id = 1')).toEqual([]);
   });
 });
 
