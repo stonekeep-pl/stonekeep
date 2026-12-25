@@ -264,6 +264,8 @@ export async function nobodyBelow(
 ): Promise<void> {
   const person = config.subject.table;
   let ids: RowIds | undefined;
+  // Read once: every table and every level below asks for the same links.
+  const links = [...catalog.foreignKeys, ...impliedKeys(catalog, config)];
   // What a person called hers has rows of nobody below it too, and so on down: asked level by level.
   const hers = new Map([...own].map(([t, rows]) => [t, new Set(rows)]));
   const done = new Set<string>();
@@ -275,7 +277,7 @@ export async function nobodyBelow(
       if (settings?.exclude === true || settings?.owner !== undefined) continue;
       // Also over a link that only the config knows, and over a column that points at her row by its name
       // alone: "delete them with her rows" is an answer about these rows, not about a key.
-      const above = [...catalog.foreignKeys, ...impliedKeys(catalog, config)].filter(
+      const above = links.filter(
         (fk) =>
           fk.table === table &&
           fk.refTable !== person &&
