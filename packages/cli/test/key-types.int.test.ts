@@ -30,6 +30,8 @@ const KEYS: Record<string, [her: string, his: string]> = {
   text: ['k1', 'k2'],
   uuid: ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'],
 };
+/** Whole codes only: the number of a report and the code of a plan are random and hold `42882` now and then. */
+const REFUSED = /błąd bazy|\[DATABASE\]|\b(?:4288\d|42P18|42804)\b/;
 const lit = (type: string, v: string): string => `'${v}'::${type}`;
 
 describe.each(Object.keys(KEYS))('a key of type %s', (type) => {
@@ -77,10 +79,7 @@ describe.each(Object.keys(KEYS))('a key of type %s', (type) => {
           };
           const code = await main([...args, '--subject-env', 'KTO', '--connector', file], io);
           const where = args.join(' ');
-          expect([where, /błąd bazy|\[DATABASE\]|4288\d|42P18|42804/.exec(out)?.[0]]).toEqual([
-            where,
-            undefined,
-          ]);
+          expect([where, REFUSED.exec(out)?.[0]]).toEqual([where, undefined]);
           expect([where, [0, 4, 5].includes(code)]).toEqual([where, true]);
           // The other customer keeps his order whatever was answered.
           expect([where, await sql(url, 'SELECT id FROM zamowienia WHERE id = 12')]).toEqual([
