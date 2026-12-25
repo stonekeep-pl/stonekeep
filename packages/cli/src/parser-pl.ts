@@ -268,7 +268,7 @@ export function noTableRightPl(message: string, readsOnly = false): string | und
   }
   const step = /during (subject lock|delete on|detach on|anonymize on|copying)/.exec(message)?.[1];
   const right =
-    step === 'subject lock' || step === 'detach on' || step === 'anonymize on'
+    step === 'detach on' || step === 'anonymize on'
       ? 'UPDATE'
       : step === 'delete on'
         ? 'DELETE'
@@ -279,9 +279,15 @@ export function noTableRightPl(message: string, readsOnly = false): string | und
     'Prawa tylko do pojedynczych kolumn nie wystarczą, bo program czyta i zmienia całe wiersze: nadaj prawo do całej tabeli albo odbierz jej prawa do pojedynczych kolumn. Tabelę, której rola nie może czytać wcale, program pomija, nazywa i zostawia wiersze, których ta tabela może potrzebować.';
   if (right === 'SELECT')
     return `Baza odmówiła dostępu (42501): ta rola nie może czytać całych wierszy ${where}. Niczego nie zmieniono. Nadaj jej prawo do całej tabeli (GRANT SELECT ON ${on} TO rola). ${columns}`;
+  // The lock (`SELECT ... FOR UPDATE`) needs both, and the server does not say which of them is missing.
+  if (step === 'subject lock')
+    return (
+      `Baza odmówiła dostępu (42501): blokada wiersza osoby przed zmianą wymaga praw SELECT i UPDATE do ${where}, a tej roli brakuje co najmniej jednego z nich. Niczego nie zmieniono. ` +
+      `Nadaj oba (GRANT SELECT, UPDATE ON ${on} TO rola) i uruchom polecenie ponownie.`
+    );
   if (right !== undefined)
     return (
-      `Baza odmówiła dostępu (42501): tej roli brakuje prawa ${right} do ${where}${step === 'subject lock' ? ' (blokada wiersza osoby przed zmianą wymaga prawa UPDATE)' : ''}. Niczego nie zmieniono. ` +
+      `Baza odmówiła dostępu (42501): tej roli brakuje prawa ${right} do ${where}. Niczego nie zmieniono. ` +
       `Nadaj je (GRANT ${right} ON ${on} TO rola) i uruchom polecenie ponownie.`
     );
   return `Baza odmówiła dostępu (42501)${table === undefined ? '' : ` do tabeli ${table}`}: tej roli brakuje jednego z praw, których potrzebuje to polecenie. Niczego nie zmieniono. Usuwanie i czyszczenie danych potrzebują praw SELECT, UPDATE i DELETE do tabel sprawy, a kopia danych samego SELECT. ${columns}`;

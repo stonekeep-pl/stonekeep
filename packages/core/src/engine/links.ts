@@ -9,7 +9,7 @@ import { normalizeName } from '../normalize.js';
 import { introspect, type Catalog, type ForeignKeyInfo } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
 import { sqlOf, type OtherServer } from './dialect.js';
-import { givesWay, namesSomebody } from './key-names.js';
+import { namesSomebody } from './key-names.js';
 import { q, qt } from './sql.js';
 
 /** `wątek` and `wątki`, `przesyłka` and `przesyłki`, `category` and `categories`: one root. */
@@ -150,8 +150,7 @@ export function pointers(
       const wanted = named === undefined ? undefined : phrase(named.words);
       const exactly = wanted === undefined ? [] : called.filter((f) => f.p === wanted);
       if (
-        (namesSomebody(column.name, person) &&
-          (exactly.length === 0 || (strict && !givesWay(column.name, person)))) ||
+        (namesSomebody(column.name, person) && (strict || exactly.length === 0)) ||
         UP_TO.test(n) ||
         config.tables[table.name]?.notPerson.some((x) => x.column === column.name) === true ||
         catalog.foreignKeys.some(

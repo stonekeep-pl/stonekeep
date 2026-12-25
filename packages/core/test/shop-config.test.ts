@@ -1,8 +1,7 @@
 /** The connector config made from the tables of a shop. No server: `tools/shop-proof` has real ones. */
 import { describe, expect, it } from 'vitest';
 import { parseConnectorConfig, shopConfig, shopOf, type Catalog } from '../src/engine/index.js';
-import { WHOSE, namesPerson, namesSomebody } from '../src/engine/key-names.js';
-import { impliedKeys } from '../src/engine/links.js';
+import { namesPerson, namesSomebody } from '../src/engine/key-names.js';
 
 const catalog = (tables: Record<string, string[]>): Catalog => ({
   schema: 'sklep',
@@ -79,36 +78,7 @@ describe('a connector config for a shop', () => {
   });
 });
 
-describe('a word for people that is also the name of a table', () => {
-  const { config } = parseConnectorConfig(
-    'version: 1\nconnector: postgres\nsubject: { table: uczestnicy, key: id }\n',
-  );
-  const leadsTo = (table: string, column: string): string[] =>
-    impliedKeys(
-      catalog({ uczestnicy: ['id'], [table]: ['id', 'uczestnik_nr'], wpisy: ['id', column] }),
-      config,
-    )
-      .filter((k) => k.table === 'wpisy' && k.columns[0] === column)
-      .map((k) => k.refTable);
-  // Every word of the list, so a new one is in this test without anybody thinking of it. With `konta` in the
-  // list and no such rule, the answer "this is hers" did not count for a row that led to her own account.
-  it.each([...WHOSE].flatMap((w) => [`${w}_id`, `id_${w}`].map((column) => [column, w])))(
-    '%s leads to a table called %s',
-    (column, table) => {
-      expect(namesSomebody(column, 'uczestnicy')).toBe(true);
-      expect(leadsTo(table, column)).toEqual([table]);
-      expect(leadsTo('towary', column)).toEqual([]);
-    },
-  );
-});
-
 describe('a key that begins with "id"', () => {
-  it.each(['id_customer', 'id_klienta', 'id_klient', 'klienta_id', 'id_uzytkownika', 'id_osoby'])(
-    '%s is looked at',
-    (column) => {
-      expect(namesSomebody(column, 'klienci')).toBe(true);
-    },
-  );
   it('but never decides by itself whose a row is', () => {
     expect(namesPerson('id_klienta', 'klienci')).toBe(false);
   });

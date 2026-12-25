@@ -355,6 +355,15 @@ and both accounts have `customer_number` 7001: a row with 7001 in a column that 
 and the request stays open until a person says that none of the rows is hers (`=shared-not-hers`). Only for a number
 the lists of names know (`secondNumber` strong); a class, a city or a group that people share stays unasked.
 
+**In a column of whole numbers her number is compared without its leading zeros.** Her `nr_klienta` '0012' is 12 in
+`historia.nr_klienta int`. Where another customer has the number '12', the question warns that the value is his number
+too; it is not the question about a number of two people, because the two texts differ.
+
+**A value that is the key or a number of another person is never said to point only at her.** Her long number
+9000000002 found in `notatki.kto` is "hers alone" by the search of values, and the id of another customer as well: the
+question then says "ma wartość, która jest numerem tej osoby" with "Uwaga: ta wartość jest też numerem innej osoby
+(kolumna id w tabeli klienci)…", in the dialog and in the output of a script.
+
 **"This column never names a person" settles the rows its question showed.** A row of the same column that holds
 ANOTHER number of hers was shown to nobody, so it is asked about all the same, in that run and in every later one, and
 the question recalls the answer: "Mówisz, że kolumna customer_ref nigdy nie wskazuje osoby, ale w tych wierszach jest
@@ -827,6 +836,17 @@ identical staging data.
 
 ## Known limitations
 
+- With about a million people, a large table of text without a key to them may not be searched within
+  `connection.searchTimeoutMs`: whose number each found value also is needs all the people read for every found row,
+  because PostgreSQL does not hash a set that does not fit `work_mem`. The run says which table was not searched, and
+  the request stays open. With tens of thousands of people such a table takes seconds.
+- A column whose name is no regular singular of another table (`dziecko_id` beside `dzieci`, `person_id` beside
+  `people`, `child_id`, `gosc_id`, `prac_id`) is not known to point at that table. Where it holds her number, the
+  question is the plain one, and it warns: "to może być numer kogoś lub czegoś innego. Zajrzyj do wiersza, zanim
+  odpowiesz." No list of words and no look into the other table.
+- Her number with letters that is shorter than six characters (`N-70`, `AB12`) is compared whole in a column the lists
+  of names compare with her column (`nr_klienta`, `klient_nr`), and only when her column has a known name and nobody
+  else has the value. Inside a longer text, or under a name no list knows, it is not looked for.
 - Two answers about two columns of one table ("nie jej: zostają" about `autor_id`, then "jej: usuń" about
   `dotyczy_id`): for a row under both, the later answer holds, without a sentence that says so.
 - A shared second number under a name the lists do not know (`xyz_id` of two accounts of one customer) is not asked

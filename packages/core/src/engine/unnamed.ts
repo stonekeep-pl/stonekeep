@@ -10,7 +10,7 @@ import { countsThings, isFlag, isSmall } from './chance.js';
 import { canHoldValue, isFile, valueKind } from './coltypes.js';
 import type { ConnectorConfig } from './config.js';
 import { sqlOf } from './dialect.js';
-import { herKeyColumns, herKeys, holdsKey, keysFor } from './her-keys.js';
+import { herKeyColumns, herKeys, holdsKey, inWhole, keysFor, type HerKey } from './her-keys.js';
 import {
   namesOtherTable,
   namesOwnRow,
@@ -392,8 +392,10 @@ export async function guessedColumns(
   const sql = sqlOf(catalog);
   const reader = limited(client, sql, end, config.connection.statementTimeoutMs);
   const elsewhere = new Set(pointers(catalog, config).map((p) => `${p.table} ${p.column}`));
-  const isNumbers = (column: string, params: unknown[]): string => {
-    params.push(shortAt(column));
+  const isNumbers = (table: string, column: string, params: unknown[]): string => {
+    const info = catalog.tables.get(table)?.columns.find((c) => c.name === column);
+    // Her `0012` is 12 in a column of whole numbers.
+    params.push(info !== undefined && isNumber(info) ? inWhole(shortAt(column)) : shortAt(column));
     return sql.anyOf(sql.numberText(q(column)), params.length);
   };
   // `2223344` in the key of a log or in an order number is chance; in a text, or in a column of phones, of
@@ -455,14 +457,36 @@ export async function guessedColumns(
       params,
       'hers',
     ).hers;
+  /**
+   * Her number with letters that is too short to be looked for in texts (`N-70`, `AB12`), for a column the
+   * lists of names compare with it (`keysFor`): `nr_klienta` beside her `nr_klienta`. Whole and equal, so
+   * no chance; without this nobody would compare it, and her row would be named nowhere.
+   */
+  const letteredHere = (column: string): HerKey[] =>
+    keysFor(alone, column).filter(
+      (k) =>
+        k.own !== true &&
+        k.weak !== true &&
+        !/^[\d\s.()/-]+$/.test(k.value) &&
+        !(k.value.length >= 6 && /\d/.test(k.value)),
+    );
+  const letteredAt = (table: string, column: string): boolean =>
+    table !== person &&
+    letteredHere(column).length > 0 &&
+    !namesOwnRow(catalog, table, column, person) &&
+    config.tables[table]?.notPerson.some((n) => n.column === column) !== true &&
+    !catalog.foreignKeys.some((fk) => fk.table === table && fk.columns.includes(column));
+  const isLettered = (table: string, column: string, params: unknown[]): string =>
+    holdsKey(catalog, table, column, letteredHere(column), params, 'hers').hers;
   /** Columns that may hold her short number as the number of a person, by table. */
   const numberColumns = new Set<string>();
   /** What makes a row of this column a number that may be hers: the same in the first look and in its rows. */
   const weakAt = (table: string, column: string, params: unknown[]): string | undefined => {
     const parts = [
-      ...(numberColumns.has(`${table} ${column}`) ? [isNumbers(column, params)] : []),
+      ...(numberColumns.has(`${table} ${column}`) ? [isNumbers(table, column, params)] : []),
       ...(phoneAt(table, column) ? [isPhone(column, params)] : []),
       ...(ownAt(table, column) ? [isOwn(table, column, params)] : []),
+      ...(letteredAt(table, column) ? [isLettered(table, column, params)] : []),
     ];
     return parts.length === 0 ? undefined : `(${parts.join(' OR ')})`;
   };
@@ -568,7 +592,7 @@ export async function guessedColumns(
         if (r.rows[0]?.[`c${i}`] !== 'true') continue;
         // A column of text holds numbers of persons only when it holds nothing but numbers; `+12345`, `012345`
         // and `12345.0` are numbers too. A column that names a person holds hers whatever else stands in it.
-        if (!l.strong && isText(l.c) && !ownAt(table, l.c.name)) {
+        if (!l.strong && isText(l.c) && !ownAt(table, l.c.name) && !letteredAt(table, l.c.name)) {
           // A login or a uuid of a person is a number of a person too, whatever it is written with: beside
           // them the column still holds nothing else, and her id in it is asked about. One condition for
           // each column of the people, so that the server can hash them.
@@ -633,7 +657,10 @@ export async function guessedColumns(
       return (
         table !== person &&
         !namesOwnRow(catalog, table, column, person) &&
-        (numberColumns.has(`${table} ${column}`) || namesPerson(column) || said) &&
+        (numberColumns.has(`${table} ${column}`) ||
+          namesPerson(column) ||
+          said ||
+          letteredAt(table, column)) &&
         !keys.some((fk) => fk.source === 'database' || fk.refTable !== person)
       );
     },

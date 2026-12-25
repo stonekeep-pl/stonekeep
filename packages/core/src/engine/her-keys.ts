@@ -412,6 +412,10 @@ export function otherKeys(hers: readonly HerKey[], column: string): HerKey[] {
 
 /** In a column of whole numbers 7 is written in one way only. */
 const WHOLE = /^(?:int[248]|oid)$/;
+/** Her numbers as a column of whole numbers holds them: `0012` is 12 there. */
+export const inWhole = (values: readonly string[]): string[] => [
+  ...new Set(values.map((v) => (/^\d+$/.test(v) ? v.replace(/^0+(?=\d)/, '') : v))),
+];
 /** `7` as other programs and people write it: `007`, `7.0`, `+7`. */
 function writtenOtherwise(values: readonly string[]): string | undefined {
   const digits = values.filter((v) => /^\d+$/.test(v)).map((v) => v.replace(/^0+(?=\d)/, ''));
@@ -488,13 +492,11 @@ export function holdsKey(
   // Her own key says who she is: the same value in another number of hers adds no doubt.
   const sure = new Set(alone.filter((k) => k.own === true).map((k) => k.value));
   const twice = keys.filter((k) => k.shared !== undefined && !sure.has(k.value));
+  const whole = WHOLE.test(columns.find((c) => c.name === column)?.udtName ?? '');
   const hers = [
     sql.eqAny(
       v,
-      add(
-        alone.map((k) => k.value),
-        'text[]',
-      ),
+      add(whole ? inWhole(alone.map((k) => k.value)) : alone.map((k) => k.value), 'text[]'),
     ),
   ];
   const shared: string[] = [];

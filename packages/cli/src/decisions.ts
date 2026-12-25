@@ -227,12 +227,22 @@ export const byPl = (u: UncoveredTable, subject: SubjectKey): string => {
   if (u.by === undefined) return '';
   const { from, alsoHis = [] } = u.by;
   return (
-    ` U tej osoby ten numer jest w ${from.length === 1 ? 'kolumnie' : 'kolumnach'} ${list(from)} tabeli ${subject.table}.` +
+    (from.length > 0
+      ? ` U tej osoby ten numer jest w ${from.length === 1 ? 'kolumnie' : 'kolumnach'} ${list(from)} tabeli ${subject.table}.`
+      : '') +
     (alsoHis.length > 0
       ? ` Uwaga: ta wartość jest też numerem innej osoby (${alsoHis.length === 1 ? 'kolumna' : 'kolumny'} ${list(alsoHis)} w tabeli ${subject.table}), więc te wiersze mogą należeć do niej, a nie do osoby z wniosku.`
       : '')
   );
 };
+/**
+ * A column whose name names no person holds her number: the name may be an irregular word for another
+ * table (`dziecko_id` beside `dzieci`), which no rule of names can know.
+ */
+export const GUESS_PL =
+  'to może być numer kogoś lub czegoś innego. Zajrzyj do wiersza, zanim odpowiesz.';
+const guessPl = (u: UncoveredTable): string =>
+  u.guess?.length ? ` Nazwa kolumny ${list(u.guess)} nie mówi, że chodzi o osobę: ${GUESS_PL}` : '';
 const sidePl = (u: UncoveredTable, subject: SubjectKey, never = u.side?.never === true): string => {
   const from = u.side?.from ?? [];
   const one = from.length === 1;
@@ -478,7 +488,7 @@ export function printDecisions(
       const columns = columnsOf(u.table);
       io.stdout(
         found(u)
-          ? `  ${u.table}: ${inRowsPl(u.rows ?? 0)} jest wartość tej osoby (${list(u.columns ?? [])}).${byPl(u, subject)}${kindsPl(u)}${typedPl(u)}${writtenPl(u)}${usedByPl(u)}${belowPl(u.below)}\n`
+          ? `  ${u.table}: ${inRowsPl(u.rows ?? 0)} jest wartość tej osoby (${list(u.columns ?? [])}).${guessPl(u)}${byPl(u, subject)}${kindsPl(u)}${typedPl(u)}${writtenPl(u)}${usedByPl(u)}${belowPl(u.below)}\n`
           : `  ${u.table}${u.columns?.length ? ` (${list(u.columns)})` : ''}: sprawdź, czy są tu jej dane.${othersHavePl(u, subject.table)}${kindsPl(u)}\n`,
       );
       // A link is offered for a column it fits.
@@ -982,13 +992,15 @@ export async function askDecisions(
     const answer = await choose(
       recordPl(u) +
         (guess
-          ? `${u.table}: ${inRowsPl(rows)} kolumna ${column} ma numer tej osoby, ale jej nazwa nie mówi, że chodzi o osobę.`
-          : telling
-            ? `${u.table}: ${inRowsPl(rows)} kolumna ${column} zawiera dane, które wskazują tylko tę osobę (np. jej e-mail, telefon albo numer), także wewnątrz dłuższego tekstu.`
-            : id
-              ? `${u.table}: ${inRowsPl(rows)} kolumna ${column} ma numer tej osoby, ale baza nie mówi, że to ona.`
-              : `${u.table}: ${inRowsPl(rows)} jest ${mail ? 'jej adres e-mail' : 'jej numer telefonu'} (kolumna ${column}).`) +
-        (guess || id ? byPl(u, subject) : '') +
+          ? `${u.table}: ${inRowsPl(rows)} kolumna ${column} ma numer tej osoby, ale jej nazwa nie mówi, że chodzi o osobę: ${GUESS_PL}`
+          : telling && u.by?.alsoHis?.length
+            ? `${u.table}: ${inRowsPl(rows)} kolumna ${column} ma wartość, która jest numerem tej osoby.`
+            : telling
+              ? `${u.table}: ${inRowsPl(rows)} kolumna ${column} zawiera dane, które wskazują tylko tę osobę (np. jej e-mail, telefon albo numer), także wewnątrz dłuższego tekstu.`
+              : id
+                ? `${u.table}: ${inRowsPl(rows)} kolumna ${column} ma numer tej osoby, ale baza nie mówi, że to ona.`
+                : `${u.table}: ${inRowsPl(rows)} jest ${mail ? 'jej adres e-mail' : 'jej numer telefonu'} (kolumna ${column}).`) +
+        (guess || id || (telling && u.by?.alsoHis?.length) ? byPl(u, subject) : '') +
         typedPl(u) +
         writtenPl(u) +
         usedByPl(u, false) +
