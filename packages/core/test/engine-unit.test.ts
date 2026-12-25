@@ -159,6 +159,22 @@ describe('a statement put together from optional parts', () => {
     ]);
     expect(onlyUsed("SELECT 'a' ~ '^[0-9]+$'", ['key'])).toEqual(["SELECT 'a' ~ '^[0-9]+$'", []]);
   });
+
+  it('reads no mark inside a quoted name or a text: a column may be called "cena$1"', () => {
+    // Both values are used, by $1 and $2 outside the quotes: nothing may change.
+    const same = `SELECT "cena$3", 'od $4 do $1' FROM t WHERE "a""$5" = $1 AND b = $2`;
+    expect(onlyUsed(same, ['k', 'v'])).toEqual([same, ['k', 'v']]);
+    // $1 stands only inside quotes, so its value is left out and $2 becomes $1; the quoted parts stay.
+    expect(
+      onlyUsed(`SELECT "cena$1", 'it''s $1', "x""$1" FROM t WHERE "cena$2" = ANY ($2::text[])`, [
+        'key',
+        ['5'],
+      ]),
+    ).toEqual([
+      `SELECT "cena$1", 'it''s $1', "x""$1" FROM t WHERE "cena$2" = ANY ($1::text[])`,
+      [['5']],
+    ]);
+  });
 });
 
 describe('table ordering', () => {

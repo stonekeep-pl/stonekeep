@@ -125,20 +125,25 @@ export function sanitizeDbError(error: unknown, context: string): StonekeepError
   );
 }
 
+/** A quoted name, a text, or a mark for a value outside both: `"cena$1"` and `'$1'` hold no mark. */
+const MARK = /"(?:[^"]|"")*"|'(?:[^']|'')*'|\$(\d+)/g;
+
 /**
  * A statement with only the values its text uses, numbered again from 1. A value that an optional part of
  * the text would have used cannot be typed by the server (42P18), and with positional marks it would shift
  * every value after it.
  */
 export function onlyUsed(text: string, values: readonly unknown[]): [string, unknown[]] {
-  const used = [...new Set([...text.matchAll(/\$(\d+)/g)].map((m) => Number(m[1])))].sort(
-    (a, b) => a - b,
-  );
+  const used = [
+    ...new Set([...text.matchAll(MARK)].flatMap((m) => (m[1] === undefined ? [] : Number(m[1])))),
+  ].sort((a, b) => a - b);
   if (used.length === values.length && used.every((n, i) => n === i + 1))
     return [text, [...values]];
   const now = new Map(used.map((n, i) => [n, i + 1]));
   return [
-    text.replace(/\$(\d+)/g, (_, n: string) => `$${now.get(Number(n)) ?? n}`),
+    text.replace(MARK, (whole: string, n?: string) =>
+      n === undefined ? whole : `$${now.get(Number(n)) ?? n}`,
+    ),
     used.map((n) => values[n - 1]),
   ];
 }
