@@ -55,8 +55,20 @@ stonekeep wydanie --base v1.4.0 --client "Nazwa klienta" -o raport
 ```
 
 - `init` czyta schemat bazy (SQL, Prisma, TypeORM, JSON Schema, OpenAPI) i zapisuje mapę danych osobowych.
-- `wydanie` porównuje projekt z wcześniejszą wersją. Zamiast `v1.4.0` wpisz tag, gałąź albo commit,
-  np. `HEAD~20`. Raport dla klienta to `raport/raport-wydania.html`. Przeczytaj go, zanim go wyślesz.
+- `wydanie` pokazuje, **co się zmieniło** w danych osobowych między wersją z `--base` a stanem obecnym. Nie pokazuje
+  wszystkiego, co jest w projekcie. Raport dla klienta to `raport/raport-wydania.html`. Przeczytaj go, zanim go wyślesz.
+
+Co wpisać w `--base` pierwszego dnia: wcześniejszą wersję projektu, czyli poprzedni tag (listę pokazuje `git tag`) albo
+starszy commit (`git log --oneline`, np. `HEAD~20`). Nie wpisuj wersji, która jest stanem obecnym, np. tagu wydanego
+przed chwilą. Wtedy raport mówi „Porównano wersję z nią samą”, a polecenie kończy się kodem 1: to nie awaria, tylko nie
+ma czego porównać. Gdy od wskazanej wersji nic się w danych osobowych nie zmieniło, raport mówi „Nie widać zmian”.
+
+Wszystko, co jest w projekcie teraz, pokazują dwie rzeczy, które już masz: lista pól na ekranie i ten sam spis w pliku
+`stonekeep-datamap.json`, który zapisał `init`. Raportu dla klienta o całym stanie obecnym ta wersja nie robi.
+
+```
+stonekeep scan --dry-run
+```
 
 Gdy klient odpowie, wpisz odpowiedzi do pliku `stonekeep.policy.yaml` w folderze projektu. Plik z listą pól tworzy
 `stonekeep policy --init`. Czego klient jeszcze nie wie, zostaw jako `nie ustalono`:
