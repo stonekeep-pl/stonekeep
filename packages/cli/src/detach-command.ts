@@ -8,7 +8,12 @@ import {
   statSync,
 } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
-import { StonekeepError, loadConfig, printable } from '@stonekeep/core/scan';
+import {
+  MIGRATION_BACKUP_FILENAME,
+  StonekeepError,
+  loadConfig,
+  printable,
+} from '@stonekeep/core/scan';
 import { ciChecks } from './ci.js';
 import {
   LIST_FILENAME,
@@ -94,7 +99,14 @@ export async function runDetachCommand(path: string, flags: DetachFlags, raw: Io
     unlisted,
     '=',
   );
-  if (list === undefined && unlisted.length === 0)
+  // Written by `scan` or `migracja`, not by `init`: it is on no list and holds the earlier map.
+  const backup = [join(root, MIGRATION_BACKUP_FILENAME)].filter((f) => existsSync(f));
+  lines(
+    'Zostaje też kopia mapy danych, którą program zapisał przed zmianą wersji mapy albo nazw pól (przywraca ją „stonekeep migracja --undo”). Usuń ją ręcznie, gdy dawna mapa nie jest już potrzebna:',
+    backup,
+    '=',
+  );
+  if (list === undefined && unlisted.length === 0 && backup.length === 0)
     io.stdout(`\nW folderze ${shown(root)} nie ma plików Stonekeep.\n`);
 
   const notes = [
@@ -118,7 +130,8 @@ export async function runDetachCommand(path: string, flags: DetachFlags, raw: Io
   };
 
   if (removable.length === 0) {
-    if (list !== undefined || unlisted.length > 0) io.stdout('\nNiczego nie usunięto.\n');
+    if (list !== undefined || unlisted.length > 0 || backup.length > 0)
+      io.stdout('\nNiczego nie usunięto.\n');
     return finish();
   }
 

@@ -84,6 +84,19 @@ describe('stonekeep odlacz', () => {
     expect(files(dir)).toEqual(before);
   });
 
+  it('names the copy of the map that the program wrote, with the reason, and leaves it', async () => {
+    const dir = project();
+    await init(dir);
+    put(dir, 'stonekeep-mapa-kopia.json', '{"version":1,"madeBy":"scan","files":[]}\n');
+    for (const args of [['odlacz'], ['odlacz', '--apply']]) {
+      const said = (await run(dir, args)).stdout.replace(/\s+/g, ' ');
+      expect(said).toMatch(
+        /Zostaje też kopia mapy danych[^:]*migracja --undo[^:]*: = stonekeep-mapa-kopia\.json/,
+      );
+    }
+    expect(files(dir)).toEqual(['db', 'db/1.sql', 'stonekeep-mapa-kopia.json']);
+  });
+
   it('keeps folders that were there, and folders that hold something else', async () => {
     const dir = project({ 'db/1.sql': SQL, '.github/dependabot.yml': 'version: 2\n' });
     await init(dir);
