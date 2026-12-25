@@ -2,6 +2,57 @@
 
 ## Unreleased
 
+### In short, for a project on 0.9.0
+
+**What is dangerous in 0.9.0.** `stonekeep delete --apply` and `stonekeep export` of 0.9.0 and earlier can reach rows of
+other people ([GHSA-xcqr-f4x9-fp5q](https://github.com/stonekeep-pl/stonekeep/security/advisories/GHSA-xcqr-f4x9-fp5q)):
+
+- a `subject.key` that is not unique deleted every person with that value;
+- every foreign key to a person counted as ownership: deleting an employee deleted the orders she had packed, and a key
+  inside the table of people with `ON DELETE CASCADE` deleted other people;
+- lines of a retained invoice were deleted when they also pointed at an order;
+- `ON DELETE CASCADE` deleted rows in another schema and in tables with `exclude: true`, and no plan named them;
+- two people with one Stripe customer: erasing one erased both;
+- an `export` held rows of other people.
+
+Do not run these two commands of 0.9.0 on data you need. `scan`, `check`, `init`, `porady`, `dokumenty` and `ropa` only
+read files of the project and are not affected. This version is the fix. Whether npm serves it already is what
+`npm view @stonekeep/cli version` says; a command without a version (`npx @stonekeep/cli`) can also start an older copy
+that npm has on the disk, so name the version: `npx @stonekeep/cli@0.10.0`.
+
+**What changes for you.** The details are in the two sections that follow.
+
+1. `delete --apply` needs the plan a person saw: a dry run first, then `--apply --plan <code>`. Without `--plan` nothing
+   is changed (exit code 2). A row that is not certainly hers is a question; a dry run with open questions ends with 5.
+2. A plan and a deletion report of 0.9.0 are read, and neither is accepted: `--apply --plan` with the old plan changes
+   nothing, and `request-status` does not close a request over the old report (exit code 4).
+3. `check` can be red on code nobody changed, because more fields are recognised. Run `scan`, look at the difference and
+   commit the map. A CI file of 0.9.0 without a version meets this on the day of the release.
+4. `delete`, `export`, `discover`, `mask`, `breach` and `evidence` need packages that no longer come along (`pg`,
+   `@faker-js/faker`, `better-sqlite3`). A command that lacks one changes nothing and prints the line to install it.
+5. `scan` and `check` speak Polish; `--lang en` or `"language": "en"` brings English back. Scripts read `--format json`.
+6. 0.9.0 refuses the settings and, in some projects, the map that this version writes: update the whole team together.
+7. Node.js 20.19, 22.13, 24 or newer.
+8. A consent ledger of 0.9.0 is read as it is. Its first new entry adds columns and leaves `<file>.kopia-0.9.0` beside it.
+9. The consent banner of `@stonekeep/react` asks more of your backend (see "The consent banner stores and sends
+   nothing" below).
+10. Documents made by `dokumenty` and `ropa` of 0.9.0 should be made again.
+
+**What is new.**
+
+- `stonekeep pr --base <ref>` and `stonekeep wydanie --base <ref>`: what a change or a release does to personal data,
+  in Polish, for a pull request and for the client. `stonekeep flows` follows personal data through TypeScript,
+  JavaScript and PHP code. `stonekeep policy --init` starts the record of purposes, owners and recipients per field.
+- `stonekeep report create`, `report sign` and `report verify`: a report for the client, signed, with a manifest.
+- `stonekeep request-status`: can the request be closed? With manual steps, a deadline and decisions of a person.
+- Connectors for GetResponse and Fakturownia, and `export --with-providers`.
+- `stonekeep migracja` and `stonekeep odlacz`: full field names in the map, and a way to take Stonekeep out again.
+- The GitHub Action has the inputs `base` and `cli`, and runs the version it belongs to.
+- MySQL and MariaDB for `discover`, `export` and `delete`, and `stonekeep shop config` for the database of WooCommerce
+  or PrestaShop (see "MySQL and MariaDB" under "New").
+- One row is in one question of a run, and no answer about something else takes a row of another customer (see
+  "Whose row it is, where a number alone does not say" below).
+
 ### Before you update from 0.9.0
 
 In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
@@ -9,10 +60,15 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
 - **A CI job written by `init` of 0.9.0 takes this version on the day it is published.** It runs `npx --yes @stonekeep/cli check`
   without a version. The wider rules find fields that 0.9.0 passed over (for example `saldo`, `darowizna`, `wywiad`), so
   `check` can exit 1 on code nobody changed. Run it locally first; then add the fields with `scan`, or pin the version in the
-  workflow. `init --ci github --force` writes a pinned workflow and keeps the old file beside it.
+  workflow: `npx --yes @stonekeep/cli@0.10.0 check`. `init --ci github` writes the new workflow once the old file is
+  removed; with `--force` it also writes the map and the template of the record again, and what loses lines stays
+  beside the file as `.kopia-1`.
 - **0.9.0 refuses files that this version has written:** a data map of version 2 or with `"incomplete": true` (written by a
-  scan that did not read every schema file), `"language"` in `stonekeep.config.json`, and
-  `owner`, `sharedRows` or `unrelatedTables` in `stonekeep.connector.yaml` (the answers of a dry run in a terminal). Every
+  scan that did not read every schema file), a `stonekeep.config.json` with `language`, `project`, `organization`,
+  `sources`, `flows` or `panel`, and a `stonekeep.connector.yaml` with a key that is new, such as `owner`, `sharedRows`
+  or `unrelatedTables` (the answers of a dry run in a terminal). A map stays of version 1, which 0.9.0 reads, unless the
+  project needs more: a name of the project or the organization, a column settled with `ignore`, two schemas or several
+  sources; `scan` then says so and keeps the old map in `stonekeep-mapa-kopia.json`. Every
   command of 0.9.0 that reads them exits 2. Commit the files before you update, and let the whole team update together.
 - **Scripts that read the text of `check` lose their numbers:** "personal data fields detected" is now "pola z danymi osobowymi: N".
   Read `--format json` (`ok`, `unmapped`) or the exit code.
@@ -38,8 +94,8 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   with the contradiction named.
 - **A command names a version that knows it.** The CI files of `init`, the commands after `npx` and the hint for a
   missing package named 0.9.0 also for `pr`, `flows` and the other new commands, and the published 0.9.0 does not have
-  them: every merge request would have been red for the wrong reason. They now name 0.10.0, and until it is on npm the
-  files and `init` say that the job needs it.
+  them: every merge request would have been red for the wrong reason. They now name the version that runs, which has
+  them.
 - **The GitLab job that `init` prints for copying is printed as it runs on the runner.** On Windows it said `stonekeep.cmd`,
   and after `npx` it held a second `npx`; both broke the job.
 - **The day of receipt is shown beside every deadline** in `request-status`, because the deadline comes from it and anybody can change
@@ -454,6 +510,9 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
     `better-sqlite3@12`. `setup` with a model: `@anthropic-ai/sdk@1`.
   - Code that imports `@stonekeep/core/engine`: `pg` and `@faker-js/faker` in its own `package.json`. Code
     that opens a ledger from `@stonekeep/core/consent`: `better-sqlite3`.
+  - A TypeScript project that compiles with `skipLibCheck: false`: `@types/pg` for `@stonekeep/core/engine`,
+    `/retention` and `/recovery`, `@types/better-sqlite3` for `/consent`. Their declarations name these types
+    (TS2307 without them); 0.9.0 needed the same for `/engine` and `/consent`. The main entry and `/scan` need neither.
   - Nobody else: `init`, `scan`, `check`, `porady`, `dokumenty`, `ropa`, the GitHub Action and
     `@stonekeep/mcp` (it brings `pg` and `@faker-js/faker` itself) need no change.
 

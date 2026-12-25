@@ -4,7 +4,8 @@
 > **0.9.0 and earlier: do not run `stonekeep delete --apply` or `stonekeep export` on data you need.**
 > With common schemas they can delete or export rows of other people
 > ([GHSA-xcqr-f4x9-fp5q](https://github.com/stonekeep-pl/stonekeep/security/advisories/GHSA-xcqr-f4x9-fp5q)).
-> `scan`, `check` and `init` only read files and are not affected. The fix comes in 0.10.0.
+> `scan`, `check` and `init` only read files and are not affected. 0.10.0 is the fix:
+> [what changes for a project on 0.9.0](CHANGELOG.md), [how to update, in Polish](packages/docs/aktualizacja.md).
 
 Stonekeep is an open-core toolkit that helps engineering teams **find, map and govern personal data**.
 It's built to support export, deletion, anonymization and consent workflows.
