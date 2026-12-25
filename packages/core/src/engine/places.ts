@@ -1098,9 +1098,10 @@ export async function lookInPlaces(
                   sql.some(
                     compared
                       .map((c) =>
-                        sql.inSelect(sql.trim(sql.asText(`c.${q(c)}`)), [
+                        // Without regard to case, as her number with letters is looked for (`holdsKey`).
+                        sql.inSelect(`lower(${sql.trim(sql.asText(`c.${q(c)}`))})`, [
                           {
-                            value: sql.trim(sql.asText(`o.${q(n)}`)),
+                            value: `lower(${sql.trim(sql.asText(`o.${q(n)}`))})`,
                             from: `${qt(schema, person)} o WHERE NOT (o.${q(key)} = $1)`,
                           },
                         ]),
@@ -1116,8 +1117,23 @@ export async function lookInPlaces(
           if (r.rows[0]?.[`a${i}`] === 'true') alsoHis.push(n);
         });
       }
+      // Her key or number, whole, in a column found by value whose name does not name her.
+      const unnamed: string[] = [];
+      const numbers = [...new Set(known.map((k) => k.value).filter((x) => !x.includes('@')))];
+      for (const c of left.map((l) => l.column))
+        if (wider.has(c) && !riddles.includes(c) && !namesPerson(c, person) && numbers.length > 0) {
+          const params: unknown[] = [];
+          const among = ids.among(table, [...these], params);
+          params.push(numbers);
+          const r = await client.query<{ t: string | null }>(
+            `SELECT ${sql.yesNo(sql.some(sql.eqAny(sql.trim(sql.asText(q(c))), sql.param(params.length, 'text[]'))))} AS t FROM ${qt(schema, table)} WHERE ${among}`,
+            params,
+          );
+          if (r.rows[0]?.t === 'true') unnamed.push(c);
+        }
       out.open.push({
         ...place,
+        ...(unnamed.length > 0 ? { unnamed } : {}),
         ...(alsoHis.length > 0 || from.some((c) => c !== key)
           ? { by: { from, ...(alsoHis.length > 0 ? { alsoHis } : {}) } }
           : {}),
