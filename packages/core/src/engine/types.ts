@@ -308,6 +308,11 @@ export interface UncoveredTable {
    */
   by?: { from: string[]; alsoHis?: string[] };
   /**
+   * Columns of `values` whose rows hold, whole, her key or a number of hers, under a name that does not
+   * name her (`dziecko_id`): no "data that point only at her", however long the number is.
+   */
+  unnamed?: string[];
+  /**
    * `columns` is compared with one column of hers (`klient_id` with her id). These rows hold the value of
    * another column of her row instead (`from`: her `stary_id`, her `xyz_id`), and no other person has that
    * value where `columns` is compared. Hers or not, only a person can say; asked apart from every other row.

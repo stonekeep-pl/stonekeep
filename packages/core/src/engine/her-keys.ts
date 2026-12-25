@@ -518,9 +518,20 @@ export function holdsKey(
   }
   let alike = 'false';
   const text = !WHOLE.test(columns.find((c) => c.name === column)?.udtName ?? '');
+  // `ab12` for her `AB12`: her number written another way, like `007` for her 7.
+  const cased = [
+    ...new Set(
+      alone
+        .map((k) => k.value)
+        .filter((x) => /\p{L}/u.test(x))
+        .map((x) => x.toLowerCase()),
+    ),
+  ];
+  const otherCase = (): string => `lower(${v}) ${EQ} ANY (${add(cased, 'text[]')})`;
   if (!all && text) {
     const other = writtenOtherwise(keys.map((k) => k.value));
     if (other !== undefined) hers.push(`${v} ${MATCHES} ${add(other, 'text')}`);
+    if (cased.length > 0) hers.push(otherCase());
   }
   if (all && text) {
     const exact = (): string =>
@@ -529,7 +540,11 @@ export function holdsKey(
         'text[]',
       )})`;
     const [mine, both] = [alone, twice].map((list) => writtenOtherwise(list.map((k) => k.value)));
-    if (mine !== undefined) alike = `(${v} ${MATCHES} ${add(mine, 'text')} AND NOT ${exact()})`;
+    const ways = [
+      ...(mine !== undefined ? [`${v} ${MATCHES} ${add(mine, 'text')}`] : []),
+      ...(cased.length > 0 ? [otherCase()] : []),
+    ];
+    if (ways.length > 0) alike = `((${ways.join(' OR ')}) AND NOT ${exact()})`;
     if (both !== undefined)
       shared.push(`(${v} ${MATCHES} ${add(both, 'text')} AND NOT ${exact()})`);
   }

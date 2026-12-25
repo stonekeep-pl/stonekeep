@@ -241,8 +241,12 @@ export const byPl = (u: UncoveredTable, subject: SubjectKey): string => {
  */
 export const GUESS_PL =
   'to może być numer kogoś lub czegoś innego. Zajrzyj do wiersza, zanim odpowiesz.';
-const guessPl = (u: UncoveredTable): string =>
-  u.guess?.length ? ` Nazwa kolumny ${list(u.guess)} nie mówi, że chodzi o osobę: ${GUESS_PL}` : '';
+const guessPl = (u: UncoveredTable): string => {
+  const columns = [...(u.guess ?? []), ...(u.unnamed ?? [])];
+  return columns.length > 0
+    ? ` Nazwa kolumny ${list(columns)} nie mówi, że chodzi o osobę: ${GUESS_PL}`
+    : '';
+};
 const sidePl = (u: UncoveredTable, subject: SubjectKey, never = u.side?.never === true): string => {
   const from = u.side?.from ?? [];
   const one = from.length === 1;
@@ -991,7 +995,7 @@ export async function askDecisions(
     const { rows, guess, telling, id, mail } = about(u, column);
     const answer = await choose(
       recordPl(u) +
-        (guess
+        (guess || (telling && u.unnamed?.includes(column))
           ? `${u.table}: ${inRowsPl(rows)} kolumna ${column} ma numer tej osoby, ale jej nazwa nie mówi, że chodzi o osobę: ${GUESS_PL}`
           : telling && u.by?.alsoHis?.length
             ? `${u.table}: ${inRowsPl(rows)} kolumna ${column} ma wartość, która jest numerem tej osoby.`
