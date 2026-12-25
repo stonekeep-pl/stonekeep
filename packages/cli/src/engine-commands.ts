@@ -1014,17 +1014,19 @@ const savedPl = ({ saved }: Talk): string | undefined =>
 const placeWord = (a: PlaceAnswer): string =>
   a.answer === 'leave'
     ? 'leave'
-    : `${a.side ? 'side-' : ''}${a.shared ? 'shared-' : ''}${a.answer === 'hers' ? 'hers' : 'not-hers'}`;
+    : `${a.side ? 'side-' : ''}${a.shared ? 'shared-' : ''}${a.answer === 'hers' ? 'hers' : 'not-hers'}${a.from === undefined ? '' : `:${a.from}`}`;
 
 /** `newsletter.email=hers` */
 function placesFrom(values: readonly string[] | undefined): PlaceAnswer[] {
   return (values ?? []).map((v) => {
     const m =
-      /^([^.=]+)\.([^.=]+)=(hers|not-hers|side-hers|side-not-hers|shared-not-hers|leave)$/.exec(v);
-    if (!m?.[1] || !m[2])
+      /^([^.=]+)\.([^.=]+)=(hers|not-hers|shared-not-hers|leave|side-hers|side-not-hers)(?::([^.=:]+))?$/.exec(
+        v,
+      );
+    if (!m?.[1] || !m[2] || (m[4] !== undefined && !m[3]?.startsWith('side-')))
       throw new StonekeepError(
         'CONFIG',
-        '--place ma postać <tabela>.<kolumna>=hers, =not-hers, =side-hers, =side-not-hers, =shared-not-hers albo =leave, tak jak wypisuje ją próba.',
+        '--place ma postać <tabela>.<kolumna>=hers, =not-hers, =side-hers, =side-not-hers, =shared-not-hers albo =leave, tak jak wypisuje ją próba. Po side-hers i side-not-hers może stać :<kolumna tej osoby>.',
       );
     const said = m[3] ?? '';
     const answer = said === 'leave' ? said : said.endsWith('not-hers') ? 'not_hers' : 'hers';
@@ -1034,6 +1036,7 @@ function placesFrom(values: readonly string[] | undefined): PlaceAnswer[] {
       answer,
       ...(said.startsWith('shared-') ? { shared: true as const } : {}),
       ...(said.startsWith('side-') ? { side: true as const } : {}),
+      ...(m[4] === undefined ? {} : { from: m[4] }),
     };
   });
 }

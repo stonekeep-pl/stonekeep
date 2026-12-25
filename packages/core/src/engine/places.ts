@@ -437,8 +437,16 @@ export async function lookInPlaces(
           wall === undefined
             ? ''
             : ` AND NOT (coalesce(${wall}, false)${alone && !clear ? ` AND NOT ${his}` : ''})`;
-        const r = await client.query<{ k: string; v: string; h: string }>(
-          `SELECT c.${ROW} AS k, ${trimmed(`c.${q(column)}`)} AS v, (${his})::text AS h
+        // In which columns of the people another person has the value of the row: it may be his number.
+        const numbers = herKeyColumns(catalog, config).map((c) => c.name);
+        const also = numbers
+          .map(
+            (c, i) =>
+              `, (EXISTS (SELECT 1 FROM ${qt(schema, person)} o WHERE NOT (o.${q(key)} = $1) AND ${trimmed(`o.${q(c)}`)} ${EQ} ${trimmed(`c.${q(column)}`)}))::text AS a${i}`,
+          )
+          .join('');
+        const r = await client.query<{ k: string; v: string; h: string } & Record<string, string>>(
+          `SELECT c.${ROW} AS k, ${trimmed(`c.${q(column)}`)} AS v, (${his})::text AS h${also}
              FROM (SELECT ${(ids ??= await RowIds.read(client, catalog)).id(table)} AS ${ROW}, * FROM ${qt(schema, table)}) c
             WHERE ${trimmed(`c.${q(column)}`)} = ANY ($2::text[])${clear ? ` AND NOT ${his}` : ''}${walled}`,
           params,
@@ -464,22 +472,55 @@ export async function lookInPlaces(
             rows: both.length,
             numbering: { hers: from(both), his: first },
           });
-        const rows = all.filter((x) => x.h !== 'true');
-        if (rows.length === 0) continue;
-        const said = saidOf(answers, table, column, 'side');
-        const list = rows.map((x) => x.k);
-        if (said === 'hers' && settings?.retain === undefined)
-          found.hers.push({ table, rows: list });
-        else if (said === 'not_hers')
-          found.judged.push({ table, columns: [column], rows: list.length });
-        else
-          found.open.push({
-            table,
-            reason: 'looks_linked',
-            columns: [column],
-            rows: list.length,
-            side: { from: from(rows) },
-          });
+        const rest = all.filter((x) => x.h !== 'true');
+        // One question for the rows that match through ONE column of hers: an answer about her old id
+        // says nothing about the rows with her id.
+        const groups = from(rest)
+          .map((name) => {
+            const values = new Set(others.filter((k) => k.column === name).map((k) => k.value));
+            return { name, values };
+          })
+          .map(({ name, values }, i, list) => ({
+            name,
+            rows: rest.filter(
+              (x) => values.has(x.v) && !list.slice(0, i).some((g) => g.values.has(x.v)),
+            ),
+          }))
+          .filter((g) => g.rows.length > 0);
+        const sides = answers.filter(
+          (a) =>
+            a.table === table && a.column === column && a.side === true && a.answer !== 'leave',
+        );
+        const several = groups.length > 1;
+        for (const { name, rows } of groups) {
+          const fit = new Set(
+            sides
+              .filter((a) => a.from === name || (a.from === undefined && !several))
+              .map((a) => a.answer),
+          );
+          const said = fit.size === 1 ? [...fit][0] : undefined;
+          const list = rows.map((x) => x.k);
+          const alsoHis = numbers.filter((_, i) => rows.some((x) => x[`a${i}`] === 'true'));
+          if (said === 'hers' && settings?.retain === undefined)
+            found.hers.push({ table, rows: list });
+          else if (said === 'not_hers')
+            found.judged.push({ table, columns: [column], rows: list.length });
+          else
+            found.open.push({
+              table,
+              reason: 'looks_linked',
+              columns: [column],
+              rows: list.length,
+              side: {
+                from: [name],
+                ...(alsoHis.length > 0 ? { alsoHis } : {}),
+                ...(several ? { several: true as const } : {}),
+                ...(several && sides.some((a) => a.from === undefined)
+                  ? { short: true as const }
+                  : {}),
+              },
+            });
+        }
       }
     }
   };
@@ -693,6 +734,21 @@ export async function lookInPlaces(
         params,
       );
       const hits = new Set(r.rows.map((x) => x.k));
+      // A row with ANOTHER number of hers (her uuid in `customer_ref`) is asked about apart, with the name
+      // of her column (`aside`): never in one answer with the rows that hold her id. A row that its own
+      // column gives to another customer stays here, where it is named as his.
+      const apart = kind === 'guess' && riddles.includes(column) ? otherKeys(known, column) : [];
+      if (apart.length > 0 && hits.size > 0) {
+        const wall = hisOwn(catalog, config, table);
+        const values: unknown[] = [subject, [...new Set(apart.map((k) => k.value))]];
+        const other = await ids.matching(
+          client,
+          table,
+          `$1::text IS NOT NULL AND btrim(${asText(q(column))}) = ANY ($2::text[])${wall === undefined ? '' : ` AND NOT coalesce(${wall}, false)`}`,
+          values,
+        );
+        for (const row of other) hits.delete(row);
+      }
       const twice = new Set(r.rows.filter((x) => x.s === 'true').map((x) => x.k));
       const alike = new Set(r.rows.filter((x) => x.a === 'true').map((x) => x.k));
       if (telling.includes(column) && kind === 'guess') wider.add(column);

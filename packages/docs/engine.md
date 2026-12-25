@@ -305,6 +305,20 @@ rows of other people with her value in them (`=leave`), about rows with a number
 (`=hers`, `=not-hers`). Each answer settles its own rows only, in the dialog and
 on the command line, in any order; `hers` and `not-hers` given for the same rows are no answer.
 
+**A side question is about rows that match through one column of hers.** Rows with her old id and rows with her
+card number are two questions, each with the name of her column, and where another person has the same value in a
+column of numbers of the table of people the question says so and names that column ("Uwaga: ta wartość jest też
+numerem innej osoby (kolumna id w tabeli klienci)"). Where a value is her number in one column and the number of
+another person in the column that is compared, the row is named as a row of two people and no answer makes it hers.
+On the command line `--place "t.c=side-hers"` is enough while the column has one side question. Where it has several,
+the word carries the column of hers: `--place "t.c=side-hers:stary_id"`, `=side-not-hers:stary_id`. The short form is
+then no answer: the request stays open and the dry run prints "Odpowiedź --place "t.c=side-..." nie mówi, o którą
+kolumnę tej osoby chodzi, więc jej nie biorę. Podaj ją tak:" with the exact words. A row with another number of hers
+in a column that also holds her id (her uuid in `customer_ref`) is in the side question, not in the main one. A column
+called like a number of a person (`nr_klienta_txt`) is compared with the key of the request where the table of people
+has no such number at all. The questions do not print the value itself: a report holds no number of the person; the
+value is the one her row has in the named column.
+
 **One row is in one question of a run.** A row that a question about a value in it names (her e-mail in its note, her
 id in `customer_ref`) is in no second question of another kind: not in the one about her other numbers, and not in the
 one about rows of nobody below hers. What its one answer says is what happens to it. An e-mail or a phone of the table

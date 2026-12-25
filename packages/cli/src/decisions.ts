@@ -30,6 +30,8 @@ export interface PlaceAnswer {
   shared?: true;
   /** About the rows with another number of hers than the column is compared with, and only about them. */
   side?: true;
+  /** With `side`, where the column has several such questions: the column of hers this one is about. */
+  from?: string;
 }
 export interface Answers {
   config: ConfigDecision[];
@@ -203,11 +205,18 @@ const sharedKeyPl = (u: UncoveredTable, subject: SubjectKey): string => {
 const sidePl = (u: UncoveredTable, subject: SubjectKey): string => {
   const from = u.side?.from ?? [];
   const one = from.length === 1;
+  const also = u.side?.alsoHis ?? [];
   return (
     `${u.table}: ${inRowsPl(u.rows ?? 0)} kolumna ${list(u.columns ?? [])} ma tę samą wartość, co u tej osoby ${one ? 'kolumna' : 'kolumny'} ${list(from)} w tabeli ${subject.table}. ` +
-    `To może być jej drugi numer, ale może też oznaczać coś innego (np. jej firmę, grupę albo opiekuna), więc pytam o te wiersze osobno.`
+    `To może być jej drugi numer, ale może też oznaczać coś innego (np. jej firmę, grupę albo opiekuna), więc pytam o te wiersze osobno.` +
+    (also.length > 0
+      ? ` Uwaga: ta wartość jest też numerem innej osoby (${also.length === 1 ? 'kolumna' : 'kolumny'} ${list(also)} w tabeli ${subject.table}), więc te wiersze mogą należeć do niej, a nie do osoby z wniosku.`
+      : '')
   );
 };
+/** The word of `--place` for a side question: with the column of hers where the column has several. */
+export const sideWord = (u: UncoveredTable, answer: 'hers' | 'not-hers'): string =>
+  `side-${answer}${u.side?.several ? `:${u.side.from[0] ?? ''}` : ''}`;
 /** Rows below hers whose own column of a customer names nobody. */
 const nobodyPl = (u: UncoveredTable, forCopy = false): string => {
   const saved = forCopy ? (u.nobody?.savedCopy ?? []) : [];
@@ -406,7 +415,10 @@ export function printDecisions(
             (u.columns ?? [])
               .map(
                 (c) =>
-                  `    tylko w tej sprawie: --place "${u.table}.${c}=side-hers" (to jej dane, ${forCopy ? 'do kopii' : 'usuń'}) albo --place "${u.table}.${c}=side-not-hers"\n`,
+                  (u.side?.short
+                    ? `    Odpowiedź --place "${u.table}.${c}=side-..." nie mówi, o którą kolumnę tej osoby chodzi, więc jej nie biorę. Podaj ją tak:\n`
+                    : '') +
+                  `    tylko w tej sprawie: --place "${u.table}.${c}=${sideWord(u, 'hers')}" (to jej dane, ${forCopy ? 'do kopii' : 'usuń'}) albo --place "${u.table}.${c}=${sideWord(u, 'not-hers')}"\n`,
               )
               .join(''),
         );
@@ -868,6 +880,7 @@ export async function askDecisions(
           column,
           answer: answer === 2 ? 'hers' : 'not_hers',
           side: true,
+          ...(u.side.several ? { from: u.side.from[0] ?? '' } : {}),
         });
       return;
     }

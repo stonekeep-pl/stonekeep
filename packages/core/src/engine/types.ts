@@ -88,6 +88,11 @@ export interface PlaceAnswer {
   shared?: true;
   /** About the rows of `UncoveredTable.side`, and only about them. */
   side?: true;
+  /**
+   * With `side`: the column of hers the rows matched through. Without it the answer counts only where the
+   * column has one such question; where it has several, it is no answer and the question says so (`short`).
+   */
+  from?: string;
 }
 
 /** What the database itself says about an earlier deletion. */
@@ -278,7 +283,16 @@ export interface UncoveredTable {
    * another column of her row instead (`from`: her `stary_id`, her `xyz_id`), and no other person has that
    * value where `columns` is compared. Hers or not, only a person can say; asked apart from every other row.
    */
-  side?: { from: string[] };
+  side?: {
+    /** One column of hers: rows that match through another are another question. */
+    from: string[];
+    /** Columns of the table of people in which ANOTHER person has this value: it may be his number. */
+    alsoHis?: string[];
+    /** The column has several such questions, so an answer has to name the column of hers. */
+    several?: true;
+    /** An answer was given without that name. It was not taken. */
+    short?: true;
+  };
   /**
    * These rows point at rows of hers in `parent` through `columns` of the entry, and their own columns of a
    * customer (`nobody.columns`) name nobody: empty, a guest, a customer who is gone. They are not hers until

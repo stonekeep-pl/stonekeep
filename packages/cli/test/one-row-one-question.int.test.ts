@@ -39,6 +39,13 @@ interface Shape {
    */
   hers?: string;
   /**
+   * In how many questions at least the rows of a table have to be: one question is about rows that match
+   * through one column of hers, so that no single answer takes a row found another way.
+   */
+  apart?: Record<string, number>;
+  /** One of these questions has to say that the value is also the number of another person. */
+  alsoHis?: true;
+  /**
    * Why the same answers given with --place may end otherwise, where they do. The first two rules are held
    * to all the same.
    */
@@ -132,7 +139,22 @@ const SHAPES: Record<string, Shape> = {
     askable: { zgloszenia: 2 },
     his: 'SELECT * FROM zgloszenia WHERE id > 2 ORDER BY id',
     hers: 'SELECT id FROM zgloszenia WHERE id < 3',
+    // P6 again: the row with her id and the row with her uuid are two questions.
+    apart: { zgloszenia: 2 },
   },
+  // P6: one side question covered rows that match through different columns of hers. Row 3 holds her
+  // old id 3, which is the id of another customer; row 4 holds her id. One "hers" took both.
+  'a number column that holds her id in one row and her old id, the id of another customer, in another':
+    {
+      ddl: `CREATE TABLE klienci (id int PRIMARY KEY, email text, stary_id int UNIQUE); INSERT INTO klienci VALUES (1,'ola@sklep.test',3),(3,'iga@sklep.test',2);
+      CREATE TABLE wnioski_txt (id int PRIMARY KEY, nr_klienta_txt text); INSERT INTO wnioski_txt VALUES (3,'3'),(4,'1');`,
+      tables: ['wnioski_txt'],
+      askable: { wnioski_txt: 2 },
+      his: 'SELECT 1 WHERE false',
+      hers: 'SELECT id FROM wnioski_txt WHERE id = 4',
+      apart: { wnioski_txt: 2 },
+      alsoHis: true,
+    },
 };
 
 /** The same answer to every question, or answers in turn. */
@@ -143,6 +165,9 @@ interface Asked {
   rows: number;
   /** The words for --place that say the same, one for each column of the question. */
   place: string[];
+  /** Her column that the rows of a side question matched through, and the column they are in. */
+  from?: string;
+  at?: string;
   /** Rows the chosen answer says it deletes or adds to the copy. */
   takes: number;
   /** Rows the answer says are not hers, or are left for somebody else; all, where it is about a column. */
@@ -154,7 +179,10 @@ interface Asked {
 
 type Kind = 'side' | 'shared' | 'theirs' | 'nobody' | 'rest' | 'plan' | 'copy';
 const KIND: [RegExp, Kind][] = [
-  [/^(\S+): w (\d+) wiersz\S* kolumna (\S+) ma tę samą wartość, co u tej osoby/, 'side'],
+  [
+    /^(\S+): w (\d+) wiersz\S* kolumna (\S+) ma tę samą wartość, co u tej osoby kolumna (\S+) /,
+    'side',
+  ],
   [
     /^(\S+): w (\d+) wiersz\S* kolumna (\S+) ma (?:wartość, która wskazuje dwie osoby|numer tej osoby, który ma też inna osoba)/,
     'shared',
@@ -200,7 +228,7 @@ function read(block: string, wanted: string): { choice: string; asked?: Asked } 
   for (const [pattern, kind] of KIND) {
     const m = pattern.exec(question);
     if (!m) continue;
-    const [, table = '', rows = '0', columns = ''] = m;
+    const [, table = '', rows = '0', columns = '', from] = m;
     const word = wordFor(kind, answer);
     const config =
       kind === 'plan'
@@ -218,6 +246,7 @@ function read(block: string, wanted: string): { choice: string; asked?: Asked } 
         table,
         rows: Number(rows),
         place: word === undefined ? [] : columns.split(', ').map((c) => `${table}.${c}=${word}`),
+        ...(kind === 'side' && from !== undefined ? { from, at: `${table}.${columns}` } : {}),
         takes: Number(
           /^(?:To jej dane: (?:usuń|dodaj do kopii)|Usuń) (\d+) wiersz/.exec(answer)?.[1] ?? 0,
         ),
@@ -312,6 +341,24 @@ describe.each(Object.entries(SHAPES))('%s', (_, shape) => {
           ]);
         }
         expect([where, JSON.stringify(await sql(url, shape.his))]).toEqual([where, his]);
+        for (const [t, least] of Object.entries(shape.apart ?? {})) {
+          const texts = asked.filter((a) => a.table === t).map((a) => a.text);
+          // After "this column never names a person" nothing more is asked about it.
+          if (asked.some((a) => a.table === t && a.declined === Infinity)) continue;
+          expect([where, texts, texts.length]).toEqual([
+            where,
+            texts,
+            expect.toSatisfy((n: number) => n >= least),
+          ]);
+          // And the one that may be another person's says so, with his column.
+          if (shape.alsoHis !== true) continue;
+          expect([where, texts.join('\n')]).toEqual([
+            where,
+            expect.stringMatching(
+              /jest też numerem innej osoby \(kolumna id|u tej osoby jest w kolumnie stary_id, a u innej osoby w kolumnie id/,
+            ),
+          ]);
+        }
         const after = await dump(url);
         const copy = copyOf(zip);
         // No request is closed over a row of hers that nobody declined.
@@ -357,7 +404,12 @@ describe.each(Object.entries(SHAPES))('%s', (_, shape) => {
           cwd: dir,
           env: { STONEKEEP_DATABASE_URL: again, KTO: '1' },
         };
-        const places = asked.flatMap((a) => a.place).flatMap((p) => ['--place', p]);
+        // Where one column has several side questions, the word says which column of hers it is about.
+        const several = (a: Asked): boolean =>
+          a.at !== undefined && asked.filter((b) => b.at === a.at).length > 1;
+        const places = asked
+          .flatMap((a) => a.place.map((p) => (several(a) ? `${p}:${a.from ?? ''}` : p)))
+          .flatMap((p) => ['--place', p]);
         const all = [...args(zip), ...places, ...tail];
         if (what === 'delete')
           await main(

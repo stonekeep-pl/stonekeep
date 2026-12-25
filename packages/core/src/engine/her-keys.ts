@@ -270,7 +270,10 @@ export function keysFor<T extends Pick<HerKey, 'column' | 'own'>>(
       kind.every((w) => here.includes(w))
     );
   });
-  if (second.length > 0 || number) return second;
+  if (second.length > 0) return second;
+  // A number that people write, and she has a column of such numbers that this one is not: nothing to
+  // compare. Where the people have no such number at all, their key is the only number there is.
+  if (number && hers.some((h) => h.own !== true && parts(h.column)?.number === true)) return [];
   return hers.filter((h) => h.own === true);
 }
 

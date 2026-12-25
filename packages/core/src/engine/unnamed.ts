@@ -420,8 +420,14 @@ export async function guessedColumns(
   // A second number of hers only in the column that is compared with it: her old id 3 is no customer 3.
   const numbered = new Set(keys.map((k) => k.value));
   const shortHere = (column: string): string[] => {
-    const first = new Set(keysFor(alone, column).map((k) => k.value));
-    return hersShort.filter((v) => !numbered.has(v) || first.has(v));
+    const first = keysFor(alone, column);
+    const values = new Set(first.map((k) => k.value));
+    // Her own key too, where the search by the names of keys does not read the column (`nr_klienta_txt`):
+    // otherwise her id there would be compared by nobody.
+    const own = namesSomebody(column, person)
+      ? []
+      : first.filter((k) => k.own === true && isShort(k.value)).map((k) => k.value);
+    return [...new Set([...hersShort.filter((v) => !numbered.has(v) || values.has(v)), ...own])];
   };
   const ownAt = (table: string, column: string): boolean =>
     shortHere(column).length > 0 &&
