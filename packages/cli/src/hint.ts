@@ -119,15 +119,22 @@ const COLOURS = /(\x1b\[(?:0|31|32)m)/; // eslint-disable-line no-control-regex
 /**
  * Names of fields, tables and files come from the project. An escape sequence in one could clear the
  * screen or write over a result, so nothing that a command prints is left raw.
+ *
+ * In a pilot kit every command that is printed also gets the path of the launcher here, whichever
+ * part of the program printed it: `stonekeep` alone starts nothing there.
  */
-export function readable(io: Io): Io {
-  const clean = (text: string): string =>
+export function readable(io: Io, launcher: string | undefined = ownLauncher(process.platform)): Io {
+  const safe = (text: string): string =>
     io.color === true
       ? text
           .split(COLOURS)
           .map((part, i) => (i % 2 === 0 ? printableText(part) : part))
           .join('')
       : printableText(text);
+  const clean =
+    launcher === undefined
+      ? safe
+      : (text: string): string => typed(safe(text), io.env, process.platform, launcher);
   return {
     ...io,
     stdout: (t) => io.stdout(clean(t)),

@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { asCommand, kitLauncher, typed, typedCommand } from '../src/hint.js';
+import { asCommand, kitLauncher, readable, typed, typedCommand } from '../src/hint.js';
 
 const work = mkdtempSync(join(tmpdir(), 'stonekeep-launcher-'));
 afterAll(() => rmSync(work, { recursive: true, force: true, maxRetries: 5 }));
@@ -118,6 +118,35 @@ describe('a printed command of the kit names the launcher', () => {
     const once = typed('Najpierw stonekeep scan, potem `stonekeep check`.', {}, platform, launcher);
     expect(once).toContain(`${asCommand(launcher, platform)} scan`);
     expect(typed(once, {}, platform, launcher)).toBe(once);
+  });
+});
+
+describe('whatever part of the program prints a command', () => {
+  const said = (launcher?: string): string => {
+    let out = '';
+    const io = readable(
+      { stdout: (t) => (out += t), stderr: (t) => (out += t), cwd: work, env: {} },
+      launcher,
+    );
+    io.stdout('Najpierw uruchom `stonekeep scan`.\n');
+    io.stderr('z niej korzysta „stonekeep odlacz”\n');
+    return out;
+  };
+
+  it('in a kit it gets the path of the launcher', () => {
+    const { program } = installed('wszedzie');
+    const launcher = kitLauncher(process.platform, program);
+    const own = asCommand(launcher ?? '', process.platform);
+    expect(said(launcher)).toBe(
+      `Najpierw uruchom \`${own} scan\`.\nz niej korzysta „${own} odlacz”\n`,
+    );
+  });
+
+  it('elsewhere the text is left to the command, as before', () => {
+    expect(said(undefined)).toBe(
+      'Najpierw uruchom `stonekeep scan`.\nz niej korzysta „stonekeep odlacz”\n',
+    );
+    expect(said()).toBe(said(undefined));
   });
 });
 
