@@ -197,6 +197,26 @@ const SHAPES: Record<string, Shape> = {
     his: 'SELECT * FROM zgloszenia WHERE id > 1 ORDER BY id',
     hers: 'SELECT id FROM zgloszenia WHERE id = 1',
   },
+  // A placeholder is no value: `xyz_id` is 0 for every customer who came later, and that one repeated 0
+  // made the column "a number of something else". The row with her 9001 was passed over without a word.
+  'a second number under an unknown name that is 0 for most customers': {
+    ddl: `CREATE TABLE klienci (id int PRIMARY KEY, email text, xyz_id int); INSERT INTO klienci SELECT g, 'k' || g || '@sklep.test', CASE WHEN g <= 5 THEN 9000 + g ELSE 0 END FROM generate_series(1, 25) g;
+      CREATE TABLE zgloszenia (id int PRIMARY KEY, klient text, opis text); INSERT INTO zgloszenia VALUES (1,'1','jej'),(2,'9001','jej'),(3,'2','jego'),(4,'9002','jego');`,
+    tables: ['zgloszenia'],
+    askable: { zgloszenia: 2 },
+    his: 'SELECT * FROM zgloszenia WHERE id > 2 ORDER BY id',
+    hers: 'SELECT id FROM zgloszenia WHERE id < 3',
+    apart: { zgloszenia: 2 },
+  },
+  // And the other way: her own old id is the placeholder 0. A row with 0 in it is no row of hers.
+  'her old id is the placeholder 0': {
+    ddl: `CREATE TABLE klienci (id int PRIMARY KEY, email text, stary_id int); INSERT INTO klienci VALUES (1,'ola@sklep.test',0),(2,'jan@sklep.test',702),(3,'ewa@sklep.test',703);
+      CREATE TABLE zgloszenia (id int PRIMARY KEY, klient text, opis text); INSERT INTO zgloszenia VALUES (1,'1','jej'),(2,'0','niczyje'),(3,'2','jego');`,
+    tables: ['zgloszenia'],
+    askable: { zgloszenia: 1 },
+    his: 'SELECT * FROM zgloszenia WHERE id > 1 ORDER BY id',
+    hers: 'SELECT id FROM zgloszenia WHERE id = 1',
+  },
 };
 
 /** The same answer to every question, or answers in turn. */

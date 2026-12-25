@@ -133,8 +133,9 @@ export function secondNumber(
 
 /**
  * What the rows of the table of people say about a column: `once`, every value is there once among enough
- * people, so it numbers them; `repeats`, people share values, so it numbers something else (a class, a
- * group, a city); `few`, too few values to say.
+ * people, so it numbers them; `repeats`, people share values as a rule, so it numbers something else (a
+ * class, a group, a city); `few`, too few values to say, or a repeat here and there. Placeholders are no
+ * values.
  */
 export type Numbering = 'once' | 'repeats' | 'few';
 /** Filled values with no repeat among them that are enough to say that a column numbers people. */
@@ -143,6 +144,16 @@ export const ENOUGH = 20;
 const SAMPLE = 5000;
 /** Types a number of a person is kept in: not a date, an amount with a fraction, yes or no, or a document. */
 const KEY_TYPE = /^(?:int[248]|numeric|oid|text|varchar|bpchar|citext|uuid)$/;
+/**
+ * Sharing is the rule, not the exception, where fewer than nine values in ten are different: two customers
+ * entered twice, or a family on one card, stay far above that; a class, a group or a city far below.
+ */
+const SHARED = 0.9;
+/** What stands for "no value": only zeros, dashes, dots, question marks or x, and a few words. */
+const EMPTY_CHARS = ' 0-.?xX';
+const EMPTY_WORDS = ['brak', 'n/a', 'na', 'nd', 'null', 'none', 'nil'];
+export const isPlaceholder = (value: string): boolean =>
+  /^[ 0\-.?xX]*$/.test(value) || EMPTY_WORDS.includes(value.trim().toLowerCase());
 const read = new WeakMap<object, Map<string, Numbering>>();
 const reading = new WeakMap<object, Promise<Map<string, Numbering>>>();
 
@@ -170,7 +181,9 @@ export function numbering(
   const run = async (): Promise<Map<string, Numbering>> => {
     const out = new Map<string, Numbering>();
     if (columns.length > 0) {
-      const value = (c: string): string => `nullif(btrim(${asText(q(c))}), '')`;
+      // A placeholder is no value: `stary_id` 0 for everybody who came later says nothing about the rest.
+      const value = (c: string): string =>
+        `CASE WHEN btrim(${asText(q(c))}, '${EMPTY_CHARS}') = '' OR lower(btrim(${asText(q(c))})) IN (${EMPTY_WORDS.map((w) => `'${w}'`).join(', ')}) THEN NULL ELSE btrim(${asText(q(c))}) END`;
       const r = await client.query<Record<string, number>>(
         `SELECT ${columns
           .map(
@@ -184,7 +197,14 @@ export function numbering(
       const [row = {}] = r.rows;
       columns.forEach((c, i) => {
         const [filled, different] = [row[`f${i}`] ?? 0, row[`d${i}`] ?? 0];
-        out.set(c.name, different < filled ? 'repeats' : filled >= ENOUGH ? 'once' : 'few');
+        out.set(
+          c.name,
+          different < filled * SHARED
+            ? 'repeats'
+            : different === filled && filled >= ENOUGH
+              ? 'once'
+              : 'few',
+        );
       });
     }
     read.set(catalog.tables, out);
@@ -284,6 +304,8 @@ export async function herKeys(
       if (value === '') continue;
       // An address, whatever the column is called (`login`): the search by value looks for it.
       if (!isOwn(name) && value.includes('@')) continue;
+      // `stary_id` 0, `nr_karty` '-': a placeholder is no number of hers.
+      if (!isOwn(name) && isPlaceholder(value)) continue;
       // A name no list knows is a number only where the value looks like one.
       if (column.weak === true && secondNumber(name) === 'none' && !likeKey(value)) continue;
       const parts = beside.map((c, i) => ({ column: c, value: row[`b${i}`] ?? '' }));

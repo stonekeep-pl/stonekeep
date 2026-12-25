@@ -299,7 +299,9 @@ Which columns of her row are numbers at all goes by their names (`secondNumber`)
 people, read once for a run in one statement over at most 5000 of its rows (`numbering`). A name that says something
 else (`firma_id`, `kraj_id`, `opiekun_id`, `nr_domu`, `tax_class_id`) is none, whatever a rule for personal data calls
 the column: her tax class 2 is no number of hers. A name that no list knows is decided by the rows: where people share
-its values it numbers something else and is never compared; where at least 20 people have a value and no two the same
+its values as a rule (fewer than nine in ten are different) it numbers something else and is never compared; a repeat
+here and there (two customers entered twice) changes nothing, and a placeholder (`0`, `000`, `-`, `brak`, `n/a`) is no
+value at all, in the count and as a number of hers; where at least 20 people have a value and no two the same
 (`kundennummer`, `numero_cliente`), and hers looks like a number (one word with a digit, no date), a row with it is
 asked about apart. With fewer people the name decides.
 
