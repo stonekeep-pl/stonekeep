@@ -359,7 +359,9 @@ const untouchedPl = (u: UncoveredTable): string => {
     return `w innym schemacie: ${n} z danymi tej osoby. Plan tam nie sięga, usuń je ręcznie`;
   // Her address in a line of a log is no key to a person.
   if (u.reason === 'looks_linked' && (u.values?.length ?? 0) > 0 && !u.guess?.length)
-    return `${n} z danymi, które wskazują tę osobę${u.people || u.theirs ? '. To wiersze innych osób: popraw je ręcznie' : ''}`;
+    return u.both?.length
+      ? `${n} z numerem tej osoby, które wskazują też inną osobę. Odpowiedź --place o nich nie rozstrzyga`
+      : `${n} z danymi, które wskazują tę osobę${u.people || u.theirs ? '. To wiersze innych osób: popraw je ręcznie' : ''}`;
   // Found, and nobody has said yet whose it is.
   if (u.reason === 'not_linked' && u.rows !== undefined && u.rows > 0)
     return `${n} z danymi, które wskazują tę osobę. Nikt jeszcze nie rozstrzygnął, czyje to wiersze`;

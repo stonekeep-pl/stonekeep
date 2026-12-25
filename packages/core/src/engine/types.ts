@@ -231,6 +231,12 @@ export interface UncoveredTable {
    * them. They are never deleted or copied as hers.
    */
   theirs?: true;
+  /**
+   * With `theirs`: columns that could be a key to her and that an answer for one request called hers.
+   * Such a row is hers and somebody else's. An answer about a place does not decide that: the plan asks
+   * about each such row once the column is declared as a key (`sharedRows`).
+   */
+  both?: string[];
   /** The rows are other people: her value stands in them, and they are not hers. */
   people?: true;
   /**

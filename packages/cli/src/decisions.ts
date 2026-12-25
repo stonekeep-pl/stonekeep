@@ -144,6 +144,17 @@ const theirsPl = (u: UncoveredTable): string => {
   );
 };
 
+/** A row with her number that names somebody else too: what `--place` cannot say, and who can. */
+const bothPl = (table: string, c: string, subject: { table: string; key: string }): string => {
+  const link = `foreignKeys: [{ column: ${quoted(c)}, references: ${subject.table}.${subject.key} }]`;
+  return (
+    `    w kolumnie ${c} jest numer tej osoby, a wiersz wskazuje też inną osobę: dotyczy obu, a o takich wierszach --place nie rozstrzyga.\n` +
+    `    Uruchom to polecenie w terminalu bez --place "${table}.${c}=...": program zapyta o nie osobno. Albo wpisz do konfiguracji, co ma się z nimi stać:\n` +
+    `      zostaw: tables: { ${quoted(table)}: { ${link}, sharedRows: { action: keep, reason: 'dlaczego' } } }\n` +
+    `      usuń:   tables: { ${quoted(table)}: { ${link}, sharedRows: { action: delete, reason: 'dlaczego wolno' } } }\n`
+  );
+};
+
 /** Nobody's rows, but whoever typed a country in stands behind that country. */
 const typedPl = (u: UncoveredTable): string =>
   u.typedBy?.length
@@ -384,7 +395,8 @@ export function printDecisions(
           `  ${theirsPl(u)}\n` +
             (u.columns ?? [])
               .map((c) => `    zostaw je, raport to zapisze: --place "${u.table}.${c}=leave"\n`)
-              .join(''),
+              .join('') +
+            (u.both ?? []).map((c) => bothPl(u.table, c, subject)).join(''),
         );
         continue;
       }

@@ -800,7 +800,7 @@ export async function lookInPlaces(
             ),
           );
     if (theirs.size > 0) {
-      const stay: { column: string; rows: RowId[] }[] = [];
+      const stay: { column: string; rows: RowId[]; both?: true }[] = [];
       for (const f of found) {
         // A column that could be a link asks for that link. Then the plan knows these rows, and asks
         // about every one that also concerns somebody else.
@@ -812,7 +812,13 @@ export async function lookInPlaces(
         f.rows = f.rows.filter((x) => !theirs.has(x));
         if (saidOf(answers, table, f.column, 'theirs') === 'leave')
           out.judged.push({ table, columns: [f.column], rows: these.length, theirs: true });
-        else stay.push({ column: f.column, rows: these });
+        else
+          stay.push({
+            column: f.column,
+            rows: these,
+            // The dialog would have declared the link and asked about each such row. Said to the user.
+            ...(link && answerOf(f.column) === 'hers' ? { both: true } : {}),
+          });
       }
       noted(
         seen.open,
@@ -829,6 +835,9 @@ export async function lookInPlaces(
           rows: new Set(stay.flatMap((x) => x.rows)).size,
           ...(stay.length > 1
             ? { hits: stay.map((x) => ({ column: x.column, rows: x.rows.length })) }
+            : {}),
+          ...(stay.some((x) => x.both)
+            ? { both: stay.filter((x) => x.both).map((x) => x.column) }
             : {}),
         });
     }
