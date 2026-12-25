@@ -7,8 +7,9 @@ Nie potrzebujesz npm ani internetu. Potrzebujesz Node.js 20.19, 22.13, 24 albo n
 
 ## Czego jeszcze nie robić
 
-- **Nie usuwaj tym danych.** Wersja pilotażowa tylko czyta projekt i pokazuje plan. Polecenia, które zmieniłyby bazę albo
-  zapisały kopię danych osoby (`delete --apply`, `mask --apply`, `export -o`), odmówią.
+- **Nie usuwaj tym danych i nie wykonuj tym wniosku osoby.** Wersja pilotażowa tylko czyta projekt i pokazuje plan.
+  Polecenia, które zmieniłyby bazę albo zapisały kopię danych osoby (`delete --apply`, `mask --apply`, `export -o`),
+  odmówią. Jak dojść do planu, mówi rozdział 4.
 - **Nie zaczynaj od prawdziwych danych klientów.** Do pierwszej próby weź projekt bez połączenia z bazą produkcyjną.
 
 ## 1. Sprawdź, co dostałeś
@@ -43,7 +44,10 @@ Nic nie jest zapisywane poza tym folderem. Przerwana instalacja niczego w nim ni
 Co dzieje się z kodem i danymi: program czyta pliki projektu na tym komputerze, niczego nie wysyła i zapisuje tylko te pliki,
 które wymieni. Nie czyta wartości z bazy, dopóki sam nie podasz jej adresu.
 
-Przejdź do folderu projektu (repozytorium git). Zamiast `stonekeep` wpisz ścieżkę, którą podał instalator.
+Przejdź do folderu projektu (repozytorium git). Zamiast `stonekeep` wpisz ścieżkę, którą podał instalator: folderu
+programu nie ma na liście PATH, więc samo `stonekeep` nie zadziała. Polecenia, które program sam wypisuje, mają już całą
+ścieżkę i można je wkleić. Ścieżkę ze spacją program wypisuje w Windows jako `& "C:\…\stonekeep.cmd"`, bo tak działa
+w PowerShell; w starym wierszu polecenia (cmd.exe) wpisz ją bez `& `.
 
 ```
 stonekeep init
@@ -76,7 +80,59 @@ stonekeep wydanie --base v1.4.0 --client "Nazwa klienta" --previous raport/rapor
 Potem, przy każdej zmianie: `stonekeep check` (czy mapa jest pełna) i `stonekeep pr --base main` (co zmiana robi z danymi).
 Gotowe pliki dla GitHub Actions i GitLab CI są w folderze `ci`.
 
-## 4. Usuń
+## 4. Wniosek osoby: sam plan
+
+Gdy ktoś prosi o usunięcie albo o kopię swoich danych, ta wersja pokaże plan: które tabele i ile wierszy objęłoby
+usunięcie albo kopia. Na planie próba się kończy. `delete --apply`, `export -o` i `mask --apply` odmawiają, zanim
+połączą się z bazą. **Wniosku osoby tym zestawem się nie wykonuje:** plan niczego nie usuwa, nie jest dowodem
+i nie zamyka wniosku. Wniosek załatw tak jak dotąd.
+
+Rób to na bazie **testowej**, czyli na kopii ze zmyślonymi danymi, nigdy na produkcyjnej. Zestaw łączy się z bazą
+{{engines}}.
+
+1. Plik konektora mówi programowi, w której tabeli są osoby i co do nich należy. Propozycję robi z mapy danych:
+
+   ```
+   stonekeep setup --offline
+   ```
+
+   Z `--offline` nic nie jest wysyłane. W terminalu program pokaże propozycję i zapyta, czy ją zapisać: odpowiedz
+   `tak`. Powstanie `stonekeep.connector.yaml`. Przeczytaj go: tabelę osób i jej klucz (`subject`) program zgaduje
+   z nazw. Bez terminala, np. w skrypcie, polecenie tylko pokazuje propozycję, niczego nie zapisuje
+   i kończy się kodem 1.
+
+2. Adres bazy testowej program czyta ze zmiennej środowiskowej `STONEKEEP_DATABASE_URL`. W pliku go nie zapisuj.
+
+   - Windows (PowerShell): `$env:STONEKEEP_DATABASE_URL = "postgres://uzytkownik:haslo@127.0.0.1:5432/sklep_test"`
+   - Linux i macOS: `export STONEKEEP_DATABASE_URL="postgres://uzytkownik:haslo@127.0.0.1:5432/sklep_test"`
+
+   Zmienna żyje do zamknięcia terminala. Hasło zostaje w jego historii, więc niech to będzie konto bazy testowej.
+
+3. Sprawdź, co program widzi w bazie. To polecenie tylko czyta nazwy tabel i kolumn:
+
+   ```
+   stonekeep discover
+   ```
+
+4. Znajdź klucz osoby. Program nie szuka osoby po adresie e-mail. Klucz to wartość kolumny z `subject` w pliku
+   konektora, np. `id` w tabeli `users`. Znajdź go sam w bazie testowej, w programie, którym ją przeglądasz:
+
+   ```sql
+   SELECT id FROM users WHERE email = 'anna@example.test';
+   ```
+
+   Kilka kont z tym samym adresem to kilka kluczy i kilka planów.
+
+5. Plan usunięcia i plan kopii. Zamiast `1` wpisz klucz osoby:
+
+   ```
+   stonekeep delete --subject 1
+   stonekeep export --subject 1 --dry-run
+   ```
+
+   Wynik mówi, że to PRÓBA i że niczego nie zmieniono. Klucza osoby ani wartości z bazy program nie wypisuje. Opcje obu poleceń: `stonekeep delete --help`.
+
+## 5. Usuń
 
 Najpierw w folderze każdego projektu, w którym było `stonekeep init`:
 
@@ -103,7 +159,8 @@ Na Node.js starszym niż wymagany instalator zatrzyma się i powie, czego brakuj
 
 - **better-sqlite3** (część kompilowana): bez niego nie działają `stonekeep evidence`, rejestr zgód (w projekcie z
   rejestrem także plan usunięcia) i pokazanie osób do ponownego usunięcia po odtworzeniu kopii. Program powie o tym jednym zdaniem.
-- **@anthropic-ai/sdk**: polecenia z AI (`setup`) wysyłałyby opis schematu na zewnątrz, więc nie ma ich w zestawie.
+- **@anthropic-ai/sdk**: `setup` z pomocą AI wysyłałby nazwy tabel i kolumn na zewnątrz, więc tej części nie ma
+  w zestawie. `setup --offline` działa: używa tylko reguł na tym komputerze.
 - Serwer MCP i komponenty React.
 
 Zestaw nie łączy się z internetem. Wyjątki to tylko polecenia, które same służą do połączenia z Twoją bazą lub usługą
