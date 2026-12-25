@@ -137,7 +137,7 @@ function mono(s) {
   s = s.replace(/cee-government-id/g, '<span class="nb">cee-government-id</span>');
   return s
     .split(/(<pre[\s\S]*?<\/pre>|<code[\s\S]*?<\/code>|<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<[^>]+>)/)
-    .map((part) => (part.startsWith('<') ? part : part.replace(/(^|[\s(\u00a0])(--[a-z][a-z-]*)/g, '$1<code>$2</code>')))
+    .map((part) => (part.startsWith('<') ? part : part.replace(/(^|[\s(\u00a0]|&nbsp;)(--[a-z][a-z-]*)/g, '$1<code>$2</code>')))
     .join('');
 }
 
