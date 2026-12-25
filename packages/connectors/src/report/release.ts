@@ -417,8 +417,18 @@ export function buildReleaseReport(input: ReleaseReportInput): {
       const named =
         i.decision !== 'block' && !mayBreak && !i.unassessed && declares(i.fieldId, i.recipient);
       if (named && newFields.has(i.fieldId)) continue; // stands in the answers of the new field
+      // Only the name of a value in the code says which field it is, and several tables have such a
+      // field: each of them gets an entry, and none of the entries may read as a fact about its table.
+      const others = i.likely ? (i.maybe ?? []).filter((id) => id !== i.fieldId) : [];
+      const whichTable =
+        others.length > 0
+          ? `Kod nie mówi, z której tabeli są te dane: równie dobrze może to być ${others.map((id) => about(id)).join(' albo ')}. `
+          : '';
       entries.push({
         ...base,
+        ...(others.length > 0 && {
+          about: `${base.about}, jeśli to ta tabela (kod podaje tylko nazwę pola)`,
+        }),
         what: way[0],
         to: i.recipient !== undefined ? spokenRecipient(i) : i.sink === 'log' ? LOG : NOT_KNOWN,
         state: stopped ? 'stopped' : i.decision === 'review' && !named ? 'open' : 'settled',
@@ -429,7 +439,7 @@ export function buildReleaseReport(input: ReleaseReportInput): {
               ? `To może łamać zakaz klienta. ${way[1]}`
               : i.unassessed
                 ? `Nikt nie ocenił, co jest w tym polu. ${way[1]}`
-                : way[1],
+                : `${whichTable}${way[1]}`,
       });
     } else if (other !== undefined && i.decision !== 'show') {
       entries.push({

@@ -1622,6 +1622,9 @@ export class Engine {
         if (isEmpty(v) && v.nullish !== true && v.str === undefined)
           return this.fromHint(e.hint, e.pos);
         const { hint } = e;
+        // the answer of a query is a value nobody knows, and its text has said which table it reads
+        if (hint.k === 'shape' && hint.queried && v.src?.every(isUnknown) === true && !v.t?.length)
+          return this.fromHint(hint, e.pos);
         // `(await request.json()) as LeadInput`: now the fields are known
         if (hint.k === 'shape' && v.src?.some((s) => s.kind === 'formdata') === true)
           return { ...v, src: v.src.map((s) => ({ ...s, fields: hint.fields })) };
