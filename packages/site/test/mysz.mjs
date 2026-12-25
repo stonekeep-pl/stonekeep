@@ -70,13 +70,14 @@ for (const [w, h] of OKNA) {
     };
     const stan = (k) => p.evaluate((k) => document.documentElement.dataset[k], k);
 
-    // menu: „Jak działa” prowadzi do pierwszego aktu po pierwszym kadrze, nie na górę strony
+    // menu: „Jak działa” prowadzi do nagłówka tej części, nie na górę strony (do 0.9 celem był pierwszy akt rozdziału z przewijaniem, którego już nie ma)
     await zapis('menu: Jak działa', ['klik'], async () => {
       if (dotyk) { const b = await klik(p.locator('#menu summary')); if (b) return b; }
       const b = await klik(p.locator(`${dotyk ? '#menu' : '.indeks'} a[href="#jak"]`)); if (b) return b;
-      await p.waitForTimeout(500);
-      const [y, akt, slowa] = await p.evaluate(() => { const h = document.querySelector('.akt-2 .haslo'), r = h.getBoundingClientRect(); let o = 1; for (let e = h; e; e = e.parentElement) o *= getComputedStyle(e).opacity; return [scrollY, document.querySelector('.rozdzial-sceny').dataset.akt, o > 0.99 && r.top >= 0 && r.bottom <= innerHeight]; });
-      return y > innerH * 0.3 && akt === 'swiatlo' && slowa ? null : `przewinięto o ${Math.round(y)} px, akt „${akt}”, pierwsze zdanie ${slowa ? 'widać' : 'nie stoi w oknie'}`;
+      // the page may glide there: wait until it stands still, at most three seconds
+      for (let i = 0, y0 = -1; i < 15; i++) { await p.waitForTimeout(200); const y1 = await p.evaluate(() => scrollY); if (y1 === y0) break; y0 = y1; }
+      const [y, gdzie, slowa] = await p.evaluate(() => { const h = document.getElementById('jak-h'), r = h.getBoundingClientRect(); let o = 1; for (let e = h; e; e = e.parentElement) o *= getComputedStyle(e).opacity; return [scrollY, location.hash, o > 0.99 && r.top >= 0 && r.bottom <= innerHeight]; });
+      return y > innerH * 0.3 && gdzie === '#jak' && slowa ? null : `przewinięto o ${Math.round(y)} px, adres „${gdzie}”, nagłówek ${slowa ? 'widać' : 'nie stoi w oknie'}`;
     });
     // klawiatura: fokus w schowanym nagłówku pokazuje nagłówek, a strona stoi
     await zapis('nagłówek: fokus nie przewija strony', ['Tab'], async () => {
