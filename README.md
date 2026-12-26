@@ -14,7 +14,7 @@ What's included:
 
 | Stage | Capability                                                                                                                                                                                                                                   | Docs                                         |
 | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| 1     | **Scanner and CI check.** Find PII fields in SQL, Prisma, TypeORM and JSON/OpenAPI schemas, and block unmapped PII in pull requests                                                                                                          | below                                        |
+| 1     | **Scanner and CI check.** Find PII fields in SQL, Prisma, TypeORM, Laravel migrations and JSON/OpenAPI schemas, and block unmapped PII in pull requests                                                                                      | below                                        |
 | 2     | **Data engine.** Export, delete or anonymize one person's data in Postgres, honouring retention rules; mask production into staging                                                                                                          | [engine.md](packages/docs/engine.md)         |
 | 3     | **SaaS connectors.** Stripe, Auth0, PayU, Przelewy24, Mailchimp, GetResponse and Fakturownia plugins with secret references and 429 retries. `stonekeep delete` runs the database and every SaaS connector in parallel and prints one report | [connectors.md](packages/docs/connectors.md) |
 | 4     | **Consent.** A tamper-evident SQLite consent ledger, verifiable evidence exports and an erasure hook, plus a React SDK (`useConsent`, `<ConsentBanner>`)                                                                                     | [consent.md](packages/docs/consent.md)       |
@@ -51,13 +51,22 @@ not part of this repository (see [stonekeep.pl](https://stonekeep.pl)).
 
 ## Supported sources
 
-| Source            | Files                           | Notes                                                                                            |
-| ----------------- | ------------------------------- | ------------------------------------------------------------------------------------------------ |
-| SQL migrations    | `**/*.sql`                      | Replays `CREATE TABLE`, `ALTER TABLE ADD/DROP/RENAME/CHANGE`, `DROP TABLE` in natural file order |
-| Prisma            | `**/*.prisma`                   | Models and composite types, `@map`; relation fields are skipped                                  |
-| TypeORM           | `**/*.ts` containing `@Entity(` | `@Column` family decorators, `name` and `type` options                                           |
-| JSON Schema       | `**/*.json`, `**/*.y{a,}ml`     | `properties`, `$defs`/`definitions`, nested objects and arrays, `format`                         |
-| OpenAPI / Swagger | `**/*.json`, `**/*.y{a,}ml`     | `components.schemas` (v3) and `definitions` (v2)                                                 |
+| Source             | Files                            | Notes                                                                                            |
+| ------------------ | -------------------------------- | ------------------------------------------------------------------------------------------------ |
+| SQL migrations     | `**/*.sql`                       | Replays `CREATE TABLE`, `ALTER TABLE ADD/DROP/RENAME/CHANGE`, `DROP TABLE` in natural file order |
+| Prisma             | `**/*.prisma`                    | Models and composite types, `@map`; relation fields are skipped                                  |
+| TypeORM            | `**/*.ts` containing `@Entity(`  | `@Column` family decorators, `name` and `type` options                                           |
+| Laravel migrations | `**/*.php` with `Schema::` calls | Replays `up()`: `Schema::create/table/rename/drop`, Blueprint columns, keys, `DB::statement` SQL |
+| JSON Schema        | `**/*.json`, `**/*.y{a,}ml`      | `properties`, `$defs`/`definitions`, nested objects and arrays, `format`                         |
+| OpenAPI / Swagger  | `**/*.json`, `**/*.y{a,}ml`      | `components.schemas` (v3) and `definitions` (v2)                                                 |
+
+Laravel migrations are read as the SQL they stand for and replayed in one history with the `.sql` files
+of the project, so renames and removed columns are followed. The PHP is never run. What a migration does
+not fix in its own text is listed under "not checked" with file and line: a name made at run time, a macro,
+a method of a trait, SQL put together from variables, a removal under a condition. `down()` is not read.
+With a schema dump of Laravel (`database/schema/*-schema.sql`) the dump comes first and the migrations it
+names are not run again, as Laravel does it. Any other SQL file beside the migrations follows the rule for
+two SQL files: each column once in the data map, and a question only where the definitions differ.
 
 ## Quick start
 

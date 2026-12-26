@@ -39,6 +39,12 @@ import { ROPA_FILENAME } from './ropa.js';
 import { compareStrings } from './text.js';
 import { TimeUp, tick, withinTime } from './time-limit.js';
 import { schemaMarks } from './parsers/marks.js';
+import {
+  afterLaravelDumps,
+  isPhpMigrationPath,
+  looksLikePhpMigration,
+  readPhpMigrations,
+} from './parsers/php-migrations.js';
 import { parsePrisma } from './parsers/prisma.js';
 import { mayBeSchema, parseSchemaDocument } from './parsers/schema.js';
 import { parseSql, type SourceFile } from './parsers/sql.js';
@@ -148,9 +154,9 @@ export interface ScanLimits {
 
 const nothingRead = (files: number): string =>
   `No schema was read: ${files === 0 ? 'no file of a known kind was found' : `${files} file${files === 1 ? '' : 's'} looked at, none defines a table or a model`}. ` +
-  'Stonekeep reads SQL migrations (.sql), Prisma (.prisma), TypeORM entities (.ts), JSON Schema and OpenAPI (.json, .yaml). ' +
-  'It does not read Django, Rails, Laravel or Hibernate models or Liquibase XML. Check the path and "exclude" in the config, ' +
-  'or export the schema to SQL, commit it and run again, e.g. `pg_dump --schema-only`, in Laravel `php artisan schema:dump`, `manage.py sqlmigrate` or `liquibase update-sql`';
+  'Stonekeep reads SQL migrations (.sql), Prisma (.prisma), TypeORM entities (.ts), Laravel migrations (.php), JSON Schema and OpenAPI (.json, .yaml). ' +
+  'It does not read Django, Rails or Hibernate models or Liquibase XML. Check the path and "exclude" in the config, ' +
+  'or export the schema to SQL, commit it and run again, e.g. `pg_dump --schema-only`, `manage.py sqlmigrate` or `liquibase update-sql`';
 
 const NON_SCHEMA_JSON = new Set([
   'package.json',
@@ -276,6 +282,8 @@ export function collectSchemaFields(
   const prisma: SourceFile[] = [];
   const typeorm: SourceFile[] = [];
   const schemaDocs: SourceFile[] = [];
+  /** Migrations written in PHP (Laravel, Doctrine): replayed with the SQL files. */
+  const php: SourceFile[] = [];
   /** Classes of files without columns: one of them may stand between an entity and its base. */
   const plainClasses = new Map<string, string | undefined>();
 
@@ -396,7 +404,23 @@ export function collectSchemaFields(
             ? schemaDocs
             : undefined;
     if (!bucket) {
-      if (mayBeUnsupported(rel)) noteUnsupported(rel, peek(rel));
+      const text = mayBeUnsupported(rel) || lower.endsWith('.php') ? peek(rel) : undefined;
+      if (lower.endsWith('.php') && text !== undefined && looksLikePhpMigration(text, rel)) {
+        if (left() === 0) tooLate.push(rel);
+        else if (taken + text.length > bytes) tooMuch.push(rel);
+        else {
+          taken += text.length;
+          php.push({ path: rel, content: text });
+          filesScanned++;
+        }
+      } else if (lower.endsWith('.php') && text === undefined && isPhpMigrationPath(rel))
+        skipped({
+          file: rel,
+          kind: 'form',
+          name: 'PHP',
+          what: `a PHP migration that is larger than ${MAX_FILE_BYTES} bytes or no text; it was not read`,
+        });
+      else if (mayBeUnsupported(rel)) noteUnsupported(rel, text);
       continue;
     }
     if (left() === 0) {
@@ -467,6 +491,12 @@ export function collectSchemaFields(
   );
   const sourceOf = (file: string): string | undefined =>
     named.find(([, globs]) => globs.some((re) => re.test(file)))?.[0];
+  // a migration in PHP stands for SQL statements, which run in one history with the SQL files
+  safely('PHP migrations', () => {
+    for (const file of readPhpMigrations(afterLaravelDumps(sql, php), report, skipped))
+      sql.push(file);
+    return [];
+  });
   for (const name of [undefined, ...named.map(([n]) => n)])
     safely('SQL migrations', () =>
       parseSql(

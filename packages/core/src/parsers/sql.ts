@@ -23,6 +23,8 @@ export interface SourceFile {
   /** POSIX path relative to the scan root. */
   path: string;
   content: string;
+  /** Where the file stands in the order of the run, when that is not where its path would put it. */
+  order?: string;
 }
 
 const IDENT = String.raw`(?:"(?:[^"]|"")+"|\x60[^\x60]+\x60|\[[^\]]+\]|#{0,2}[\p{L}_][\p{L}\p{N}_$#]*)`;
@@ -398,7 +400,7 @@ export function parseSql(
     );
   };
 
-  const ordered = [...files].sort((a, b) => naturalCompare(a.path, b.path));
+  const ordered = [...files].sort((a, b) => naturalCompare(a.order ?? a.path, b.order ?? b.path));
   for (const [i, file] of ordered.entries()) {
     const place = placeOf(file.path);
     const lines = new LineIndex(file.content);

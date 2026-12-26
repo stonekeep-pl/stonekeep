@@ -2,6 +2,20 @@
 
 ## Not released yet (after 0.10.0)
 
+### Schemas written in PHP
+
+- Laravel migrations are read. `scan`, `check`, `pr`, the map, the register and the reports get the tables of
+  `Schema::create` and `Schema::table`: column methods with their types, `comment()`, primary keys, `foreignId`,
+  `constrained`, `foreign()->references()->on()`, `dropColumn`, `renameColumn`, `rename`, `drop`, and SQL in
+  `DB::statement`, each with its file and line. The files are replayed in one history with the `.sql` files of the
+  project; the PHP is never run and `down()` is not read.
+- What a migration does not fix in its own text is named under "not checked" with file and line and is not guessed: a
+  name made at run time, a macro, a method of a trait, SQL put together from variables, a removal under a condition.
+- A schema dump of Laravel (`database/schema/*-schema.sql`) comes first, and the migrations it names are not run a
+  second time. Any other SQL file beside the migrations follows the rule for two SQL files.
+- The message of a project without a schema no longer sends a Laravel shop to `php artisan schema:dump`.
+- No file format changes. A project without PHP migrations gets the same result as before.
+
 ### Answering the questions table by table
 
 The way was there: one pasted line in `overrides` settles the open columns of one table that it names. It was easy to miss.

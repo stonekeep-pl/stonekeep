@@ -2,6 +2,9 @@
  * Schema definitions in a form Stonekeep does not read. Finding them matters as much as reading the
  * others: a project with one `.sql` file and forty Django migrations would otherwise look checked.
  *
+ * Read, and so not listed here: SQL, Prisma, TypeORM, JSON Schema, OpenAPI, and the migrations of
+ * Laravel and of Doctrine (`php-migrations.ts`).
+ *
  * Paths decide which files are opened at all, so ordinary code costs nothing.
  */
 interface Form {
@@ -25,11 +28,6 @@ const FORMS: readonly Form[] = [
     name: 'Rails',
     path: /(?:^|\/)(?:db\/schema|db\/migrate\/[^/]+)\.rb$/,
     text: /\b(?:create_table|add_column|change_table)\b/,
-  },
-  {
-    name: 'Laravel',
-    path: /(?:^|\/)migrations\/[^/]+\.php$/,
-    text: /\bSchema::(?:create|table)\s*\(/,
   },
   { name: 'Doctrine', path: /\.php$/, text: /#\[ORM\\(?:Entity|Column)|@ORM\\(?:Entity|Column)/ },
   {
