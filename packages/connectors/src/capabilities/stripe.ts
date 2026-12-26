@@ -3,7 +3,7 @@ import type { PluginCapabilities } from '../capabilities.js';
 /**
  * Stripe, as implemented in `plugins/stripe.ts`. `verified: 'mock'` means the local FakeStripe in
  * `test/fakes.ts` only; it says nothing about how the real Stripe behaves.
- * Docs read on 2026-12-15; pages not listed in `docs` were not read.
+ * Docs compared again on 2026-12-26 (see `assumptions.ts`); pages not listed in `docs` were not read.
  */
 export const stripeCapabilities: PluginCapabilities = {
   version: 1,
@@ -32,7 +32,7 @@ export const stripeCapabilities: PluginCapabilities = {
           implemented: true,
           verified: 'mock',
           notePl:
-            'Stonekeep nie usuwa klienta: czyści imię, e-mail, telefon, opis, adresy i metadane. Obiekt klienta zostaje w Stripe.',
+            'Stonekeep nie usuwa klienta: czyści imię i nazwę, e-mail, telefon, opis, adresy i metadane. Obiekt klienta zostaje w Stripe.',
         },
         confirm: {
           api: 'documented',
@@ -154,9 +154,15 @@ export const stripeCapabilities: PluginCapabilities = {
           verified: 'none',
           notePl: 'Dokumentacja opisuje eksport gości w panelu Stripe.',
         },
-        erase: { api: 'unknown', implemented: false, verified: 'none' },
+        erase: {
+          api: 'not_documented',
+          implemented: false,
+          verified: 'none',
+          notePl:
+            'Według dokumentacji Stripe danych gości nie da się usunąć w panelu ani przez API, tylko na prośbę skierowaną do obsługi Stripe.',
+        },
         manual: {
-          api: 'unknown',
+          api: 'not_documented',
           implemented: true,
           verified: 'mock',
           notePl:
@@ -164,6 +170,7 @@ export const stripeCapabilities: PluginCapabilities = {
           stepsPl: [
             'Wyszukaj w panelu Stripe adres e-mail tej osoby wśród płatności bez konta klienta.',
             'Jeśli są takie płatności, zapisz ich liczbę i ustal z osobą odpowiedzialną, co zostaje.',
+            'Jeśli mają zniknąć, poproś o to obsługę Stripe z panelu: podaj, że chodzi o dane gościa, i identyfikatory płatności. Zapisz numer zgłoszenia, datę i odpowiedź. Wniosek zostaje otwarty, dopóki człowiek tego nie potwierdzi.',
             'Jeśli sklep nie sprzedaje gościom, osoba odpowiedzialna może zatwierdzić to raz w retentionApprovals.',
           ],
         },
@@ -202,29 +209,42 @@ export const stripeCapabilities: PluginCapabilities = {
   ],
   dryRun: 'reads_only',
   docs: [
-    { url: 'https://docs.stripe.com/api/customers/list', checkedOn: '2026-12-15' },
-    { url: 'https://docs.stripe.com/api/customers/update', checkedOn: '2026-12-15' },
-    { url: 'https://docs.stripe.com/api/customers/delete', checkedOn: '2026-12-15' },
-    { url: 'https://docs.stripe.com/api/customers/object', checkedOn: '2026-12-15' },
-    { url: 'https://docs.stripe.com/api/payment_methods/detach', checkedOn: '2026-12-17' },
-    { url: 'https://docs.stripe.com/api/payment_methods/customer_list', checkedOn: '2026-12-15' },
+    { url: 'https://docs.stripe.com/api/authentication', checkedOn: '2026-12-26' },
+    { url: 'https://docs.stripe.com/api/errors', checkedOn: '2026-12-26' },
+    { url: 'https://docs.stripe.com/error-codes', checkedOn: '2026-12-26' },
+    { url: 'https://docs.stripe.com/api/pagination', checkedOn: '2026-12-26' },
+    { url: 'https://docs.stripe.com/api/idempotent_requests', checkedOn: '2026-12-26' },
+    { url: 'https://docs.stripe.com/api/versioning', checkedOn: '2026-12-26' },
+    { url: 'https://docs.stripe.com/rate-limits', checkedOn: '2026-12-26' },
+    { url: 'https://docs.stripe.com/api/customers/retrieve', checkedOn: '2026-12-26' },
+    { url: 'https://docs.stripe.com/api/subscriptions/object', checkedOn: '2026-12-26' },
+    { url: 'https://docs.stripe.com/api/invoices/object', checkedOn: '2026-12-26' },
+    { url: 'https://docs.stripe.com/api/accounts/retrieve', checkedOn: '2026-12-26' },
+    { url: 'https://docs.stripe.com/privacy/redaction', checkedOn: '2026-12-26' },
+    { url: 'https://docs.stripe.com/api/customers/list', checkedOn: '2026-12-26' },
+    { url: 'https://docs.stripe.com/api/customers/update', checkedOn: '2026-12-26' },
+    { url: 'https://docs.stripe.com/api/customers/delete', checkedOn: '2026-12-26' },
+    { url: 'https://docs.stripe.com/api/customers/object', checkedOn: '2026-12-26' },
+    { url: 'https://docs.stripe.com/api/payment_methods/detach', checkedOn: '2026-12-26' },
+    { url: 'https://docs.stripe.com/api/payment_methods/customer_list', checkedOn: '2026-12-26' },
     { url: 'https://docs.stripe.com/api/payment_methods/object', checkedOn: '2026-12-15' },
-    { url: 'https://docs.stripe.com/api/customer_tax_ids/list', checkedOn: '2026-12-15' },
-    { url: 'https://docs.stripe.com/api/invoices/list', checkedOn: '2026-12-15' },
-    { url: 'https://docs.stripe.com/api/charges/list', checkedOn: '2026-12-17' },
-    { url: 'https://docs.stripe.com/api/payment_intents/list', checkedOn: '2026-12-15' },
-    { url: 'https://docs.stripe.com/api/customer_tax_ids/delete', checkedOn: '2026-12-17' },
-    { url: 'https://docs.stripe.com/api/subscriptions/list', checkedOn: '2026-12-17' },
-    { url: 'https://docs.stripe.com/payments/checkout/guest-customers', checkedOn: '2026-12-15' },
-    { url: 'https://docs.stripe.com/keys/restricted-api-keys', checkedOn: '2026-12-15' },
+    { url: 'https://docs.stripe.com/api/customer_tax_ids/list', checkedOn: '2026-12-26' },
+    { url: 'https://docs.stripe.com/api/invoices/list', checkedOn: '2026-12-26' },
+    { url: 'https://docs.stripe.com/api/charges/list', checkedOn: '2026-12-26' },
+    { url: 'https://docs.stripe.com/api/payment_intents/list', checkedOn: '2026-12-26' },
+    { url: 'https://docs.stripe.com/api/customer_tax_ids/delete', checkedOn: '2026-12-26' },
+    { url: 'https://docs.stripe.com/api/subscriptions/list', checkedOn: '2026-12-26' },
+    { url: 'https://docs.stripe.com/payments/checkout/guest-customers', checkedOn: '2026-12-26' },
+    { url: 'https://docs.stripe.com/keys/restricted-api-keys', checkedOn: '2026-12-26' },
   ],
   limitsPl: [
     'Wszystkie testy działają na lokalnej atrapie Stripe, nie na prawdziwym Stripe.',
     'Klient nie jest usuwany. Stonekeep czyści imię, e-mail, telefon, opis, adresy i metadane, a identyfikator klienta, historia i dane w fakturach mogą zostać w Stripe. To, co zostaje, nadal może być danymi osobowymi.',
-    'Pola „nazwa osoby” (individual_name) i „nazwa firmy” (business_name) klienta nie są czyszczone.',
+    'Pola „nazwa osoby” (individual_name) i „nazwa firmy” (business_name) są czyszczone, gdy są wypełnione.',
+    'Dokumentacja Stripe nie mówi, że pusta wartość czyści pola klienta inne niż metadane. Dlatego zmiana liczy się dopiero wtedy, gdy odpowiedź Stripe pokazuje te pola puste.',
     'Płatności i obciążenia są tylko liczone. Płatności gości nie da się wyszukać po kliencie: trzeba je sprawdzić w panelu.',
     'Inni klienci z tym samym adresem e-mail są wymieniani, ale bez potwierdzenia człowieka nie są zmieniani.',
-    'Stripe może mieć osobne narzędzie do redakcji danych; jego dokumentacji nie udało się odczytać, więc Stonekeep go nie używa.',
+    'Stripe opisuje własne narzędzie do trwałej redakcji danych (Redaction Jobs: wersja próbna, dostęp na wniosek). Stonekeep go nie używa.',
     'Brak odczytu kontrolnego po zapisie.',
   ],
   gdprRole: 'to_be_assessed',
