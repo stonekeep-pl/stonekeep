@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
 import { isInnerAddress, isOwnHost } from '../flows/paths/address.js';
+import { isServerEnvFile } from './env-files.js';
 import { dataCategoryLabel } from '../ropa-render.js';
 import { escapeCode } from '../review-render.js';
 import { printable } from '../review-types.js';
@@ -289,7 +290,12 @@ function why(i: ChangeItem, quote: Quote): string {
     out.push(
       `zasady z gałęzi bazowej: ${DECISION_PL[i.accepted.decision]}, zasady z tej zmiany: ${DECISION_PL[i.proposed.decision]}; liczy się surowsza`,
     );
-  if (i.certain === false) out.push('części drogi w kodzie nie dało się odczytać');
+  if (i.certain === false)
+    out.push(
+      isServerEnvFile(i.location?.file ?? '')
+        ? 'adres jest w pliku z ustawieniami serwera, a z kodu nie widać, czy serwer czyta ten plik'
+        : 'części drogi w kodzie nie dało się odczytać',
+    );
   return out.filter((x) => x !== '').join('; ');
 }
 
