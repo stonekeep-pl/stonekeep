@@ -38,7 +38,7 @@ const FOR_SIGNING: ReadonlySet<string> = new Set([
  * so does anybody else (a test, a person who keeps a copy as `stonekeep-git-kopia-projektu`): a folder that
  * has not exactly this form is not ours.
  */
-const WHOLE_FORM = /^([0-9a-f]{8})-(\d+)-[A-Za-z0-9]{6}$/;
+const WHOLE_FORM = /^([0-9a-f]{8})-([1-9]\d*)-[A-Za-z0-9]{6}$/;
 
 const living = new Set<string>();
 let started = false;

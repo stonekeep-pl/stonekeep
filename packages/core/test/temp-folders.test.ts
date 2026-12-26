@@ -112,6 +112,9 @@ describe('every prefix, the three older ones too', () => {
       `stonekeep-schema-${here}-${ended}-Ab3dE9x`,
       `stonekeep-git-${here.toUpperCase()}X-${ended}-Ab3dE9`,
       `stonekeep-git-${here}-0-Ab3dE9`,
+      // a process id is never written with a zero in front
+      `stonekeep-git-${here}-0999999-zeroAA`,
+      `stonekeep-panel-${here}-0${ended}-Ab3dE9`,
       `stonekeep-git-${here}--5-Ab3dE9`,
     ];
     for (const name of kept) make(name, true);
