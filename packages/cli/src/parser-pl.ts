@@ -366,13 +366,29 @@ function missingVariablePl(message: string): string | undefined {
   );
 }
 
+/** A command that was typed in a way it does not take: the sentences of `index.ts` and of `init`. */
+function usageProblemPl(message: string): string | undefined {
+  const value = /^unknown --(\S+) "(.*)" \(expected (.+)\)$/.exec(message);
+  if (value) {
+    const allowed = (value[3] ?? '').replace(/,? or /, ', ');
+    return `nieznana wartość opcji --${value[1] ?? ''}: „${value[2] ?? ''}”. Dozwolone wartości: ${allowed}.`;
+  }
+  const extra = /^unexpected arguments: (.+)$/.exec(message);
+  if (extra)
+    return `nadmiarowe argumenty: ${extra[1] ?? ''}. To polecenie ich nie przyjmuje. Wartość ze spacją ujmij w cudzysłów.`;
+  if (message === '--format markdown describes changes, so it needs --base <ref>')
+    return '--format markdown opisuje zmiany, więc potrzebuje wersji do porównania: dodaj --base <wersja>, np. --base main.';
+  return undefined;
+}
+
 export function mapProblemPl(message: string): string {
   const refused =
     refusedDatabasePl(message) ??
     lockedPl(message) ??
     pushdownPl(message) ??
     gitProblemPl(message) ??
-    missingVariablePl(message);
+    missingVariablePl(message) ??
+    usageProblemPl(message);
   if (refused !== undefined) return refused;
   if (/^The data map would have /.test(message)) return mapTooLargePl(message);
   const policy = /^Policy (.+?) is too large: more than ([\d.]+) MB/.exec(message);

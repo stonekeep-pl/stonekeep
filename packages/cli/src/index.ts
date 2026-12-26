@@ -37,6 +37,7 @@ import {
 import {
   Interrupted,
   interrupted,
+  inProjectWords,
   readable,
   settledLanguage,
   typed,
@@ -607,13 +608,21 @@ async function runCheck(
         : 'text'
       : (flags.format as Format);
   if (!['text', 'json', 'github', 'sarif', 'markdown'].includes(format)) {
-    io.stderr(
-      `error: unknown --format "${String(flags.format)}" (expected text, json, github, sarif or markdown)\n`,
+    usageProblem(
+      io,
+      flags.lang,
+      `unknown --format "${String(flags.format)}" (expected text, json, github, sarif or markdown)`,
+      resolve(io.cwd, path),
     );
     return EXIT_ERROR;
   }
   if (format === 'markdown' && flags.base === undefined) {
-    io.stderr('error: --format markdown describes changes, so it needs --base <ref>\n');
+    usageProblem(
+      io,
+      flags.lang,
+      '--format markdown describes changes, so it needs --base <ref>',
+      resolve(io.cwd, path),
+    );
     return EXIT_ERROR;
   }
   const root = resolve(io.cwd, path);
@@ -790,12 +799,18 @@ export const OPTIONS = {
   version: { type: 'boolean', short: 'v', default: false },
 } as const;
 
+/** A command typed in a way it does not take, said in the language of the project. */
+function usageProblem(io: Io, asked: string | undefined, english: string, root = io.cwd): void {
+  const said = settledLanguage(asked, root) === 'en' ? english : mapProblemPl(english);
+  io.stderr(`error: ${said}\n`);
+}
+
 const readsRepository = (argv: readonly string[]): boolean =>
   REPOSITORY_COMMANDS.has(argv[0] ?? '') ||
   argv.some((a) => a === '--base' || a.startsWith('--base='));
 
 export async function main(argv: readonly string[], given?: Io): Promise<number> {
-  const io = readable(given ?? (await watchedIo()));
+  const io = inProjectWords(readable(given ?? (await watchedIo())), argv);
   // a command that reads the repository reads it once; the panel serves for hours and reads it anew
   // for each request. The core is loaded here only for those commands, which load it anyway.
   const close = readsRepository(argv)
@@ -867,14 +882,14 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
     return command === undefined && !values.help ? EXIT_ERROR : EXIT_OK;
   }
   if (extra.length > 0) {
-    io.stderr(`error: unexpected arguments: ${extra.join(' ')}\n`);
+    usageProblem(io, values.lang, `unexpected arguments: ${extra.join(' ')}`);
     return EXIT_ERROR;
   }
 
   try {
     if (command === 'setup' || command === 'skill') {
       if (rest.length > 0) {
-        io.stderr(`error: unexpected arguments: ${rest.join(' ')}\n`);
+        usageProblem(io, values.lang, `unexpected arguments: ${rest.join(' ')}`);
         return EXIT_ERROR;
       }
       const { runAiCommand } = await import('./ai-commands.js');
@@ -1029,7 +1044,7 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
     }
     if (isEngine) {
       if (rest.length > 0) {
-        io.stderr(`error: unexpected arguments: ${rest.join(' ')}\n`);
+        usageProblem(io, values.lang, `unexpected arguments: ${rest.join(' ')}`);
         return EXIT_ERROR;
       }
       const { runEngineCommand } = await import('./engine-commands.js');
@@ -1066,7 +1081,7 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
     }
     if (command === 'breach-card') {
       if (rest.length > 0) {
-        io.stderr(`error: unexpected arguments: ${rest.join(' ')}\n`);
+        usageProblem(io, values.lang, `unexpected arguments: ${rest.join(' ')}`);
         return EXIT_ERROR;
       }
       const { runBreachCardCommand } = await import('./breach-card-command.js');
@@ -1085,7 +1100,7 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
     }
     const { lang } = values;
     if ((command === 'scan' || command === 'check') && lang !== undefined && !isLang(lang)) {
-      io.stderr(`error: unknown --lang "${lang}" (expected pl or en)\n`);
+      usageProblem(io, undefined, `unknown --lang "${lang}" (expected pl or en)`);
       return EXIT_ERROR;
     }
     const spoken = lang !== undefined && isLang(lang) ? lang : undefined;

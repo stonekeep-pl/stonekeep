@@ -15,7 +15,7 @@ if (major < 20 || major === 21 || (major === 20 && minor < 19) || (major === 22 
     .catch((error) => {
       // 1 means that something was found, and an unexpected error has found nothing
       process.stderr.write(
-        `error: Nieoczekiwany błąd programu. Wynik nie powstał.\n${(error && error.stack) || error}\n`,
+        `błąd: Nieoczekiwany błąd programu. Wynik nie powstał.\n${(error && error.stack) || error}\n`,
       );
       process.exitCode = 2;
     });

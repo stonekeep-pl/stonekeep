@@ -36,14 +36,14 @@ describe('a command nobody knows', () => {
     const r = await run('skan');
     expect(r.code).toBe(2);
     expect(r.err).toMatch(
-      /^error: nieznane polecenie „skan”\. Czy chodziło o „scan”\?\nLista poleceń: /,
+      /^błąd: nieznane polecenie „skan”\. Czy chodziło o „scan”\?\nLista poleceń: /,
     );
     expect((await run('dokumnety')).err).toContain('Czy chodziło o „dokumenty”?');
   });
 
   it('nothing is guessed when nothing is near, or two names are equally near', async () => {
     expect((await run('napraw-wszystko')).err).toMatch(
-      /^error: nieznane polecenie „napraw-wszystko”\nLista poleceń: /,
+      /^błąd: nieznane polecenie „napraw-wszystko”\nLista poleceń: /,
     );
     expect(nearest('xyz', COMMAND_NAMES)).toBeUndefined();
     expect(nearest('ab', ['aa', 'bb'])).toBeUndefined();
@@ -68,22 +68,22 @@ describe('an option nobody knows', () => {
   it('is named in Polish with the nearest one, for scan, pr and wydanie', async () => {
     const scan = await run('scan', '--jsno');
     expect(scan.code).toBe(2);
-    expect(scan.err).toMatch(/^error: nieznana opcja --jsno\. Czy chodziło o --json\?\n/);
+    expect(scan.err).toMatch(/^błąd: nieznana opcja --jsno\. Czy chodziło o --json\?\n/);
     expect(scan.err).not.toMatch(/Unknown option|positional argument/);
     expect((await run('pr', '--bas', 'main')).err).toMatch(
-      /^error: nieznana opcja --bas\. Czy chodziło o --base\?\n/,
+      /^błąd: nieznana opcja --bas\. Czy chodziło o --base\?\n/,
     );
     expect((await run('wydanie', '--klient', 'X')).err).toMatch(
-      /^error: nieznana opcja --klient\. Czy chodziło o --client\?\n/,
+      /^błąd: nieznana opcja --klient\. Czy chodziło o --client\?\n/,
     );
   });
 
   it('an option without its value says so', async () => {
     const r = await run('check', '--datamap');
     expect(r.code).toBe(2);
-    expect(r.err).toMatch(/^error: opcja --datamap wymaga wartości\n/);
+    expect(r.err).toMatch(/^błąd: opcja --datamap wymaga wartości\n/);
     expect((await run('scan', '--json=tak')).err).toMatch(
-      /^error: opcja --json nie przyjmuje wartości\n/,
+      /^błąd: opcja --json nie przyjmuje wartości\n/,
     );
   });
 
@@ -116,7 +116,7 @@ describe('a comparison that cannot start', () => {
     ]) {
       const r = await run(...command);
       expect(r.code).toBe(2);
-      expect(r.err).toMatch(/^error: W tym repozytorium nie ma wersji „mian”/);
+      expect(r.err).toMatch(/^błąd: W tym repozytorium nie ma wersji „mian”/);
       expect(r.err).toContain('git branch -a');
       expect(r.err).not.toMatch(/Git ref|was not found|Check the name/);
     }
@@ -134,7 +134,7 @@ describe('a comparison that cannot start', () => {
     });
     expect(code).toBe(2);
     if (/repozytorium Git/.test(io.err)) {
-      expect(io.err).toMatch(/^error: To nie jest repozytorium Git: /);
+      expect(io.err).toMatch(/^błąd: To nie jest repozytorium Git: /);
       expect(io.err).toContain('tam, gdzie jest .git');
     }
     expect(io.err).not.toMatch(/Not a git repository|Run the review/);
