@@ -465,7 +465,7 @@ export function printDecisions(
             (u.columns ?? [])
               .map(
                 (c) =>
-                  `    tylko w tej sprawie: --place "${u.table}.${c}=hers" (to jej dane, ${forCopy ? 'do kopii' : 'usuń'}) albo --place "${u.table}.${c}=not-hers"\n`,
+                  `    tylko w tej sprawie: --place "${u.table}.${c}=hers" (to jej dane, ${forCopy ? 'do kopii' : 'usuń'}) albo --place "${u.table}.${c}=not-hers" (to nie są jej dane, ${forCopy ? 'nie do kopii' : 'zostaw'})\n`,
               )
               .join(''),
         );
@@ -480,7 +480,7 @@ export function printDecisions(
                   (u.side?.short
                     ? `    Odpowiedź --place "${u.table}.${c}=side-..." nie mówi, o którą kolumnę tej osoby chodzi, więc jej nie biorę. Podaj ją tak:\n`
                     : '') +
-                  `    tylko w tej sprawie: --place "${u.table}.${c}=${sideWord(u, 'hers')}" (to jej dane, ${forCopy ? 'do kopii' : 'usuń'}) albo --place "${u.table}.${c}=${sideWord(u, 'not-hers')}"\n`,
+                  `    tylko w tej sprawie: --place "${u.table}.${c}=${sideWord(u, 'hers')}" (to jej dane, ${forCopy ? 'do kopii' : 'usuń'}) albo --place "${u.table}.${c}=${sideWord(u, 'not-hers')}" (to nie są jej dane, ${forCopy ? 'nie do kopii' : 'zostaw'})\n`,
               )
               .join(''),
         );
@@ -533,7 +533,7 @@ export function printDecisions(
         (u.reason === 'not_linked' || (u.reason === 'looks_linked' && u.match === undefined))
       )
         io.stdout(
-          `    tylko w tej sprawie: --place "${u.table}.${column}=hers" (to jej dane, ${forCopy ? 'do kopii' : 'usuń'}) albo --place "${u.table}.${column}=not-hers"\n`,
+          `    tylko w tej sprawie: --place "${u.table}.${column}=hers" (to jej dane, ${forCopy ? 'do kopii' : 'usuń'}) albo --place "${u.table}.${column}=not-hers" (to nie są jej dane, ${forCopy ? 'nie do kopii' : 'zostaw'})\n`,
         );
       if (columns.length > 0)
         io.stdout(
