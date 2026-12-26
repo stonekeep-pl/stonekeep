@@ -86,7 +86,7 @@ stonekeep dpia ryzyko zlecenia-nfz --innych-nie-ma --role "kierownik sklepu"
 
 ```bash
 stonekeep dpia iod zlecenia-nfz "Zalecam: 1) potwierdzić u prawnika przesłankę z art. 9 ust. 2, bo sklep nie jest podmiotem leczniczym; 2) przegląd uprawnień do zleceń co pół roku; 3) pseudonimizację rozpoznań w bazie." --role IOD
-stonekeep dpia stanowisko zlecenia-nfz nie --role "właściciel sklepu" --reason "Zalecenia 1 i 2 przyjmujemy: opinia prawna do 31 stycznia 2027 r., przegląd uprawnień w czerwcu i grudniu. Zalecenia 3 nie przyjmujemy teraz: platforma sklepu nie pozwala trzymać rozpoznań osobno; wrócimy do tego przy przeglądzie oceny."
+stonekeep dpia stanowisko zlecenia-nfz czesciowo --role "właściciel sklepu" --reason "Zalecenia 1 i 2 przyjmujemy: opinia prawna do 31 stycznia 2027 r., przegląd uprawnień w czerwcu i grudniu. Zalecenia 3 nie przyjmujemy teraz: platforma sklepu nie pozwala trzymać rozpoznań osobno; wrócimy do tego przy przeglądzie oceny."
 stonekeep dpia konsultacje zlecenia-nfz nie --role "właściciel sklepu" --reason "Ujawnienie rozpoznania miałoby skutek nieodwracalny (waga 4), ale rozpoznanie widzą dwie osoby i tylko w widoku zlecenia. Do 31 marca 2027 r. PESEL nie jest szyfrowany w bazie; uwzględnia to wartość na dziś. Żadne ryzyko nie ma dziś obu wartości co najmniej 3."
 stonekeep dpia zakoncz zlecenia-nfz --role "właściciel sklepu"
 stonekeep dpia przeglad zlecenia-nfz --do 2027-12-21 --role "właściciel sklepu"
@@ -129,7 +129,9 @@ nie mówi już „Ocena zakończona”.
 
 Dalej: nowa odpowiedź (`stonekeep dpia odpowiedz`, `stonekeep dpia ryzyko`) albo, jeśli stara nadal jest
 prawdziwa, `stonekeep dpia potwierdz zlecenia-nfz <część> --role <rola>`. Potem inspektor potwierdza albo zmienia
-zalecenia (`iod`), a właściciel `stanowisko`, `konsultacje` i `zakoncz`.
+zalecenia (`iod`), a właściciel `stanowisko`, `konsultacje` i `zakoncz`. Decyzje zapisuje tylko rola
+z rejestru (`controller.decisionRole: właściciel sklepu`); w innym projekcie ustawia ją raz
+`stonekeep dpia decyduje "<rola>"`.
 
 Opis polecenia i źródeł prawa: [`packages/docs/dpia.md`](../../packages/docs/dpia.md).
 

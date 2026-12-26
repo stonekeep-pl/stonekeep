@@ -91,6 +91,9 @@ export const SCREENING_QUESTIONS: readonly ScreeningQuestion[] = [
   {
     id: 'zaleznosc-od-oceniajacego',
     text: 'Czy dane dotyczą osób, których ocena i świadczone im usługi zależą od podmiotu, który ma wobec nich uprawnienia nadzorcze albo ocenne?',
+    // the examples of the list for its criterion 9 (M.P. 2019 poz. 666)
+    hint: () =>
+      'wykaz Prezesa UODO podaje tu jako przykłady serwisy oferujące pracę, które dopasowują oferty do preferencji pracodawców, i systemy zgłaszania nieprawidłowości, zwłaszcza z danymi pracowników. Pomyśl o pracownikach i o kandydatach w rekrutacji',
   },
   {
     id: 'nowe-rozwiazania',

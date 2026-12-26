@@ -159,6 +159,10 @@ export interface DpiaDocument {
   dpoResponse: (Signed & { answer: string; reason?: string | undefined }) | undefined;
   /** Parts the role of the officer wrote itself. */
   dpoAlsoWrote: string[];
+  /** What the officer did in this assessment, as the entries show it. */
+  dpoLead: string;
+  /** Own risks and tables that left the assessment, each with what a person said. */
+  removed: (Signed & { what: string; reason: string })[];
   /** The closing stands, and a measure it counts on does not work yet: the last deadline. */
   conditionalUntil: string | undefined;
   priorConsultation: (Signed & { answer: string; reason: string }) | undefined;
@@ -509,10 +513,32 @@ export function buildDocument(
             ...signed('stanowisko'),
             by: a.dpo.response.by,
             on: a.dpo.response.on,
-            answer: a.dpo.response.answer,
+            answer: RESPONSE_PL[a.dpo.response.answer],
             reason: a.dpo.response.reason,
           },
     dpoAlsoWrote: status.dpoAlsoWrote,
+    dpoLead:
+      status.dpoAlsoWrote.length === 0
+        ? 'Inspektor doradzał (art. 39 ust. 1 lit. c RODO); nie oceniał ryzyka i nie podejmował decyzji.'
+        : `Inspektor doradzał (art. 39 ust. 1 lit. c RODO), a rola, która wydała zalecenia, sama wpisała też: ${status.dpoAlsoWrote.join(', ')}. Decyzji nie podejmowała.`,
+    removed: [
+      ...(a?.removedRisks ?? []).map((r) => ({
+        what: `Ryzyko „${r.title}” usunięto z analizy`,
+        reason: r.reason,
+        by: r.by,
+        on: r.on,
+        state: 'ok' as const,
+        why: [],
+      })),
+      ...Object.entries(a?.removedTables ?? {}).map(([table, r]) => ({
+        what: `Tabela ${table} nie należy już do tej czynności`,
+        reason: r.reason,
+        by: r.by,
+        on: r.on,
+        state: 'ok' as const,
+        why: [],
+      })),
+    ],
     conditionalUntil: status.state === 'zakonczona' ? lastDue : undefined,
     priorConsultation:
       a?.priorConsultation === undefined
@@ -601,7 +627,7 @@ function summaryLines(d: Omit<DpiaDocument, 'summaryLines'>): DocLine[] {
       value:
         s.assessors.length === 0
           ? 'nikt jeszcze nie odpowiadał'
-          : `${s.assessors.join(', ')}${d.dpoOpinion !== undefined && !d.dpoOpinion.none ? `; doradzał inspektor ochrony danych (${d.dpoOpinion.by ?? ''})` : ''}`,
+          : `${s.assessors.join(', ')}${d.dpoOpinion !== undefined && !d.dpoOpinion.none ? `; doradzał inspektor ochrony danych (${d.dpoOpinion.by ?? ''})` : ''}${d.dpoAlsoWrote.length > 0 ? `. Uwaga: rola, która wydała zalecenia inspektora, sama wpisała też: ${d.dpoAlsoWrote.join(', ')} (art. 38 ust. 6 RODO)` : ''}`,
     },
     {
       label: 'Kto zdecydował i kiedy',
@@ -623,6 +649,8 @@ function summaryLines(d: Omit<DpiaDocument, 'summaryLines'>): DocLine[] {
   ];
 }
 
+export const REMOVED_TITLE = 'Co usunięto z oceny';
+const RESPONSE_PL = { tak: 'tak', czesciowo: 'częściowo', nie: 'nie' } as const;
 export const ANNEX_TITLE = 'Załącznik: pytania i kryteria wstępnej oceny';
 export const REVIEW_NOTE =
   'W razie potrzeby, a przynajmniej gdy zmienia się ryzyko, administrator sprawdza, czy przetwarzanie odbywa się zgodnie z oceną skutków (art. 35 ust. 11 RODO). Zmianę pól, odbiorców, celów i okresów pokazuje `stonekeep dpia sprawdz`. Tego, czy przetwarzanie odbiega od oceny, czy zmieniła się liczba osób, czy tych samych danych używa się inaczej i czy doszedł dostawca, program nie widzi: o to pyta człowieka przegląd.';
@@ -787,6 +815,13 @@ export function renderDpiaMarkdown(d: DpiaDocument): string {
       );
   }
 
+  if (d.removed.length > 0)
+    p(
+      `### ${REMOVED_TITLE}`,
+      '',
+      ...d.removed.map((r) => `- ${r.what}. Powód: ${r.reason}${stamp(r)}`),
+    );
+
   p(`## 5. Środki planowane w celu zaradzenia ryzyku (${formatArticle(art(35, 7, 'd'), 'pl')})`);
   p(
     'Środki przypisane do ryzyk są w punkcie 4. Środki wspólne z rejestru czynności (fakt, stonekeep.ropa.yaml):',
@@ -818,7 +853,7 @@ export function renderDpiaMarkdown(d: DpiaDocument): string {
       ? 'Brak zapisu konsultacji.'
       : d.dpoOpinion.none
         ? `${d.dpoOpinion.text}${stamp(d.dpoOpinion)}`
-        : `Inspektor doradzał (art. 39 ust. 1 lit. c RODO); nie oceniał ryzyka i nie podejmował decyzji. Zalecenia: ${d.dpoOpinion.text}${stamp(d.dpoOpinion)}`,
+        : `${d.dpoLead} Zalecenia: ${d.dpoOpinion.text}${stamp(d.dpoOpinion)}`,
   );
   if (d.dpoAlsoWrote.length > 0)
     p(

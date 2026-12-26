@@ -291,7 +291,12 @@ export function renderDpiaHtml(d: Doc, texts: DpiaPageTexts): string {
                 }</ul><p>${stamp(r)}</p>`;
         return `<div class="risk"><h3>${esc(r.title)}${MARK[r.state]}</h3><p>Co może spotkać osobę: ${esc(r.harm)}</p>${source}<div class="judge"><p class="kind">Ocena człowieka</p>${judged}</div></div>`;
       })
-      .join('');
+      .join('') +
+    (d.removed.length === 0
+      ? ''
+      : `<div class="judge"><p class="kind">Co usunięto z oceny</p><ul>${d.removed
+          .map((r) => `<li>${esc(r.what)}. Powód: ${esc(r.reason)}${stamp(r)}</li>`)
+          .join('')}</ul></div>`);
 
   const planned =
     d.summary.openMeasures.length === 0
@@ -341,7 +346,7 @@ export function renderDpiaHtml(d: Doc, texts: DpiaPageTexts): string {
   }</p><div class="judge"><p class="kind">Inspektor ochrony danych (art. 35 ust. 2 RODO)</p><p>${
     d.dpoOpinion === undefined
       ? '<b>Brak zapisu konsultacji.</b>'
-      : `${d.dpoOpinion.none ? '' : 'Inspektor doradzał (art. 39 ust. 1 lit. c RODO); nie oceniał ryzyka i nie podejmował decyzji. Zalecenia: '}${esc(d.dpoOpinion.text)}${MARK[d.dpoOpinion.state]}${stamp(d.dpoOpinion)}`
+      : `${d.dpoOpinion.none ? '' : `${esc(d.dpoLead)} Zalecenia: `}${esc(d.dpoOpinion.text)}${MARK[d.dpoOpinion.state]}${stamp(d.dpoOpinion)}`
   }</p>${
     d.dpoAlsoWrote.length > 0
       ? `<p><b>Uwaga:</b> rola, która wydała zalecenia inspektora, sama wpisała też: ${esc(d.dpoAlsoWrote.join(', '))}. Inspektor nie powinien opiniować własnej pracy (art. 38 ust. 6 RODO: konflikt interesów); te części powinna wpisać albo potwierdzić osoba działająca za administratora.</p>`

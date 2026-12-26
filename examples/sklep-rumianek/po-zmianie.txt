@@ -11,7 +11,7 @@ zlecenia-nfz: Realizacja zleceń na wyroby medyczne z refundacją
         nowa kolumna zlecenia_nfz.numer_rachunku_bankowego wnosi kategorię danych, której ta czynność nie miała: „Dane finansowe (rachunek bankowy, karta, dochody)”
     ! Skala i kontekst (kierownik sklepu, 2026-12-21)  [skala]
         nowa kolumna zlecenia_nfz.numer_rachunku_bankowego wnosi kategorię danych, której ta czynność nie miała: „Dane finansowe (rachunek bankowy, karta, dochody)”
-    ! Tajemnica zawodowa (art. 9 ust. 3 RODO) (kierownik sklepu, 2026-12-21)  [tajemnica]
+    ! Tajemnica zawodowa (kierownik sklepu, 2026-12-21)  [tajemnica]
         nowa kolumna zlecenia_nfz.stopien_niepelnosprawnosci w kategorii, która już tu była: „Dane dotyczące zdrowia (art. 9 RODO)”
     ! Drogi danych w kodzie, których program nie sprawdził (kierownik sklepu, 2026-12-21)  [drogi]
         nowa kolumna zlecenia_nfz.numer_rachunku_bankowego wnosi kategorię danych, której ta czynność nie miała: „Dane finansowe (rachunek bankowy, karta, dochody)”

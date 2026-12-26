@@ -10,6 +10,7 @@
 import { createHash } from 'node:crypto';
 import { StonekeepError } from '../errors.js';
 import { UNSAFE_TEXT } from '../policy.js';
+import { dayProblem, dayProblemPl, isOfficerRole, newestDay, sameRole } from '../stamps.js';
 import { dataCategoryLabel } from '../ropa-render.js';
 import { compareStrings } from '../text.js';
 import { screen, type ScreeningResult } from './criteria.js';
@@ -17,6 +18,7 @@ import {
   describeChange,
   diffFacts,
   snapshotOf,
+  tablesGone,
   touches,
   type ActivityFacts,
   type FactChange,
@@ -85,7 +87,7 @@ export const QUESTIONS: readonly Question[] = [
   },
   {
     id: 'tajemnica',
-    title: 'Tajemnica zawodowa (art. 9 ust. 3 RODO)',
+    title: 'Tajemnica zawodowa',
     ask: 'Rejestr podaje przesłankę z art. 9 ust. 2 lit. h. Kto przetwarza te dane albo na czyją odpowiedzialność i z jakiego przepisu wynika jego obowiązek zachowania tajemnicy?',
     legal: 'art. 9 ust. 2 lit. h i ust. 3 RODO',
     need: { fields: ['health', 'special_category'], parts: ['specialConditions', 'recipient'] },
@@ -93,7 +95,7 @@ export const QUESTIONS: readonly Question[] = [
   },
   {
     id: 'art22',
-    title: 'Decyzje zautomatyzowane (art. 22 RODO)',
+    title: 'Decyzje zautomatyzowane',
     ask: 'Który wyjątek z art. 22 ust. 2 RODO pozwala na decyzję bez udziału człowieka: umowa (lit. a), przepis prawa (lit. b) czy wyraźna zgoda (lit. c)? Prawnie uzasadniony interes takim wyjątkiem nie jest. Jak osoba może uzyskać interwencję człowieka, przedstawić swoje stanowisko i zakwestionować decyzję (art. 22 ust. 3)?',
     legal: 'art. 22 ust. 1 do 4 RODO',
     need: { fields: 'categories', parts: ['legalBasis', 'purposes'] },
@@ -263,10 +265,16 @@ export const coversContent = (a: Assessment): string =>
     sortedEntries(a.answers),
     sortedEntries(a.risks).map(([id, r]) => [id, stateless(r)]),
     a.otherRisks ?? null,
+    ...removals(a),
   ]);
 /** The same with the state of every measure: in place, or planned by whom and until when. */
 export const coversState = (a: Assessment): string =>
-  hash12([sortedEntries(a.answers), sortedEntries(a.risks), a.otherRisks ?? null]);
+  hash12([sortedEntries(a.answers), sortedEntries(a.risks), a.otherRisks ?? null, ...removals(a)]);
+/** What a person took out, once there is any: a file without removals keeps its fingerprints. */
+const removals = (a: Assessment): unknown[] =>
+  (a.removedRisks?.length ?? 0) + Object.keys(a.removedTables ?? {}).length > 0
+    ? [a.removedRisks ?? [], sortedEntries(a.removedTables ?? {})]
+    : [];
 
 type Stamp = { by: string; on: string };
 export const sealNeed = (d: {
@@ -289,20 +297,43 @@ export const sealConsultation = (
   a: Assessment,
   d: Stamp & { answer: string; reason: string },
 ): string => hash12(['art36', coversState(a), d.answer, d.reason, d.by, d.on]);
-export const sealDecision = (a: Assessment, d: Stamp): string =>
-  hash12(['decision', coversState(a), a.dpo ?? null, a.priorConsultation ?? null, d.by, d.on]);
+export const sealDecision = (a: Assessment, d: Stamp & { risks?: string[] | undefined }): string =>
+  hash12([
+    'decision',
+    coversState(a),
+    a.dpo ?? null,
+    a.priorConsultation ?? null,
+    d.by,
+    d.on,
+    ...(d.risks !== undefined ? [d.risks] : []),
+  ]);
 
 /**
  * A role that says "data protection officer". The officer advises on the assessment and monitors it
  * (Art. 39(1)(c)); the controller carries it out and decides (Art. 35(1) and (2)), and the other duties
  * of the officer must not lead to a conflict of interests (Art. 38(6)).
  */
-const DPO_ROLE = /^(iod|dpo|abi)$|\binspektor(ka|a|em|ką)?\s+ochrony\s+danych\b|\biod\b/i;
-const sameRole = (a: string, b: string): boolean =>
-  a.trim().toLowerCase() === b.trim().toLowerCase();
 /** The role of the officer in this assessment: the one that gave the advice, or any that is named so. */
 export const actsAsDpo = (a: Assessment, role: string): boolean =>
-  DPO_ROLE.test(role.trim()) || (a.dpo?.opinion !== undefined && sameRole(a.dpo.by, role));
+  isOfficerRole(role) || (a.dpo?.opinion !== undefined && sameRole(a.dpo.by, role));
+
+/**
+ * Why this role may not take a decision of the controller here, or nothing when it may. The record names
+ * the deciding role once; until it does, nobody decides.
+ */
+export function cannotDecide(
+  facts: Pick<ActivityFacts, 'decisionRole'>,
+  a: Assessment,
+  role: string,
+): string | undefined {
+  if (actsAsDpo(a, role))
+    return `rola „${role}” to w tej ocenie inspektor ochrony danych: ${DPO_DECIDES}`;
+  if (facts.decisionRole === undefined)
+    return `rejestr czynności nie mówi jeszcze, która rola decyduje w imieniu administratora. Zapisz to raz: stonekeep dpia decyduje "<rola>"`;
+  if (!sameRole(facts.decisionRole, role))
+    return `w imieniu administratora decyduje rola „${facts.decisionRole}” (stonekeep.ropa.yaml, controller.decisionRole), a nie „${role}”`;
+  return undefined;
+}
 export const DPO_DECIDES =
   'inspektor ochrony danych doradza i monitoruje (art. 39 ust. 1 lit. c RODO), a ocenę przeprowadza i decyzje podejmuje administrator (art. 35 ust. 1 i 2); zadania inspektora nie mogą powodować konfliktu interesów (art. 38 ust. 6)';
 
@@ -409,10 +440,22 @@ function statusOf(
 
   const screening = screen(facts, assessment.screening.answers);
   const screened = screenedOf(screening, assessment);
-  const dpoDecides = (by: string | undefined): string[] =>
-    by !== undefined && actsAsDpo(assessment, by)
-      ? [`wpisała to rola „${by}”: ${DPO_DECIDES}. Zapisz to w roli administratora`]
+  const dpoDecides = (by: string | undefined): string[] => {
+    const why = by === undefined ? undefined : cannotDecide(facts, assessment, by);
+    return why === undefined ? [] : [`wpisała to rola „${by ?? ''}”: ${why}`];
+  };
+  /** A decision dated before the newest entry it rests on. */
+  const tooEarly = (on: string, covered: readonly (string | undefined)[]): string[] => {
+    const newest = newestDay(covered);
+    return newest !== undefined && dayProblem(on, undefined, [newest]) !== undefined
+      ? [dayProblemPl('before-covered', on, newest)]
       : [];
+  };
+  const answerDays = [
+    ...Object.values(assessment.answers),
+    ...Object.values(assessment.risks),
+    ...(assessment.otherRisks !== undefined ? [assessment.otherRisks] : []),
+  ].map((x) => x.on);
   const need = assessment.screening.decision;
   if (need === undefined)
     items.push({
@@ -433,7 +476,14 @@ function statusOf(
             'wpis zmieniono w pliku po zapisaniu (odcisk się nie zgadza); zapisz decyzję jeszcze raz',
           ]
         : [];
-    const whyNeed = [...edited, ...dpoDecides(need.by)];
+    const whyNeed = [
+      ...edited,
+      ...dpoDecides(need.by),
+      ...tooEarly(
+        need.on,
+        Object.values(assessment.screening.answers).map((x) => x.on),
+      ),
+    ];
     items.push({
       key: 'potrzeba',
       group: 'wstepna',
@@ -558,6 +608,7 @@ function statusOf(
       covers: string,
       extra: string[],
       missing: string,
+      covered: readonly (string | undefined)[],
       decides = true,
     ): void => {
       if (stored === undefined) {
@@ -574,6 +625,7 @@ function statusOf(
             ]
           : []),
         ...(decides ? dpoDecides(stored.by) : []),
+        ...tooEarly(stored.on, covered),
       ];
       items.push({
         key,
@@ -591,10 +643,16 @@ function statusOf(
       'Konsultacja z inspektorem ochrony danych (art. 35 ust. 2 RODO)',
       assessment.dpo,
       assessment.dpo === undefined ? '' : sealDpo(assessment, assessment.dpo),
-      [],
-      project.dpo !== undefined && !project.dpo.name.trim().startsWith('TODO')
+      // "no officer is designated" beside a record that names one
+      assessment.dpo?.none === true && facts.dpoNamed
+        ? [
+            'wpis mówi, że inspektora nie wyznaczono, a rejestr czynności go wymienia (dpo): zapisz jego zalecenia albo popraw rejestr',
+          ]
+        : [],
+      facts.dpoNamed
         ? `rejestr wymienia inspektora: zapisz jego zalecenia, stonekeep dpia iod ${facts.id} "…" --role IOD`
         : `zapisz zalecenia inspektora albo to, że go nie wyznaczono: stonekeep dpia iod ${facts.id} --brak-iod --role <rola>`,
+      answerDays,
       false,
     );
     if (assessment.dpo?.opinion !== undefined)
@@ -610,7 +668,8 @@ function statusOf(
         items.some((i) => i.key === 'iod' && i.state !== 'ok')
           ? ['zalecenia inspektora czekają na potwierdzenie']
           : [],
-        `odpowiada administrator, nie inspektor: stonekeep dpia stanowisko ${facts.id} tak|nie --role <rola> [--reason "dlaczego nie"]`,
+        `odpowiada administrator, nie inspektor: stonekeep dpia stanowisko ${facts.id} tak|czesciowo|nie --role <rola> [--reason "…"]`,
+        [assessment.dpo.on],
       );
     dependent(
       'konsultacje',
@@ -626,6 +685,13 @@ function statusOf(
       assessment.priorConsultation?.answer === 'nie-ustalono'
         ? 'odpowiedź „nie ustalono” zostawia pytanie otwarte'
         : `odpowiada człowiek: stonekeep dpia konsultacje ${facts.id} tak|nie --role <rola> --reason "…"`,
+      answerDays,
+    );
+    // a risk that was there on the day of closing and is in the file no more, with no word of a person
+    const closedOn = assessment.decision?.risks ?? [];
+    const takenOut = new Set((assessment.removedRisks ?? []).map((r) => r.id));
+    const vanished = closedOn.filter(
+      (id) => !Object.hasOwn(assessment.risks, id) && !takenOut.has(id),
     );
     const before = items
       .filter((i) => i.group !== 'decyzja' && i.state !== 'ok')
@@ -637,8 +703,20 @@ function statusOf(
       'Decyzja administratora o zakończeniu oceny',
       assessment.decision,
       assessment.decision === undefined ? '' : sealDecision(assessment, assessment.decision),
-      before,
+      [
+        ...before,
+        ...vanished.map(
+          (id) =>
+            `ryzyko „${id}” było w ocenie w dniu zakończenia, a w pliku go nie ma i nikt nie zapisał dlaczego (usuwa się je poleceniem: stonekeep dpia ryzyko ${facts.id} <ryzyko> --usun --reason "…")`,
+        ),
+      ],
       `gdy wszystko wyżej jest gotowe: stonekeep dpia zakoncz ${facts.id} --role <rola>`,
+      [
+        ...answerDays,
+        assessment.dpo?.on,
+        assessment.dpo?.response?.on,
+        assessment.priorConsultation?.on,
+      ],
     );
   }
 
@@ -686,9 +764,34 @@ function statusOf(
     });
   }
 
+  // a table that an answer was given on and that is in the activity no more
+  if (inFile) {
+    const said = assessment.removedTables ?? {};
+    const gone = new Set(assessment.facts.flatMap((snapshot) => tablesGone(snapshot, now)));
+    for (const table of [...gone].sort(compareStrings)) {
+      const reason = Object.hasOwn(said, table) ? said[table] : undefined;
+      items.push({
+        key: `rejestr:usunieta:${table}`,
+        group: 'rejestr',
+        label: `Tabela ${table} nie należy już do tej czynności`,
+        state: reason === undefined ? 'nieaktualne' : 'ok',
+        why:
+          reason === undefined
+            ? [
+                `ocena obejmowała tabelę ${table}, a dziś rejestr jej w tej czynności nie wymienia i mapa danych nie ma jej pól. Zapisz, co się z nią stało (usunięta, przeniesiona, bez danych osobowych): stonekeep dpia potwierdz ${facts.id} rejestr:usunieta:${table} --reason "…" --role <rola>`,
+              ]
+            : [],
+        by: reason?.by,
+        on: reason?.on,
+      });
+    }
+  }
+
   // personal data beside the tables of this activity that the record does not name
   if (inFile)
-    for (const out of project.outside.filter((o) => o.joined.some((j) => j.activity === facts.id)))
+    for (const out of project.outside.filter(
+      (o) => o.certain && o.joined.some((j) => j.activity === facts.id),
+    ))
       items.push({
         key: `rejestr:poza:${out.table}`,
         group: 'rejestr',
@@ -706,6 +809,16 @@ function statusOf(
             )}${out.fields.length > 6 ? ` i jeszcze ${out.fields.length - 6}` : ''}. Ocena tych danych nie obejmuje. Dopisz tabelę do czynności w stonekeep.ropa.yaml albo popraw mapę danych`,
         ],
       });
+
+  // no entry carries a day that has not come yet
+  if (today !== undefined)
+    for (const item of items) {
+      if (item.on === undefined || dayProblem(item.on, today) === undefined) continue;
+      item.why = [...item.why, dayProblemPl('after-today', item.on, today)];
+      if (item.state === 'ok')
+        item.state =
+          item.group === 'udzial' || item.group === 'decyzja' ? 'do-potwierdzenia' : 'nieaktualne';
+    }
 
   const wrote = [
     ...Object.values(assessment.screening.answers).map(
@@ -741,7 +854,7 @@ function statusOf(
     risks,
     notes: [...notes],
     openMeasures,
-    outside: project.outside.filter((o) => o.joined.length === 0).map((o) => o.table),
+    outside: project.outside.filter((o) => o.certain && o.joined.length === 0).map((o) => o.table),
     assessors,
     dpoAlsoWrote,
     reviewUntil: review?.until,

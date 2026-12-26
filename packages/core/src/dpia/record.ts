@@ -3,6 +3,7 @@
  * with the role, the day and the facts of the project of that day. None of them judges the answer.
  */
 import { StonekeepError } from '../errors.js';
+import { dayProblemPl, newestDay, sameRole } from '../stamps.js';
 import { SCREENING_QUESTIONS, screen, type ScreeningAnswer } from './criteria.js';
 import { snapshotOf, type ActivityFacts } from './facts.js';
 import {
@@ -12,6 +13,7 @@ import {
   measureText,
   omit,
   type Assessment,
+  type DpoResponse,
   type ReviewTopic,
   type RiskLevel,
   type StoredMeasure,
@@ -21,7 +23,7 @@ import {
   QUESTIONS,
   REVIEW_QUESTIONS,
   DPO_DECIDES,
-  actsAsDpo,
+  cannotDecide,
   checkProse,
   sealConsultation,
   sealDecision,
@@ -41,13 +43,35 @@ const refuse = (message: string): never => {
   throw new StonekeepError('CONFIG', message);
 };
 
-/** A decision is the controller's: the role of the officer, or the one that gave the advice, is refused. */
-function controllerOnly(a: Assessment, who: Who, what: string): void {
-  if (actsAsDpo(a, who.by))
+/**
+ * A decision is the controller's: it is taken by the role the record names for it and by no other. The
+ * role of the officer, however it is spelled, and the role that gave the advice are refused.
+ */
+function controllerOnly(
+  facts: Pick<ActivityFacts, 'decisionRole'>,
+  a: Assessment,
+  who: Who,
+  what: string,
+): void {
+  const why = cannotDecide(facts, a, who.by);
+  if (why !== undefined) refuse(`${what} zapisuje administrator: ${why}.`);
+}
+
+/** No decision is older than what it decides about. */
+function notBefore(who: Who, covered: readonly (string | undefined)[], what: string): void {
+  const newest = newestDay(covered);
+  if (newest !== undefined && newest > who.on)
     refuse(
-      `${what} zapisuje administrator, a rola „${who.by}” to w tej ocenie inspektor ochrony danych: ${DPO_DECIDES}. Podaj rolę osoby, która decyduje w imieniu administratora.`,
+      `${what}: ${dayProblemPl('before-covered', who.on, newest)}. Decyzja nie może być starsza niż to, czego dotyczy.`,
     );
 }
+
+const answerDays = (a: Assessment): string[] =>
+  [
+    ...Object.values(a.answers),
+    ...Object.values(a.risks),
+    ...(a.otherRisks !== undefined ? [a.otherRisks] : []),
+  ].map((x) => x.on);
 
 /** An answer given or confirmed after a review no longer waits for the look that review asked for. */
 function settled(a: Assessment, key: string): Assessment {
@@ -94,7 +118,12 @@ export function decideNeed(
   reason: string | undefined,
   who: Who,
 ): Assessment {
-  controllerOnly(a, who, 'Decyzję, czy przeprowadzić ocenę,');
+  controllerOnly(facts, a, who, 'Decyzję, czy przeprowadzić ocenę,');
+  notBefore(
+    who,
+    Object.values(a.screening.answers).map((x) => x.on),
+    'Decyzja, czy przeprowadzić ocenę',
+  );
   const result = screen(facts, a.screening.answers);
   const decision = {
     answer,
@@ -182,7 +211,10 @@ export function assessRisk(
   let risk: StoredRisk;
   const { ref, facts: snapshots } = onFacts(a, facts, who.on);
   if (input.notApplicable !== undefined) {
-    if (own) return refuse('Własne ryzyko, które nie występuje, po prostu usuń z pliku.');
+    if (own)
+      return refuse(
+        `Własne ryzyko, które nie występuje, usuwa się z powodem: stonekeep dpia ryzyko ${facts.id} ${id} --usun --reason "…" --role <rola>`,
+      );
     risk = {
       measures: [],
       notApplicable: checkProse(input.notApplicable, 'powód (--reason)'),
@@ -270,21 +302,29 @@ export function noOtherRisks(a: Assessment, facts: ActivityFacts, who: Who): Ass
 
 export function setDpo(
   a: Assessment,
+  facts: Pick<ActivityFacts, 'decisionRole' | 'dpoNamed'>,
   input: { opinion?: string | undefined; none?: boolean },
   who: Who,
 ): Assessment {
   if ((input.opinion !== undefined) === (input.none === true))
     return refuse('Podaj zalecenia inspektora jako tekst albo --brak-iod, jedno z dwóch.');
+  if (input.none === true && facts.dpoNamed)
+    return refuse(
+      'Rejestr czynności wymienia inspektora ochrony danych (dpo), więc nie można zapisać, że go nie wyznaczono. Zapisz jego zalecenia albo popraw rejestr.',
+    );
+  notBefore(who, answerDays(a), 'Konsultacja z inspektorem');
   if (input.none !== true) {
+    if (facts.decisionRole !== undefined && sameRole(facts.decisionRole, who.by))
+      return refuse(
+        `Rola „${who.by}” decyduje w imieniu administratora (stonekeep.ropa.yaml), więc nie może wydać zaleceń inspektora: ${DPO_DECIDES}.`,
+      );
     const decided = [
       a.screening.decision !== undefined
         ? ['decyzję, czy przeprowadzić ocenę', a.screening.decision.by]
         : [],
       a.priorConsultation !== undefined ? ['odpowiedź o art. 36', a.priorConsultation.by] : [],
       a.decision !== undefined ? ['decyzję o zakończeniu', a.decision.by] : [],
-    ].filter(
-      ([, by]) => by !== undefined && by.trim().toLowerCase() === who.by.trim().toLowerCase(),
-    );
+    ].filter(([, by]) => by !== undefined && sameRole(by, who.by));
     if (decided.length > 0)
       return refuse(
         `Rola „${who.by}” zapisała w tej ocenie ${decided.map(([what]) => what).join(' i ')}, więc nie może wydać zaleceń inspektora: ${DPO_DECIDES}.`,
@@ -300,7 +340,8 @@ export function setDpo(
 /** Does the controller follow the advice of the officer? A "no" needs the reason (WP 248 rev.01). */
 export function respondToDpo(
   a: Assessment,
-  answer: 'tak' | 'nie',
+  facts: Pick<ActivityFacts, 'decisionRole'>,
+  answer: DpoResponse,
   reason: string | undefined,
   who: Who,
 ): Assessment {
@@ -309,9 +350,14 @@ export function respondToDpo(
     return refuse(
       'Nie ma jeszcze zaleceń inspektora: stonekeep dpia iod <czynność> "…" --role IOD.',
     );
-  controllerOnly(a, who, 'Stanowisko wobec zaleceń inspektora');
-  if (answer === 'nie' && (reason ?? '').trim() === '')
-    return refuse('Gdy administrator nie przyjmuje zaleceń, zapisuje dlaczego: --reason "…".');
+  controllerOnly(facts, a, who, 'Stanowisko wobec zaleceń inspektora');
+  notBefore(who, [dpo.on], 'Stanowisko wobec zaleceń inspektora');
+  if (answer !== 'tak' && (reason ?? '').trim() === '')
+    return refuse(
+      answer === 'nie'
+        ? 'Gdy administrator nie przyjmuje zaleceń, zapisuje dlaczego: --reason "…".'
+        : 'Gdy administrator przyjmuje zalecenia częściowo, zapisuje, które przyjmuje, których nie i dlaczego: --reason "…".',
+    );
   const response = {
     answer,
     ...(reason !== undefined && reason.trim() !== ''
@@ -324,11 +370,13 @@ export function respondToDpo(
 
 export function setPriorConsultation(
   a: Assessment,
+  facts: Pick<ActivityFacts, 'decisionRole'>,
   answer: ScreeningAnswer,
   reason: string | undefined,
   who: Who,
 ): Assessment {
-  controllerOnly(a, who, 'Odpowiedź, czy pozostaje wysokie ryzyko (art. 36),');
+  controllerOnly(facts, a, who, 'Odpowiedź, czy pozostaje wysokie ryzyko (art. 36),');
+  notBefore(who, answerDays(a), 'Odpowiedź o art. 36');
   const entry = { answer, reason: checkProse(reason, 'uzasadnienie (--reason)'), ...who };
   return { ...a, priorConsultation: { ...entry, covers: sealConsultation(a, entry) } };
 }
@@ -435,15 +483,82 @@ export function close(a: Assessment, status: ActivityStatus, who: Who): Assessme
     throw new NotClosable(
       `Oceny nie można zakończyć. Zostało:\n${open.map((o) => `  - ${o}`).join('\n')}`,
     );
-  controllerOnly(a, who, 'Decyzję o zakończeniu oceny');
-  return { ...a, decision: { ...who, covers: sealDecision(a, who) } };
+  controllerOnly(
+    status.facts ?? { decisionRole: undefined },
+    a,
+    who,
+    'Decyzję o zakończeniu oceny',
+  );
+  notBefore(
+    who,
+    [...answerDays(a), a.dpo?.on, a.dpo?.response?.on, a.priorConsultation?.on],
+    'Decyzja o zakończeniu oceny',
+  );
+  const entry = { ...who, risks: Object.keys(a.risks).sort() };
+  return { ...a, decision: { ...entry, covers: sealDecision(a, entry) } };
+}
+
+/**
+ * An own risk leaves the analysis: what it was, why it left and who said so stay in the file and in the
+ * document. A risk the program proposes is not removed; it is answered with "does not occur here".
+ */
+export function removeRisk(
+  a: Assessment,
+  facts: ActivityFacts,
+  id: string,
+  reason: string | undefined,
+  who: Who,
+): Assessment {
+  const risk = Object.hasOwn(a.risks, id) ? a.risks[id] : undefined;
+  if (riskRule(id) !== undefined)
+    return refuse(
+      `Ryzyko „${id}” proponuje program z faktów projektu, więc się go nie usuwa. Jeśli tu nie występuje: stonekeep dpia ryzyko ${facts.id} ${id} --nie-dotyczy --reason "…" --role <rola>`,
+    );
+  if (risk === undefined)
+    return refuse(`Nie ma ryzyka „${id}”. Lista: stonekeep dpia ryzyka ${facts.id}.`);
+  const risks = omit(a.risks, id);
+  return {
+    ...a,
+    risks,
+    removedRisks: [
+      ...(a.removedRisks ?? []),
+      {
+        id,
+        title: risk.title ?? id,
+        reason: checkProse(reason, 'powód usunięcia ryzyka (--reason)'),
+        ...who,
+      },
+    ],
+  };
+}
+
+/** What became of a table that an answer was given on and that the activity has no more. */
+export function explainTable(
+  a: Assessment,
+  table: string,
+  reason: string | undefined,
+  who: Who,
+): Assessment {
+  return {
+    ...a,
+    removedTables: {
+      ...a.removedTables,
+      [table]: { reason: checkProse(reason, 'co się stało z tabelą (--reason)'), ...who },
+    },
+  };
 }
 
 /**
  * "I looked at it again and it still holds": the same answer on the facts of today. The person who
  * confirms answers for it from now on.
  */
-export function confirm(a: Assessment, facts: ActivityFacts, key: string, who: Who): Assessment {
+export function confirm(
+  a: Assessment,
+  facts: ActivityFacts,
+  key: string,
+  who: Who,
+  reason?: string,
+): Assessment {
   const missing = (): never =>
     refuse(`Nie ma czego potwierdzać: „${key}” nie ma jeszcze odpowiedzi.`);
   if (key === 'potrzeba') {
@@ -457,6 +572,8 @@ export function confirm(a: Assessment, facts: ActivityFacts, key: string, who: W
         : `Środka się nie potwierdza: stonekeep dpia ryzyko ${facts.id} <ryzyko> --wykonano <nr> --role <rola>`,
     );
   }
+  if (key.startsWith('rejestr:usunieta:'))
+    return explainTable(a, key.slice('rejestr:usunieta:'.length), reason, who);
   if (key.startsWith('rejestr:'))
     return refuse('Tego nie potwierdza się tutaj: uzupełnij stonekeep.ropa.yaml albo mapę danych.');
   if (key === 'inne-ryzyka') {
@@ -465,7 +582,11 @@ export function confirm(a: Assessment, facts: ActivityFacts, key: string, who: W
   }
   if (key === 'iod') {
     const d = a.dpo ?? missing();
-    if (d.opinion !== undefined && d.by.trim().toLowerCase() !== who.by.trim().toLowerCase())
+    if (d.none === true && facts.dpoNamed)
+      return refuse(
+        'Rejestr czynności wymienia inspektora ochrony danych (dpo), więc nie można potwierdzić, że go nie wyznaczono. Zapisz jego zalecenia albo popraw rejestr.',
+      );
+    if (d.opinion !== undefined && !sameRole(d.by, who.by))
       return refuse(
         `Zalecenia wydała rola „${d.by}” i tylko ona może potwierdzić, że nadal obowiązują. Nowe zalecenia: stonekeep dpia iod ${facts.id} "…" --role <rola>`,
       );
@@ -478,11 +599,11 @@ export function confirm(a: Assessment, facts: ActivityFacts, key: string, who: W
   }
   if (key === 'stanowisko') {
     const r = a.dpo?.response ?? missing();
-    return respondToDpo(a, r.answer, r.reason, who);
+    return respondToDpo(a, facts, r.answer, r.reason, who);
   }
   if (key === 'konsultacje') {
     const d = a.priorConsultation ?? missing();
-    return setPriorConsultation(a, d.answer, d.reason, who);
+    return setPriorConsultation(a, facts, d.answer, d.reason, who);
   }
   const { ref, facts: snapshots } = onFacts(a, facts, who.on);
   if (key.startsWith('ryzyko:')) {
