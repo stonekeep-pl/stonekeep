@@ -109,6 +109,7 @@ type Raw = Subject &
     | 'before'
     | 'after'
     | 'answer'
+    | 'elsewhere'
     | 'unread'
     | 'via'
     | 'isHost'
@@ -286,6 +287,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       isName: raw.isName,
       inCode: raw.inCode,
       isPlain: raw.isPlain,
+      elsewhere: raw.elsewhere,
       recognised: EXPLAINED.has(raw.kind) ? own(input.recognised ?? {}, raw.fieldId) : undefined,
       id: itemId(raw),
       decision: worse.decision,
@@ -617,6 +619,8 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
         ...about(t),
         before: weakestHidden(was),
         after: place.protection,
+        // the words are about a new place then: nobody took a mask away
+        ...(isElsewhere && !lost && { elsewhere: true as const }),
       });
     } else if (t.places.length > was.places.length) {
       const old = new Set(was.places.map((p) => p.file));

@@ -2340,6 +2340,8 @@ export class Engine {
           entity: QUERY_RESULT,
           unnamed: true,
           queried: true,
+          // sent whole to a recipient outside, it is a question about that recipient
+          asks: { entity: QUERY_RESULT, field: ALL },
           origin: 'parameter',
           basis: 'name_rule',
           review: true,

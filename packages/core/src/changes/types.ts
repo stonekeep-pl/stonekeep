@@ -256,6 +256,11 @@ export interface ChangeItem {
   inCode?: string | undefined;
   /** For `unknown-recipient`: nothing in the code suggests that data of a person goes there. */
   isPlain?: true | undefined;
+  /**
+   * For `masking-removed`: no mask was taken away. Every place that hides the field is still there, and a
+   * new place in another file passes the whole value.
+   */
+  elsewhere?: true | undefined;
   /** For a new field: why it was taken for personal data, as a sentence. */
   recognised?: string | undefined;
   /** The stricter of the two verdicts below. */
