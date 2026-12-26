@@ -291,9 +291,16 @@ describe('a file that is not there, and a schema that was not read', () => {
   it('init without a schema says in Polish that nothing was read, and in English as before', async () => {
     const polish = await run('init', '--ci', 'none', '--dry-run');
     expect(polish.code).toBe(2);
-    expect(polish.err).toContain('nie odczytano: Nie odczytano żadnego schematu.');
+    // once, not twice
+    expect(polish.err.split('Nie odczytano żadnego schematu')).toHaveLength(2);
+    expect(polish.err).not.toContain('nie odczytano:');
     expect(polish.err).not.toContain('No schema was read');
     const en = await run('init', '--ci', 'none', '--dry-run', '--lang', 'en');
-    expect(en.err).toContain('No schema was read');
+    expect(en.err.split('No schema was read')).toHaveLength(2);
+    // a file that could not be read is still named beside it
+    put('db/zepsuty.sql', 'CREATE TABLE (\n');
+    put('db/1.sql', USERS);
+    const mixed = await run('init', '--ci', 'none', '--dry-run');
+    expect(mixed.err).not.toContain('Nie odczytano żadnego schematu');
   });
 });

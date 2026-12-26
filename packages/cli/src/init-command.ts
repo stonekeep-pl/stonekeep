@@ -484,7 +484,10 @@ function init(path: string, flags: InitFlags, io: Io): number {
   const inWords = (w: string): string => printable(lang === 'pl' ? parserProblemPl(w) : w);
   for (const w of result.warnings)
     io.stderr(`${lang === 'pl' ? 'uwaga' : 'warning'}: ${inWords(w)}\n`);
-  for (const w of result.incomplete)
+  // With no schema at all the sentence below says it, once and with the way out.
+  const saidBelow = (w: string): boolean =>
+    result.schemaFieldCount === 0 && w.startsWith('No schema was read');
+  for (const w of result.incomplete.filter((w) => !saidBelow(w)))
     io.stderr(`${lang === 'pl' ? 'nie odczytano' : 'incomplete'}: ${inWords(w)}\n`);
   // Also when JSON or YAML files were looked at: an empty map would pass for a result.
   if (result.schemaFieldCount === 0) {
