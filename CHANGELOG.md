@@ -2,7 +2,6 @@
 
 ## 0.10.0 (2026-12-25)
 
-
 ### In short, for a project on 0.9.0
 
 **What is dangerous in 0.9.0.** `stonekeep delete --apply` and `stonekeep export` of 0.9.0 and earlier can reach rows of
