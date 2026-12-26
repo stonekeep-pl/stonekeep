@@ -3,11 +3,13 @@
  * role and the day. None of them judges the answer; they refuse only what would contradict the file
  * itself, such as "fulfilled" beside a corrective action that is not done.
  */
-import { checkProse } from '../dpia/index.js';
+import { checkProse as checkDpiaProse } from '../dpia/index.js';
 import { StonekeepError } from '../errors.js';
+import { dayProblemPl, isOfficerRole, newestDay, sameRole } from '../stamps.js';
 import { CONTROLS, OWN_PREFIX, type Control } from './controls.js';
 import { UNKNOWN_STATE, stateId, stateOf, type ProjectEvidence } from './evidence.js';
 import {
+  MAILBOX_NAME,
   RESULTS,
   RESULT_PL,
   SEVERITIES,
@@ -19,7 +21,8 @@ import {
   type Result,
   type StoredAnswer,
 } from './file.js';
-import { closingHolds, coversOf, resultsOf, type AuditStatus } from './assess.js';
+import { closingHolds, coveredDays, resultsOf, type AuditStatus } from './assess.js';
+import { coversOf } from './covers.js';
 
 export interface Who {
   by: string;
@@ -29,6 +32,24 @@ export interface Who {
 const refuse = (message: string): never => {
   throw new StonekeepError('CONFIG', message);
 };
+
+/** The shortest text that can say where something is and what it shows. */
+export const SHORTEST_TEXT = 10;
+
+/**
+ * A text of a person for the file, by the rules of `stonekeep dpia` and two of this command: a name of
+ * an inbox such as "rodo@" is no address and passes, and one letter is no evidence and no reason.
+ */
+export function checkProse(value: string | undefined, what: string): string {
+  const text = (value ?? '').trim();
+  // "@" that no domain follows names a mailbox, not a person
+  checkDpiaProse(text.replace(MAILBOX_NAME, ' '), what);
+  if (text.length < SHORTEST_TEXT)
+    refuse(
+      `${what}: „${text}” to za mało, żeby ktoś inny wiedział, o co chodzi. Napisz pełnym zdaniem, co najmniej ${SHORTEST_TEXT} znaków.`,
+    );
+  return text;
+}
 
 function known(file: AuditFile, id: string): Control {
   return (
@@ -63,7 +84,16 @@ function seenNow(
  */
 function carryClosing(before: AuditFile, after: AuditFile): AuditFile {
   if (before.closed === undefined || !closingHolds(before)) return after;
-  return { ...after, closed: { ...before.closed, covers: coversOf(after) } };
+  const closed = before.closed;
+  return { ...after, closed: { ...closed, covers: coversOf({ ...after, closed }) } };
+}
+
+/** An entry about a finding is not older than the finding. */
+function notBefore(what: string, who: Who, id: string, on: string): void {
+  if (who.on < on)
+    refuse(
+      `${what} ustalenia „${id}” nie może mieć daty ${who.on}: ustalenie zapisano ${on}. Wpis nie może być starszy niż to, czego dotyczy.`,
+    );
 }
 
 export interface AnswerInput {
@@ -214,6 +244,7 @@ export function acceptFinding(
     refuse(
       `Ustalenie „${id}” jest już przyjęte jako wykonane (${finding.done.by}, ${finding.done.on}).`,
     );
+  notBefore('Przyjęcie wykonania', who, id, finding.on);
   return carryClosing(file, {
     ...file,
     findings: {
@@ -239,6 +270,7 @@ export function postponeFinding(
   const finding = findingOf(file, id);
   if (finding.done !== undefined)
     refuse(`Ustalenie „${id}” jest już przyjęte jako wykonane; terminu się nie zmienia.`);
+  notBefore('Zmiana terminu', who, id, finding.on);
   if (due <= who.on) refuse(`Nowy termin (${due}) musi być dniem, który dopiero nadejdzie.`);
   if (due === finding.due) refuse(`Ustalenie „${id}” ma już termin ${due}.`);
   return carryClosing(file, {
@@ -264,10 +296,34 @@ export function postponeFinding(
 /** The audit cannot be closed: the message lists what is missing. */
 export class NotClosable extends Error {}
 
-export function closeAudit(file: AuditFile, status: AuditStatus, who: Who): AuditFile {
+/**
+ * `decides`: the role that decides for the controller, from the record of processing (the entry that
+ * `stonekeep dpia decyduje` writes). `null`: there is no record to name it. Closing is a decision of the
+ * controller, so it is taken in that role and in no other.
+ */
+export function closeAudit(
+  file: AuditFile,
+  status: AuditStatus,
+  who: Who,
+  decides?: string | null,
+): AuditFile {
+  if (decides === undefined)
+    refuse(
+      'Rejestr czynności nie mówi jeszcze, która rola decyduje w imieniu administratora, a zakończenie audytu to decyzja administratora. Zapisz to raz: stonekeep dpia decyduje "<rola>"',
+    );
+  else if (decides !== null && !sameRole(decides, who.by))
+    refuse(
+      `Audyt zamyka rola, która decyduje w imieniu administratora: „${decides}” (stonekeep.ropa.yaml, controller.decisionRole), a nie „${who.by}”.${isOfficerRole(who.by) ? ' Inspektor ochrony danych doradza i monitoruje (art. 39 ust. 1 lit. b RODO); o zakończeniu decyduje administrator.' : ''}`,
+    );
   if (status.blockers.length > 0)
     throw new NotClosable(
       `Audytu nie można zakończyć. Zostało:\n${status.blockers.map((b) => `  - ${b}`).join('\n')}`,
+    );
+  // a closing is a decision about the answers: it cannot carry a day before the newest of them
+  const newest = newestDay(coveredDays(file));
+  if (newest !== undefined && who.on < newest)
+    refuse(
+      `Zakończenie: ${dayProblemPl('before-covered', who.on, newest)}. Audytu nie zamyka się z datą wcześniejszą niż odpowiedzi i ustalenia, które obejmuje.`,
     );
   // the day that passed belonged to the audit before this one
   const { review, ...rest } = file;
@@ -280,7 +336,10 @@ export function closeAudit(file: AuditFile, status: AuditStatus, who: Who): Audi
       ? { by: file.closed.by, on: file.closed.on, results: file.closed.results }
       : file.previous;
   const next = { ...kept, ...(earlier !== undefined ? { previous: earlier } : {}) };
-  return { ...next, closed: { ...who, covers: coversOf(next), results: resultsOf(next) } };
+  return {
+    ...next,
+    closed: { ...who, covers: coversOf({ ...next, closed: who }), results: resultsOf(next) },
+  };
 }
 
 export interface OwnInput {
@@ -290,7 +349,7 @@ export interface OwnInput {
 }
 
 const oneLine = (value: string | undefined, what: string, max: number): string => {
-  const text = checkProse(value, what).replace(/\s+/g, ' ');
+  const text = checkDpiaProse(value, what).replace(/\s+/g, ' ');
   if (text.length > max) refuse(`${what}: najwyżej ${max} znaków.`);
   return text;
 };
@@ -357,7 +416,8 @@ export function setReview(
     refuse(
       'Dzień następnego audytu minął, a odpowiedzi sprzed tego dnia czekają na sprawdzenie. Nowy dzień ustawia się po ich potwierdzeniu albo ponownej ocenie i po `stonekeep audyt zakoncz`.',
     );
-  return { ...file, review: { until, ...who } };
+  // the day of the next audit is part of what a closing covers: set by the program, the closing stays
+  return carryClosing(file, { ...file, review: { until, ...who } });
 }
 
 export const resultWord = (result: Result): string => RESULT_PL[result];

@@ -2,15 +2,17 @@
  * `stonekeep audyt` without a subcommand. On a terminal it leads a person through the control points of
  * one area or of all: the question, what the project shows, the result, the evidence, and for a point
  * that is not fulfilled the finding with its corrective action. Every answer is written to
- * `stonekeep.audyt.yaml` the moment it is given, so stopping (`k`, Ctrl+C) loses nothing and the next
- * start goes on where the last one ended.
+ * `stonekeep.audyt.yaml` the moment it is given, and the next start goes on where the last one ended.
+ * A step of several questions (a result with its evidence, a finding with its five) is written after its
+ * last question: stopping in the middle (`k`, Ctrl+C) loses only what was typed in that step, and the
+ * guide prints exactly that, so that nothing is lost unseen.
  *
  * Enter alone never answers anything that states a fact or a judgement: the question comes again. It
  * only leaves the choice of the area, which judges nothing.
  *
  * In a pipe or in CI there is nobody to ask: the state and the next command are printed.
  */
-import { audit as a, dpia as d, errorMessage, transparency as t } from '@stonekeep/core';
+import { audit as a, errorMessage, stamps, transparency as t } from '@stonekeep/core';
 import { factLines, type Loaded } from './audyt-command.js';
 import { Interrupted, interrupted } from './hint.js';
 import type { Io } from './index.js';
@@ -78,13 +80,23 @@ class Stop extends Error {}
 /** Not now: go on with the next point. */
 class Skip extends Error {}
 
+/** What was typed in a step that is not written yet, in the words of the questions. */
+const unsaved = (draft: readonly string[]): string =>
+  `Nie zapisano tego, co wpisano w niedokończonym kroku (krok zapisuje się po ostatnim pytaniu): ${draft.join('; ')}.`;
+
 export async function runAuditGuide(host: AuditGuideHost): Promise<number> {
+  const draft: string[] = [];
   try {
-    return await guide(host);
+    return await guide(host, draft);
   } catch (error) {
     if (!(error instanceof Interrupted)) throw error;
-    // Ctrl+C: every answer was written the moment it was given
-    return interrupted(host.io, 'Odpowiedzi podane do tej chwili są zapisane.');
+    // Ctrl+C: every finished step was written the moment it ended; the open one is printed back
+    return interrupted(
+      host.io,
+      draft.length === 0
+        ? 'Odpowiedzi podane do tej chwili są zapisane.'
+        : `Odpowiedzi z zakończonych kroków są zapisane. ${unsaved(draft)}`,
+    );
   }
 }
 
@@ -115,7 +127,7 @@ const SEVERITY_KEYS = {
 } as const;
 const YES_NO = { t: 'tak', tak: 'tak', n: 'nie', nie: 'nie' } as const;
 
-async function guide(host: AuditGuideHost): Promise<number> {
+async function guide(host: AuditGuideHost, draft: string[]): Promise<number> {
   const { io } = host;
   const ask = io.ask;
   if (ask === undefined) {
@@ -123,6 +135,16 @@ async function guide(host: AuditGuideHost): Promise<number> {
     return 0;
   }
   const say = (...lines: string[]): void => io.stdout(`${lines.join('\n')}\n`);
+  /** A question as a few words, for the list of what was typed and not written. */
+  const short = (prompt: string): string =>
+    prompt
+      .replace(/\s*[[(].*$/s, '')
+      .replace(/[:?]\s*$/, '')
+      .trim();
+  const typed = <T extends string>(prompt: string, value: T): T => {
+    draft.push(`${short(prompt)}: „${value}”`);
+    return value;
+  };
 
   /** A line typed by the person; `k` stops and `p` skips, wherever they are typed. */
   const line = async (prompt: string): Promise<string> => {
@@ -138,7 +160,7 @@ async function guide(host: AuditGuideHost): Promise<number> {
   ): Promise<T> => {
     for (;;) {
       const answer = (await line(`${prompt} `)).toLowerCase();
-      if (Object.hasOwn(options, answer)) return options[answer] as T;
+      if (Object.hasOwn(options, answer)) return typed(prompt, options[answer] as T);
       say(
         answer === ''
           ? '  Enter to nie odpowiedź. Wpisz jedną z podanych, p (pomiń ten punkt) albo k (koniec na dziś).'
@@ -155,7 +177,7 @@ async function guide(host: AuditGuideHost): Promise<number> {
         continue;
       }
       try {
-        return d.checkProse(answer, what);
+        return typed(prompt, a.checkProse(answer, what));
       } catch (error) {
         say(`  ${errorMessage(error)}`);
       }
@@ -169,7 +191,7 @@ async function guide(host: AuditGuideHost): Promise<number> {
         continue;
       }
       try {
-        return t.checkRole(answer);
+        return typed(prompt, t.checkRole(answer));
       } catch (error) {
         say(`  ${errorMessage(error)}`);
       }
@@ -185,7 +207,7 @@ async function guide(host: AuditGuideHost): Promise<number> {
       }
       try {
         const value = t.checkDate(answer, 'data');
-        if (value > host.today) return value;
+        if (value > host.today) return typed(prompt, value);
         say('  Ten dzień już był. Podaj dzień, który dopiero nadejdzie.');
       } catch (error) {
         say(`  ${errorMessage(error)}`);
@@ -197,8 +219,15 @@ async function guide(host: AuditGuideHost): Promise<number> {
   const reload = (): Loaded => (loaded = host.load());
   const save = (file: a.AuditFile): void => {
     host.save(file);
+    draft.length = 0;
     reload();
     say('  Zapisano.', '');
+  };
+  /** The step was left: what was typed in it is printed back, not kept. */
+  const dropped = (): string[] => {
+    const lines = draft.length === 0 ? [] : [`  ${unsaved(draft)}`];
+    draft.length = 0;
+    return lines;
   };
   const waiting = (s: a.ControlStatus): boolean => s.state !== 'ok' || s.needsFinding;
 
@@ -247,16 +276,35 @@ async function guide(host: AuditGuideHost): Promise<number> {
   }
   const inScope = (s: a.ControlStatus): boolean => area === undefined || s.control.area === area;
   const todo = loaded.status.controls.filter((s) => inScope(s) && waiting(s)).length;
+  // points that one answer about the scope of their area can close
+  const gated = loaded.status.controls.filter(
+    (s) =>
+      inScope(s) &&
+      waiting(s) &&
+      s.control.gate !== true &&
+      loaded.status.controls.some(
+        (g) => g.control.gate === true && g.control.area === s.control.area && g.state === 'brak',
+      ),
+  ).length;
   say(
     '',
-    `Punktów do zrobienia: ${todo}. Na punkt przypadają dwa pytania (wynik i dowód albo uzasadnienie); przy wyniku „częściowo” albo „niespełnione” jeszcze pięć o ustalenie i działanie.`,
-    `Bez ustaleń to najwyżej ${todo * 2 + 2} pytań, razem z pytaniem o zakończenie i o dzień następnego audytu. Przerwać można po każdym.`,
+    `Punktów do zrobienia: ${todo}. Na punkt przypadają dwa pytania: wynik i dowód albo uzasadnienie.`,
+    `Każdy punkt z wynikiem „częściowo” albo „niespełnione” to pięć pytań więcej: co stwierdzono, waga, działanie, kto odpowiada, termin.`,
+    `Najmniej to ${todo * 2 + 2} pytań, razem z pytaniem o zakończenie i o dzień następnego audytu. Gdyby co czwarty punkt wymagał ustalenia, byłoby ich około ${todo * 2 + 2 + Math.ceil(todo / 4) * 5}.`,
+    ...(gated > 0
+      ? [
+          `W obszarze o przetwarzaniu dla innych pierwsze pytanie dotyczy zakresu: odpowiedź „nie dotyczy” zamyka pozostałe ${gated} punktów obszaru, czyli ${gated * 2} pytań mniej.`,
+        ]
+      : []),
+    'Przerwać można po każdym pytaniu; zapisane jest wszystko do ostatniego zakończonego kroku.',
     '',
   );
 
   // --- the steps -------------------------------------------------------------------------------
   const askFinding = async (id: string): Promise<void> => {
-    say('  Ustalenie i działanie naprawcze (pięć pytań).');
+    say(
+      '  Ustalenie i działanie naprawcze: pięć pytań. Ustalenie zapisuje się po piątym; przerwane wcześniej nie jest zapisane, a program pokaże, co wpisano.',
+    );
     const text = await prose('Co stwierdzono?', 'opis tego, co stwierdzono');
     const severity = await choose(
       'Waga ustalenia [d = duża / s = średnia / m = mała]:',
@@ -334,12 +382,26 @@ async function guide(host: AuditGuideHost): Promise<number> {
       } catch (error) {
         // e.g. "fulfilled" beside an action nobody accepted as done
         say(`  ${errorMessage(error)}`);
+        draft.length = 0;
         continue;
       }
       break;
     }
-    if (loaded.status.controls.find((x) => x.control.id === k.id)?.needsFinding === true)
-      await askFinding(k.id);
+    const now = loaded.status.controls.find((x) => x.control.id === k.id);
+    for (const text of now?.against ?? [])
+      say(
+        `  Uwaga: ${text}. Odpowiedź zapisano: ocena należy do ciebie, ale raport pokaże to w skrócie.`,
+        '',
+      );
+    if (k.gate === true) {
+      const taken = loaded.status.controls.filter((x) => x.inherited === k.id);
+      if (taken.length > 0)
+        say(
+          `  Ta odpowiedź dotyczy całego obszaru: wynik „nie dotyczy” mają też pozostałe punkty (${taken.length}). O nie program już nie zapyta.`,
+          '',
+        );
+    }
+    if (now?.needsFinding === true) await askFinding(k.id);
   };
 
   const skipped = new Set<string>();
@@ -356,7 +418,7 @@ async function guide(host: AuditGuideHost): Promise<number> {
         if (after !== undefined && !waiting(after)) skipped.delete(next.control.id);
       } catch (error) {
         if (!(error instanceof Skip)) throw error;
-        say('  Pominięto.', '');
+        say('  Pominięto.', ...dropped(), '');
       }
     }
 
@@ -385,18 +447,30 @@ async function guide(host: AuditGuideHost): Promise<number> {
         }
       } catch (error) {
         if (!(error instanceof Skip)) throw error;
-        say('  Pominięto.', '');
+        say('  Pominięto.', ...dropped(), '');
       }
     }
 
     // the closing and the day of the next audit
     try {
       if (loaded.status.blockers.length === 0 && loaded.status.state !== 'zakonczony') {
-        const answer = await choose(
-          'Każdy punkt ma aktualną odpowiedź. Zakończyć audyt? [tak/nie]',
-          YES_NO,
-        );
-        if (answer === 'tak') save(a.closeAudit(loaded.file, loaded.status, who));
+        const { decides } = loaded;
+        // closing is a decision of the controller: the guide asks only the role that takes it
+        if (decides === undefined)
+          say(
+            'Każdy punkt ma aktualną odpowiedź. Zakończyć może rola, która decyduje w imieniu administratora, a rejestr czynności jej jeszcze nie podaje: stonekeep dpia decyduje "<rola>", potem stonekeep audyt zakoncz --role <rola>',
+          );
+        else if (decides !== null && !stamps.sameRole(decides, who.by))
+          say(
+            `Każdy punkt ma aktualną odpowiedź. Audyt zamyka rola, która decyduje w imieniu administratora („${decides}”): stonekeep audyt zakoncz --role "${decides}"`,
+          );
+        else {
+          const answer = await choose(
+            'Każdy punkt ma aktualną odpowiedź. Zakończyć audyt? [tak/nie]',
+            YES_NO,
+          );
+          if (answer === 'tak') save(a.closeAudit(loaded.file, loaded.status, who, decides));
+        }
       }
       if (loaded.status.state === 'zakonczony' && loaded.status.reviewUntil === undefined)
         save(
@@ -409,18 +483,22 @@ async function guide(host: AuditGuideHost): Promise<number> {
         );
     } catch (error) {
       if (!(error instanceof Skip)) throw error;
-      say('  Pominięto.', '');
+      say('  Pominięto.', ...dropped(), '');
     }
   } catch (error) {
     if (!(error instanceof Stop)) throw error;
-    say('', 'Koniec na dziś. Odpowiedzi są zapisane; `stonekeep audyt` wróci do tego miejsca.');
+    say(
+      '',
+      'Koniec na dziś. Odpowiedzi z zakończonych kroków są zapisane; `stonekeep audyt` wróci do tego miejsca.',
+      ...dropped(),
+    );
     return 0;
   }
 
   const { status } = loaded;
   say(
     '',
-    `Audyt: ${a.auditStateText(status)}.`,
+    `Przegląd: ${a.auditStateText(status)}. ${a.OWN_REVIEW_NOTE}`,
     ...(status.blockers.length > 0 ? ['Zostało:', ...status.blockers.map((b) => `  - ${b}`)] : []),
     'Raport: stonekeep audyt raport -o audyt.html',
   );

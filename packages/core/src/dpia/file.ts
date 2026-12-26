@@ -16,7 +16,7 @@ import { formatZodError } from '../rules.js';
 import { parseYamlText } from '../yaml-text.js';
 import { SCREENING_ANSWERS } from './criteria.js';
 import type { FactsSnapshot, SnapshotContent } from './facts.js';
-import { sameSnapshot } from './facts.js';
+import { sameSnapshot, tablesGone } from './facts.js';
 import { LEVELS } from './risks.js';
 
 export const DPIA_FILENAME = 'stonekeep.dpia.yaml';
@@ -51,21 +51,27 @@ const snapshotSchema = z
     retention: z.string(),
     measures: names,
     paths: names.optional(),
+    pathGaps: names.optional(),
+    specialConditions: names.optional(),
+    tables: names.optional(),
   })
   .strict();
 
 /**
- * A measure is a sentence. One that is not in place yet carries who answers for it and until when; the
- * day it is in place the two leave and the sentence stays.
+ * A measure is a sentence. One that is not in place yet carries who answers for it and until when,
+ * both; the day it is in place the two leave and the sentence stays. Whether a measure works is part of
+ * what the answer about Art. 36 and the closing decision were given on: see `coversState`.
  */
 const measureSchema = z.union([
   oneLine(400),
-  z.object({ text: oneLine(400), owner: role.optional(), due: calendarDate.optional() }).strict(),
+  z.object({ text: oneLine(400), owner: role, due: calendarDate }).strict(),
 ]);
 export type StoredMeasure = z.output<typeof measureSchema>;
 export const measureText = (m: StoredMeasure): string => (typeof m === 'string' ? m : m.text);
+export const measurePlanned = (m: StoredMeasure): m is Exclude<StoredMeasure, string> =>
+  typeof m !== 'string';
 
-export const REVIEW_TOPICS = ['skala', 'uzycie', 'dostawca'] as const;
+export const REVIEW_TOPICS = ['skala', 'uzycie', 'dostawca', 'odstepstwo'] as const;
 export type ReviewTopic = (typeof REVIEW_TOPICS)[number];
 
 /**
@@ -76,7 +82,8 @@ const reviewSchema = z
   .object({
     until: calendarDate,
     ...stamp,
-    changes: z.record(z.enum(REVIEW_TOPICS), z.enum(['tak', 'nie'])).default({}),
+    // a topic of a later version of the program is kept and asks nothing here
+    changes: z.record(z.string().max(40), z.enum(['tak', 'nie'])).default({}),
     open: z.array(z.string().max(80)).default([]),
   })
   .strict();
@@ -91,14 +98,36 @@ const riskSchema = z
     likelihood: level.optional(),
     severity: level.optional(),
     measures: z.array(measureSchema).default([]),
+    /** With every measure in place, also the ones that do not work yet. */
     residualLikelihood: level.optional(),
     residualSeverity: level.optional(),
+    /** Today, with the measures that work. Only while a measure is planned; else the two above are today. */
+    nowLikelihood: level.optional(),
+    nowSeverity: level.optional(),
     /** Why the suggested risk does not apply here. */
     notApplicable: prose.optional(),
     ...stamp,
     facts: factsRef,
   })
-  .strict();
+  .strict()
+  .superRefine((r, ctx) => {
+    const planned = r.measures.some(measurePlanned);
+    const now = r.nowLikelihood !== undefined && r.nowSeverity !== undefined;
+    if ((r.nowLikelihood === undefined) !== (r.nowSeverity === undefined))
+      ctx.addIssue({ code: 'custom', message: '`nowLikelihood` and `nowSeverity` come together' });
+    else if (planned && !now && r.residualLikelihood !== undefined)
+      ctx.addIssue({
+        code: 'custom',
+        message:
+          'a measure with `due` is not in place yet, so the risk needs `nowLikelihood` and `nowSeverity`: the values of today',
+      });
+    else if (!planned && now)
+      ctx.addIssue({
+        code: 'custom',
+        message:
+          '`nowLikelihood` and `nowSeverity` stand only beside a measure that is not in place yet (`owner`, `due`). Use `stonekeep dpia ryzyko … --wykonano`',
+      });
+  });
 
 const screeningSchema = z
   .object({
@@ -115,6 +144,11 @@ const screeningSchema = z
         ...stamp,
         /** The criteria that were met on that day. */
         indicated: z.array(z.string()),
+        /** Fingerprint of this entry. Absent in a file written before it was kept. */
+        covers: z
+          .string()
+          .regex(/^[0-9a-f]{12}$/)
+          .optional(),
       })
       .strict()
       .optional(),
@@ -123,6 +157,10 @@ const screeningSchema = z
 
 const covers = z.string().regex(/^[0-9a-f]{12}$/);
 
+/** Does the controller follow the advice of the officer: all of it, a part, none. */
+export const RESPONSES = ['tak', 'czesciowo', 'nie'] as const;
+export type DpoResponse = (typeof RESPONSES)[number];
+
 const assessmentSchema = z
   .object({
     screening: screeningSchema.default({ answers: {} }),
@@ -130,7 +168,20 @@ const assessmentSchema = z
     risks: z.record(riskSchema).default({}),
     /** Art. 35(2). `none`: no data protection officer is designated. */
     dpo: z
-      .object({ opinion: prose.optional(), none: z.literal(true).optional(), ...stamp, covers })
+      .object({
+        opinion: prose.optional(),
+        none: z.literal(true).optional(),
+        ...stamp,
+        covers,
+        /** Does the controller follow the advice, and if not, why (WP 248 rev.01, III.D.b). */
+        response: z
+          .object({ answer: z.enum(RESPONSES), reason: prose.optional(), ...stamp, covers })
+          .strict()
+          .refine((r) => r.answer === 'tak' || r.reason !== undefined, {
+            message: 'advice that is not followed in full needs a `reason`',
+          })
+          .optional(),
+      })
       .strict()
       .refine((d) => (d.opinion === undefined) !== (d.none === undefined), {
         message: 'needs either `opinion` or `none: true`',
@@ -142,7 +193,23 @@ const assessmentSchema = z
       .strict()
       .optional(),
     decision: z
-      .object({ ...stamp, covers })
+      .object({
+        ...stamp,
+        covers,
+        /** The risks the assessment had on that day: one taken out of the file by hand is named. */
+        risks: z.array(z.string().max(80)).optional(),
+      })
+      .strict()
+      .optional(),
+    /** Own risks a person took out of the analysis, with the reason. */
+    removedRisks: z
+      .array(z.object({ id, title: oneLine(200), reason: prose, ...stamp }).strict())
+      .optional(),
+    /** Tables that left the activity after an answer was given on them, with what a person said. */
+    removedTables: z.record(z.object({ reason: prose, ...stamp }).strict()).optional(),
+    /** "No other risks to people": the answer to the last question of the risk analysis. */
+    otherRisks: z
+      .object({ ...stamp, facts: factsRef })
       .strict()
       .optional(),
     review: reviewSchema.optional(),
@@ -194,7 +261,11 @@ export function parseDpia(text: string, source: string): DpiaFile {
         `Plik ${source}: czynność ${activity} ma dwa stany faktów o tym samym numerze.`,
       );
     // an answer that points at no facts would count as given on anything
-    const refs = [...Object.values(a.answers), ...Object.values(a.risks)].map((x) => x.facts);
+    const refs = [
+      ...Object.values(a.answers),
+      ...Object.values(a.risks),
+      ...(a.otherRisks !== undefined ? [a.otherRisks] : []),
+    ].map((x) => x.facts);
     if (refs.some((ref) => !known.has(ref)))
       throw new StonekeepError(
         'CONFIG',
@@ -223,6 +294,8 @@ const HEADER = ` Ocena skutków dla ochrony danych (art. 35 RODO): odpowiedzi lu
  on     dzień odpowiedzi
  facts  numer stanu faktów z listy „facts” tej czynności: co program widział w projekcie tego dnia
  review until  dzień, do którego człowiek przegląda ocenę ponownie (art. 35 ust. 11 RODO)
+ covers odcisk tego, na czym oparto wpis. Zmiana wpisu ręką zmienia odcisk i program prosi o ponowne
+        potwierdzenie. Odcisk to nie podpis: kto i kiedy wpisał, dowodzi historia repozytorium
 
  Faktów (pola, odbiorcy, okresy) tu nie poprawiajcie: pochodzą z mapy danych i z rejestru czynności.
  Po zmianie w projekcie \`stonekeep dpia sprawdz\` powie, które odpowiedzi trzeba przejrzeć jeszcze raz.`;
@@ -245,13 +318,23 @@ export function withAssessment(
   if (assessment === undefined) doc.deleteIn(['assessments', activity]);
   else {
     const used = new Set(
-      [...Object.values(assessment.answers), ...Object.values(assessment.risks)].map(
-        (x) => x.facts,
-      ),
+      [
+        ...Object.values(assessment.answers),
+        ...Object.values(assessment.risks),
+        ...(assessment.otherRisks !== undefined ? [assessment.otherRisks] : []),
+      ].map((x) => x.facts),
     );
     const last = assessment.facts[assessment.facts.length - 1]?.id;
-    // a state of the facts that no answer stands on any more says nothing; the newest one stays
-    const facts = assessment.facts.filter((f) => used.has(f.id) || f.id === last);
+    // a state of the facts that no answer stands on any more says nothing; the newest one stays, and so
+    // does one that knew a table which has left since and that nobody has explained yet
+    const newest = assessment.facts[assessment.facts.length - 1];
+    const explained = new Set(Object.keys(assessment.removedTables ?? {}));
+    const facts = assessment.facts.filter(
+      (f) =>
+        used.has(f.id) ||
+        f.id === last ||
+        (newest !== undefined && tablesGone(f, newest).some((table) => !explained.has(table))),
+    );
     const { answers, risks, ...rest } = assessment;
     doc.setIn(
       ['assessments', activity],
@@ -293,3 +376,9 @@ export function factsRefFor(
   const ref = Math.max(0, ...assessment.facts.map((f) => f.id)) + 1;
   return { ref, facts: [...assessment.facts, { id: ref, on: today, ...now }] };
 }
+
+/** A copy without the named keys. */
+export const omit = <T extends object, K extends keyof T>(value: T, ...keys: K[]): Omit<T, K> =>
+  Object.fromEntries(
+    Object.entries(value).filter(([key]) => !(keys as PropertyKey[]).includes(key)),
+  ) as Omit<T, K>;

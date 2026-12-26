@@ -29,14 +29,13 @@ const committed = (file: string): string =>
 
 /** The commands of the README, in its order. */
 export const STEPS: readonly (readonly string[])[] = [
-  // 1. is an assessment needed?
   [
     'kryterium',
     'zlecenia-nfz',
     'duza-skala',
     'nie',
     '--role',
-    'IOD',
+    'kierownik sklepu',
     '--uwaga',
     'około 400 zleceń rocznie, jeden sklep',
   ],
@@ -46,11 +45,11 @@ export const STEPS: readonly (readonly string[])[] = [
     'osoby-wymagajace-ochrony',
     'tak',
     '--role',
-    'IOD',
+    'kierownik sklepu',
     '--uwaga',
     'pacjenci, w tym osoby starsze',
   ],
-  ['kryterium', 'zlecenia-nfz', 'pozostale', 'nie', '--role', 'IOD'],
+  ['kryterium', 'zlecenia-nfz', 'pozostale', 'nie', '--role', 'kierownik sklepu'],
   [
     'potrzeba',
     'zlecenia-nfz',
@@ -58,9 +57,9 @@ export const STEPS: readonly (readonly string[])[] = [
     '--role',
     'właściciel sklepu',
     '--reason',
-    'Dane o zdrowiu pacjentów, czyli osób wymagających szczególnej opieki: dwa kryteria z wytycznych WP 248.',
+    'Dane o zdrowiu i osoby wymagające szczególnej opieki: dwa różne kryteria. Oceny nie robi za nas inspektor; przeprowadza ją kierownik sklepu, decyduję ja.',
   ],
-  ['kryterium', 'zamowienia', 'pozostale', 'nie', '--role', 'IOD'],
+  ['kryterium', 'zamowienia', 'pozostale', 'nie', '--role', 'kierownik sklepu'],
   [
     'potrzeba',
     'zamowienia',
@@ -70,7 +69,7 @@ export const STEPS: readonly (readonly string[])[] = [
     '--reason',
     'Zwykła sprzedaż wysyłkowa, żadne kryterium nie jest spełnione.',
   ],
-  ['kryterium', 'newsletter', 'pozostale', 'nie', '--role', 'IOD'],
+  ['kryterium', 'newsletter', 'pozostale', 'nie', '--role', 'kierownik sklepu'],
   [
     'potrzeba',
     'newsletter',
@@ -80,12 +79,11 @@ export const STEPS: readonly (readonly string[])[] = [
     '--reason',
     'Sam adres e-mail, za zgodą; żadne kryterium nie jest spełnione.',
   ],
-  // 2. what only a person knows
   [
     'odpowiedz',
     'zlecenia-nfz',
     'opis',
-    'Pacjent albo osoba przez niego upoważniona podaje numer zlecenia i PESEL. Sklep pobiera zlecenie z systemu NFZ, wydaje wyrób i rozlicza refundację. Dostęp mają dwie osoby z obsługi zleceń.',
+    'Dane pochodzą z dwóch źródeł: numer zlecenia i PESEL podaje pacjent albo osoba, którą upoważnił, a treść zlecenia (w tym rozpoznanie) sklep pobiera z systemu NFZ. Zlecenie wystawia osoba uprawniona, np. lekarz; NFZ je potwierdza i rozlicza refundację. Sklep wydaje wyrób i przekazuje NFZ dane o realizacji. Baza działa u dostawcy hostingu, panel zleceń jest częścią platformy sklepu; obaj dostawcy przetwarzają dane na podstawie umów powierzenia. Dostęp do zleceń mają dwie osoby z obsługi. Dane są usuwane po 5 latach od końca roku realizacji.',
     '--role',
     'kierownik sklepu',
   ],
@@ -100,10 +98,26 @@ export const STEPS: readonly (readonly string[])[] = [
   [
     'odpowiedz',
     'zlecenia-nfz',
-    'niezbednosc',
-    'PESEL, rozpoznanie i numer zlecenia są wymagane do rozliczenia refundacji. Nie zbieramy niczego poza treścią zlecenia.',
+    'tajemnica',
+    'Zlecenia obsługują dwie osoby, które podpisały zobowiązanie do zachowania poufności. Przepisu, z którego wynikałaby ich tajemnica zawodowa, nie umiem wskazać. Pytanie do inspektora: czy lit. h jest tu właściwą przesłanką.',
     '--role',
-    'IOD',
+    'kierownik sklepu',
+  ],
+  [
+    'odpowiedz',
+    'zlecenia-nfz',
+    'drogi',
+    'Raportu stonekeep flows jeszcze nie ma. Programista przejrzał kod 14 grudnia 2026 r.: dane zlecenia nie trafiają do logów ani do wiadomości e-mail; wiadomość do pacjenta zawiera tylko numer zamówienia. Poza bazą dane idą wyłącznie do systemu NFZ.',
+    '--role',
+    'kierownik sklepu',
+  ],
+  [
+    'odpowiedz',
+    'zlecenia-nfz',
+    'niezbednosc',
+    'PESEL, rozpoznanie i numer zlecenia są wymagane do rozliczenia refundacji. Nie zbieramy niczego poza treścią zlecenia, a okres 5 lat wynika z rozliczeń z NFZ.',
+    '--role',
+    'kierownik sklepu',
   ],
   [
     'odpowiedz',
@@ -111,7 +125,7 @@ export const STEPS: readonly (readonly string[])[] = [
     'prawa',
     'Klauzula informacyjna jest przy formularzu zlecenia. Wnioski osób obsługuje kierownik sklepu; usunięcie przed upływem 5 lat nie jest możliwe z powodu obowiązku rozliczeniowego.',
     '--role',
-    'IOD',
+    'kierownik sklepu',
   ],
   [
     'odpowiedz',
@@ -119,9 +133,8 @@ export const STEPS: readonly (readonly string[])[] = [
     'opinie-osob',
     'Nie pytano pacjentów: zakres danych wynika z przepisów o refundacji i sklep nie może go zmienić.',
     '--role',
-    'IOD',
+    'kierownik sklepu',
   ],
-  // 3. risks to people
   [
     'ryzyko',
     'zlecenia-nfz',
@@ -139,7 +152,7 @@ export const STEPS: readonly (readonly string[])[] = [
     '--po-waga',
     '3',
     '--role',
-    'IOD',
+    'kierownik sklepu',
   ],
   [
     'ryzyko',
@@ -150,13 +163,13 @@ export const STEPS: readonly (readonly string[])[] = [
     '--waga',
     '2',
     '--srodek',
-    'historia zmian zlecenia',
+    'historia zmian zlecenia: błąd widać i można go cofnąć',
     '--po-prawdopodobienstwo',
-    '1',
-    '--po-waga',
     '2',
+    '--po-waga',
+    '1',
     '--role',
-    'IOD',
+    'kierownik sklepu',
   ],
   [
     'ryzyko',
@@ -165,15 +178,15 @@ export const STEPS: readonly (readonly string[])[] = [
     '--prawdopodobienstwo',
     '2',
     '--waga',
-    '2',
+    '3',
     '--srodek',
-    'codzienna szyfrowana kopia zapasowa',
+    'codzienna szyfrowana kopia zapasowa, odtwarzana próbnie co kwartał',
     '--po-prawdopodobienstwo',
-    '1',
-    '--po-waga',
     '2',
+    '--po-waga',
+    '1',
     '--role',
-    'IOD',
+    'kierownik sklepu',
   ],
   [
     'ryzyko',
@@ -190,14 +203,14 @@ export const STEPS: readonly (readonly string[])[] = [
     '--po-waga',
     '4',
     '--role',
-    'IOD',
+    'kierownik sklepu',
   ],
   [
     'ryzyko',
     'zlecenia-nfz',
     'tozsamosc',
     '--prawdopodobienstwo',
-    '2',
+    '3',
     '--waga',
     '3',
     '--srodek',
@@ -208,30 +221,72 @@ export const STEPS: readonly (readonly string[])[] = [
     '2027-03-31',
     '--odpowiada',
     'programista',
+    '--dzis-prawdopodobienstwo',
+    '2',
+    '--dzis-waga',
+    '3',
     '--po-prawdopodobienstwo',
     '1',
     '--po-waga',
     '3',
     '--role',
-    'IOD',
+    'kierownik sklepu',
   ],
   [
     'ryzyko',
     'zlecenia-nfz',
     'dane-wrazliwe-u-odbiorcy',
-    '--nie-dotyczy',
-    '--reason',
-    'Jedynym odbiorcą jest NFZ, który i tak wystawił zlecenie i ma te dane.',
+    '--prawdopodobienstwo',
+    '2',
+    '--waga',
+    '3',
+    '--srodek',
+    'umowy powierzenia z dostawcą hostingu i z dostawcą platformy',
+    '--srodek',
+    'NFZ dostaje tylko dane wymagane do rozliczenia',
+    '--po-prawdopodobienstwo',
+    '1',
+    '--po-waga',
+    '3',
     '--role',
-    'IOD',
+    'kierownik sklepu',
   ],
-  // 4. the officer, Art. 36, the decision
+  [
+    'ryzyko',
+    'zlecenia-nfz',
+    '--dodaj',
+    'Osoba odbierająca wyrób dowiaduje się o rozpoznaniu pacjenta',
+    '--skutek',
+    'Ktoś z rodziny albo sąsiad poznaje chorobę pacjenta wbrew jego woli.',
+    '--prawdopodobienstwo',
+    '2',
+    '--waga',
+    '3',
+    '--srodek',
+    'na dokumencie wydania nie ma rozpoznania ani numeru PESEL',
+    '--po-prawdopodobienstwo',
+    '1',
+    '--po-waga',
+    '3',
+    '--role',
+    'kierownik sklepu',
+  ],
+  ['ryzyko', 'zlecenia-nfz', '--innych-nie-ma', '--role', 'kierownik sklepu'],
   [
     'iod',
     'zlecenia-nfz',
-    'Bez zastrzeżeń. Zalecam przegląd uprawnień do zleceń co pół roku.',
+    'Zalecam: 1) potwierdzić u prawnika przesłankę z art. 9 ust. 2, bo sklep nie jest podmiotem leczniczym; 2) przegląd uprawnień do zleceń co pół roku; 3) pseudonimizację rozpoznań w bazie.',
     '--role',
     'IOD',
+  ],
+  [
+    'stanowisko',
+    'zlecenia-nfz',
+    'czesciowo',
+    '--role',
+    'właściciel sklepu',
+    '--reason',
+    'Zalecenia 1 i 2 przyjmujemy: opinia prawna do 31 stycznia 2027 r., przegląd uprawnień w czerwcu i grudniu. Zalecenia 3 nie przyjmujemy teraz: platforma sklepu nie pozwala trzymać rozpoznań osobno; wrócimy do tego przy przeglądzie oceny.',
   ],
   [
     'konsultacje',
@@ -240,13 +295,12 @@ export const STEPS: readonly (readonly string[])[] = [
     '--role',
     'właściciel sklepu',
     '--reason',
-    'Po zastosowaniu środków żadne ryzyko nie ma jednocześnie istotnego prawdopodobieństwa i istotnej wagi.',
+    'Ujawnienie rozpoznania miałoby skutek nieodwracalny (waga 4), ale rozpoznanie widzą dwie osoby i tylko w widoku zlecenia. Do 31 marca 2027 r. PESEL nie jest szyfrowany w bazie; uwzględnia to wartość na dziś. Żadne ryzyko nie ma dziś obu wartości co najmniej 3.',
   ],
   ['zakoncz', 'zlecenia-nfz', '--role', 'właściciel sklepu'],
-  // 5. the day of the next review (Art. 35(11))
-  ['przeglad', 'zlecenia-nfz', '--do', '2027-12-21', '--role', 'IOD'],
-  ['przeglad', 'zamowienia', '--do', '2027-12-21', '--role', 'IOD'],
-  ['przeglad', 'newsletter', '--do', '2027-12-21', '--role', 'IOD'],
+  ['przeglad', 'zlecenia-nfz', '--do', '2027-12-21', '--role', 'właściciel sklepu'],
+  ['przeglad', 'zamowienia', '--do', '2027-12-21', '--role', 'właściciel sklepu'],
+  ['przeglad', 'newsletter', '--do', '2027-12-21', '--role', 'właściciel sklepu'],
 ];
 
 beforeAll(async () => {
@@ -281,7 +335,9 @@ describe('the example of the shop Rumianek', () => {
     expect(await dpia('sprawdz')).toMatchObject({ code: 0 });
     const doc = await dpia('dokument', 'zlecenia-nfz', '-o', 'ocena-zlecenia-nfz.md');
     expect(doc.code).toBe(0);
-    expect(text('ocena-zlecenia-nfz.md')).toContain('**Ocena zakończona.**');
+    expect(text('ocena-zlecenia-nfz.md')).toContain(
+      '**Ocena zakończona warunkowo: jeden środek ma zacząć działać do 2027-03-31.**',
+    );
     expect((await dpia('dokument', 'zlecenia-nfz', '-o', 'ocena-zlecenia-nfz.html')).code).toBe(0);
     const html = text('ocena-zlecenia-nfz.html');
     expect(html).toContain('<!doctype html>');
@@ -320,7 +376,7 @@ describe('the example of the shop Rumianek', () => {
     );
     const doc = await dpia('dokument', 'zlecenia-nfz');
     expect(doc.out).toContain('**Do ponownego przejrzenia.**');
-    expect(doc.out).not.toContain('**Ocena zakończona.**');
+    expect(doc.out).not.toContain('**Ocena zakończona');
     expect(doc.out).toContain('Decyzja wymaga potwierdzenia');
   });
 });

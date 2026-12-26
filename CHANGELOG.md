@@ -46,17 +46,70 @@
   that are older than the project, with the reason, and leaves the others valid: exit code 1. A renamed
   table makes nothing older. An activity that left the record says where its fields are now.
   See [dpia.md](packages/docs/dpia.md); the example is `examples/sklep-rumianek`.
+- **The controller assesses and decides, the officer advises.** No decision (`potrzeba`, `stanowisko`,
+  `konsultacje`, `zakoncz`) is written in the role of the data protection officer, and the role that decided
+  cannot give the officer's advice (Art. 35(1) and (2), 38(6), 39(1)(c)). `dpia stanowisko` records whether
+  the controller follows the advice, with the reason when not; the document prints it and says who assessed.
+- **A measure that does not work yet lowers nothing today.** Such a risk has two residual values, today and
+  after the measure; the summary follows today's, and the assessment can only be closed conditionally
+  ("Ocena zakończona warunkowo: ... do <day>"). A deadline needs a responsible role. The state of measures and
+  the author of an entry are part of the fingerprints: a hand edit ends `dpia sprawdz` with 1. A fingerprint
+  is no signature; git history is what shows who wrote.
+- **Personal data that no activity names.** `dpia sprawdz` lists tables with personal data outside the record
+  and ends with 1; a table joined by a foreign key to an assessed activity sends that assessment back.
+- **More asked, less typed.** A "yes" to scoring or automated decisions proposes two risks and asks which
+  exception of Art. 22(2) applies. The condition of Art. 9(2) is printed, and (h) asks who is bound by
+  secrecy (Art. 9(3)). Without a complete `flows` report a person says what was checked in the code. The
+  risks end with "Czy są inne ryzyka dla osób?". Every residual severity of 4 is named beside the Art. 36
+  question. A "does not occur" whose facts changed is answered anew. Criteria of the UODO list and of WP 248
+  are counted together, equal ones once. In the guide a clean pass of the example is 69 prompts, was about 84.
+- **`stonekeep dpia`: one role decides, and the record of processing names it.**
+  `stonekeep dpia decyduje "<rola>"` writes `controller.decisionRole` into `stonekeep.ropa.yaml` once; only
+  this role records `potrzeba`, `stanowisko`, `konsultacje` and `zakoncz`. A record without the entry: the
+  decisions are refused with the command to add it, and the guide asks for it at the start. The role of the
+  officer is known by its letters (`I.O.D.`, `I O D`, full-width letters, `inspektor`, `Data Protection
+Officer`, `Datenschutzbeauftragter`) and never decides. "Nie wyznaczono inspektora" is refused when the
+  record has `dpo:`.
+- **`stonekeep dpia`: days of entries.** No entry is dated after the day of the command, and no decision
+  before the newest answer it covers: refused on writing (2), named by `dpia sprawdz` (1) when written by
+  hand. `--date` follows the same rule. The rules of roles and days are in `core/src/stamps.ts` (`stamps`
+  in the API), for other commands that keep entries of people.
+- **`stonekeep flows --format json` says which code it read.** A new field `sources` holds one SHA-256
+  over the hashes of the paths and contents of the analysed files, and their number; no path, no line.
+  `stonekeep dpia --drogi` compares it with the code of today: an older report sends the answer about the
+  ways in the code back, and a report without the field is of unknown age, not fresh.
+- **`stonekeep dpia`: what leaves an assessment leaves a trace.** A table taken out of the `entities` of an
+  activity is listed by `dpia sprawdz` (`rejestr:usunieta:<table>`, 1) until a person says what became of
+  it (`dpia potwierdz … --reason`). An own risk is removed with `dpia ryzyko … --usun --reason`; the reason
+  stands in the document, and a risk cut out of the file by hand after the closing is named.
+- **`stonekeep dpia`: smaller repairs.** The controller's answer to the officer's advice is `tak`,
+  `czesciowo` or `nie`, the last two with a reason. The sentence about the officer follows the entries: when
+  the officer's role also wrote an answer or a risk, the document says so, also in "W skrócie". A table
+  outside the record whose fields the scanner only suspects (below 0.80) is printed as a question and no
+  longer ends `dpia sprawdz` with 1 (`outsideQuestions` in JSON). The guide marks today's values of 3 and 3
+  and every severity of 4 before the Art. 36 question, shows the parts of the work with the number of open
+  points and takes one part at a time (the example: 65 prompts and 8 choices of a part). Criterion 9 of the
+  UODO list carries its examples (job offers, whistleblowing), and no article is printed twice.
+- **`stonekeep ropa`: a transfer without a named safeguard is advice, no longer an open point.**
+  Art. 30(1)(e) asks the record for documented safeguards only for transfers under the second subparagraph
+  of Art. 49(1); mark such a transfer `art49Second: true`, and only then a missing `safeguard` is an open
+  point for `--strict`, for `advise` (high) and for `dpia`. Any other transfer without `safeguard` is said
+  as "wskazówka", listed under its own heading in the document, and is a medium point of `advise`. The
+  record in JSON has a new list `advice`.
 - **`stonekeep ropa przetwarzajacy`: the record of a processor (Art. 30(2)), in Polish.** A person writes
   `stonekeep.ropa-processor.yaml` (`--init` gives a start); the command prints the record with the four parts
-  of the paragraph for every controller and, with `--strict`, ends with 1 while a part is left open.
+  of the paragraph for every controller and, with `--strict`, ends with 1 while a part is left open. Safeguards of a
+  transfer are required only for transfers under the second subparagraph of Art. 49(1) (`art49Second: true`).
 
 ### Data protection audit
 
-- **`stonekeep audyt`: 48 control points, facts of the project next to the answer of a person, findings with
-  a deadline.** Twelve areas of the GDPR for a small shop or software house and one of Polish law: telling
+- **`stonekeep audyt`: 56 control points, facts of the project next to the answer of a person, findings with
+  a deadline.** Thirteen areas of the GDPR for a small shop or software house and one of Polish law: telling
   UODO about the data protection officer (act of 10 May 2018, Art. 10 and 11), consent for commercial
   messages and for cookies (Prawo komunikacji elektronicznej, Art. 398 to 400), data of candidates and
-  monitoring of employees (Kodeks pracy, Art. 22(1) to 22(3)). Two points are marked as good practice, not
+  monitoring of employees (Kodeks pracy, Art. 22(1) to 22(3)). One area is the firm as a processor
+  (Art. 28(3) and (10), Art. 30(2)): a shop answers its first point once and the other six take
+  "nie dotyczy" from it. Four points are marked as good practice, not
   as a duty; a firm adds its own points with `audyt wlasny`, marked as its own and held to the same rules. At each point the program shows what it sees in the data map, the register, the
   DPIA file and the record of a processor, with file and line, and says "nie sprawdzono" where a file is
   missing instead of "nothing found". A fact never answers a point: the result (spełnione, częściowo,
@@ -73,8 +126,21 @@
   what is open with every count, what is late, the points that are not fulfilled named by their question,
   who audited and when, whether one role did everything, tables with personal data outside the register,
   what the program did not check. No percentage and no verdict; it says that Stonekeep certifies nothing.
-  It says "Audyt zakończony" only while every answer is current and the closing fits the file; a late
-  action changes that headline, and a closing written by hand or an answer changed after it is shown.
+  The headline of a finished audit is "Przegląd zakończony <day>, N działań w toku", without a frame, next
+  to the sentence that it is the firm's own review and no certificate. It stands only while every answer
+  is current and the closing fits the file; a late action changes it, and a closing written by hand, an
+  answer changed after it, or a changed role, day or day of the next audit is shown.
+- **What the program does not see is said.** A table that the data map leaves out and a foreign key joins
+  to personal data is listed as "nie rozpoznano, sprawdź"; a field the scanner only suspects is a
+  question; an unlimited text column such as a CV is called a free text. An answer against a fact of the
+  project is kept, said to the person who gives it and repeated on the first screen. A DPIA file this
+  version cannot read is "nie odczytano", never "none". With `--drogi` a new way out of the system makes
+  seven points stale, the gaps of the flows report are listed, and its age is read from its `sources`.
+- **Who closes, and when.** Only the role named in `controller.decisionRole` of the register (the entry of
+  `stonekeep dpia decyduje`) closes an audit. No entry is dated after the day of the command, no closing
+  before its newest answer, no acceptance before its finding. Texts under 10 characters are refused; the
+  name of an inbox such as "rodo@" passes. `stonekeep.audyt.yaml` is now format 2; format 1 is still
+  read, with a note for everything that was not carried over.
 - **What changed since the last closing.** A closing keeps the bare results of its day; the next one says
   which points are better, worse, new or changed scope. Texts of old answers stay in git, not in the file.
 - **`stonekeep audyt` without a subcommand leads a person through**, one area at a time if wanted. It says
@@ -893,7 +959,9 @@ beside each connector. Six things differed from the documentation:
   `campaignIds`, checks that the list exists and compares the addresses itself. **This changes a report:** contacts on
   lists outside `campaignIds` are no longer counted. They are a manual step (`other_list`) in every report, and the
   request stays open until a person has looked or approved it. The key is checked on the first list of `campaignIds`,
-  so a list of another account is said at the start.
+  so a list of another account is said at the start. `export --with-providers` names the same lists, so a copy with
+  GetResponse is never called whole (exit code 4). A case file for the panel judged by an older version is refused
+  until `request-status` has judged it again; the refusal now says so.
 - **GetResponse, a wrong key:** the documentation gives both 401 and 403 for it. Both end the run before any change.
 
 Where a provider documents no deletion, the manual step now says whom to ask and what to keep: payments of guests in

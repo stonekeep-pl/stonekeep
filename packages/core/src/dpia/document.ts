@@ -11,19 +11,21 @@ import { dataCategoryLabel } from '../ropa-render.js';
 import { OUTCOME_PL, SOURCE_NAMES } from './criteria.js';
 import {
   QUESTIONS,
+  valuesToday,
   type ActivityStatus,
   type AssessmentState,
   type ItemState,
   type OpenMeasure,
 } from './assess.js';
 import { measureText } from './file.js';
-import type { ProjectFacts } from './facts.js';
+import { UNNAMED_SAFEGUARD, type ProjectFacts } from './facts.js';
 import {
   LEVEL_WORD_L,
   LEVEL_WORD_S,
   LIKELIHOOD_PL,
   SEVERITY_PL,
   pointsToHighResidual,
+  severeResidual,
   type Level,
 } from './risks.js';
 
@@ -49,13 +51,19 @@ export interface DocRisk extends Signed {
   evidence: string[];
   notApplicable?: string | undefined;
   before?: string | undefined;
+  /** With every measure in place, also the planned ones. */
   after?: string | undefined;
+  /** Today, with the measures that work. Set only while a measure is planned. */
+  today?: string | undefined;
   /** The two numbers alone, for the table of all risks: "3 / 3". */
   beforeShort?: string | undefined;
   afterShort?: string | undefined;
+  todayShort?: string | undefined;
   measures: DocMeasure[];
-  /** Both values after the measures are at least 3 on the scale of the document. */
+  /** Both values of today are at least 3 on the scale of the document. */
   pointsHigh: boolean;
+  /** The severity of today is 4, whatever the likelihood. */
+  severe: boolean;
 }
 
 export interface DocMeasure {
@@ -83,8 +91,12 @@ export interface DocSummary {
   subjects: string[];
   recipients: string[];
   risks: { total: number; assessed: number; notApplicable: number; waiting: number };
-  /** Risks whose two values after the measures are both at least 3. */
+  /** Risks whose two values of today are both at least 3. */
   high: string[];
+  /** Risks whose severity of today is 4. */
+  severe: string[];
+  /** Roles that answered and assessed. */
+  assessors: string[];
   open: number;
   outdated: number;
   openMeasures: OpenMeasure[];
@@ -142,7 +154,17 @@ export interface DpiaDocument {
   })[];
   risks: DocRisk[];
   sharedMeasures: string[];
-  dpoOpinion: (Signed & { text: string }) | undefined;
+  dpoOpinion: (Signed & { text: string; none: boolean }) | undefined;
+  /** Does the controller follow the advice. */
+  dpoResponse: (Signed & { answer: string; reason?: string | undefined }) | undefined;
+  /** Parts the role of the officer wrote itself. */
+  dpoAlsoWrote: string[];
+  /** What the officer did in this assessment, as the entries show it. */
+  dpoLead: string;
+  /** Own risks and tables that left the assessment, each with what a person said. */
+  removed: (Signed & { what: string; reason: string })[];
+  /** The closing stands, and a measure it counts on does not work yet: the last deadline. */
+  conditionalUntil: string | undefined;
   priorConsultation: (Signed & { answer: string; reason: string }) | undefined;
   decision: Signed | undefined;
   movedFrom: string | undefined;
@@ -195,6 +217,20 @@ const BASIS_PL: Readonly<Record<string, string>> = {
 
 const QUESTION_STATE = { tak: 'tak', nie: 'nie', brak: 'brak odpowiedzi' } as const;
 
+const CONDITION_PL: Readonly<Record<string, string>> = {
+  explicit_consent: 'art. 9 ust. 2 lit. a (wyraźna zgoda)',
+  employment_social_security: 'art. 9 ust. 2 lit. b (prawo pracy, zabezpieczenie społeczne)',
+  vital_interests: 'art. 9 ust. 2 lit. c (żywotne interesy)',
+  non_profit_body: 'art. 9 ust. 2 lit. d (fundacja, stowarzyszenie i ich członkowie)',
+  made_public: 'art. 9 ust. 2 lit. e (dane upublicznione przez osobę)',
+  legal_claims: 'art. 9 ust. 2 lit. f (roszczenia, wymiar sprawiedliwości)',
+  substantial_public_interest: 'art. 9 ust. 2 lit. g (ważny interes publiczny)',
+  health_care:
+    'art. 9 ust. 2 lit. h (profilaktyka zdrowotna, diagnoza, opieka zdrowotna); warunek z ust. 3: tajemnica zawodowa',
+  public_health: 'art. 9 ust. 2 lit. i (zdrowie publiczne)',
+  archiving_research: 'art. 9 ust. 2 lit. j (archiwizacja, badania, statystyka)',
+};
+
 export function buildDocument(
   project: ProjectFacts,
   status: ActivityStatus,
@@ -206,7 +242,20 @@ export function buildDocument(
     const i = item(key);
     return { by: i?.by, on: i?.on, state: i?.state ?? 'brak', why: i?.why ?? [] };
   };
-  const [stateWord, stateLead] = STATE_WORD[status.state];
+  const planned = status.openMeasures.length;
+  const lastPlanned =
+    status.openMeasures
+      .map((m) => m.due)
+      .sort()
+      .pop() ?? '';
+  // "closed" is said of today; a measure that does not work yet makes it a closing on a condition
+  const [stateWord, stateLead] =
+    status.state === 'zakonczona' && planned > 0
+      ? [
+          `Ocena zakończona warunkowo: ${planned === 1 ? 'jeden środek ma' : `środki (${planned}) mają`} zacząć działać do ${lastPlanned}`,
+          'Na każde wymagane pytanie odpowiedział człowiek. Ryzyko ma dwie wartości: dziś, ze środkami, które działają, i po wdrożeniu środków w toku. Podsumowanie i pytanie o art. 36 dotyczą stanu na dziś.',
+        ]
+      : STATE_WORD[status.state];
   const ROPA = 'stonekeep.ropa.yaml';
   const docFacts: DocFact[] =
     facts === undefined
@@ -218,6 +267,19 @@ export function buildDocument(
             values: facts.legalBasis.map((b) => BASIS_PL[b] ?? b),
             source: ROPA,
           },
+          ...(facts.specialConditions.length > 0 ||
+          facts.fields.some((f) => f.category === 'health' || f.category === 'special_category')
+            ? [
+                {
+                  label: 'Przesłanka dla danych szczególnych kategorii',
+                  values:
+                    facts.specialConditions.length > 0
+                      ? facts.specialConditions.map((c) => CONDITION_PL[c] ?? c)
+                      : ['rejestr jej nie podaje (specialCategoryConditions)'],
+                  source: ROPA,
+                },
+              ]
+            : []),
           { label: 'Kategorie osób', values: facts.subjects, source: ROPA },
           {
             label: 'Kategorie danych',
@@ -243,9 +305,7 @@ export function buildDocument(
           },
           {
             label: 'Przekazania poza EOG',
-            values: facts.transfers.map(
-              (t) => `${t.country}: ${t.safeguard ?? 'bez zabezpieczenia'}`,
-            ),
+            values: facts.transfers.map((t) => `${t.country}: ${t.safeguard ?? UNNAMED_SAFEGUARD}`),
             source: ROPA,
           },
           { label: 'Okres przechowywania', values: [facts.retention], source: ROPA },
@@ -256,6 +316,15 @@ export function buildDocument(
               : ['nie sprawdzono: nie podano raportu `stonekeep flows`'],
             source: 'raport stonekeep flows',
           },
+          ...(facts.pathsKnown && facts.pathGaps.length > 0
+            ? [
+                {
+                  label: 'Czego raport dróg nie przeczytał',
+                  values: facts.pathGaps,
+                  source: 'raport stonekeep flows',
+                },
+              ]
+            : []),
         ];
   const byCategory = new Map<string, string[]>();
   for (const f of facts?.fields ?? [])
@@ -278,6 +347,12 @@ export function buildDocument(
     (r) => r.stored !== undefined && r.stored.notApplicable === undefined,
   );
   const closing = item('decyzja');
+  const todayOf = (r: (typeof assessedRisks)[number]) =>
+    r.stored === undefined ? undefined : valuesToday(r.stored);
+  const lastDue = status.openMeasures
+    .map((m) => m.due)
+    .sort()
+    .pop();
   const doc: Omit<DpiaDocument, 'summaryLines'> = {
     summary: {
       data: [
@@ -295,13 +370,18 @@ export function buildDocument(
         waiting: status.risks.filter((r) => r.stored === undefined).length,
       },
       high: assessedRisks
-        .filter(
-          (r) =>
-            r.stored?.residualLikelihood !== undefined &&
-            r.stored.residualSeverity !== undefined &&
-            pointsToHighResidual(r.stored.residualLikelihood, r.stored.residualSeverity),
-        )
+        .filter((r) => {
+          const v = todayOf(r);
+          return v !== undefined && pointsToHighResidual(v.likelihood, v.severity);
+        })
         .map((r) => r.title),
+      severe: assessedRisks
+        .filter((r) => {
+          const v = todayOf(r);
+          return v !== undefined && severeResidual(v.severity);
+        })
+        .map((r) => r.title),
+      assessors: status.assessors,
       open: status.items.filter((i) => i.state === 'brak').length,
       outdated: status.items.filter(
         (i) => i.state === 'nieaktualne' || i.state === 'do-potwierdzenia',
@@ -325,7 +405,14 @@ export function buildDocument(
     outdated: status.items
       .filter((i) => i.state === 'nieaktualne' || i.state === 'do-potwierdzenia')
       .map((i) => ({ label: i.label, why: i.why })),
-    notes: status.notes,
+    notes: [
+      ...status.notes,
+      ...(status.outside.length > 0
+        ? [
+            `poza rejestrem czynności są tabele z danymi osobowymi: ${status.outside.join(', ')}. Ta ocena ich nie obejmuje`,
+          ]
+        : []),
+    ],
     screening: {
       outcome: screening === undefined ? 'nie dotyczy' : OUTCOME_PL[screening.outcome],
       reason: screening?.reason ?? '',
@@ -370,6 +457,8 @@ export function buildDocument(
     }),
     risks: status.risks.map((r): DocRisk => {
       const s = r.stored;
+      const now = s === undefined ? undefined : valuesToday(s);
+      const planned = s?.nowLikelihood !== undefined;
       return {
         id: r.id,
         title: r.title,
@@ -381,6 +470,12 @@ export function buildDocument(
         after: levels(s?.residualLikelihood, s?.residualSeverity),
         beforeShort: short(s?.likelihood, s?.severity),
         afterShort: short(s?.residualLikelihood, s?.residualSeverity),
+        ...(planned
+          ? {
+              today: levels(s.nowLikelihood, s.nowSeverity),
+              todayShort: short(s.nowLikelihood, s.nowSeverity),
+            }
+          : {}),
         measures: (s?.measures ?? []).map((m, i): DocMeasure => {
           const open = status.openMeasures.find((o) => o.risk === r.id && o.no === i + 1);
           const measure = {
@@ -391,10 +486,8 @@ export function buildDocument(
           };
           return { ...measure, line: measureLine(measure) };
         }),
-        pointsHigh:
-          s?.residualLikelihood !== undefined &&
-          s.residualSeverity !== undefined &&
-          pointsToHighResidual(s.residualLikelihood, s.residualSeverity),
+        pointsHigh: now !== undefined && pointsToHighResidual(now.likelihood, now.severity),
+        severe: now !== undefined && severeResidual(now.severity),
         by: r.item.by,
         on: r.item.on,
         state: r.item.state,
@@ -407,11 +500,46 @@ export function buildDocument(
         ? undefined
         : {
             ...signed('iod'),
+            none: a.dpo.none === true,
             text:
               a.dpo.none === true
                 ? 'Nie wyznaczono inspektora ochrony danych.'
                 : (a.dpo.opinion ?? ''),
           },
+    dpoResponse:
+      a?.dpo?.response === undefined
+        ? undefined
+        : {
+            ...signed('stanowisko'),
+            by: a.dpo.response.by,
+            on: a.dpo.response.on,
+            answer: RESPONSE_PL[a.dpo.response.answer],
+            reason: a.dpo.response.reason,
+          },
+    dpoAlsoWrote: status.dpoAlsoWrote,
+    dpoLead:
+      status.dpoAlsoWrote.length === 0
+        ? 'Inspektor doradzał (art. 39 ust. 1 lit. c RODO); nie oceniał ryzyka i nie podejmował decyzji.'
+        : `Inspektor doradzał (art. 39 ust. 1 lit. c RODO), a rola, która wydała zalecenia, sama wpisała też: ${status.dpoAlsoWrote.join(', ')}. Decyzji nie podejmowała.`,
+    removed: [
+      ...(a?.removedRisks ?? []).map((r) => ({
+        what: `Ryzyko „${r.title}” usunięto z analizy`,
+        reason: r.reason,
+        by: r.by,
+        on: r.on,
+        state: 'ok' as const,
+        why: [],
+      })),
+      ...Object.entries(a?.removedTables ?? {}).map(([table, r]) => ({
+        what: `Tabela ${table} nie należy już do tej czynności`,
+        reason: r.reason,
+        by: r.by,
+        on: r.on,
+        state: 'ok' as const,
+        why: [],
+      })),
+    ],
+    conditionalUntil: status.state === 'zakonczona' ? lastDue : undefined,
     priorConsultation:
       a?.priorConsultation === undefined
         ? undefined
@@ -432,13 +560,13 @@ export const SCALE_INTRO =
   'Skala ma cztery stopnie. Prawdopodobieństwo i wagę wybiera człowiek, osobno przed zastosowaniem środków i po nim. Program niczego nie mnoży i nie wylicza „poziomu ryzyka”: pokazuje obie wartości i to, kto je podał.';
 
 export const HIGH_NOTE =
-  'Oznaczenie „wskazuje na wysokie ryzyko szczątkowe” to umowa tego dokumentu, nie rozstrzygnięcie: dostaje je ryzyko, które po zastosowaniu środków ma prawdopodobieństwo i wagę co najmniej 3. O tym, czy ryzyko jest wysokie w rozumieniu art. 36 RODO, decyduje człowiek.';
+  'Dokument wyróżnia dwie rzeczy, żeby człowiek ich nie przeoczył przy pytaniu o art. 36 RODO: ryzyko, które dziś, ze środkami, które działają, ma prawdopodobieństwo i wagę co najmniej 3, oraz każde ryzyko o wadze 4, także gdy prawdopodobieństwo jest małe, bo skutku nie da się cofnąć. To umowa tego dokumentu, nie rozstrzygnięcie. Środek, który jeszcze nie działa, niczego dziś nie obniża: takie ryzyko ma osobno wartość na dziś i wartość po wdrożeniu.';
 
 export const DISCLAIMER =
   'To projekt dokumentu dla człowieka. Fakty pochodzą z plików projektu i z heurystycznego rozpoznania nazw pól; oceny i decyzje wpisali ludzie w pliku stonekeep.dpia.yaml. Stonekeep nie ocenia, czy odpowiedzi są słuszne, i nie stwierdza zgodności z RODO.';
 
 export const LEGAL_NOTES: readonly string[] = [
-  'Rozporządzenie (UE) 2016/679 (RODO), art. 35 i 36, tekst polski z Dz. Urz. UE L 119 z 4.5.2016.',
+  'Rozporządzenie (UE) 2016/679 (RODO), art. 9, 22, 35, 36, 38 i 39, tekst polski z Dz. Urz. UE L 119 z 4.5.2016.',
   'Komunikat Prezesa UODO z 17 czerwca 2019 r. w sprawie wykazu rodzajów operacji przetwarzania wymagających oceny skutków (M.P. 2019 poz. 666).',
   'Wytyczne Grupy Roboczej Art. 29 dotyczące oceny skutków dla ochrony danych, WP 248 rev.01 z 4 października 2017 r., zatwierdzone przez EROD 25 maja 2018 r.',
 ];
@@ -460,9 +588,7 @@ function summaryLines(d: Omit<DpiaDocument, 'summaryLines'>): DocLine[] {
   const r = s.risks;
   const some = (values: readonly string[], none: string): string =>
     values.length > 0 ? values.join('; ') : none;
-  const next = [...s.openMeasures]
-    .filter((m) => m.due !== undefined)
-    .sort((x, y) => (x.due ?? '').localeCompare(y.due ?? ''))[0];
+  const next = [...s.openMeasures].sort((x, y) => x.due.localeCompare(y.due))[0];
   return [
     { label: 'Jakie dane', value: some(s.data, 'rejestr i mapa danych nie wskazują żadnych') },
     { label: 'Czyje', value: some(s.subjects, 'nie wskazano w rejestrze') },
@@ -475,15 +601,19 @@ function summaryLines(d: Omit<DpiaDocument, 'summaryLines'>): DocLine[] {
           : `${r.total}: ocenione ${r.assessed}, nie występuje ${r.notApplicable}, bez oceny ${r.waiting}`,
     },
     {
-      label: 'Po środkach wskazują na wysokie ryzyko',
-      value: r.assessed === 0 ? 'brak ocen' : some(s.high, 'żadne'),
+      label: 'Dziś obie wartości co najmniej 3',
+      value: r.assessed === 0 ? 'brak ocen' : some(s.high, 'żadne ryzyko'),
+    },
+    {
+      label: 'Dziś waga 4 (skutek nieodwracalny)',
+      value: r.assessed === 0 ? 'brak ocen' : some(s.severe, 'żadne ryzyko'),
     },
     {
       label: 'Środki w toku',
       value:
         s.openMeasures.length === 0
           ? 'żadne'
-          : `${s.openMeasures.length}${next?.due !== undefined ? `, najbliższy termin ${next.due}` : ''}${s.openMeasures.some((m) => m.overdue) ? ', są po terminie' : ''}`,
+          : `${s.openMeasures.length}, jeszcze nie działają${next?.due !== undefined ? `; najbliższy termin ${next.due}` : ''}${s.openMeasures.some((m) => m.overdue) ? ', są po terminie' : ''}`,
     },
     {
       label: 'Co jest otwarte',
@@ -493,9 +623,18 @@ function summaryLines(d: Omit<DpiaDocument, 'summaryLines'>): DocLine[] {
           : `bez odpowiedzi ${s.open}, do ponownego przejrzenia ${s.outdated}`,
     },
     {
+      label: 'Kto oceniał',
+      value:
+        s.assessors.length === 0
+          ? 'nikt jeszcze nie odpowiadał'
+          : `${s.assessors.join(', ')}${d.dpoOpinion !== undefined && !d.dpoOpinion.none ? `; doradzał inspektor ochrony danych (${d.dpoOpinion.by ?? ''})` : ''}${d.dpoAlsoWrote.length > 0 ? `. Uwaga: rola, która wydała zalecenia inspektora, sama wpisała też: ${d.dpoAlsoWrote.join(', ')} (art. 38 ust. 6 RODO)` : ''}`,
+    },
+    {
       label: 'Kto zdecydował i kiedy',
       value:
-        s.decided ??
+        (s.decided !== undefined && d.conditionalUntil !== undefined
+          ? `${s.decided} (warunkowo, do ${d.conditionalUntil})`
+          : s.decided) ??
         (d.state === 'niepotrzebna' && d.screening.decision?.by !== undefined
           ? `${d.screening.decision.by}, ${d.screening.decision.on ?? ''} (oceny nie przeprowadzamy)`
           : 'brak decyzji o zakończeniu'),
@@ -510,9 +649,11 @@ function summaryLines(d: Omit<DpiaDocument, 'summaryLines'>): DocLine[] {
   ];
 }
 
+export const REMOVED_TITLE = 'Co usunięto z oceny';
+const RESPONSE_PL = { tak: 'tak', czesciowo: 'częściowo', nie: 'nie' } as const;
 export const ANNEX_TITLE = 'Załącznik: pytania i kryteria wstępnej oceny';
 export const REVIEW_NOTE =
-  'Ocenę trzeba przejrzeć, gdy zmienia się ryzyko (art. 35 ust. 11 RODO). Zmianę pól, odbiorców, celów i okresów pokazuje `stonekeep dpia sprawdz`. Zmiany liczby osób, nowego użycia tych samych danych i nowego dostawcy program nie widzi: o to pyta człowieka przegląd.';
+  'W razie potrzeby, a przynajmniej gdy zmienia się ryzyko, administrator sprawdza, czy przetwarzanie odbywa się zgodnie z oceną skutków (art. 35 ust. 11 RODO). Zmianę pól, odbiorców, celów i okresów pokazuje `stonekeep dpia sprawdz`. Tego, czy przetwarzanie odbiega od oceny, czy zmieniła się liczba osób, czy tych samych danych używa się inaczej i czy doszedł dostawca, program nie widzi: o to pyta człowieka przegląd.';
 
 /** The document in Markdown. */
 export function renderDpiaMarkdown(d: DpiaDocument): string {
@@ -548,7 +689,7 @@ export function renderDpiaMarkdown(d: DpiaDocument): string {
   if (d.risks.length > 0) {
     p('## Ryzyka w skrócie');
     p(
-      'Prawdopodobieństwo / waga skutku dla osoby, każde w skali od 1 do 4, tak jak wybrał je człowiek. Skala i szczegóły są w punkcie 4.',
+      'Prawdopodobieństwo / waga skutku dla osoby, każde w skali od 1 do 4, tak jak wybrał je człowiek. Gdy środek jeszcze nie działa, są dwie wartości: na dziś i po wdrożeniu. Skala i szczegóły są w punkcie 4.',
     );
     p(
       '| Ryzyko | Przed środkami | Po środkach | Środki | Kto ocenił |',
@@ -560,7 +701,11 @@ export function renderDpiaMarkdown(d: DpiaDocument): string {
           } | ${
             r.notApplicable !== undefined
               ? ''
-              : `${r.afterShort ?? 'brak oceny'}${r.pointsHigh ? ' **wysokie**' : ''}`
+              : `${
+                  r.todayShort !== undefined
+                    ? `dziś ${r.todayShort}; po wdrożeniu ${r.afterShort ?? ''}`
+                    : (r.afterShort ?? 'brak oceny')
+                }${r.pointsHigh ? ' **obie ≥ 3**' : r.severe ? ' **waga 4**' : ''}`
           } | ${cell(r.measures.map((m) => m.line).join('; '))} | ${
             r.by === undefined ? '' : `${cell(r.by)}, ${r.on ?? ''}`
           } |`,
@@ -619,9 +764,13 @@ export function renderDpiaMarkdown(d: DpiaDocument): string {
   answer('opis');
   answer('skala');
   answer('interes');
+  answer('tajemnica');
+  answer('art22');
+  answer('drogi');
 
   p(`## 3. Niezbędność i proporcjonalność (${formatArticle(art(35, 7, 'b'), 'pl')})`);
   answer('niezbednosc');
+  answer('prawa');
 
   p(`## 4. Ryzyko naruszenia praw lub wolności osób (${formatArticle(art(35, 7, 'c'), 'pl')})`);
   p(SCALE_INTRO);
@@ -632,6 +781,12 @@ export function renderDpiaMarkdown(d: DpiaDocument): string {
   );
   p(HIGH_NOTE);
   if (d.risks.length === 0) p('Analizy ryzyka jeszcze nie zaczęto.');
+  const mark = (r: DocRisk): string =>
+    r.pointsHigh
+      ? '. **Obie wartości co najmniej 3** (patrz punkt 7)'
+      : r.severe
+        ? '. **Waga 4** (patrz punkt 7)'
+        : '';
   for (const r of d.risks) {
     p(`### ${r.title}${STATE_MARK[r.state]}`);
     p(`Co może spotkać osobę: ${r.harm}`);
@@ -651,9 +806,21 @@ export function renderDpiaMarkdown(d: DpiaDocument): string {
         '',
         `- przed zastosowaniem środków: ${r.before}`,
         `- środki: ${r.measures.length > 0 ? r.measures.map((m) => m.line).join('; ') : 'żadnych'}`,
-        `- po zastosowaniu środków: ${r.after ?? 'brak oceny'}${r.pointsHigh ? '. **Wskazuje na wysokie ryzyko szczątkowe** (patrz punkt 7)' : ''}`,
+        ...(r.today !== undefined
+          ? [
+              `- dziś, ze środkami, które już działają: ${r.today}${mark(r)}`,
+              `- po wdrożeniu środków w toku: ${r.after ?? 'brak oceny'}`,
+            ]
+          : [`- po zastosowaniu środków: ${r.after ?? 'brak oceny'}${mark(r)}`]),
       );
   }
+
+  if (d.removed.length > 0)
+    p(
+      `### ${REMOVED_TITLE}`,
+      '',
+      ...d.removed.map((r) => `- ${r.what}. Powód: ${r.reason}${stamp(r)}`),
+    );
 
   p(`## 5. Środki planowane w celu zaradzenia ryzyku (${formatArticle(art(35, 7, 'd'), 'pl')})`);
   p(
@@ -662,41 +829,64 @@ export function renderDpiaMarkdown(d: DpiaDocument): string {
   p(bullets(d.sharedMeasures, 'rejestr nie opisuje środków').trimEnd());
   if (d.summary.openMeasures.length > 0)
     p(
-      'Środki w toku: jeszcze nie działają, a ocena po środkach już je uwzględnia.',
+      'Środki w toku: jeszcze nie działają. Ryzyka, których dotyczą, mają osobno wartość na dziś i wartość po wdrożeniu.',
       '',
       '| Środek | Ryzyko | Termin | Odpowiada |',
       '| --- | --- | --- | --- |',
       ...d.summary.openMeasures.map(
         (m) =>
-          `| ${cell(m.text)} | ${cell(m.riskTitle)} | ${m.due ?? 'bez terminu'}${m.overdue ? ' **minął**' : ''} | ${cell(m.owner ?? 'nie wskazano')} |`,
+          `| ${cell(m.text)} | ${cell(m.riskTitle)} | ${m.due}${m.overdue ? ' **minął**' : ''} | ${cell(m.owner)} |`,
       ),
     );
-  answer('prawa');
 
   p('## 6. Kto brał udział');
+  p(
+    d.summary.assessors.length === 0
+      ? 'Nikt jeszcze nie odpowiadał na pytania tej oceny.'
+      : `Ocenę przeprowadza administrator (art. 35 ust. 1 RODO). Na pytania odpowiadały i ryzyka oceniały role: ${d.summary.assessors.join(', ')}. Kto wpisał którą odpowiedź, stoi przy niej.`,
+  );
   p(
     `### Inspektor ochrony danych (${formatArticle(art(35, 2), 'pl')})${d.dpoOpinion === undefined ? STATE_MARK.brak : STATE_MARK[d.dpoOpinion.state]}`,
   );
   p(
     d.dpoOpinion === undefined
       ? 'Brak zapisu konsultacji.'
-      : `${d.dpoOpinion.text}${stamp(d.dpoOpinion)}`,
+      : d.dpoOpinion.none
+        ? `${d.dpoOpinion.text}${stamp(d.dpoOpinion)}`
+        : `${d.dpoLead} Zalecenia: ${d.dpoOpinion.text}${stamp(d.dpoOpinion)}`,
   );
+  if (d.dpoAlsoWrote.length > 0)
+    p(
+      `**Uwaga:** rola, która wydała zalecenia inspektora, sama wpisała też: ${d.dpoAlsoWrote.join(', ')}. Inspektor nie powinien opiniować własnej pracy (art. 38 ust. 6 RODO: konflikt interesów); te części powinna wpisać albo potwierdzić osoba działająca za administratora.`,
+    );
+  if (d.dpoOpinion !== undefined && !d.dpoOpinion.none)
+    p(
+      d.dpoResponse === undefined
+        ? `Czy administrator przyjmuje zalecenia: **brak odpowiedzi**.${STATE_MARK.brak}`
+        : `Czy administrator przyjmuje zalecenia: **${d.dpoResponse.answer}**${stamp(d.dpoResponse)}${STATE_MARK[d.dpoResponse.state]}.${
+            d.dpoResponse.reason !== undefined ? ` Uzasadnienie: ${d.dpoResponse.reason}` : ''
+          }`,
+    );
   answer('opinie-osob');
 
   p(`## 7. Uprzednie konsultacje z organem nadzorczym (${formatArticle(art(36, 1), 'pl')})`);
-  const high = d.risks.filter((r) => r.pointsHigh);
-  p(
-    high.length > 0
-      ? `Ryzyka, które po zastosowaniu środków wskazują na wysokie ryzyko szczątkowe: ${high.map((r) => r.title).join('; ')}.`
-      : 'Żadne ocenione ryzyko nie ma po zastosowaniu środków obu wartości co najmniej 3.',
-  );
   const pc = d.priorConsultation;
   p(
     pc === undefined
-      ? `Czy pozostaje wysokie ryzyko: **brak odpowiedzi**.`
-      : `Czy pozostaje wysokie ryzyko: **${pc.answer}**${stamp(pc)}${STATE_MARK[pc.state]}. ${pc.reason}`,
+      ? `Czy po zastosowaniu środków pozostaje wysokie ryzyko: **brak odpowiedzi**.`
+      : `Czy po zastosowaniu środków pozostaje wysokie ryzyko: **${pc.answer}**${stamp(pc)}${STATE_MARK[pc.state]}. ${pc.reason}`,
   );
+  const high = d.risks.filter((r) => r.pointsHigh);
+  const severe = d.risks.filter((r) => r.severe && !r.pointsHigh);
+  if (high.length + severe.length > 0)
+    p(
+      'Oceny ryzyka z punktu 4, które człowiek ma przed oczami przy tym pytaniu (stan na dziś; to zestawienie, nie rozstrzygnięcie):',
+      '',
+      ...high.map((r) => `- obie wartości co najmniej 3: ${r.title}`),
+      ...severe.map(
+        (r) => `- waga 4, skutek nieodwracalny, także przy małym prawdopodobieństwie: ${r.title}`,
+      ),
+    );
   if (pc?.answer === 'tak')
     p(
       '**Przed rozpoczęciem przetwarzania administrator konsultuje się z Prezesem UODO** (art. 36 ust. 1 RODO). Organ ma na pisemne zalecenie do ośmiu tygodni od wpłynięcia wniosku i może ten termin przedłużyć o sześć tygodni (art. 36 ust. 2).',
@@ -705,7 +895,9 @@ export function renderDpiaMarkdown(d: DpiaDocument): string {
   p('## 8. Decyzja i następny przegląd');
   p(
     d.state === 'zakonczona' && d.decision !== undefined
-      ? `Ocena zakończona${stamp(d.decision)}.`
+      ? d.conditionalUntil !== undefined
+        ? `Ocena zakończona warunkowo${stamp(d.decision)}: środki w toku z punktu 5 mają zacząć działać do ${d.conditionalUntil}. Do tego dnia obowiązują wartości ryzyka „na dziś”. Po terminie \`stonekeep dpia sprawdz\` zgłosi każdy środek, którego nikt nie oznaczył jako działający.`
+        : `Ocena zakończona${stamp(d.decision)}.`
       : d.decision !== undefined
         ? `Decyzję o zakończeniu zapisano${stamp(d.decision)}, ale od tego czasu ocena się zmieniła albo projekt się zmienił. **Decyzja wymaga potwierdzenia.**`
         : 'Brak decyzji. Ocena nie jest zakończona.',

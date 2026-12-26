@@ -11,7 +11,9 @@
 # findings  ustalenia: co stwierdzono, waga (severity: duza, srednia, mala), działanie naprawcze,
 #           kto je wykonuje (owner), termin (due), kto zapisał ustalenie (by),
 #           kto przyjął wykonanie i na jakim dowodzie (done)
-# closed    kto i kiedy zakończył audyt; covers to odcisk odpowiedzi i ustaleń z tego dnia,
+# version   format pliku. Format 2 czyta też pliki formatu 1 i mówi, czego nie dało się przenieść
+# closed    kto i kiedy zakończył audyt; covers to odcisk odpowiedzi, ustaleń, samego zakończenia
+#           (rola, dzień) i dnia następnego audytu;
 #           results to same wyniki punktów z tego dnia, do porównania z następnym audytem.
 #           Odcisk nie jest podpisem: pokazuje zmianę zrobioną obok programu, a kto pisał, mówi historia git
 # previous  wyniki poprzedniego zakończenia (z wcześniejszego dnia); bez treści odpowiedzi
@@ -19,7 +21,7 @@
 #
 # Program nie certyfikuje i nie poświadcza zgodności z przepisami. Po zmianie w projekcie
 # `stonekeep audyt sprawdz` powie, które odpowiedzi trzeba przejrzeć jeszcze raz.
-version: 1
+version: 2
 own:
   wlasny-zlecenia-papierowe:
     question: Czy papierowe zlecenia NFZ leżą w zamkniętej szafie i czy są niszczone po okresie przechowywania?
@@ -35,9 +37,24 @@ controls:
     on: 2026-12-22
     seen:
       podstawy: 6c74f2fcb2bc
+  ograniczenie-celu:
+    result: spelnione
+    evidence: "Przegląd z grudnia 2026 r.: dane z zamówień i zleceń służą tylko realizacji i rozliczeniu; newsletter trafia wyłącznie na adresy z osobną zgodą. Notatka w folderze „RODO”."
+    by: IOD
+    on: 2026-12-22
+    seen:
+      podstawy: 6c74f2fcb2bc
+      drogi: brak
   zgoda:
     result: czesciowo
     evidence: Formularz newslettera zapisuje dzień zgody, a link do wypisania jest w stopce każdej wiadomości.
+    by: IOD
+    on: 2026-12-22
+    seen:
+      podstawy: 6c74f2fcb2bc
+  zgoda-oddzielona:
+    result: spelnione
+    evidence: "Formularz zamówienia: zgoda na newsletter to osobne pole, niezaznaczone z góry; zamówienie przechodzi bez niej. Zrzuty formularzy z grudnia 2026 r. w folderze „RODO”."
     by: IOD
     on: 2026-12-22
     seen:
@@ -56,6 +73,7 @@ controls:
     on: 2026-12-22
     seen:
       szczegolne: 64ef425faeca
+      drogi: brak
   minimalizacja:
     result: spelnione
     evidence: "Przegląd pól z mapy danych z grudnia 2026 r.: notatka w folderze „RODO”, każda grupa pól ma opisany cel."
@@ -77,7 +95,7 @@ controls:
     on: 2026-12-22
     seen:
       podstawy: 6c74f2fcb2bc
-      odbiorcy: 575b6ebf1e04
+      odbiorcy: 4bbb16326138
       przekazania: 4f53cda18c2b
       okresy: 7688b1919285
       iod: 22d24f141456
@@ -102,11 +120,12 @@ controls:
     seen:
       czynnosci: 6f428107f668
       podstawy: 6c74f2fcb2bc
-      odbiorcy: 575b6ebf1e04
+      odbiorcy: 4bbb16326138
       przekazania: 4f53cda18c2b
       okresy: 7688b1919285
       srodki: 6bd03b538544
       luki: 4f53cda18c2b
+      drogi: brak
   rejestr-pokrycie:
     result: spelnione
     evidence: Każda z czterech tabel z mapy danych ma czynność w rejestrze; sprawdzono na liście z tego punktu.
@@ -114,47 +133,43 @@ controls:
     on: 2026-12-22
     seen:
       tabele: eaf528acc168
+      nierozpoznane: 4f53cda18c2b
       luki: 4f53cda18c2b
-  rejestr-przetwarzajacego:
-    result: nie-dotyczy
-    note: Sklep nie przetwarza danych w imieniu innych administratorów.
-    by: IOD
-    on: 2026-12-22
-    seen:
-      przetwarzajacy: brak
   wybor-przetwarzajacych:
     result: spelnione
     evidence: "Dla firmy kurierskiej i operatora płatności: ankiety dostawców z listopada 2026 r. w folderze „Dostawcy”."
     by: IOD
     on: 2026-12-22
     seen:
-      odbiorcy: 575b6ebf1e04
+      odbiorcy: 4bbb16326138
+      drogi: brak
   umowy-powierzenia:
     result: niespelnione
     by: IOD
     on: 2026-12-22
     seen:
-      odbiorcy: 575b6ebf1e04
-  dalsze-powierzenie:
-    result: nie-dotyczy
-    note: Sklep nie jest podmiotem przetwarzającym dla nikogo.
-    by: IOD
-    on: 2026-12-22
-    seen:
-      przetwarzajacy: brak
+      odbiorcy: 4bbb16326138
+      drogi: brak
   wspoladministratorzy:
     result: nie-dotyczy
     note: Sklep sam ustala cele i sposoby przetwarzania; nie prowadzi wspólnych akcji z partnerami ani strony w serwisie społecznościowym.
     by: IOD
     on: 2026-12-22
     seen:
-      odbiorcy: 575b6ebf1e04
+      odbiorcy: 4bbb16326138
   polecenie-administratora:
     result: spelnione
     evidence: Lista pięciu ról z dostępem do panelu, upoważnienia podpisane przy zatrudnieniu; przegląd uprawnień co pół roku, ostatni w październiku 2026 r.
     by: IOD
     on: 2026-12-22
     seen: {}
+  rola-przetwarzajacego:
+    result: nie-dotyczy
+    note: Sklep przetwarza tylko dane własnych klientów i pacjentów; nie prowadzi systemów innych firm i nie ma dostępu do cudzych baz.
+    by: właściciel sklepu
+    on: 2026-12-22
+    seen:
+      przetwarzajacy: brak
   zadania-termin:
     result: spelnione
     evidence: "Rejestr żądań w arkuszu „Żądania osób”: dwa żądania w 2026 r., odpowiedzi po 9 i po 14 dniach. Wzory odpowiedzi w folderze „RODO”."
@@ -168,6 +183,7 @@ controls:
     on: 2026-12-22
     seen:
       tabele: eaf528acc168
+      nierozpoznane: 4f53cda18c2b
   sprostowanie-usuniecie:
     result: spelnione
     evidence: Procedura usunięcia konta z listą danych, które zostają do końca okresu z rejestru; próba na koncie testowym z listopada 2026 r.
@@ -175,6 +191,7 @@ controls:
     on: 2026-12-22
     seen:
       tabele: eaf528acc168
+      nierozpoznane: 4f53cda18c2b
       okresy: 7688b1919285
   powiadomienie-odbiorcow:
     result: spelnione
@@ -182,10 +199,17 @@ controls:
     by: IOD
     on: 2026-12-22
     seen:
-      odbiorcy: 575b6ebf1e04
+      odbiorcy: 4bbb16326138
   przenoszenie:
     result: spelnione
     evidence: Eksport konta klienta do pliku JSON z panelu; przykładowy plik z konta testowego w folderze „RODO”.
+    by: IOD
+    on: 2026-12-22
+    seen:
+      podstawy: 6c74f2fcb2bc
+  sprzeciw:
+    result: nie-dotyczy
+    note: Żadna czynność w rejestrze nie opiera się na prawnie uzasadnionym interesie ani na zadaniu publicznym; sprzeciw wobec marketingu ma osobny punkt.
     by: IOD
     on: 2026-12-22
     seen:
@@ -240,6 +264,13 @@ controls:
     by: IOD
     on: 2026-12-22
     seen: {}
+  dane-produkcyjne-w-testach:
+    result: spelnione
+    evidence: Środowisko testowe działa na danych zmyślonych z generatora; przegląd komputerów zespołu z listopada 2026 r. nie znalazł zrzutów bazy. Notatka w folderze „Bezpieczeństwo”.
+    by: IOD
+    on: 2026-12-22
+    seen:
+      pola: 6096709d3a5f
   zgloszenie-naruszenia:
     result: spelnione
     evidence: Procedura naruszeń z rolami i wzorem zgłoszenia w folderze „RODO”; próba z września 2026 r.
@@ -265,7 +296,7 @@ controls:
     by: IOD
     on: 2026-12-22
     seen:
-      odbiorcy: 575b6ebf1e04
+      odbiorcy: 4bbb16326138
       przetwarzajacy: brak
   dpia-potrzeba:
     result: spelnione
@@ -282,6 +313,13 @@ controls:
     on: 2026-12-22
     seen:
       dpia: 2c1121011a64
+  konsultacje-uprzednie:
+    result: nie-dotyczy
+    note: Jedyna ocena skutków (zlecenia-nfz) nie wskazała wysokiego ryzyka, które zostaje po zastosowaniu środków; odpowiedź jest zapisana w pliku ocen.
+    by: właściciel sklepu
+    on: 2026-12-22
+    seen:
+      dpia: 2c1121011a64
   iod-wyznaczenie:
     result: spelnione
     evidence: Notatka z analizy art. 37 ust. 1 z marca 2026 r.; inspektor wyznaczony dobrowolnie, dokument wyznaczenia w folderze „RODO”.
@@ -292,7 +330,7 @@ controls:
       szczegolne: 64ef425faeca
   iod-kontakt:
     result: spelnione
-    evidence: Kontakt do inspektora jest w stopce sklepu i w każdej klauzuli.
+    evidence: Strona „Ochrona danych” podaje imię, nazwisko i adres e-mail inspektora od dnia wyznaczenia; potwierdzenie zawiadomienia Prezesa UODO z marca 2026 r., złożonego 9 dni po wyznaczeniu, jest w folderze „RODO”.
     by: właściciel sklepu
     on: 2026-12-22
     seen:
@@ -311,7 +349,8 @@ controls:
     on: 2026-12-22
     seen:
       przekazania: 4f53cda18c2b
-      odbiorcy: 575b6ebf1e04
+      odbiorcy: 4bbb16326138
+      drogi: brak
   przedstawiciel-w-unii:
     result: nie-dotyczy
     note: Spółka ma siedzibę w Polsce.
@@ -325,7 +364,7 @@ controls:
     on: 2026-12-22
     seen:
       pola: 6096709d3a5f
-      odbiorcy: 575b6ebf1e04
+      odbiorcy: 4bbb16326138
   domyslna-ochrona:
     result: spelnione
     evidence: "Przegląd formularzy z grudnia 2026 r.: telefon jest nieobowiązkowy, recenzje publikowane są bez nazwiska."
@@ -333,20 +372,6 @@ controls:
     on: 2026-12-22
     seen:
       pola: 6096709d3a5f
-  iod-zawiadomienie-uodo:
-    result: spelnione
-    evidence: "Potwierdzenie zawiadomienia Prezesa UODO z marca 2026 r. w folderze „RODO”: złożone 9 dni po wyznaczeniu inspektora."
-    by: właściciel sklepu
-    on: 2026-12-22
-    seen:
-      iod: 22d24f141456
-  iod-dane-na-stronie:
-    result: spelnione
-    evidence: Strona „Ochrona danych” w sklepie podaje imię, nazwisko i adres e-mail inspektora od dnia wyznaczenia.
-    by: właściciel sklepu
-    on: 2026-12-22
-    seen:
-      iod: 22d24f141456
   marketing-zgoda:
     result: spelnione
     evidence: Newsletter trafia tylko na adresy z zapisaną zgodą na informację handlową; sklep nie wysyła ofert SMS-em i nie dzwoni z ofertą.
@@ -415,10 +440,12 @@ findings:
 closed:
   by: właściciel sklepu
   on: 2027-01-15
-  covers: 51c11a73681d
+  covers: 5185835293db
   results:
     podstawa-prawna: spelnione
+    ograniczenie-celu: spelnione
     zgoda: czesciowo
+    zgoda-oddzielona: spelnione
     zgoda-dziecka: nie-dotyczy
     dane-szczegolne: spelnione
     minimalizacja: spelnione
@@ -428,17 +455,17 @@ closed:
     sprzeciw-marketing: spelnione
     rejestr-czynnosci: spelnione
     rejestr-pokrycie: spelnione
-    rejestr-przetwarzajacego: nie-dotyczy
     wybor-przetwarzajacych: spelnione
     umowy-powierzenia: niespelnione
-    dalsze-powierzenie: nie-dotyczy
     wspoladministratorzy: nie-dotyczy
     polecenie-administratora: spelnione
+    rola-przetwarzajacego: nie-dotyczy
     zadania-termin: spelnione
     dostep-kopia: spelnione
     sprostowanie-usuniecie: spelnione
     powiadomienie-odbiorcow: spelnione
     przenoszenie: spelnione
+    sprzeciw: nie-dotyczy
     decyzje-automatyczne: nie-dotyczy
     okresy: spelnione
     usuwanie-po-okresie: spelnione
@@ -446,12 +473,14 @@ closed:
     testowanie-srodkow: spelnione
     odtwarzanie: spelnione
     szkolenia: spelnione
+    dane-produkcyjne-w-testach: spelnione
     zgloszenie-naruszenia: spelnione
     rejestr-naruszen: spelnione
     zawiadomienie-osob: spelnione
     naruszenie-u-przetwarzajacego: spelnione
     dpia-potrzeba: spelnione
     dpia-wykonanie: spelnione
+    konsultacje-uprzednie: nie-dotyczy
     iod-wyznaczenie: spelnione
     iod-kontakt: spelnione
     iod-pozycja: spelnione
@@ -459,8 +488,6 @@ closed:
     przedstawiciel-w-unii: nie-dotyczy
     faza-projektowania: spelnione
     domyslna-ochrona: spelnione
-    iod-zawiadomienie-uodo: spelnione
-    iod-dane-na-stronie: spelnione
     marketing-zgoda: spelnione
     cookies: spelnione
     dane-kandydatow-i-pracownikow: spelnione
@@ -471,7 +498,9 @@ previous:
   on: 2026-12-22
   results:
     podstawa-prawna: spelnione
+    ograniczenie-celu: spelnione
     zgoda: czesciowo
+    zgoda-oddzielona: spelnione
     zgoda-dziecka: nie-dotyczy
     dane-szczegolne: spelnione
     minimalizacja: spelnione
@@ -481,17 +510,17 @@ previous:
     sprzeciw-marketing: spelnione
     rejestr-czynnosci: spelnione
     rejestr-pokrycie: spelnione
-    rejestr-przetwarzajacego: nie-dotyczy
     wybor-przetwarzajacych: spelnione
     umowy-powierzenia: niespelnione
-    dalsze-powierzenie: nie-dotyczy
     wspoladministratorzy: nie-dotyczy
     polecenie-administratora: spelnione
+    rola-przetwarzajacego: nie-dotyczy
     zadania-termin: spelnione
     dostep-kopia: spelnione
     sprostowanie-usuniecie: spelnione
     powiadomienie-odbiorcow: spelnione
     przenoszenie: spelnione
+    sprzeciw: nie-dotyczy
     decyzje-automatyczne: nie-dotyczy
     okresy: spelnione
     usuwanie-po-okresie: spelnione
@@ -499,12 +528,14 @@ previous:
     testowanie-srodkow: spelnione
     odtwarzanie: spelnione
     szkolenia: spelnione
+    dane-produkcyjne-w-testach: spelnione
     zgloszenie-naruszenia: spelnione
     rejestr-naruszen: spelnione
     zawiadomienie-osob: spelnione
     naruszenie-u-przetwarzajacego: spelnione
     dpia-potrzeba: spelnione
     dpia-wykonanie: spelnione
+    konsultacje-uprzednie: nie-dotyczy
     iod-wyznaczenie: spelnione
     iod-kontakt: spelnione
     iod-pozycja: spelnione
@@ -512,8 +543,6 @@ previous:
     przedstawiciel-w-unii: nie-dotyczy
     faza-projektowania: spelnione
     domyslna-ochrona: spelnione
-    iod-zawiadomienie-uodo: spelnione
-    iod-dane-na-stronie: spelnione
     marketing-zgoda: spelnione
     cookies: spelnione
     dane-kandydatow-i-pracownikow: spelnione
@@ -539,11 +568,13 @@ states:
     - "zlecenia-nfz: Dane dotyczące zdrowia (art. 9 RODO)"
     - "zlecenia-nfz: Dane identyfikacyjne (imię, nazwisko, login)"
     - "zlecenia-nfz: Numery identyfikacyjne i dokumentów (PESEL, NIP, dowód osobisty)"
-  4f53cda18c2b: []
-  575b6ebf1e04:
+  4bbb16326138:
     - "zamowienia: Firma kurierska"
     - "zamowienia: Operator płatności"
+    - "zlecenia-nfz: Dostawca hostingu (podmiot przetwarzający, przykład)"
+    - "zlecenia-nfz: Dostawca platformy sklepu (podmiot przetwarzający, przykład)"
     - "zlecenia-nfz: Narodowy Fundusz Zdrowia"
+  4f53cda18c2b: []
   6096709d3a5f:
     - "klienci.email: Dane kontaktowe (e-mail, telefon)"
     - "klienci.haslo_hash: Dane uwierzytelniające (hasła, kody zabezpieczające)"

@@ -15,20 +15,20 @@ npx @stonekeep/cli advise --lang en       # po angielsku
 Każda porada ma priorytet, wyjaśnienie, konkretne działanie (często gotową komendę) i podstawę prawną.
 Stonekeep sprawdza m.in.:
 
-| Porada                                         | Priorytet | Podstawa                       |
-| ---------------------------------------------- | --------- | ------------------------------ |
-| Brak rejestru czynności przetwarzania          | wysoki    | art. 30 ust. 1 i 5 RODO        |
-| Hasło przechowywane jawnie (kolumna `haslo`)   | wysoki    | art. 32 RODO                   |
-| Dane o zdrowiu bez przesłanki z art. 9         | wysoki    | art. 9 ust. 2, art. 35 RODO    |
-| Przekazanie danych poza EOG bez zabezpieczenia | wysoki    | art. 44–46 RODO                |
-| PESEL, NIP, numer dowodu w bazie               | średni    | art. 5 ust. 1 lit. c, 32, 87   |
-| Dane finansowe                                 | średni    | art. 32 RODO                   |
-| Odbiorcy: sprawdź umowy powierzenia            | średni    | art. 28 ust. 3 RODO            |
-| Tabele z danymi poza rejestrem                 | średni    | art. 5, 6, 30 RODO             |
-| Brak IOD przy danych szczególnych kategorii    | średni    | art. 37 RODO                   |
-| Data urodzenia (usługi dla dzieci)             | niski     | art. 8 ust. 1 RODO             |
-| Adresy IP i identyfikatory urządzeń            | niski     | motyw 30, art. 5 ust. 1 lit. e |
-| Brak kontroli w CI, brak pakietu dokumentów    | niski     | art. 25, art. 5 ust. 2 RODO    |
+| Porada                                                                                           | Priorytet | Podstawa                               |
+| ------------------------------------------------------------------------------------------------ | --------- | -------------------------------------- |
+| Brak rejestru czynności przetwarzania                                                            | wysoki    | art. 30 ust. 1 i 5 RODO                |
+| Hasło przechowywane jawnie (kolumna `haslo`)                                                     | wysoki    | art. 32 RODO                           |
+| Dane o zdrowiu bez przesłanki z art. 9                                                           | wysoki    | art. 9 ust. 2, art. 35 RODO            |
+| Przekazanie poza EOG: rejestr nie nazywa podstawy (wysoki tylko dla art. 49 ust. 1 akapit drugi) | średni    | art. 30 ust. 1 lit. e, art. 44–46 RODO |
+| PESEL, NIP, numer dowodu w bazie                                                                 | średni    | art. 5 ust. 1 lit. c, 32, 87           |
+| Dane finansowe                                                                                   | średni    | art. 32 RODO                           |
+| Odbiorcy: sprawdź umowy powierzenia                                                              | średni    | art. 28 ust. 3 RODO                    |
+| Tabele z danymi poza rejestrem                                                                   | średni    | art. 5, 6, 30 RODO                     |
+| Brak IOD przy danych szczególnych kategorii                                                      | średni    | art. 37 RODO                           |
+| Data urodzenia (usługi dla dzieci)                                                               | niski     | art. 8 ust. 1 RODO                     |
+| Adresy IP i identyfikatory urządzeń                                                              | niski     | motyw 30, art. 5 ust. 1 lit. e         |
+| Brak kontroli w CI, brak pakietu dokumentów                                                      | niski     | art. 25, art. 5 ust. 2 RODO            |
 
 **Rejestr czynności: przepis się zmienia.** Dziś zwolnienie z art. 30 ust. 5 dla podmiotów poniżej 250
 pracowników nie obejmuje przetwarzania, które nie jest sporadyczne, więc rejestr dotyczy prawie każdej

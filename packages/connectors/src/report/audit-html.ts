@@ -20,13 +20,6 @@ export interface AuditPageTexts {
   marks: Readonly<Record<Report['outdated'][number]['state'], string>>;
 }
 
-const LOOK: Readonly<Record<Report['state'], { look: string; shape: string }>> = {
-  nierozpoczety: { look: 'to_complete', shape: 'tri' },
-  roboczy: { look: 'to_complete', shape: 'tri' },
-  'do-przejrzenia': { look: 'to_complete', shape: 'tri' },
-  zakonczony: { look: 'closed', shape: 'sq2' },
-};
-
 /** A day that does not break between its parts. */
 const nb = (iso: string | undefined): string => dayPl(iso).replace(/ /g, '&nbsp;');
 
@@ -50,13 +43,15 @@ section{margin:0 0 4mm}h2{margin-bottom:1.4mm}p{margin-bottom:1.6mm}
 .sum dd ul{margin:.6mm 0 0;padding-left:4.4mm}.sum dd li{margin:0 0 .5mm}
 .hi{font-weight:700;border-bottom:1.4pt solid #161616;white-space:nowrap}
 .draft{border:1pt solid #161616;padding:1.4mm 2.6mm;margin:0 0 3mm}
+.fin{margin:0 0 3mm;padding:0 0 2mm;border-bottom:1pt solid #161616}.fin .w{font:700 13pt/1.25 Georgia,"Times New Roman","Noto Serif",serif;margin:0 0 1mm}.fin p{margin:0 0 1mm}
+.own{font-weight:600}
 .cp{border-left:.8pt solid #161616;padding:.4mm 0 .4mm 2.6mm;margin:0 0 3mm;break-inside:avoid}
 .cp.bad{border-left:3pt solid #161616}.cp.open{border-left:3pt double #161616}
 .cp h4{font:600 10pt/1.3 "Segoe UI",system-ui,sans-serif;margin:0 0 .8mm}
 .cp .src{color:#333;margin:0 0 .8mm}
 .cp dl{margin:0}.cp dt{font-weight:600}
 .fl{padding:0;list-style:none}.fl li{margin:0 0 .5mm}.fl .w{color:#333;font-family:Consolas,"Liberation Mono",Menlo,monospace;font-size:8.5pt}
-@media screen{body{font-size:15px;line-height:1.5}.page{max-width:940px}.page p,.page li,.page dt,.page dd,.meta,.proof,.state p{font-size:15px}.page h1{font-size:27px}.page h2{font-size:19px;margin:0 0 10px;padding-top:8px}h3{font-size:17px;margin:22px 0 8px}.cp h4{font-size:15.5px;margin-bottom:4px}.page section{margin-bottom:30px}.page p{margin-bottom:10px}li{margin-bottom:4px}.badge{font-size:14px}.kod{font-size:14px}.id{font-size:12.5px}.fl .w{font-size:13px}.state{padding:12px 16px;margin-bottom:16px}.state .w{font-size:22px}.draft{padding:10px 14px;margin-bottom:22px}.sum dt,.sum dd{padding:7px 10px 7px 0}.sum{margin-bottom:14px}.cp{padding:2px 0 2px 14px;margin-bottom:18px}}
+@media screen{body{font-size:15px;line-height:1.5}.page{max-width:940px}.page p,.page li,.page dt,.page dd,.meta,.proof,.state p{font-size:15px}.page h1{font-size:27px}.page h2{font-size:19px;margin:0 0 10px;padding-top:8px}h3{font-size:17px;margin:22px 0 8px}.cp h4{font-size:15.5px;margin-bottom:4px}.page section{margin-bottom:30px}.page p{margin-bottom:10px}li{margin-bottom:4px}.badge{font-size:14px}.kod{font-size:14px}.id{font-size:12.5px}.fl .w{font-size:13px}.state{padding:12px 16px;margin-bottom:16px}.state .w{font-size:22px}.fin{margin-bottom:18px;padding-bottom:10px}.fin .w{font-size:22px;margin-bottom:6px}.fin p{font-size:15px;margin-bottom:6px}.draft{padding:10px 14px;margin-bottom:22px}.sum dt,.sum dd{padding:7px 10px 7px 0}.sum{margin-bottom:14px}.cp{padding:2px 0 2px 14px;margin-bottom:18px}}
 @media screen and (max-width:760px){.page{padding:18px 16px 40px;margin:0;max-width:none}.state{flex-wrap:wrap}.state .w{max-width:none}
 .sum{grid-template-columns:1fr}.sum dt{border-bottom:0;padding-bottom:0}.sum dd{padding-top:2px}}`;
 
@@ -64,8 +59,12 @@ const who = (by: string | undefined, on: string | undefined): string =>
   by === undefined ? '' : ` <span class="proof">(${esc(by)}, ${nb(on)})</span>`;
 
 export function renderAuditHtml(r: Report, texts: AuditPageTexts): string {
-  // a finished audit with a late action does not get the calm mark of a finished one
-  const st = r.alert ? LOOK.roboczy : LOOK[r.state];
+  // A finished review gets no frame and no mark: a framed "finished" reads as a certificate. Only a state
+  // that asks for work is boxed, and so is a finished review with an action past its deadline.
+  const head =
+    r.state === 'zakonczony' && !r.alert
+      ? `<div class="fin" role="group" aria-label="Stan przeglądu"><p class="w">${code(r.stateWord)}</p><p class="own">${esc(r.ownReview)}</p><p>${code(r.stateLead)}</p></div>`
+      : `<div class="state to_complete" role="group" aria-label="Stan przeglądu">${shape('tri')}<span class="w">${code(r.stateWord)}</span><p><span class="own">${esc(r.ownReview)}</span> ${code(r.stateLead)}</p></div>`;
   const summary = `<dl class="sum">${r.summary
     .map(
       (l) =>
@@ -124,7 +123,11 @@ export function renderAuditHtml(r: Report, texts: AuditPageTexts): string {
         ? ''
         : ` <span class="badge to_complete">${esc(texts.marks[c.state])}</span>`;
     const rows = [
-      `<dt>Wynik</dt><dd><b>${c.state === 'brak' ? '' : esc(c.resultWord)}</b>${mark}${who(c.by, c.on)}</dd>`,
+      `<dt>Wynik</dt><dd><b>${c.state === 'brak' ? '' : esc(c.resultWord)}</b>${mark}${who(c.by, c.on)}${
+        c.inherited !== undefined
+          ? ` <span class="proof">z odpowiedzi na punkt <span class="kod">${esc(c.inherited)}</span>, która dotyczy całego obszaru</span>`
+          : ''
+      }</dd>`,
       c.evidence !== undefined
         ? `<dt>Dowód wskazany przez człowieka</dt><dd>${esc(c.evidence)}</dd>`
         : '',
@@ -138,6 +141,7 @@ export function renderAuditHtml(r: Report, texts: AuditPageTexts): string {
       c.needsFinding
         ? '<dt>Uwaga</dt><dd><b>Brakuje ustalenia i działania naprawczego.</b></dd>'
         : '',
+      ...c.against.map((n) => `<dt>Fakt wbrew odpowiedzi</dt><dd><b>${code(n)}</b></dd>`),
       ...c.notes.map((n) => `<dt>Uwaga programu</dt><dd>${code(n)}</dd>`),
     ].join('');
     return `<div class="cp${c.state !== 'ok' ? ' open' : bad ? ' bad' : ''}"><h4>${esc(c.question)}</h4><p class="src"><span class="kod">${esc(c.id)}</span> · ${esc(c.legal)} · ${esc(c.kindWord)}</p><dl>${rows}</dl></div>`;
@@ -152,7 +156,7 @@ export function renderAuditHtml(r: Report, texts: AuditPageTexts): string {
       (f) =>
         `<h3>${esc(f.label)}</h3>${
           !f.known
-            ? `<p><b>Nie sprawdzono:</b> ${code(f.missing ?? '')}.</p>`
+            ? `<p><b>${f.unreadable ? 'Nie odczytano' : 'Nie sprawdzono'}:</b> ${code(f.missing ?? '')}.</p>`
             : f.entries.length === 0
               ? `<p class="nil">Program nic nie znalazł w ${esc(f.source)}.</p>`
               : `<ul class="fl">${f.entries
@@ -160,7 +164,7 @@ export function renderAuditHtml(r: Report, texts: AuditPageTexts): string {
                     (e) =>
                       `<li>${esc(e.text)}${e.where !== undefined ? ` <span class="w">[${esc(e.where)}]</span>` : ''}</li>`,
                   )
-                  .join('')}${f.more > 0 ? `<li>i jeszcze ${f.more}</li>` : ''}</ul>`
+                  .join('')}${f.more > 0 ? `<li>${esc(f.moreText)}</li>` : ''}</ul>`
         }`,
     )
     .join('');
@@ -181,14 +185,14 @@ export function renderAuditHtml(r: Report, texts: AuditPageTexts): string {
 <h1>${esc(r.title)}</h1>
 <p class="meta"><span><b>Administrator:</b> ${or(r.controller, 'nie wskazano w rejestrze')}</span><span><b>Stan na dzień:</b> ${dayPl(r.asOf)}</span></p>
 </header>
-<div class="state ${st.look}" role="group" aria-label="Stan audytu">${shape(st.shape)}<span class="w">${esc(r.stateWord)}</span><p>${code(r.stateLead)}</p></div>
+${head}
 <p class="draft">${esc(texts.disclaimer)}</p>
 ${section('s-sum', 'W skrócie', summary)}
 ${section('s-find', `Ustalenia i działania naprawcze${r.findings.length > 0 ? ` (${r.findings.length})` : ''}`, findings)}
 ${comparison !== '' ? section('s-cmp', 'Porównanie z poprzednim zakończeniem', comparison) : ''}
 ${r.outdated.length > 0 ? section('s-old', `Do ponownego przejrzenia (${r.outdated.length})`, `<ul>${outdated}</ul>`) : ''}
 ${r.unanswered.length > 0 ? section('s-open', `Punkty bez odpowiedzi (${r.unanswered.length})`, `<ul>${r.unanswered.map((u) => `<li>${esc(u.question)} <span class="id">${esc(u.id)}</span></li>`).join('')}</ul>`) : ''}
-${r.unchecked.length > 0 ? section('s-unch', 'Czego program nie sprawdził', `<p>„Nie sprawdzono” znaczy, że program nie miał pliku, z którego bierze fakty. To nie to samo, co „nic nie znaleziono”.</p><ul>${r.unchecked.map((u) => `<li><b>${esc(u.label)}:</b> ${code(u.missing)}</li>`).join('')}</ul>`) : ''}
+${r.unchecked.length > 0 ? section('s-unch', 'Czego program nie sprawdził', `<p>„Nie sprawdzono” znaczy, że program nie miał pliku, z którego bierze fakty, a „nie odczytano”, że plik jest, ale program nie umiał go przeczytać. Żadne z nich nie znaczy „nic nie znaleziono”.</p><ul>${r.unchecked.map((u) => `<li><b>${esc(u.label)}:</b> ${code(u.missing)}</li>`).join('')}</ul>`) : ''}
 ${section('s-all', 'Załącznik 1: wszystkie punkty kontrolne', annex)}
 ${section('s-facts', 'Załącznik 2: fakty z projektu', `<p>Fakty pokazuje program, z plikiem i wierszem. Żaden fakt nie odpowiada sam na punkt kontrolny: ocenę daje człowiek.</p>${facts}`)}
 ${section('s-src', 'Źródła i zastrzeżenia', list([...texts.sources, texts.fingerprint], ''))}

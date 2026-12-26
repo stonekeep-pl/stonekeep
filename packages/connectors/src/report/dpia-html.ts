@@ -96,7 +96,11 @@ tr{padding:8px 0;border-bottom:.5pt solid #777}tbody th,td{border:0;padding:2px 
 td::before{content:attr(data-l) ": ";font-weight:600;color:#333}td.e{display:none}}`;
 
 export function renderDpiaHtml(d: Doc, texts: DpiaPageTexts): string {
-  const st = LOOK[d.state];
+  // closed on a condition is not the full square: a measure it counts on does not work yet
+  const st =
+    d.conditionalUntil !== undefined
+      ? { look: 'closed_unfulfilled', shape: 'half' }
+      : LOOK[d.state];
   const title = `Ocena skutków dla ochrony danych: ${d.activity.name}`;
   const answer = (id: string): string => {
     const a = d.answers.find((x) => x.id === id);
@@ -125,7 +129,7 @@ export function renderDpiaHtml(d: Doc, texts: DpiaPageTexts): string {
       : section(
           's-all',
           'Ryzyka w skrócie',
-          `<p>Prawdopodobieństwo / waga skutku dla osoby, każde w skali od 1 do 4, tak jak wybrał je człowiek. Skala i szczegóły są w punkcie 4.</p>${table(
+          `<p>Prawdopodobieństwo / waga skutku dla osoby, każde w skali od 1 do 4, tak jak wybrał je człowiek. Gdy środek jeszcze nie działa, są dwie wartości: na dziś i po wdrożeniu. Skala i szczegóły są w punkcie 4.</p>${table(
             [
               ['Ryzyko', 't'],
               ['Przed środkami', 's'],
@@ -138,8 +142,14 @@ export function renderDpiaHtml(d: Doc, texts: DpiaPageTexts): string {
               r.notApplicable !== undefined ? 'nie występuje' : or(r.beforeShort, 'brak oceny'),
               r.notApplicable !== undefined
                 ? ''
-                : or(r.afterShort, 'brak oceny') +
-                  (r.pointsHigh ? ' <span class="hi">wysokie</span>' : ''),
+                : (r.todayShort !== undefined
+                    ? `dziś <span class="nb">${esc(r.todayShort)}</span>; po wdrożeniu <span class="nb">${or(r.afterShort, '')}</span>`
+                    : or(r.afterShort, 'brak oceny')) +
+                  (r.pointsHigh
+                    ? ' <span class="hi">obie ≥ 3</span>'
+                    : r.severe
+                      ? ' <span class="hi">waga 4</span>'
+                      : ''),
               r.measures.map((m) => esc(m.line)).join('; '),
               r.by === undefined ? '' : `${esc(r.by)}, <span class="nb">${dayPl(r.on)}</span>`,
             ]),
@@ -238,6 +248,12 @@ export function renderDpiaHtml(d: Doc, texts: DpiaPageTexts): string {
       : ''
   }</div>`;
 
+  const mark = (r: Doc['risks'][number]): string =>
+    r.pointsHigh
+      ? '. <b>Obie wartości co najmniej 3</b> (patrz punkt 7)'
+      : r.severe
+        ? '. <b>Waga 4</b> (patrz punkt 7)'
+        : '';
   const risks =
     `<p>${esc(texts.scaleIntro)}</p>` +
     table(
@@ -268,17 +284,24 @@ export function renderDpiaHtml(d: Doc, texts: DpiaPageTexts): string {
               ? '<p><b>Brak oceny.</b></p>'
               : `<ul><li>Przed zastosowaniem środków: ${esc(r.before)}</li><li>Środki: ${
                   r.measures.length > 0 ? r.measures.map((m) => esc(m.line)).join('; ') : 'żadnych'
-                }</li><li>Po zastosowaniu środków: ${or(r.after, 'brak oceny')}${
-                  r.pointsHigh ? '. <b>Wskazuje na wysokie ryzyko szczątkowe</b>' : ''
-                }</li></ul><p>${stamp(r)}</p>`;
+                }</li>${
+                  r.today !== undefined
+                    ? `<li>Dziś, ze środkami, które już działają: ${esc(r.today)}${mark(r)}</li><li>Po wdrożeniu środków w toku: ${or(r.after, 'brak oceny')}</li>`
+                    : `<li>Po zastosowaniu środków: ${or(r.after, 'brak oceny')}${mark(r)}</li>`
+                }</ul><p>${stamp(r)}</p>`;
         return `<div class="risk"><h3>${esc(r.title)}${MARK[r.state]}</h3><p>Co może spotkać osobę: ${esc(r.harm)}</p>${source}<div class="judge"><p class="kind">Ocena człowieka</p>${judged}</div></div>`;
       })
-      .join('');
+      .join('') +
+    (d.removed.length === 0
+      ? ''
+      : `<div class="judge"><p class="kind">Co usunięto z oceny</p><ul>${d.removed
+          .map((r) => `<li>${esc(r.what)}. Powód: ${esc(r.reason)}${stamp(r)}</li>`)
+          .join('')}</ul></div>`);
 
   const planned =
     d.summary.openMeasures.length === 0
       ? ''
-      : `<p>Środki w toku: jeszcze nie działają, a ocena po środkach już je uwzględnia.</p>${table(
+      : `<p>Środki w toku: jeszcze nie działają. Ryzyka, których dotyczą, mają osobno wartość na dziś i wartość po wdrożeniu.</p>${table(
           [
             ['Środek', 't'],
             ['Ryzyko', 'm'],
@@ -288,32 +311,65 @@ export function renderDpiaHtml(d: Doc, texts: DpiaPageTexts): string {
           d.summary.openMeasures.map((m) => [
             esc(m.text),
             esc(m.riskTitle),
-            m.due === undefined
-              ? 'bez terminu'
-              : dayPl(m.due) + (m.overdue ? ' <span class="hi">minął</span>' : ''),
-            or(m.owner, 'nie wskazano'),
+            dayPl(m.due) + (m.overdue ? ' <span class="hi">minął</span>' : ''),
+            esc(m.owner),
           ]),
         )}`;
 
   const high = d.risks.filter((r) => r.pointsHigh);
+  const severe = d.risks.filter((r) => r.severe && !r.pointsHigh);
   const pc = d.priorConsultation;
   const consultation =
-    `<p>${
-      high.length > 0
-        ? `Ryzyka, które po zastosowaniu środków wskazują na wysokie ryzyko szczątkowe: ${high.map((r) => esc(r.title)).join('; ')}.`
-        : 'Żadne ocenione ryzyko nie ma po zastosowaniu środków obu wartości co najmniej 3.'
-    }</p><div class="judge"><p class="kind">Odpowiedź człowieka</p><p>Czy pozostaje wysokie ryzyko: ${
+    `<div class="judge"><p class="kind">Odpowiedź człowieka</p><p>Czy po zastosowaniu środków pozostaje wysokie ryzyko: ${
       pc === undefined
         ? '<b>brak odpowiedzi</b>.'
         : `<b>${esc(pc.answer)}</b>${MARK[pc.state]}. ${esc(pc.reason)}${stamp(pc)}`
     }</p></div>` +
+    (high.length + severe.length > 0
+      ? `<div class="fact"><p class="kind">Oceny ryzyka z punktu 4, stan na dziś</p><p>Zestawienie dla osoby, która odpowiada na to pytanie; niczego nie rozstrzyga.</p><ul>${high
+          .map((r) => `<li>Obie wartości co najmniej 3: ${esc(r.title)}</li>`)
+          .join('')}${severe
+          .map(
+            (r) =>
+              `<li>Waga 4, skutek nieodwracalny, także przy małym prawdopodobieństwie: ${esc(r.title)}</li>`,
+          )
+          .join('')}</ul></div>`
+      : '') +
     (pc?.answer === 'tak'
       ? '<p><b>Przed rozpoczęciem przetwarzania administrator konsultuje się z Prezesem UODO</b> (art. 36 ust. 1 RODO). Organ ma na pisemne zalecenie do ośmiu tygodni od wpłynięcia wniosku i może ten termin przedłużyć o sześć tygodni (art. 36 ust. 2).</p>'
       : '');
 
+  const who = `<p>${
+    d.summary.assessors.length === 0
+      ? 'Nikt jeszcze nie odpowiadał na pytania tej oceny.'
+      : `Ocenę przeprowadza administrator (art. 35 ust. 1 RODO). Na pytania odpowiadały i ryzyka oceniały role: ${esc(d.summary.assessors.join(', '))}. Kto wpisał którą odpowiedź, stoi przy niej.`
+  }</p><div class="judge"><p class="kind">Inspektor ochrony danych (art. 35 ust. 2 RODO)</p><p>${
+    d.dpoOpinion === undefined
+      ? '<b>Brak zapisu konsultacji.</b>'
+      : `${d.dpoOpinion.none ? '' : `${esc(d.dpoLead)} Zalecenia: `}${esc(d.dpoOpinion.text)}${MARK[d.dpoOpinion.state]}${stamp(d.dpoOpinion)}`
+  }</p>${
+    d.dpoAlsoWrote.length > 0
+      ? `<p><b>Uwaga:</b> rola, która wydała zalecenia inspektora, sama wpisała też: ${esc(d.dpoAlsoWrote.join(', '))}. Inspektor nie powinien opiniować własnej pracy (art. 38 ust. 6 RODO: konflikt interesów); te części powinna wpisać albo potwierdzić osoba działająca za administratora.</p>`
+      : ''
+  }</div>${
+    d.dpoOpinion !== undefined && !d.dpoOpinion.none
+      ? `<div class="judge"><p class="kind">Stanowisko administratora</p><p>Czy administrator przyjmuje zalecenia: ${
+          d.dpoResponse === undefined
+            ? '<b>brak odpowiedzi</b>.'
+            : `<b>${esc(d.dpoResponse.answer)}</b>${MARK[d.dpoResponse.state]}.${
+                d.dpoResponse.reason !== undefined
+                  ? ` Uzasadnienie: ${esc(d.dpoResponse.reason)}`
+                  : ''
+              }${stamp(d.dpoResponse)}`
+        }</p></div>`
+      : ''
+  }`;
+
   const decision =
     (d.state === 'zakonczona' && d.decision !== undefined
-      ? `<p><b>Ocena zakończona.</b>${stamp(d.decision)}</p>`
+      ? d.conditionalUntil !== undefined
+        ? `<p><b>Ocena zakończona warunkowo.</b>${stamp(d.decision)}</p><p>Środki w toku z punktu 5 mają zacząć działać do ${dayPl(d.conditionalUntil)}. Do tego dnia obowiązują wartości ryzyka „na dziś”. Po terminie stonekeep dpia sprawdz zgłosi każdy środek, którego nikt nie oznaczył jako działający.</p>`
+        : `<p><b>Ocena zakończona.</b>${stamp(d.decision)}</p>`
       : d.decision !== undefined
         ? `<p>Decyzję o zakończeniu zapisano${stamp(d.decision)}, ale od tego czasu ocena albo projekt się zmieniły. <b>Decyzja wymaga potwierdzenia.</b></p>`
         : '<p><b>Brak decyzji.</b> Ocena nie jest zakończona.</p>') +
@@ -348,11 +404,11 @@ ${d.outdated.length > 0 ? section('s-old', `Do ponownego przejrzenia (${d.outdat
 ${d.notes.length > 0 ? section('s-notes', 'Zmiany, które nie podważają odpowiedzi', list(d.notes, '')) : ''}
 ${overview}
 ${section('s-need', '1. Czy ocena skutków jest potrzebna', screening)}
-${section('s-desc', '2. Opis przetwarzania (art. 35 ust. 7 lit. a RODO)', facts + answer('opis') + answer('skala') + answer('interes'))}
-${section('s-nec', '3. Niezbędność i proporcjonalność (art. 35 ust. 7 lit. b RODO)', answer('niezbednosc'))}
+${section('s-desc', '2. Opis przetwarzania (art. 35 ust. 7 lit. a RODO)', facts + answer('opis') + answer('skala') + answer('interes') + answer('tajemnica') + answer('art22') + answer('drogi'))}
+${section('s-nec', '3. Niezbędność i proporcjonalność (art. 35 ust. 7 lit. b RODO)', answer('niezbednosc') + answer('prawa'))}
 ${section('s-risk', '4. Ryzyko naruszenia praw lub wolności osób (art. 35 ust. 7 lit. c RODO)', risks)}
-${section('s-meas', '5. Środki planowane w celu zaradzenia ryzyku (art. 35 ust. 7 lit. d RODO)', `<p>Środki przypisane do ryzyk są w punkcie 4.</p><div class="fact"><p class="kind">Fakt z rejestru czynności: środki wspólne</p>${list(d.sharedMeasures, 'Rejestr nie opisuje środków.')}</div>${planned}${answer('prawa')}`)}
-${section('s-who', '6. Kto brał udział', `<div class="judge"><p class="kind">Inspektor ochrony danych (art. 35 ust. 2 RODO)</p><p>${d.dpoOpinion === undefined ? `<b>Brak zapisu konsultacji.</b>` : `${esc(d.dpoOpinion.text)}${MARK[d.dpoOpinion.state]}${stamp(d.dpoOpinion)}`}</p></div>${answer('opinie-osob')}`)}
+${section('s-meas', '5. Środki planowane w celu zaradzenia ryzyku (art. 35 ust. 7 lit. d RODO)', `<p>Środki przypisane do ryzyk są w punkcie 4.</p><div class="fact"><p class="kind">Fakt z rejestru czynności: środki wspólne</p>${list(d.sharedMeasures, 'Rejestr nie opisuje środków.')}</div>${planned}`)}
+${section('s-who', '6. Kto brał udział', who + answer('opinie-osob'))}
 ${section('s-36', '7. Uprzednie konsultacje z organem nadzorczym (art. 36 ust. 1 RODO)', consultation)}
 ${section('s-dec', '8. Decyzja i następny przegląd', decision)}
 ${annex}

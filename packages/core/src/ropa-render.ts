@@ -31,6 +31,11 @@ interface Labels {
   recipients: string;
   transfers: string;
   noSafeguard: string;
+  /** Beside a transfer whose ground the record does not name; nothing is missing in the record. */
+  unnamedSafeguard: string;
+  art49Second: string;
+  advice: string;
+  adviceIntro: string;
   retention: string;
   security: string;
   appendix: string;
@@ -67,7 +72,12 @@ const EN: Labels = {
   dataCategories: '(c) Categories of personal data',
   recipients: '(d) Categories of recipients',
   transfers: '(e) Transfers to third countries or international organisations',
-  noSafeguard: 'safeguard not specified',
+  noSafeguard: 'documentation of safeguards missing',
+  unnamedSafeguard: 'ground of the transfer not named in the record',
+  art49Second: 'Art. 49(1) second subparagraph',
+  advice: 'Advice',
+  adviceIntro:
+    'Nothing below is a gap of the record. The record documents safeguards only for transfers under the second subparagraph of Art. 49(1) (Art. 30(1)(e) GDPR).',
   retention: '(f) Time limits for erasure',
   security: '(g) Technical and organisational security measures',
   appendix: 'Appendix: fields by activity',
@@ -116,7 +126,10 @@ const EN: Labels = {
     'no-personal-data': () => 'no categories of personal data listed',
     'missing-special-category-condition': () =>
       'special-category or health data without an Art. 9(2) condition',
-    'transfer-without-safeguard': (s) => `transfer to ${s} without a Chapter V safeguard`,
+    'transfer-without-safeguard': (s) =>
+      `transfer to ${s} under Art. 49(1) second subparagraph without the documentation of suitable safeguards that Art. 30(1)(e) asks for`,
+    'transfer-safeguard-unnamed': (s) =>
+      `transfer to ${s}: the record does not name its ground (e.g. an adequacy decision, Art. 45, or standard contractual clauses, Art. 46). The record need not document it, but the transfer needs one; naming it in \`safeguard\` makes it easy to show`,
     'no-security-measures': () => 'no security measures described',
     'uncovered-entity': (s) =>
       `entity \`${s}\` holds personal data but no processing activity covers it`,
@@ -146,7 +159,12 @@ const PL: Labels = {
   dataCategories: '(c) Kategorie danych osobowych',
   recipients: '(d) Kategorie odbiorców',
   transfers: '(e) Przekazania do państwa trzeciego lub organizacji międzynarodowej',
-  noSafeguard: 'nie wskazano zabezpieczenia',
+  noSafeguard: 'brak dokumentacji zabezpieczeń',
+  unnamedSafeguard: 'rejestr nie nazywa podstawy przekazania',
+  art49Second: 'art. 49 ust. 1 akapit drugi',
+  advice: 'Wskazówki',
+  adviceIntro:
+    'To nie są braki rejestru. Rejestr dokumentuje zabezpieczenia tylko dla przekazań z art. 49 ust. 1 akapit drugi (art. 30 ust. 1 lit. e RODO).',
   retention: '(f) Planowane terminy usunięcia danych',
   security: '(g) Techniczne i organizacyjne środki bezpieczeństwa',
   appendix: 'Załącznik: pola według czynności',
@@ -197,7 +215,9 @@ const PL: Labels = {
     'missing-special-category-condition': () =>
       'szczególne kategorie danych lub dane o zdrowiu bez przesłanki z art. 9 ust. 2 RODO',
     'transfer-without-safeguard': (s) =>
-      `przekazanie do: ${s} bez zabezpieczenia z rozdziału V RODO`,
+      `przekazanie do: ${s} na podstawie art. 49 ust. 1 akapit drugi RODO bez dokumentacji odpowiednich zabezpieczeń, której wymaga art. 30 ust. 1 lit. e`,
+    'transfer-safeguard-unnamed': (s) =>
+      `przekazanie do: ${s}: rejestr nie nazywa jego podstawy (np. decyzja stwierdzająca odpowiedni stopień ochrony, art. 45, albo standardowe klauzule umowne, art. 46 RODO). Rejestr nie musi jej dokumentować, ale przekazanie musi ją mieć; wpisana w polu \`safeguard\` da się łatwo wykazać`,
     'no-security-measures': () => 'nie opisano środków bezpieczeństwa',
     'uncovered-entity': (s) =>
       `encja \`${s}\` zawiera dane osobowe, ale żadna czynność przetwarzania jej nie obejmuje`,
@@ -254,7 +274,12 @@ function activityTable(l: Labels, a: RopaActivity): string {
     [
       l.transfers,
       list(
-        a.transfers.map((t) => `${t.country}: ${t.safeguard ?? `**${l.noSafeguard}**`}`),
+        a.transfers.map(
+          (t) =>
+            `${t.country}${t.art49Second === true ? ` (${l.art49Second})` : ''}: ${
+              t.safeguard ?? (t.art49Second === true ? `**${l.noSafeguard}**` : l.unnamedSafeguard)
+            }`,
+        ),
         l.none,
       ),
     ],
@@ -313,6 +338,16 @@ export function renderRopaMarkdown(ropa: Ropa): string {
 
   if (ropa.issues.length > 0) {
     out.push(`## ${l.gaps}`, '', l.gapsIntro, '', ...ropa.issues.map((i) => issueLine(l, i)), '');
+  }
+  if (ropa.advice.length > 0) {
+    out.push(
+      `## ${l.advice}`,
+      '',
+      l.adviceIntro,
+      '',
+      ...ropa.advice.map((i) => issueLine(l, i)),
+      '',
+    );
   }
 
   const withFields = ropa.activities.filter((a) => a.dataCategories.length > 0);

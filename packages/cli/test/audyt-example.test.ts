@@ -1,5 +1,6 @@
 /**
- * The audit of the shop Rumianek, carried through by commands: every control point answered, three
+ * The audit of the shop Rumianek, carried through by commands: every control point answered (the
+ * points about work for other firms by one answer about the scope), three
  * findings, one corrective action accepted, the closing, the report. Then a change of the code and a
  * deadline that passes. The files of the example are what these steps write;
  * `STONEKEEP_WRITE_EXAMPLE=1` makes them again.
@@ -45,9 +46,19 @@ export const ANSWERS: readonly Answer[] = [
     'Rejestr czynności: każda z trzech czynności ma podstawę; przegląd rejestru z grudnia 2026 r.',
   ],
   [
+    'ograniczenie-celu',
+    's',
+    'Przegląd z grudnia 2026 r.: dane z zamówień i zleceń służą tylko realizacji i rozliczeniu; newsletter trafia wyłącznie na adresy z osobną zgodą. Notatka w folderze „RODO”.',
+  ],
+  [
     'zgoda',
     'c',
     'Formularz newslettera zapisuje dzień zgody, a link do wypisania jest w stopce każdej wiadomości.',
+  ],
+  [
+    'zgoda-oddzielona',
+    's',
+    'Formularz zamówienia: zgoda na newsletter to osobne pole, niezaznaczone z góry; zamówienie przechodzi bez niej. Zrzuty formularzy z grudnia 2026 r. w folderze „RODO”.',
   ],
   [
     'zgoda-dziecka',
@@ -95,17 +106,11 @@ export const ANSWERS: readonly Answer[] = [
     'Każda z czterech tabel z mapy danych ma czynność w rejestrze; sprawdzono na liście z tego punktu.',
   ],
   [
-    'rejestr-przetwarzajacego',
-    'x',
-    'Sklep nie przetwarza danych w imieniu innych administratorów.',
-  ],
-  [
     'wybor-przetwarzajacych',
     's',
     'Dla firmy kurierskiej i operatora płatności: ankiety dostawców z listopada 2026 r. w folderze „Dostawcy”.',
   ],
   ['umowy-powierzenia', 'n', ''],
-  ['dalsze-powierzenie', 'x', 'Sklep nie jest podmiotem przetwarzającym dla nikogo.'],
   [
     'wspoladministratorzy',
     'x',
@@ -115,6 +120,13 @@ export const ANSWERS: readonly Answer[] = [
     'polecenie-administratora',
     's',
     'Lista pięciu ról z dostępem do panelu, upoważnienia podpisane przy zatrudnieniu; przegląd uprawnień co pół roku, ostatni w październiku 2026 r.',
+  ],
+  // one answer about the scope: the other points of this area take it and are not asked
+  [
+    'rola-przetwarzajacego',
+    'x',
+    'Sklep przetwarza tylko dane własnych klientów i pacjentów; nie prowadzi systemów innych firm i nie ma dostępu do cudzych baz.',
+    OWNER,
   ],
   [
     'zadania-termin',
@@ -140,6 +152,11 @@ export const ANSWERS: readonly Answer[] = [
     'przenoszenie',
     's',
     'Eksport konta klienta do pliku JSON z panelu; przykładowy plik z konta testowego w folderze „RODO”.',
+  ],
+  [
+    'sprzeciw',
+    'x',
+    'Żadna czynność w rejestrze nie opiera się na prawnie uzasadnionym interesie ani na zadaniu publicznym; sprzeciw wobec marketingu ma osobny punkt.',
   ],
   [
     'decyzje-automatyczne',
@@ -177,6 +194,11 @@ export const ANSWERS: readonly Answer[] = [
     'Lista pięciu osób z dniem wprowadzenia; instrukcja „Co robić przy incydencie” wisi w biurze.',
   ],
   [
+    'dane-produkcyjne-w-testach',
+    's',
+    'Środowisko testowe działa na danych zmyślonych z generatora; przegląd komputerów zespołu z listopada 2026 r. nie znalazł zrzutów bazy. Notatka w folderze „Bezpieczeństwo”.',
+  ],
+  [
     'zgloszenie-naruszenia',
     's',
     'Procedura naruszeń z rolami i wzorem zgłoszenia w folderze „RODO”; próba z września 2026 r.',
@@ -207,12 +229,23 @@ export const ANSWERS: readonly Answer[] = [
     'Ocena skutków dla czynności zlecenia-nfz zakończona 21 grudnia 2026 r.; dokument ocena-zlecenia-nfz.html.',
   ],
   [
+    'konsultacje-uprzednie',
+    'x',
+    'Jedyna ocena skutków (zlecenia-nfz) nie wskazała wysokiego ryzyka, które zostaje po zastosowaniu środków; odpowiedź jest zapisana w pliku ocen.',
+    OWNER,
+  ],
+  [
     'iod-wyznaczenie',
     's',
     'Notatka z analizy art. 37 ust. 1 z marca 2026 r.; inspektor wyznaczony dobrowolnie, dokument wyznaczenia w folderze „RODO”.',
     OWNER,
   ],
-  ['iod-kontakt', 's', 'Kontakt do inspektora jest w stopce sklepu i w każdej klauzuli.', OWNER],
+  [
+    'iod-kontakt',
+    's',
+    'Strona „Ochrona danych” podaje imię, nazwisko i adres e-mail inspektora od dnia wyznaczenia; potwierdzenie zawiadomienia Prezesa UODO z marca 2026 r., złożonego 9 dni po wyznaczeniu, jest w folderze „RODO”.',
+    OWNER,
+  ],
   [
     'iod-pozycja',
     's',
@@ -234,18 +267,6 @@ export const ANSWERS: readonly Answer[] = [
     'domyslna-ochrona',
     's',
     'Przegląd formularzy z grudnia 2026 r.: telefon jest nieobowiązkowy, recenzje publikowane są bez nazwiska.',
-  ],
-  [
-    'iod-zawiadomienie-uodo',
-    's',
-    'Potwierdzenie zawiadomienia Prezesa UODO z marca 2026 r. w folderze „RODO”: złożone 9 dni po wyznaczeniu inspektora.',
-    OWNER,
-  ],
-  [
-    'iod-dane-na-stronie',
-    's',
-    'Strona „Ochrona danych” w sklepie podaje imię, nazwisko i adres e-mail inspektora od dnia wyznaczenia.',
-    OWNER,
   ],
   [
     'marketing-zgoda',
@@ -369,7 +390,10 @@ describe('the audit of the shop Rumianek', () => {
   });
 
   it('is carried through by commands; closing is refused until nothing is missing', async () => {
-    expect(ANSWERS.map((x) => x[0])).toEqual(audit.CONTROLS.map((c) => c.id));
+    // every point but the six that the answer about the scope covers
+    expect(ANSWERS.map((x) => x[0])).toEqual(
+      audit.CONTROLS.filter((c) => c.area !== 'przetwarzajacy' || c.gate === true).map((c) => c.id),
+    );
     for (const answer of ANSWERS) {
       const r = await audyt(AUDIT_DAY, ...answerStep(answer));
       expect(r, answer[0]).toMatchObject({ code: 0 });
@@ -417,7 +441,9 @@ describe('the audit of the shop Rumianek', () => {
       '--role',
       'IOD',
     );
-    expect(done).toMatchObject({ code: 0, err: '' });
+    // no word on stderr but the one about a day given by --date that the clock has not reached
+    expect(done.code).toBe(0);
+    expect(done.err.replace(/^uwaga: --date [^\n]*\n/, '')).toBe('');
     expect(done.out).toContain('Wynik punktu „polityki” się nie zmienił');
     expect((await audyt(LATER, 'sprawdz')).code).toBe(0);
     // the point is assessed again and the audit is closed again: the closing of December is kept to compare
@@ -440,7 +466,19 @@ describe('the audit of the shop Rumianek', () => {
     expect((await audyt(LATER, 'raport', '-o', 'audyt.md')).code).toBe(0);
     expect((await audyt(LATER, 'raport', '-o', 'audyt.html')).code).toBe(0);
     const md = text('audyt.md');
-    expect(md).toContain('**Audyt zakończony.**');
+    expect(md).toContain(
+      '**Przegląd zakończony 2027-01-15, 2 działania w toku.** To własny przegląd firmy, nie certyfikat i nie poświadczenie zgodności z przepisami.',
+    );
+    expect(md).not.toContain('Audyt zakończony');
+    expect(md).toContain(
+      'Wynik „nie dotyczy” z jednej odpowiedzi o zakresie (rola-przetwarzajacego) ma 6 z nich',
+    );
+    expect(md).toContain(
+      '- **Drogi danych w kodzie:** nie sprawdzono: nie podano raportu dróg danych',
+    );
+    expect(md).toContain(
+      '- **Odpowiedzi wbrew faktom z projektu:** program nie widzi faktu, który przeczy którejś odpowiedzi',
+    );
     expect(md).toContain(
       'punkty bez odpowiedzi: 0; odpowiedzi do ponownego przejrzenia: 0; działania naprawcze w toku: 2, po terminie: 0',
     );
@@ -453,6 +491,9 @@ describe('the audit of the shop Rumianek', () => {
     const html = text('audyt.html');
     expect(html).toContain('<!doctype html>');
     expect(html).not.toMatch(/<script|https?:\/\//);
+    // a finished review has no frame and no mark that could pass for a seal
+    expect(html).toContain('<div class="fin"');
+    expect(html).not.toContain('class="state');
     if (write) for (const file of FILES) writeFileSync(join(example, 'projekt', file), text(file));
     for (const file of FILES) expect(text(file), file).toBe(committed(`projekt/${file}`));
   });
@@ -473,12 +514,12 @@ describe('the audit of the shop Rumianek', () => {
     expect(check.out).toContain('zakończony, ale 1 działanie naprawcze jest po terminie');
     const report = await audyt('2027-02-10', 'raport');
     expect(report.out).toContain(
-      '**Audyt zakończony, ale 1 działanie naprawcze jest po terminie.**',
+      '**Przegląd zakończony 2027-01-15, ale 1 działanie naprawcze jest po terminie, a 1 działanie w toku.**',
     );
-    expect(report.out).not.toContain('**Audyt zakończony.**');
+    expect(report.out).not.toContain('działania w toku.**');
     const html = await audyt('2027-02-10', 'raport', '--format', 'html');
-    expect(html.out).toContain(
-      'Audyt zakończony, ale 1 działanie naprawcze jest po terminie</span>',
+    expect(html.out).toMatch(
+      /Przegląd zakończony [^<]*2027, ale 1 działanie naprawcze jest po terminie, a 1 działanie w toku<\/span>/,
     );
     expect(html.out).toMatch(/class="state to_complete"/);
   });
@@ -497,7 +538,7 @@ describe('the audit of the shop Rumianek', () => {
     expect(r.out).not.toContain('! zgloszenie-naruszenia');
     const report = await audyt('2027-03-05', 'raport');
     expect(report.out).toContain('**Do ponownego przejrzenia.**');
-    expect(report.out).not.toContain('**Audyt zakończony.**');
+    expect(report.out).not.toContain('**Przegląd zakończony');
     expect(report.out).toContain('**PO TERMINIE**');
   });
 });

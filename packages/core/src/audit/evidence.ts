@@ -10,9 +10,16 @@
  * with the entries of today says which answers have to be looked at again, and why.
  */
 import { createHash } from 'node:crypto';
-import { assess as assessDpia, gatherFacts, type DpiaFile } from '../dpia/index.js';
+import {
+  CLEARLY_PERSONAL,
+  assess as assessDpia,
+  gapsOf,
+  gatherFacts,
+  type DpiaFile,
+} from '../dpia/index.js';
 import type { PathReport } from '../flows/paths/report.js';
 import { tableId } from '../identity.js';
+import { openness } from '../normalize.js';
 import type { RetentionPolicy } from '../retention/types.js';
 import type { DataPolicy } from '../review-types.js';
 import type { ProcessorRecordConfig } from '../ropa-processor.js';
@@ -24,13 +31,22 @@ import {
 } from '../ropa-render.js';
 import { SPECIAL_CATEGORIES, UNKNOWN_BASIS, buildRopa, type RopaConfig } from '../ropa.js';
 import { compareStrings } from '../text.js';
-import type { DataMap } from '../types.js';
+import type { DataMap, DataMapField, SchemaField } from '../types.js';
 import { EVIDENCE_KEYS, type EvidenceKey } from './controls.js';
 
 export interface EvidenceEntry {
   text: string;
   /** `migracje/001.sql:12` or `stonekeep.ropa.yaml:9`. */
   where?: string | undefined;
+  /**
+   * The entry says that something is open (a table outside the record, a basis nobody named), and of
+   * which sort. Such an entry speaks against "spełnione" at the points that name its kind.
+   */
+  gap?: string | undefined;
+  /** The entry says that the thing is not there ("the record names no officer"). */
+  none?: true | undefined;
+  /** A field of a special category: never among the entries a short list leaves out unnamed. */
+  special?: true | undefined;
 }
 
 export interface Evidence {
@@ -40,6 +56,8 @@ export interface Evidence {
   known: boolean;
   /** For `known: false`: what is missing and how to get it. */
   missing?: string | undefined;
+  /** For `known: false`: the file is there and could not be read. Not the same as no file. */
+  unreadable?: true | undefined;
   /** Comes only with an option (`--drogi`, `--reguly`): a run without it must not make answers older. */
   optional: boolean;
   /** The file the entries come from, for an empty list. */
@@ -66,11 +84,27 @@ export interface EvidenceInputs {
   map: MaybeFile<DataMap>;
   ropa: MaybeFile<RopaConfig>;
   policy?: SourceFile<DataPolicy> | undefined;
-  /** The file of `stonekeep dpia`; an absent one is an assessment nobody started. */
-  dpia: { name: string; value: DpiaFile; text?: string | undefined; exists: boolean };
+  /**
+   * The file of `stonekeep dpia`; an absent one is an assessment nobody started. `unreadable`: the file
+   * is there and this version could not read it, with the reason.
+   */
+  dpia: {
+    name: string;
+    value?: DpiaFile | undefined;
+    text?: string | undefined;
+    exists: boolean;
+    unreadable?: string | undefined;
+  };
   processor: MaybeFile<ProcessorRecordConfig>;
   paths?: SourceFile<PathReport> | undefined;
   rules?: SourceFile<RetentionPolicy> | undefined;
+  /**
+   * Every column of the schemas of the project, also those nobody took for personal data. Absent: the
+   * schemas were not read, and the program cannot say which tables the data map leaves out.
+   */
+  schema?: readonly SchemaField[] | undefined;
+  /** Lines about the age of the report of the code (`dpia.gapsOf` with the fingerprint of the code). */
+  pathGaps?: readonly string[] | undefined;
   today: string;
 }
 
@@ -80,6 +114,7 @@ const LABELS: Readonly<Record<EvidenceKey, string>> = {
   szczegolne: 'Pola z danymi szczególnych kategorii',
   pola: 'Pola z danymi osobowymi',
   tabele: 'Tabele z danymi osobowymi',
+  nierozpoznane: 'Tabele powiązane z danymi osobowymi, w których program danych nie rozpoznał',
   kategorie: 'Kategorie danych w czynnościach',
   odbiorcy: 'Odbiorcy danych',
   przekazania: 'Przekazania do państw trzecich w rejestrze',
@@ -113,6 +148,17 @@ const escapeRe = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g,
 const at = (name: string, line: number | undefined): string =>
   line === undefined ? name : `${name}:${line}`;
 
+/** A field the scanner recognised clearly or a person set; any other is a question. */
+const certain = (f: DataMapField): boolean =>
+  f.confidence >= CLEARLY_PERSONAL || f.rule === 'override';
+/** The last name of a table, as a foreign key writes it. */
+const bare = (table: string): string => (table.split('.').pop() ?? table).toLowerCase();
+/** A column that holds whatever somebody types or sends, with no limit: a text, JSON, a file. */
+const unlimited = (rawType: string | undefined): boolean => {
+  const holds = openness(rawType);
+  return holds === 'any' || (holds === 'text' && !/\(\s*\d+/.test(rawType ?? ''));
+};
+
 /** Everything the program can show, by key. */
 export function gatherEvidence(input: EvidenceInputs): ProjectEvidence {
   const { map, ropa, processor } = input;
@@ -124,10 +170,20 @@ export function gatherEvidence(input: EvidenceInputs): ProjectEvidence {
     source: string,
     entries: EvidenceEntry[] | string,
     optional = false,
+    unreadable = false,
   ): void => {
     out[key] =
       typeof entries === 'string'
-        ? { key, label: LABELS[key], known: false, missing: entries, optional, source, entries: [] }
+        ? {
+            key,
+            label: LABELS[key],
+            known: false,
+            missing: entries,
+            ...(unreadable ? { unreadable: true as const } : {}),
+            optional,
+            source,
+            entries: [],
+          }
         : { key, label: LABELS[key], known: true, optional, source, entries };
   };
   const mapValue = map.value;
@@ -148,37 +204,116 @@ export function gatherEvidence(input: EvidenceInputs): ProjectEvidence {
     for (const f of a.fields)
       activityOfTable.set(f.table, [...new Set([...(activityOfTable.get(f.table) ?? []), a.id])]);
 
+  /** Tables in which every field is a guess of the scanner. */
+  const doubtful = new Set<string>();
+  const noSchema =
+    'nie odczytano schematów projektu (plików SQL, Prisma i podobnych), więc program nie wie, które tabele mapa danych pomija';
   if (mapValue === undefined) {
     put('pola', map.name, noMap);
     put('tabele', map.name, noMap);
+    put('nierozpoznane', map.name, noMap);
   } else {
-    const fields = [...mapValue.fields].sort((x, y) => compareStrings(x.id, y.id));
+    const typeOf = new Map(
+      (input.schema ?? []).map((f) => [`${bare(f.entity)}.${f.field}`.toLowerCase(), f.rawType]),
+    );
+    const fields = [...mapValue.fields].sort(
+      (x, y) =>
+        Number(SPECIAL_CATEGORIES.has(y.category)) - Number(SPECIAL_CATEGORIES.has(x.category)) ||
+        compareStrings(x.id, y.id),
+    );
     put(
       'pola',
       map.name,
-      fields.map((f) => ({
-        text: `${f.id}: ${dataCategoryLabel('pl', f.category)}`,
-        where: `${f.location.file}:${f.location.line}`,
-      })),
+      fields.map((f) => {
+        const label = dataCategoryLabel('pl', f.category);
+        const type = typeOf.get(`${bare(tableId(f))}.${f.field}`.toLowerCase());
+        return {
+          // a guess of the scanner is a question to a person, and a free text is no "name and login"
+          text: !certain(f)
+            ? `${f.id}: czy to dane osoby? Program rozpoznał pole niepewnie jako „${label}” (pewność ${f.confidence.toFixed(2)})`
+            : unlimited(type)
+              ? `${f.id}: tekst swobodny (${type ?? ''}); po nazwie przypisano mu „${label}”, ale w takim polu może być wszystko, także dane szczególnych kategorii`
+              : `${f.id}: ${label}`,
+          where: `${f.location.file}:${f.location.line}`,
+          ...(SPECIAL_CATEGORIES.has(f.category) ? { special: true as const } : {}),
+        };
+      }),
     );
-    const tables = new Map<string, string>();
-    for (const f of fields)
-      if (!tables.has(tableId(f))) tables.set(tableId(f), `${f.location.file}:${f.location.line}`);
+    const tables = new Map<string, { where: string; certain: boolean }>();
+    for (const f of fields) {
+      const found = tables.get(tableId(f)) ?? {
+        where: `${f.location.file}:${f.location.line}`,
+        certain: false,
+      };
+      if (certain(f)) found.certain = true;
+      tables.set(tableId(f), found);
+    }
+    for (const [table, t] of tables) if (!t.certain) doubtful.add(table);
     put(
       'tabele',
       map.name,
-      [...tables].map(([table, where]) => ({
-        text:
-          ropa.value === undefined
-            ? table
-            : `${table}: ${
-                activityOfTable.has(table)
-                  ? `czynność ${(activityOfTable.get(table) ?? []).join(', ')}`
-                  : 'bez czynności w rejestrze'
-              }`,
-        where,
-      })),
+      [...tables]
+        .sort(([x], [y]) => compareStrings(x, y))
+        .map(([table, t]): EvidenceEntry => {
+          const doubt = t.certain
+            ? ''
+            : 'czy to dane osoby? Program nie rozpoznał pewnie żadnego pola tej tabeli; ';
+          if (ropa.value === undefined)
+            return {
+              text: `${table}${doubt === '' ? '' : `: ${doubt.slice(0, -2)}`}`,
+              where: t.where,
+            };
+          if (activityOfTable.has(table))
+            return {
+              text: `${table}: czynność ${(activityOfTable.get(table) ?? []).join(', ')}`,
+              where: t.where,
+            };
+          return {
+            text: `${table}: ${doubt}bez czynności w rejestrze`,
+            where: t.where,
+            // a table of guesses is a question, no table of personal data outside the record
+            ...(t.certain ? { gap: 'poza-rejestrem' } : {}),
+          };
+        }),
     );
+    if (input.schema === undefined || input.schema.length === 0)
+      put('nierozpoznane', 'schematy projektu', noSchema);
+    else {
+      // tables the data map does not know, reached by a foreign key from one it knows, in any number of steps
+      const known = new Set([...tables.keys()].map(bare));
+      const first = new Map<string, SchemaField>();
+      const links: { from: string; to: string; at: SchemaField }[] = [];
+      for (const f of input.schema) {
+        const table = bare(f.entity);
+        if (!first.has(table)) first.set(table, f);
+        if (f.references !== undefined) links.push({ from: table, to: bare(f.references), at: f });
+      }
+      const reached = new Map<string, { other: string; at: SchemaField }>();
+      for (let grew = true; grew;) {
+        grew = false;
+        for (const link of links)
+          for (const [mine, other] of [
+            [link.from, link.to],
+            [link.to, link.from],
+          ] as const) {
+            if (known.has(mine) || reached.has(mine) || !first.has(mine)) continue;
+            if (!known.has(other) && !reached.has(other)) continue;
+            reached.set(mine, { other, at: link.at });
+            grew = true;
+          }
+      }
+      put(
+        'nierozpoznane',
+        'schematy projektu',
+        [...reached]
+          .sort(([x], [y]) => compareStrings(x, y))
+          .map(([table, r]) => ({
+            text: `${table}: nie rozpoznano w niej danych osobowych, a łączy się kluczem obcym z tabelą ${r.other}; sprawdź, czy jej wiersze dotyczą osoby`,
+            where: `${r.at.location.file}:${r.at.location.line}`,
+            gap: 'nierozpoznana',
+          })),
+      );
+    }
   }
 
   // --- the record of processing ---------------------------------------------------------------
@@ -212,6 +347,7 @@ export function gatherEvidence(input: EvidenceInputs): ProjectEvidence {
             .map((f) => ({
               text: `${f.id}: ${dataCategoryLabel('pl', f.category)}; brak rejestru, więc brak wyjątku z art. 9 ust. 2`,
               where: `${f.location.file}:${f.location.line}`,
+              gap: 'wyjatek',
             })),
     );
   } else {
@@ -235,6 +371,9 @@ export function gatherEvidence(input: EvidenceInputs): ProjectEvidence {
             .join(', ') || 'nie wskazano'
         }`,
         where: ropaLine(a.id),
+        ...(a.legalBasis.length === 0 || a.legalBasis.includes(UNKNOWN_BASIS)
+          ? { gap: 'podstawa' }
+          : {}),
       })),
     );
     const categories: EvidenceEntry[] = [];
@@ -259,6 +398,7 @@ export function gatherEvidence(input: EvidenceInputs): ProjectEvidence {
                 .join(', ') || 'nie wskazano'
             }`,
             where: f.where,
+            ...(a.specialConditions.length === 0 ? { gap: 'wyjatek' } : {}),
           });
       }
       for (const extra of a.extraCategories)
@@ -270,6 +410,7 @@ export function gatherEvidence(input: EvidenceInputs): ProjectEvidence {
         special.push({
           text: `${f.id}: ${dataCategoryLabel('pl', f.category)}; bez czynności w rejestrze`,
           where: `${f.location.file}:${f.location.line}`,
+          gap: 'wyjatek',
         });
     put('kategorie', ropa.name, categories);
     put(
@@ -294,6 +435,7 @@ export function gatherEvidence(input: EvidenceInputs): ProjectEvidence {
         a.transfers.map((t) => ({
           text: `${a.id}: ${t.country}; zabezpieczenie: ${t.safeguard ?? 'nie wskazano'}`,
           where: ropaLine(a.id),
+          ...(t.safeguard === undefined ? { gap: 'zabezpieczenie' } : {}),
         })),
       ),
     );
@@ -303,6 +445,9 @@ export function gatherEvidence(input: EvidenceInputs): ProjectEvidence {
       acts.map((a) => ({
         text: `${a.id}: ${a.retention.trim() || 'nie wskazano'}`,
         where: ropaLine(a.id),
+        ...(a.retention.trim() === '' || a.retention.trim().startsWith('TODO')
+          ? { gap: 'okres' }
+          : {}),
       })),
     );
     const shared = new Set(ropa.value.securityMeasures);
@@ -317,7 +462,12 @@ export function gatherEvidence(input: EvidenceInputs): ProjectEvidence {
     const dpo = ropa.value.dpo;
     put('iod', ropa.name, [
       dpo === undefined || dpo.name.trim().startsWith('TODO')
-        ? { text: 'rejestr nie wymienia inspektora ochrony danych', where: ropa.name }
+        ? {
+            text: 'rejestr nie wymienia inspektora ochrony danych',
+            where: ropa.name,
+            gap: 'brak-inspektora',
+            none: true,
+          }
         : {
             // the role, not the name: the report goes to people who need not know who it is
             text: `rejestr wymienia inspektora ochrony danych (odcisk wpisu ${stateId([dpo.name, JSON.stringify(dpo)]).slice(0, 8)}; zmienia się, gdy zmienią się dane inspektora w rejestrze)`,
@@ -328,27 +478,51 @@ export function gatherEvidence(input: EvidenceInputs): ProjectEvidence {
     put(
       'luki',
       ropa.name,
-      built.issues.map((issue) => ({
-        text: ropaIssueText(issue, 'pl').replace(/`/g, ''),
-        where: issue.activity !== undefined ? ropaLine(issue.activity) : ropa.name,
-      })),
+      built.issues.map((issue): EvidenceEntry =>
+        issue.code === 'uncovered-entity' && doubtful.has(issue.subject ?? '')
+          ? {
+              // the record's own check calls it personal data; the scanner only guessed
+              text: `czy to dane osoby? Program nie rozpoznał pewnie żadnego pola tabeli ${issue.subject ?? ''}; jeśli to dane osoby, żadna czynność w rejestrze jej nie obejmuje`,
+              where: ropa.name,
+            }
+          : {
+              text: ropaIssueText(issue, 'pl').replace(/`/g, ''),
+              where: issue.activity !== undefined ? ropaLine(issue.activity) : ropa.name,
+              gap: 'rejestr',
+            },
+      ),
     );
-    const statuses = assessDpia(project, input.dpia.value, input.today);
-    put(
-      'dpia',
-      input.dpia.name,
-      statuses
-        .filter((s) => s.facts !== undefined)
-        .map((s) => ({
-          text: `${s.id}: ${DPIA_STATE[s.state] ?? s.state}`,
-          where: input.dpia.exists
-            ? at(
-                input.dpia.name,
-                lineOf(input.dpia.text, new RegExp(`^ {2}['"]?${escapeRe(s.id)}['"]?:\\s*$`)),
-              )
-            : `${input.dpia.name} (pliku jeszcze nie ma)`,
-        })),
-    );
+    const dpiaFile = input.dpia.value;
+    if (input.dpia.unreadable !== undefined || dpiaFile === undefined)
+      // a file that is there and cannot be read is never "no assessment": the program says it could not look
+      put(
+        'dpia',
+        input.dpia.name,
+        `nie odczytano pliku ocen skutków (${input.dpia.name}): ${(input.dpia.unreadable ?? 'nieznany powód').replace(/\s+/g, ' ').replace(/\.$/, '')}`,
+        false,
+        true,
+      );
+    else
+      put(
+        'dpia',
+        input.dpia.name,
+        assessDpia(project, dpiaFile, input.today)
+          .filter((s) => s.facts !== undefined)
+          .map((s) => ({
+            text: `${s.id}: ${DPIA_STATE[s.state] ?? s.state}`,
+            where: input.dpia.exists
+              ? at(
+                  input.dpia.name,
+                  lineOf(input.dpia.text, new RegExp(`^ {2}['"]?${escapeRe(s.id)}['"]?:\\s*$`)),
+                )
+              : `${input.dpia.name} (pliku jeszcze nie ma)`,
+            ...(s.state === 'przed-decyzja'
+              ? { gap: 'decyzja' }
+              : s.state === 'robocza' || s.state === 'do-przejrzenia'
+                ? { gap: 'ocena' }
+                : {}),
+          })),
+      );
   }
 
   // --- the record of a processor --------------------------------------------------------------
@@ -425,10 +599,17 @@ export function gatherEvidence(input: EvidenceInputs): ProjectEvidence {
         });
       }
     }
+    // what the report did not read or could not follow is said with the ways it found: "no way found"
+    // in a file nobody read says nothing
+    const limits = (input.pathGaps ?? gapsOf(input.paths.value)).map((gap): EvidenceEntry => ({
+      text: `raport nie objął: ${gap}`,
+      where: input.paths?.name,
+      gap: 'pokrycie',
+    }));
     put(
       'drogi',
       input.paths.name,
-      entries.sort((x, y) => compareStrings(x.text, y.text)),
+      [...entries.sort((x, y) => compareStrings(x.text, y.text)), ...limits],
       true,
     );
   }

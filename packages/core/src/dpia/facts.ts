@@ -11,6 +11,8 @@ import { tableId } from '../identity.js';
 import type { DataPolicy } from '../review-types.js';
 import { buildRopa, type RopaConfig, type RopaIssue } from '../ropa.js';
 import { dataCategoryLabel } from '../ropa-render.js';
+import { StonekeepError } from '../errors.js';
+import { isOfficerRole } from '../stamps.js';
 import { compareStrings } from '../text.js';
 import type { DataMap } from '../types.js';
 
@@ -49,20 +51,43 @@ export interface ActivityFacts {
   fields: FactField[];
   extraCategories: string[];
   recipients: FactRecipient[];
-  transfers: { country: string; safeguard?: string | undefined }[];
+  transfers: { country: string; safeguard?: string | undefined; art49Second?: true | undefined }[];
   retention: string;
   measures: string[];
   /** Empty when no report of the code was given: see `pathsKnown`. */
   paths: FactPath[];
   pathsKnown: boolean;
+  /** Places of the code the report says it could not read or follow. Empty for a complete report. */
+  pathGaps: string[];
   /** Open points of the record for this activity: a TODO, a missing safeguard. */
   issues: RopaIssue[];
+  /** Tables and models the record names for the activity, as written there. */
+  entities: string[];
+  /** The role that decides for the controller, when the record names it. */
+  decisionRole: string | undefined;
+  /** The record names a data protection officer. */
+  dpoNamed: boolean;
+}
+
+/** A table with personal data that no activity of the record names. */
+export interface OutsideTable {
+  table: string;
+  fields: { id: string; category: string; where: string; confidence: number }[];
+  /**
+   * At least one field was recognised clearly. Otherwise the table is a question to a person ("is this
+   * about a person at all?") and no fact about personal data.
+   */
+  certain: boolean;
+  /** Activities whose tables it is joined to by a foreign key, in either direction. */
+  joined: { activity: string; table: string }[];
 }
 
 export interface ProjectFacts {
   controller: RopaConfig['controller'];
   dpo: RopaConfig['dpo'];
   activities: ActivityFacts[];
+  /** Personal data the record does not cover: no assessment says anything about it. */
+  outside: OutsideTable[];
   /** Old field id to its id of today, where a person said in the data map that it is the same field. */
   renamed: Readonly<Record<string, string>>;
 }
@@ -72,12 +97,87 @@ export interface FactInputs {
   ropa: RopaConfig;
   policy?: DataPolicy | undefined;
   paths?: PathReport | undefined;
+  /** Foreign keys of the schemas: the table that holds the key and the table it leads to. */
+  links?: readonly { from: string; to: string }[] | undefined;
+  /** The fingerprint of the code of today, to tell whether the report of the code is about it. */
+  code?: CodePrint | undefined;
+}
+
+/** A fingerprint of the code files: how many, and one digest over the digests of their paths and texts. */
+export interface CodePrint {
+  algorithm: 'sha256';
+  files: number;
+  digest: string;
+}
+
+/** From this confidence on the scanner calls a field clearly recognised (its `CLEAR`). */
+export const CLEARLY_PERSONAL = 0.8;
+
+/** Is the report about the code of today? A report without a fingerprint is of unknown age, not fresh. */
+export function reportAge(
+  paths: PathReport | undefined,
+  code: CodePrint | undefined,
+): 'fresh' | 'stale' | 'unknown' | undefined {
+  if (paths === undefined) return undefined;
+  const print = (paths as { sources?: Partial<CodePrint> }).sources;
+  if (typeof print?.digest !== 'string' || code === undefined) return 'unknown';
+  return print.digest === code.digest ? 'fresh' : 'stale';
+}
+
+/** What a report of the code leaves out on purpose and what says nothing about a way of data. */
+/** Beside a transfer whose ground the record does not name: a fact about the record, no verdict. */
+export const UNNAMED_SAFEGUARD = 'rejestr nie nazywa podstawy przekazania';
+
+const HARMLESS_GAPS = new Set(['test_file', 'library_file']);
+
+/** The places a report could not read or follow, as lines for a person. */
+export function gapsOf(paths: PathReport | undefined, code?: CodePrint): string[] {
+  if (paths === undefined) return [];
+  const age = reportAge(paths, code);
+  const old =
+    age === 'stale'
+      ? [
+          `raport dróg danych powstał dla innego stanu kodu niż dzisiejszy (odcisk plików się różni; dzisiejszy zaczyna się od ${code?.digest.slice(0, 8) ?? '?'}): utwórz go ponownie poleceniem stonekeep flows --format json`,
+        ]
+      : age === 'unknown'
+        ? [
+            'raport dróg danych nie ma odcisku plików, więc nie wiadomo, czy dotyczy dzisiejszego kodu: utwórz go ponownie poleceniem stonekeep flows --format json',
+          ]
+        : [];
+  return [...old, ...readGaps(paths)];
+}
+
+function readGaps(paths: PathReport): string[] {
+  const place = (at: { file: string; line: number } | undefined): string =>
+    at === undefined ? '' : `, np. ${at.file}:${at.line}`;
+  // a report written by hand or by an older version may lack the part about its own limits
+  const coverage = (paths as { coverage?: Partial<PathReport['coverage']> }).coverage;
+  if (coverage === undefined)
+    return ['raport nie mówi, czego nie przeczytał (brak części coverage)'];
+  return [
+    ...(coverage.unread ?? []).map((u) => `nie przeczytano pliku ${u.file} (${u.reason})`),
+    ...(coverage.unsupported ?? []).map(
+      (u) => `język bez analizy: ${u.files} plików ${u.extension}`,
+    ),
+    ...(coverage.gaps ?? [])
+      .filter((g) => !HARMLESS_GAPS.has(g.code))
+      .map((g) => `${g.code}: ${g.count} miejsc${place(g.at[0])}`),
+  ];
 }
 
 /** Sinks inside one's own system say nothing about who else gets the data. */
 const OWN = new Set(['own_service', 'own_storage']);
 
-export function gatherFacts({ map, ropa, policy, paths }: FactInputs): ProjectFacts {
+export function gatherFacts({ map, ropa, policy, paths, links, code }: FactInputs): ProjectFacts {
+  const gaps = gapsOf(paths, code);
+  const decisionRole = ropa.controller.decisionRole;
+  if (decisionRole !== undefined && isOfficerRole(decisionRole))
+    throw new StonekeepError(
+      'CONFIG',
+      `Rejestr czynności podaje jako rolę, która decyduje w imieniu administratora, „${decisionRole}”, a to inspektor ochrony danych. Inspektor doradza (art. 39 ust. 1 lit. c RODO), decyzje podejmuje administrator: popraw controller.decisionRole w stonekeep.ropa.yaml.`,
+    );
+  const dpoNamed = ropa.dpo !== undefined && !ropa.dpo.name.trim().startsWith('TODO');
+  const entitiesOf = new Map(ropa.activities.map((a) => [a.id, a.entities]));
   const built = buildRopa(ropa, map, { asOf: '2000-01-01' });
   const byId = new Map(map.fields.map((f) => [f.id, f]));
   const activities = built.activities.map((a): ActivityFacts => {
@@ -141,15 +241,61 @@ export function gatherFacts({ map, ropa, policy, paths }: FactInputs): ProjectFa
         (x, y) => compareStrings(x.field, y.field) || compareStrings(x.name, y.name),
       ),
       pathsKnown: paths !== undefined,
+      pathGaps: gaps,
       issues: built.issues.filter(
         (i) => i.activity === a.id || (i.activity === undefined && i.code === 'incomplete-map'),
       ),
+      entities: entitiesOf.get(a.id) ?? [],
+      decisionRole,
+      dpoNamed,
     };
   });
   const renamed: Record<string, string> = {};
   for (const [now, was] of Object.entries(map.renamed ?? {})) renamed[was.from] = now;
-  return { controller: ropa.controller, dpo: ropa.dpo, activities, renamed };
+  const held = new Set(activities.flatMap((a) => a.fields.map((f) => f.id)));
+  const tablesOf = new Map<string, string[]>();
+  for (const a of activities)
+    for (const table of new Set(a.fields.map((f) => f.table)))
+      tablesOf.set(key(table), [...(tablesOf.get(key(table)) ?? []), a.id]);
+  const byTable = new Map<string, OutsideTable>();
+  for (const f of map.fields) {
+    if (held.has(f.id)) continue;
+    const table = tableId(f);
+    const found = byTable.get(table) ?? { table, fields: [], joined: [], certain: false };
+    found.fields.push({
+      id: f.id,
+      category: f.category,
+      where: `${f.location.file}:${f.location.line}`,
+      confidence: f.confidence,
+    });
+    // a person who set the category by hand, or a clear match of a rule
+    if (f.confidence >= CLEARLY_PERSONAL || f.rule === 'override') found.certain = true;
+    byTable.set(table, found);
+  }
+  for (const out of byTable.values()) {
+    const seen = new Set<string>();
+    for (const link of links ?? []) {
+      const other =
+        key(link.from) === key(out.table)
+          ? link.to
+          : key(link.to) === key(out.table)
+            ? link.from
+            : undefined;
+      if (other === undefined) continue;
+      for (const activity of tablesOf.get(key(other)) ?? [])
+        if (!seen.has(`${activity} ${key(other)}`)) {
+          seen.add(`${activity} ${key(other)}`);
+          out.joined.push({ activity, table: other });
+        }
+    }
+  }
+  const outside = [...byTable.values()].sort((x, y) => compareStrings(x.table, y.table));
+  return { controller: ropa.controller, dpo: ropa.dpo, activities, outside, renamed };
 }
+
+/** A table by its last name, whatever schema stands before it and however it is written. */
+const key = (table: string): string =>
+  (table.split('.').pop() ?? table).replace(/["`[\]]/g, '').toLowerCase();
 
 const same = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -172,6 +318,15 @@ export interface FactsSnapshot {
   measures: string[];
   /** `orders.recepta -> application_log: logger`. Absent when the code was not read. */
   paths?: string[] | undefined;
+  /** What the report of the code could not read. Absent when the code was not read at all. */
+  pathGaps?: string[] | undefined;
+  /** The conditions of Art. 9(2) the record names. Absent in a file written before they were kept. */
+  specialConditions?: string[] | undefined;
+  /**
+   * The tables of the activity: those the record names and those of its fields. A table the data map
+   * knows no personal field of stands only here. Absent in a file written before they were kept.
+   */
+  tables?: string[] | undefined;
 }
 
 export type SnapshotContent = Omit<FactsSnapshot, 'id' | 'on'>;
@@ -191,12 +346,33 @@ export function snapshotOf(facts: ActivityFacts): SnapshotContent {
     extraCategories: sorted(facts.extraCategories),
     recipients: sorted(facts.recipients.map((r) => r.name.trim())),
     transfers: sorted(
-      facts.transfers.map((t) => `${t.country}: ${t.safeguard ?? 'bez zabezpieczenia'}`),
+      facts.transfers.map((t) => `${t.country}: ${t.safeguard ?? UNNAMED_SAFEGUARD}`),
     ),
     retention: facts.retention.trim(),
     measures: sorted(facts.measures),
-    ...(facts.pathsKnown ? { paths: sorted(facts.paths.map(pathText)) } : {}),
+    ...(facts.pathsKnown
+      ? { paths: sorted(facts.paths.map(pathText)), pathGaps: sorted(facts.pathGaps) }
+      : {}),
+    specialConditions: sorted(facts.specialConditions),
+    tables: tablesNamed(facts),
   };
+}
+
+/** The tables of an activity by their last names: of the record and of the fields. */
+export const tablesNamed = (facts: ActivityFacts): string[] =>
+  sorted([...facts.entities, ...facts.fields.map((f) => f.table)].map(key));
+
+/**
+ * Tables that an earlier state of the facts had and today's has not, under no other name. Such a table
+ * left the activity: the data map may not know it at all, so no change of fields tells.
+ */
+export function tablesGone(before: SnapshotContent, after: SnapshotContent): string[] {
+  if (before.tables === undefined || after.tables === undefined) return [];
+  const renamed = renamedTables(before.fields, after.fields);
+  const now = new Set(after.tables);
+  return before.tables.filter(
+    (table) => !now.has(table) && ![...renamed.keys()].some((from) => key(from) === table),
+  );
 }
 
 export const sameSnapshot = (a: SnapshotContent, b: SnapshotContent): boolean =>
@@ -214,6 +390,9 @@ function ordered(s: SnapshotContent): unknown {
     s.retention,
     s.measures,
     s.paths ?? null,
+    s.pathGaps ?? null,
+    s.specialConditions ?? null,
+    s.tables ?? null,
   ];
 }
 
@@ -221,7 +400,14 @@ function ordered(s: SnapshotContent): unknown {
 // Changes
 
 export type TextPart =
-  'purposes' | 'legalBasis' | 'subjects' | 'retention' | 'measures' | 'extraCategories';
+  | 'purposes'
+  | 'legalBasis'
+  | 'subjects'
+  | 'retention'
+  | 'measures'
+  | 'extraCategories'
+  | 'specialConditions'
+  | 'pathGaps';
 export type ListPart = 'recipient' | 'transfer' | 'path';
 
 export type FactChange =
@@ -387,6 +573,11 @@ export function diffFacts(
     ['measures', before.measures, after.measures],
     ['extraCategories', before.extraCategories, after.extraCategories],
   ];
+  // a file written before these were kept says nothing about them: no change is claimed
+  if (before.specialConditions !== undefined && after.specialConditions !== undefined)
+    texts.push(['specialConditions', before.specialConditions, after.specialConditions]);
+  // an answer given without a report meets a report that says what it did not read, or how old it is
+  if (after.pathGaps !== undefined) texts.push(['pathGaps', before.pathGaps ?? [], after.pathGaps]);
   for (const [topic, old, now] of texts)
     if (JSON.stringify(old) !== JSON.stringify(now))
       changes.push({ topic, before: old, after: now });
@@ -424,6 +615,8 @@ const TEXT_PART_PL: Readonly<Record<TextPart, string>> = {
   retention: 'okres przechowywania',
   measures: 'środki bezpieczeństwa w rejestrze',
   extraCategories: 'kategorie danych spoza schematów',
+  specialConditions: 'przesłanka z art. 9 ust. 2 RODO',
+  pathGaps: 'miejsca w kodzie, których raport dróg danych nie przeczytał',
 };
 
 const cat = (category: string): string => dataCategoryLabel('pl', category);
@@ -463,6 +656,8 @@ export function describeChange(change: FactChange): string {
         : `drogi danych ${change.name} nie ma już w kodzie`;
     case 'paths-unknown':
       return 'wcześniej odpowiedzi uwzględniały drogi danych w kodzie, a teraz nie podano raportu `stonekeep flows`; dróg nie porównano';
+    case 'pathGaps':
+      return `zmieniło się to, czego raport dróg danych nie przeczytał. Było: ${quoted(change.before)}; jest: ${quoted(change.after)}`;
     default:
       return `zmieniono w rejestrze: ${TEXT_PART_PL[change.topic]}. Było: ${quoted(change.before)}; jest: ${quoted(change.after)}`;
   }

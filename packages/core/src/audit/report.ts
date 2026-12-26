@@ -5,6 +5,7 @@
  * The report gives no score and no share of anything, and it never says that the firm complies. It says
  * what people answered, on which facts, and what is still to do.
  */
+import { roleKey } from '../stamps.js';
 import { AREAS, KIND_PL, type AreaId, type ControlKind } from './controls.js';
 import type { Evidence, EvidenceEntry } from './evidence.js';
 import { RESULT_PL, SEVERITY_PL, type Result, type Severity } from './file.js';
@@ -22,7 +23,7 @@ export const AUDIT_DISCLAIMER =
 
 export const AUDIT_SOURCES: readonly string[] = [
   'Rozporządzenie (UE) 2016/679 (RODO), tekst polski z Dz. Urz. UE L 119 z 4.5.2016. Każdy punkt kontrolny podaje przepis, z którego pochodzi.',
-  'Ustawa z dnia 10 maja 2018 r. o ochronie danych osobowych (tekst jednolity: Dz. U. z 2019 r. poz. 1781), art. 10 i 11.',
+  'Ustawa z dnia 10 maja 2018 r. o ochronie danych osobowych (tekst jednolity: Dz. U. z 2019 r. poz. 1781), art. 10 i 11 (punkt o danych kontaktowych inspektora).',
   'Ustawa z dnia 12 lipca 2024 r. Prawo komunikacji elektronicznej (Dz. U. z 2024 r. poz. 1221), art. 398 do 400.',
   'Ustawa z dnia 26 czerwca 1974 r. Kodeks pracy (tekst jednolity: Dz. U. z 2025 r. poz. 277), art. 22(1) do 22(1b), 22(2) i 22(3). Zapis 22(1) oznacza artykuł 22 z indeksem 1.',
   'Punkty oznaczone jako dobra praktyka nie są obowiązkiem z przepisu. Punkty własne dodała firma; program ich nie sprawdzał.',
@@ -30,7 +31,11 @@ export const AUDIT_SOURCES: readonly string[] = [
 ];
 
 export const FINGERPRINT_NOTE =
-  'Zakończenie audytu ma w pliku odcisk odpowiedzi i ustaleń. Odcisk nie jest podpisem: pokazuje, że plik zmieniono obok programu, a nie kto to zrobił. Kto i kiedy pisał, mówi historia repozytorium.';
+  'Zakończenie ma w pliku odcisk odpowiedzi, ustaleń, roli i dnia zakończenia oraz dnia następnego audytu. Odcisk nie jest podpisem: pokazuje, że plik zmieniono obok programu, a nie kto to zrobił. Kto i kiedy pisał, mówi historia repozytorium.';
+
+/** Said beside the state in every report: a finished review of one's own is no certificate. */
+export const OWN_REVIEW_NOTE =
+  'To własny przegląd firmy, nie certyfikat i nie poświadczenie zgodności z przepisami.';
 
 export interface ReportLine {
   label: string;
@@ -64,10 +69,14 @@ export interface ReportFacts {
   label: string;
   source: string;
   known: boolean;
+  /** The file is there and could not be read. */
+  unreadable: boolean;
   missing: string | undefined;
   entries: EvidenceEntry[];
   /** Entries that were left out of the report. */
   more: number;
+  /** `i jeszcze 4, w tym dane szczególnych kategorii: …`; empty when nothing was left out. */
+  moreText: string;
 }
 
 export interface ReportControl {
@@ -90,6 +99,10 @@ export interface ReportControl {
   findings: string[];
   needsFinding: boolean;
   notes: string[];
+  /** Facts of the project that speak against the answer. */
+  against: string[];
+  /** The point whose "nie dotyczy" answers this one too. */
+  inherited: string | undefined;
 }
 
 export interface AuditReport {
@@ -101,6 +114,8 @@ export interface AuditReport {
   /** The audit is finished and still something is late: the headline is no calm one. */
   alert: boolean;
   stateLead: string;
+  /** One sentence beside the state: whose review this is. */
+  ownReview: string;
   summary: ReportLine[];
   /** Against the results of the last closing on an earlier day. */
   comparison:
@@ -110,7 +125,7 @@ export interface AuditReport {
   findings: ReportFinding[];
   outdated: { id: string; question: string; state: ItemState; why: string[] }[];
   unanswered: { id: string; question: string }[];
-  unchecked: { label: string; missing: string }[];
+  unchecked: { label: string; missing: string; unreadable: boolean }[];
   areas: { title: string; controls: ReportControl[] }[];
   facts: ReportFacts[];
 }
@@ -121,31 +136,74 @@ const FINDING_WORD: Readonly<Record<FindingState, string>> = {
   wykonane: 'przyjęte jako wykonane',
 };
 
-const STATE_WORD: Readonly<Record<AuditState, string>> = {
+const STATE_WORD: Readonly<Record<Exclude<AuditState, 'zakonczony'>, string>> = {
   nierozpoczety: 'Nie rozpoczęto',
   roboczy: 'Wersja robocza',
   'do-przejrzenia': 'Do ponownego przejrzenia',
-  zakonczony: 'Audyt zakończony',
 };
+
+/** `1 działanie w toku`, `3 działania w toku`, `5 działań w toku`. */
+export function openWords(count: number): string {
+  const few = count % 10 >= 2 && count % 10 <= 4 && (count % 100 < 12 || count % 100 > 14);
+  return count === 0
+    ? 'bez działań w toku'
+    : `${count} ${count === 1 ? 'działanie' : few ? 'działania' : 'działań'} w toku`;
+}
+
+/**
+ * The headline of a finished review: the day and what is still being done. No "audit passed" and no
+ * mark that could be taken for a seal.
+ */
+export function finishedWord(on: string, open: number, late: number): string {
+  return late > 0
+    ? `Przegląd zakończony ${on}, ale ${lateWords(late)}${open > 0 ? `, a ${openWords(open)}` : ''}`
+    : `Przegląd zakończony ${on}, ${openWords(open)}`;
+}
 
 const FACT_LIMIT = 60;
 const uniq = (values: readonly string[]): string[] => [...new Set(values)];
+/** Roles as people typed them, one for each role however it was spelled. */
+const uniqRoles = (roles: readonly string[]): string[] => {
+  const seen = new Set<string>();
+  return roles.filter((role) => {
+    const key = roleKey(role) || role;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+};
 
-/** `nie sprawdzono` is not `nic nie znaleziono`: the first means the program had no file to look at. */
+/**
+ * `nie sprawdzono` is not `nic nie znaleziono`: the first means the program had no file to look at,
+ * and `nie odczytano` that the file is there and could not be read.
+ */
 export function factsWord(e: Evidence): string {
-  if (!e.known) return `${e.label}: nie sprawdzono (${e.missing ?? 'brak pliku'})`;
+  if (!e.known)
+    return e.unreadable === true
+      ? `${e.label}: ${e.missing ?? 'nie odczytano pliku'}`
+      : `${e.label}: nie sprawdzono (${e.missing ?? 'brak pliku'})`;
   if (e.entries.length === 0) return `${e.label}: program nic nie znalazł w ${e.source}`;
   return `${e.label}: ${e.entries.length}`;
 }
 
+/** What a list cut after `limit` entries leaves out: how many, and the special-category fields by name. */
+export function leftOut(entries: readonly EvidenceEntry[], limit: number): string {
+  const hidden = entries.slice(limit);
+  if (hidden.length === 0) return '';
+  const special = hidden.filter((e) => e.special === true).map((e) => e.text.split(':')[0] ?? '');
+  return `i jeszcze ${hidden.length}${
+    special.length > 0 ? `, w tym dane szczególnych kategorii: ${special.join(', ')}` : ''
+  }`;
+}
+
 function rolesSentence(status: AuditStatus): string {
-  const answers = uniq(status.controls.flatMap((c) => (c.answer ? [c.answer.by] : [])));
-  const wrote = uniq(status.findings.map((f) => f.finding.by));
-  const accepted = uniq(
+  const answers = uniqRoles(status.controls.flatMap((c) => (c.answer ? [c.answer.by] : [])));
+  const wrote = uniqRoles(status.findings.map((f) => f.finding.by));
+  const accepted = uniqRoles(
     status.findings.flatMap((f) => (f.finding.done ? [f.finding.done.by] : [])),
   );
   const closing = status.closed?.by;
-  const all = uniq([
+  const all = uniqRoles([
     ...answers,
     ...wrote,
     ...accepted,
@@ -169,7 +227,11 @@ function rolesSentence(status: AuditStatus): string {
   const self = status.findings.filter((f) => f.selfAccepted).map((f) => f.id);
   if (self.length > 0)
     parts.push(`Wykonanie przyjęła ta sama rola, która działanie wykonywała: ${self.join(', ')}.`);
-  if (closing !== undefined && answers.length === 1 && answers[0] === closing)
+  if (
+    closing !== undefined &&
+    answers.length === 1 &&
+    roleKey(answers[0] ?? '') === roleKey(closing)
+  )
     parts.push('Audyt zakończyła rola, która sama oceniła wszystkie punkty.');
   return parts.join(' ');
 }
@@ -206,7 +268,7 @@ export function buildAuditReport(status: AuditStatus, controller: string | undef
   const next = [...open].sort((x, y) => x.finding.due.localeCompare(y.finding.due))[0];
 
   const days = answered.map((c) => c.answer?.on ?? '').sort();
-  const who = uniq(answered.map((c) => c.answer?.by ?? ''));
+  const who = uniqRoles(answered.map((c) => c.answer?.by ?? ''));
   const audited =
     answered.length === 0
       ? 'nikt jeszcze nie odpowiedział na żaden punkt'
@@ -215,18 +277,65 @@ export function buildAuditReport(status: AuditStatus, controller: string | undef
           ? `; zakończenie: ${status.closed.by}, ${status.closed.on}${status.closedOutdated ? ' (do potwierdzenia)' : ''}`
           : '; audytu nikt nie zakończył');
 
-  const tables = status.controls.flatMap((c) => c.evidence).find((e) => e.key === 'tabele');
-  const outside =
-    tables === undefined || !tables.known
-      ? `nie sprawdzono (${tables?.missing ?? 'brak mapy danych'})`
-      : (() => {
-          const names = tables.entries
-            .filter((e) => e.text.endsWith('bez czynności w rejestrze'))
-            .map((e) => e.text.slice(0, e.text.indexOf(':')));
-          return names.length === 0
-            ? 'program nie znalazł żadnej'
-            : `${names.length}: ${names.join(', ')}`;
-        })();
+  const fact = (key: string): Evidence | undefined =>
+    status.controls.flatMap((c) => c.evidence).find((e) => e.key === key);
+  const nameOf = (e: EvidenceEntry): string => e.text.slice(0, e.text.indexOf(':'));
+  const tables = fact('tabele');
+  const strangers = fact('nierozpoznane');
+  // only tables in which the scanner recognised personal data were compared with the record: said each time
+  const outsideItems: string[] = [];
+  let outside: string;
+  if (tables === undefined || !tables.known)
+    outside = `nie sprawdzono (${tables?.missing ?? 'brak mapy danych'})`;
+  else {
+    const names = tables.entries.filter((e) => e.gap !== undefined).map(nameOf);
+    const doubts = tables.entries
+      .filter((e) => e.gap === undefined && e.text.includes('czy to dane osoby?'))
+      .map(nameOf);
+    outside =
+      (names.length === 0
+        ? 'wśród tabel, w których program rozpoznał dane osobowe, nie ma żadnej poza rejestrem'
+        : `${names.length}: ${names.join(', ')}`) +
+      '. Sprawdzono tylko tabele rozpoznane przez program';
+    if (doubts.length > 0)
+      outsideItems.push(
+        `Pytanie, nie stwierdzenie: czy to dane osoby? Program nie rozpoznał pewnie żadnego pola: ${doubts.join(', ')}`,
+      );
+    if (strangers === undefined || !strangers.known)
+      outsideItems.push(
+        `Tabel, w których program nie rozpoznał danych osobowych, nie sprawdzono: ${strangers?.missing ?? 'nie odczytano schematów projektu'}`,
+      );
+    else if (strangers.entries.length > 0)
+      outsideItems.push(
+        `Nie rozpoznano, sprawdź: ${strangers.entries.map(nameOf).join(', ')}. Te tabele łączą się kluczem obcym z tabelami z danymi osobowymi, a program nie rozpoznał w nich danych`,
+      );
+    else
+      outsideItems.push(
+        'Wśród tabel połączonych kluczem obcym z danymi osobowymi nie ma takiej, którą mapa danych pomija',
+      );
+  }
+  const paths = fact('drogi');
+  const pathGaps = paths?.entries.filter((e) => e.gap !== undefined) ?? [];
+  const pathLine: ReportLine =
+    paths === undefined || !paths.known
+      ? {
+          label: 'Drogi danych w kodzie',
+          value:
+            'nie sprawdzono: nie podano raportu dróg danych (opcja --drogi). Program nie wie, dokąd kod wysyła dane, i żadna odpowiedź się na tym nie opiera',
+        }
+      : {
+          label: 'Drogi danych w kodzie',
+          value: `z raportu ${paths.source}: dróg do odbiorców poza własnym systemem ${paths.entries.length - pathGaps.length}${
+            pathGaps.length > 0
+              ? `; czego raport nie objął (${pathGaps.length}), tam program o drogach nic nie wie`
+              : '; raport nie zgłasza miejsc, których nie przeczytał'
+          }`,
+          items: pathGaps.map((e) => e.text.replace(/^raport nie objął: /, '')),
+        };
+  const againstItems = status.controls.flatMap((c) =>
+    c.against.map((text) => `${c.control.question} (${c.control.id}): ${text}`),
+  );
+  const inherited = status.controls.filter((c) => c.inherited !== undefined);
 
   // every count is said, also a zero: "nothing open" above "two actions in progress" reads as all done
   const openParts = [
@@ -235,6 +344,9 @@ export function buildAuditReport(status: AuditStatus, controller: string | undef
     bare.length > 0 ? `punkty bez ustalenia i działania: ${bare.length}` : '',
     `działania naprawcze w toku: ${open.length - late.length}, po terminie: ${late.length}`,
     status.closedOutdated ? 'zakończenie do potwierdzenia' : '',
+    status.dateProblems.length > 0
+      ? `daty wpisów do poprawienia: ${status.dateProblems.length}`
+      : '',
   ].filter(Boolean);
   const own = status.controls.filter((c) => c.control.kind === 'wlasny').length;
   const officer = officerSentence(status);
@@ -274,8 +386,12 @@ export function buildAuditReport(status: AuditStatus, controller: string | undef
     }`,
     'do-przejrzenia':
       old.length > 0
-        ? 'Projekt zmienił się po odpowiedziach albo minął dzień następnego audytu. Wymienione niżej odpowiedzi trzeba przejrzeć jeszcze raz; do tego czasu audyt nie jest zakończony.'
-        : 'Po zakończeniu audytu zmieniono odpowiedzi albo ustalenia. Zakończenie wymaga potwierdzenia; do tego czasu audyt nie jest zakończony.',
+        ? 'Projekt zmienił się po odpowiedziach, minął dzień następnego audytu albo odpowiedź ma datę z przyszłości. Wymienione niżej odpowiedzi trzeba przejrzeć jeszcze raz; do tego czasu przegląd nie jest zakończony.'
+        : status.dateProblems.length > 0
+          ? `W pliku są daty, które nie mogą być prawdziwe: ${status.dateProblems.join('; ')}. Do ich poprawienia przegląd nie jest zakończony.`
+          : status.closedWhy.length > 0
+            ? `Zakończenie zapisane w pliku nie może zostać: ${status.closedWhy.join('; ')}. Wymaga potwierdzenia; do tego czasu przegląd nie jest zakończony.`
+            : 'Po zakończeniu zmieniono odpowiedzi, ustalenia, samo zakończenie albo dzień następnego audytu. Zakończenie wymaga potwierdzenia; do tego czasu przegląd nie jest zakończony.',
     zakonczony:
       `Każdy punkt ma odpowiedź, która dotyczy obecnego stanu projektu. Zakończenie: ${status.closed?.by ?? ''}, ${status.closed?.on ?? ''}.` +
       (late.length > 0
@@ -283,6 +399,7 @@ export function buildAuditReport(status: AuditStatus, controller: string | undef
         : '') +
       ' To nie jest stwierdzenie, że firma spełnia wymagania: wyniki punktów są niżej.',
   };
+  const pending = open.length - late.length;
 
   const summary: ReportLine[] = [
     { label: 'Co jest otwarte', value: openParts.join('; ') },
@@ -294,6 +411,15 @@ export function buildAuditReport(status: AuditStatus, controller: string | undef
           `${f.finding.action} Termin ${f.finding.due}, odpowiada: ${f.finding.owner} (${f.id})`,
       ),
     },
+    ...(status.dateProblems.length > 0
+      ? [
+          {
+            label: 'Daty wpisów, które nie mogą być prawdziwe',
+            value: `${status.dateProblems.length}. Żaden wpis nie ma daty późniejszej niż dzień polecenia, zakończenie nie jest starsze niż odpowiedzi, a przyjęcie wykonania niż ustalenie`,
+            items: status.dateProblems,
+          },
+        ]
+      : []),
     {
       label: 'Punkty z wynikiem „niespełnione”',
       value: count('niespelnione') === 0 ? 'żaden' : '',
@@ -313,8 +439,20 @@ export function buildAuditReport(status: AuditStatus, controller: string | undef
             (next !== undefined ? `; najbliższy termin ${next.finding.due}` : ''),
     },
     {
+      label: 'Odpowiedzi wbrew faktom z projektu',
+      value:
+        againstItems.length === 0
+          ? 'program nie widzi faktu, który przeczy którejś odpowiedzi; sprawdza tylko to, co jest w plikach projektu'
+          : `${againstItems.length}. Program niczego nie zmienił: odpowiedź należy do człowieka, ale czytelnik powinien to wiedzieć`,
+      items: againstItems,
+    },
+    {
       label: 'Punkty kontrolne',
-      value: `${status.controls.length}${own > 0 ? `, w tym własnych ${own}` : ''}; nie dotyczy ${count('nie-dotyczy')}, bez odpowiedzi ${missing.length}`,
+      value:
+        `${status.controls.length}${own > 0 ? `, w tym własnych ${own}` : ''}; nie dotyczy ${count('nie-dotyczy')}, bez odpowiedzi ${missing.length}` +
+        (inherited.length > 0
+          ? `. Wynik „nie dotyczy” z jednej odpowiedzi o zakresie (${uniq(inherited.map((c) => c.inherited ?? '')).join(', ')}) ma ${inherited.length} z nich`
+          : ''),
     },
     { label: 'Kto audytował i kiedy', value: audited },
     {
@@ -328,13 +466,19 @@ export function buildAuditReport(status: AuditStatus, controller: string | undef
           ? 'nie ma wcześniejszego zakończenia, z którym można porównać wyniki'
           : `z dnia ${cmp.base.on}: lepiej ${cmp.better.length}, gorzej ${cmp.worse.length}, nowe ${cmp.fresh.length}, zmiana zakresu ${cmp.scope.length}, bez zmian ${cmp.same}`,
     },
-    { label: 'Tabele z danymi osobowymi poza rejestrem', value: outside },
+    { label: 'Tabele z danymi osobowymi poza rejestrem', value: outside, items: outsideItems },
+    pathLine,
     {
       label: 'Czego program nie sprawdził',
       value:
         status.unchecked.length === 0
           ? 'miał wszystkie pliki, z których bierze fakty'
-          : status.unchecked.map((e) => e.label.toLowerCase()).join('; '),
+          : status.unchecked
+              .map(
+                (e) =>
+                  `${e.label.toLowerCase()}${e.unreadable === true ? ' (plik jest, nie dał się odczytać)' : ''}`,
+              )
+              .join('; '),
     },
     {
       label: 'Następny audyt',
@@ -377,11 +521,12 @@ export function buildAuditReport(status: AuditStatus, controller: string | undef
     asOf: status.today,
     state: status.state,
     stateWord:
-      status.state === 'zakonczony' && late.length > 0
-        ? `Audyt zakończony, ale ${lateWords(late.length)}`
+      status.state === 'zakonczony'
+        ? finishedWord(status.closed?.on ?? '', pending, late.length)
         : STATE_WORD[status.state],
     alert: status.state === 'zakonczony' && late.length > 0,
     stateLead: lead[status.state],
+    ownReview: OWN_REVIEW_NOTE,
     summary,
     comparison,
     roles: rolesSentence(status),
@@ -393,7 +538,11 @@ export function buildAuditReport(status: AuditStatus, controller: string | undef
       why: c.why,
     })),
     unanswered: missing.map((c) => ({ id: c.control.id, question: c.control.question })),
-    unchecked: status.unchecked.map((e) => ({ label: e.label, missing: e.missing ?? '' })),
+    unchecked: status.unchecked.map((e) => ({
+      label: e.label,
+      missing: e.missing ?? '',
+      unreadable: e.unreadable === true,
+    })),
     areas: AREAS.map((area) => ({
       title: area.title,
       controls: status.controls
@@ -417,6 +566,8 @@ export function buildAuditReport(status: AuditStatus, controller: string | undef
           findings: c.findings.map((f) => f.id),
           needsFinding: c.needsFinding,
           notes: c.notes,
+          against: c.against,
+          inherited: c.inherited,
         })),
     })).filter((area) => area.controls.length > 0),
     facts: [...usedKeys.values()].map((e) => ({
@@ -424,9 +575,11 @@ export function buildAuditReport(status: AuditStatus, controller: string | undef
       label: e.label,
       source: e.source,
       known: e.known,
+      unreadable: e.unreadable === true,
       missing: e.missing,
       entries: e.entries.slice(0, FACT_LIMIT),
       more: Math.max(0, e.entries.length - FACT_LIMIT),
+      moreText: leftOut(e.entries, FACT_LIMIT),
     })),
   };
 }
@@ -447,7 +600,7 @@ export function renderAuditMarkdown(r: AuditReport): string {
   p(
     `${r.controller !== undefined ? `Administrator: ${r.controller}. ` : ''}Stan na dzień ${r.asOf}.`,
   );
-  p(`**${r.stateWord}.** ${r.stateLead}`);
+  p(`**${r.stateWord}.** ${r.ownReview} ${r.stateLead}`);
   p(`> ${AUDIT_DISCLAIMER}`);
 
   p('## W skrócie');
@@ -501,7 +654,7 @@ export function renderAuditMarkdown(r: AuditReport): string {
   if (r.unchecked.length > 0) {
     p('## Czego program nie sprawdził');
     p(
-      '„Nie sprawdzono” znaczy, że program nie miał pliku, z którego bierze fakty. To nie to samo, co „nic nie znaleziono”.',
+      '„Nie sprawdzono” znaczy, że program nie miał pliku, z którego bierze fakty, a „nie odczytano”, że plik jest, ale program nie umiał go przeczytać. Żadne z nich nie znaczy „nic nie znaleziono”.',
     );
     p(...r.unchecked.map((u) => `- ${u.label}: ${u.missing}`));
   }
@@ -515,7 +668,7 @@ export function renderAuditMarkdown(r: AuditReport): string {
         `**\`${c.id}\`** ${c.question}`,
         '',
         `- Źródło: ${c.legal} (${c.kindWord})`,
-        `- Wynik: **${c.resultWord}**${mark !== '' && c.state !== 'brak' ? ` **[${mark}]**` : ''}${c.by !== undefined ? ` *(${c.by}, ${c.on ?? ''})*` : ''}`,
+        `- Wynik: **${c.resultWord}**${mark !== '' && c.state !== 'brak' ? ` **[${mark}]**` : ''}${c.by !== undefined ? ` *(${c.by}, ${c.on ?? ''}${c.inherited !== undefined ? `; z odpowiedzi na punkt \`${c.inherited}\`, która dotyczy całego obszaru` : ''})*` : ''}`,
         ...(c.evidence !== undefined ? [`- Dowód wskazany przez człowieka: ${c.evidence}`] : []),
         ...(c.note !== undefined
           ? [`- ${c.result === 'nie-dotyczy' ? 'Uzasadnienie' : 'Uwaga'}: ${c.note}`]
@@ -525,6 +678,7 @@ export function renderAuditMarkdown(r: AuditReport): string {
           ? [`- Ustalenia: ${c.findings.map((f) => `\`${f}\``).join(', ')}`]
           : []),
         ...(c.needsFinding ? ['- **Brakuje ustalenia i działania naprawczego.**'] : []),
+        ...c.against.map((n) => `- **Fakt wbrew odpowiedzi:** ${n}`),
         ...c.notes.map((n) => `- Uwaga programu: ${n}`),
       );
     }
@@ -536,12 +690,12 @@ export function renderAuditMarkdown(r: AuditReport): string {
   );
   for (const f of r.facts) {
     p(`### ${f.label}`);
-    if (!f.known) p(`Nie sprawdzono: ${f.missing ?? ''}.`);
+    if (!f.known) p(`${f.unreadable ? 'Nie odczytano' : 'Nie sprawdzono'}: ${f.missing ?? ''}.`);
     else if (f.entries.length === 0) p(`Program nic nie znalazł w ${f.source}.`);
     else
       p(
         ...f.entries.map((e) => `- ${e.text}${e.where !== undefined ? ` [${e.where}]` : ''}`),
-        ...(f.more > 0 ? [`- i jeszcze ${f.more}`] : []),
+        ...(f.more > 0 ? [`- ${f.moreText}`] : []),
       );
   }
 

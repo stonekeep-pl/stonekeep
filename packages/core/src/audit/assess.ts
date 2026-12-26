@@ -3,9 +3,9 @@
  * project, which corrective actions are late. Nothing here judges an answer and nothing is counted into
  * a score. An audit is finished only when a person closed it and nothing is missing or out of date.
  */
-import { createHash } from 'node:crypto';
-import { compareStrings } from '../text.js';
+import { dayProblem, dayProblemPl, newestDay, sameRole } from '../stamps.js';
 import { isOfficerRole, type Control } from './controls.js';
+import { coversOf, sortedEntries } from './covers.js';
 import { UNKNOWN_STATE, diffState, type Evidence, type ProjectEvidence } from './evidence.js';
 import {
   RESULT_PL,
@@ -52,6 +52,13 @@ export interface ControlStatus {
   needsFinding: boolean;
   /** The point is about the data protection officer and the officer answered it. */
   officerJudgesSelf: boolean;
+  /** Facts of the project that speak against the answer. The answer stays: a person decides. */
+  against: string[];
+  /**
+   * The point has no answer of its own: the first point of its area was answered "nie dotyczy", and
+   * that answers this one too. The name of that point.
+   */
+  inherited?: string | undefined;
 }
 
 /** What changed against the results of the last closing on an earlier state. Results only, no texts. */
@@ -76,6 +83,10 @@ export interface AuditStatus {
   closed: { by: string; on: string } | undefined;
   /** A closing is in the file, but the answers or findings are not the ones it was given on. */
   closedOutdated: boolean;
+  /** Days of entries that cannot be: after the day of the command, or an acceptance before its finding. */
+  dateProblems: string[];
+  /** Why the closing itself cannot stand: its day, or a role that does not decide for the controller. */
+  closedWhy: string[];
   reviewUntil: string | undefined;
   reviewPassed: boolean;
   /** Kinds of facts the program could not look at, for want of a file. Not the same as "nothing found". */
@@ -85,45 +96,51 @@ export interface AuditStatus {
   comparison: Comparison | undefined;
 }
 
-const hash12 = (value: unknown): string =>
-  createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 12);
+/** The days a closing rests on: of every answer, finding and point of the firm. */
+export const coveredDays = (file: AuditFile): string[] => [
+  ...Object.values(file.controls).map((a) => a.on),
+  ...Object.values(file.findings).map((f) => f.on),
+  ...Object.values(file.own).map((o) => o.on),
+];
 
-const sortedEntries = <T>(record: Readonly<Record<string, T>>): [string, T][] =>
-  Object.entries(record).sort(([a], [b]) => compareStrings(a, b));
+/** What in the file carries a day that cannot be, seen from the day of the command. */
+export function dateProblems(file: AuditFile, today: string): string[] {
+  const out: string[] = [];
+  const late = (what: string, day: string): void => {
+    if (dayProblem(day, today) !== undefined)
+      out.push(`${what}: ${dayProblemPl('after-today', day, today)}`);
+  };
+  for (const [id, f] of Object.entries(file.findings)) {
+    late(`ustalenie ${id}`, f.on);
+    for (const p of f.postponed) {
+      late(`zmiana terminu ustalenia ${id}`, p.on);
+      if (p.on < f.on)
+        out.push(
+          `zmiana terminu ustalenia ${id} ma datę ${p.on}, wcześniejszą niż samo ustalenie (${f.on})`,
+        );
+    }
+    if (f.done !== undefined) {
+      late(`przyjęcie wykonania ustalenia ${id}`, f.done.on);
+      if (f.done.on < f.on)
+        out.push(
+          `przyjęcie wykonania ustalenia ${id} ma datę ${f.done.on}, wcześniejszą niż samo ustalenie (${f.on})`,
+        );
+    }
+  }
+  for (const [id, o] of Object.entries(file.own)) late(`punkt własny ${id}`, o.on);
+  if (file.review !== undefined) late('dzień następnego audytu (wpis)', file.review.on);
+  return out;
+}
 
-/**
- * What a closing was given on: every answer and every finding with its author, day, deadline and state.
- * It is a fingerprint and no signature: it shows a change made beside the program, not who made it.
- */
-export const coversOf = (file: AuditFile): string =>
-  hash12([
-    sortedEntries(file.own).map(([id, o]) => [id, o.question, o.why, o.source, o.by, o.on]),
-    file.previous === undefined
-      ? null
-      : [file.previous.by, file.previous.on, sortedEntries(file.previous.results)],
-    sortedEntries(file.controls).map(([id, a]) => [
-      id,
-      a.result,
-      a.evidence ?? null,
-      a.note ?? null,
-      a.by,
-      a.on,
-      sortedEntries(a.seen),
-    ]),
-    sortedEntries(file.findings).map(([id, f]) => [
-      id,
-      f.control,
-      f.severity,
-      f.text,
-      f.action,
-      f.owner,
-      f.due,
-      f.by,
-      f.on,
-      f.postponed.map((p) => [p.from, p.reason, p.by, p.on]),
-      f.done === undefined ? null : [f.done.evidence, f.done.by, f.done.on],
-    ]),
-  ]);
+/** Why the closing in the file cannot stand as it is dated, or nothing. */
+export function closingDayProblem(file: AuditFile, today: string): string | undefined {
+  if (file.closed === undefined) return undefined;
+  const newest = newestDay(coveredDays(file));
+  const problem = dayProblem(file.closed.on, today, newest === undefined ? [] : [newest]);
+  return problem === undefined
+    ? undefined
+    : `zakończenie: ${dayProblemPl(problem, file.closed.on, problem === 'after-today' ? today : (newest ?? ''))}`;
+}
 
 /** The results of every answered point, as a closing keeps them. */
 export const resultsOf = (file: AuditFile): Record<string, Result> =>
@@ -142,6 +159,46 @@ const RANK: Readonly<Record<Result, number>> = {
   'nie-dotyczy': 0,
 };
 
+const quoted = (values: readonly string[], limit = 3): string =>
+  values
+    .slice(0, limit)
+    .map((v) => `„${v}”`)
+    .join(', ') + (values.length > limit ? ` i jeszcze ${values.length - limit}` : '');
+
+/**
+ * Facts that speak against the answer. A fact answers no point, so nothing is changed and nothing is
+ * refused: the person who answers is told, and so is the reader of the report.
+ */
+function factsAgainst(control: Control, result: Result, evidence: ProjectEvidence): string[] {
+  const out: string[] = [];
+  if (result === 'spelnione' || result === 'czesciowo')
+    for (const spec of control.against ?? []) {
+      const [key, sort] = spec.split(':') as [keyof ProjectEvidence, string | undefined];
+      const e = evidence[key];
+      const open = e.entries.filter(
+        (x) =>
+          x.gap !== undefined &&
+          (sort === undefined || x.gap === sort) &&
+          // "partly" admits that something is open, but not that the thing is not there at all
+          (result === 'spelnione' || x.none === true),
+      );
+      if (open.length > 0)
+        out.push(
+          `wynik „${RESULT_PL[result]}”, a fakty z projektu (${e.label.toLowerCase()}) pokazują: ${quoted(open.map((x) => x.text))}`,
+        );
+    }
+  if (result === 'nie-dotyczy')
+    for (const key of control.present ?? []) {
+      const e = evidence[key];
+      const there = e.entries.filter((x) => x.none !== true);
+      if (there.length > 0)
+        out.push(
+          `wynik „nie dotyczy”, a fakty z projektu (${e.label.toLowerCase()}) pokazują: ${quoted(there.map((x) => x.text))}`,
+        );
+    }
+  return out;
+}
+
 function compare(file: AuditFile, controls: readonly ControlStatus[]): Comparison | undefined {
   // a closing that holds is today's audit: it is compared with the one before it
   const base = closingHolds(file) ? file.previous : (file.closed ?? file.previous);
@@ -154,8 +211,9 @@ function compare(file: AuditFile, controls: readonly ControlStatus[]): Compariso
     scope: [],
     same: 0,
   };
-  for (const { control, answer } of controls) {
-    if (answer === undefined) continue;
+  for (const { control, answer, inherited } of controls) {
+    // an answer taken from the first point of the area is counted there, once
+    if (answer === undefined || inherited !== undefined) continue;
     const before = Object.hasOwn(base.results, control.id) ? base.results[control.id] : undefined;
     const now = answer.result;
     if (before === undefined) out.fresh.push({ control, now });
@@ -179,7 +237,7 @@ export function findingStatuses(file: AuditFile, today: string): FindingStatus[]
       finding,
       state:
         finding.done !== undefined ? 'wykonane' : finding.due < today ? 'po-terminie' : 'otwarte',
-      selfAccepted: finding.done !== undefined && finding.done.by === finding.owner,
+      selfAccepted: finding.done !== undefined && sameRole(finding.done.by, finding.owner),
     }));
 }
 
@@ -190,29 +248,56 @@ export function assessAudit(
   file: AuditFile,
   evidence: ProjectEvidence,
   today: string,
+  /** The role that decides for the controller, as the record of processing names it. */
+  decisionRole?: string,
 ): AuditStatus {
   const findings = findingStatuses(file, today);
   const reviewUntil = file.review?.until;
   const reviewPassed = reviewUntil !== undefined && reviewUntil < today;
 
-  const controls = controlsOf(file).map((control): ControlStatus => {
+  const all = controlsOf(file);
+  const answerOf = (id: string): StoredAnswer | undefined =>
+    Object.hasOwn(file.controls, id) ? file.controls[id] : undefined;
+  const controls = all.map((control): ControlStatus => {
     const shown = control.facts.map((key) => evidence[key]);
-    const answer = Object.hasOwn(file.controls, control.id) ? file.controls[control.id] : undefined;
+    const answer = answerOf(control.id);
     const own = findings.filter((f) => f.finding.control === control.id);
-    if (answer === undefined)
-      return {
+    if (answer === undefined) {
+      const gate =
+        control.gate === true
+          ? undefined
+          : all.find((c) => c.gate === true && c.area === control.area);
+      const scope = gate === undefined ? undefined : answerOf(gate.id);
+      const empty = {
         control,
         evidence: shown,
-        answer,
-        state: 'brak',
         why: [],
         notes: [],
         findings: own,
         needsFinding: false,
         officerJudgesSelf: false,
+        against: [],
       };
+      // the area is not about this firm: said once, at its first point, by a person with a reason
+      if (gate !== undefined && scope?.result === 'nie-dotyczy' && own.length === 0)
+        return {
+          ...empty,
+          answer: {
+            result: 'nie-dotyczy',
+            ...(scope.note !== undefined ? { note: scope.note } : {}),
+            by: scope.by,
+            on: scope.on,
+            seen: {},
+          },
+          state: 'ok',
+          inherited: gate.id,
+        };
+      return { ...empty, answer, state: 'brak' };
+    }
     const why: string[] = [];
     const notes: string[] = [];
+    if (dayProblem(answer.on, today) !== undefined)
+      why.push(dayProblemPl('after-today', answer.on, today));
     for (const e of shown) {
       const ref = answer.seen[e.key];
       const before = ref === undefined || ref === UNKNOWN_STATE ? undefined : file.states[ref];
@@ -247,11 +332,20 @@ export function assessAudit(
       findings: own,
       needsFinding: wrong && own.length === 0,
       officerJudgesSelf,
+      against: factsAgainst(control, answer.result, evidence),
     };
   });
+  const days = dateProblems(file, today);
+  // a closing that no longer fits its answers says so already; its day matters while it still fits
+  const closingDay = closingHolds(file) ? closingDayProblem(file, today) : undefined;
 
   const missing = controls.filter((c) => c.state === 'brak').map((c) => c.control.id);
-  const old = controls.filter((c) => c.state === 'nieaktualne').map((c) => c.control.id);
+  const ahead = controls
+    .filter((c) => c.answer !== undefined && dayProblem(c.answer.on, today) !== undefined)
+    .map((c) => c.control.id);
+  const old = controls
+    .filter((c) => c.state === 'nieaktualne' && !ahead.includes(c.control.id))
+    .map((c) => c.control.id);
   const again = controls.filter((c) => c.state === 'do-potwierdzenia').map((c) => c.control.id);
   const bare = controls.filter((c) => c.needsFinding).map((c) => c.control.id);
   const blockers: string[] = [];
@@ -260,6 +354,10 @@ export function assessAudit(
   if (old.length > 0)
     blockers.push(
       `odpowiedzi starsze niż projekt (${old.length}): ${several(old)}; szczegóły: stonekeep audyt sprawdz`,
+    );
+  if (ahead.length > 0)
+    blockers.push(
+      `odpowiedzi z datą późniejszą niż dzień polecenia (${ahead.length}): ${several(ahead)}; taką odpowiedź potwierdza się dzisiejszą datą: stonekeep audyt potwierdz <punkt> --role <rola>`,
     );
   if (again.length > 0)
     blockers.push(
@@ -270,11 +368,25 @@ export function assessAudit(
       `punkty z wynikiem „częściowo” albo „niespełnione” bez ustalenia i działania naprawczego (${bare.length}): ${several(bare)}`,
     );
 
-  const closedOutdated = file.closed !== undefined && !closingHolds(file);
+  if (days.length > 0)
+    blockers.push(
+      `daty wpisów, które nie mogą być prawdziwe (${days.length}): ${days.slice(0, 3).join('; ')}${days.length > 3 ? ` i jeszcze ${days.length - 3}` : ''}. Takich wpisów polecenia nie zapisują: popraw plik albo przywróć go z repozytorium`,
+    );
+
+  const closedWhy = closingDay === undefined ? [] : [closingDay];
+  if (
+    file.closed !== undefined &&
+    decisionRole !== undefined &&
+    !sameRole(file.closed.by, decisionRole)
+  )
+    closedWhy.push(
+      `zakończenie zapisała rola „${file.closed.by}”, a w imieniu administratora decyduje „${decisionRole}” (stonekeep.ropa.yaml, controller.decisionRole)`,
+    );
+  const closedOutdated = file.closed !== undefined && (!closingHolds(file) || closedWhy.length > 0);
   const started = Object.keys(file.controls).length > 0 || findings.length > 0;
   const state: AuditState = !started
     ? 'nierozpoczety'
-    : old.length > 0 || again.length > 0 || closedOutdated
+    : old.length > 0 || again.length > 0 || closedOutdated || days.length > 0
       ? 'do-przejrzenia'
       : file.closed !== undefined && blockers.length === 0
         ? 'zakonczony'
@@ -296,6 +408,8 @@ export function assessAudit(
     findings,
     closed: file.closed === undefined ? undefined : { by: file.closed.by, on: file.closed.on },
     closedOutdated,
+    dateProblems: days,
+    closedWhy,
     reviewUntil,
     reviewPassed,
     unchecked,

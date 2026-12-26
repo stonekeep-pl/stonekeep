@@ -20,13 +20,23 @@ import {
   CONTROLS,
   EVIDENCE_KEYS,
   OWN_PREFIX,
+  RETIRED,
   controlById,
   ownControl,
   type Control,
 } from './controls.js';
+import { coversOf, coversOfV1 } from './covers.js';
 import { UNKNOWN_STATE, stateId } from './evidence.js';
 
 export const AUDIT_FILENAME = 'stonekeep.audyt.yaml';
+
+/**
+ * The format this version writes. 2: the fingerprint of a closing takes in who closed, when, and the day
+ * of the next audit; some points rest on more kinds of facts; two points about the officer's contact
+ * became one. A file of format 1 is still read and is brought to format 2, with a note for each thing
+ * that could not be carried.
+ */
+export const AUDIT_VERSION = 2;
 
 export const RESULTS = ['spelnione', 'czesciowo', 'niespelnione', 'nie-dotyczy'] as const;
 export type Result = (typeof RESULTS)[number];
@@ -43,10 +53,20 @@ const oneLine = (max: number) =>
     (v) => !UNSAFE_TEXT.test(v),
     'must be one line without control characters',
   );
-const prose = checkedText(4000).refine(
-  (v) => !UNSAFE_TEXT.test(v.replace(/[\r\n\t]/g, ' ')),
-  'must not contain control characters',
-);
+/** "@" that no letter or digit follows names a mailbox ("rodo@"), not a person: the commands let it pass. */
+export const MAILBOX_NAME = /@(?![\p{L}\p{N}])/gu;
+const proseRules = checkedText(4000);
+const prose = z
+  .string()
+  .trim()
+  .superRefine((v, ctx) => {
+    const checked = proseRules.safeParse(v.replace(MAILBOX_NAME, ' '));
+    if (!checked.success)
+      for (const issue of checked.error.issues)
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: issue.message });
+    else if (UNSAFE_TEXT.test(v.replace(/[\r\n\t]/g, ' ')))
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'must not contain control characters' });
+  });
 const role = oneLine(80);
 
 /** How much a finding weighs, said by a person in a word. There is no number and no default. */
@@ -105,7 +125,7 @@ const ownSchema = z
 
 const fileSchema = z
   .object({
-    version: z.literal(1),
+    version: z.union([z.literal(1), z.literal(2)]),
     /** Points the firm added for itself. They follow the same rules as the points of the program. */
     own: z
       .record(
@@ -136,12 +156,14 @@ const fileSchema = z
   })
   .strict();
 
-export type AuditFile = z.output<typeof fileSchema>;
+type Parsed = z.output<typeof fileSchema>;
+/** The file as the program works on it: always in the format of today. */
+export type AuditFile = Omit<Parsed, 'version'> & { version: typeof AUDIT_VERSION };
 export type StoredAnswer = z.output<typeof answerSchema>;
 export type StoredFinding = z.output<typeof findingSchema>;
 
 export const emptyAudit = (): AuditFile => ({
-  version: 1,
+  version: AUDIT_VERSION,
   own: {},
   controls: {},
   findings: {},
@@ -166,7 +188,86 @@ const broken = (source: string, what: string): never => {
   );
 };
 
+/**
+ * A file of format 1 as format 2. Nothing a person wrote is changed in meaning: an answer to a point that
+ * rests on more facts today says that it did not see them, an answer to a point that is gone is left out
+ * and named, and a finding of such a point moves to the point that took its place.
+ */
+function fromV1(old: Parsed): { file: AuditFile; notes: string[] } {
+  const notes = [
+    'plik ma format 1 (zapisała go wcześniejsza wersja programu); przy następnym zapisie dostanie format 2',
+  ];
+  const held = old.closed !== undefined && old.closed.covers === coversOfV1(old);
+  let controls: Parsed['controls'] = {};
+  for (const [id, answer] of Object.entries(old.controls)) {
+    if (Object.hasOwn(RETIRED, id)) {
+      notes.push(
+        `odpowiedzi na punkt „${id}” nie przeniesiono: punkt połączono z „${RETIRED[id] ?? ''}”, który trzeba ocenić na nowo (dawna odpowiedź: ${RESULT_PL[answer.result]}, ${answer.by}, ${answer.on})`,
+      );
+      continue;
+    }
+    controls[id] = answer;
+  }
+  // the point that took in others asks more than it did: its old answer cannot stand for the new question
+  const widened = new Set(Object.values(RETIRED));
+  for (const [id, answer] of Object.entries(controls))
+    if (widened.has(id))
+      notes.push(
+        `odpowiedzi na punkt „${id}” nie przeniesiono: pytanie obejmuje teraz więcej (dawna odpowiedź: ${RESULT_PL[answer.result]}, ${answer.by}, ${answer.on})`,
+      );
+  controls = Object.fromEntries(Object.entries(controls).filter(([id]) => !widened.has(id)));
+  let added = 0;
+  for (const [id, answer] of Object.entries(controls)) {
+    const control = controlIn(old, id);
+    if (control === undefined) continue;
+    const seen = { ...answer.seen };
+    for (const key of control.facts)
+      if (!Object.hasOwn(seen, key)) {
+        seen[key] = UNKNOWN_STATE;
+        added += 1;
+      }
+    controls[id] = { ...answer, seen };
+  }
+  if (added > 0)
+    notes.push(
+      'część punktów opiera się dziś na większej liczbie faktów z projektu niż w formacie 1; `stonekeep audyt sprawdz` wymieni odpowiedzi, które tych faktów nie widziały',
+    );
+  const findings: Parsed['findings'] = {};
+  for (const [id, finding] of Object.entries(old.findings)) {
+    const target = RETIRED[finding.control];
+    if (target === undefined || !Object.hasOwn(RETIRED, finding.control)) {
+      findings[id] = finding;
+      continue;
+    }
+    const taken = [...Object.keys(old.findings), ...Object.keys(findings)]
+      .filter((other) => other.slice(0, other.lastIndexOf('-')) === target)
+      .map(findingNo);
+    const moved = `${target}-${Math.max(0, ...taken) + 1}`;
+    findings[moved] = { ...finding, control: target };
+    notes.push(
+      `ustalenie „${id}” ma teraz nazwę „${moved}”: punkt „${finding.control}” połączono z „${target}”`,
+    );
+  }
+  const file: AuditFile = { ...old, version: AUDIT_VERSION, controls, findings };
+  if (old.closed !== undefined) {
+    if (held) file.closed = { ...old.closed, covers: coversOf(file) };
+    else
+      notes.push(
+        'zakończenie zapisane w pliku nie zgadzało się z odpowiedziami już w formacie 1; wymaga potwierdzenia',
+      );
+  }
+  return { file, notes };
+}
+
 export function parseAudit(text: string, source: string): AuditFile {
+  return parseAuditNoted(text, source).file;
+}
+
+/** The file, and what the reader should know about how it was read (an older format). */
+export function parseAuditNoted(
+  text: string,
+  source: string,
+): { file: AuditFile; notes: string[] } {
   if (/^(<{7}|={7}|>{7})( |\r?$)/m.test(text))
     throw new StonekeepError(
       'CONFIG',
@@ -182,13 +283,22 @@ export function parseAudit(text: string, source: string): AuditFile {
       `Nie można odczytać ${source}: ${errorMessage(error)}. Gdy plik powstał ze scalenia dwóch gałęzi, ten sam punkt albo to samo ustalenie może w nim być dwa razy: zostaw jedno. Inaczej przywróć plik z repozytorium.`,
     );
   }
+  const version = (raw as { version?: unknown } | null)?.version;
+  if (typeof version === 'number' && version > AUDIT_VERSION)
+    throw new StonekeepError(
+      'CONFIG',
+      `Plik ${source} ma format ${version}, a ta wersja programu czyta formaty 1 i ${AUDIT_VERSION}. Zapisała go nowsza wersja Stonekeep: zaktualizuj program. Pliku nie zmieniono.`,
+    );
   const parsed = fileSchema.safeParse(raw);
   if (!parsed.success)
     throw new StonekeepError(
       'CONFIG',
       `Plik ${source} nie ma oczekiwanego formatu:\n${formatZodError(parsed.error)}`,
     );
-  const file = parsed.data;
+  const { file, notes } =
+    parsed.data.version === 1
+      ? fromV1(parsed.data)
+      : { file: { ...parsed.data, version: AUDIT_VERSION } as AuditFile, notes: [] };
   for (const [id, state] of Object.entries(file.states))
     if (stateId(state) !== id)
       broken(
@@ -236,19 +346,23 @@ export function parseAudit(text: string, source: string): AuditFile {
         `ustalenie „${id}” ma w nazwie inny punkt niż w polu control („${finding.control}”).`,
       );
   }
-  return file;
+  return { file, notes };
 }
 
 /** A missing file is an audit nobody started. A broken file is an error, never an empty audit. */
 export function readAudit(path: string): AuditFile {
-  if (!existsSync(path)) return emptyAudit();
+  return readAuditNoted(path).file;
+}
+
+export function readAuditNoted(path: string): { file: AuditFile; notes: string[] } {
+  if (!existsSync(path)) return { file: emptyAudit(), notes: [] };
   let text: string;
   try {
     text = readOwnFile(path);
   } catch (error) {
     throw new StonekeepError('CONFIG', `Nie można odczytać ${path}: ${errorMessage(error)}`);
   }
-  return parseAudit(text, path);
+  return parseAuditNoted(text, path);
 }
 
 const HEADER = `# Audyt ochrony danych: odpowiedzi ludzi na punkty kontrolne i ustalenia.
@@ -264,7 +378,9 @@ const HEADER = `# Audyt ochrony danych: odpowiedzi ludzi na punkty kontrolne i u
 # findings  ustalenia: co stwierdzono, waga (severity: duza, srednia, mala), działanie naprawcze,
 #           kto je wykonuje (owner), termin (due), kto zapisał ustalenie (by),
 #           kto przyjął wykonanie i na jakim dowodzie (done)
-# closed    kto i kiedy zakończył audyt; covers to odcisk odpowiedzi i ustaleń z tego dnia,
+# version   format pliku. Format 2 czyta też pliki formatu 1 i mówi, czego nie dało się przenieść
+# closed    kto i kiedy zakończył audyt; covers to odcisk odpowiedzi, ustaleń, samego zakończenia
+#           (rola, dzień) i dnia następnego audytu;
 #           results to same wyniki punktów z tego dnia, do porównania z następnym audytem.
 #           Odcisk nie jest podpisem: pokazuje zmianę zrobioną obok programu, a kto pisał, mówi historia git
 # previous  wyniki poprzedniego zakończenia (z wcześniejszego dnia); bez treści odpowiedzi
@@ -315,7 +431,7 @@ export function renderAudit(file: AuditFile): string {
       .sort(([a], [b]) => compareStrings(a, b)),
   );
   const body = without({
-    version: 1,
+    version: AUDIT_VERSION,
     ...(Object.keys(file.own).length > 0 ? { own: file.own } : {}),
     ...(Object.keys(controls).length > 0 ? { controls } : {}),
     ...(Object.keys(findings).length > 0 ? { findings } : {}),

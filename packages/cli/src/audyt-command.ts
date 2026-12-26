@@ -18,6 +18,7 @@ import {
   ROPA_FILENAME,
   StonekeepError,
   audit as a,
+  collectSchemaFields,
   describePolicyIssuePl,
   dpia as d,
   errorMessage,
@@ -32,6 +33,7 @@ import {
   transparency as t,
   writeFileAtomic,
   type PathReport,
+  type SchemaField,
 } from '@stonekeep/core';
 import { runAuditGuide } from './audyt-guide.js';
 import type { Io } from './index.js';
@@ -67,7 +69,9 @@ Użycie:
                                                Punkt własny firmy (np. z umowy z klientem). Obowiązują go
                                                te same zasady; --usun zdejmuje punkt bez odpowiedzi
   stonekeep audyt zakoncz --role <rola>        Zakończenie audytu; kod 4, gdy czegoś brakuje. Zapisuje same
-                                               wyniki, żeby następny audyt powiedział, co się zmieniło
+                                               wyniki, żeby następny audyt powiedział, co się zmieniło.
+                                               Kończy rola, która decyduje w imieniu administratora
+                                               (stonekeep dpia decyduje "<rola>")
   stonekeep audyt przeglad --do <data> --role <rola>
                                                Dzień następnego audytu
   stonekeep audyt raport [--format md|html] [-o <plik>]
@@ -91,8 +95,15 @@ Opcje wspólne:
       --json              Wynik maszynowy (sprawdz)
 
 Rola w --role to rola (np. IOD, właściciel sklepu), nie nazwisko i nie adres e-mail.
-Fakt z projektu nigdy nie odpowiada sam na punkt. Program nie daje punktacji ani procentów,
-nie sprawdza, czy wskazany dowód istnieje, i nie certyfikuje ani nie poświadcza zgodności z przepisami.
+Daty: żaden wpis nie ma daty późniejszej niż dzień polecenia (zegar albo --date), zakończenie nie jest
+starsze niż odpowiedzi i ustalenia, a przyjęcie wykonania niż ustalenie. Wpis z datą z przyszłości
+\`sprawdz\` pokazuje jako błąd przy każdym uruchomieniu.
+Pierwszy punkt obszaru „przetwarzajacy” pyta o zakres: wynik nie-dotyczy przenosi się na pozostałe
+punkty obszaru, więc sklep, który nie przetwarza danych w imieniu innych, odpowiada raz.
+Fakt z projektu nigdy nie odpowiada sam na punkt; gdy przeczy odpowiedzi, program to mówi i niczego
+nie zmienia. Program nie daje punktacji ani procentów, nie sprawdza, czy wskazany dowód istnieje,
+i nie certyfikuje ani nie poświadcza zgodności z przepisami. Zakończony przegląd to własny przegląd
+firmy, nie certyfikat. Plik stonekeep.audyt.yaml ma format 2; pliki formatu 1 są nadal czytane.
 `;
 
 const OPTIONS = {
@@ -134,6 +145,8 @@ interface Ctx {
   root: string;
   path: string;
   today: string;
+  /** Notes about how the file was read (an older format), still to be said. */
+  said: boolean;
   values: ReturnType<typeof parse>['values'];
 }
 
@@ -166,7 +179,27 @@ function load(c: Ctx) {
 
   const ropa = present(ropaFile) ? readRopaFile(ropaFile.path) : undefined;
   const dpiaExists = present(dpiaFile);
-  const dpia = d.readDpia(dpiaFile.path);
+  // a file of assessments this version cannot read (a newer format, a slip of a hand) does not stop the
+  // audit: the facts about assessments are then "not read", with the reason, and never "none"
+  let dpia: {
+    file?: d.DpiaFile | undefined;
+    text?: string | undefined;
+    unreadable?: string | undefined;
+  };
+  try {
+    dpia = d.readDpia(dpiaFile.path);
+  } catch (error) {
+    if (!(error instanceof StonekeepError)) throw error;
+    // the reason as the reader of a report may see it: the name of the file, not its place on this disk
+    dpia = { unreadable: error.message.split(dpiaFile.path).join(name(dpiaFile.path)) };
+  }
+  // every column of the schemas, to name tables the data map leaves out; none when they cannot be read
+  let schema: SchemaField[] | undefined;
+  try {
+    schema = collectSchemaFields(config, { ms: 20_000 }).fields;
+  } catch {
+    schema = undefined;
+  }
 
   let paths: a.SourceFile<PathReport> | undefined;
   if (v.drogi !== undefined) {
@@ -186,6 +219,11 @@ function load(c: Ctx) {
       );
     paths = { name: name(path), value: report as PathReport };
   }
+  // the report says which state of the code it read; compared with the code of today, as `dpia` does
+  const pathGaps =
+    paths === undefined
+      ? undefined
+      : d.gapsOf(paths.value, d.codePrint(config.root, config.exclude));
   let rules: a.EvidenceInputs['rules'];
   if (v.reguly !== undefined) {
     const path = resolve(c.io.cwd, v.reguly);
@@ -211,7 +249,14 @@ function load(c: Ctx) {
     policy: present(policyFile)
       ? { name: name(policyFile.path), value: readPolicy(policyFile.path) }
       : undefined,
-    dpia: { name: name(dpiaFile.path), value: dpia.file, text: dpia.text, exists: dpiaExists },
+    dpia: {
+      name: name(dpiaFile.path),
+      value: dpia.file,
+      text: dpia.text,
+      exists: dpiaExists,
+      unreadable: dpia.unreadable,
+    },
+    schema,
     processor: present(processorFile)
       ? {
           name: name(processorFile.path),
@@ -220,15 +265,22 @@ function load(c: Ctx) {
         }
       : { name: name(processorFile.path) },
     paths,
+    pathGaps,
     rules,
     today: c.today,
   });
-  const file = a.readAudit(c.path);
+  const { file, notes } = a.readAuditNoted(c.path);
+  if (!c.said) {
+    c.said = true;
+    for (const note of notes) c.io.stderr(`uwaga: ${note}\n`);
+  }
   return {
     evidence,
     file,
-    status: a.assessAudit(file, evidence, c.today),
+    status: a.assessAudit(file, evidence, c.today, ropa?.controller.decisionRole),
     controller: ropa?.controller.name,
+    /** The role that closes: from the record; `null` when there is no record to name it. */
+    decides: ropa === undefined ? null : ropa.controller.decisionRole,
   };
 }
 
@@ -254,7 +306,11 @@ export function factLines(control: a.ControlStatus, limit: number): string[] {
     );
   for (const e of control.evidence) {
     if (!e.known) {
-      out.push(`  Fakt: ${e.label}: NIE SPRAWDZONO, ${e.missing ?? 'brak pliku'}`);
+      out.push(
+        e.unreadable === true
+          ? `  Fakt: ${e.label}: NIE ODCZYTANO, ${(e.missing ?? '').replace(/^nie odczytano /, '')}`
+          : `  Fakt: ${e.label}: NIE SPRAWDZONO, ${e.missing ?? 'brak pliku'}`,
+      );
       continue;
     }
     if (e.entries.length === 0) {
@@ -266,7 +322,7 @@ export function factLines(control: a.ControlStatus, limit: number): string[] {
       out.push(`    - ${entry.text}${entry.where !== undefined ? `  [${entry.where}]` : ''}`);
     if (e.entries.length > limit)
       out.push(
-        `    - i jeszcze ${e.entries.length - limit} (wszystkie: stonekeep audyt punkt ${control.control.id})`,
+        `    - ${a.leftOut(e.entries, limit)} (wszystkie: stonekeep audyt punkt ${control.control.id})`,
       );
   }
   return out;
@@ -275,7 +331,7 @@ export function factLines(control: a.ControlStatus, limit: number): string[] {
 const resultLine = (s: a.ControlStatus): string =>
   s.answer === undefined
     ? 'brak odpowiedzi'
-    : `${a.RESULT_PL[s.answer.result]} (${s.answer.by}, ${s.answer.on})`;
+    : `${a.RESULT_PL[s.answer.result]} (${s.answer.by}, ${s.answer.on}${s.inherited !== undefined ? `; z odpowiedzi na punkt ${s.inherited}` : ''})`;
 
 // ---------------------------------------------------------------------------
 
@@ -348,6 +404,7 @@ function cmdShow(c: Ctx, args: readonly string[]): number {
       : []),
     ...(s.answer?.note !== undefined ? [`  Uwaga: ${s.answer.note}`] : []),
     ...s.why.map((w) => `  ! ${w}`),
+    ...s.against.map((n) => `  ! fakt wbrew odpowiedzi: ${n}`),
     ...s.notes.map((n) => `  uwaga: ${n}`),
     ...s.findings.map(
       (f) =>
@@ -388,6 +445,21 @@ function cmdAnswer(c: Ctx, args: readonly string[]): number {
     c.io.stderr(
       `uwaga: przy tym punkcie program nie sprawdził: ${blind.map((e) => `${e.label.toLowerCase()} (${e.missing ?? ''})`).join('; ')}. Raport to pokaże.\n`,
     );
+  // a fact answers nothing, but one that speaks against the answer is said to the person who gave it
+  const after = a
+    .assessAudit(next, loaded.evidence, c.today, loaded.decides ?? undefined)
+    .controls.filter((x) => x.control.area === s.control.area);
+  for (const text of after.find((x) => x.control.id === s.control.id)?.against ?? [])
+    c.io.stderr(
+      `uwaga: ${text}. Odpowiedź zapisano: ocena należy do ciebie, ale raport pokaże to w skrócie.\n`,
+    );
+  if (s.control.gate === true) {
+    const taken = after.filter((x) => x.inherited === s.control.id).map((x) => x.control.id);
+    if (taken.length > 0)
+      c.io.stdout(
+        `Ta odpowiedź dotyczy całego obszaru: wynik „nie dotyczy” mają też punkty ${taken.join(', ')}. Gdy któryś jednak dotyczy firmy, oceń go osobno.\n`,
+      );
+  }
   if (s.control.aboutOfficer === true && a.isOfficerRole(stamp.by))
     c.io.stderr(
       'uwaga: to punkt o inspektorze ochrony danych, a ocenia go inspektor. To ocena własnej pozycji (art. 38 ust. 6 RODO o konflikcie interesów): punkt powinna ocenić inna rola. Raport to pokaże.\n',
@@ -528,13 +600,18 @@ function cmdClose(c: Ctx, args: readonly string[]): number {
   const loaded = load(c);
   const stamp = who(c);
   try {
-    save(c, a.closeAudit(loaded.file, loaded.status, stamp));
+    save(c, a.closeAudit(loaded.file, loaded.status, stamp, loaded.decides));
   } catch (error) {
     if (!(error instanceof a.NotClosable)) throw error;
     c.io.stderr(`${error.message}\n`);
     return 4;
   }
-  c.io.stdout(`Audyt zakończony (${stamp.by}, ${stamp.on}).\n`);
+  c.io.stdout(`Przegląd zakończony (${stamp.by}, ${stamp.on}). ${a.OWN_REVIEW_NOTE}\n`);
+  const against = loaded.status.controls.filter((s) => s.against.length > 0);
+  if (against.length > 0)
+    c.io.stderr(
+      `uwaga: fakty z projektu przeczą odpowiedziom na punkty: ${against.map((s) => s.control.id).join(', ')}. Raport wymienia je w skrócie.\n`,
+    );
   const officer = a.officerSentence(loaded.status);
   if (officer !== undefined) c.io.stderr(`uwaga: ${officer}\n`);
   const late = loaded.status.findings.filter((f) => f.state === 'po-terminie');
@@ -604,6 +681,7 @@ export function checkCode(status: a.AuditStatus, onlyChanges: boolean): number {
   const stale =
     status.controls.some((s) => s.state === 'nieaktualne' || s.state === 'do-potwierdzenia') ||
     status.closedOutdated ||
+    status.dateProblems.length > 0 ||
     status.reviewPassed ||
     status.findings.some((f) => f.state === 'po-terminie');
   if (stale) return 1;
@@ -623,6 +701,8 @@ function cmdCheck(c: Ctx, args: readonly string[]): number {
           state: status.state,
           closed: status.closed ?? null,
           closedOutdated: status.closedOutdated,
+          dateProblems: status.dateProblems,
+          closedWhy: status.closedWhy,
           reviewUntil: status.reviewUntil ?? null,
           reviewPassed: status.reviewPassed,
           controls: status.controls.map((s) => ({
@@ -633,6 +713,8 @@ function cmdCheck(c: Ctx, args: readonly string[]): number {
             on: s.answer?.on ?? null,
             why: s.why,
             notes: s.notes,
+            against: s.against,
+            inherited: s.inherited ?? null,
             needsFinding: s.needsFinding,
           })),
           findings: status.findings.map((f) => ({
@@ -703,9 +785,15 @@ function cmdCheck(c: Ctx, args: readonly string[]): number {
       '',
     );
   }
+  if (status.dateProblems.length > 0) {
+    out.push(`Daty wpisów, które nie mogą być prawdziwe (${status.dateProblems.length}):`);
+    for (const problem of status.dateProblems) out.push(`  ! ${problem}`);
+    out.push('  Co dalej: popraw wpis w pliku albo przywróć plik z repozytorium.', '');
+  }
+  for (const why of status.closedWhy) out.push(`  ! ${why}`);
   if (status.closedOutdated)
     out.push(
-      'Po zakończeniu audytu zmieniono odpowiedzi albo ustalenia. Zakończenie wymaga potwierdzenia: stonekeep audyt zakoncz --role <rola>',
+      'Po zakończeniu zmieniono odpowiedzi, ustalenia, samo zakończenie albo dzień następnego audytu. Zakończenie wymaga potwierdzenia: stonekeep audyt zakoncz --role <rola>',
       '',
     );
   if (!c.values['tylko-zmiany']) {
@@ -724,8 +812,10 @@ function cmdCheck(c: Ctx, args: readonly string[]): number {
     out.push(
       `Działania naprawcze w toku (${open.length}): ${open.map((f) => `${f.id} do ${f.finding.due} (${a.SEVERITY_PL[f.finding.severity]}; ${f.finding.owner})`).join('; ')}`,
     );
-  for (const s of status.controls)
+  for (const s of status.controls) {
+    for (const n of s.against) out.push(`uwaga: ${s.control.id}: fakt wbrew odpowiedzi: ${n}`);
     for (const n of s.notes) out.push(`uwaga: ${s.control.id}: ${n}`);
+  }
   if (status.unchecked.length > 0)
     out.push(
       `Nie sprawdzono (brak pliku, to nie znaczy „nic nie znaleziono”): ${status.unchecked.map((e) => e.label.toLowerCase()).join('; ')}`,
@@ -747,7 +837,7 @@ function cmdCheck(c: Ctx, args: readonly string[]): number {
           ? 'Wynik: nic się nie zdezaktualizowało, ale audyt nie jest zakończony: brakuje odpowiedzi albo ustaleń. Kod 4.'
           : 'Wynik: każdy punkt ma aktualną odpowiedź, ale audytu nikt nie zakończył (stonekeep audyt zakoncz). Kod 4.'
         : status.state === 'zakonczony'
-          ? 'Wynik: audyt zakończony, żadna odpowiedź nie jest starsza niż projekt, żadne działanie nie jest po terminie. Kod 0.'
+          ? 'Wynik: przegląd zakończony, żadna odpowiedź nie jest starsza niż projekt, żadne działanie nie jest po terminie. Kod 0.'
           : 'Wynik: żadna odpowiedź nie jest starsza niż projekt i żadne działanie nie jest po terminie. Audyt nie jest zakończony. Kod 0.',
   );
   c.io.stdout(`${out.join('\n')}\n`);
@@ -779,11 +869,23 @@ export async function runAuditCommand(
       (values.date !== undefined
         ? new Date(`${t.checkDate(values.date, '--date')}T12:00:00Z`)
         : new Date());
+    // a day given by hand that the clock has not reached: allowed for an example, and said aloud,
+    // in the words of `stonekeep dpia`
+    if (
+      values.date !== undefined &&
+      nowOverride === undefined &&
+      !values.json &&
+      values.date > t.todayOf(new Date())
+    )
+      io.stderr(
+        `uwaga: --date ${values.date} to dzień, który jeszcze nie nadszedł. Wpis z tą datą polecenie bez --date oznaczy jako późniejszy niż dzień polecenia.\n`,
+      );
     const root = resolve(io.cwd, values.projekt ?? '.');
     const c: Ctx = {
       io,
       root,
       today: t.todayOf(now),
+      said: false,
       values,
       path:
         values.audyt !== undefined
