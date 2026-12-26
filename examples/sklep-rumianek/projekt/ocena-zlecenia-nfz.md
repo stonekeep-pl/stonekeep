@@ -6,59 +6,48 @@ Czynność przetwarzania: `zlecenia-nfz`. Administrator: Sklep medyczny Rumianek
 
 > To projekt dokumentu dla człowieka. Fakty pochodzą z plików projektu i z heurystycznego rozpoznania nazw pól; oceny i decyzje wpisali ludzie w pliku stonekeep.dpia.yaml. Stonekeep nie ocenia, czy odpowiedzi są słuszne, i nie stwierdza zgodności z RODO.
 
+## W skrócie
+
+- **Jakie dane:** Dane identyfikacyjne (imię, nazwisko, login); Numery identyfikacyjne i dokumentów (PESEL, NIP, dowód osobisty); Dane dotyczące zdrowia (art. 9 RODO)
+- **Czyje:** pacjenci; osoby odbierające wyrób w imieniu pacjenta
+- **Kto je dostaje:** Narodowy Fundusz Zdrowia
+- **Ryzyka dla osób:** 6: ocenione 5, nie występuje 1, bez oceny 0
+- **Po środkach wskazują na wysokie ryzyko:** żadne
+- **Środki w toku:** 1, najbliższy termin 2027-03-31
+- **Co jest otwarte:** nic
+- **Kto zdecydował i kiedy:** właściciel sklepu, 2026-12-21
+- **Następny przegląd:** do 2027-12-21
+
 ## Otwarte pytania
 
 Żadne wymagane pytanie nie czeka na odpowiedź.
+
+## Ryzyka w skrócie
+
+Prawdopodobieństwo / waga skutku dla osoby, każde w skali od 1 do 4, tak jak wybrał je człowiek. Skala i szczegóły są w punkcie 4.
+
+| Ryzyko | Przed środkami | Po środkach | Środki | Kto ocenił |
+| --- | --- | --- | --- | --- |
+| Dane zobaczy albo dostanie ktoś nieuprawniony | 3 / 3 | 2 / 3 | logowanie dwuetapowe do panelu; dostęp do zleceń tylko dla dwóch osób | IOD, 2026-12-21 |
+| Dane zostaną zmienione bez uprawnienia albo przez pomyłkę | 2 / 2 | 1 / 2 | historia zmian zlecenia | IOD, 2026-12-21 |
+| Dane zostaną utracone albo nie będzie do nich dostępu | 2 / 2 | 1 / 2 | codzienna szyfrowana kopia zapasowa | IOD, 2026-12-21 |
+| Ujawnienie informacji o zdrowiu albo innych danych szczególnych kategorii | 2 / 4 | 1 / 4 | rozpoznanie widoczne tylko w widoku zlecenia, nie na liście | IOD, 2026-12-21 |
+| Użycie numeru identyfikacyjnego (np. PESEL, numer dokumentu) przez kogoś innego | 2 / 3 | 1 / 3 | PESEL zamaskowany w panelu poza chwilą rozliczenia; szyfrowanie kolumny z numerem PESEL (w toku: do 2027-03-31, odpowiada: programista) | IOD, 2026-12-21 |
+| Dane wrażliwe poza kontrolą administratora, u odbiorcy | nie występuje |  |  | IOD, 2026-12-21 |
 
 ## 1. Czy ocena skutków jest potrzebna
 
 Wstępna ocena: **wskazuje na potrzebę oceny skutków** (spełnione kryteria: 1 z wykazu Prezesa UODO i 2 z wytycznych WP 248; co do zasady dwa wystarczają). To wskazanie, a nie rozstrzygnięcie prawne.
 
+Spełnione kryteria:
+
+- Przetwarzanie szczególnych kategorii danych osobowych i dotyczących wyroków skazujących i czynów zabronionych (wykaz Prezesa UODO (M.P. 2019 poz. 666), 4)
+- Dane wrażliwe lub dane o wysoce osobistym charakterze (wytyczne WP 248 rev.01, 4)
+- Dane osób wymagających szczególnej opieki (wytyczne WP 248 rev.01, 7)
+
 Decyzja człowieka, czy przeprowadzić ocenę: **tak** *(właściciel sklepu, 2026-12-21)*. Uzasadnienie: Dane o zdrowiu pacjentów, czyli osób wymagających szczególnej opieki: dwa kryteria z wytycznych WP 248.
 
-| Pytanie | Odpowiedź | Skąd |
-| --- | --- | --- |
-| Czy oceniacie lub punktujecie osoby, w tym przez profilowanie albo przewidywanie ich zachowania? | nie | odpowiedź: nie (IOD, 2026-12-21) |
-| Czy system sam podejmuje decyzje, które wywołują wobec osoby skutki prawne, finansowe albo podobnie istotne? | nie | odpowiedź: nie (IOD, 2026-12-21) |
-| Czy systematycznie obserwujecie, monitorujecie albo kontrolujecie osoby? | nie | odpowiedź: nie (IOD, 2026-12-21) |
-| Czy systematycznie i na dużą skalę monitorujecie miejsca dostępne publicznie? | nie | odpowiedź: nie (IOD, 2026-12-21) |
-| Czy przetwarzacie dane szczególnych kategorii (np. o zdrowiu) albo dane o wyrokach skazujących i czynach zabronionych? | tak | z projektu: mapa danych ma pola kategorii „zdrowie” albo „szczególne kategorie”: zlecenia_nfz.rozpoznanie_choroby |
-| Czy przetwarzacie dane biometryczne wyłącznie po to, żeby zidentyfikować osobę albo kontrolować dostęp? | nie | odpowiedź: nie (IOD, 2026-12-21) |
-| Czy przetwarzacie dane genetyczne? | nie | odpowiedź: nie (IOD, 2026-12-21) |
-| Czy przetwarzanie jest prowadzone na dużą skalę (liczba osób, zakres danych, czas przechowywania, zasięg geograficzny)? | nie | odpowiedź: nie (IOD, 2026-12-21), uwaga: około 400 zleceń rocznie, jeden sklep |
-| Czy porównujecie, łączycie albo wyciągacie wnioski z danych pozyskanych z różnych źródeł? | nie | odpowiedź: nie (IOD, 2026-12-21) |
-| Czy dane dotyczą osób wymagających szczególnej opieki, np. dzieci, pacjentów, osób starszych albo pracowników? | tak | odpowiedź: tak (IOD, 2026-12-21), uwaga: pacjenci, w tym osoby starsze |
-| Czy dane dotyczą osób, których ocena i świadczone im usługi zależą od podmiotu, który ma wobec nich uprawnienia nadzorcze albo ocenne? | nie | odpowiedź: nie (IOD, 2026-12-21) |
-| Czy stosujecie rozwiązania technologiczne albo organizacyjne w nowy, innowacyjny sposób? | nie | odpowiedź: nie (IOD, 2026-12-21) |
-| Czy od wyniku przetwarzania zależy, czy osoba może skorzystać z prawa, usługi albo umowy? | nie | odpowiedź: nie (IOD, 2026-12-21) |
-| Czy przetwarzacie dane lokalizacyjne, np. położenie z GPS albo z sieci? | nie | odpowiedź: nie (IOD, 2026-12-21) |
-
-| Źródło | Nr | Kryterium | Spełnione |
-| --- | --- | --- | --- |
-| art. 35 ust. 3 RODO | a | Systematyczna, kompleksowa ocena czynników osobowych oparta na zautomatyzowanym przetwarzaniu, w tym profilowaniu, która jest podstawą decyzji wywołujących skutki prawne albo podobnie znacząco wpływających na osobę (pytanie jest szersze niż kryterium: przeczytaj je w źródle) | nie |
-| art. 35 ust. 3 RODO | b | Przetwarzanie na dużą skalę szczególnych kategorii danych osobowych albo danych o wyrokach skazujących i czynach zabronionych | nie |
-| art. 35 ust. 3 RODO | c | Systematyczne monitorowanie na dużą skalę miejsc dostępnych publicznie | nie |
-| wykaz Prezesa UODO (M.P. 2019 poz. 666) | 1 | Ewaluacja lub ocena, w tym profilowanie i przewidywanie (analiza behawioralna) w celach wywołujących negatywne skutki prawne, fizyczne, finansowe lub inne niedogodności dla osób fizycznych (pytanie jest szersze niż kryterium: przeczytaj je w źródle) | nie |
-| wykaz Prezesa UODO (M.P. 2019 poz. 666) | 2 | Zautomatyzowane podejmowanie decyzji wywołujących skutki prawne, finansowe lub podobne istotne skutki | nie |
-| wykaz Prezesa UODO (M.P. 2019 poz. 666) | 3 | Systematyczne monitorowanie na dużą skalę miejsc dostępnych publicznie wykorzystujące elementy rozpoznawania cech lub właściwości obiektów, które znajdą się w monitorowanej przestrzeni (pytanie jest szersze niż kryterium: przeczytaj je w źródle) | nie |
-| wykaz Prezesa UODO (M.P. 2019 poz. 666) | 4 | Przetwarzanie szczególnych kategorii danych osobowych i dotyczących wyroków skazujących i czynów zabronionych | tak |
-| wykaz Prezesa UODO (M.P. 2019 poz. 666) | 5 | Przetwarzanie danych biometrycznych wyłącznie w celu identyfikacji osoby fizycznej bądź w celu kontroli dostępu | nie |
-| wykaz Prezesa UODO (M.P. 2019 poz. 666) | 6 | Przetwarzanie danych genetycznych | nie |
-| wykaz Prezesa UODO (M.P. 2019 poz. 666) | 7 | Dane przetwarzane na dużą skalę (liczba osób, zakres przetwarzania, okres przechowywania, geograficzny zakres przetwarzania) | nie |
-| wykaz Prezesa UODO (M.P. 2019 poz. 666) | 8 | Przeprowadzanie porównań, ocena lub wnioskowanie na podstawie analizy danych pozyskanych z różnych źródeł | nie |
-| wykaz Prezesa UODO (M.P. 2019 poz. 666) | 9 | Przetwarzanie danych dotyczących osób, których ocena i świadczone im usługi są uzależnione od podmiotów lub osób, które dysponują uprawnieniami nadzorczymi i/lub ocennymi | nie |
-| wykaz Prezesa UODO (M.P. 2019 poz. 666) | 10 | Innowacyjne wykorzystanie lub zastosowanie rozwiązań technologicznych lub organizacyjnych | nie |
-| wykaz Prezesa UODO (M.P. 2019 poz. 666) | 11 | Gdy przetwarzanie samo w sobie uniemożliwia osobom, których dane dotyczą, wykonywanie prawa lub korzystanie z usługi lub umowy | nie |
-| wykaz Prezesa UODO (M.P. 2019 poz. 666) | 12 | Przetwarzanie danych lokalizacyjnych | nie |
-| wytyczne WP 248 rev.01 | 1 | Ocena lub punktacja, w tym profilowanie i prognozowanie | nie |
-| wytyczne WP 248 rev.01 | 2 | Zautomatyzowane podejmowanie decyzji o skutku prawnym lub podobnie istotnym | nie |
-| wytyczne WP 248 rev.01 | 3 | Systematyczne monitorowanie | nie |
-| wytyczne WP 248 rev.01 | 4 | Dane wrażliwe lub dane o wysoce osobistym charakterze | tak |
-| wytyczne WP 248 rev.01 | 5 | Dane przetwarzane na dużą skalę | nie |
-| wytyczne WP 248 rev.01 | 6 | Dopasowywanie lub łączenie zbiorów danych | nie |
-| wytyczne WP 248 rev.01 | 7 | Dane osób wymagających szczególnej opieki | tak |
-| wytyczne WP 248 rev.01 | 8 | Innowacyjne wykorzystanie lub stosowanie nowych rozwiązań technologicznych lub organizacyjnych | nie |
-| wytyczne WP 248 rev.01 | 9 | Przetwarzanie, które samo w sobie uniemożliwia osobom skorzystanie z prawa, usługi lub umowy | nie |
+Wszystkie pytania i kryteria są na końcu dokumentu („Załącznik: pytania i kryteria wstępnej oceny”).
 
 ## 2. Opis przetwarzania (art. 35 ust. 7 lit. a RODO)
 
@@ -178,7 +167,7 @@ Zaproponowane przez program na podstawie faktów:
 Ocena człowieka *(IOD, 2026-12-21)*:
 
 - przed zastosowaniem środków: prawdopodobieństwo 2 (ograniczone), waga 3 (istotna)
-- środki: PESEL zamaskowany w panelu poza chwilą rozliczenia
+- środki: PESEL zamaskowany w panelu poza chwilą rozliczenia; szyfrowanie kolumny z numerem PESEL (w toku: do 2027-03-31, odpowiada: programista)
 - po zastosowaniu środków: prawdopodobieństwo 1 (znikome), waga 3 (istotna)
 
 ### Dane wrażliwe poza kontrolą administratora, u odbiorcy
@@ -199,6 +188,12 @@ Ocena człowieka: nie występuje. Jedynym odbiorcą jest NFZ, który i tak wysta
 
 - Szyfrowanie bazy danych i kopii zapasowych
 - Dostęp do panelu sklepu po zalogowaniu dwuetapowym
+
+Środki w toku: jeszcze nie działają, a ocena po środkach już je uwzględnia.
+
+| Środek | Ryzyko | Termin | Odpowiada |
+| --- | --- | --- | --- |
+| szyfrowanie kolumny z numerem PESEL | Użycie numeru identyfikacyjnego (np. PESEL, numer dokumentu) przez kogoś innego | 2027-03-31 | programista |
 
 ### Prawa osób
 
@@ -224,11 +219,61 @@ Nie pytano pacjentów: zakres danych wynika z przepisów o refundacji i sklep ni
 
 Czy pozostaje wysokie ryzyko: **nie** *(właściciel sklepu, 2026-12-21)*. Po zastosowaniu środków żadne ryzyko nie ma jednocześnie istotnego prawdopodobieństwa i istotnej wagi.
 
-## 8. Decyzja
+## 8. Decyzja i następny przegląd
 
 Ocena zakończona *(właściciel sklepu, 2026-12-21)*.
 
-Ocenę trzeba przejrzeć, gdy zmienia się ryzyko (art. 35 ust. 11 RODO). `stonekeep dpia sprawdz` pokazuje po każdej zmianie projektu, których odpowiedzi to dotyczy.
+Następny przegląd: do 2027-12-21.
+
+Ocenę trzeba przejrzeć, gdy zmienia się ryzyko (art. 35 ust. 11 RODO). Zmianę pól, odbiorców, celów i okresów pokazuje `stonekeep dpia sprawdz`. Zmiany liczby osób, nowego użycia tych samych danych i nowego dostawcy program nie widzi: o to pyta człowieka przegląd.
+
+## Załącznik: pytania i kryteria wstępnej oceny
+
+Wszystkie odpowiedzi ludzi w tej tabeli: IOD, 2026-12-21. Odpowiedź z projektu ma źródło w swoim wierszu.
+
+| Pytanie | Odpowiedź | Źródło albo uwaga |
+| --- | --- | --- |
+| Czy oceniacie lub punktujecie osoby, w tym przez profilowanie albo przewidywanie ich zachowania? | nie |  |
+| Czy system sam podejmuje decyzje, które wywołują wobec osoby skutki prawne, finansowe albo podobnie istotne? | nie |  |
+| Czy systematycznie obserwujecie, monitorujecie albo kontrolujecie osoby? | nie |  |
+| Czy systematycznie i na dużą skalę monitorujecie miejsca dostępne publicznie? | nie |  |
+| Czy przetwarzacie dane szczególnych kategorii (np. o zdrowiu) albo dane o wyrokach skazujących i czynach zabronionych? | tak | z projektu: mapa danych ma pola kategorii „zdrowie” albo „szczególne kategorie”: zlecenia_nfz.rozpoznanie_choroby |
+| Czy przetwarzacie dane biometryczne wyłącznie po to, żeby zidentyfikować osobę albo kontrolować dostęp? | nie |  |
+| Czy przetwarzacie dane genetyczne? | nie |  |
+| Czy przetwarzanie jest prowadzone na dużą skalę (liczba osób, zakres danych, czas przechowywania, zasięg geograficzny)? | nie | około 400 zleceń rocznie, jeden sklep |
+| Czy porównujecie, łączycie albo wyciągacie wnioski z danych pozyskanych z różnych źródeł? | nie |  |
+| Czy dane dotyczą osób wymagających szczególnej opieki, np. dzieci, pacjentów, osób starszych albo pracowników? | tak | pacjenci, w tym osoby starsze |
+| Czy dane dotyczą osób, których ocena i świadczone im usługi zależą od podmiotu, który ma wobec nich uprawnienia nadzorcze albo ocenne? | nie |  |
+| Czy stosujecie rozwiązania technologiczne albo organizacyjne w nowy, innowacyjny sposób? | nie |  |
+| Czy od wyniku przetwarzania zależy, czy osoba może skorzystać z prawa, usługi albo umowy? | nie |  |
+| Czy przetwarzacie dane lokalizacyjne, np. położenie z GPS albo z sieci? | nie |  |
+
+| Kryterium | Źródło | Spełnione |
+| --- | --- | --- |
+| Systematyczna, kompleksowa ocena czynników osobowych oparta na zautomatyzowanym przetwarzaniu, w tym profilowaniu, która jest podstawą decyzji wywołujących skutki prawne albo podobnie znacząco wpływających na osobę (pytanie jest szersze niż kryterium: przeczytaj je w źródle) | art. 35 ust. 3 RODO, a | nie |
+| Przetwarzanie na dużą skalę szczególnych kategorii danych osobowych albo danych o wyrokach skazujących i czynach zabronionych | art. 35 ust. 3 RODO, b | nie |
+| Systematyczne monitorowanie na dużą skalę miejsc dostępnych publicznie | art. 35 ust. 3 RODO, c | nie |
+| Ewaluacja lub ocena, w tym profilowanie i przewidywanie (analiza behawioralna) w celach wywołujących negatywne skutki prawne, fizyczne, finansowe lub inne niedogodności dla osób fizycznych (pytanie jest szersze niż kryterium: przeczytaj je w źródle) | wykaz Prezesa UODO (M.P. 2019 poz. 666), 1 | nie |
+| Zautomatyzowane podejmowanie decyzji wywołujących skutki prawne, finansowe lub podobne istotne skutki | wykaz Prezesa UODO (M.P. 2019 poz. 666), 2 | nie |
+| Systematyczne monitorowanie na dużą skalę miejsc dostępnych publicznie wykorzystujące elementy rozpoznawania cech lub właściwości obiektów, które znajdą się w monitorowanej przestrzeni (pytanie jest szersze niż kryterium: przeczytaj je w źródle) | wykaz Prezesa UODO (M.P. 2019 poz. 666), 3 | nie |
+| Przetwarzanie szczególnych kategorii danych osobowych i dotyczących wyroków skazujących i czynów zabronionych | wykaz Prezesa UODO (M.P. 2019 poz. 666), 4 | tak |
+| Przetwarzanie danych biometrycznych wyłącznie w celu identyfikacji osoby fizycznej bądź w celu kontroli dostępu | wykaz Prezesa UODO (M.P. 2019 poz. 666), 5 | nie |
+| Przetwarzanie danych genetycznych | wykaz Prezesa UODO (M.P. 2019 poz. 666), 6 | nie |
+| Dane przetwarzane na dużą skalę (liczba osób, zakres przetwarzania, okres przechowywania, geograficzny zakres przetwarzania) | wykaz Prezesa UODO (M.P. 2019 poz. 666), 7 | nie |
+| Przeprowadzanie porównań, ocena lub wnioskowanie na podstawie analizy danych pozyskanych z różnych źródeł | wykaz Prezesa UODO (M.P. 2019 poz. 666), 8 | nie |
+| Przetwarzanie danych dotyczących osób, których ocena i świadczone im usługi są uzależnione od podmiotów lub osób, które dysponują uprawnieniami nadzorczymi i/lub ocennymi | wykaz Prezesa UODO (M.P. 2019 poz. 666), 9 | nie |
+| Innowacyjne wykorzystanie lub zastosowanie rozwiązań technologicznych lub organizacyjnych | wykaz Prezesa UODO (M.P. 2019 poz. 666), 10 | nie |
+| Gdy przetwarzanie samo w sobie uniemożliwia osobom, których dane dotyczą, wykonywanie prawa lub korzystanie z usługi lub umowy | wykaz Prezesa UODO (M.P. 2019 poz. 666), 11 | nie |
+| Przetwarzanie danych lokalizacyjnych | wykaz Prezesa UODO (M.P. 2019 poz. 666), 12 | nie |
+| Ocena lub punktacja, w tym profilowanie i prognozowanie | wytyczne WP 248 rev.01, 1 | nie |
+| Zautomatyzowane podejmowanie decyzji o skutku prawnym lub podobnie istotnym | wytyczne WP 248 rev.01, 2 | nie |
+| Systematyczne monitorowanie | wytyczne WP 248 rev.01, 3 | nie |
+| Dane wrażliwe lub dane o wysoce osobistym charakterze | wytyczne WP 248 rev.01, 4 | tak |
+| Dane przetwarzane na dużą skalę | wytyczne WP 248 rev.01, 5 | nie |
+| Dopasowywanie lub łączenie zbiorów danych | wytyczne WP 248 rev.01, 6 | nie |
+| Dane osób wymagających szczególnej opieki | wytyczne WP 248 rev.01, 7 | tak |
+| Innowacyjne wykorzystanie lub stosowanie nowych rozwiązań technologicznych lub organizacyjnych | wytyczne WP 248 rev.01, 8 | nie |
+| Przetwarzanie, które samo w sobie uniemożliwia osobom skorzystanie z prawa, usługi lub umowy | wytyczne WP 248 rev.01, 9 | nie |
 
 ## Źródła
 

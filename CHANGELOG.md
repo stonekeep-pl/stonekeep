@@ -10,7 +10,15 @@
   potrzebę", "nie wskazuje" or "brak odpowiedzi"; the decision is a person's. Risks are proposed from the
   facts; likelihood and severity are chosen by a person on a scale of four steps, and nothing is multiplied.
   The document (Markdown or one HTML file) has the parts of Art. 35(7), lists open questions first and
-  cannot say "zakończona" while an answer is missing (`dpia zakoncz` ends with 4).
+  cannot say "zakończona" while an answer is missing (`dpia zakoncz` ends with 4). It opens with one screen of
+  summary and one table of all risks; the lists of the pre-check are an annex.
+- **`stonekeep dpia` without a subcommand leads a person through.** On a terminal: one question at a time,
+  each answer saved at once, `k` or Ctrl+C stops and the next start goes on; Enter never answers a question of
+  judgement. In a pipe or CI: the state of every activity and the next command.
+- **A day of the next review and measures with a deadline.** `dpia przeglad --do <day>` sets the day
+  (Art. 35(11)); after it the review asks what no file shows (number of people, a new use of the same data, a
+  new supplier), and a "yes" sends the answers that rest on it back. A measure may carry `--termin` and
+  `--odpowiada`; `dpia sprawdz` ends with 1 when a review day or a measure deadline has passed.
 - **`stonekeep dpia sprawdz` for CI.** After a change of the data or of the recipients it names the answers
   that are older than the project, with the reason, and leaves the others valid: exit code 1. A renamed
   table makes nothing older. An activity that left the record says where its fields are now.

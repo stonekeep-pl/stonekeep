@@ -202,6 +202,12 @@ export const STEPS: readonly (readonly string[])[] = [
     '3',
     '--srodek',
     'PESEL zamaskowany w panelu poza chwilą rozliczenia',
+    '--srodek',
+    'szyfrowanie kolumny z numerem PESEL',
+    '--termin',
+    '2027-03-31',
+    '--odpowiada',
+    'programista',
     '--po-prawdopodobienstwo',
     '1',
     '--po-waga',
@@ -237,6 +243,10 @@ export const STEPS: readonly (readonly string[])[] = [
     'Po zastosowaniu środków żadne ryzyko nie ma jednocześnie istotnego prawdopodobieństwa i istotnej wagi.',
   ],
   ['zakoncz', 'zlecenia-nfz', '--role', 'właściciel sklepu'],
+  // 5. the day of the next review (Art. 35(11))
+  ['przeglad', 'zlecenia-nfz', '--do', '2027-12-21', '--role', 'IOD'],
+  ['przeglad', 'zamowienia', '--do', '2027-12-21', '--role', 'IOD'],
+  ['przeglad', 'newsletter', '--do', '2027-12-21', '--role', 'IOD'],
 ];
 
 beforeAll(async () => {
@@ -309,7 +319,7 @@ describe('the example of the shop Rumianek', () => {
       /zamowienia: Realizacja zamówień\n {2}oceny nie przeprowadzamy \(decyzja aktualna\)/,
     );
     const doc = await dpia('dokument', 'zlecenia-nfz');
-    expect(doc.out).toContain('Do ponownego przejrzenia: projekt się zmienił');
+    expect(doc.out).toContain('**Do ponownego przejrzenia.**');
     expect(doc.out).not.toContain('**Ocena zakończona.**');
     expect(doc.out).toContain('Decyzja wymaga potwierdzenia');
   });

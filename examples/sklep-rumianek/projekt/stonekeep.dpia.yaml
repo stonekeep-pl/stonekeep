@@ -4,6 +4,7 @@
 # by     rola osoby, która odpowiedziała (np. IOD, właściciel sklepu). Bez nazwisk i adresów e-mail
 # on     dzień odpowiedzi
 # facts  numer stanu faktów z listy „facts” tej czynności: co program widział w projekcie tego dnia
+# review until  dzień, do którego człowiek przegląda ocenę ponownie (art. 35 ust. 11 RODO)
 
 # Faktów (pola, odbiorcy, okresy) tu nie poprawiajcie: pochodzą z mapy danych i z rejestru czynności.
 # Po zmianie w projekcie `stonekeep dpia sprawdz` powie, które odpowiedzi trzeba przejrzeć jeszcze raz.
@@ -80,13 +81,17 @@ assessments:
       opinion: Bez zastrzeżeń. Zalecam przegląd uprawnień do zleceń co pół roku.
       by: IOD
       on: 2026-12-21
-      covers: b98c1c3163a1
+      covers: bf8356cba35c
     priorConsultation:
       answer: nie
       reason: Po zastosowaniu środków żadne ryzyko nie ma jednocześnie istotnego prawdopodobieństwa i istotnej wagi.
       by: właściciel sklepu
       on: 2026-12-21
-      covers: b98c1c3163a1
+      covers: bf8356cba35c
+    decision:
+      by: właściciel sklepu
+      on: 2026-12-21
+      covers: 1a706016cbd4
     facts:
       - id: 1
         on: 2026-12-21
@@ -109,10 +114,12 @@ assessments:
         measures:
           - Dostęp do panelu sklepu po zalogowaniu dwuetapowym
           - Szyfrowanie bazy danych i kopii zapasowych
-    decision:
-      by: właściciel sklepu
+    review:
+      until: 2027-12-21
+      by: IOD
       on: 2026-12-21
-      covers: 18ea5e578e5e
+      changes: {}
+      open: []
     answers:
       opis:
         text: Pacjent albo osoba przez niego upoważniona podaje numer zlecenia i PESEL. Sklep pobiera zlecenie z systemu NFZ, wydaje wyrób i rozlicza refundację. Dostęp mają dwie osoby z obsługi zleceń.
@@ -186,6 +193,9 @@ assessments:
         severity: 3
         measures:
           - PESEL zamaskowany w panelu poza chwilą rozliczenia
+          - text: szyfrowanie kolumny z numerem PESEL
+            owner: programista
+            due: 2027-03-31
         residualLikelihood: 1
         residualSeverity: 3
         by: IOD
@@ -262,6 +272,12 @@ assessments:
         by: właściciel sklepu
         on: 2026-12-21
         indicated: []
+    review:
+      until: 2027-12-21
+      by: IOD
+      on: 2026-12-21
+      changes: {}
+      open: []
   newsletter:
     screening:
       answers:
@@ -327,3 +343,9 @@ assessments:
         by: właściciel sklepu
         on: 2026-12-21
         indicated: []
+    review:
+      until: 2027-12-21
+      by: IOD
+      on: 2026-12-21
+      changes: {}
+      open: []

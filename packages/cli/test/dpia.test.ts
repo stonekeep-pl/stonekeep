@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { Interrupted } from '../src/hint.js';
 import { main, type Io } from '../src/index.js';
 
 const example = fileURLToPath(
@@ -16,17 +17,44 @@ const example = fileURLToPath(
 const A = 'zlecenia-nfz';
 let dir: string;
 
+/** The day of the command; the example was answered on 2026-12-21. */
+let day: string;
+/** What a person types on a terminal, line by line. Without it the command runs as in a pipe. */
+let typed: string[] | undefined;
+let asked: string[];
+
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'stonekeep-dpia-'));
   cpSync(example, dir, { recursive: true });
+  day = '2027-02-01';
+  typed = undefined;
+  asked = [];
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 async function dpia(...argv: string[]) {
   let out = '';
   let err = '';
-  const io: Io = { stdout: (t) => (out += t), stderr: (t) => (err += t), cwd: dir, env: {} };
-  const code = await main(['dpia', ...argv, '--date', '2027-02-01'], io);
+  const lines = typed;
+  const io: Io = {
+    stdout: (t) => (out += t),
+    stderr: (t) => (err += t),
+    cwd: dir,
+    env: {},
+    ...(lines !== undefined
+      ? {
+          ask: (question: string) => {
+            asked.push(question);
+            const answer = lines.shift();
+            // the end of what was typed is Ctrl+C
+            return answer === undefined
+              ? Promise.reject(new Interrupted())
+              : Promise.resolve(answer);
+          },
+        }
+      : {}),
+  };
+  const code = await main(['dpia', ...argv, '--date', day], io);
   return { code, out, err };
 }
 
@@ -104,7 +132,6 @@ describe('stonekeep dpia: help and wrong use', () => {
     expect(help.code).toBe(0);
     expect(help.out).toContain('Użycie:');
     expect(help.out).not.toMatch(/[—–]/);
-    expect((await dpia()).code).toBe(2);
     expect((await dpia('cokolwiek')).code).toBe(2);
     expect((await dpia('sprawdz', '--nie-ma-takiej')).code).toBe(2);
   });
@@ -203,6 +230,7 @@ describe('stonekeep dpia: the document', () => {
     expect(answers()).not.toContain('decision:\n      by');
     const doc = await dpia('dokument', A);
     expect(doc.out).toContain('Wersja robocza: brakuje odpowiedzi');
+    expect(doc.out.indexOf('## W skrócie')).toBeLessThan(doc.out.indexOf('## Otwarte pytania'));
     expect(doc.out).not.toMatch(/Ocena zakończona/);
     expect(doc.out.indexOf('## Otwarte pytania')).toBeLessThan(doc.out.indexOf('## 1.'));
     expect(doc.err).toContain('to nie jest zakończona ocena');
@@ -652,5 +680,284 @@ describe('stonekeep dpia sprawdz: which answer is older than the project', () =>
     );
     const gone = await check(A, '--drogi', 'drogi.json');
     expect(gone.why('ryzyko:dane-w-logach')).toContain('nie ma już w kodzie');
+  });
+});
+
+describe('stonekeep dpia: the order of the document', () => {
+  it('summary, open points and all risks come before the parts; the lists of the pre-check are an annex', async () => {
+    const doc = (await dpia('dokument', A)).out;
+    const at = (text: string): number => {
+      const i = doc.indexOf(text);
+      expect(i, text).toBeGreaterThan(-1);
+      return i;
+    };
+    const order = [
+      '## W skrócie',
+      '## Otwarte pytania',
+      '## Ryzyka w skrócie',
+      '## 1. Czy ocena skutków jest potrzebna',
+      '## 4. Ryzyko naruszenia praw lub wolności osób',
+      '## 8. Decyzja i następny przegląd',
+      '## Załącznik: pytania i kryteria wstępnej oceny',
+      '## Źródła',
+    ].map(at);
+    expect(order).toEqual([...order].sort((x, y) => x - y));
+    expect(doc).toContain('- **Ryzyka dla osób:** 6: ocenione 5, nie występuje 1, bez oceny 0');
+    expect(doc).toContain('- **Po środkach wskazują na wysokie ryzyko:** żadne');
+    expect(doc).toContain('- **Kto zdecydował i kiedy:** właściciel sklepu, 2026-12-21');
+    expect(doc).toContain(
+      '| Dane zobaczy albo dostanie ktoś nieuprawniony | 3 / 3 | 2 / 3 | logowanie dwuetapowe do panelu;',
+    );
+    // section 1 names the criteria that are met, with the source, and not the other twenty-two
+    const first = doc.slice(at('## 1.'), at('## 2.'));
+    expect(first).toContain(
+      '- Dane wrażliwe lub dane o wysoce osobistym charakterze (wytyczne WP 248 rev.01, 4)',
+    );
+    expect(first).not.toContain('Przetwarzanie danych genetycznych');
+    // who answered is said once above the table, not in fourteen rows
+    const annex = doc.slice(at('## Załącznik'));
+    expect(annex).toContain('Wszystkie odpowiedzi ludzi w tej tabeli: IOD, 2026-12-21.');
+    expect(annex.match(/IOD, 2026-12-21/g)).toHaveLength(1);
+    expect(annex).toContain('| nie | około 400 zleceń rocznie, jeden sklep |');
+  });
+
+  it('on the page every cell carries the heading of its column, for a narrow screen', async () => {
+    const html = (await dpia('dokument', A, '--format', 'html')).out;
+    expect(html).toContain('<td data-l="Po środkach">2 / 3</td>');
+    expect(html).toContain('<td data-l="Odpowiedź">nie</td>');
+    expect(html).toContain('content:attr(data-l)');
+    expect(html.indexOf('id="s-sum"')).toBeLessThan(html.indexOf('id="s-need"'));
+    expect(html.indexOf('id="s-annex"')).toBeGreaterThan(html.indexOf('id="s-dec"'));
+    expect(html).toContain('tr{break-inside:avoid');
+  });
+});
+
+describe('stonekeep dpia: measures with a deadline, and the day of the next review', () => {
+  // the example has one measure that is not in place yet: until 2027-03-31, role "programista"
+  const PLANNED = 'szyfrowanie kolumny z numerem PESEL';
+
+  it('a measure that is not in place yet is shown with its deadline and its role', async () => {
+    const lost = await dpia('ryzyko', A, 'tozsamosc', '--termin', '2027-03-31', '--role', 'IOD');
+    expect(lost.code).toBe(2);
+    expect(lost.err).toContain('--termin dotyczy środka');
+    const past = await dpia(
+      ...['ryzyko', A, 'zdrowie', '--srodek', 'x', '--termin', '2027-01-01', '--role', 'IOD'],
+    );
+    expect(past.code).toBe(2);
+    expect(past.err).toContain('już minął');
+    expect(answers()).toContain(
+      `- text: ${PLANNED}\n            owner: programista\n            due: 2027-03-31`,
+    );
+    const r = await dpia('sprawdz', A);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain(`Środki w toku (1): ${PLANNED}, do 2027-03-31, programista`);
+    const doc = (await dpia('dokument', A)).out;
+    expect(doc).toContain('- **Środki w toku:** 1, najbliższy termin 2027-03-31');
+    expect(doc).toContain(`${PLANNED} (w toku: do 2027-03-31, odpowiada: programista)`);
+    expect(doc).toContain(`| ${PLANNED} | Użycie numeru identyfikacyjnego`);
+    expect(doc).toContain('**Ocena zakończona.**');
+  });
+
+  it('after the deadline the check ends with 1; a measure in place asks nobody to confirm again', async () => {
+    day = '2027-04-01';
+    const late = await check();
+    expect(late.code).toBe(1);
+    expect(late.keys('nieaktualne')).toEqual(['srodek:tozsamosc:2']);
+    expect(late.why('srodek:tozsamosc:2')).toContain(
+      'termin 2027-03-31 minął, odpowiada: programista',
+    );
+    expect((await dpia('sprawdz', A)).out).toContain('ponownego przejrzenia: minął termin. Kod 1.');
+    expect((await dpia('dokument', A)).out).not.toContain('**Ocena zakończona.**');
+    expect((await dpia('zakoncz', A, '--role', 'właściciel sklepu')).code).toBe(4);
+    expect((await dpia('ryzyko', A, 'tozsamosc', '--wykonano', '1', '--role', 'IOD')).code).toBe(2);
+    expect((await dpia('ryzyko', A, 'tozsamosc', '--wykonano', '2', '--role', 'IOD')).code).toBe(0);
+    expect(answers()).not.toContain('due:');
+    expect(await check()).toMatchObject({ code: 0, state: 'zakonczona' });
+  });
+
+  it('the day of the next review: the check says when it has passed, and the review asks what no file shows', async () => {
+    await dpia('ryzyko', A, 'tozsamosc', '--wykonano', '2', '--role', 'IOD');
+    expect((await dpia('przeglad', A, '--role', 'IOD')).code).toBe(2);
+    expect((await dpia('przeglad', A, '--do', '2027-01-01', '--role', 'IOD')).code).toBe(2);
+    // while the day has not come it may be moved without the three answers
+    await dpia('przeglad', A, '--do', '2027-11-30', '--role', 'IOD');
+    const set = await dpia('przeglad', A, '--do', '2027-12-21', '--role', 'IOD');
+    expect(set.out).toContain('Następny przegląd oceny czynności zlecenia-nfz: do 2027-12-21.');
+    const fine = await dpia('sprawdz', A);
+    expect(fine.code).toBe(0);
+    expect(fine.out).toContain('Następny przegląd: do 2027-12-21');
+    expect((await dpia('dokument', A)).out).toContain('Następny przegląd: do 2027-12-21.');
+
+    day = '2027-12-22';
+    const late = await check();
+    expect(late).toMatchObject({ code: 1, state: 'do-przejrzenia' });
+    expect(late.keys('nieaktualne')).toEqual(['przeglad']);
+    expect(late.why('przeglad')).toContain('termin przeglądu minął 2027-12-21');
+    const doc = (await dpia('dokument', A)).out;
+    expect(doc).toContain('- **Następny przegląd:** do 2027-12-21, termin minął');
+    expect(doc).not.toContain('**Ocena zakończona.**');
+
+    // once the day has passed, moving it is not a review: the three answers are
+    const bare = await dpia('przeglad', A, '--do', '2028-12-21', '--role', 'IOD');
+    expect(bare.code).toBe(2);
+    expect(bare.err).toContain('--skala tak|nie, --uzycie tak|nie, --dostawca tak|nie');
+    const said = await dpia(
+      ...['przeglad', A, '--do', '2028-12-21', '--skala', 'tak', '--uzycie', 'nie'],
+      ...['--dostawca', 'nie', '--role', 'IOD'],
+    );
+    expect(said.out).toContain('Do ponownego przejrzenia po tym, co zgłoszono: skala.');
+    const after = await check();
+    expect(after.code).toBe(1);
+    expect(after.keys('nieaktualne')).toEqual(['skala']);
+    expect(after.why('skala')).toContain(
+      'w przeglądzie z 2027-12-22 (IOD): zmieniła się liczba osób',
+    );
+    expect(after.keys('do-potwierdzenia')).toEqual(['decyzja', 'iod', 'konsultacje']);
+    await dpia(
+      'odpowiedz',
+      A,
+      'skala',
+      'Około 2000 zleceń rocznie, trzy województwa.',
+      '--role',
+      'IOD',
+    );
+    await dpia('potwierdz', A, 'iod', 'konsultacje', '--role', 'IOD');
+    expect((await dpia('zakoncz', A, '--role', 'właściciel sklepu')).code).toBe(0);
+    expect(await check()).toMatchObject({ code: 0, state: 'zakonczona' });
+  });
+
+  it('a review of an activity nobody assesses sends the decision back', async () => {
+    day = '2027-12-22';
+    expect((await check('newsletter')).code).toBe(1);
+    await dpia(
+      ...['przeglad', 'newsletter', '--do', '2028-12-01', '--skala', 'nie', '--uzycie', 'tak'],
+      ...['--dostawca', 'nie', '--role', 'IOD'],
+    );
+    const r = await check('newsletter');
+    expect(r.keys('nieaktualne')).toEqual(['potrzeba']);
+    expect(r.why('potrzeba')).toContain('tych samych danych używa się w nowy sposób');
+    await dpia('potwierdz', 'newsletter', 'potrzeba', '--role', 'właściciel sklepu');
+    expect((await check('newsletter')).code).toBe(0);
+  });
+});
+
+describe('stonekeep dpia without a subcommand', () => {
+  it('in a pipe prints the state of every activity and the next command, and asks nobody', async () => {
+    rmSync(join(dir, 'stonekeep.dpia.yaml'));
+    const r = await dpia();
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('zlecenia-nfz: Realizacja zleceń na wyroby medyczne z refundacją');
+    expect(r.out).toContain('czeka na decyzję, czy przeprowadzić ocenę');
+    expect(r.out).toContain(
+      'następny krok: stonekeep dpia kryterium zlecenia-nfz ocena tak|nie|nie-ustalono --role <rola>   (pytań bez odpowiedzi: 13)',
+    );
+    await dpia('kryterium', A, 'pozostale', 'nie', '--role', 'IOD');
+    expect((await dpia()).out).toContain(
+      'następny krok: stonekeep dpia potrzeba zlecenia-nfz tak|nie',
+    );
+    await dpia('potrzeba', A, 'tak', '--role', 'IOD', '--reason', 'dane o zdrowiu');
+    expect((await dpia()).out).toContain(
+      'następny krok: stonekeep dpia odpowiedz zlecenia-nfz opis',
+    );
+    rmSync(join(dir, 'stonekeep.ropa.yaml'));
+    expect((await dpia()).code).toBe(2);
+  });
+
+  it('on a terminal asks one thing at a time; Enter is no answer; stopping loses nothing', async () => {
+    rmSync(join(dir, 'stonekeep.dpia.yaml'));
+    // activity 2, the role, an Enter, "tak" to the first question, then the terminal is left
+    typed = ['2', 'IOD', '', 'tak', 'k'];
+    const first = await dpia();
+    expect(first.code).toBe(0);
+    expect(first.out).toContain('Enter to nie odpowiedź');
+    expect(first.out).toContain('Koniec na dziś. Odpowiedzi są zapisane');
+    expect(answers()).toMatch(/ocena:\n {10}answer: tak\n {10}by: IOD/);
+    expect(asked[0]).toContain('Która czynność? [1-3, Enter = wyjście]');
+
+    // the next start goes on with the second question; Ctrl+C in the middle keeps what was answered
+    typed = ['zlecenia-nfz', 'IOD', 'nie', '?', 'p', 'nie'];
+    asked = [];
+    const stopped = await dpia();
+    expect(stopped.code).toBe(5);
+    expect(stopped.err).toContain('Przerwano. Odpowiedzi podane do tej chwili są zapisane.');
+    const file = answers();
+    expect(file).toMatch(/decyzje-automatyczne:\n {10}answer: nie/);
+    expect(file).toMatch(/monitorowanie:\n {10}answer: nie-ustalono/);
+    expect(file).not.toContain('monitorowanie-miejsc-publicznych');
+    expect(file).toMatch(/biometria:\n {10}answer: nie/);
+  });
+
+  it('leads from the decision through answers, one risk, and to what is left', async () => {
+    rmSync(join(dir, 'stonekeep.dpia.yaml'));
+    await dpia('kryterium', A, 'pozostale', 'nie', '--role', 'IOD');
+    typed = [
+      '2',
+      // the decision and its reason; an empty reason is asked again
+      ...['tak', '', 'Dane o zdrowiu pacjentów.'],
+      // five questions of the description
+      ...[
+        'Opis przebiegu.',
+        'Około 400 zleceń.',
+        'Dane są wymagane.',
+        'Klauzula przy formularzu.',
+        'Nie pytano.',
+      ],
+      // first risk: applies, 3 and 3, one measure in place, one with a deadline and a role, end of list, 2 and 3
+      ...[
+        'tak',
+        '3',
+        '3',
+        'logowanie dwuetapowe',
+        '',
+        'przegląd uprawnień',
+        '2027-06-30',
+        'kierownik sklepu',
+        '',
+      ],
+      // measures cannot make it worse: asked again
+      ...['4', '3', '2', '3'],
+      // second risk: does not apply
+      ...['nie', 'Zlecenia nie da się zmienić po pobraniu z systemu NFZ.'],
+      'k',
+    ];
+    const r = await dpia('--role', 'IOD');
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('Pusta odpowiedź nie jest zapisywana');
+    expect(r.out).toContain('Po zastosowaniu środków ryzyko nie może być wyższe');
+    expect(typed).toEqual([]);
+    const state = await check();
+    expect(state.keys('ok')).toEqual(
+      expect.arrayContaining([
+        ...['potrzeba', 'opis', 'skala', 'niezbednosc', 'prawa', 'opinie-osob'],
+        ...['ryzyko:nieuprawniony-dostep', 'ryzyko:niepozadana-zmiana'],
+      ]),
+    );
+    expect(answers()).toContain(
+      '- text: przegląd uprawnień\n            owner: kierownik sklepu\n            due: 2027-06-30',
+    );
+    expect(answers()).toContain('residualLikelihood: 2');
+  });
+
+  it('after a change of the project asks whether the old answer still holds, then closes and sets the review', async () => {
+    map((fields) => [...fields, column('zlecenia_nfz', 'alergie', 'health')]);
+    typed = [
+      '2',
+      // necessity: a new answer; two risks: the old assessment still holds
+      ...['nie', 'Alergie są potrzebne do doboru wyrobu.', 'tak', 'tak'],
+      // the officer and Art. 36 confirm; closing; the day of the next review
+      ...['tak', 'tak', 'tak', '2026-01-01', '2028-02-01'],
+    ];
+    const r = await dpia('--role', 'IOD');
+    expect(r.code).toBe(0);
+    expect(r.out).toContain(
+      'Do ponownego przejrzenia: Niezbędność i proporcjonalność (IOD, 2026-12-21)',
+    );
+    expect(r.out).toContain('nowa kolumna zlecenia_nfz.alergie w kategorii, która już tu była');
+    expect(r.out).toContain('Ten dzień już był');
+    expect(r.out).toContain('zlecenia-nfz: zakończona, aktualna.');
+    expect(typed).toEqual([]);
+    const state = await check();
+    expect(state).toMatchObject({ code: 0, state: 'zakonczona' });
+    expect((await dpia('sprawdz', A)).out).toContain('Następny przegląd: do 2028-02-01');
   });
 });

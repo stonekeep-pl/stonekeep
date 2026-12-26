@@ -31,6 +31,23 @@ zgodności z RODO. Dokument, który drukuje, jest projektem dla człowieka. To n
 
 Potrzebne są mapa danych (`stonekeep scan`) i rejestr czynności (`stonekeep ropa --init`).
 
+**Najprościej: samo `stonekeep dpia`.** Na terminalu polecenie pyta, o którą czynność chodzi i jaka jest
+twoja rola, a potem prowadzi po kolei: pytania wstępnej oceny, decyzja, opis, ryzyka, inspektor, art. 36,
+zakończenie i dzień następnego przeglądu. Po zmianie w projekcie pokazuje, co się zmieniło, i pyta, czy
+dotychczasowa odpowiedź nadal jest prawdziwa.
+
+- Każda odpowiedź jest zapisywana od razu. `k` kończy na dziś, `p` pomija pytanie, Ctrl+C niczego nie
+  traci. Następne uruchomienie wraca do miejsca, w którym skończyłeś.
+- Sam Enter nigdy nie odpowiada na pytanie, które wymaga oceny: polecenie pyta jeszcze raz. Enter kończy
+  tylko listę środków albo wybór, który niczego nie ocenia.
+- W potoku i w CI nie ma kogo pytać: `stonekeep dpia` drukuje stan każdej czynności i następne polecenie.
+
+```bash
+stonekeep dpia
+```
+
+Polecenia niżej robią to samo krok po kroku i nadają się do skryptów.
+
 ```bash
 # 1. Czy ocena jest potrzebna
 stonekeep dpia wstepna
@@ -53,6 +70,7 @@ stonekeep dpia ryzyko zlecenia-nfz --dodaj "Pomylenie pacjentów" --skutek "Wyr�
 stonekeep dpia iod zlecenia-nfz "Bez zastrzeżeń." --role IOD
 stonekeep dpia konsultacje zlecenia-nfz nie --role "właściciel sklepu" --reason "po środkach nie zostaje wysokie ryzyko"
 stonekeep dpia zakoncz zlecenia-nfz --role "właściciel sklepu"
+stonekeep dpia przeglad zlecenia-nfz --do 2027-12-21 --role IOD
 stonekeep dpia dokument zlecenia-nfz --format html -o ocena-zlecenia-nfz.html
 
 # 5. W CI, po każdej zmianie
@@ -121,6 +139,18 @@ proponuje z faktów i przy każdym pokazuje, z których:
 
 Własne ryzyko dodaje `--dodaj`. Ryzyko, które nie dotyczy czynności, zamyka `--nie-dotyczy --reason`.
 
+Środek, który jeszcze nie działa, dostaje termin i rolę osoby, która za niego odpowiada. Obie opcje
+dotyczą środka podanego tuż przed nimi:
+
+```bash
+stonekeep dpia ryzyko zlecenia-nfz tozsamosc --prawdopodobienstwo 2 --waga 3 --srodek "PESEL zamaskowany w panelu" --srodek "szyfrowanie kolumny z numerem PESEL" --termin 2027-03-31 --odpowiada programista --po-prawdopodobienstwo 1 --po-waga 3 --role IOD
+stonekeep dpia ryzyko zlecenia-nfz tozsamosc --wykonano 2 --role IOD
+```
+
+Dokument i `sprawdz` pokazują środki w toku z terminem. Gdy termin minie, `sprawdz` kończy się kodem `1`,
+a ocena przestaje być „zakończona”: ocena po środkach liczyła na środek, którego nie ma. `--wykonano <nr>`
+zapisuje, że środek działa; zalecenia inspektora i decyzja nie wymagają wtedy ponownego potwierdzenia.
+
 Skala ma cztery stopnie, osobno dla prawdopodobieństwa i dla wagi skutku, osobno przed środkami i po nich.
 Znaczenie stopni jest wypisane w dokumencie. Program sprawdza tylko spójność: obie wartości są wymagane,
 wartość po środkach nie może być wyższa niż przed nimi, a bez środków nie może być niższa. Jedna umowa
@@ -151,6 +181,26 @@ Odpowiedź, która po zmianie nadal jest prawdziwa, potwierdza `stonekeep dpia p
 przenosi odpowiedzi do nowej czynności jako wymagające sprawdzenia; opinia inspektora i decyzja nie
 przechodzą, bo dotyczyły innej czynności.
 
+### Przegląd, czyli to, czego program nie widzi
+
+Dzień następnego przeglądu ustawia człowiek: `stonekeep dpia przeglad <czynność> --do <data> --role …`.
+Dopóki ten dzień nie nadszedł, można go przesunąć. Gdy minie, `sprawdz` kończy się kodem `1`, a przegląd
+wymaga trzech odpowiedzi o tym, czego nie pokazuje żaden plik projektu:
+
+| Opcja        | Pytanie                                                            | „tak” odsyła do ponownego przejrzenia |
+| ------------ | ------------------------------------------------------------------ | ------------------------------------- |
+| `--skala`    | czy zmieniła się liczba osób albo zakres danych                    | `skala`                               |
+| `--uzycie`   | czy tych samych danych używa się w nowy sposób albo do nowego celu | `opis`, `niezbednosc`                 |
+| `--dostawca` | czy doszedł dostawca albo odbiorca, którego nie ma w rejestrze     | `opis`, `prawa`                       |
+
+```bash
+stonekeep dpia przeglad zlecenia-nfz --do 2028-12-21 --skala tak --uzycie nie --dostawca nie --role IOD
+```
+
+W czynności, dla której zdecydowano, że oceny się nie przeprowadza, „tak” odsyła do ponownego przejrzenia
+samą tę decyzję. Program nie sprawdza, czy odpowiedzi są prawdziwe, i nie przypomina o terminie sam: mówi
+o nim wtedy, gdy ktoś uruchomi `sprawdz`, na przykład w CI.
+
 Zmianę nazwy tabeli program rozpoznaje sam, gdy stara tabela zniknęła, a dokładnie jedna nowa ma co
 najmniej połowę tych samych kolumn w tych samych kategoriach. Zmianę nazwy kolumny rozpoznaje z wpisu
 `renamed` w mapie danych. W innych przypadkach widzi kolumnę usuniętą i dodaną: pyta wtedy o więcej, niż
@@ -158,12 +208,21 @@ trzeba, ale niczego nie ukrywa.
 
 Kody wyjścia `sprawdz`:
 
-| Kod | Znaczenie                                                                                  |
-| --- | ------------------------------------------------------------------------------------------ |
-| `0` | każda odpowiedź dotyczy obecnego stanu projektu                                            |
-| `1` | co najmniej jedna odpowiedź jest starsza niż projekt albo czeka na potwierdzenie           |
-| `2` | błąd użycia: brak rejestru, uszkodzony plik odpowiedzi, nieznana czynność                  |
-| `4` | nic się nie zestarzało, ale brakuje odpowiedzi (z `--tylko-zmiany` ten przypadek daje `0`) |
+| Kod | Znaczenie                                                                                          |
+| --- | -------------------------------------------------------------------------------------------------- |
+| `0` | każda odpowiedź dotyczy obecnego stanu projektu                                                    |
+| `1` | odpowiedź jest starsza niż projekt albo czeka na potwierdzenie; minął termin przeglądu albo środka |
+| `2` | błąd użycia: brak rejestru, uszkodzony plik odpowiedzi, nieznana czynność                          |
+| `4` | nic się nie zestarzało, ale brakuje odpowiedzi (z `--tylko-zmiany` ten przypadek daje `0`)         |
+
+## Dokument
+
+Kolejność jest dla czytelnika, właściciela albo inspektora: stan oceny, „W skrócie” na jednym ekranie (jakie
+dane, czyje, ile ryzyk, które po środkach wskazują na wysokie, co jest otwarte, kto zdecydował i kiedy,
+następny przegląd), otwarte pytania, jedna tabela wszystkich ryzyk, a dopiero potem części z art. 35 ust. 7.
+Punkt 1 pokazuje wynik wstępnej oceny, kryteria, które są spełnione, ze źródłem, i decyzję. Pełne listy
+14 pytań i 24 kryteriów są w załączniku na końcu. Strona HTML drukuje się na A4 bez przeciętych wierszy,
+a na telefonie każda wartość ma przy sobie nazwę swojej kolumny.
 
 ## Plik `stonekeep.dpia.yaml`
 
@@ -211,11 +270,12 @@ zmienia. Program opisuje wyłącznie art. 35 w brzmieniu z Dz. Urz. UE L 119.
 - Fakty są tak dobre jak mapa danych i rejestr. Kategorie pól pochodzą z heurystycznego rozpoznania nazw;
   pole, którego skaner nie rozpoznał, nie trafi do oceny, a zmiana jego treści nie zestarzeje odpowiedzi.
 - Program widzi zmianę kolumn, odbiorców, celów i okresów. Nie widzi zmiany liczby osób, nowego sposobu
-  użycia tych samych danych ani zmiany u dostawcy. Przegląd okresowy nadal należy do człowieka.
+  użycia tych samych danych ani zmiany u dostawcy: o to pyta człowieka w przeglądzie i zapisuje, co
+  usłyszał.
 - Drogi danych w kodzie (logi, usługi AI) są faktami tylko wtedy, gdy podasz raport `stonekeep flows`
   przez `--drogi`. Bez raportu program nie zgaduje i pisze, że dróg nie porównał.
 - Ocena dotyczy jednej czynności z rejestru. Jednej oceny dla kilku podobnych czynności (art. 35 ust. 1
   zdanie drugie) nie ma.
-- Nie ma katalogu zagrożeń ani zasobów, wyceny ryzyka dla firmy, przypomnień o terminach ani obiegu
-  akceptacji. Wersje dokumentu to historia pliku w git.
+- Nie ma katalogu zagrożeń ani zasobów, wyceny ryzyka dla firmy ani obiegu akceptacji. O terminach
+  przeglądu i środków mówi `sprawdz`; program nikogo nie zawiadamia. Wersje dokumentu to historia pliku w git.
 - Dokument jest po polsku.

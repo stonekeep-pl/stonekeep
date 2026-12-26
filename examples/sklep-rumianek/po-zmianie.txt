@@ -2,9 +2,10 @@ Ocena skutków dla ochrony danych: stan na 2026-12-21
 
 zamowienia: Realizacja zamówień
   oceny nie przeprowadzamy (decyzja aktualna)
+  Następny przegląd: do 2027-12-21
 
 zlecenia-nfz: Realizacja zleceń na wyroby medyczne z refundacją
-  DO PONOWNEGO PRZEJRZENIA: projekt się zmienił
+  DO PONOWNEGO PRZEJRZENIA
   Do ponownego przejrzenia (8):
     ! Opis przetwarzania (kierownik sklepu, 2026-12-21)  [opis]
         nowa kolumna zlecenia_nfz.numer_rachunku_bankowego wnosi kategorię danych, której ta czynność nie miała: „Dane finansowe (rachunek bankowy, karta, dochody)”
@@ -27,10 +28,13 @@ zlecenia-nfz: Realizacja zleceń na wyroby medyczne z refundacją
   Do potwierdzenia, gdy powyższe będzie gotowe (3): iod, konsultacje, decyzja
   Brak odpowiedzi (1):
     ? Użycie danych finansowych przez kogoś nieuprawnionego  [ryzyko:finanse]
-  Bez zmian, nadal aktualne (4): potrzeba, prawa, opinie-osob, ryzyko:tozsamosc
+  Bez zmian, nadal aktualne (5): potrzeba, prawa, opinie-osob, ryzyko:tozsamosc, przeglad
+  Środki w toku (1): szyfrowanie kolumny z numerem PESEL, do 2027-03-31, programista
+  Następny przegląd: do 2027-12-21
   Co dalej: nowa odpowiedź (stonekeep dpia odpowiedz|ryzyko zlecenia-nfz …) albo, jeśli nadal aktualna: stonekeep dpia potwierdz zlecenia-nfz <część> --role <rola>
 
 newsletter: Newsletter
   oceny nie przeprowadzamy (decyzja aktualna)
+  Następny przegląd: do 2027-12-21
 
 Wynik: 1 ocena wymaga ponownego przejrzenia po zmianie w projekcie. Kod 1.

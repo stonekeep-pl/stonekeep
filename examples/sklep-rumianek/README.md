@@ -21,6 +21,9 @@ Pliki w repozytorium są już po krokach 1 do 4. Żeby przejść je samodzielnie
 w inne miejsce, usuń z kopii `stonekeep.dpia.yaml` i uruchamiaj polecenia w tej kopii. Test
 `packages/cli/test/dpia-example.test.ts` robi dokładnie to i porównuje wynik z plikami przykładu.
 
+Na terminalu wystarczy samo `stonekeep dpia`: polecenie prowadzi przez te same pytania po kolei
+i zapisuje każdą odpowiedź. Kroki niżej są tym samym w postaci poleceń, które można wkleić do skryptu.
+
 ## 1. Czy ocena jest potrzebna
 
 ```bash
@@ -63,7 +66,7 @@ stonekeep dpia ryzyko zlecenia-nfz nieuprawniony-dostep --prawdopodobienstwo 3 -
 stonekeep dpia ryzyko zlecenia-nfz niepozadana-zmiana --prawdopodobienstwo 2 --waga 2 --srodek "historia zmian zlecenia" --po-prawdopodobienstwo 1 --po-waga 2 --role IOD
 stonekeep dpia ryzyko zlecenia-nfz utrata-danych --prawdopodobienstwo 2 --waga 2 --srodek "codzienna szyfrowana kopia zapasowa" --po-prawdopodobienstwo 1 --po-waga 2 --role IOD
 stonekeep dpia ryzyko zlecenia-nfz zdrowie --prawdopodobienstwo 2 --waga 4 --srodek "rozpoznanie widoczne tylko w widoku zlecenia, nie na liście" --po-prawdopodobienstwo 1 --po-waga 4 --role IOD
-stonekeep dpia ryzyko zlecenia-nfz tozsamosc --prawdopodobienstwo 2 --waga 3 --srodek "PESEL zamaskowany w panelu poza chwilą rozliczenia" --po-prawdopodobienstwo 1 --po-waga 3 --role IOD
+stonekeep dpia ryzyko zlecenia-nfz tozsamosc --prawdopodobienstwo 2 --waga 3 --srodek "PESEL zamaskowany w panelu poza chwilą rozliczenia" --srodek "szyfrowanie kolumny z numerem PESEL" --termin 2027-03-31 --odpowiada programista --po-prawdopodobienstwo 1 --po-waga 3 --role IOD
 stonekeep dpia ryzyko zlecenia-nfz dane-wrazliwe-u-odbiorcy --nie-dotyczy --reason "Jedynym odbiorcą jest NFZ, który i tak wystawił zlecenie i ma te dane." --role IOD
 ```
 
@@ -73,10 +76,17 @@ stonekeep dpia ryzyko zlecenia-nfz dane-wrazliwe-u-odbiorcy --nie-dotyczy --reas
 stonekeep dpia iod zlecenia-nfz "Bez zastrzeżeń. Zalecam przegląd uprawnień do zleceń co pół roku." --role IOD
 stonekeep dpia konsultacje zlecenia-nfz nie --role "właściciel sklepu" --reason "Po zastosowaniu środków żadne ryzyko nie ma jednocześnie istotnego prawdopodobieństwa i istotnej wagi."
 stonekeep dpia zakoncz zlecenia-nfz --role "właściciel sklepu"
+stonekeep dpia przeglad zlecenia-nfz --do 2027-12-21 --role IOD
+stonekeep dpia przeglad zamowienia --do 2027-12-21 --role IOD
+stonekeep dpia przeglad newsletter --do 2027-12-21 --role IOD
 stonekeep dpia dokument zlecenia-nfz -o ocena-zlecenia-nfz.md
 stonekeep dpia dokument zlecenia-nfz -o ocena-zlecenia-nfz.html
 stonekeep dpia sprawdz
 ```
+
+Jeden środek jeszcze nie działa: szyfrowanie kolumny ma termin 31 marca 2027 r. i rolę „programista”.
+Dokument pokazuje go jako środek w toku; po terminie `stonekeep dpia sprawdz` kończy się kodem `1`, dopóki
+ktoś nie zapisze `stonekeep dpia ryzyko zlecenia-nfz tozsamosc --wykonano 2 --role IOD`.
 
 `stonekeep dpia zakoncz` przed którymkolwiek z kroków wyżej kończy się kodem `4` i listą tego, czego
 brakuje. `stonekeep dpia sprawdz` po wszystkich krokach kończy się kodem `0`.
