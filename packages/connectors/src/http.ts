@@ -43,6 +43,12 @@ export interface HttpRequest {
   /** Skip the auth hook (used for the OAuth token request itself). */
   noAuth?: boolean;
   /**
+   * This request only reads, although it is not a GET: the provider has one address and one method
+   * for everything. It is then treated as a read: repeated like one, and a failure says nothing
+   * about a change. Never set it for a call that can change anything.
+   */
+  readsOnly?: boolean;
+  /**
    * For a write: whether this 2xx answer is the one the provider documents for a change that was
    * made. Anything else, such as a login page or an error in a 200, ends as `outcome: unknown`.
    * Without it only an answer with no body, or a JSON object without an error, is accepted.
@@ -257,11 +263,12 @@ export class HttpClient {
     const sleep = this.opts.sleep ?? defaultSleep;
     const random = this.opts.random ?? Math.random;
     const now = this.opts.now ?? Date.now;
-    const idempotent = req.idempotent ?? (req.method === 'GET' || req.method === 'DELETE');
+    const idempotent =
+      req.idempotent ?? (req.method === 'GET' || req.method === 'DELETE' || req.readsOnly === true);
     const log = this.opts.logger ?? (() => undefined);
     const limit = this.opts.maxAnswerBytes ?? MAX_ANSWER_BYTES;
     let reauthorized = false;
-    const write = req.method !== 'GET' && req.noAuth !== true;
+    const write = req.method !== 'GET' && req.noAuth !== true && req.readsOnly !== true;
     /** Once an attempt may have been carried out, a later refusal proves nothing about it. */
     let mayBeDone = false;
 
