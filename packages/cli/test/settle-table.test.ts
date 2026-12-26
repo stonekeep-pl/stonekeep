@@ -38,7 +38,7 @@ const offered = (text: string): string[] =>
     (m) => m[1] ?? '',
   );
 const columnsOf = (line: string): string[] => {
-  const [, table = '', group, one] = /^"(?:(.+)\.\{([^}]+)\}|(.+))":/.exec(line) ?? [];
+  const [, table = '', group, one] = /^"(?:([^"]+)\.\{([^}]+)\}|([^"]+))":/.exec(line) ?? [];
   return group !== undefined ? group.split(',').map((c) => `${table}.${c}`) : [one ?? ''];
 };
 /** Pastes the lines into the settings, with or without a reason. */
@@ -210,5 +210,97 @@ describe('a pasted line never changes what was found', () => {
     const after = await json();
     expect(after.fields).toEqual(before.fields);
     expect(after.toCheck).toEqual([]);
+  });
+});
+
+describe('every table that waits gets its entry', () => {
+  /** The entries with a category, as they are printed. */
+  const withCategory = (text: string): string[] =>
+    [...text.matchAll(/dane osobowe: ("[^"\n]+": \{ "category": "[a-z_]+" \})/g)].map(
+      (m) => m[1] ?? '',
+    );
+
+  it('also with one question, with two, and as a table that nobody assessed', async () => {
+    write('a.sql', table('wizyty', unknown(1)));
+    expect(offered((await run('scan', '--dry-run')).out).map(columnsOf)).toEqual([
+      ['wizyty.zmienna_qx0'],
+    ]);
+    write(
+      'a.sql',
+      table('wizyty', unknown(1)) +
+        table('zamowienia', unknown(2)) +
+        table('zwroty', unknown(3)) +
+        'CREATE TABLE czujniki (id int, odczyt_qx int);\n',
+    );
+    for (const flag of [[], ['--pytania']]) {
+      const lines = offered((await run('scan', '--dry-run', ...flag)).out);
+      expect(lines.map((l) => columnsOf(l).length).sort()).toEqual([1, 1, 2, 3]);
+      paste(lines, 'powód: pola techniczne; kto: J. Kowalska');
+      const after = await json();
+      expect(after.toCheck).toEqual([]);
+      expect(after.notAssessed).toEqual([]);
+      rmSync(settings());
+    }
+  });
+  it('for a column that speaks for personal data the entry has a category, never "ignore"', async () => {
+    write('a.sql', table('wizyty', 'uwagi text') + table('zwroty', 'opis text, notatka text'));
+    const { out } = await run('scan', '--dry-run');
+    expect(offered(out)).toEqual([]);
+    const entries = withCategory(out);
+    expect(entries.join(' ')).toContain('"wizyty.uwagi": { "category": "other" }');
+    expect(entries.join(' ')).toContain('zwroty.');
+    write('stonekeep.config.json', `{ "overrides": { ${entries.join(', ')} } }\n`);
+    expect((await json()).toCheck).toEqual([]);
+  });
+  it('names the codes of the categories once, with their Polish names', async () => {
+    write('a.sql', table('wizyty', `${unknown(3)}, uwagi text`) + table('zwroty', unknown(1)));
+    const { out } = await run('scan', '--dry-run');
+    expect(out.split('Kody do wpisania w „category”')).toHaveLength(2);
+    expect(out).toContain('contact (dane kontaktowe)');
+    expect(out).toContain('health (dane o zdrowiu (art. 9 RODO))');
+    write('a.sql', 'CREATE TABLE kategorie (id int, nazwa text, cena numeric);\n');
+    expect((await run('scan', '--dry-run')).out).not.toContain('Kody do wpisania');
+  });
+});
+
+describe('a Polish name where the code of a category belongs', () => {
+  const wrong = (category: string) =>
+    write('stonekeep.config.json', JSON.stringify({ overrides: { 'wizyty.uwagi': { category } } }));
+  it('is refused in Polish, with the codes and the one that was meant', async () => {
+    write('a.sql', table('wizyty', 'uwagi text'));
+    wrong('dane kontaktowe');
+    const { code, err } = await run('scan', '--dry-run');
+    expect(code).not.toBe(0);
+    expect(err).toContain('w „category” wpisuje się kod, a nie polską nazwę');
+    expect(err).toContain('„wizyty.uwagi”: „dane kontaktowe” to nie kod kategorii.');
+    expect(err).toContain('Najbliższy kod: "contact" (dane kontaktowe).');
+    expect(err).toContain('Kody: contact (dane kontaktowe), ');
+    expect(err).not.toContain('must be lowercase');
+    for (const [typed, meant] of [
+      ['Zdrowie', 'health'],
+      ['Adres', 'location'],
+      ['dane finansowe', 'financial'],
+      ['Contact', 'contact'],
+    ] as const) {
+      wrong(typed);
+      expect((await run('check')).err, typed).toContain(`Najbliższy kod: "${meant}"`);
+    }
+  });
+  it('names no code when nothing is near, and stays English in an English project', async () => {
+    write('a.sql', table('wizyty', 'uwagi text'));
+    wrong('Coś Zupełnie Innego');
+    const pl = (await run('scan', '--dry-run')).err;
+    expect(pl).toContain('to nie kod kategorii.');
+    expect(pl).not.toContain('Najbliższy kod');
+    expect((await run('scan', '--dry-run', '--lang', 'en')).err).toContain('must be lowercase');
+  });
+  it('leaves another fault of the settings to the message that names it', async () => {
+    write('a.sql', table('wizyty', 'uwagi text'));
+    write(
+      'stonekeep.config.json',
+      '{ "overrides": { "wizyty.uwagi": { "category": "A b" } }, "x": 1 }',
+    );
+    const { err } = await run('scan', '--dry-run');
+    expect(err).not.toContain('wpisuje się kod, a nie polską nazwę');
   });
 });

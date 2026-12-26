@@ -1220,7 +1220,11 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
           resolve(io.cwd, path),
           values.config && resolve(io.cwd, values.config),
         ) === 'en';
-      io.stderr(`error: ${typed(english ? error.message : mapProblemPl(error.message), io.env)}\n`);
+      const said = english
+        ? error.message
+        : ((await import('./category-help.js')).wrongCategoryPl(error) ??
+          mapProblemPl(error.message));
+      io.stderr(`error: ${typed(said, io.env)}\n`);
       const rights =
         error.code === 'DATABASE'
           ? noTableRightPl(error.message, command === 'export' || command === 'discover')
