@@ -86,11 +86,11 @@ assessments:
       on: 2026-12-21
       covers: 43b2dcef6a2a
       response:
-        answer: nie
+        answer: czesciowo
         reason: "Zalecenia 1 i 2 przyjmujemy: opinia prawna do 31 stycznia 2027 r., przegląd uprawnień w czerwcu i grudniu. Zalecenia 3 nie przyjmujemy teraz: platforma sklepu nie pozwala trzymać rozpoznań osobno; wrócimy do tego przy przeglądzie oceny."
         by: właściciel sklepu
         on: 2026-12-21
-        covers: 04f567d93b3b
+        covers: fac9ab7b34fa
     priorConsultation:
       answer: nie
       reason: Ujawnienie rozpoznania miałoby skutek nieodwracalny (waga 4), ale rozpoznanie widzą dwie osoby i tylko w widoku zlecenia. Do 31 marca 2027 r. PESEL nie jest szyfrowany w bazie; uwzględnia to wartość na dziś. Żadne ryzyko nie ma dziś obu wartości co najmniej 3.
@@ -100,7 +100,15 @@ assessments:
     decision:
       by: właściciel sklepu
       on: 2026-12-21
-      covers: 3874609d3c2c
+      covers: 3b03688415c4
+      risks:
+        - dane-wrazliwe-u-odbiorcy
+        - niepozadana-zmiana
+        - nieuprawniony-dostep
+        - tozsamosc
+        - utrata-danych
+        - wlasne-1
+        - zdrowie
     otherRisks:
       by: kierownik sklepu
       on: 2026-12-21
@@ -131,6 +139,8 @@ assessments:
           - Szyfrowanie bazy danych i kopii zapasowych
         specialConditions:
           - health_care
+        tables:
+          - zlecenia_nfz
     review:
       until: 2027-12-21
       by: właściciel sklepu

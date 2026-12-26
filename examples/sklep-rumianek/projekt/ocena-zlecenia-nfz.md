@@ -89,7 +89,7 @@ Dane pochodzą z dwóch źródeł: numer zlecenia i PESEL podaje pacjent albo os
 
 Około 400 zleceń rocznie, klienci z jednego województwa. Pacjent nie ma wpływu na zakres danych: określa go wzór zlecenia. *(kierownik sklepu, 2026-12-21)*
 
-### Tajemnica zawodowa (art. 9 ust. 3 RODO)
+### Tajemnica zawodowa
 
 *Rejestr podaje przesłankę z art. 9 ust. 2 lit. h. Kto przetwarza te dane albo na czyją odpowiedzialność i z jakiego przepisu wynika jego obowiązek zachowania tajemnicy?* (art. 9 ust. 2 lit. h i ust. 3 RODO)
 
@@ -242,7 +242,7 @@ Ocenę przeprowadza administrator (art. 35 ust. 1 RODO). Na pytania odpowiadały
 
 Inspektor doradzał (art. 39 ust. 1 lit. c RODO); nie oceniał ryzyka i nie podejmował decyzji. Zalecenia: Zalecam: 1) potwierdzić u prawnika przesłankę z art. 9 ust. 2, bo sklep nie jest podmiotem leczniczym; 2) przegląd uprawnień do zleceń co pół roku; 3) pseudonimizację rozpoznań w bazie. *(IOD, 2026-12-21)*
 
-Czy administrator przyjmuje zalecenia: **nie** *(właściciel sklepu, 2026-12-21)*. Uzasadnienie: Zalecenia 1 i 2 przyjmujemy: opinia prawna do 31 stycznia 2027 r., przegląd uprawnień w czerwcu i grudniu. Zalecenia 3 nie przyjmujemy teraz: platforma sklepu nie pozwala trzymać rozpoznań osobno; wrócimy do tego przy przeglądzie oceny.
+Czy administrator przyjmuje zalecenia: **częściowo** *(właściciel sklepu, 2026-12-21)*. Uzasadnienie: Zalecenia 1 i 2 przyjmujemy: opinia prawna do 31 stycznia 2027 r., przegląd uprawnień w czerwcu i grudniu. Zalecenia 3 nie przyjmujemy teraz: platforma sklepu nie pozwala trzymać rozpoznań osobno; wrócimy do tego przy przeglądzie oceny.
 
 ### Opinie osób, których dane dotyczą
 
@@ -282,7 +282,7 @@ Wszystkie odpowiedzi ludzi w tej tabeli: kierownik sklepu, 2026-12-21. Odpowied�
 | Czy przetwarzanie jest prowadzone na dużą skalę (liczba osób, zakres danych, czas przechowywania, zasięg geograficzny)? | nie | około 400 zleceń rocznie, jeden sklep |
 | Czy porównujecie, łączycie albo wyciągacie wnioski z danych pozyskanych z różnych źródeł? | nie |  |
 | Czy dane dotyczą osób wymagających szczególnej opieki, np. dzieci, pacjentów, osób starszych albo pracowników? | tak | pacjenci, w tym osoby starsze |
-| Czy dane dotyczą osób, których ocena i świadczone im usługi zależą od podmiotu, który ma wobec nich uprawnienia nadzorcze albo ocenne? | nie |  |
+| Czy dane dotyczą osób, których ocena i świadczone im usługi zależą od podmiotu, który ma wobec nich uprawnienia nadzorcze albo ocenne? | nie | Wskazówka: wykaz Prezesa UODO podaje tu jako przykłady serwisy oferujące pracę, które dopasowują oferty do preferencji pracodawców, i systemy zgłaszania nieprawidłowości, zwłaszcza z danymi pracowników. Pomyśl o pracownikach i o kandydatach w rekrutacji |
 | Czy stosujecie rozwiązania technologiczne albo organizacyjne w nowy, innowacyjny sposób? | nie |  |
 | Czy od wyniku przetwarzania zależy, czy osoba może skorzystać z prawa, usługi albo umowy? | nie |  |
 | Czy przetwarzacie dane lokalizacyjne, np. położenie z GPS albo z sieci? | nie |  |

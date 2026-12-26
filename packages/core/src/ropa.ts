@@ -111,6 +111,11 @@ export const ropaSchema = z
         contact: text,
         representative: contactSchema.optional(),
         jointControllers: z.array(contactSchema).default([]),
+        /**
+         * The role that decides for the controller (e.g. "właściciel", "zarząd"): a role, no name.
+         * `stonekeep dpia` takes decisions from this role only.
+         */
+        decisionRole: text.optional(),
       })
       .strict(),
     dpo: contactSchema.optional(),

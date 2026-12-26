@@ -4,6 +4,7 @@ import { speaking } from './hint.js';
 import {
   CHANGE_POLICY_FILENAME,
   CONFIG_FILENAME,
+  dpia,
   parseChangePolicy,
   recipientKey,
   recipientLabel,
@@ -123,7 +124,11 @@ async function flows(path: string, flags: FlowsFlags, io: Io): Promise<number> {
         ? `${JSON.stringify(found, null, 2)}\n`
         : `${found.flatMap((f) => renderPath(f)).join('\n')}\n`,
     );
-  } else if (format === 'json') io.stdout(`${JSON.stringify(report, null, 2)}\n`);
+  } else if (format === 'json')
+    // `sources`: which state of the code was read, as hashes; `stonekeep dpia` compares it with today's
+    io.stdout(
+      `${JSON.stringify({ ...report, sources: dpia.codePrint(config.root, config.exclude) }, null, 2)}\n`,
+    );
   else if (format === 'sarif') io.stdout(`${JSON.stringify(pathsToSarif(report), null, 2)}\n`);
   else if (format === 'klient') io.stdout(renderPathsForClient(report));
   else io.stdout(renderPaths(report));

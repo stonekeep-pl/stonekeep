@@ -282,7 +282,7 @@ export const STEPS: readonly (readonly string[])[] = [
   [
     'stanowisko',
     'zlecenia-nfz',
-    'nie',
+    'czesciowo',
     '--role',
     'właściciel sklepu',
     '--reason',

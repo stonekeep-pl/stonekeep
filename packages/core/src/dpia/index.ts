@@ -5,3 +5,5 @@ export * from './file.js';
 export * from './assess.js';
 export * from './record.js';
 export * from './document.js';
+export * from './code.js';
+export * from './register.js';

@@ -16,7 +16,7 @@ import { formatZodError } from '../rules.js';
 import { parseYamlText } from '../yaml-text.js';
 import { SCREENING_ANSWERS } from './criteria.js';
 import type { FactsSnapshot, SnapshotContent } from './facts.js';
-import { sameSnapshot } from './facts.js';
+import { sameSnapshot, tablesGone } from './facts.js';
 import { LEVELS } from './risks.js';
 
 export const DPIA_FILENAME = 'stonekeep.dpia.yaml';
@@ -53,6 +53,7 @@ const snapshotSchema = z
     paths: names.optional(),
     pathGaps: names.optional(),
     specialConditions: names.optional(),
+    tables: names.optional(),
   })
   .strict();
 
@@ -156,6 +157,10 @@ const screeningSchema = z
 
 const covers = z.string().regex(/^[0-9a-f]{12}$/);
 
+/** Does the controller follow the advice of the officer: all of it, a part, none. */
+export const RESPONSES = ['tak', 'czesciowo', 'nie'] as const;
+export type DpoResponse = (typeof RESPONSES)[number];
+
 const assessmentSchema = z
   .object({
     screening: screeningSchema.default({ answers: {} }),
@@ -170,10 +175,10 @@ const assessmentSchema = z
         covers,
         /** Does the controller follow the advice, and if not, why (WP 248 rev.01, III.D.b). */
         response: z
-          .object({ answer: z.enum(['tak', 'nie']), reason: prose.optional(), ...stamp, covers })
+          .object({ answer: z.enum(RESPONSES), reason: prose.optional(), ...stamp, covers })
           .strict()
           .refine((r) => r.answer === 'tak' || r.reason !== undefined, {
-            message: 'advice that is not followed needs a `reason`',
+            message: 'advice that is not followed in full needs a `reason`',
           })
           .optional(),
       })
@@ -188,9 +193,20 @@ const assessmentSchema = z
       .strict()
       .optional(),
     decision: z
-      .object({ ...stamp, covers })
+      .object({
+        ...stamp,
+        covers,
+        /** The risks the assessment had on that day: one taken out of the file by hand is named. */
+        risks: z.array(z.string().max(80)).optional(),
+      })
       .strict()
       .optional(),
+    /** Own risks a person took out of the analysis, with the reason. */
+    removedRisks: z
+      .array(z.object({ id, title: oneLine(200), reason: prose, ...stamp }).strict())
+      .optional(),
+    /** Tables that left the activity after an answer was given on them, with what a person said. */
+    removedTables: z.record(z.object({ reason: prose, ...stamp }).strict()).optional(),
     /** "No other risks to people": the answer to the last question of the risk analysis. */
     otherRisks: z
       .object({ ...stamp, facts: factsRef })
@@ -309,8 +325,16 @@ export function withAssessment(
       ].map((x) => x.facts),
     );
     const last = assessment.facts[assessment.facts.length - 1]?.id;
-    // a state of the facts that no answer stands on any more says nothing; the newest one stays
-    const facts = assessment.facts.filter((f) => used.has(f.id) || f.id === last);
+    // a state of the facts that no answer stands on any more says nothing; the newest one stays, and so
+    // does one that knew a table which has left since and that nobody has explained yet
+    const newest = assessment.facts[assessment.facts.length - 1];
+    const explained = new Set(Object.keys(assessment.removedTables ?? {}));
+    const facts = assessment.facts.filter(
+      (f) =>
+        used.has(f.id) ||
+        f.id === last ||
+        (newest !== undefined && tablesGone(f, newest).some((table) => !explained.has(table))),
+    );
     const { answers, risks, ...rest } = assessment;
     doc.setIn(
       ['assessments', activity],

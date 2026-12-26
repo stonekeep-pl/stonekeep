@@ -5,6 +5,8 @@ controller:
   name: Sklep medyczny Rumianek sp. z o.o. (przykład)
   address: ul. Zielna 7, 00-000 Miasto (przykład)
   contact: kontakt@rumianek.example
+  # która rola decyduje w imieniu administratora (stonekeep dpia decyduje)
+  decisionRole: właściciel sklepu
 dpo:
   name: Inspektor ochrony danych (przykład)
   contact: iod@rumianek.example

@@ -3,7 +3,7 @@
  * says which answer is older than the project. Every scenario starts from the finished assessment of the
  * example shop and changes the data map or the record the way a release would.
  */
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -125,6 +125,29 @@ function ropa(change: (text: string) => string): void {
   writeFileSync(path, after);
 }
 const NFZ = '      - Narodowy Fundusz Zdrowia\n';
+/** The fingerprint of the code as `stonekeep flows --format json` writes it today. */
+async function codeNow(): Promise<unknown> {
+  const { sources } = JSON.parse(await flowsNow()) as { sources?: { digest?: string } };
+  expect(sources?.digest).toMatch(/^[0-9a-f]{64}$/);
+  return sources;
+}
+/** The report of `stonekeep flows --format json`, as the command prints it. */
+async function flowsNow(): Promise<string> {
+  const config = join(dir, 'stonekeep.config.json');
+  const json = JSON.parse(readFileSync(config, 'utf8')) as Record<string, unknown>;
+  if (json['flows'] === undefined)
+    writeFileSync(
+      config,
+      JSON.stringify({ ...json, flows: { organization: 'rumianek', project: 'sklep' } }),
+    );
+  let out = '';
+  let err = '';
+  const io: Io = { stdout: (t) => (out += t), stderr: (t) => (err += t), cwd: dir, env: {} };
+  // 2 is the code of a report that read no file of code: the shop of the example has none at first
+  expect(await main(['flows', '--format', 'json'], io)).toBeLessThanOrEqual(2);
+  expect(err).not.toContain('error:');
+  return out;
+}
 const answers = (): string => readFileSync(join(dir, 'stonekeep.dpia.yaml'), 'utf8');
 
 describe('stonekeep dpia: help and wrong use', () => {
@@ -236,7 +259,15 @@ describe('stonekeep dpia: is an assessment needed', () => {
   it('the decision is of a person and needs a reason; one against the indication is said aloud', async () => {
     expect((await dpia('potrzeba', A, 'nie', '--role', 'IOD')).code).toBe(2);
     await dpia('kryterium', A, 'duza-skala', 'tak', '--role', 'IOD');
-    const no = await dpia('potrzeba', A, 'nie', '--role', 'właściciel', '--reason', 'bo tak');
+    const no = await dpia(
+      'potrzeba',
+      A,
+      'nie',
+      '--role',
+      'właściciel sklepu',
+      '--reason',
+      'bo tak',
+    );
     expect(no.code).toBe(0);
     expect(no.err).toContain('wstępna ocena wskazuje na potrzebę');
   });
@@ -245,7 +276,7 @@ describe('stonekeep dpia: is an assessment needed', () => {
 describe('stonekeep dpia: the document', () => {
   it('cannot be closed, and does not say "zakończona", while a required answer is missing', async () => {
     rmSync(join(dir, 'stonekeep.dpia.yaml'));
-    await dpia('potrzeba', A, 'tak', '--role', 'właściciel', '--reason', 'dane o zdrowiu');
+    await dpia('potrzeba', A, 'tak', '--role', 'właściciel sklepu', '--reason', 'dane o zdrowiu');
     const close = await dpia('zakoncz', A, '--role', 'właściciel');
     expect(close.code).toBe(4);
     expect(close.err).toContain('Niezbędność i proporcjonalność (brak odpowiedzi)');
@@ -320,9 +351,25 @@ describe('stonekeep dpia: the document', () => {
     const doc = (await dpia('dokument', A)).out;
     expect(doc).toContain('**Obie wartości co najmniej 3**');
     expect(doc).toContain('- obie wartości co najmniej 3: Ujawnienie informacji o zdrowiu');
-    const no = await dpia('konsultacje', A, 'nie', '--role', 'właściciel', '--reason', 'nie');
+    const no = await dpia(
+      'konsultacje',
+      A,
+      'nie',
+      '--role',
+      'właściciel sklepu',
+      '--reason',
+      'nie',
+    );
     expect(no.err).toContain('obie wartości co najmniej 3 (zdrowie)');
-    const yes = await dpia('konsultacje', A, 'tak', '--role', 'właściciel', '--reason', 'zostaje');
+    const yes = await dpia(
+      'konsultacje',
+      A,
+      'tak',
+      '--role',
+      'właściciel sklepu',
+      '--reason',
+      'zostaje',
+    );
     expect(yes.out).toContain('konsultuje się z Prezesem UODO');
     // lines of help carry placeholders, never ready numbers a person could copy as an answer
     expect((await dpia('ryzyka', A)).out).not.toMatch(/--(po-)?(prawdopodobienstwo|waga) \d/);
@@ -758,12 +805,13 @@ describe('stonekeep dpia sprawdz: which answer is older than the project', () =>
     await dpia('kryterium', A, 'pozostale', 'nie', '--role', 'kierownik sklepu');
     await dpia('potrzeba', A, 'tak', '--role', 'właściciel sklepu', '--reason', 'dane o zdrowiu');
     expect((await check()).keys('brak')).toContain('drogi');
-    const report = (coverage: object): void =>
+    const report = (coverage: object, sources: unknown = now): void =>
       writeFileSync(
         join(dir, 'drogi.json'),
-        JSON.stringify({ version: 2, kind: 'possible_paths', findings: [], coverage }),
+        JSON.stringify({ version: 2, kind: 'possible_paths', findings: [], coverage, sources }),
       );
     const files = { ts: 4, js: 0, php: 0 };
+    const now = await codeNow();
     // a complete report answers it: nobody is asked
     report({ files, unread: [], unsupported: [], gaps: [] });
     expect((await check(A, '--drogi', 'drogi.json')).keys('brak')).not.toContain('drogi');
@@ -785,6 +833,42 @@ describe('stonekeep dpia sprawdz: which answer is older than the project', () =>
     expect(shown).toContain('raw_query: 2 miejsc, np. src/raport.ts:17');
     expect(shown).not.toContain('test_file');
     expect(shown).toContain('[?] drogi: Drogi danych w kodzie, których program nie sprawdził');
+    // a complete report without a fingerprint is of unknown age: the question stays
+    const complete = { files, unread: [], unsupported: [], gaps: [] };
+    report(complete, null);
+    const unknown = await check(A, '--drogi', 'drogi.json');
+    expect(unknown.keys('brak')).toContain('drogi');
+    expect((await dpia('pytania', A, '--drogi', 'drogi.json')).out).toContain(
+      'raport dróg danych nie ma odcisku plików',
+    );
+    // a report of the code of today is believed, and after a change of the code it is not
+    report(complete);
+    expect((await check(A, '--drogi', 'drogi.json')).keys('brak')).not.toContain('drogi');
+    mkdirSync(join(dir, 'src'));
+    writeFileSync(join(dir, 'src', 'eksport.ts'), 'export const eksport = (): number => 1;\n');
+    expect((await check(A, '--drogi', 'drogi.json')).keys('brak')).toContain('drogi');
+    expect((await dpia('pytania', A, '--drogi', 'drogi.json')).out).toContain(
+      'powstał dla innego stanu kodu niż dzisiejszy',
+    );
+    expect(await codeNow()).not.toEqual(now);
+    expect(JSON.stringify(await codeNow())).not.toContain('eksport');
+  });
+
+  it('an answered question about the ways is asked again when the report is older than the code', async () => {
+    // the report is the one the command writes, not one made for the test
+    const write = async (): Promise<void> =>
+      writeFileSync(join(dir, 'drogi.json'), await flowsNow());
+    await write();
+    mkdirSync(join(dir, 'src'));
+    writeFileSync(join(dir, 'src', 'eksport.ts'), 'export const eksport = (): number => 1;\n');
+    const old = await check(A, '--drogi', 'drogi.json');
+    expect(old.code).toBe(1);
+    expect(old.why('drogi')).toContain('powstał dla innego stanu kodu');
+    // the same report made again says nothing new, and the answer of the person is asked once more
+    await write();
+    expect((await check(A, '--drogi', 'drogi.json')).why('drogi')).not.toContain(
+      'innego stanu kodu',
+    );
   });
 });
 
@@ -1069,7 +1153,7 @@ describe('stonekeep dpia without a subcommand', () => {
   it('on a terminal asks one thing at a time; Enter is no answer; stopping loses nothing', async () => {
     rmSync(join(dir, 'stonekeep.dpia.yaml'));
     // activity 2, the role, an Enter, "tak" to the first question, then the terminal is left
-    typed = ['2', 'kierownik sklepu', '', 'tak', 'k'];
+    typed = ['2', 'kierownik sklepu', '', '', 'tak', 'k'];
     const first = await dpia();
     expect(first.code).toBe(0);
     expect(first.out).toContain('Enter to nie odpowiedź');
@@ -1078,7 +1162,7 @@ describe('stonekeep dpia without a subcommand', () => {
     expect(asked[0]).toContain('Która czynność? [1-3, Enter = wyjście]');
 
     // the next start goes on with the second question; Ctrl+C in the middle keeps what was answered
-    typed = ['zlecenia-nfz', 'kierownik sklepu', 'nie', '?', 'p', 'nie'];
+    typed = ['zlecenia-nfz', 'kierownik sklepu', '', 'nie', '?', 'p', 'nie'];
     asked = [];
     const stopped = await dpia();
     expect(stopped.code).toBe(5);
@@ -1097,6 +1181,8 @@ describe('stonekeep dpia without a subcommand', () => {
       '2',
       // the decision and its reason; an empty reason is asked again
       ...['tak', '', 'Dane o zdrowiu pacjentów.'],
+      // the part is done: what is left is listed, and Enter takes the first part of the list
+      '',
       // seven questions: the description, the scale, secrecy, the ways in the code, necessity, rights, views
       ...[
         'Opis przebiegu.',
@@ -1105,6 +1191,7 @@ describe('stonekeep dpia without a subcommand', () => {
         'Programista przejrzał kod.',
       ],
       ...['Dane są wymagane.', 'Klauzula przy formularzu.', 'Nie pytano.'],
+      '',
       // first risk: it applies; a number is no measure; Enter does not say that a measure works
       ...['tak', '12345', 'logowanie dwuetapowe', '', 'tak'],
       // a measure that does not work yet needs a day and a role; Enter is neither
@@ -1119,6 +1206,13 @@ describe('stonekeep dpia without a subcommand', () => {
     expect(r.code).toBe(0);
     expect(r.out).toContain('Pusta odpowiedź nie jest zapisywana');
     expect(r.out).toContain('To nie nazywa środka');
+    // the parts with the number of open points, and the end of a part says so
+    expect(r.out).toMatch(
+      /Co zostało, część po części:\n {2}1\. Opis, niezbędność, prawa osób: punktów: 7, pytań około 7\n {2}2\. Ryzyka dla osób: punktów: \d+, pytań około \d+/,
+    );
+    expect(r.out).toContain(
+      'Część „Opis, niezbędność, prawa osób”: nic więcej do zrobienia teraz.',
+    );
     expect(r.out).toContain('Enter to nie odpowiedź');
     expect(r.out).toContain('Wpisz dwie liczby od 1 do 4');
     expect(r.out).toContain('Po zastosowaniu środków ryzyko nie może być wyższe');
@@ -1144,7 +1238,7 @@ describe('stonekeep dpia without a subcommand', () => {
     writeFileSync(path, answers().replace(/ {4}otherRisks:\n(?: {6}.*\n)+/, ''));
     expect((await check()).keys('brak')).toEqual(['inne-ryzyka']);
     typed = [
-      '2',
+      ...['2', ''],
       // yes: its name, what may happen, no measure, 2 and 2; then no other
       ...['tak', 'Pomyłka przy wydaniu', 'Wyrób dostaje inna osoba.', '', '2 2', 'nie'],
       'k',
@@ -1176,13 +1270,37 @@ describe('stonekeep dpia without a subcommand', () => {
       answers().replace(/ {4}dpo:\n(?: {6}.*\n)+/, ''),
     );
     expect((await check()).keys('brak')).toEqual(['iod']);
-    typed = ['2', 'tak'];
+    typed = ['2', '', 'k'];
     const r = await dpia('--role', 'właściciel sklepu');
     expect(r.code).toBe(0);
-    expect(asked.some((q) => q.includes('Czy wyznaczono inspektora ochrony danych?'))).toBe(true);
+    // the record names an officer: nobody is asked whether there is one
+    expect(asked.some((q) => q.includes('Czy wyznaczono inspektora ochrony danych?'))).toBe(false);
+    expect(r.out).toContain('Rejestr czynności wymienia inspektora ochrony danych (dpo).');
     expect(r.out).toContain('Zalecenia wpisuje inspektor w swojej roli');
     expect(typed).toEqual([]);
     expect(answers()).not.toContain('dpo:');
+    // "there is none" beside a record that names one is refused, on the command line and in the file
+    const none = await dpia('iod', A, '--brak-iod', '--role', 'kierownik sklepu');
+    expect(none.code).toBe(2);
+    expect(none.err).toContain('nie można zapisać, że go nie wyznaczono');
+    writeFileSync(
+      join(dir, 'stonekeep.dpia.yaml'),
+      answers().replace(
+        /( {4}priorConsultation:)/,
+        '    dpo:\n      none: true\n      by: kierownik sklepu\n      on: 2026-12-21\n      covers: aaaaaaaaaaaa\n$1',
+      ),
+    );
+    expect((await check()).why('iod')).toContain('a rejestr czynności go wymienia');
+    // a record without an officer: the question is asked
+    writeFileSync(
+      join(dir, 'stonekeep.dpia.yaml'),
+      answers().replace(/ {4}dpo:\n(?: {6}.*\n)+/, ''),
+    );
+    ropa((t) => t.replace(/dpo:\n(?: {2}.*\n)+/, ''));
+    typed = ['2', '', 'tak', 'k'];
+    asked = [];
+    await dpia('--role', 'właściciel sklepu');
+    expect(asked.some((q) => q.includes('Czy wyznaczono inspektora ochrony danych?'))).toBe(true);
   });
 
   it('after a change of the project asks whether the old answer still holds, then closes and sets the review', async () => {
@@ -1190,9 +1308,9 @@ describe('stonekeep dpia without a subcommand', () => {
     typed = [
       '2',
       // secrecy still holds; necessity: a new answer; two risks: the old assessment still holds
-      ...['tak', 'nie', 'Alergie są potrzebne do doboru wyrobu.', 'tak', 'tak'],
+      ...['', 'tak', 'nie', 'Alergie są potrzebne do doboru wyrobu.', '', 'tak', 'tak'],
       // the advice waits for the officer; the answer about Art. 36 is confirmed; closing has to wait
-      'tak',
+      ...['', 'tak', ''],
     ];
     const first = await dpia('--role', 'właściciel sklepu');
     expect(first.code).toBe(0);
@@ -1205,7 +1323,7 @@ describe('stonekeep dpia without a subcommand', () => {
     expect(typed).toEqual([]);
     expect((await dpia('potwierdz', A, 'iod', '--role', 'IOD')).code).toBe(0);
     // the controller's answer to the advice, closing, the day of the next review
-    typed = ['2', 'tak', 'tak', '2026-01-01', '2028-02-01'];
+    typed = ['2', '', 'tak', '', 'tak', '2026-01-01', '2028-02-01'];
     const r = await dpia('--role', 'właściciel sklepu');
     expect(r.out).toContain('Ten dzień już był');
     expect(r.out).toContain('zlecenia-nfz: zakończona warunkowo');
@@ -1258,26 +1376,46 @@ describe('stonekeep dpia: the controller assesses and decides, the officer advis
       '- **Kto oceniał:** kierownik sklepu; doradzał inspektor ochrony danych (IOD)',
     );
     expect(doc).toContain('Na pytania odpowiadały i ryzyka oceniały role: kierownik sklepu.');
-    expect(doc).toContain('Inspektor doradzał (art. 39 ust. 1 lit. c RODO); nie oceniał ryzyka');
+    expect(doc).toContain(
+      'Inspektor doradzał (art. 39 ust. 1 lit. c RODO); nie oceniał ryzyka i nie podejmował decyzji.',
+    );
     expect(doc).not.toContain('sama wpisała też');
     const own = await dpia('odpowiedz', A, 'skala', 'Około 400 zleceń.', '--role', 'IOD');
     expect(own.code).toBe(0);
     const r = await dpia('sprawdz', A);
     expect(r.out).toContain('rola, która wydała zalecenia inspektora, sama wpisała też: skala');
-    expect((await dpia('dokument', A)).out).toContain(
-      'Inspektor nie powinien opiniować własnej pracy (art. 38 ust. 6 RODO',
+    // the sentence follows what the entries show, and the summary carries the note
+    for (const format of ['md', 'html']) {
+      const after = (await dpia('dokument', A, '--format', format)).out;
+      expect(after, format).not.toContain('nie oceniał ryzyka');
+      expect(after, format).toContain(
+        'Inspektor doradzał (art. 39 ust. 1 lit. c RODO), a rola, która wydała zalecenia, sama wpisała też: skala. Decyzji nie podejmowała.',
+      );
+      expect(after, format).toContain(
+        'Inspektor nie powinien opiniować własnej pracy (art. 38 ust. 6 RODO',
+      );
+    }
+    const summary = (await dpia('dokument', A)).out;
+    expect(
+      summary.slice(summary.indexOf('## W skrócie'), summary.indexOf('## Otwarte pytania')),
+    ).toContain(
+      'Uwaga: rola, która wydała zalecenia inspektora, sama wpisała też: skala (art. 38 ust. 6 RODO)',
     );
   });
 
   it('advice that is not followed is said with the reason; new advice asks the controller again', async () => {
     const doc = (await dpia('dokument', A)).out;
     expect(doc).toContain(
-      'Czy administrator przyjmuje zalecenia: **nie** *(właściciel sklepu, 2026-12-21)*',
+      'Czy administrator przyjmuje zalecenia: **częściowo** *(właściciel sklepu, 2026-12-21)*',
     );
     expect(doc).toContain('Uzasadnienie: Zalecenia 1 i 2 przyjmujemy');
     const bare = await dpia('stanowisko', A, 'nie', '--role', 'właściciel sklepu');
     expect(bare.code).toBe(2);
     expect(bare.err).toContain('zapisuje dlaczego');
+    const part = await dpia('stanowisko', A, 'częściowo', '--role', 'właściciel sklepu');
+    expect(part.code).toBe(2);
+    expect(part.err).toContain('które przyjmuje, których nie i dlaczego');
+    expect((await dpia('stanowisko', A, 'moze', '--role', 'właściciel sklepu')).code).toBe(2);
     expect((await dpia('iod', A, 'Zalecam także szkolenie obsługi.', '--role', 'IOD')).code).toBe(
       0,
     );
@@ -1300,7 +1438,8 @@ describe('stonekeep dpia: what follows from the record and from an answer of the
     expect(doc).toContain(
       '| Przesłanka dla danych szczególnych kategorii | art. 9 ust. 2 lit. h (profilaktyka zdrowotna, diagnoza, opieka zdrowotna); warunek z ust. 3: tajemnica zawodowa | stonekeep.ropa.yaml |',
     );
-    expect(doc).toContain('### Tajemnica zawodowa (art. 9 ust. 3 RODO)');
+    expect(doc).toContain('### Tajemnica zawodowa\n');
+    expect(doc).toContain('(art. 9 ust. 2 lit. h i ust. 3 RODO)');
     expect(doc).toContain('| Podstawa prawna | art. 6 ust. 1 lit. c (obowiązek prawny) |');
     ropa((t) =>
       t.replace(
@@ -1330,7 +1469,7 @@ describe('stonekeep dpia: what follows from the record and from an answer of the
       'fakt: wstępna ocena, pytanie „ocena”: tak (kierownik sklepu, 2027-02-01)',
     );
     const asked22 = (await dpia('pytania', Z)).out;
-    expect(asked22).toContain('[?] art22: Decyzje zautomatyzowane (art. 22 RODO)');
+    expect(asked22).toContain('[?] art22: Decyzje zautomatyzowane (art. 22 ust. 1 do 4 RODO)');
     expect(asked22).toContain('Prawnie uzasadniony interes takim wyjątkiem nie jest');
     const r = await check(Z);
     expect(r.keys('brak')).toEqual(
@@ -1396,5 +1535,238 @@ describe('stonekeep dpia sprawdz: personal data that no activity names', () => {
     const all = await dpia('sprawdz');
     expect(all.code).toBe(1);
     expect(all.out).toContain('! tabela newsletter: newsletter.email');
+  });
+});
+
+describe('stonekeep dpia: who decides, and when', () => {
+  it('the officer is known by any spelling, and only the role of the record decides', async () => {
+    for (const role of [
+      'I.O.D.',
+      'I O D',
+      'inspektor',
+      'Data Protection Officer',
+      'Datenschutzbeauftragter',
+      'ＩＯＤ',
+      'D.P.O',
+    ]) {
+      const r = await dpia('zakoncz', A, '--role', role);
+      expect(r.code, role).toBe(2);
+      expect(await check(), role).toMatchObject({ code: 0, state: 'zakonczona' });
+    }
+    // the giver of the advice does not accept it, whatever the spelling
+    expect((await dpia('iod', A, 'Zalecam szkolenie obsługi.', '--role', 'I.O.D.')).code).toBe(0);
+    const own = await dpia('stanowisko', A, 'tak', '--role', 'I.O.D.');
+    expect(own.code).toBe(2);
+    expect(own.err).toContain('inspektor ochrony danych doradza i monitoruje');
+    // a role that is no officer and is not the one of the record does not decide either
+    const other = await dpia('stanowisko', A, 'tak', '--role', 'kierownik sklepu');
+    expect(other.code).toBe(2);
+    expect(other.err).toContain(
+      'w imieniu administratora decyduje rola „właściciel sklepu” (stonekeep.ropa.yaml, controller.decisionRole), a nie „kierownik sklepu”',
+    );
+    expect((await dpia('stanowisko', A, 'tak', '--role', 'Właściciel  sklepu')).code).toBe(0);
+  });
+
+  it('a record without the deciding role asks for it once, and writes it into the record', async () => {
+    ropa((t) => t.replace(/ {2}# która rola decyduje[^\n]*\n {2}decisionRole: [^\n]*\n/, ''));
+    const refused = await dpia('stanowisko', A, 'tak', '--role', 'właściciel sklepu');
+    expect(refused.code).toBe(2);
+    expect(refused.err).toContain('stonekeep dpia decyduje "<rola>"');
+    expect((await check()).why('decyzja')).toContain('rejestr czynności nie mówi jeszcze');
+    const officer = await dpia('decyduje', 'I.O.D.');
+    expect(officer.code).toBe(2);
+    expect((await dpia('decyduje')).code).toBe(2);
+    // the guide asks once, before anything else, and refuses the officer as well
+    typed = ['2', 'IOD', 'właściciel sklepu', 'k'];
+    const guide = await dpia('--role', 'właściciel sklepu');
+    expect(guide.code).toBe(0);
+    expect(asked[1]).toContain('Która rola decyduje?');
+    const record = readFileSync(join(dir, 'stonekeep.ropa.yaml'), 'utf8');
+    expect(record).toContain('  decisionRole: właściciel sklepu\n');
+    expect(record).toContain('# PRZYKŁAD (dane wymyślone)');
+    expect(await check()).toMatchObject({ code: 0, state: 'zakonczona' });
+    typed = ['2', 'k'];
+    asked = [];
+    await dpia('--role', 'właściciel sklepu');
+    expect(asked.join('\n')).not.toContain('Która rola decyduje?');
+    // another role in the record: what the old one decided has to be confirmed
+    const next = await dpia('decyduje', 'zarząd spółki');
+    expect(next.code).toBe(0);
+    expect(next.out).toContain('Wcześniej: „właściciel sklepu”');
+    const after = await check();
+    expect(after.code).toBe(1);
+    expect(after.why('decyzja')).toContain('decyduje rola „zarząd spółki”');
+    // an officer as the deciding role in the record is a mistake of the record
+    ropa((t) => t.replace('decisionRole: zarząd spółki', 'decisionRole: Inspektor ochrony danych'));
+    expect((await dpia('sprawdz')).code).toBe(2);
+    // and the same command repairs it
+    expect((await dpia('decyduje', 'zarząd spółki')).code).toBe(0);
+    expect((await dpia('sprawdz')).code).toBe(1);
+  });
+
+  it('no entry is dated after today, and no decision before the answers it covers', async () => {
+    day = '2020-03-01';
+    const early = await dpia(...['stanowisko', A, 'tak', '--role', 'właściciel sklepu']);
+    expect(early.code).toBe(2);
+    expect(early.err).toContain(
+      'wpis ma datę 2020-03-01, wcześniejszą niż najnowsza odpowiedź, której dotyczy (2026-12-21)',
+    );
+    // closing on a day before the answers: every answer is of a later day, and each is named
+    const close = await dpia('zakoncz', A, '--role', 'właściciel sklepu');
+    expect(close.code).toBe(4);
+    expect((await check()).why('skala')).toContain(
+      'wpis ma datę 2026-12-21, późniejszą niż dzień polecenia (2020-03-01)',
+    );
+    const need = await dpia('potrzeba', A, 'tak', '--role', 'właściciel sklepu', '--reason', 'tak');
+    expect(need.code).toBe(2);
+    expect(
+      (await dpia('konsultacje', A, 'nie', '--role', 'właściciel sklepu', '--reason', 'nie')).code,
+    ).toBe(2);
+    // the same by hand: a decision of 2020 over answers of 2026
+    day = '2027-02-01';
+    const file = answers();
+    writeFileSync(
+      join(dir, 'stonekeep.dpia.yaml'),
+      file.replace(/( {4}decision:\n(?: {6}.*\n)*? {6}on: )2026-12-21/, '$12020-03-01'),
+    );
+    const old = await check();
+    expect(old.code).toBe(1);
+    expect(old.why('decyzja')).toContain('wcześniejszą niż najnowsza odpowiedź');
+    // an answer of 2031 is no answer of today
+    writeFileSync(
+      join(dir, 'stonekeep.dpia.yaml'),
+      file.replace(/( {6}skala:\n(?: {8}.*\n)*? {8}on: )2026-12-21/, '$12031-05-05'),
+    );
+    const future = await check();
+    expect(future.code).toBe(1);
+    expect(future.why('skala')).toContain(
+      'wpis ma datę 2031-05-05, późniejszą niż dzień polecenia (2027-02-01)',
+    );
+  });
+});
+
+describe('stonekeep dpia: what leaves an assessment leaves a trace', () => {
+  it('a table taken out of the entities of an activity is listed until a person says what became of it', async () => {
+    // a table the data map knows nothing of: only the record names it
+    ropa((t) => t.replace('entities: [zlecenia_nfz]', 'entities: [zlecenia_nfz, skany_zlecen]'));
+    await dpia('odpowiedz', A, 'skala', 'Około 400 zleceń rocznie.', '--role', 'kierownik sklepu');
+    expect((await check()).items.map((i) => i.key)).not.toContain('rejestr:usunieta:skany_zlecen');
+    ropa((t) => t.replace('entities: [zlecenia_nfz, skany_zlecen]', 'entities: [zlecenia_nfz]'));
+    const gone = await check();
+    expect(gone.code).toBe(1);
+    expect(gone.keys('nieaktualne')).toContain('rejestr:usunieta:skany_zlecen');
+    expect(gone.why('rejestr:usunieta:skany_zlecen')).toContain(
+      'ocena obejmowała tabelę skany_zlecen',
+    );
+    const bare = await dpia(
+      'potwierdz',
+      A,
+      'rejestr:usunieta:skany_zlecen',
+      '--role',
+      'kierownik sklepu',
+    );
+    expect(bare.code).toBe(2);
+    const said = await dpia(
+      ...['potwierdz', A, 'rejestr:usunieta:skany_zlecen', '--role', 'kierownik sklepu'],
+      ...['--reason', 'Skany usunięto, zlecenia przychodzą tylko z systemu NFZ.'],
+    );
+    expect(said.code).toBe(0);
+    expect((await check()).keys('nieaktualne')).not.toContain('rejestr:usunieta:skany_zlecen');
+    const doc = (await dpia('dokument', A)).out;
+    expect(doc).toContain('### Co usunięto z oceny');
+    expect(doc).toContain(
+      '- Tabela skany_zlecen nie należy już do tej czynności. Powód: Skany usunięto, zlecenia przychodzą tylko z systemu NFZ. *(kierownik sklepu, 2027-02-01)*',
+    );
+  });
+
+  it('an own risk is removed with a reason that the document shows; a removal by hand is named', async () => {
+    const proposed = await dpia(
+      'ryzyko',
+      A,
+      'zdrowie',
+      '--usun',
+      '--reason',
+      'x',
+      '--role',
+      'kierownik sklepu',
+    );
+    expect(proposed.code).toBe(2);
+    expect(proposed.err).toContain('--nie-dotyczy');
+    expect((await dpia('ryzyko', A, 'wlasne-1', '--usun', '--role', 'kierownik sklepu')).code).toBe(
+      2,
+    );
+    // by hand, after the closing: the decision names the risk that is gone
+    const file = answers();
+    writeFileSync(
+      join(dir, 'stonekeep.dpia.yaml'),
+      file.replace(/ {6}wlasne-1:\n(?: {8}.*\n)+/, ''),
+    );
+    const hand = await check();
+    expect(hand.code).toBe(1);
+    expect(hand.why('decyzja')).toContain(
+      'ryzyko „wlasne-1” było w ocenie w dniu zakończenia, a w pliku go nie ma i nikt nie zapisał dlaczego',
+    );
+    writeFileSync(join(dir, 'stonekeep.dpia.yaml'), file);
+    const removed = await dpia(
+      ...['ryzyko', A, 'wlasne-1', '--usun', '--role', 'kierownik sklepu'],
+      ...['--reason', 'Wyroby odbiera już tylko pacjent, za okazaniem dokumentu.'],
+    );
+    expect(removed.code).toBe(0);
+    const after = await check();
+    expect(after.code).toBe(1);
+    expect(after.why('decyzja')).not.toContain('nikt nie zapisał dlaczego');
+    for (const format of ['md', 'html']) {
+      const doc = (await dpia('dokument', A, '--format', format)).out;
+      expect(doc, format).toContain('Co usunięto z oceny');
+      expect(doc, format).toContain(
+        'Ryzyko „Osoba odbierająca wyrób dowiaduje się o rozpoznaniu pacjenta” usunięto z analizy. Powód: Wyroby odbiera już tylko pacjent, za okazaniem dokumentu.',
+      );
+    }
+  });
+
+  it('a field the scanner only suspects, outside the record, is a question and no finding', async () => {
+    map((fields) => [
+      ...fields,
+      { ...column('oferty', 'stanowisko', 'demographic'), confidence: 0.55 },
+    ]);
+    const r = await dpia('sprawdz');
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('Do sprawdzenia przez człowieka');
+    expect(r.out).toContain('? tabela oferty: oferty.stanowisko (może:');
+    expect(r.out).not.toContain('Dane osobowe poza rejestrem czynności');
+    const json = JSON.parse((await dpia('sprawdz', '--json')).out) as {
+      outside: unknown[];
+      outsideQuestions: { table: string }[];
+    };
+    expect(json.outside).toEqual([]);
+    expect(json.outsideQuestions.map((o) => o.table)).toEqual(['oferty']);
+    // a clear field in the same table makes it a finding again
+    map((fields) => [...fields, column('oferty', 'pesel_kandydata', 'national_id')]);
+    const sure = await dpia('sprawdz');
+    expect(sure.code).toBe(1);
+    expect(sure.out).toContain('! tabela oferty');
+  });
+});
+
+describe('stonekeep dpia: wording of the questions', () => {
+  it('criterion 9 of the list carries its examples, and no article is printed twice', async () => {
+    rmSync(join(dir, 'stonekeep.dpia.yaml'));
+    const pre = (await dpia('wstepna', A)).out;
+    expect(pre).toContain('serwisy oferujące pracę');
+    expect(pre).toContain('Pomyśl o pracownikach i o kandydatach w rekrutacji');
+    for (const out of [pre, (await dpia('pytania', A)).out, (await dpia('dokument', A)).out])
+      expect(out).not.toMatch(/\((art\. \d+[^)]*)\) \(\1/);
+  });
+
+  it('the guide marks the values of today before the question of Art. 36 as the document does', async () => {
+    writeFileSync(
+      join(dir, 'stonekeep.dpia.yaml'),
+      answers().replace(/ {4}priorConsultation:\n(?: {6}.*\n)+/, ''),
+    );
+    typed = ['2', '', 'k'];
+    const r = await dpia('--role', 'właściciel sklepu');
+    expect(r.out).toContain('[waga 4, skutek nieodwracalny, także przy małym prawdopodobieństwie]');
+    expect(r.out).toContain('Niczego nie rozstrzygają: odpowiada człowiek.');
+    expect(r.out).not.toContain('[obie wartości co najmniej 3]');
   });
 });
