@@ -74,10 +74,24 @@ export const auth0ConfigSchema = z
         (i) => i.userId !== undefined || i.email !== undefined,
         'map at least one of userId or email',
       ),
-    /** Defaults to https://<domain>/api/v2/ */
+    /**
+     * Defaults to https://<domain>/api/v2/. With a custom domain it has to be given: the audience of
+     * the Management API is always the address of the tenant itself
+     * (https://auth0.com/docs/customize/custom-domains/configure-features-to-use-custom-domains, read 2026-12-26).
+     */
     audience: z.string().url().optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((c, ctx) => {
+    if ('clientId' in c.credentials && c.audience === undefined && !/\.auth0\.com$/i.test(c.domain))
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['audience'],
+        message:
+          'a custom domain needs the audience of the tenant, e.g. https://acme.eu.auth0.com/api/v2/ ' +
+          '(przy własnej domenie wpisz audience z adresem dzierżawy Auth0)',
+      });
+  });
 
 export type Auth0Config = z.output<typeof auth0ConfigSchema>;
 

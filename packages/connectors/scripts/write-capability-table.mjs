@@ -27,6 +27,7 @@ const {
   renderCapabilityHtml,
   renderCapabilitySummaryMarkdown,
   renderCapabilitySummaryHtml,
+  renderStateMarkdown,
   replaceGenerated,
 } = await import(pathToFileURL(resolve(dist, 'capability-table.js')).href);
 const registry = createDefaultRegistry();
@@ -43,6 +44,7 @@ const targets = [
     blocks: [
       { id: 'capabilities', render: renderCapabilityMarkdown, required: true },
       { id: 'capabilities-summary', render: renderCapabilitySummaryMarkdown, required: false },
+      { id: 'integration-state', render: renderStateMarkdown, required: false },
     ],
   },
   {

@@ -20,7 +20,6 @@ import {
   type SubjectIdentity,
 } from '../types.js';
 import {
-  ALL_HERS,
   allPages,
   askWhose,
   basisOf,
@@ -38,7 +37,7 @@ import {
 } from './shared.js';
 
 /**
- * GetResponse connector (API v3, https://apireference.getresponse.com/, read 2026-12-19).
+ * GetResponse connector (API v3, https://apireference.getresponse.com/, read 2026-12-26).
  *
  * A contact is one address on one list ("campaign"), so one person can have several contacts. Erasure
  * = `DELETE /contacts/{contactId}` (204) for each of them, then `GET /contacts/{contactId}`, which
@@ -46,7 +45,11 @@ import {
  *
  * One address can belong to several people, so it never decides alone (`whose`): the name has to fit,
  * or a person names the contacts (`contactIds`, and `notContactIds` for those of somebody else).
- * Contacts on lists outside the config are named and left alone.
+ *
+ * The description of the API, as far as it could be read on 2026-12-26 (the group of contacts in
+ * full), has a search only inside one list: `GET /campaigns/{campaignId}/contacts`. It has no search
+ * over the whole account and no flag for an exact address, so each configured list is searched, the
+ * addresses are compared here, and the other lists of the account stay a question for a person.
  *
  * A removed contact can be restored for 60 days: the provider keeps it on the list of inactive ones
  * (https://www.getresponse.com/help/how-do-i-remove-a-list-of-contacts.html, read 2026-12-19). The
@@ -73,10 +76,12 @@ interface Contact {
   campaign: { campaignId?: string };
 }
 
-type Found = Whose & { targets: string[] };
+type Found = Whose & { targets: string[]; unknownList: boolean };
 
 const PER_PAGE = 100;
 const CONTACT = '/v3/contacts/{id}';
+const LIST = '/v3/campaigns/{list}';
+const LIST_CONTACTS = '/v3/campaigns/{list}/contacts';
 const codeOf = (body: unknown): unknown => (body as { code?: unknown } | null | undefined)?.code;
 
 class GetresponseConnector implements SaasConnector {
@@ -111,11 +116,35 @@ class GetresponseConnector implements SaasConnector {
     return new StonekeepError('IO', `${this.name}: GET ${path} returned an unexpected response`);
   }
 
-  async verifyCredentials(): Promise<void> {
-    await this.account();
+  /** Whether the account of this key has the list. Only the documented answer for a missing one counts. */
+  private async hasList(list: string): Promise<boolean> {
+    const r = await this.http.request<{ campaignId?: unknown } | undefined>({
+      method: 'GET',
+      path: LIST,
+      params: { list },
+      query: { fields: 'campaignId' },
+      allowStatus: [404],
+    });
+    if (r.status === 404 && codeOf(r.body) === 1013) return false;
+    if (r.status === 200 && r.body?.campaignId === list) return true;
+    throw this.unexpected(LIST);
   }
 
-  /** The answer could also hold the name and the address of the owner, so two fields are asked. */
+  /** A list holds no person, so the check of the key reads nobody's record. */
+  async verifyCredentials(): Promise<void> {
+    const [first = ''] = this.config.campaignIds;
+    if (!(await this.hasList(first)))
+      throw new StonekeepError(
+        'CONFIG',
+        `${this.name}: the first list in campaignIds is not a list of this account (nie ma takiej listy na tym koncie)`,
+      );
+  }
+
+  /**
+   * The answer could also hold the name and the address of the owner, so two fields are asked. This
+   * call was not in the part of the description that could be read on 2026-12-26; when the service
+   * does not know it, the account stays unconfirmed and nothing closes a request by itself.
+   */
   async account(): Promise<ProviderAccount> {
     const path = '/v3/accounts';
     const { body } = await this.http.request<
@@ -128,30 +157,41 @@ class GetresponseConnector implements SaasConnector {
   }
 
   private async find(identity: SubjectIdentity, known?: RecordHistory): Promise<Found> {
-    const path = '/v3/contacts';
+    const path = LIST_CONTACTS;
     const wanted = identity.email?.trim().toLowerCase();
     const contacts = new Map<string, Partial<Contact>>();
-    for (const email of emailForms(identity.email)) {
-      const read = async (page: number): Promise<unknown> => {
-        const query = {
-          'query[email]': email,
-          // Without it the search is a "like" and also brings other people.
-          additionalFlags: 'exactMatch',
-          fields: 'email,name,campaign',
-          perPage: PER_PAGE,
-          page,
+    let unknownList = false;
+    for (const list of identity.email ? this.config.campaignIds : []) {
+      // "No contact" on a list that the account does not have would look like "she is not there".
+      if (!(await this.hasList(list))) {
+        unknownList = true;
+        continue;
+      }
+      for (const email of emailForms(identity.email)) {
+        const read = async (page: number): Promise<unknown> => {
+          // The documentation does not say how the address is compared, so the rows are compared below.
+          const query = {
+            'query[email]': email,
+            fields: 'email,name,campaign',
+            perPage: PER_PAGE,
+            page,
+          };
+          return (await this.http.request({ method: 'GET', path, params: { list }, query })).body;
         };
-        return (await this.http.request({ method: 'GET', path, query })).body;
-      };
-      const rows = await allPages<Contact>(
-        PER_PAGE,
-        read,
-        (c) => c.contactId,
-        () => this.unexpected(path),
-      );
-      for (const [id, c] of rows) {
-        if (typeof c.email !== 'string') throw this.unexpected(path);
-        if (c.email.trim().toLowerCase() === wanted) contacts.set(id, c);
+        const rows = await allPages<Contact>(
+          PER_PAGE,
+          read,
+          (c) => c.contactId,
+          () => this.unexpected(path),
+        );
+        for (const [id, c] of rows) {
+          if (typeof c.email !== 'string') throw this.unexpected(path);
+          // A row that names another list than the one asked for is not what was asked.
+          const of = c.campaign?.campaignId;
+          if (of !== undefined && of !== list) throw this.unexpected(path);
+          if (c.email.trim().toLowerCase() === wanted)
+            contacts.set(id, { ...c, campaign: { campaignId: list } });
+        }
       }
     }
     const all = [...contacts];
@@ -163,16 +203,10 @@ class GetresponseConnector implements SaasConnector {
       said,
       known,
     );
-    // An id that is not found changes nobody, and what was found instead stays open.
-    const onlyNumbers = named.length > 0 && !named.includes(ALL_HERS);
-    const targets = found.hers.filter(
-      (id) =>
-        onlyNumbers ||
-        named.includes(id) ||
-        this.config.campaignIds.includes(contacts.get(id)?.campaign?.campaignId ?? ''),
-    );
+    // Only contacts of the configured lists were read, so an id that is not found changes nobody.
+    const targets = found.hers;
     for (const id of targets) known?.picks(id, basisOf(found, id), 'delete');
-    return { ...found, targets, others: found.others + found.hers.length - targets.length };
+    return { ...found, targets, unknownList };
   }
 
   async precheck(
@@ -202,7 +236,8 @@ class GetresponseConnector implements SaasConnector {
   }
 
   async export(identity: SubjectIdentity, known?: RecordHistory): Promise<ProviderCopy> {
-    const { targets, others, undecided } = await this.find(identity, known);
+    const { targets, others, undecided, unknownList } = await this.find(identity, known);
+    if (unknownList) throw this.unexpected(LIST);
     const records: ProviderCopy['records'] = [];
     for (const id of targets) {
       const data = await this.contact(id);
@@ -217,6 +252,7 @@ class GetresponseConnector implements SaasConnector {
           ? ['historia otwarć i kliknięć oraz treść zgód (panel GetResponse, karta kontaktu)']
           : []),
         ...(others > 0 ? [`kontakty z tym adresem, których nie wskazano: ${others}`] : []),
+        'kontakty z tym adresem na listach, których nie ma w konfiguracji (campaignIds): API nie pozwala ich wyszukać',
       ],
     };
   }
@@ -272,13 +308,17 @@ class GetresponseConnector implements SaasConnector {
       if (targets.length > 0 || found.others + found.decided > 0)
         for (const one of restOf('other_contact', found, dryRun, false)) coverage.push(one);
     }
-    coverage.push({
-      resource: 'inactive_contact',
-      state: 'unknown',
-      reason: 'not_covered',
-      count: null,
-      cause: 'out_of_reach',
-    });
+    // A list from the config that this account does not have: nothing was read there.
+    if (found.unknownList)
+      coverage.push({ resource: 'contact', state: 'unknown', reason: 'not_measured', count: null });
+    for (const resource of ['other_list', 'inactive_contact'])
+      coverage.push({
+        resource,
+        state: 'unknown',
+        reason: 'not_covered',
+        count: null,
+        cause: 'out_of_reach',
+      });
     return {
       status: 'succeeded',
       steps: [
@@ -301,7 +341,7 @@ class GetresponseConnector implements SaasConnector {
           }
         : targets.length === 0
           ? {
-              note: `nie znaleziono tej osoby na wpisanych listach GetResponse; ${LETTERS_PL}${decidedPl(found.decided)}`,
+              note: `nie znaleziono tej osoby na wpisanych listach GetResponse; innych list konta nie przeszukano; ${LETTERS_PL}${decidedPl(found.decided)}`,
             }
           : found.decided > 0
             ? { note: `usunięto tylko kontakt tej osoby${decidedPl(found.decided)}` }

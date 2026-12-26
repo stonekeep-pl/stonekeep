@@ -3,6 +3,7 @@
  * One row model feeds both outputs (Markdown for the docs, an HTML fragment for the site), so the
  * two cannot disagree. Pure: no I/O, same input gives the same text.
  */
+import { countAssumptions } from './assumptions.js';
 import {
   OPERATIONS,
   type Operation,
@@ -284,6 +285,103 @@ export function renderCapabilitySummaryMarkdown(inputs: readonly CapabilityInput
       r.declared
         ? `| ${md(r.labelPl)} | ${cell(r.automatic)} | ${cell(r.withPerson)} | ${cell(r.outOfScope)} |`
         : `| ${md(r.labelPl)} | ${md(NO_DECLARATION_PL)} | ${md(NO_DECLARATION_PL)} | ${md(NO_DECLARATION_PL)} |`,
+    );
+  return `${out.join('\n')}\n`;
+}
+
+// ---------- State: what the program does, and how that was checked ----------
+
+export interface StateRow {
+  type: string;
+  labelPl: string;
+  declared: boolean;
+  finds: string[];
+  exports: string[];
+  /** With the note of the declaration: "erases" can mean that fields are emptied and the record stays. */
+  erases: string[];
+  manual: string[];
+  checkedPl: string;
+}
+
+/** The oldest and the newest day on which a page of the provider's documentation was read. */
+export function documentationReadPl(c: PluginCapabilities | undefined): string | null {
+  const days = (c?.docs ?? []).map((d) => d.checkedOn).sort();
+  const [first, last = first] = [days[0], days[days.length - 1]];
+  if (first === undefined) return null;
+  return first === last ? first : `${first} do ${last}`;
+}
+
+/**
+ * How the connection was checked, in one sentence. The same words stand in the table of the docs
+ * and in the technical appendix of a report.
+ */
+export function howCheckedPl(type: string, c: PluginCapabilities | undefined): string {
+  if (!c) return NO_DECLARATION_PL;
+  const used = c.resources.flatMap((r) =>
+    Object.values(r.operations).flatMap((o) => (o.implemented ? [o.verified] : [])),
+  );
+  const read = documentationReadPl(c);
+  const n = countAssumptions(type);
+  const parts = [
+    read === null
+      ? 'dokumentacja dostawcy: nie porównano'
+      : `dokumentacja dostawcy: czytana ${read}` +
+        (n
+          ? ` (założenia programu: potwierdzonych ${n.confirmed}, sprzecznych i poprawionych ${n.contradicted}, nieopisanych ${n.not_documented}, nieodczytanych ${n.not_readable})`
+          : ''),
+    used.includes('mock') ? 'atrapa (program udający usługę): tak' : 'atrapa: nie',
+    used.includes('production')
+      ? 'prawdziwe konto: tak'
+      : used.includes('sandbox')
+        ? 'prawdziwe konto: tylko środowisko testowe dostawcy'
+        : 'prawdziwe konto: dotąd nie',
+  ];
+  return parts.join('; ');
+}
+
+export function buildStateModel(inputs: readonly CapabilityInput[]): StateRow[] {
+  return buildCapabilityModel(inputs).map((p) => {
+    const of = (op: Operation, state: CellState, withNote: boolean): string[] =>
+      p.resources.flatMap((r) => {
+        const c = r.cells[op];
+        if (c.state !== state) return [];
+        return [withNote && c.notePl ? `${r.labelPl} (${c.notePl})` : r.labelPl];
+      });
+    return {
+      type: p.type,
+      labelPl: p.labelPl,
+      declared: p.declared,
+      finds: of('search', 'automatic', false),
+      exports: of('export', 'automatic', false),
+      erases: of('erase', 'automatic', true),
+      manual: of('manual', 'manual', false),
+      checkedPl: howCheckedPl(p.type, inputs.find((i) => i.type === p.type)?.capabilities),
+    };
+  });
+}
+
+export const STATE_COLUMNS = [
+  'Znajduje',
+  'Eksportuje',
+  'Usuwa',
+  'Krok ręczny dla człowieka',
+  'Jak to sprawdzono',
+] as const;
+
+export const STATE_NOTE_PL =
+  'Żadnej integracji nie sprawdzono dotąd na prawdziwym koncie dostawcy. „Dokumentacja” znaczy: założenia programu porównano z publiczną dokumentacją dostawcy w podanym dniu. „Atrapa” znaczy: testy rozmawiają z programem, który udaje usługę i odpowiada tak, jak opisuje dokumentacja. Krok ręczny zostawia wniosek otwarty, dopóki człowiek go nie potwierdzi.';
+
+export function renderStateMarkdown(inputs: readonly CapabilityInput[]): string {
+  const rows = buildStateModel(inputs);
+  const out: string[] = [md(STATE_NOTE_PL), ''];
+  if (rows.length === 0) return `${out.join('\n')}Brak zadeklarowanych możliwości.\n`;
+  out.push(`| Usługa | ${STATE_COLUMNS.join(' | ')} |`, '| --- | --- | --- | --- | --- | --- |');
+  const cell = (items: string[]): string => (items.length ? items.map(md).join('; ') : 'Nic');
+  for (const r of rows)
+    out.push(
+      r.declared
+        ? `| ${md(r.labelPl)} | ${cell(r.finds)} | ${cell(r.exports)} | ${cell(r.erases)} | ${cell(r.manual)} | ${md(r.checkedPl)} |`
+        : `| ${md(r.labelPl)} | ${STATE_COLUMNS.map(() => md(NO_DECLARATION_PL)).join(' | ')} |`,
     );
   return `${out.join('\n')}\n`;
 }

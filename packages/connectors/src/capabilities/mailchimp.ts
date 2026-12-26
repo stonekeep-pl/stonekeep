@@ -54,7 +54,8 @@ export const mailchimpCapabilities: PluginCapabilities = {
           api: 'unknown',
           implemented: false,
           verified: 'none',
-          notePl: 'Dokumentacja nie mówi, czy wyszukiwanie ich znajduje.',
+          notePl:
+            'Dokumentacja nie mówi, czy wyszukiwanie ich znajduje. Archiwizacja zostawia dane osoby, więc sprawdź zarchiwizowane kontakty w panelu.',
         },
         erase: { api: 'unknown', implemented: false, verified: 'none' },
       },
@@ -107,20 +108,34 @@ export const mailchimpCapabilities: PluginCapabilities = {
   dryRun: 'reads_only',
   docs: [
     {
+      url: 'https://mailchimp.com/developer/marketing/docs/fundamentals/',
+      checkedOn: '2026-12-26',
+    },
+    { url: 'https://mailchimp.com/developer/marketing/docs/errors/', checkedOn: '2026-12-26' },
+    {
+      url: 'https://mailchimp.com/developer/marketing/api-concepts/authentication',
+      checkedOn: '2026-12-26',
+    },
+    {
+      url: 'https://mailchimp.com/developer/marketing/api-concepts/rate-limits-and-timeouts/',
+      checkedOn: '2026-12-26',
+    },
+    { url: 'https://mailchimp.com/help/delete-contacts/', checkedOn: '2026-12-26' },
+    {
       url: 'https://mailchimp.com/developer/marketing/api/lists/list',
-      checkedOn: '2026-12-17',
+      checkedOn: '2026-12-26',
     },
     {
       url: 'https://mailchimp.com/developer/marketing/api/list-members/delete-list-member/',
-      checkedOn: '2026-12-15',
+      checkedOn: '2026-12-26',
     },
     {
       url: 'https://mailchimp.com/developer/marketing/api/list-members/archive-list-member/',
-      checkedOn: '2026-12-15',
+      checkedOn: '2026-12-26',
     },
     {
       url: 'https://mailchimp.com/developer/marketing/api/list-members/get-member-info/',
-      checkedOn: '2026-12-15',
+      checkedOn: '2026-12-26',
     },
     {
       url: 'https://mailchimp.com/developer/marketing/api/list-members/add-or-update-list-member/',
@@ -131,6 +146,8 @@ export const mailchimpCapabilities: PluginCapabilities = {
     'Sprawdzone tylko na lokalnej atrapie Mailchimpa, nie na prawdziwym koncie.',
     'Gdy nie ma osoby w liście, sprawdzamy jeszcze, czy lista istnieje. Przy błędnym identyfikatorze listy wynik to „nie wiadomo”, a nie „osoby nie ma”.',
     'Raporty kampanii i dane sklepu nie są sprawdzane.',
+    'Dokumentacja Mailchimpa nie mówi, czy wyszukiwanie po adresie znajduje kontakty zarchiwizowane. Sprawdź je w panelu.',
+    'Dokumentacja podaje jeden adres API (api.mailchimp.com). Dla klucza z końcówką centrum danych (np. -us21) Stonekeep używa adresu tego centrum, dla klucza bez końcówki adresu z dokumentacji.',
   ],
   gdprRole: 'to_be_assessed',
 };

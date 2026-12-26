@@ -63,7 +63,8 @@ export const auth0Capabilities: PluginCapabilities = {
           api: 'unknown',
           implemented: false,
           verified: 'none',
-          notePl: 'Okres przechowywania logów sprawdź w panelu Auth0.',
+          notePl:
+            'Auth0 trzyma logi od 1 do 30 dni, zależnie od planu. Okres dla Twojego konta sprawdź w panelu Auth0.',
         },
       },
     },
@@ -111,19 +112,45 @@ export const auth0Capabilities: PluginCapabilities = {
   permissions: ['read:users', 'delete:users'],
   dryRun: 'reads_only',
   docs: [
+    { url: 'https://auth0.com/docs/api/authentication', checkedOn: '2026-12-26' },
+    {
+      url: 'https://auth0.com/docs/api/management/v2/users/get-users-by-id',
+      checkedOn: '2026-12-26',
+    },
+    { url: 'https://auth0.com/docs/api/management/v2/users/get-users', checkedOn: '2026-12-26' },
+    {
+      url: 'https://auth0.com/docs/customize/custom-domains/configure-features-to-use-custom-domains',
+      checkedOn: '2026-12-26',
+    },
+    {
+      url: 'https://auth0.com/docs/manage-users/user-accounts/delete-users',
+      checkedOn: '2026-12-26',
+    },
+    {
+      url: 'https://auth0.com/docs/troubleshoot/customer-support/operational-policies/rate-limit-policy',
+      checkedOn: '2026-12-26',
+    },
+    {
+      url: 'https://auth0.com/docs/deploy-monitor/logs/log-data-retention',
+      checkedOn: '2026-12-26',
+    },
+    {
+      url: 'https://auth0.com/docs/secure/data-privacy-and-compliance/gdpr',
+      checkedOn: '2026-12-26',
+    },
     {
       url: 'https://auth0.com/docs/api/management/v2/users/delete-users-by-id',
-      checkedOn: '2026-12-17',
+      checkedOn: '2026-12-26',
     },
     {
       url: 'https://auth0.com/docs/api/management/v2/users-by-email/get-users-by-email',
-      checkedOn: '2026-12-15',
+      checkedOn: '2026-12-26',
     },
     {
       url: 'https://auth0.com/docs/api/management/v2/users/delete-sessions-for-user',
       checkedOn: '2026-12-15',
     },
-    { url: 'https://auth0.com/docs/api/management/v2/logs/get-logs', checkedOn: '2026-12-15' },
+    { url: 'https://auth0.com/docs/api/management/v2/logs/get-logs', checkedOn: '2026-12-26' },
     {
       url: 'https://auth0.com/docs/api/management/v2/organizations/get-organization-member-roles',
       checkedOn: '2026-12-15',
@@ -133,6 +160,8 @@ export const auth0Capabilities: PluginCapabilities = {
     'Sprawdzone tylko na lokalnej atrapie, nie na prawdziwym Auth0.',
     'Logi, sesje, tokeny odświeżania i członkostwa w organizacjach nie są sprawdzane ani usuwane.',
     'Usunięcie profilu jest nieodwracalne.',
+    'Przy własnej domenie Auth0 wpisz w konfiguracji audience z adresem dzierżawy (np. https://nazwa.eu.auth0.com/api/v2/). Bez tego Stonekeep nie zaczyna pracy.',
+    'Dokumentacja nie podaje kodu błędu dla konta, którego nie ma, ani odpowiedzi 404 przy usuwaniu. Taka odpowiedź kończy się wynikiem „nie wiadomo”.',
   ],
   gdprRole: 'to_be_assessed',
 };
