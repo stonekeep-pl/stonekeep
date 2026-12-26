@@ -55,7 +55,7 @@ What follows from this:
 | Polish fake data for staging masks (PESEL, NIP, addresses with valid formats)                                          | later  |
 | Polish payment connectors next to Stripe: PayU deletes card tokens, Przelewy24 is a manual step; checked on mocks only | done   |
 | Pre-check, risks to people and DPIA draft (Art. 35) that says which part is out of date: `stonekeep dpia`              | done   |
-| Record of a processor (Art. 30(2))                                                                                     | later  |
+| Record of a processor (Art. 30(2)), written by a person and checked: `stonekeep ropa przetwarzajacy`                   | done   |
 | Breach scope by time window or row subset                                                                              | later  |
 | PR comment with datamap diff, pre-commit hook, VS Code extension                                                       | later  |
 

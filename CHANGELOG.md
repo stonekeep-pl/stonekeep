@@ -15,6 +15,9 @@
   that are older than the project, with the reason, and leaves the others valid: exit code 1. A renamed
   table makes nothing older. An activity that left the record says where its fields are now.
   See [dpia.md](packages/docs/dpia.md); the example is `examples/sklep-rumianek`.
+- **`stonekeep ropa przetwarzajacy`: the record of a processor (Art. 30(2)), in Polish.** A person writes
+  `stonekeep.ropa-processor.yaml` (`--init` gives a start); the command prints the record with the four parts
+  of the paragraph for every controller and, with `--strict`, ends with 1 while a part is left open.
 
 ## 0.10.0 (2026-12-25)
 

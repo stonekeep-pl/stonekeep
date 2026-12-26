@@ -329,6 +329,7 @@ export {
   type RequestDecisions,
 } from './decisions.js';
 export * as transparency from './transparency/index.js';
+export * as processorRecord from './ropa-processor.js';
 export * as dpia from './dpia/index.js';
 export { SIGNATURE_FILES } from './signing/names.js';
 export { PILOT, VERSION } from './version.js';

@@ -85,6 +85,47 @@ activities:
 | `-d, --datamap` | Datamap path (default: `<path>/stonekeep-datamap.json`)    |
 | `--strict`      | Exit 1 when there are open points                          |
 
-Romanian and Hungarian output are planned next (see the [roadmap](roadmap.md)). Processor
-records (Art. 30(2)) are not generated yet. The risk analysis and the data protection impact assessment
-of an activity (Art. 35) are a command of their own, in Polish: [`stonekeep dpia`](dpia.md).
+Romanian and Hungarian output are planned next (see the [roadmap](roadmap.md)). The risk analysis and
+the data protection impact assessment of an activity (Art. 35) are a command of their own, in Polish:
+[`stonekeep dpia`](dpia.md).
+
+## The record of a processor (Art. 30(2))
+
+A firm that processes data for its clients, for example a software house, keeps a second record: the
+categories of processing carried out on behalf of each controller ("rejestr kategorii czynności
+przetwarzania"). Which clients a firm has cannot be read from a schema, so a person writes the file
+`stonekeep.ropa-processor.yaml`, and the command prints the record in Polish and names what is left open.
+
+```bash
+stonekeep ropa przetwarzajacy --init
+stonekeep ropa przetwarzajacy --strict -o rejestr-przetwarzajacego.md
+```
+
+```yaml
+version: 1
+processor:
+  name: Pracownia Kodu sp. z o.o.
+  contact: ul. Przykładowa 1, Kraków
+dpo: { name: Inspektor ochrony danych, contact: skrzynka inspektora }
+securityMeasures: [szyfrowanie dysków i kopii zapasowych]
+controllers:
+  - id: rumianek
+    name: Sklep medyczny Rumianek sp. z o.o.
+    contact: ul. Zmyślona 2, Wrocław
+    processing: [utrzymanie i rozwój sklepu internetowego, hosting bazy danych]
+    transfers:
+      - { country: USA, safeguard: standardowe klauzule umowne 2021/914 }
+```
+
+The record has the four parts of Art. 30(2): (a) the processor, each controller, their representatives
+and data protection officers, (b) the categories of processing for each controller, (c) transfers to
+third countries with their safeguards, (d) a general description of the security measures of Art. 32(1).
+A `TODO` left in the file and a transfer without `safeguard` are open points: `--strict` ends with 1.
+A missing officer or missing measures are notes, because the paragraph asks for them "where applicable"
+and "where possible". Options: `--projekt`, `--rejestr`, `--format md|json`, `--date`, `-o`.
+
+The content of Art. 30(2) was read on 26 December 2026 in the Polish text of OJ L 119 (copy of the
+Publications Office); the reading tool gave points (a) to (d) in its own words, so the headings of the
+printed record are ours and not a quotation. The record is not filled from the data map, has no link to
+the record of a controller, and is a draft for a person. A folder named `przetwarzajacy` can no longer be
+given to `stonekeep ropa` as its path without `./` in front.

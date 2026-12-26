@@ -32,7 +32,8 @@ compliance, not a replacement for them.
   indication, not a legal verdict; it knows no list of operations exempt under Art. 35(5), sees no change
   in the number of people or at a supplier, and the scale of four steps is its own convention. The
   document is a draft for a person. See [dpia](dpia.md).
-- **It does not write the record of a processor** (Art. 30(2)). `ropa` is the record of a controller.
+- **It does not fill in the record of a processor** (Art. 30(2)). `ropa przetwarzajacy` prints it from a
+  file a person writes and names the parts left open; clients and contracts are not in a schema.
 - **It does not delete anything without `--apply`.** Destructive commands are dry runs by default;
   take a backup before applying them.
 - **It does not phone home.** There is no telemetry.

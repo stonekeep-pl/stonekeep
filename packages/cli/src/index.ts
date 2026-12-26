@@ -771,6 +771,10 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
     const { runTransparencyCommand } = await import('./transparency-command.js');
     return runTransparencyCommand(argv.slice(1), io);
   }
+  if (argv[0] === 'ropa' && /^przetwarzaj[aą]cy$/.test(argv[1] ?? '')) {
+    const { runProcessorRecordCommand } = await import('./ropa-processor-command.js');
+    return runProcessorRecordCommand(argv.slice(2), io);
+  }
   if (argv[0] === 'dpia') {
     const { runDpiaCommand } = await import('./dpia-command.js');
     return runDpiaCommand(argv.slice(1), io);
