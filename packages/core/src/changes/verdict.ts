@@ -16,7 +16,6 @@ import {
 export type Subject = Pick<
   ChangeItem,
   | 'kind'
-  | 'origin'
   | 'fieldId'
   | 'maybe'
   | 'model'
@@ -30,6 +29,8 @@ export type Subject = Pick<
   | 'certain'
   | 'isPlain'
 > & {
+  /** `code`: a way that was found in the code. Without it the subject is a recipient somebody wrote down. */
+  origin?: ChangeItem['origin'] | undefined;
   /** Constants with the address of `recipient`: a ban can name them too. */
   aliases?: readonly string[] | undefined;
   /** For `users.*`: categories of the fields of that object. */
