@@ -1,0 +1,40 @@
+Audyt ochrony danych: stan na 2027-03-05
+  do ponownego przejrzenia (zakończenie: właściciel sklepu, 2026-12-22)
+
+Do ponownego przejrzenia po zmianie w projekcie (10):
+  ! dane-szczegolne: spełnione (IOD, 2026-12-22)
+      Pola z danymi szczególnych kategorii: doszło „zlecenia_nfz.stopien_niepelnosprawnosci: Dane dotyczące zdrowia (art. 9 RODO); czynność zlecenia-nfz, wyjątek z art. 9 ust. 2 w rejestrze: art. 9 ust. 2 lit. h RODO (opieka zdrowotna lub socjalna)”
+  ! minimalizacja: spełnione (IOD, 2026-12-22)
+      Pola z danymi osobowymi: doszło „zlecenia_nfz.numer_rachunku_bankowego: Dane finansowe (rachunek bankowy, karta, dochody)”, „zlecenia_nfz.stopien_niepelnosprawnosci: Dane dotyczące zdrowia (art. 9 RODO)”
+  ! polityki: częściowo (IOD, 2026-12-22)
+      Kategorie danych w czynnościach: doszło „zlecenia-nfz: Dane finansowe (rachunek bankowy, karta, dochody)”
+  ! srodki-bezpieczenstwa: spełnione (IOD, 2026-12-22)
+      Kategorie danych w czynnościach: doszło „zlecenia-nfz: Dane finansowe (rachunek bankowy, karta, dochody)”
+  ! zawiadomienie-osob: spełnione (IOD, 2026-12-22)
+      Kategorie danych w czynnościach: doszło „zlecenia-nfz: Dane finansowe (rachunek bankowy, karta, dochody)”
+  ! dpia-potrzeba: spełnione (IOD, 2026-12-22)
+      Oceny skutków dla ochrony danych: doszło „zlecenia-nfz: ocena do ponownego przejrzenia”
+      Oceny skutków dla ochrony danych: nie ma już „zlecenia-nfz: ocena zakończona”
+      Pola z danymi szczególnych kategorii: doszło „zlecenia_nfz.stopien_niepelnosprawnosci: Dane dotyczące zdrowia (art. 9 RODO); czynność zlecenia-nfz, wyjątek z art. 9 ust. 2 w rejestrze: art. 9 ust. 2 lit. h RODO (opieka zdrowotna lub socjalna)”
+  ! dpia-wykonanie: spełnione (IOD, 2026-12-22)
+      Oceny skutków dla ochrony danych: doszło „zlecenia-nfz: ocena do ponownego przejrzenia”
+      Oceny skutków dla ochrony danych: nie ma już „zlecenia-nfz: ocena zakończona”
+  ! iod-wyznaczenie: spełnione (IOD, 2026-12-22)
+      Pola z danymi szczególnych kategorii: doszło „zlecenia_nfz.stopien_niepelnosprawnosci: Dane dotyczące zdrowia (art. 9 RODO); czynność zlecenia-nfz, wyjątek z art. 9 ust. 2 w rejestrze: art. 9 ust. 2 lit. h RODO (opieka zdrowotna lub socjalna)”
+  ! faza-projektowania: spełnione (IOD, 2026-12-22)
+      Pola z danymi osobowymi: doszło „zlecenia_nfz.numer_rachunku_bankowego: Dane finansowe (rachunek bankowy, karta, dochody)”, „zlecenia_nfz.stopien_niepelnosprawnosci: Dane dotyczące zdrowia (art. 9 RODO)”
+  ! domyslna-ochrona: spełnione (IOD, 2026-12-22)
+      Pola z danymi osobowymi: doszło „zlecenia_nfz.numer_rachunku_bankowego: Dane finansowe (rachunek bankowy, karta, dochody)”, „zlecenia_nfz.stopien_niepelnosprawnosci: Dane dotyczące zdrowia (art. 9 RODO)”
+  Co dalej: nowa ocena (stonekeep audyt ocen <punkt> …) albo, jeśli odpowiedź nadal jest prawdziwa: stonekeep audyt potwierdz <punkt> --role <rola>
+
+Działania naprawcze po terminie (1):
+  ! umowy-powierzenia-1: termin 2027-01-31, odpowiada właściciel sklepu. Zawrzeć umowę powierzenia z dostawcą hostingu i dopisać go do rejestru czynności.
+  Co dalej: stonekeep audyt wykonano <ustalenie> --dowod "…" --role <rola>   albo   stonekeep audyt termin <ustalenie> <data> --reason "…" --role <rola>
+
+Działania naprawcze w toku (1): zgoda-1 do 2027-03-31 (programista)
+uwaga: polityki: wszystkie działania naprawcze są przyjęte jako wykonane, a wynik punktu to nadal „częściowo”: wykonane działanie nie zmienia wyniku samo, punkt ocenia się ponownie
+Nie sprawdzono (brak pliku, to nie znaczy „nic nie znaleziono”): rejestr podmiotu przetwarzającego; reguły przechowywania; możliwe drogi danych w kodzie
+Bez zmian, nadal aktualne: 29 odpowiedzi.
+Następny audyt: do 2027-12-22
+
+Wynik: coś wymaga ponownego przejrzenia albo minął termin. Kod 1.

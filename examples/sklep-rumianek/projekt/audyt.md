@@ -1,0 +1,437 @@
+# Audyt ochrony danych osobowych
+
+Administrator: Sklep medyczny Rumianek sp. z o.o. (przykład). Stan na dzień 2027-01-15.
+
+**Audyt zakończony.** Każdy punkt ma odpowiedź, która dotyczy obecnego stanu projektu. Zakończenie: właściciel sklepu, 2026-12-22. To nie jest stwierdzenie, że firma spełnia wymagania: wyniki punktów są niżej.
+
+> Stonekeep nie certyfikuje i nie poświadcza zgodności z przepisami. Ten raport zapisuje, co ludzie odpowiedzieli na punkty kontrolne i na jakich faktach z projektu. Fakty pochodzą z plików projektu i z heurystycznego rozpoznania nazw pól; oceny, dowody i ustalenia wpisali ludzie w pliku stonekeep.audyt.yaml. Program nie sprawdza, czy wskazany dowód istnieje ani czy ocena jest słuszna. To nie jest porada prawna.
+
+## W skrócie
+
+- **Co jest otwarte:** nic
+- **Działania naprawcze:** w toku 2, po terminie 0, przyjęte jako wykonane 1; najbliższy termin 2027-01-31
+- **Po terminie:** żadne
+- **Punkty kontrolne:** 39; niespełnione 1, częściowo 2, nie dotyczy 3, bez odpowiedzi 0
+- **Kto audytował i kiedy:** IOD; odpowiedzi z dnia 2026-12-22; zakończenie: właściciel sklepu, 2026-12-22
+- **Podział ról:** Oceny punktów: IOD. Ustalenia: IOD. Przyjęcie wykonanych działań: IOD. Zakończenie audytu: właściciel sklepu.
+- **Tabele z danymi osobowymi poza rejestrem:** program nie znalazł żadnej
+- **Czego program nie sprawdził:** rejestr podmiotu przetwarzającego; reguły przechowywania; możliwe drogi danych w kodzie
+- **Następny audyt:** do 2027-12-22
+
+## Ustalenia i działania naprawcze
+
+| Ustalenie | Co stwierdzono | Działanie naprawcze | Odpowiada | Termin | Stan |
+| --- | --- | --- | --- | --- | --- |
+| `umowy-powierzenia-1` | Dostawca hostingu przetwarza dane sklepu, a nie ma go wśród odbiorców w rejestrze i nie ma z nim umowy powierzenia. *(IOD, 2026-12-22)* | Zawrzeć umowę powierzenia z dostawcą hostingu i dopisać go do rejestru czynności. | właściciel sklepu | 2027-01-31 | w toku |
+| `zgoda-1` | Sklep zapisuje dzień zgody na newsletter, ale nie zapisuje, którą wersję treści zgody osoba widziała. *(IOD, 2026-12-22)* | Dodać do zapisu zgody identyfikator wersji treści. | programista | 2027-03-31 | w toku |
+| `polityki-1` | Dokument zasad nie ma dnia ostatniego przeglądu ani osoby, która go przegląda. *(IOD, 2026-12-22)* | Przejrzeć dokument, dopisać dzień przeglądu i rolę odpowiedzialną za następny. | kierownik sklepu | 2027-01-31 | przyjęte jako wykonane: Dokument zasad w wersji z 12 stycznia 2027 r. ma dzień przeglądu i wskazuje kierownika sklepu. *(przyjęcie: IOD, 2027-01-15)* |
+
+Działanie przyjęte jako wykonane nie zmienia wyniku punktu: punkt ocenia się ponownie (`stonekeep audyt ocen`).
+
+## Czego program nie sprawdził
+
+„Nie sprawdzono” znaczy, że program nie miał pliku, z którego bierze fakty. To nie to samo, co „nic nie znaleziono”.
+
+- Rejestr podmiotu przetwarzającego: nie ma rejestru podmiotu przetwarzającego (stonekeep.ropa-processor.yaml); zaczyna go `stonekeep ropa przetwarzajacy --init`
+- Reguły przechowywania: nie podano pliku reguł przechowywania (opcja --reguly <plik>, ten sam plik co dla `stonekeep retention plan --rules`)
+- Możliwe drogi danych w kodzie: nie podano raportu dróg danych (opcja --drogi <plik>, plik z `stonekeep flows --format json`)
+
+## Załącznik 1: wszystkie punkty kontrolne
+
+### Podstawy prawne i zasady przetwarzania
+
+**`podstawa-prawna`** Czy każda czynność przetwarzania ma wskazaną podstawę prawną?
+
+- Źródło: art. 6 ust. 1 RODO (obowiązek z RODO)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Rejestr czynności: każda z trzech czynności ma podstawę; przegląd rejestru z grudnia 2026 r.
+- Fakty z projektu: Cele i podstawy prawne w rejestrze: 3
+
+**`zgoda`** Czy tam, gdzie podstawą jest zgoda, umiecie wykazać, że osoba jej udzieliła, i czy zgodę można wycofać równie łatwo, jak się jej udziela?
+
+- Źródło: art. 7 ust. 1 i 3 RODO (obowiązek z RODO)
+- Wynik: **częściowo** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Formularz newslettera zapisuje dzień zgody, a link do wypisania jest w stopce każdej wiadomości.
+- Fakty z projektu: Cele i podstawy prawne w rejestrze: 3
+- Ustalenia: `zgoda-1`
+
+**`dane-szczegolne`** Czy dla danych szczególnych kategorii (na przykład o zdrowiu) wskazano wyjątek z art. 9 ust. 2, który pozwala je przetwarzać?
+
+- Źródło: art. 9 ust. 1 i 2 RODO (obowiązek z RODO)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Rejestr czynności, czynność zlecenia-nfz: wyjątek z art. 9 ust. 2 lit. h; podstawą są przepisy o refundacji wyrobów medycznych.
+- Fakty z projektu: Pola z danymi szczególnych kategorii: 1
+
+**`minimalizacja`** Czy zbieracie tylko te dane, które są niezbędne do celów, w których je przetwarzacie?
+
+- Źródło: art. 5 ust. 1 lit. c RODO (obowiązek z RODO)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Przegląd pól z mapy danych z grudnia 2026 r.: notatka w folderze „RODO”, każda grupa pól ma opisany cel.
+- Fakty z projektu: Pola z danymi osobowymi: 11
+
+**`polityki`** Czy macie spisane zasady ochrony danych w zakresie proporcjonalnym do tego, co przetwarzacie, i czy są one przeglądane?
+
+- Źródło: art. 24 ust. 1 i 2 RODO (obowiązek z RODO)
+- Wynik: **częściowo** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Dokument „Zasady ochrony danych w sklepie” w folderze „RODO”: dostęp, uprawnienia, naruszenia, żądania osób.
+- Fakty z projektu: Kategorie danych w czynnościach: 8
+- Ustalenia: `polityki-1`
+- Uwaga programu: wszystkie działania naprawcze są przyjęte jako wykonane, a wynik punktu to nadal „częściowo”: wykonane działanie nie zmienia wyniku samo, punkt ocenia się ponownie
+
+### Obowiązki informacyjne (art. 12 do 14)
+
+**`klauzula`** Czy osoba dostaje podczas zbierania danych pełną informację: kto jest administratorem, cele i podstawy, odbiorcy, przekazania do państw trzecich, okres przechowywania i swoje prawa, prostym językiem?
+
+- Źródło: art. 13 ust. 1 i 2, art. 12 ust. 1 RODO (obowiązek z RODO)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Klauzule przy rejestracji, zamówieniu, zleceniu NFZ i newsletterze porównane z rejestrem 22 grudnia 2026 r.; treść w repozytorium sklepu, folder „teksty”.
+- Fakty z projektu: Cele i podstawy prawne w rejestrze: 3; Odbiorcy danych: 3; Przekazania do państw trzecich w rejestrze: program nic nie znalazł w stonekeep.ropa.yaml; Okresy przechowywania w rejestrze: 3; Inspektor ochrony danych w rejestrze: 1
+
+**`klauzula-inne-zrodlo`** Czy osoby, których dane dostajecie od kogoś innego, są informowane w rozsądnym terminie, najpóźniej w ciągu miesiąca albo przy pierwszym kontakcie?
+
+- Źródło: art. 14 ust. 1 do 3 RODO (obowiązek z RODO)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Dane osoby odbierającej wyrób podaje pacjent; informacja dla tej osoby jest na potwierdzeniu odbioru. Wzór w folderze „RODO”.
+
+**`sprzeciw-marketing`** Czy osoba dowiaduje się najpóźniej przy pierwszym kontakcie, że może sprzeciwić się marketingowi bezpośredniemu, i czy po sprzeciwie marketing ustaje?
+
+- Źródło: art. 21 ust. 2 do 4 RODO (obowiązek z RODO)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Pierwsza wiadomość newslettera zawiera osobny akapit o sprzeciwie; sprzeciw trafia na listę wykluczeń tego samego dnia. Zrzut wiadomości w folderze „RODO”.
+- Fakty z projektu: Cele i podstawy prawne w rejestrze: 3
+
+### Rejestr czynności przetwarzania (art. 30)
+
+**`rejestr-czynnosci`** Czy prowadzicie rejestr czynności przetwarzania ze wszystkimi elementami z art. 30 ust. 1 i czy jest on aktualny?
+
+- Źródło: art. 30 ust. 1, 3 i 4 RODO (obowiązek z RODO)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Plik stonekeep.ropa.yaml bez pozycji TODO; wydruk z grudnia 2026 r. w folderze „RODO”.
+- Fakty z projektu: Czynności w rejestrze: 3; Cele i podstawy prawne w rejestrze: 3; Odbiorcy danych: 3; Przekazania do państw trzecich w rejestrze: program nic nie znalazł w stonekeep.ropa.yaml; Okresy przechowywania w rejestrze: 3; Środki bezpieczeństwa w rejestrze: 2; Otwarte pozycje rejestru: program nic nie znalazł w stonekeep.ropa.yaml
+
+**`rejestr-pokrycie`** Czy każda tabela z danymi osobowymi, którą widać w projekcie, jest przypisana do czynności z rejestru?
+
+- Źródło: pomaga wykazać art. 30 ust. 1 lit. c RODO (dobra praktyka, nie obowiązek z RODO)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Każda z czterech tabel z mapy danych ma czynność w rejestrze; sprawdzono na liście z tego punktu.
+- Fakty z projektu: Tabele z danymi osobowymi: 4; Otwarte pozycje rejestru: program nic nie znalazł w stonekeep.ropa.yaml
+
+**`rejestr-przetwarzajacego`** Czy jako podmiot przetwarzający prowadzicie rejestr kategorii czynności wykonywanych w imieniu każdego administratora?
+
+- Źródło: art. 30 ust. 2 RODO (obowiązek z RODO)
+- Wynik: **nie dotyczy** *(IOD, 2026-12-22)*
+- Uzasadnienie: Sklep nie przetwarza danych w imieniu innych administratorów.
+- Fakty z projektu: Rejestr podmiotu przetwarzającego: nie sprawdzono (nie ma rejestru podmiotu przetwarzającego (stonekeep.ropa-processor.yaml); zaczyna go `stonekeep ropa przetwarzajacy --init`)
+
+### Podmioty przetwarzające i umowy (art. 28 i 29)
+
+**`wybor-przetwarzajacych`** Czy przed powierzeniem danych sprawdzacie, że dostawca daje wystarczające gwarancje ochrony danych?
+
+- Źródło: art. 28 ust. 1 RODO (obowiązek z RODO)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Dla firmy kurierskiej i operatora płatności: ankiety dostawców z listopada 2026 r. w folderze „Dostawcy”.
+- Fakty z projektu: Odbiorcy danych: 3
+
+**`umowy-powierzenia`** Czy z każdym podmiotem przetwarzającym macie umowę powierzenia z elementami z art. 28 ust. 3, zawartą na piśmie albo elektronicznie?
+
+- Źródło: art. 28 ust. 3 i 9 RODO (obowiązek z RODO)
+- Wynik: **niespełnione** *(IOD, 2026-12-22)*
+- Fakty z projektu: Odbiorcy danych: 3
+- Ustalenia: `umowy-powierzenia-1`
+
+**`dalsze-powierzenie`** Czy jako podmiot przetwarzający korzystacie z dalszych podwykonawców tylko za uprzednią pisemną zgodą administratora i nakładacie na nich te same obowiązki ochrony danych?
+
+- Źródło: art. 28 ust. 2 i 4 RODO (obowiązek z RODO)
+- Wynik: **nie dotyczy** *(IOD, 2026-12-22)*
+- Uzasadnienie: Sklep nie jest podmiotem przetwarzającym dla nikogo.
+- Fakty z projektu: Rejestr podmiotu przetwarzającego: nie sprawdzono (nie ma rejestru podmiotu przetwarzającego (stonekeep.ropa-processor.yaml); zaczyna go `stonekeep ropa przetwarzajacy --init`)
+
+**`polecenie-administratora`** Czy osoby, które mają dostęp do danych (pracownicy, współpracownicy), przetwarzają je wyłącznie na polecenie administratora?
+
+- Źródło: art. 29 i art. 32 ust. 4 RODO (obowiązek z RODO)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Lista pięciu ról z dostępem do panelu, upoważnienia podpisane przy zatrudnieniu; przegląd uprawnień co pół roku, ostatni w październiku 2026 r.
+
+### Żądania osób (art. 12, 15 do 22)
+
+**`zadania-termin`** Czy na żądanie osoby odpowiadacie bez zbędnej zwłoki, najpóźniej w ciągu miesiąca, a odmowę uzasadniacie?
+
+- Źródło: art. 12 ust. 2 do 4 i 6 RODO (obowiązek z RODO)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Rejestr żądań w arkuszu „Żądania osób”: dwa żądania w 2026 r., odpowiedzi po 9 i po 14 dniach. Wzory odpowiedzi w folderze „RODO”.
+
+**`dostep-kopia`** Czy umiecie znaleźć wszystkie dane jednej osoby i wydać jej kopię razem z informacjami z art. 15 ust. 1?
+
+- Źródło: art. 15 ust. 1 i 3 RODO (obowiązek z RODO)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Próba na koncie testowym z listopada 2026 r.: dane zebrane z czterech tabel w 20 minut; wynik sprawdził kierownik sklepu.
+- Fakty z projektu: Tabele z danymi osobowymi: 4
+
+**`sprostowanie-usuniecie`** Czy umiecie sprostować, usunąć albo ograniczyć przetwarzanie danych jednej osoby i wiecie, których danych usunąć jeszcze nie wolno?
+
+- Źródło: art. 16, art. 17 ust. 1 i art. 18 ust. 1 RODO (obowiązek z RODO)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Procedura usunięcia konta z listą danych, które zostają do końca okresu z rejestru; próba na koncie testowym z listopada 2026 r.
+- Fakty z projektu: Tabele z danymi osobowymi: 4; Okresy przechowywania w rejestrze: 3
+
+**`powiadomienie-odbiorcow`** Czy po sprostowaniu, usunięciu albo ograniczeniu przetwarzania informujecie o tym odbiorców, którym dane ujawniono?
+
+- Źródło: art. 19 RODO (obowiązek z RODO)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Procedura usunięcia: wiadomość do firmy kurierskiej i operatora płatności według wzoru; NFZ dostaje korektę zlecenia w swoim systemie.
+- Fakty z projektu: Odbiorcy danych: 3
+
+**`przenoszenie`** Czy umiecie wydać osobie jej dane w ustrukturyzowanym, powszechnie używanym formacie nadającym się do odczytu maszynowego?
+
+- Źródło: art. 20 ust. 1 RODO (obowiązek z RODO)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Eksport konta klienta do pliku JSON z panelu; przykładowy plik z konta testowego w folderze „RODO”.
+- Fakty z projektu: Cele i podstawy prawne w rejestrze: 3
+
+**`decyzje-automatyczne`** Czy przy decyzjach opartych wyłącznie na zautomatyzowanym przetwarzaniu, które wywołują wobec osoby skutki prawne albo podobnie istotne, osoba może uzyskać interwencję człowieka?
+
+- Źródło: art. 22 ust. 1 i 3 RODO (obowiązek z RODO)
+- Wynik: **nie dotyczy** *(IOD, 2026-12-22)*
+- Uzasadnienie: Sklep nie podejmuje decyzji bez udziału człowieka: zamówienia i zlecenia zatwierdza pracownik.
+
+### Okresy przechowywania
+
+**`okresy`** Czy dla każdej czynności ustalono, jak długo dane są przechowywane, i dlaczego tak długo?
+
+- Źródło: art. 5 ust. 1 lit. e RODO (obowiązek z RODO)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Rejestr czynności: okres i jego powód przy każdej czynności (przepisy o rachunkowości, rozliczenie refundacji, wycofanie zgody).
+- Fakty z projektu: Okresy przechowywania w rejestrze: 3; Reguły przechowywania: nie sprawdzono (nie podano pliku reguł przechowywania (opcja --reguly <plik>, ten sam plik co dla `stonekeep retention plan --rules`))
+
+**`usuwanie-po-okresie`** Czy po upływie okresu dane są faktycznie usuwane albo anonimizowane, także w kopiach zapasowych i u dostawców?
+
+- Źródło: art. 5 ust. 1 lit. e i art. 17 ust. 1 lit. a RODO (obowiązek z RODO)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Zadanie cykliczne usuwa zamówienia i zlecenia po okresie z rejestru; ostatnie wykonanie 2 stycznia 2026 r., zapis w dzienniku zadań. Kopie zapasowe rotują co 30 dni.
+- Fakty z projektu: Okresy przechowywania w rejestrze: 3; Reguły przechowywania: nie sprawdzono (nie podano pliku reguł przechowywania (opcja --reguly <plik>, ten sam plik co dla `stonekeep retention plan --rules`))
+
+### Bezpieczeństwo przetwarzania (art. 32)
+
+**`srodki-bezpieczenstwa`** Czy środki bezpieczeństwa dobrano do ryzyka: do rodzaju danych, ich ilości i tego, co grozi osobom przy utracie albo ujawnieniu?
+
+- Źródło: art. 32 ust. 1 i 2 RODO (obowiązek z RODO)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Opis środków w rejestrze i w dokumencie zasad; dla zleceń NFZ osobne środki opisane w ocenie skutków.
+- Fakty z projektu: Środki bezpieczeństwa w rejestrze: 2; Kategorie danych w czynnościach: 8; Możliwe drogi danych w kodzie: nie sprawdzono (nie podano raportu dróg danych (opcja --drogi <plik>, plik z `stonekeep flows --format json`))
+
+**`testowanie-srodkow`** Czy regularnie sprawdzacie, że środki bezpieczeństwa działają?
+
+- Źródło: art. 32 ust. 1 lit. d RODO (obowiązek z RODO)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Przegląd uprawnień z października 2026 r. i skan podatności sklepu z listopada 2026 r.; raporty w folderze „Bezpieczeństwo”.
+- Fakty z projektu: Środki bezpieczeństwa w rejestrze: 2
+
+**`odtwarzanie`** Czy umiecie szybko przywrócić dostęp do danych po awarii i czy to sprawdzono?
+
+- Źródło: art. 32 ust. 1 lit. c RODO (obowiązek z RODO)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Próba odtworzenia bazy z kopii zapasowej z 14 listopada 2026 r.: 40 minut, wykonał programista, odtworzono całą bazę na serwerze testowym.
+
+**`szkolenia`** Czy osoby z dostępem do danych wiedzą, jak z nimi postępować i komu zgłosić incydent?
+
+- Źródło: pomaga przy art. 32 ust. 4 i art. 39 ust. 1 lit. b RODO (dobra praktyka, nie obowiązek z RODO)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Lista pięciu osób z dniem wprowadzenia; instrukcja „Co robić przy incydencie” wisi w biurze.
+
+### Naruszenia ochrony danych (art. 33 i 34)
+
+**`zgloszenie-naruszenia`** Czy wiecie, kto i jak zgłasza naruszenie Prezesowi UODO w ciągu 72 godzin od jego stwierdzenia i kto ocenia, czy zgłoszenie jest potrzebne?
+
+- Źródło: art. 33 ust. 1 i 3 RODO (obowiązek z RODO)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Procedura naruszeń z rolami i wzorem zgłoszenia w folderze „RODO”; próba z września 2026 r.
+
+**`rejestr-naruszen`** Czy dokumentujecie wszystkie naruszenia, także te, których nie zgłoszono organowi: okoliczności, skutki i podjęte działania?
+
+- Źródło: art. 33 ust. 5 RODO (obowiązek z RODO)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Rejestr naruszeń w folderze „RODO”: jedno zdarzenie w 2026 r. (przesyłka do złego adresata), z oceną ryzyka i powodem niezgłoszenia.
+
+**`zawiadomienie-osob`** Czy wiecie, kiedy i jak zawiadomić osoby, których dotyczy naruszenie z wysokim ryzykiem dla ich praw lub wolności?
+
+- Źródło: art. 34 ust. 1 do 3 RODO (obowiązek z RODO)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Wzór zawiadomienia i kryteria wysokiego ryzyka w procedurze naruszeń; kanał: e-mail z adresu sklepu.
+- Fakty z projektu: Kategorie danych w czynnościach: 8
+
+**`naruszenie-u-przetwarzajacego`** Czy naruszenie stwierdzone u podmiotu przetwarzającego trafia do administratora bez zbędnej zwłoki: od waszych dostawców do was, a od was do waszych klientów, gdy to wy przetwarzacie ich dane?
+
+- Źródło: art. 33 ust. 2 RODO (obowiązek z RODO)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Umowy z firmą kurierską i operatorem płatności: zgłoszenie do sklepu w 24 godziny, kontakt po obu stronach.
+- Fakty z projektu: Odbiorcy danych: 3; Rejestr podmiotu przetwarzającego: nie sprawdzono (nie ma rejestru podmiotu przetwarzającego (stonekeep.ropa-processor.yaml); zaczyna go `stonekeep ropa przetwarzajacy --init`)
+
+### Ocena skutków dla ochrony danych (art. 35)
+
+**`dpia-potrzeba`** Czy dla każdej czynności sprawdzono, czy wymaga oceny skutków dla ochrony danych, i zapisano decyzję z uzasadnieniem?
+
+- Źródło: art. 35 ust. 1, 3 i 4 RODO (obowiązek z RODO)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Plik stonekeep.dpia.yaml: wstępna ocena i decyzja właściciela sklepu dla każdej z trzech czynności.
+- Fakty z projektu: Oceny skutków dla ochrony danych: 3; Pola z danymi szczególnych kategorii: 1
+
+**`dpia-wykonanie`** Czy tam, gdzie ocena skutków jest wymagana, została przeprowadzona z elementami z art. 35 ust. 7 i jest przeglądana, gdy zmienia się ryzyko?
+
+- Źródło: art. 35 ust. 2, 7 i 11 RODO (obowiązek z RODO)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Ocena skutków dla czynności zlecenia-nfz zakończona 21 grudnia 2026 r.; dokument ocena-zlecenia-nfz.html.
+- Fakty z projektu: Oceny skutków dla ochrony danych: 3
+
+### Inspektor ochrony danych (art. 37 do 39)
+
+**`iod-wyznaczenie`** Czy sprawdzono, czy firma musi wyznaczyć inspektora ochrony danych, i zapisano wynik z uzasadnieniem?
+
+- Źródło: art. 37 ust. 1 RODO (obowiązek z RODO)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Notatka z analizy art. 37 ust. 1 z marca 2026 r.; inspektor wyznaczony dobrowolnie, dokument wyznaczenia w folderze „RODO”.
+- Fakty z projektu: Inspektor ochrony danych w rejestrze: 1; Pola z danymi szczególnych kategorii: 1
+
+**`iod-kontakt`** Czy dane kontaktowe inspektora są opublikowane i czy zawiadomiono o nich organ nadzorczy?
+
+- Źródło: art. 37 ust. 7 RODO (obowiązek z RODO)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Kontakt do inspektora w stopce sklepu i w każdej klauzuli; potwierdzenie zawiadomienia Prezesa UODO w folderze „RODO”.
+- Fakty z projektu: Inspektor ochrony danych w rejestrze: 1
+
+**`iod-pozycja`** Czy inspektor jest włączany we wszystkie sprawy ochrony danych, ma do tego zasoby, nie dostaje instrukcji co do wykonywania zadań i nie ma konfliktu interesów?
+
+- Źródło: art. 38 ust. 1 do 3 i 6 RODO (obowiązek z RODO)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Inspektor opiniuje nowych dostawców i zmiany w formularzach, podlega właścicielowi sklepu i nie pełni w sklepie innej funkcji.
+- Fakty z projektu: Inspektor ochrony danych w rejestrze: 1
+
+### Przekazywanie danych do państw trzecich (rozdział V)
+
+**`przekazania`** Czy wiecie, którzy dostawcy przetwarzają dane poza Europejskim Obszarem Gospodarczym, i czy każde takie przekazanie ma podstawę z rozdziału V?
+
+- Źródło: art. 44, art. 45 ust. 1, art. 46 i art. 49 RODO (obowiązek z RODO)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Ankiety dostawców z listopada 2026 r.: firma kurierska i operator płatności przetwarzają dane w Polsce i w Niemczech; rejestr nie ma przekazań.
+- Fakty z projektu: Przekazania do państw trzecich w rejestrze: program nic nie znalazł w stonekeep.ropa.yaml; Odbiorcy danych: 3
+
+### Ochrona danych w fazie projektowania i domyślna (art. 25)
+
+**`faza-projektowania`** Czy przy każdej zmianie, która dotyka danych osobowych (nowa kolumna, nowy dostawca, nowa funkcja), ktoś ocenia ją pod kątem ochrony danych, zanim trafi do klientów?
+
+- Źródło: art. 25 ust. 1 RODO (obowiązek z RODO)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Każda zmiana schematu przechodzi przez stonekeep check w CI; nowe pola opiniuje inspektor. Przykład: zmiana z listopada 2026 r.
+- Fakty z projektu: Pola z danymi osobowymi: 11; Odbiorcy danych: 3
+
+**`domyslna-ochrona`** Czy domyślnie przetwarzane są tylko dane niezbędne do danego celu i czy bez działania osoby jej dane nie są udostępniane nieokreślonej liczbie osób?
+
+- Źródło: art. 25 ust. 2 RODO (obowiązek z RODO)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Przegląd formularzy z grudnia 2026 r.: telefon jest nieobowiązkowy, recenzje publikowane są bez nazwiska.
+- Fakty z projektu: Pola z danymi osobowymi: 11
+
+## Załącznik 2: fakty z projektu
+
+Fakty pokazuje program, z plikiem i wierszem. Żaden fakt nie odpowiada sam na punkt kontrolny: ocenę daje człowiek.
+
+### Cele i podstawy prawne w rejestrze
+
+- zamowienia: realizacja zamówienia i dostawa; podstawa: art. 6 ust. 1 lit. b RODO (wykonanie umowy) [stonekeep.ropa.yaml:15]
+- zlecenia-nfz: realizacja zlecenia na wyrób medyczny i rozliczenie refundacji z NFZ; podstawa: art. 6 ust. 1 lit. c RODO (obowiązek prawny) [stonekeep.ropa.yaml:23]
+- newsletter: wysyłka newslettera; podstawa: art. 6 ust. 1 lit. a RODO (zgoda) [stonekeep.ropa.yaml:32]
+
+### Pola z danymi szczególnych kategorii
+
+- zlecenia_nfz.rozpoznanie_choroby: Dane dotyczące zdrowia (art. 9 RODO); czynność zlecenia-nfz, wyjątek z art. 9 ust. 2 w rejestrze: art. 9 ust. 2 lit. h RODO (opieka zdrowotna lub socjalna) [migracje/001_start.sql:26]
+
+### Pola z danymi osobowymi
+
+- klienci.email: Dane kontaktowe (e-mail, telefon) [migracje/001_start.sql:5]
+- klienci.haslo_hash: Dane uwierzytelniające (hasła, kody zabezpieczające) [migracje/001_start.sql:9]
+- klienci.imie: Dane identyfikacyjne (imię, nazwisko, login) [migracje/001_start.sql:6]
+- klienci.nazwisko: Dane identyfikacyjne (imię, nazwisko, login) [migracje/001_start.sql:7]
+- klienci.telefon: Dane kontaktowe (e-mail, telefon) [migracje/001_start.sql:8]
+- newsletter.email: Dane kontaktowe (e-mail, telefon) [migracje/001_start.sql:32]
+- zamowienia.adres_dostawy: Dane adresowe i lokalizacyjne [migracje/001_start.sql:15]
+- zamowienia.telefon_kontaktowy: Dane kontaktowe (e-mail, telefon) [migracje/001_start.sql:16]
+- zlecenia_nfz.imie_nazwisko_pacjenta: Dane identyfikacyjne (imię, nazwisko, login) [migracje/001_start.sql:25]
+- zlecenia_nfz.pesel_pacjenta: Numery identyfikacyjne i dokumentów (PESEL, NIP, dowód osobisty) [migracje/001_start.sql:24]
+- zlecenia_nfz.rozpoznanie_choroby: Dane dotyczące zdrowia (art. 9 RODO) [migracje/001_start.sql:26]
+
+### Kategorie danych w czynnościach
+
+- zamowienia: Dane kontaktowe (e-mail, telefon) [migracje/001_start.sql:5]
+- zamowienia: Dane uwierzytelniające (hasła, kody zabezpieczające) [migracje/001_start.sql:9]
+- zamowienia: Dane identyfikacyjne (imię, nazwisko, login) [migracje/001_start.sql:6]
+- zamowienia: Dane adresowe i lokalizacyjne [migracje/001_start.sql:15]
+- zlecenia-nfz: Dane identyfikacyjne (imię, nazwisko, login) [migracje/001_start.sql:25]
+- zlecenia-nfz: Numery identyfikacyjne i dokumentów (PESEL, NIP, dowód osobisty) [migracje/001_start.sql:24]
+- zlecenia-nfz: Dane dotyczące zdrowia (art. 9 RODO) [migracje/001_start.sql:26]
+- newsletter: Dane kontaktowe (e-mail, telefon) [migracje/001_start.sql:32]
+
+### Odbiorcy danych
+
+- zamowienia: Firma kurierska [stonekeep.ropa.yaml:15]
+- zamowienia: Operator płatności [stonekeep.ropa.yaml:15]
+- zlecenia-nfz: Narodowy Fundusz Zdrowia [stonekeep.ropa.yaml:23]
+
+### Przekazania do państw trzecich w rejestrze
+
+Program nic nie znalazł w stonekeep.ropa.yaml.
+
+### Okresy przechowywania w rejestrze
+
+- zamowienia: 5 lat od końca roku, w którym złożono zamówienie (przykład) [stonekeep.ropa.yaml:15]
+- zlecenia-nfz: 5 lat od końca roku, w którym zrealizowano zlecenie (przykład) [stonekeep.ropa.yaml:23]
+- newsletter: do wycofania zgody (przykład) [stonekeep.ropa.yaml:32]
+
+### Inspektor ochrony danych w rejestrze
+
+- rejestr wymienia inspektora: Inspektor ochrony danych (przykład) [stonekeep.ropa.yaml:8]
+
+### Czynności w rejestrze
+
+- zamowienia: Realizacja zamówień [stonekeep.ropa.yaml:15]
+- zlecenia-nfz: Realizacja zleceń na wyroby medyczne z refundacją [stonekeep.ropa.yaml:23]
+- newsletter: Newsletter [stonekeep.ropa.yaml:32]
+
+### Środki bezpieczeństwa w rejestrze
+
+- wspólne: Szyfrowanie bazy danych i kopii zapasowych [stonekeep.ropa.yaml:11]
+- wspólne: Dostęp do panelu sklepu po zalogowaniu dwuetapowym [stonekeep.ropa.yaml:11]
+
+### Otwarte pozycje rejestru
+
+Program nic nie znalazł w stonekeep.ropa.yaml.
+
+### Tabele z danymi osobowymi
+
+- klienci: czynność zamowienia [migracje/001_start.sql:5]
+- newsletter: czynność newsletter [migracje/001_start.sql:32]
+- zamowienia: czynność zamowienia [migracje/001_start.sql:15]
+- zlecenia_nfz: czynność zlecenia-nfz [migracje/001_start.sql:25]
+
+### Rejestr podmiotu przetwarzającego
+
+Nie sprawdzono: nie ma rejestru podmiotu przetwarzającego (stonekeep.ropa-processor.yaml); zaczyna go `stonekeep ropa przetwarzajacy --init`.
+
+### Reguły przechowywania
+
+Nie sprawdzono: nie podano pliku reguł przechowywania (opcja --reguly <plik>, ten sam plik co dla `stonekeep retention plan --rules`).
+
+### Możliwe drogi danych w kodzie
+
+Nie sprawdzono: nie podano raportu dróg danych (opcja --drogi <plik>, plik z `stonekeep flows --format json`).
+
+### Oceny skutków dla ochrony danych
+
+- zamowienia: zdecydowano, że oceny się nie przeprowadza [stonekeep.dpia.yaml:210]
+- zlecenia-nfz: ocena zakończona [stonekeep.dpia.yaml:14]
+- newsletter: zdecydowano, że oceny się nie przeprowadza [stonekeep.dpia.yaml:281]
+
+## Źródła i zastrzeżenia
+
+- Rozporządzenie (UE) 2016/679 (RODO), tekst polski z Dz. Urz. UE L 119 z 4.5.2016. Każdy punkt kontrolny podaje przepis, z którego pochodzi.
+- Punkty oznaczone jako dobra praktyka nie są obowiązkiem z rozporządzenia.
+- Lista punktów jest wyborem dla małej firmy, która prowadzi sklep internetowy albo tworzy oprogramowanie. Nie obejmuje przepisów innych niż RODO.
+- Zakończenie audytu ma w pliku odcisk odpowiedzi i ustaleń. Odcisk nie jest podpisem: pokazuje, że plik zmieniono obok programu, a nie kto to zrobił. Kto i kiedy pisał, mówi historia repozytorium.

@@ -430,6 +430,7 @@ Dokumenty
   dokumenty [folder]   Polskie dokumenty RODO w ./rodo: klauzula, procedury, pisma
   ropa [folder]        Rejestr czynności (art. 30 RODO); ropa przetwarzajacy: rejestr przetwarzającego
   dpia [co]            Ocena skutków (art. 35 RODO): prowadzi przez pytania, ryzyka, co jest nieaktualne
+  audyt [co]           Audyt ochrony danych: punkty kontrolne, fakty z projektu, ustalenia z terminem
   breach --tables a,b  Skutki naruszenia i szkic zgłoszenia z art. 33 RODO
   breach-card          Karta decyzji o naruszeniu: fakty, oceny, decyzja człowieka
   ankieta <co>         Ankiety klientów i dostawców: dowody, luki, pakiet z sumami

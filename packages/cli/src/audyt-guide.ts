@@ -1,0 +1,405 @@
+/**
+ * `stonekeep audyt` without a subcommand. On a terminal it leads a person through the control points of
+ * one area or of all: the question, what the project shows, the result, the evidence, and for a point
+ * that is not fulfilled the finding with its corrective action. Every answer is written to
+ * `stonekeep.audyt.yaml` the moment it is given, so stopping (`k`, Ctrl+C) loses nothing and the next
+ * start goes on where the last one ended.
+ *
+ * Enter alone never answers anything that states a fact or a judgement: the question comes again. It
+ * only leaves the choice of the area, which judges nothing.
+ *
+ * In a pipe or in CI there is nobody to ask: the state and the next command are printed.
+ */
+import { audit as a, dpia as d, errorMessage, transparency as t } from '@stonekeep/core';
+import { factLines, type Loaded } from './audyt-command.js';
+import { Interrupted, interrupted } from './hint.js';
+import type { Io } from './index.js';
+
+export interface AuditGuideHost {
+  io: Io;
+  today: string;
+  /** `--role`, when it was given: the guide then does not ask for it. */
+  role: string | undefined;
+  /** The project and the answers as they are on the disk now. */
+  load: () => Loaded;
+  save: (file: a.AuditFile) => void;
+}
+
+/** The next command, for a reader who cannot be asked. */
+export function nextStep(status: a.AuditStatus): string | undefined {
+  const late = status.findings.find((f) => f.state === 'po-terminie');
+  if (late !== undefined)
+    return `stonekeep audyt wykonano ${late.id} --dowod "…" --role <rola>   albo   stonekeep audyt termin ${late.id} <data> --reason "…" --role <rola>`;
+  const old = status.controls.find(
+    (s) => s.state === 'nieaktualne' || s.state === 'do-potwierdzenia',
+  );
+  if (old !== undefined)
+    return old.answer?.result === 'nie-dotyczy'
+      ? `stonekeep audyt ocen ${old.control.id} nie-dotyczy --reason "…" --role <rola>   (albo inny wynik)`
+      : `stonekeep audyt potwierdz ${old.control.id} --role <rola>   albo nowa ocena: stonekeep audyt ocen ${old.control.id} …`;
+  const bare = status.controls.find((s) => s.needsFinding);
+  if (bare !== undefined)
+    return `stonekeep audyt ustalenie ${bare.control.id} "<co stwierdzono>" --dzialanie "…" --odpowiada <rola> --termin <data> --role <rola>`;
+  const open = status.controls.find((s) => s.state === 'brak');
+  if (open !== undefined)
+    return `stonekeep audyt punkt ${open.control.id}   potem   stonekeep audyt ocen ${open.control.id} spelnione|czesciowo|niespelnione|nie-dotyczy --dowod "…" --role <rola>`;
+  if (status.state !== 'zakonczony') return 'stonekeep audyt zakoncz --role <rola>';
+  if (status.reviewUntil === undefined) return 'stonekeep audyt przeglad --do <data> --role <rola>';
+  return undefined;
+}
+
+/** The state of the audit and what to do next. */
+export function overview(status: a.AuditStatus): string {
+  const count = (state: a.ItemState): number =>
+    status.controls.filter((s) => s.state === state).length;
+  const late = status.findings.filter((f) => f.state === 'po-terminie').length;
+  const open = status.findings.filter((f) => f.state === 'otwarte').length;
+  const out = [
+    `Audyt ochrony danych: stan na ${status.today}`,
+    `  ${a.AUDIT_STATE_PL[status.state]}`,
+    `  punkty kontrolne: ${status.controls.length}; bez odpowiedzi: ${count('brak')}, do ponownego przejrzenia: ${count('nieaktualne') + count('do-potwierdzenia')}`,
+    `  działania naprawcze: w toku ${open}, po terminie ${late}`,
+  ];
+  if (status.reviewUntil !== undefined)
+    out.push(
+      `  następny audyt: do ${status.reviewUntil}${status.reviewPassed ? ' (termin minął)' : ''}`,
+    );
+  const next = nextStep(status);
+  if (next !== undefined) out.push(`  następny krok: ${next}`);
+  out.push(
+    '',
+    'Na terminalu `stonekeep audyt` prowadzi przez punkty po kolei. Wszystkie polecenia: stonekeep audyt --help',
+  );
+  return `${out.join('\n')}\n`;
+}
+
+/** The person wants to stop here. Everything answered so far is on the disk. */
+class Stop extends Error {}
+/** Not now: go on with the next point. */
+class Skip extends Error {}
+
+export async function runAuditGuide(host: AuditGuideHost): Promise<number> {
+  try {
+    return await guide(host);
+  } catch (error) {
+    if (!(error instanceof Interrupted)) throw error;
+    // Ctrl+C: every answer was written the moment it was given
+    return interrupted(host.io, 'Odpowiedzi podane do tej chwili są zapisane.');
+  }
+}
+
+const RESULT_KEYS = {
+  s: 'spelnione',
+  spelnione: 'spelnione',
+  spełnione: 'spelnione',
+  c: 'czesciowo',
+  czesciowo: 'czesciowo',
+  częściowo: 'czesciowo',
+  n: 'niespelnione',
+  niespelnione: 'niespelnione',
+  niespełnione: 'niespelnione',
+  x: 'nie-dotyczy',
+  'nie-dotyczy': 'nie-dotyczy',
+  'nie dotyczy': 'nie-dotyczy',
+} as const;
+const YES_NO = { t: 'tak', tak: 'tak', n: 'nie', nie: 'nie' } as const;
+
+async function guide(host: AuditGuideHost): Promise<number> {
+  const { io } = host;
+  const ask = io.ask;
+  if (ask === undefined) {
+    io.stdout(overview(host.load().status));
+    return 0;
+  }
+  const say = (...lines: string[]): void => io.stdout(`${lines.join('\n')}\n`);
+
+  /** A line typed by the person; `k` stops and `p` skips, wherever they are typed. */
+  const line = async (prompt: string): Promise<string> => {
+    const answer = (await ask(prompt)).trim();
+    if (/^(k|koniec)$/i.test(answer)) throw new Stop();
+    if (/^(p|pomi[nń])$/i.test(answer)) throw new Skip();
+    return answer;
+  };
+  /** One of the given answers. Enter asks again: it is no answer, and no answer is the default. */
+  const choose = async <T extends string>(
+    prompt: string,
+    options: Readonly<Record<string, T>>,
+  ): Promise<T> => {
+    for (;;) {
+      const answer = (await line(`${prompt} `)).toLowerCase();
+      if (Object.hasOwn(options, answer)) return options[answer] as T;
+      say(
+        answer === ''
+          ? '  Enter to nie odpowiedź. Wpisz jedną z podanych, p (pomiń ten punkt) albo k (koniec na dziś).'
+          : `  Nie rozumiem „${answer}”. Wpisz jedną z podanych odpowiedzi, p (pomiń) albo k (koniec).`,
+      );
+    }
+  };
+  /** A text of the person; an empty one asks again. */
+  const prose = async (prompt: string, what: string): Promise<string> => {
+    for (;;) {
+      const answer = await line(`${prompt}\n> `);
+      if (answer === '') {
+        say('  Pusta odpowiedź nie jest zapisywana. Wpisz tekst, p (pomiń) albo k (koniec).');
+        continue;
+      }
+      try {
+        return d.checkProse(answer, what);
+      } catch (error) {
+        say(`  ${errorMessage(error)}`);
+      }
+    }
+  };
+  const roleOf = async (prompt: string): Promise<string> => {
+    for (;;) {
+      const answer = await line(prompt);
+      if (answer === '') {
+        say('  Enter to nie odpowiedź. Wpisz rolę, p (pomiń) albo k (koniec).');
+        continue;
+      }
+      try {
+        return t.checkRole(answer);
+      } catch (error) {
+        say(`  ${errorMessage(error)}`);
+      }
+    }
+  };
+  /** A day that is still to come. Enter asks again: no day is assumed. */
+  const day = async (prompt: string): Promise<string> => {
+    for (;;) {
+      const answer = await line(prompt);
+      if (answer === '') {
+        say('  Enter to nie odpowiedź. Wpisz dzień RRRR-MM-DD, p (pomiń) albo k (koniec).');
+        continue;
+      }
+      try {
+        const value = t.checkDate(answer, 'data');
+        if (value > host.today) return value;
+        say('  Ten dzień już był. Podaj dzień, który dopiero nadejdzie.');
+      } catch (error) {
+        say(`  ${errorMessage(error)}`);
+      }
+    }
+  };
+
+  let loaded = host.load();
+  const reload = (): Loaded => (loaded = host.load());
+  const save = (file: a.AuditFile): void => {
+    host.save(file);
+    reload();
+    say('  Zapisano.', '');
+  };
+  const waiting = (s: a.ControlStatus): boolean => s.state !== 'ok' || s.needsFinding;
+
+  // --- the role and the area -------------------------------------------------------------------
+  say(
+    'Audyt ochrony danych, punkt po punkcie.',
+    'Fakty program bierze z projektu i pokazuje z plikiem i wierszem. Wynik każdego punktu podajesz ty.',
+    'Każda odpowiedź jest zapisywana od razu. W każdej chwili: k = koniec na dziś, p = pomiń punkt.',
+    '',
+  );
+  let role = host.role;
+  while (role === undefined) {
+    const answer = (
+      await ask('Twoja rola, nie nazwisko (np. IOD, właściciel sklepu; Enter = wyjście): ')
+    ).trim();
+    if (answer === '') return 0;
+    try {
+      role = t.checkRole(answer);
+    } catch (error) {
+      say(`  ${errorMessage(error)}`);
+    }
+  }
+  const who: a.Who = { by: role, on: host.today };
+
+  a.AREAS.forEach((area, i) => {
+    const left = loaded.status.controls.filter((s) => s.control.area === area.id && waiting(s));
+    say(`  ${i + 1}. ${area.title}: do zrobienia ${left.length}`);
+  });
+  let area: a.AreaId | undefined;
+  for (;;) {
+    const answer = (
+      await ask(`\nKtóry obszar? [1-${a.AREAS.length}, Enter = wszystkie po kolei, k = wyjście] `)
+    ).trim();
+    if (/^k$/i.test(answer)) return 0;
+    if (answer === '') break;
+    const found = a.AREAS[Number(answer) - 1] ?? a.AREAS.find((x) => x.id === answer);
+    if (found !== undefined) {
+      area = found.id;
+      break;
+    }
+    say('  Wpisz numer z listy.');
+  }
+  const inScope = (s: a.ControlStatus): boolean => area === undefined || s.control.area === area;
+  const todo = loaded.status.controls.filter((s) => inScope(s) && waiting(s)).length;
+  say(
+    '',
+    `Punktów do zrobienia: ${todo}. Na punkt przypadają dwa pytania (wynik i dowód albo uzasadnienie); przy wyniku „częściowo” albo „niespełnione” jeszcze cztery o ustalenie i działanie.`,
+    `Bez ustaleń to najwyżej ${todo * 2 + 2} pytań, razem z pytaniem o zakończenie i o dzień następnego audytu. Przerwać można po każdym.`,
+    '',
+  );
+
+  // --- the steps -------------------------------------------------------------------------------
+  const askFinding = async (id: string): Promise<void> => {
+    say('  Ustalenie i działanie naprawcze (cztery pytania).');
+    const text = await prose('Co stwierdzono?', 'opis tego, co stwierdzono');
+    const action = await prose('Działanie naprawcze: co trzeba zrobić?', 'działanie naprawcze');
+    const owner = await roleOf('Kto odpowiada za wykonanie (rola): ');
+    const due = await day('Termin wykonania (RRRR-MM-DD): ');
+    const added = a.addFinding(loaded.file, id, { text, action, owner, due }, who);
+    say(`  Ustalenie ${added.id}.`);
+    save(added.file);
+  };
+
+  const askControl = async (id: string): Promise<void> => {
+    const s = loaded.status.controls.find((x) => x.control.id === id);
+    if (s === undefined) return;
+    const k = s.control;
+    say(
+      a.areaTitle(k.area),
+      `${k.id}: ${k.question}`,
+      `  Źródło: ${k.legal} (${a.KIND_PL[k.kind]})`,
+      `  Dlaczego: ${k.why}`,
+      `  Co jest dowodem: ${k.evidence}`,
+      ...(k.notApplicable !== undefined ? [`  Zwykle nie dotyczy: ${k.notApplicable}`] : []),
+      ...factLines(s, 6),
+    );
+    if (s.state === 'ok' && s.needsFinding) {
+      say(`  Wynik: ${a.RESULT_PL[s.answer?.result ?? 'niespelnione']}. Brakuje ustalenia.`);
+      await askFinding(k.id);
+      return;
+    }
+    if (s.answer !== undefined && s.state !== 'ok') {
+      say(
+        `  Dotychczas: ${a.RESULT_PL[s.answer.result]} (${s.answer.by}, ${s.answer.on})${s.answer.evidence !== undefined ? `. Dowód: ${s.answer.evidence}` : ''}${s.answer.note !== undefined ? `. ${s.answer.note}` : ''}`,
+        ...s.why.map((w) => `  ! ${w}`),
+      );
+      if (s.answer.result === 'nie-dotyczy')
+        say('  Wynik „nie dotyczy” po zmianie podaje się od nowa, z uzasadnieniem.');
+      else {
+        const still = await choose(
+          'Czy dotychczasowa odpowiedź nadal jest prawdziwa? [tak = potwierdzam / nie = podam nową]',
+          YES_NO,
+        );
+        if (still === 'tak') {
+          save(a.confirmControl(loaded.file, loaded.evidence, k.id, who));
+          return;
+        }
+      }
+    }
+    for (;;) {
+      const result = await choose(
+        'Wynik [s = spełnione / c = częściowo / n = niespełnione / x = nie dotyczy]:',
+        RESULT_KEYS,
+      );
+      const text =
+        result === 'nie-dotyczy'
+          ? await prose('Dlaczego punkt nie dotyczy firmy?', 'uzasadnienie')
+          : result === 'niespelnione'
+            ? undefined
+            : await prose('Dowód: gdzie jest i co pokazuje?', 'dowód');
+      try {
+        save(
+          a.answerControl(
+            loaded.file,
+            loaded.evidence,
+            k.id,
+            result === 'nie-dotyczy' ? { result, note: text } : { result, evidence: text },
+            who,
+          ),
+        );
+      } catch (error) {
+        // e.g. "fulfilled" beside an action nobody accepted as done
+        say(`  ${errorMessage(error)}`);
+        continue;
+      }
+      break;
+    }
+    if (loaded.status.controls.find((x) => x.control.id === k.id)?.needsFinding === true)
+      await askFinding(k.id);
+  };
+
+  const skipped = new Set<string>();
+  try {
+    for (;;) {
+      const next = loaded.status.controls.find(
+        (s) => inScope(s) && waiting(s) && !skipped.has(s.control.id),
+      );
+      if (next === undefined) break;
+      skipped.add(next.control.id);
+      try {
+        await askControl(next.control.id);
+        const after = loaded.status.controls.find((s) => s.control.id === next.control.id);
+        if (after !== undefined && !waiting(after)) skipped.delete(next.control.id);
+      } catch (error) {
+        if (!(error instanceof Skip)) throw error;
+        say('  Pominięto.', '');
+      }
+    }
+
+    // actions past their deadline: done, or a new day with a reason
+    for (const f of loaded.status.findings.filter((x) => x.state === 'po-terminie')) {
+      try {
+        say(
+          `Działanie po terminie: ${f.id} (termin ${f.finding.due}, odpowiada ${f.finding.owner})`,
+          `  ${f.finding.action}`,
+        );
+        const done = await choose('Czy działanie zostało wykonane? [tak/nie]', YES_NO);
+        if (done === 'tak') {
+          if (f.finding.owner === who.by)
+            say(
+              '  Przyjmujesz wykonanie jako ta sama rola, która działanie wykonywała. Raport to pokaże.',
+            );
+          const proof = await prose(
+            'Dowód wykonania: co zrobiono i gdzie to widać?',
+            'dowód wykonania',
+          );
+          save(a.acceptFinding(loaded.file, f.id, proof, who));
+        } else {
+          const due = await day('Nowy termin (RRRR-MM-DD): ');
+          const reason = await prose('Powód zmiany terminu:', 'powód zmiany terminu');
+          save(a.postponeFinding(loaded.file, f.id, due, reason, who));
+        }
+      } catch (error) {
+        if (!(error instanceof Skip)) throw error;
+        say('  Pominięto.', '');
+      }
+    }
+
+    // the closing and the day of the next audit
+    try {
+      if (loaded.status.blockers.length === 0 && loaded.status.state !== 'zakonczony') {
+        const answer = await choose(
+          'Każdy punkt ma aktualną odpowiedź. Zakończyć audyt? [tak/nie]',
+          YES_NO,
+        );
+        if (answer === 'tak') save(a.closeAudit(loaded.file, loaded.status, who));
+      }
+      if (loaded.status.state === 'zakonczony' && loaded.status.reviewUntil === undefined)
+        save(
+          a.setReview(
+            loaded.file,
+            loaded.status,
+            await day('Dzień następnego audytu (RRRR-MM-DD, p = ustawię później): '),
+            who,
+          ),
+        );
+    } catch (error) {
+      if (!(error instanceof Skip)) throw error;
+      say('  Pominięto.', '');
+    }
+  } catch (error) {
+    if (!(error instanceof Stop)) throw error;
+    say('', 'Koniec na dziś. Odpowiedzi są zapisane; `stonekeep audyt` wróci do tego miejsca.');
+    return 0;
+  }
+
+  const { status } = loaded;
+  say(
+    '',
+    `Audyt: ${a.AUDIT_STATE_PL[status.state]}.`,
+    ...(status.blockers.length > 0 ? ['Zostało:', ...status.blockers.map((b) => `  - ${b}`)] : []),
+    'Raport: stonekeep audyt raport -o audyt.html',
+  );
+  return 0;
+}

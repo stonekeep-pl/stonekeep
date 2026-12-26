@@ -130,4 +130,5 @@ export {
 export { releaseStateWord, renderReleaseReportHtml } from './report/release-html.js';
 export { renderTechnicalAppendixHtml } from './report/technical-html.js';
 export { renderDpiaHtml, type DpiaPageTexts } from './report/dpia-html.js';
+export { renderAuditHtml, type AuditPageTexts } from './report/audit-html.js';
 export { collectReportContext, type ReportContext } from './report/context.js';

@@ -1,0 +1,261 @@
+/**
+ * `stonekeep.audyt.yaml`: what people answered to the control points, the findings with their corrective
+ * actions, and the states of the project facts each answer was given on. The file is committed. It holds
+ * roles and no names, no e-mail addresses and never a value of the data.
+ *
+ * A state of facts is kept under a name made of its own content. Two branches that record the same state
+ * write the same lines, so they merge; a hand that changes a state without its name is found when the
+ * file is read.
+ */
+import { existsSync } from 'node:fs';
+import { stringify } from 'yaml';
+import { z } from 'zod';
+import { StonekeepError, errorMessage } from '../errors.js';
+import { readOwnFile, refuseLongLists } from '../json-text.js';
+import { UNSAFE_TEXT, calendarDate, checkedText } from '../policy.js';
+import { formatZodError } from '../rules.js';
+import { compareStrings } from '../text.js';
+import { parseYamlText } from '../yaml-text.js';
+import { CONTROLS, EVIDENCE_KEYS, controlById } from './controls.js';
+import { UNKNOWN_STATE, stateId } from './evidence.js';
+
+export const AUDIT_FILENAME = 'stonekeep.audyt.yaml';
+
+export const RESULTS = ['spelnione', 'czesciowo', 'niespelnione', 'nie-dotyczy'] as const;
+export type Result = (typeof RESULTS)[number];
+
+export const RESULT_PL: Readonly<Record<Result, string>> = {
+  spelnione: 'spełnione',
+  czesciowo: 'częściowo',
+  niespelnione: 'niespełnione',
+  'nie-dotyczy': 'nie dotyczy',
+};
+
+const oneLine = (max: number) =>
+  checkedText(max).refine(
+    (v) => !UNSAFE_TEXT.test(v),
+    'must be one line without control characters',
+  );
+const prose = checkedText(4000).refine(
+  (v) => !UNSAFE_TEXT.test(v.replace(/[\r\n\t]/g, ' ')),
+  'must not contain control characters',
+);
+const role = oneLine(80);
+const stamp = { by: role, on: calendarDate };
+const stateRef = z.string().regex(/^([0-9a-f]{12}|brak)$/);
+
+const answerSchema = z
+  .object({
+    result: z.enum(RESULTS),
+    /** What the person points to: where the evidence is. Needed for `spelnione` and `czesciowo`. */
+    evidence: prose.optional(),
+    /** For `nie-dotyczy`: why. For the others: a remark. */
+    note: prose.optional(),
+    ...stamp,
+    /** Kind of project facts to the state the answer was given on. */
+    seen: z.record(z.enum(EVIDENCE_KEYS), stateRef).default({}),
+  })
+  .strict();
+
+const findingSchema = z
+  .object({
+    control: z.string(),
+    text: prose,
+    action: prose,
+    /** The role that carries the action out. */
+    owner: role,
+    due: calendarDate,
+    /** The role that wrote the finding down. */
+    ...stamp,
+    /** Each time the deadline was moved: the day it had before. */
+    postponed: z
+      .array(z.object({ from: calendarDate, reason: prose, ...stamp }).strict())
+      .default([]),
+    /** The action was accepted as done: by whom, when, on what evidence. */
+    done: z
+      .object({ evidence: prose, ...stamp })
+      .strict()
+      .optional(),
+  })
+  .strict();
+
+const fileSchema = z
+  .object({
+    version: z.literal(1),
+    controls: z.record(answerSchema).default({}),
+    findings: z.record(z.string().regex(/^[a-z0-9][a-z0-9-]*-\d+$/), findingSchema).default({}),
+    closed: z
+      .object({ ...stamp, covers: z.string().regex(/^[0-9a-f]{12}$/) })
+      .strict()
+      .optional(),
+    /** The day the firm set for its next audit. */
+    review: z
+      .object({ until: calendarDate, ...stamp })
+      .strict()
+      .optional(),
+    states: z.record(z.string().regex(/^[0-9a-f]{12}$/), z.array(z.string().max(2000))).default({}),
+  })
+  .strict();
+
+export type AuditFile = z.output<typeof fileSchema>;
+export type StoredAnswer = z.output<typeof answerSchema>;
+export type StoredFinding = z.output<typeof findingSchema>;
+
+export const emptyAudit = (): AuditFile => ({ version: 1, controls: {}, findings: {}, states: {} });
+
+const broken = (source: string, what: string): never => {
+  throw new StonekeepError(
+    'CONFIG',
+    `Plik ${source}: ${what} Przywróć plik z repozytorium albo popraw go i uruchom polecenie jeszcze raz.`,
+  );
+};
+
+export function parseAudit(text: string, source: string): AuditFile {
+  if (/^(<{7}|={7}|>{7})( |\r?$)/m.test(text))
+    throw new StonekeepError(
+      'CONFIG',
+      `Plik ${source} zawiera znaczniki konfliktu po scaleniu gałęzi (<<<<<<<, =======, >>>>>>>). Rozstrzygnij konflikt: przy każdym punkcie zostaw jedną odpowiedź, a z listy „states” zostaw wpisy obu stron. Potem uruchom \`stonekeep audyt sprawdz\`.`,
+    );
+  let raw: unknown;
+  try {
+    raw = parseYamlText(text, { schema: 'core' });
+    refuseLongLists(raw);
+  } catch (error) {
+    throw new StonekeepError(
+      'CONFIG',
+      `Nie można odczytać ${source}: ${errorMessage(error)}. Gdy plik powstał ze scalenia dwóch gałęzi, ten sam punkt albo to samo ustalenie może w nim być dwa razy: zostaw jedno. Inaczej przywróć plik z repozytorium.`,
+    );
+  }
+  const parsed = fileSchema.safeParse(raw);
+  if (!parsed.success)
+    throw new StonekeepError(
+      'CONFIG',
+      `Plik ${source} nie ma oczekiwanego formatu:\n${formatZodError(parsed.error)}`,
+    );
+  const file = parsed.data;
+  for (const [id, state] of Object.entries(file.states))
+    if (stateId(state) !== id)
+      broken(
+        source,
+        `stan faktów „${id}” został zmieniony ręcznie: jego treść nie zgadza się z nazwą. Stanów nie poprawia się w pliku, pochodzą z projektu.`,
+      );
+  for (const [id, answer] of Object.entries(file.controls)) {
+    const control = controlById(id);
+    if (control === undefined)
+      return broken(source, `nie ma punktu kontrolnego „${id}”. Punkty: stonekeep audyt punkty.`);
+    for (const [key, ref] of Object.entries(answer.seen)) {
+      // an answer that points at no state would count as given on anything
+      if (ref !== UNKNOWN_STATE && !Object.hasOwn(file.states, ref))
+        broken(
+          source,
+          `odpowiedź na punkt „${id}” wskazuje stan faktów „${ref}” (${key}), którego w pliku nie ma.`,
+        );
+    }
+    for (const key of control.facts)
+      if (!Object.hasOwn(answer.seen, key))
+        broken(
+          source,
+          `odpowiedź na punkt „${id}” nie mówi, na jakim stanie faktów „${key}” ją podano. Bez tego program nie wie, czy jest aktualna.`,
+        );
+    if (answer.result === 'nie-dotyczy' && answer.note === undefined)
+      broken(source, `punkt „${id}” ma wynik „nie dotyczy” bez uzasadnienia (note).`);
+    if (
+      (answer.result === 'spelnione' || answer.result === 'czesciowo') &&
+      answer.evidence === undefined
+    )
+      broken(
+        source,
+        `punkt „${id}” ma wynik „${RESULT_PL[answer.result]}” bez wskazanego dowodu (evidence).`,
+      );
+  }
+  for (const [id, finding] of Object.entries(file.findings)) {
+    if (controlById(finding.control) === undefined)
+      broken(source, `ustalenie „${id}” dotyczy punktu „${finding.control}”, którego nie ma.`);
+    if (id.slice(0, id.lastIndexOf('-')) !== finding.control)
+      broken(
+        source,
+        `ustalenie „${id}” ma w nazwie inny punkt niż w polu control („${finding.control}”).`,
+      );
+  }
+  return file;
+}
+
+/** A missing file is an audit nobody started. A broken file is an error, never an empty audit. */
+export function readAudit(path: string): AuditFile {
+  if (!existsSync(path)) return emptyAudit();
+  let text: string;
+  try {
+    text = readOwnFile(path);
+  } catch (error) {
+    throw new StonekeepError('CONFIG', `Nie można odczytać ${path}: ${errorMessage(error)}`);
+  }
+  return parseAudit(text, path);
+}
+
+const HEADER = `# Audyt ochrony danych: odpowiedzi ludzi na punkty kontrolne i ustalenia.
+# Plik zapisuje \`stonekeep audyt\` w całości; komentarze dopisane ręcznie nie zostają.
+# Zatwierdzajcie go w repozytorium razem z mapą danych i rejestrem czynności.
+#
+# controls  odpowiedź na punkt: result (spelnione, czesciowo, niespelnione, nie-dotyczy),
+#           evidence (dowód wskazany przez człowieka), note (uwaga albo uzasadnienie)
+# by        rola osoby, która odpowiedziała (np. IOD, właściciel sklepu). Bez nazwisk i adresów e-mail
+# on        dzień odpowiedzi
+# seen      na jakim stanie faktów z projektu podano odpowiedź (nazwy z listy „states”)
+# findings  ustalenia: co stwierdzono, działanie naprawcze, kto je wykonuje (owner), termin (due),
+#           kto zapisał ustalenie (by), kto przyjął wykonanie i na jakim dowodzie (done)
+# closed    kto i kiedy zakończył audyt; covers to odcisk odpowiedzi i ustaleń z tego dnia.
+#           Odcisk nie jest podpisem: pokazuje zmianę zrobioną obok programu, a kto pisał, mówi historia git
+# states    stany faktów z projektu. Nie poprawiajcie ich ręcznie: nazwa stanu wynika z jego treści
+#
+# Program nie certyfikuje i nie poświadcza zgodności z przepisami. Po zmianie w projekcie
+# \`stonekeep audyt sprawdz\` powie, które odpowiedzi trzeba przejrzeć jeszcze raz.
+`;
+
+const without = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(without);
+  if (value === null || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([, v]) => v !== undefined)
+      .map(([k, v]) => [k, without(v)]),
+  );
+};
+
+export const findingNo = (id: string): number => Number(id.slice(id.lastIndexOf('-') + 1));
+
+/**
+ * The text of the file. The order is fixed (points as in the catalogue, findings by point and number,
+ * states by name) so that the same answers always give the same bytes and two branches touch different
+ * lines. States no answer stands on are left out. What comes out is read again before it is returned.
+ */
+export function renderAudit(file: AuditFile): string {
+  const order = new Map(CONTROLS.map((c, i) => [c.id, i]));
+  const controls = Object.fromEntries(
+    Object.entries(file.controls).sort(([a], [b]) => (order.get(a) ?? 0) - (order.get(b) ?? 0)),
+  );
+  const findings = Object.fromEntries(
+    Object.entries(file.findings)
+      .sort(
+        ([a, x], [b, y]) =>
+          (order.get(x.control) ?? 0) - (order.get(y.control) ?? 0) || findingNo(a) - findingNo(b),
+      )
+      .map(([id, f]) => [id, f.postponed.length > 0 ? f : { ...f, postponed: undefined }]),
+  );
+  const used = new Set(Object.values(file.controls).flatMap((a) => Object.values(a.seen)));
+  const states = Object.fromEntries(
+    Object.entries(file.states)
+      .filter(([id]) => used.has(id))
+      .sort(([a], [b]) => compareStrings(a, b)),
+  );
+  const body = without({
+    version: 1,
+    ...(Object.keys(controls).length > 0 ? { controls } : {}),
+    ...(Object.keys(findings).length > 0 ? { findings } : {}),
+    closed: file.closed,
+    review: file.review,
+    ...(Object.keys(states).length > 0 ? { states } : {}),
+  });
+  const out = `${HEADER}${stringify(body, { lineWidth: 0 })}`;
+  parseAudit(out, AUDIT_FILENAME);
+  return out;
+}
