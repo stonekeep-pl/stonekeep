@@ -356,13 +356,17 @@ export async function compareRevisions(root: string, options: CompareOptions): P
       ...since(columnsOf(table)),
     })),
     // the table was there and has a new column: the line about the table alone would not tell
-    ...checked.notAssessed.flatMap(({ table, columns, location }) =>
+    ...checked.notAssessed.flatMap(({ table, columns, location, added }) =>
       since(columnsOf(table)).isNew
         ? []
         : columns.flatMap((column): Unchecked[] => {
             const id = `${table}.${column}`;
             const text = `Pole „${id}” w tabeli, której nikt jeszcze nie ocenił`;
-            const { file, line } = location;
+            // the migration that added the column, and not the one that made the table
+            const { file, line } =
+              added !== undefined && Object.hasOwn(added, column)
+                ? (added[column] ?? location)
+                : location;
             return since([id]).isNew ? [{ kind: 'field', text, file, line, ...since([id]) }] : [];
           }),
     ),

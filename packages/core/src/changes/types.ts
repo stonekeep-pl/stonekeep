@@ -122,7 +122,7 @@ export const DECIDABLE_KINDS = CHANGE_KINDS.filter(
 );
 export type DecidableKind = (typeof DECIDABLE_KINDS)[number];
 
-/** Nothing blocks until the client says so. */
+/** Nothing blocks until the client says so, but for a new recipient of grave data: see `GRAVE_CATEGORIES`. */
 export const DEFAULT_DECISIONS: Readonly<Record<DecidableKind, Decision>> = {
   'new-field': 'review',
   'new-field-decided': 'show',
@@ -196,7 +196,22 @@ export interface Verdict {
   mayBreak?: readonly string[] | undefined;
   /** A ban names these fields, and the code does not say whether it is one of them. Not settled. */
   unsettled?: readonly string[] | undefined;
+  /** It stops without a word of the client: see `GRAVE_CATEGORIES`. An exception for the recipient lifts it. */
+  grave?: true | undefined;
 }
+
+/**
+ * Data whose way to a new recipient nobody should learn of after the fact: a number of the state, health
+ * and the other special categories, money, passwords. Without a decision of the client about new recipients
+ * such a change is stopped until somebody answers for this field and this recipient. Contact data only ask.
+ */
+export const GRAVE_CATEGORIES: ReadonlySet<string> = new Set([
+  'government_id',
+  'health',
+  'special_category',
+  'financial',
+  'credential',
+]);
 
 export interface ChangeItem {
   /** Stable across runs: no line number. The same in every output format. */

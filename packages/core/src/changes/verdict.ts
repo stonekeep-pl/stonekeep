@@ -3,6 +3,7 @@ import { LOG_RECIPIENT } from './policy-file.js';
 import { recipientKey } from './transfers.js';
 import {
   DEFAULT_DECISIONS,
+  GRAVE_CATEGORIES,
   stricter,
   type ChangeItem,
   type ChangePolicy,
@@ -15,6 +16,7 @@ import {
 export type Subject = Pick<
   ChangeItem,
   | 'kind'
+  | 'origin'
   | 'fieldId'
   | 'maybe'
   | 'model'
@@ -36,6 +38,8 @@ export type Subject = Pick<
   members?: readonly string[] | undefined;
   /** Ids of the fields that a name in the rules may mean. */
   meantBy?: ((name: string) => readonly string[]) | undefined;
+  /** The answers for this field (`stonekeep.policy.yaml`) name this recipient, with a purpose and an owner. */
+  answered?: true | undefined;
 };
 
 /** Kinds that bring data somewhere it was not. A ban is about these and not about what goes away. */
@@ -100,13 +104,37 @@ function exempts(name: string, s: Subject): boolean {
 const receiver = (s: Subject): string =>
   s.sink === 'log' ? LOG_RECIPIENT : recipientKey(s.recipient);
 
+/**
+ * A new recipient of grave data whose whole way the code shows, when the client has decided nothing about
+ * new recipients. A guessed table, a part of the way that could not be read and a service of the company
+ * itself only ask, as a ban does.
+ */
+const isGrave = (s: Subject, policy: ChangePolicy | undefined): boolean =>
+  (s.kind === 'new-recipient' || s.kind === 'new-ai-transfer') &&
+  // a way that was found in the code: a recipient that somebody wrote into the answers is a decision in the making
+  s.origin === 'code' &&
+  policy?.decisions[s.kind] === undefined &&
+  s.category !== undefined &&
+  GRAVE_CATEGORIES.has(s.category) &&
+  s.sink !== 'own' &&
+  s.sink !== 'unknown' &&
+  s.certain !== false &&
+  s.likely !== true &&
+  s.untyped !== true &&
+  s.unassessed !== true &&
+  s.isPlain !== true &&
+  s.answered !== true;
+
 export function verdictOf(s: Subject, policy: ChangePolicy | undefined, today: string): Verdict {
   const kind = s.kind as DecidableKind;
+  const grave = isGrave(s, policy);
   const rules: { rule: string; decision: Decision; unsettled?: string[] }[] = [
     {
       rule: kind,
       // a connection without data of a person is worth a line and no question, unless the client asks for one
-      decision: policy?.decisions[kind] ?? (s.isPlain === true ? 'show' : DEFAULT_DECISIONS[kind]),
+      decision:
+        policy?.decisions[kind] ??
+        (s.isPlain === true ? 'show' : grave ? 'block' : DEFAULT_DECISIONS[kind]),
     },
     ...(policy?.prohibitions ?? []).flatMap((ban) => {
       const m = matches(ban, s);
@@ -144,6 +172,7 @@ export function verdictOf(s: Subject, policy: ChangePolicy | undefined, today: s
     return {
       decision: valid ? 'show' : decision,
       because: rule,
+      ...(grave && rule === kind && !valid && { grave: true as const }),
       ...(unsettled && !valid && { unsettled }),
       ...(last && {
         exception: { ...last, state: valid ? ('valid' as const) : ('ended' as const) },
