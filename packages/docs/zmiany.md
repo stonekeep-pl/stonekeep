@@ -39,8 +39,18 @@ exceptions:
     expiresOn: 2027-01-31
 ```
 
-Bez tego pliku nic nie blokuje: zmiany są pokazane, a ważniejsze wymagają przeglądu. Reguły z `blocking`
+Bez tego pliku zmiany są pokazane, a ważniejsze wymagają przeglądu. Reguły z `blocking`
 w [`stonekeep.policy.yaml`](decyzje.md) działają jak dotąd.
+
+Jeden rodzaj zmiany zatrzymuje się sam, także bez tego pliku: nowy odbiorca danych z kategorii `government_id`
+(PESEL, NIP, numer dokumentu), `health`, `special_category`, `financial` albo `credential`. Taka zmiana ma kod wyjścia 1,
+dopóki ktoś nie zapisze decyzji o tym polu i tym odbiorcy. Są na to dwa miejsca: odbiorca wpisany przy polu
+w [`stonekeep.policy.yaml`](decyzje.md) (`recipients`, razem z celem i osobą odpowiedzialną) albo [wyjątek](#wyjątki)
+z `rule: new-recipient` (dla usługi AI: `rule: new-ai-transfer`). Zapisanie mapy danych odpowiada tylko na pytanie o nowe pola, a nie o odbiorcę.
+Stonekeep pyta, a nie zatrzymuje, gdy części drogi w kodzie nie da się odczytać, gdy tabela jest tylko odgadnięta
+z nazwy albo gdy odbiorcą jest własna usługa. Jeśli wpiszesz w `decisions` własną decyzję dla `new-recipient`
+albo `new-ai-transfer`, obowiązuje ona, także łagodniejsza. Dane kontaktowe (e-mail, telefon, adres) nadal tylko
+wymagają przeglądu.
 
 | Decyzja             | Skutek                                                                   |
 | ------------------- | ------------------------------------------------------------------------ |
@@ -48,23 +58,23 @@ w [`stonekeep.policy.yaml`](decyzje.md) działają jak dotąd.
 | `wymagaj przeglądu` | pytanie do osoby; kod wyjścia 0, chyba że podasz `--przeglad-zatrzymuje` |
 | `zablokuj`          | kod wyjścia 1                                                            |
 
-| Rodzaj zmiany                                                 | Znaczenie                                                                                                                          | Bez wpisu           |
-| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
-| `new-field`                                                   | nowe pole, nikt nie zapisał celu i osoby odpowiedzialnej                                                                           | `wymagaj przeglądu` |
-| `new-field-decided`                                           | nowe pole z zapisaną decyzją                                                                                                       | `pokaż`             |
-| `new-recipient`                                               | nowy odbiorca pola                                                                                                                 | `wymagaj przeglądu` |
-| `new-ai-transfer`                                             | odbiorca z listy `aiRecipients`                                                                                                    | `wymagaj przeglądu` |
-| `new-path`                                                    | dziennik albo adres, którego kod nie nazywa                                                                                        | `wymagaj przeglądu` |
-| `new-place`                                                   | znany odbiorca, kolejne miejsce w kodzie                                                                                           | `pokaż`             |
-| `unknown-recipient`                                           | połączenie z siecią, którego nie opisują ustawienia, albo zapytanie do znanej usługi, o którym nie wiadomo, co zawiera             | `wymagaj przeglądu` |
-| `unread-file`                                                 | zmieniony plik, którego nikt nie odczytał                                                                                          | `pokaż`             |
-| `masking-removed`                                             | wartość była zakryta, teraz idzie cała                                                                                             | `wymagaj przeglądu` |
-| `retention-changed`                                           | inny okres przechowywania                                                                                                          | `wymagaj przeglądu` |
-| `decision-changed`                                            | zmieniona wcześniejsza odpowiedź                                                                                                   | `wymagaj przeglądu` |
-| `meaning-changed`                                             | ta sama nazwa, inny rodzaj danych, albo typ, w którym zmieści się więcej niż wtedy, gdy ktoś o polu odpowiedział (`date` → `text`) | `wymagaj przeglądu` |
-| `renamed`                                                     | jedno pole zniknęło, podobne doszło                                                                                                | `wymagaj przeglądu` |
-| `control-changed`                                             | zmienione zasady, wyjątki lub pominięcia                                                                                           | `wymagaj przeglądu` |
-| `moved`, `field-removed`, `recipient-removed`, `path-removed` | przeniesienie albo mniej danych                                                                                                    | `pokaż`             |
+| Rodzaj zmiany                                                 | Znaczenie                                                                                                                          | Bez wpisu                                                  |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `new-field`                                                   | nowe pole, nikt nie zapisał celu i osoby odpowiedzialnej                                                                           | `wymagaj przeglądu`                                        |
+| `new-field-decided`                                           | nowe pole z zapisaną decyzją                                                                                                       | `pokaż`                                                    |
+| `new-recipient`                                               | nowy odbiorca pola                                                                                                                 | `wymagaj przeglądu`; dla danych z akapitu wyżej `zablokuj` |
+| `new-ai-transfer`                                             | odbiorca z listy `aiRecipients`                                                                                                    | `wymagaj przeglądu`; dla danych z akapitu wyżej `zablokuj` |
+| `new-path`                                                    | dziennik albo adres, którego kod nie nazywa                                                                                        | `wymagaj przeglądu`                                        |
+| `new-place`                                                   | znany odbiorca, kolejne miejsce w kodzie                                                                                           | `pokaż`                                                    |
+| `unknown-recipient`                                           | połączenie z siecią, którego nie opisują ustawienia, albo zapytanie do znanej usługi, o którym nie wiadomo, co zawiera             | `wymagaj przeglądu`                                        |
+| `unread-file`                                                 | zmieniony plik, którego nikt nie odczytał                                                                                          | `pokaż`                                                    |
+| `masking-removed`                                             | wartość była zakryta, teraz idzie cała                                                                                             | `wymagaj przeglądu`                                        |
+| `retention-changed`                                           | inny okres przechowywania                                                                                                          | `wymagaj przeglądu`                                        |
+| `decision-changed`                                            | zmieniona wcześniejsza odpowiedź                                                                                                   | `wymagaj przeglądu`                                        |
+| `meaning-changed`                                             | ta sama nazwa, inny rodzaj danych, albo typ, w którym zmieści się więcej niż wtedy, gdy ktoś o polu odpowiedział (`date` → `text`) | `wymagaj przeglądu`                                        |
+| `renamed`                                                     | jedno pole zniknęło, podobne doszło                                                                                                | `wymagaj przeglądu`                                        |
+| `control-changed`                                             | zmienione zasady, wyjątki lub pominięcia                                                                                           | `wymagaj przeglądu`                                        |
+| `moved`, `field-removed`, `recipient-removed`, `path-removed` | przeniesienie albo mniej danych                                                                                                    | `pokaż`                                                    |
 
 Gdy przy takim połączeniu (`unknown-recipient`) kod nie wskazuje na dane osób, wynik tylko je pokazuje i nie pyta.
 Jeśli chcesz pytania o każde nowe połączenie, wpisz `unknown-recipient: wymagaj przeglądu`.

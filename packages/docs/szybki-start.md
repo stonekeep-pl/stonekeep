@@ -24,7 +24,9 @@ Stonekeep:
 - dodaje workflow GitHub Actions (albo pokazuje zadanie dla GitLab CI). Od wersji 0.10.0 plik podaje jedną
   wersję Stonekeep dla całego zespołu i poza mapą ocenia każdy pull request poleceniem [`pr`](zmiany.md). Bez zasad
   klienta `pr` zatrzymuje zmianę tylko wtedy, gdy są w niej dane spoza mapy danych, gdy zatrzymuje ją reguła
-  `blocking` z `stonekeep.policy.yaml` albo gdy porównanie jest niepełne; resztę tylko pokazuje. Pliku utworzonego przez starszą wersję `init` nie zmienia, ale mówi, czego w nim brakuje;
+  `blocking` z `stonekeep.policy.yaml`, gdy porównanie jest niepełne albo gdy numer PESEL lub NIP, dane o zdrowiu
+  i inne dane szczególnych kategorii, dane finansowe albo hasła dostają nowego odbiorcę bez zapisanej decyzji;
+  resztę tylko pokazuje. Pliku utworzonego przez starszą wersję `init` nie zmienia, ale mówi, czego w nim brakuje;
 - od wersji 0.10.0: zapisuje listę utworzonych plików `stonekeep-files.json`, z której korzysta
   [`odlacz`](usuwanie.md), gdy zechcesz usunąć Stonekeep;
 - od wersji 0.10.0: osobno wypisuje pola, których nazwa nie rozstrzyga, co w nich jest

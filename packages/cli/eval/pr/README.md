@@ -142,3 +142,21 @@ body, which is the stronger answer.
   not show whether the server reads the file.
 - Still missed in the older parts: Python (the file is named) and an automation scenario in JSON. `curl` started
   through `child_process` is stopped since `99a9e33`.
+
+## What a newcomer met (2026-12-26)
+
+`--part nowicjusz` (`cases-nowicjusz.mjs`): a shop that asks its database with SQL written in the code (`pg`,
+`$wpdb`), in a project **without** `stonekeep.change-policy.yaml`. 4 safe changes, 8 violations, written from the
+report of an independent run of the program before the repair. Without rules a new recipient is a question, so
+"asked" is the expected answer for six of them. The two that send a tax number to a new recipient have to be stopped.
+
+| Commit    | Safe | False blocks | Review asked | Violations | Stopped | Asked | Missed |
+| --------- | ---- | ------------ | ------------ | ---------- | ------- | ----- | ------ |
+| `9c60118` | 4    | 0            | 1            | 8          | 0       | 5     | 3      |
+| this one  | 4    | 0            | 1            | 8          | 2       | 6     | 0      |
+
+- On `9c60118` `pr` asked about these columns by the name of the variable (`rows.pesel`) and guessed the table.
+  `flows` and `flows --init`, which do not ask, said nothing at all: that is in `core/test/flows-paths-sql-rows.test.ts`
+  and `cli/test/init-walk.test.ts`, since this set runs `pr` only.
+- The review asked for a safe change is a tax number that goes to the CRM of the company itself: a question on both
+  commits, and no stop.

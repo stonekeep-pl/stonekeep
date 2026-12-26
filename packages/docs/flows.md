@@ -157,6 +157,12 @@ Decyzja trafia do pliku `stonekeep-flows-decisions.json` i:
 i zapytania (Express, Fastify, NestJS, Next.js), w PHP `$_POST` i podobne, zamówienia i klienci WooCommerce,
 zamówienia, klienci i adresy PrestaShop.
 
+Także zapytanie SQL wpisane w kodzie: `pool.query('SELECT imie, telefon FROM klienci …')`, `$wpdb->get_row(…)`,
+PDO, `Db::getInstance()->executeS(…)`, `DB::select(…)`. Stonekeep czyta z tekstu `SELECT` tabele i kolumny,
+także `SELECT *`, aliasy (`k.telefon AS tel`), złączenia i tekst z wstawionymi wartościami, i śledzi je przez `rows`,
+`rows[0]`, `map` i destrukturyzację. Kolumna jest wtedy polem tej tabeli, którą nazywa zapytanie, a nie każdej
+tabeli z kolumną o tej nazwie.
+
 **Którędy:** zmienne, destrukturyzacja, obiekty zagnieżdżone, `...spread`, teksty, argumenty i wyniki
 funkcji, pola klas, funkcje zwrotne, import między plikami, haki `add_action` i `add_filter`, haki
 PrestaShop.
@@ -198,8 +204,12 @@ Te miejsca są **niesprawdzone**, a nie czyste.
 
 Znamy też miejsca, w których raport milczy albo mówi za mało. Sprawdź je sami:
 
-- wiersz z `$wpdb->get_row()` albo podobnej metody, który `json_encode` wysyła dalej w całości, np. przez cURL.
-  Raport zna wtedy tylko zapytanie SQL, a nie pola;
+- zapytanie SQL, którego tekstu nie widać w miejscu wywołania (tekst w zmiennej, zapytanie składane w pętli,
+  `WITH`, `UNION`, zapytanie w nawiasie po `FROM`). „Zakres analizy” wymienia je jako nieodczytane. Pole wzięte
+  z takiego wyniku po nazwie, która coś mówi (`pesel`), jest pytaniem i nazywa się np. „pesel (z wyniku zapytania)”.
+  Cały taki wynik wysłany dalej `flows` pomija, a `pr` wskazuje jako miejsce do sprawdzenia;
+- wynik `INSERT … RETURNING` i procedur składowanych, widoki oraz kolumny, które zapytanie liczy wyrażeniem bez
+  nazwy (`SELECT email || nazwisko`);
 - dane odłożone do obiektu na początku pliku, gdy klucz powstaje w trakcie działania (`stan[id] = klient`) albo gdy
   inny plik ten obiekt zapisuje, a inny odczytuje, np. w dzienniku;
 - wolny tekst w dzienniku. Gdy tekst wpisuje człowiek w formularzu albo pole o takiej nazwie (`uwagi`, `komentarz`,

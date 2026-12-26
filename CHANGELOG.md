@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased (after 0.10.0)
+
+**One change of behaviour.** Without a decision of the client about new recipients, `pr` and `wydanie` now stop a
+change (exit code 1) in which the code sends a number of the state (PESEL, NIP, a document number), health or another
+special category, financial data or a credential to a new recipient. Until now this was a question, and committing the
+data map, which the output advised, turned a stopped change into one that only asked. It stops until the recipient is
+written at the field in `stonekeep.policy.yaml` (`recipients`, with purpose and owner) or an exception with
+`rule: new-recipient` is in the rules of the base. A project that has its own decision for `new-recipient` or
+`new-ai-transfer` in `stonekeep.change-policy.yaml` keeps it, milder or not. Contact data still only ask, and so does
+a way that the code does not show whole, a table guessed from a name, and a service of the company itself.
+
+**Flows read more.**
+
+- A `SELECT` written in the code is read: tables, columns, `*`, aliases, joins and template strings, in TypeScript,
+  JavaScript and PHP (`pg`, `mysql2`, `$wpdb`, PDO, `Db` of PrestaShop, `DB::select`). Its columns are followed
+  through `rows`, `rows[0]`, `map` and destructuring and are fields of the table that the query names. `flows` and
+  `flows --init` said nothing about such a shop before. A query that cannot be read is said to be unread first, and
+  a field taken from its answer is named `pesel (z wyniku zapytania)`.
+- The host of a WebSocket (also the `ws` packages and `socket.io-client`), `Object.assign(process.env, …)`,
+  `$_SERVER['NAME'] = …`, `HttpService` of NestJS, `Mail::to(…)->send(…)`, `WC()->customer`, the address and browser
+  of a visitor in `$_SERVER`, a client of an unlisted package that is made with an address.
+- A changed `.env` or `.env.production` that puts another outside host behind a variable through which personal data
+  leave is a new recipient at the line of that file.
+- A free text that a person types (`uwagi`, `komentarz`, `tresc`, `wiadomosc`) and that goes to a log is named as a
+  place to look at.
+- 100.64.0.0/10 is an inner address. A default in that range blocked a change before.
+- `pr` places a column that a later migration adds at that migration, not at the `CREATE TABLE`.
+
 ## 0.10.0 (2026-12-25)
 
 ### In short, for a project on 0.9.0
