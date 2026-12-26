@@ -4,7 +4,6 @@ import {
   ambiguousText,
   CONFIG_FILENAME,
   DEFAULT_DATAMAP_FILENAME,
-  PILOT,
   POLICY_FILENAME,
   StonekeepError,
   ROPA_FILENAME,
@@ -29,8 +28,8 @@ import {
   gitFailed,
 } from '@stonekeep/core';
 import { nameOfProject } from './project-name.js';
-import { checkedPaths, gitlabJob, planWorkflow } from './ci.js';
-import { aheadOf, speaking, versionFor } from './hint.js';
+import { CI_PACKAGE, checkedPaths, gitlabJob, planWorkflow } from './ci.js';
+import { aheadOf, fromKit, speaking, versionFor } from './hint.js';
 import { parserProblemPl } from './parser-pl.js';
 import { decisionsLeft, openLines, unknownCategoryLines } from './scan-text.js';
 import { readTemplate, type Template } from './template-config.js';
@@ -44,6 +43,8 @@ export interface InitFlags {
   from?: string | undefined;
   dryRun: boolean;
   force: boolean;
+  /** For the tests: as if the program came from a pilot kit, or did not. Not an option of the command. */
+  kit?: boolean | undefined;
 }
 
 type Lang = 'pl' | 'en';
@@ -102,6 +103,12 @@ const T = {
     noPii:
       'Nie wykryto pól z danymi osobowymi. Sprawdź wynik ręcznie: nazwy pól mogą być nietypowe.',
     files: 'Pliki:',
+    alreadySet: (n: number) =>
+      `Ten projekt jest już skonfigurowany: tym razem init niczego nie zapisał ani nie zmienił. ${
+        n === 0
+          ? 'Od zapisania mapy nie przybyło w schematach żadne pole z danymi osobowymi.'
+          : `Nowe od zapisania mapy: pola z danymi osobowymi, których w niej nie ma (${n}); wymienia je wiersz z wykrzyknikiem niżej.`
+      } Kroki „Co dalej” są te same co za pierwszym razem.`,
     created: 'utworzono',
     wouldCreate: 'zostanie utworzony',
     overwritten: 'nadpisano',
@@ -134,11 +141,11 @@ const T = {
       settings: `z pliku ${CONFIG_FILENAME}`,
     },
     request: (folder: string) =>
-      `Gdy ktoś poprosi o kopię albo usunięcie swoich danych, program potrzebuje bazy${folder === '' ? '' : ` (uruchom w folderze ${folder})`}: napisz ręcznie stonekeep.connector.yaml (packages/docs/engine.md) albo niech zaproponuje go stonekeep setup (najpierw zapyta, czy wysłać do usługi AI nazwy tabel i kolumn, bez danych; z --offline niczego nie wysyła). Potem stonekeep discover pokaże, co obejmie.`,
+      `Gdy ktoś poprosi o kopię albo usunięcie swoich danych, program potrzebuje bazy${folder === '' ? '' : ` (uruchom w folderze ${folder})`}: napisz ręcznie stonekeep.connector.yaml (https://github.com/stonekeep-pl/stonekeep/blob/main/packages/docs/engine.md) albo niech zaproponuje go stonekeep setup (najpierw zapyta, czy wysłać do usługi AI nazwy tabel i kolumn, bez danych; z --offline niczego nie wysyła). Potem stonekeep discover pokaże, co obejmie.`,
     later: 'Dokumentacja RODO, gdy będzie czas:',
     oldWorkflow: (file: string) =>
       `Plik ${file} utworzyła starsza wersja: nie podaje wersji Stonekeep albo nie ocenia zmian (pr). Nadal działa i nie zmieniono go. Nową treść wpisze: stonekeep init --ci github --force (pokaże każdy usunięty wiersz)`,
-    noRules: `Dopóki nie ma zasad klienta w pliku stonekeep.change-policy.yaml, „pr” zatrzymuje zmianę tylko wtedy, gdy są w niej dane, których nie ma w mapie danych (wtedy uruchom scan i zatwierdź mapę), gdy zatrzymuje ją reguła „blocking” z stonekeep.policy.yaml albo gdy porównanie jest niepełne. Wszystko inne tylko pokazuje.`,
+    noRules: `Dopóki nie ma zasad klienta w pliku stonekeep.change-policy.yaml, „pr” zatrzymuje zmianę tylko wtedy, gdy są w niej dane, których nie ma w mapie danych (wtedy uruchom scan i zatwierdź oba pliki, które zapisze: mapę i stonekeep-files.json), gdy zatrzymuje ją reguła „blocking” z stonekeep.policy.yaml albo gdy porównanie jest niepełne. Wszystko inne tylko pokazuje.`,
     step2: (ropa: string, path: string) =>
       `Uzupełnij ${ropa} (cele, podstawy prawne, okresy przechowywania), potem: stonekeep ropa${path} -o rejestr.md`,
     template: (rules: string, blocking: string) =>
@@ -166,6 +173,10 @@ const T = {
     noCi: 'Nie wykryto GitHub ani GitLab, więc nowych pól nic nie pilnuje. Dodaj kontrolę: stonekeep init --ci github. Na razie sprawdzaj sam: stonekeep check',
     waitsFor: (version: string) =>
       `CI wywołuje @stonekeep/cli@${version}, pierwszą wersję z poleceniem pr. Dopóki nie ma jej w npm, kontrola w CI kończy się błędem pobierania, a nie oceną zmiany.`,
+    kitNoCi:
+      'Ten program pochodzi z zestawu pilotażowego, a init nie zapisał pliku CI: taki plik pobierałby Stonekeep z npm, a nie z zestawu. Gotowe zadania są w folderze ci zestawu (ci/github.yml i ci/gitlab.yml), a kroki na początku każdego pliku. Na razie sprawdzaj sam: stonekeep check',
+    kitWorkflow: (spec: string, file: string) =>
+      `Uwaga: zapisane zadanie CI pobiera ${spec} z npm, a ten program pochodzi z zestawu pilotażowego. Gdy npm nie ma tej wersji, zadanie kończy się błędem pobierania (E404 albo ETARGET), a nie oceną zmiany. Wtedy użyj pliku ${file} z zestawu: instaluje Stonekeep z pliku ZIP, a kroki są na jego początku.`,
     gitlabMissing:
       'Kontrola zacznie działać dopiero gdy dodasz powyższe zadanie do .gitlab-ci.yml. Na razie CI niczego nie sprawdza.',
     ciOther: (file: string) =>
@@ -199,6 +210,12 @@ const T = {
       'Note: this project stores sensitive data. Encrypt it and restrict access to these columns.',
     noPii: 'No personal data fields detected. Check by hand: field names may be unusual.',
     files: 'Files:',
+    alreadySet: (n: number) =>
+      `This project is already set up: this time init wrote and changed nothing. ${
+        n === 0
+          ? 'No field with personal data has appeared in the schemas since the map was saved.'
+          : `New since the map was saved: fields with personal data that it lacks (${n}); the line with the exclamation mark below names them.`
+      } The steps under "Next" are the same as the first time.`,
     created: 'created',
     wouldCreate: 'would be created',
     overwritten: 'overwritten',
@@ -231,11 +248,11 @@ const T = {
       settings: `from ${CONFIG_FILENAME}`,
     },
     request: (folder: string) =>
-      `When somebody asks for a copy or the deletion of their data, the program needs the database${folder === '' ? '' : ` (run these in the folder ${folder})`}: write stonekeep.connector.yaml by hand (packages/docs/engine.md), or let stonekeep setup propose it (it first asks whether the names of tables and columns may go to an AI service, no data; with --offline it sends nothing). Then stonekeep discover shows what it covers.`,
+      `When somebody asks for a copy or the deletion of their data, the program needs the database${folder === '' ? '' : ` (run these in the folder ${folder})`}: write stonekeep.connector.yaml by hand (https://github.com/stonekeep-pl/stonekeep/blob/main/packages/docs/engine.md), or let stonekeep setup propose it (it first asks whether the names of tables and columns may go to an AI service, no data; with --offline it sends nothing). Then stonekeep discover shows what it covers.`,
     later: 'GDPR documents, when there is time:',
     oldWorkflow: (file: string) =>
       `${file} was made by an older version: it names no version of Stonekeep or does not judge changes (pr). It still works and was not changed. To replace it: stonekeep init --ci github --force (shows every line it removes)`,
-    noRules: `Until the rules of the client stand in stonekeep.change-policy.yaml, "pr" stops a change only when it holds data that the data map does not have (then run scan and commit the map), when a "blocking" rule of stonekeep.policy.yaml stops it, or when the comparison is incomplete. Everything else it only shows.`,
+    noRules: `Until the rules of the client stand in stonekeep.change-policy.yaml, "pr" stops a change only when it holds data that the data map does not have (then run scan and commit both files it writes: the map and stonekeep-files.json), when a "blocking" rule of stonekeep.policy.yaml stops it, or when the comparison is incomplete. Everything else it only shows.`,
     step2: (ropa: string, path: string) =>
       `Fill in ${ropa} (purposes, legal bases, retention), then: stonekeep ropa${path} -o ropa.md`,
     template: (rules: string, blocking: string) =>
@@ -263,6 +280,10 @@ const T = {
     noCi: 'No GitHub or GitLab was detected, so nothing watches for new fields. Add the check: stonekeep init --ci github. Until then check by hand: stonekeep check',
     waitsFor: (version: string) =>
       `CI calls @stonekeep/cli@${version}, the first version with the command pr. Until it is on npm, the check in CI fails to download it instead of judging the change.`,
+    kitNoCi:
+      'This program comes from the pilot kit, and init wrote no CI file: such a file would fetch Stonekeep from npm, not from the kit. Ready jobs are in the folder ci of the kit (ci/github.yml and ci/gitlab.yml), with the steps at the top of each file. Until then check by hand: stonekeep check',
+    kitWorkflow: (spec: string, file: string) =>
+      `Note: the written CI job fetches ${spec} from npm, and this program comes from the pilot kit. When npm does not have that version, the job fails to download it (E404 or ETARGET) instead of judging the change. Then use ${file} of the kit: it installs Stonekeep from the ZIP, and its steps are at its top.`,
     gitlabMissing:
       'The check starts to work only when you add the job above to .gitlab-ci.yml. Until then CI checks nothing.',
     ciOther: (file: string) =>
@@ -458,6 +479,7 @@ function init(path: string, flags: InitFlags, io: Io): number {
       throw new StonekeepError('CONFIG', t.templateTaken(shown(configFile)));
   }
   const config = template ? resolveConfig(root, template.config) : loadConfig(root);
+  io.progress?.('schemas', lang);
   const result = scan(config);
   const inWords = (w: string): string => printable(lang === 'pl' ? parserProblemPl(w) : w);
   for (const w of result.warnings)
@@ -475,7 +497,8 @@ function init(path: string, flags: InitFlags, io: Io): number {
   const repo = gitRoot(root);
   const projectPath = repo !== undefined ? posix(relative(repo, root)) : '';
   // the workflow would fetch the version on npm, which is another one; the kit has files of its own
-  const ci: Ci = ciFlag !== 'auto' ? (ciFlag as Ci) : PILOT ? 'none' : detectCi(root, repo);
+  const kit = flags.kit ?? fromKit();
+  const ci: Ci = ciFlag !== 'auto' ? (ciFlag as Ci) : kit ? 'none' : detectCi(root, repo);
   const workflow =
     ci === 'github'
       ? planWorkflow(
@@ -483,6 +506,7 @@ function init(path: string, flags: InitFlags, io: Io): number {
           projectPath,
           lang,
           repo === undefined ? 'main' : defaultBranch(repo),
+          kit,
         )
       : undefined;
   const keepMap = existsSync(config.datamapPath) && !flags.force;
@@ -612,16 +636,20 @@ function init(path: string, flags: InitFlags, io: Io): number {
     if (!checked.includes(projectPath)) {
       if (checked.includes(undefined)) unguarded.push(t.ciUnclear(shown(file)));
       else {
-        gitlabSnippet = gitlabJob(projectPath, existing, lang);
+        gitlabSnippet = gitlabJob(projectPath, existing, lang, kit);
         unguarded.push(t.gitlabMissing);
       }
     }
   } else {
-    unguarded.push(t.noCi);
+    // in a kit nothing was looked for, and the file it would advise fetches from npm: name the ready ones
+    unguarded.push(kit ? t.kitNoCi : t.noCi);
   }
   if (repo === undefined && ci !== 'none') unguarded.push(t.noGit);
   if ((workflow !== undefined || gitlabSnippet !== undefined) && aheadOf('pr'))
     notes.push(t.waitsFor(versionFor('pr')));
+  // a job that cannot fetch the program checks nothing: no red check is promised for it
+  if (kit && (gitlabSnippet !== undefined || (workflow !== undefined && 'content' in workflow)))
+    unguarded.push(t.kitWorkflow(CI_PACKAGE, `ci/${ci}.yml`));
 
   io.stdout(`\n${t.files}\n${lines.join('\n')}\n`);
   if (template) {
@@ -671,6 +699,13 @@ function init(path: string, flags: InitFlags, io: Io): number {
       : []),
     ...unguarded,
   ];
+  // a second run: say at once that nothing was done, and the only thing that can be new
+  if (
+    saved !== undefined &&
+    lines.every((l) => l.startsWith('  = ')) &&
+    gitlabSnippet === undefined
+  )
+    io.stdout(`\n${t.alreadySet(missing.length)}\n`);
   if (problems.length > 0) io.stdout(`\n${problems.map((p) => `! ${p}`).join('\n')}\n`);
   if (notes.length > 0) io.stdout(`\n${notes.join('\n')}\n`);
 

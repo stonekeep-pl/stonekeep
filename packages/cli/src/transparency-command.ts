@@ -496,7 +496,7 @@ function cmdRestore(c: Ctx, args: readonly string[]): number {
   );
   out(
     c,
-    '     Dziennik i wznowienie usuwania: packages/docs/wznowienie.md (docs/stonekeep/recovery.md).\n',
+    '     Dziennik i wznowienie usuwania: https://github.com/stonekeep-pl/stonekeep/blob/main/packages/docs/wznowienie.md\n',
   );
   out(
     c,

@@ -37,6 +37,7 @@ import {
 import {
   Interrupted,
   interrupted,
+  inProjectWords,
   readable,
   settledLanguage,
   typed,
@@ -44,10 +45,17 @@ import {
   unexpected,
 } from './hint.js';
 import { refreshCreated } from './created-files.js';
+import type { Working } from './progress.js';
 import { howToAdd } from './missing-package.js';
 import type { Review } from './review-command.js';
 import { saveForUndo } from './undo-copy.js';
-import { mapProblemPl, mapTooLargePl, noTableRightPl, parserProblemPl } from './parser-pl.js';
+import {
+  mapAboveEn,
+  mapProblemPl,
+  mapTooLargePl,
+  noTableRightPl,
+  parserProblemPl,
+} from './parser-pl.js';
 import {
   because,
   categoryName,
@@ -76,6 +84,12 @@ export interface Io {
   /** Interactive prompt; only present when stdin is a terminal. */
   ask?: (question: string) => Promise<string>;
   color?: boolean;
+  /**
+   * A word before a long run, by the name of the work; wiped by the next thing that is printed, and `''`
+   * wipes it. Only present where a person watches a terminal (`progress.ts`). Never call it for a result
+   * that a program reads.
+   */
+  progress?: (what: Working | '', lang?: 'pl' | 'en') => void;
 }
 
 /** Exported for the test: a terminal is two streams. */
@@ -129,6 +143,32 @@ const defaultIo = (): Io => ({
   ...(process.stdin.isTTY ? { ask: askTerminal } : {}),
   color: process.stdout.isTTY && !('NO_COLOR' in process.env),
 });
+
+/**
+ * The same with a word before a long run, where a person watches the terminal. The few lines that draw it
+ * are loaded only there: a pipe, a file and a build never pay for them.
+ */
+async function watchedIo(): Promise<Io> {
+  const io = defaultIo();
+  if (!process.stderr.isTTY) return io;
+  const status = (await import('./progress.js')).statusLine(process.stderr, process.env);
+  if (!status.working) return io;
+  const ask = io.ask;
+  return {
+    ...io,
+    stdout: status.before(io.stdout),
+    stderr: status.before(io.stderr),
+    ...(ask
+      ? {
+          ask: (question: string) => {
+            status.clear();
+            return ask(question);
+          },
+        }
+      : {}),
+    progress: status.working,
+  };
+}
 
 function pad(s: string, n: number): string {
   return s.length >= n ? s : s + ' '.repeat(n - s.length);
@@ -261,6 +301,7 @@ function runScan(
   const before = flags.dryRun ? undefined : refuseToReplace(config);
   // the map before this scan, also in a dry run: a file it has fields from must not be lost unseen
   const earlier = before ?? (flags.dryRun ? mapIfReadable(config.datamapPath) : undefined);
+  if (!flags.json) io.progress?.('schemas', lang);
   const scanned = scan(config, {}, earlier);
   const result = {
     ...scanned,
@@ -290,6 +331,7 @@ function runScan(
       : EXIT_OK;
   const said: string[] = [];
   if (tooLarge !== undefined) said.push(lang === 'pl' ? mapTooLargePl(tooLarge) : tooLarge);
+  let listWritten = false;
   if (!flags.dryRun && !nothing && tooLarge === undefined) {
     const copy = join(root, MIGRATION_BACKUP_FILENAME);
     if (before?.version === 1 && map.version === 2) {
@@ -303,7 +345,7 @@ function runScan(
       }
     }
     writeDataMap(config.datamapPath, map);
-    refreshCreated(root, config.datamapPath);
+    listWritten = refreshCreated(root, config.datamapPath);
   }
 
   if (flags.json) {
@@ -367,7 +409,10 @@ function runScan(
         ? t.mapLeft
         : t.mapNotWritten
       : t.wrote(shown);
-  io.stdout(`${done}\n${t.disclaimer}\n`);
+  const also = listWritten
+    ? `${t.wroteList(slashed(shown), slashed(relative(io.cwd, join(root, 'stonekeep-files.json'))))}\n`
+    : '';
+  io.stdout(`${done}\n${also}${t.disclaimer}\n`);
   return whole;
 }
 
@@ -581,13 +626,21 @@ async function runCheck(
         : 'text'
       : (flags.format as Format);
   if (!['text', 'json', 'github', 'sarif', 'markdown'].includes(format)) {
-    io.stderr(
-      `error: unknown --format "${String(flags.format)}" (expected text, json, github, sarif or markdown)\n`,
+    usageProblem(
+      io,
+      flags.lang,
+      `unknown --format "${String(flags.format)}" (expected text, json, github, sarif or markdown)`,
+      resolve(io.cwd, path),
     );
     return EXIT_ERROR;
   }
   if (format === 'markdown' && flags.base === undefined) {
-    io.stderr('error: --format markdown describes changes, so it needs --base <ref>\n');
+    usageProblem(
+      io,
+      flags.lang,
+      '--format markdown describes changes, so it needs --base <ref>',
+      resolve(io.cwd, path),
+    );
     return EXIT_ERROR;
   }
   const root = resolve(io.cwd, path);
@@ -598,6 +651,7 @@ async function runCheck(
   const lang = languageOf(flags.lang, config);
   io.stderr(unknownCategoryLines(config, lang));
   const datamap = readDataMap(config.datamapPath);
+  if (format === 'text') io.progress?.('schemas', lang);
   const result = check(config, datamap, {
     strict: flags.strict,
     allowIncomplete: flags.allowIncomplete,
@@ -651,6 +705,16 @@ const SUBCOMMANDS: ReadonlySet<string> = new Set([
   'ankieta',
   'questionnaire',
 ]);
+
+/** Every name that starts a command, for the answer to one that starts none. A test runs each of them. */
+export const COMMAND_NAMES: readonly string[] = [
+  ...['init', 'scan', 'check', 'policy', 'migracja', 'migrate-map', 'odlacz', 'detach'],
+  ...['pr', 'zmiany', 'wydanie', 'release', 'flows', 'report', 'raport', 'przejrzystosc'],
+  ...['transparency', 'panel', 'porady', 'advise', 'dokumenty', 'documents', 'ropa', 'breach'],
+  ...['breach-card', 'ankieta', 'questionnaire', 'setup', 'skill', 'discover', 'delete', 'export'],
+  ...['mask', 'request-status', 'retention', 'przechowywanie', 'evidence', 'zamowienia', 'orders'],
+  ...['shop', 'sklep', 'help'],
+];
 
 const REPOSITORY_COMMANDS = new Set(['pr', 'zmiany', 'wydanie', 'release', 'report', 'init']);
 /** Every option of the commands that do not parse their own arguments. The help has to name each. */
@@ -755,12 +819,20 @@ export const OPTIONS = {
   version: { type: 'boolean', short: 'v', default: false },
 } as const;
 
+const slashed = (path: string): string => path.replace(/\\/g, '/');
+
+/** A command typed in a way it does not take, said in the language of the project. */
+function usageProblem(io: Io, asked: string | undefined, english: string, root = io.cwd): void {
+  const said = settledLanguage(asked, root) === 'en' ? english : mapProblemPl(english);
+  io.stderr(`error: ${said}\n`);
+}
+
 const readsRepository = (argv: readonly string[]): boolean =>
   REPOSITORY_COMMANDS.has(argv[0] ?? '') ||
   argv.some((a) => a === '--base' || a.startsWith('--base='));
 
-export async function main(argv: readonly string[], given: Io = defaultIo()): Promise<number> {
-  const io = readable(given);
+export async function main(argv: readonly string[], given?: Io): Promise<number> {
+  const io = inProjectWords(readable(given ?? (await watchedIo())), argv);
   // a command that reads the repository reads it once; the panel serves for hours and reads it anew
   // for each request. The core is loaded here only for those commands, which load it anyway.
   const close = readsRepository(argv)
@@ -771,6 +843,8 @@ export async function main(argv: readonly string[], given: Io = defaultIo()): Pr
   } catch (error) {
     return error instanceof Interrupted ? interrupted(io) : unexpected(error, io);
   } finally {
+    // a command that printed nothing leaves no word behind either
+    io.progress?.('');
     close();
   }
 }
@@ -802,9 +876,12 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
       options: OPTIONS,
     });
   } catch (error) {
-    io.stderr(
-      `error: ${errorMessage(error)}\n${(await import('./help.js')).seeHelp(typedCommand(io.env))}`,
-    );
+    const { parseProblemPl } = await import('./usage-pl.js');
+    const said =
+      settledLanguage(undefined, io.cwd) === 'en'
+        ? errorMessage(error)
+        : parseProblemPl(error, Object.keys(OPTIONS));
+    io.stderr(`error: ${said}\n${(await import('./help.js')).seeHelp(typedCommand(io.env))}`);
     return EXIT_ERROR;
   }
 
@@ -827,14 +904,14 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
     return command === undefined && !values.help ? EXIT_ERROR : EXIT_OK;
   }
   if (extra.length > 0) {
-    io.stderr(`error: unexpected arguments: ${extra.join(' ')}\n`);
+    usageProblem(io, values.lang, `unexpected arguments: ${extra.join(' ')}`);
     return EXIT_ERROR;
   }
 
   try {
     if (command === 'setup' || command === 'skill') {
       if (rest.length > 0) {
-        io.stderr(`error: unexpected arguments: ${rest.join(' ')}\n`);
+        usageProblem(io, values.lang, `unexpected arguments: ${rest.join(' ')}`);
         return EXIT_ERROR;
       }
       const { runAiCommand } = await import('./ai-commands.js');
@@ -989,7 +1066,7 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
     }
     if (isEngine) {
       if (rest.length > 0) {
-        io.stderr(`error: unexpected arguments: ${rest.join(' ')}\n`);
+        usageProblem(io, values.lang, `unexpected arguments: ${rest.join(' ')}`);
         return EXIT_ERROR;
       }
       const { runEngineCommand } = await import('./engine-commands.js');
@@ -1026,7 +1103,7 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
     }
     if (command === 'breach-card') {
       if (rest.length > 0) {
-        io.stderr(`error: unexpected arguments: ${rest.join(' ')}\n`);
+        usageProblem(io, values.lang, `unexpected arguments: ${rest.join(' ')}`);
         return EXIT_ERROR;
       }
       const { runBreachCardCommand } = await import('./breach-card-command.js');
@@ -1045,7 +1122,7 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
     }
     const { lang } = values;
     if ((command === 'scan' || command === 'check') && lang !== undefined && !isLang(lang)) {
-      io.stderr(`error: unknown --lang "${lang}" (expected pl or en)\n`);
+      usageProblem(io, undefined, `unknown --lang "${lang}" (expected pl or en)`);
       return EXIT_ERROR;
     }
     const spoken = lang !== undefined && isLang(lang) ? lang : undefined;
@@ -1202,11 +1279,15 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
           io,
         );
       }
-      default:
-        io.stderr(
-          `error: unknown command "${command}"\n${(await import('./help.js')).seeHelp(typedCommand(io.env))}`,
-        );
+      default: {
+        const { unknownCommandPl } = await import('./usage-pl.js');
+        const said =
+          settledLanguage(values.lang, io.cwd) === 'en'
+            ? `unknown command "${command}"`
+            : unknownCommandPl(command, COMMAND_NAMES);
+        io.stderr(`error: ${said}\n${(await import('./help.js')).seeHelp(typedCommand(io.env))}`);
         return EXIT_ERROR;
+      }
     }
   } catch (error) {
     if (error instanceof MissingPackageError) {
@@ -1221,7 +1302,7 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
           values.config && resolve(io.cwd, values.config),
         ) === 'en';
       const said = english
-        ? error.message
+        ? mapAboveEn(error.message)
         : ((await import('./category-help.js')).wrongCategoryPl(error) ??
           mapProblemPl(error.message));
       io.stderr(`error: ${typed(said, io.env)}\n`);

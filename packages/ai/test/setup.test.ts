@@ -20,6 +20,8 @@ import {
   type ProposalProvider,
   type SetupOptions,
 } from '../src/index.js';
+import { cutMark, cutMarksPl, renderProposal } from '../src/render.js';
+import { warningPl } from '../src/setup.js';
 
 const FIXTURE = fileURLToPath(new URL('../../../fixtures/postgres-shop/', import.meta.url));
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
@@ -96,6 +98,69 @@ describe('stonekeep setup (interactive diff)', () => {
     expect(out).toContain('STONEKEEP_DATABASE_URL');
   });
 
+  it('the file of a Polish project explains itself in Polish; its keys stay as the program reads them', async () => {
+    const r = await runSetup(options(heuristicProvider, 'tak'));
+    const file = readFileSync(join(dir, 'stonekeep.connector.yaml'), 'utf8');
+    expect(file).toBe(r.yaml);
+    const comments = file.split('\n').filter((l) => l.startsWith('#'));
+    expect(comments).toEqual([
+      '# stonekeep.connector.yaml: propozycja polecenia `stonekeep setup`, tylko z nazw tabel i kolumn.',
+      '# Sprawdź każdy wpis: to punkt wyjścia, a nie porada prawna.',
+      '# Uwagi do sprawdzenia:',
+      '#  - Propozycja z reguł programu, bez sieci: sprawdź każdy wpis przed użyciem.',
+    ]);
+    expect(file).not.toContain('\u2014');
+    // the same file for the program, whatever the language of its comments
+    expect(loadConnectorConfig(join(dir, 'stonekeep.connector.yaml')).config.subject).toEqual({
+      table: 'users',
+      key: 'id',
+    });
+  });
+
+  it('the file of an English project, and the result for programs, keep the English words', async () => {
+    writeFileSync(join(dir, 'stonekeep.config.json'), JSON.stringify({ language: 'en' }));
+    const unknown: Proposal = {
+      subject: { table: 'users', key: 'id' },
+      retain: [],
+      foreignKeys: [],
+      exclude: [],
+      mask: [{ table: 'nie_ma', column: 'email', strategy: 'email' }],
+      notes: [],
+    };
+    const provider = { name: 'fake', model: 'm', propose: () => Promise.resolve(unknown) };
+    const en = await runSetup(options(provider, 'n'));
+    expect(en.yaml).toMatch(/^# stonekeep\.connector\.yaml — proposed by `stonekeep setup`/);
+    expect(out).toContain('warning: mask: unknown table "nie_ma" dropped\n');
+    out = '';
+    rmSync(join(dir, 'stonekeep.config.json'));
+    const pl = await runSetup(options(provider, 'n'));
+    expect(out).toContain('uwaga: mask: pominięto tabelę „nie_ma”, bo nie ma jej w schemacie\n');
+    expect(out).toMatch(
+      /^Wysyłam same nazwy ze schematu \(tabele: \d+, kolumny: \d+; bez wartości z bazy\) do fake\.\.\.$/m,
+    );
+    expect(out).not.toMatch(/Sending schema metadata|^warning:/m);
+    // the list in the result is read by programs: the same in both runs
+    expect(pl.warnings).toEqual(en.warnings);
+    expect(pl.warnings).toEqual(['mask: unknown table "nie_ma" dropped']);
+  });
+
+  it('a warning nobody listed is shown as the planner wrote it', () => {
+    expect(warningPl('a sentence of tomorrow')).toBe('a sentence of tomorrow');
+    // a name that was cut carries its mark in Polish as well; an English file keeps the English mark
+    expect(warningPl('mask: unknown table "abc... [cut, 1000 characters]" dropped')).toBe(
+      'mask: pominięto tabelę „abc... [ucięto, cały tekst ma znaków: 1000]”, bo nie ma jej w schemacie',
+    );
+    expect(cutMark(1000, 'en')).toBe('[cut, 1000 characters]');
+    expect(cutMarksPl('nothing was cut here')).toBe('nothing was cut here');
+    expect(warningPl('retain.anonymize: unknown column "t.c" dropped')).toBe(
+      'retain.anonymize: pominięto kolumnę „t.c”, bo nie ma jej w schemacie',
+    );
+    expect(warningPl('invalid: subject.key: Required')).toBe('błędny wpis: subject.key: Required');
+    expect(
+      warningPl('mask: hidden column "users.email" is personal data but has no strategy'),
+    ).toBe('mask: ukryta kolumna „users.email” zawiera dane osobowe, ale nie ma strategii');
+  });
+
   it('only sends schema metadata (names, types, classifications)', async () => {
     let sent = '';
     const spy: ProposalProvider = {
@@ -138,7 +203,9 @@ describe('stonekeep setup (interactive diff)', () => {
       ],
     };
     await runSetup(options({ name: 'fake', propose: () => Promise.resolve(invented) }, 'Y'));
-    expect(out).toContain('unknown table "customers_v2" dropped');
+    expect(out).toContain(
+      'uwaga: mask: pominięto tabelę „customers_v2”, bo nie ma jej w schemacie\n',
+    );
     const loaded = loadConnectorConfig(join(dir, 'stonekeep.connector.yaml'));
     expect(loaded.config.connection.urlEnv).toBe('SHOP_DATABASE_URL');
     expect(loaded.config.consent?.secretEnv).toBe('LEDGER_SECRET');
@@ -160,6 +227,29 @@ describe('stonekeep setup (interactive diff)', () => {
     });
     expect(subject).toEqual({ table: 'klienci', key: 'id' });
     expect(retain.map((r) => r.table)).toEqual(['faktury']);
+    // the reason of the local rules is Polish in a Polish file, English in an English one, and a reason
+    // that a model wrote is never replaced
+    const metadata = {
+      entities: [
+        { name: 'klienci', columns: [column('id'), column('email', 'email')] },
+        { name: 'faktury', columns: [column('id'), column('klient_id'), column('numer')] },
+      ],
+    };
+    const proposal = heuristicProposal(metadata);
+    expect(renderProposal(proposal, metadata, undefined, { lang: 'pl' }).yaml).toContain(
+      'reason: Dokumenty księgowe zwykle trzeba przechowywać przez okres wymagany prawem (sprawdź, jaki)',
+    );
+    expect(renderProposal(proposal, metadata, undefined, { lang: 'pl' }).yaml).not.toContain(
+      'Accounting records',
+    );
+    expect(renderProposal(proposal, metadata).yaml).toContain('reason: Accounting records are');
+    const own = {
+      ...proposal,
+      retain: proposal.retain.map((r) => ({ ...r, reason: 'Art. 74 ustawy' })),
+    };
+    expect(renderProposal(own, metadata, undefined, { lang: 'pl' }).yaml).toContain(
+      'reason: Art. 74 ustawy',
+    );
     expect(foreignKeys).toContainEqual({
       table: 'wiadomosci',
       column: 'klient_id',
@@ -258,11 +348,14 @@ describe('stonekeep setup (interactive diff)', () => {
       // eslint-disable-next-line no-control-regex
       expect(text).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e]/);
       expect(text.length).toBeLessThan(40_000);
-      expect(text).toContain('# Notes written by the model model-x, not by Stonekeep.');
-      expect(text).toContain('[cut, 1000000 characters]');
-      expect(text).toContain('4982 more notes left out');
+      expect(text).toContain('# Te uwagi napisał model model-x, a nie Stonekeep. Mogą być błędne:');
+      expect(text).toContain('[ucięto, cały tekst ma znaków: 1000000]');
+      expect(text).not.toMatch(/\[cut, \d+ characters\]/);
+      expect(text).toContain('[pominięto kolejne uwagi: 4982]');
     }
-    expect(out).toContain('more warnings are not shown');
+    expect(out).toMatch(/^uwaga: nie pokazano kolejnych ostrzeżeń: \d+$/m);
+    expect(out).toMatch(/^uwaga: mask: pominięto tabelę „.*”, bo nie ma jej w schemacie$/m);
+    expect(out).not.toMatch(/^warning: /m);
     expect(r.saved).toBe(true);
     const { config } = loadConnectorConfig(join(dir, 'stonekeep.connector.yaml'));
     expect(config.subject.table).toBe('users');

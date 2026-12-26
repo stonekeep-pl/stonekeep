@@ -26,6 +26,7 @@ import {
 import { compareRevisions } from './changes.js';
 import { settledLanguage, typed, unexpected } from './hint.js';
 import { mapProblemPl } from './parser-pl.js';
+import { parseProblemPl } from './usage-pl.js';
 import { withNewNames } from './option-names.js';
 import { projectName } from './project-name.js';
 import type { Io } from './index.js';
@@ -75,6 +76,27 @@ const inside = (parent: string, child: string): boolean => {
   return r === '' || (!r.startsWith('..') && !isAbsolute(r));
 };
 
+const RELEASE_OPTIONS = {
+  base: { type: 'string' },
+  client: { type: 'string' },
+  out: { type: 'string', short: 'o' },
+  technical: { type: 'string' },
+  project: { type: 'string' },
+  release: { type: 'string' },
+  previous: { type: 'string' },
+  labels: { type: 'string' },
+  datamap: { type: 'string', short: 'd' },
+  demonstration: { type: 'boolean', default: false },
+  help: { type: 'boolean', short: 'h', default: false },
+} as const;
+
+/**
+ * About the texts of the report, not about the columns of the schema: `imie` and `nazwisko` as names of
+ * fields are recognised, and a name that somebody typed into an answer or a name of a client is not.
+ */
+export const NAMES_NOTE_PL =
+  'Uwaga: w tekstach, które trafiają do raportu (odpowiedzi z zasad, nazwa klienta i projektu, nazwy plików), program nie rozpoznaje wpisanych tam imion ani nazwisk. To nie dotyczy pól schematu: te rozpoznaje po nazwach. Przeczytaj raport, zanim go wyślesz.';
+
 export async function runReleaseCommand(args: readonly string[], io: Io): Promise<number> {
   const fail = (message: string): number => {
     io.stderr(`error: ${typed(message, io.env)}\n`);
@@ -85,22 +107,14 @@ export async function runReleaseCommand(args: readonly string[], io: Io): Promis
     ({ values } = parseArgs({
       args: withNewNames('wydanie', args),
       strict: true,
-      options: {
-        base: { type: 'string' },
-        client: { type: 'string' },
-        out: { type: 'string', short: 'o' },
-        technical: { type: 'string' },
-        project: { type: 'string' },
-        release: { type: 'string' },
-        previous: { type: 'string' },
-        labels: { type: 'string' },
-        datamap: { type: 'string', short: 'd' },
-        demonstration: { type: 'boolean', default: false },
-        help: { type: 'boolean', short: 'h', default: false },
-      },
+      options: RELEASE_OPTIONS,
     }));
   } catch (error) {
-    return fail(errorMessage(error));
+    return fail(
+      settledLanguage(undefined, io.cwd) === 'en'
+        ? errorMessage(error)
+        : parseProblemPl(error, Object.keys(RELEASE_OPTIONS)),
+    );
   }
   if (values.help) {
     io.stdout(typed(HELP, io.env));
@@ -127,6 +141,7 @@ export async function runReleaseCommand(args: readonly string[], io: Io): Promis
   }
   try {
     const day = today(io);
+    io.progress?.('compare', settledLanguage(undefined, io.cwd) === 'en' ? 'en' : 'pl');
     const { config, changes, review, proposed, checked } = await compareRevisions(io.cwd, {
       base,
       today: day,
@@ -222,9 +237,7 @@ export async function runReleaseCommand(args: readonly string[], io: Io): Promis
     );
     // the report for the client names no files, and whoever runs this has to know which one
     for (const gap of changes.gaps) io.stderr(`Dla zespołu: ${printable(gap)}\n`);
-    io.stderr(
-      'Uwaga: program nie rozpoznaje imion ani nazwisk. Przeczytaj raport, zanim go wyślesz.\n',
-    );
+    io.stderr(`${NAMES_NOTE_PL}\n`);
     return changes.ok && report.state !== 'incomplete' ? 0 : 1;
   } catch (error) {
     if (!(error instanceof StonekeepError)) return unexpected(error, io);

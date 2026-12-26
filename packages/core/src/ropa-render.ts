@@ -202,7 +202,7 @@ const PL: Labels = {
     'uncovered-entity': (s) =>
       `encja \`${s}\` zawiera dane osobowe, ale żadna czynność przetwarzania jej nie obejmuje`,
     'incomplete-map': () =>
-      'mapa danych pochodzi ze skanu, który nie odczytał wszystkich plików schematu, więc może brakować kategorii danych; uruchom „stonekeep scan”, aż będzie pełny',
+      'mapa danych pochodzi ze skanu, który nie odczytał albo nie ocenił wszystkich plików schematu, więc może brakować kategorii danych; uruchom „stonekeep scan”, aż będzie pełny',
   },
 };
 
@@ -271,6 +271,11 @@ function activityTable(l: Labels, a: RopaActivity): string {
 function issueLine(l: Labels, issue: RopaIssue): string {
   const where = issue.activity !== undefined ? `\`${cell(issue.activity)}\`: ` : '';
   return `- ${where}${l.issues[issue.code](cell(issue.subject ?? ''))}`;
+}
+
+/** One open point as a sentence for a terminal, in the given language: the words of the document. */
+export function ropaIssueText(issue: RopaIssue, language: RopaLanguage): string {
+  return issueLine(LABELS[language], issue).slice(2);
 }
 
 /** Render the record as Markdown in the record's language. */

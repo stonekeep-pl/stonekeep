@@ -361,6 +361,10 @@ describe('a version compared with itself', () => {
       expect(code).toBe(0);
       expect(out.split('\n')[1]).toMatch(/^Porównano wersję z nią samą/);
       expect(out).not.toContain('Nic nie wymaga decyzji');
+      // what happened, what is still seen, and the next step
+      expect(out).toContain('wersja podana w --base to ta, na której teraz pracujesz');
+      expect(out).toContain('których jeszcze nie zapisano w repozytorium (bez git commit)');
+      expect(out).toContain('podaj starszą wersję, np. --base HEAD~1');
       expect((await p.pr()).items).toEqual([]);
     }
     const md = (await p.run('pr', '--base', 'main', '--format', 'markdown')).out;
@@ -385,6 +389,18 @@ describe('a version compared with itself', () => {
     const r = await p.run('pr', '--base', 'HEAD');
     expect(r.code).toBe(1);
     expect(r.out.split('\n')[1]).toMatch(/^Porównano wersję z nią samą.*Zmiana zatrzymana/);
+    expect(r.out).toContain('których jeszcze nie zapisano w repozytorium (bez git commit)');
+    // something was seen, so the advice to look further back would only distract
+    expect(r.out).not.toContain('podaj starszą wersję');
+    // and an ordinary comparison says none of it
+    execFileSync('git', ['add', '-A'], { cwd: p.dir });
+    execFileSync(
+      'git',
+      ['-c', 'user.name=t', '-c', 'user.email=t@example.test', 'commit', '-q', '-m', 'zapisane'],
+      { cwd: p.dir },
+    );
+    const earlier = await p.run('pr', '--base', 'HEAD~1');
+    expect(earlier.out).not.toMatch(/Porównano wersję z nią samą|bez git commit/);
   });
 });
 

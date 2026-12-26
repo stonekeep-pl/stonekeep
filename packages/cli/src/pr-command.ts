@@ -21,6 +21,7 @@ import {
 import { compareRevisions } from './changes.js';
 import { settledLanguage, typed, unexpected } from './hint.js';
 import { mapProblemPl } from './parser-pl.js';
+import { parseProblemPl } from './usage-pl.js';
 import type { Io } from './index.js';
 
 const FORMATS = ['text', 'markdown', 'json', 'sarif', 'github', 'gitlab'] as const;
@@ -75,6 +76,17 @@ export function renderChanges(
   }
 }
 
+const PR_OPTIONS = {
+  base: { type: 'string' },
+  format: { type: 'string', default: 'text' },
+  zapisz: { type: 'string', multiple: true, default: [] as string[] },
+  'przeglad-zatrzymuje': { type: 'boolean', default: false },
+  'allow-incomplete': { type: 'boolean', default: false },
+  config: { type: 'string', short: 'c' },
+  datamap: { type: 'string', short: 'd' },
+  help: { type: 'boolean', short: 'h', default: false },
+} as const;
+
 export async function runPrCommand(args: readonly string[], io: Io): Promise<number> {
   const fail = (message: string): number => {
     io.stderr(`error: ${typed(message, io.env)}\n`);
@@ -86,19 +98,14 @@ export async function runPrCommand(args: readonly string[], io: Io): Promise<num
       args: [...args],
       allowPositionals: true,
       strict: true,
-      options: {
-        base: { type: 'string' },
-        format: { type: 'string', default: 'text' },
-        zapisz: { type: 'string', multiple: true, default: [] },
-        'przeglad-zatrzymuje': { type: 'boolean', default: false },
-        'allow-incomplete': { type: 'boolean', default: false },
-        config: { type: 'string', short: 'c' },
-        datamap: { type: 'string', short: 'd' },
-        help: { type: 'boolean', short: 'h', default: false },
-      },
+      options: PR_OPTIONS,
     });
   } catch (error) {
-    return fail(errorMessage(error));
+    return fail(
+      settledLanguage(undefined, io.cwd) === 'en'
+        ? errorMessage(error)
+        : parseProblemPl(error, Object.keys(PR_OPTIONS)),
+    );
   }
   const { values, positionals } = parsed;
   if (values.help) {
@@ -119,6 +126,9 @@ export async function runPrCommand(args: readonly string[], io: Io): Promise<num
   }
   try {
     const from = (p: string | undefined) => (p === undefined ? undefined : resolve(io.cwd, p));
+    // a result for a program gets no word, also where a person happens to watch
+    if (format === 'text' || format === 'markdown')
+      io.progress?.('compare', settledLanguage(undefined, io.cwd) === 'en' ? 'en' : 'pl');
     const { changes, review } = await compareRevisions(resolve(io.cwd, positionals[0] ?? '.'), {
       base: values.base,
       config: from(values.config),

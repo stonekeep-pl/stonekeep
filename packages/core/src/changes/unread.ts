@@ -105,6 +105,12 @@ const QUIET_EXTENSIONS = new Set(
     'map snap',
   ].flatMap((x) => x.split(' ')),
 );
+/**
+ * A copy that this program leaves beside its own settings before it writes into them
+ * (`stonekeep.connector.yaml.kopia-1`, `.github/workflows/stonekeep.yml.kopia-1`): as quiet as the file it
+ * copies. Only its own names, and only settings: `x.ts.kopia-1` stays a file that nobody checked.
+ */
+const OWN_BACKUP = /^stonekeep[.-]?[\w.-]*\.(?:ya?ml|json)\.kopia-\d+$/;
 /** Without an extension, or with one that says nothing. */
 const QUIET_NAMES =
   /^(?:\..+|licen[cs]e|copying|notice|authors|contributors|codeowners|readme|changelog|version|dockerfile|containerfile|makefile|procfile|go\.mod|dockerfile\..+)$/i;
@@ -155,7 +161,8 @@ export function kindOfFile(
   const language =
     name.startsWith('.') && name.indexOf('.', 1) < 0 ? undefined : LANGUAGE_OF.get(ext);
   if (language !== undefined) return { kind: 'code', name: language };
-  if (QUIET_NAMES.test(name) || QUIET_EXTENSIONS.has(ext)) return { kind: 'quiet' };
+  if (QUIET_NAMES.test(name) || QUIET_EXTENSIONS.has(ext) || OWN_BACKUP.test(name))
+    return { kind: 'quiet' };
   if (text()?.startsWith('#!') === true) return { kind: 'code', name: 'skrypt' };
   return { kind: 'unknown', name: ext === '' ? '' : `.${ext}`.slice(0, 20) };
 }

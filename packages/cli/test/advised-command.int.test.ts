@@ -60,7 +60,7 @@ const run = async (
       : {}),
   };
   const code = await main([...BASE, ...args], io);
-  expect(out).not.toMatch(/błąd bazy|\[DATABASE\]|Database error/);
+  expect(out).not.toMatch(/błąd bazy|\[DATABASE\]|Database error|Baza zgłosiła błąd/);
   return { code, out };
 };
 const words = (line: string | undefined): string[] =>

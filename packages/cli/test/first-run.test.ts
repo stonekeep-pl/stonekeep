@@ -72,3 +72,28 @@ it('after init there is a way to the request of a person', async () => {
   expect(out).toMatch(/stonekeep(?:\.cmd)? setup/);
   expect(out).toMatch(/stonekeep(?:\.cmd)? discover/);
 });
+
+it('a guide is named by an address that opens, not by a path inside the sources of Stonekeep', async () => {
+  put('db/1.sql', USERS);
+  const { out } = await run('init', '--ci', 'none');
+  expect(out).toContain(
+    '(https://github.com/stonekeep-pl/stonekeep/blob/main/packages/docs/engine.md)',
+  );
+  expect(out).not.toMatch(/[( ]packages\/docs\//);
+  // the same for the first engine command without its file
+  const none = await run('discover');
+  expect(none.code).toBe(2);
+  expect(none.all).toContain(
+    'według https://github.com/stonekeep-pl/stonekeep/blob/main/packages/docs/engine.md',
+  );
+  expect(none.all).not.toMatch(/ packages\/docs\//);
+});
+
+it('one open field is "którego", several are "których"', async () => {
+  put('db/1.sql', `${USERS}CREATE TABLE opinie (id int PRIMARY KEY, email text, tresc text);\n`);
+  const one = await run('scan', '--dry-run');
+  expect(one.out).toMatch(/Sprawdź sam: 1 pole, którego nazwa nie rozstrzyga/);
+  put('db/2.sql', 'CREATE TABLE zgloszenia (id int PRIMARY KEY, email text, uwagi text);\n');
+  const two = await run('scan', '--dry-run');
+  expect(two.out).toMatch(/Sprawdź sam: 2 pola, których nazwa nie rozstrzyga/);
+});

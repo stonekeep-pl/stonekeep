@@ -1,4 +1,5 @@
-import { mapProblemPl } from './parser-pl.js';
+import { mapProblemPl, setAddressVariable } from './parser-pl.js';
+import { categoryName } from './scan-text.js';
 import { constants, copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import {
@@ -251,20 +252,45 @@ function subjectFrom(flags: EngineFlags, io: Io): string {
   return value;
 }
 
-function printDiscovery(r: DiscoveryResult, io: Io): void {
-  io.stdout(`Schema "${r.schema}", subject ${r.subject.table}.${r.subject.key}\n`);
-  const w = r.tables.reduce((w, t) => Math.max(w, t.name.length), 5);
+/** What ties a table to the person, in words. The words of the connector file stand beside those it has. */
+const ROLE_PL: Readonly<Record<DiscoveryResult['tables'][number]['role'], string>> = {
+  subject: 'osoba',
+  'subject-data': 'dane osoby',
+  retained: 'zostaje (retain)',
+  excluded: 'pominięta (exclude)',
+  unrelated: 'bez powiązania',
+};
+
+/** Exported for the test: the text is made from a result alone, without a database. */
+export function printDiscovery(r: DiscoveryResult, io: Io): void {
+  io.stdout(
+    `Schemat „${r.schema}”. Osobę opisuje tabela ${r.subject.table}, jej klucz to kolumna ${r.subject.key}.\n`,
+  );
+  const head = ['Tabela', 'Rola', 'Kolumny z danymi osobowymi'] as const;
+  const w = r.tables.reduce((w, t) => Math.max(w, t.name.length), head[0].length);
+  const roles = Math.max(...Object.values(ROLE_PL).map((x) => x.length));
+  const row = (name: string, role: string, columns: string): string =>
+    `  ${pad(name, w)}  ${pad(role, roles)}  ${columns}`.trimEnd() + '\n';
+  io.stdout(row(...head));
   for (const t of r.tables) {
     const pii = t.columns
       .filter((c) => c.pii)
-      .map((c) => `${c.name}:${c.pii?.category ?? ''}${c.pii?.question !== undefined ? '?' : ''}`);
-    io.stdout(
-      `  ${pad(t.name, w)}  ${pad(t.role, 12)}  ${pii.length > 0 ? `PII ${pii.join(', ')}` : ''}\n`.replace(
-        /\s+\n$/,
-        '\n',
-      ),
-    );
+      .map(
+        (c) =>
+          `${c.name} (${categoryName(c.pii?.category ?? '', 'pl')})${c.pii?.question !== undefined ? '?' : ''}`,
+      );
+    io.stdout(row(t.name, ROLE_PL[t.role], pii.join(', ')));
   }
+  if (r.tables.some((t) => t.columns.some((c) => c.pii?.question !== undefined)))
+    io.stdout('Znak „?”: nazwa kolumny nie rozstrzyga, czy to dane osobowe. Sprawdź sam.\n');
+  const apart = r.tables
+    .filter((t) => t.role === 'unrelated' && t.columns.some((c) => c.pii))
+    .map((t) => t.name);
+  if (apart.length > 0)
+    io.stdout(
+      `Bez powiązania z osobą, a z danymi osobowymi: ${apart.join(', ')}. Usunięcie i kopia same ich nie obejmą. ` +
+        `Dopisz powiązanie (tables.<tabela>.foreignKeys w ${CONNECTOR_CONFIG_FILENAME}) albo rozstrzygnij je przy wniosku, gdy delete lub export znajdzie tam wartość tej osoby.\n`,
+    );
   const soft = r.foreignKeys.filter((fk) => fk.source === 'config');
   if (soft.length > 0) {
     io.stdout(
@@ -501,6 +527,10 @@ function printQuestions(r: DeleteResult, io: Io): void {
     );
 }
 
+/** The first and only line about the database when the key matches nobody. */
+export const NOBODY_PL =
+  'Nie ma osoby o tym kluczu: niczego nie próbowano zmienić. Sprawdź klucz: to wartość kolumny subject.key z stonekeep.connector.yaml, taka jak w bazie.';
+
 const ACTION: Readonly<Record<DeleteResult['steps'][number]['action'], string>> = {
   delete: 'usuń',
   detach: 'odłącz',
@@ -509,6 +539,11 @@ const ACTION: Readonly<Record<DeleteResult['steps'][number]['action'], string>> 
 };
 
 function printDelete(r: DeleteResult, io: Io): void {
+  // nobody has this key: that comes first, and a plan of rows that are none would only hide it
+  if (r.subjectFound === false) {
+    io.stdout(`${NOBODY_PL}\n`);
+    return;
+  }
   io.stdout(
     `${r.mode === 'delete' ? 'Plan usunięcia' : 'Plan czyszczenia danych'} (klucza osoby nie pokazuję):\n`,
   );
@@ -556,10 +591,6 @@ function printDelete(r: DeleteResult, io: Io): void {
           .join(''),
     );
   printNotes(r.notes, io);
-  if (r.subjectFound === false) {
-    io.stdout('Nie ma osoby o tym kluczu: niczego nie próbowano zmienić.\n');
-    return;
-  }
   if (r.elsewhere?.length)
     io.stdout(
       `Ta osoba ma identyfikator w innym systemie: ${r.elsewhere.join(', ')}. Żaden łącznik z konfiguracji go nie używa, więc usuń tam dane ręcznie. Po usunięciu nikt już nie pozna tego identyfikatora.\n`,
@@ -708,7 +739,15 @@ const TECHNICAL_PL: Readonly<Record<DeletionReport['status'], string>> = {
 
 /** Operator summary in Polish: the technical status is not the answer to "can we close the request". */
 function printRequestStatus(r: DeletionReport, io: Io, places = ''): void {
-  if (r.stopped) io.stdout(`\nZatrzymano: ${r.stopped.messagePl}\n`);
+  // a dry run is where the questions are: it must not send the reader to itself
+  const why =
+    r.stopped !== undefined && r.dryRun
+      ? r.stopped.messagePl.replace(
+          'Pytania i gotowe odpowiedzi do konfiguracji pokazuje próba bez --apply.',
+          'Pytania i gotowe odpowiedzi do konfiguracji są wypisane wyżej; w terminalu program zada je po kolei.',
+        )
+      : r.stopped?.messagePl;
+  if (r.stopped) io.stdout(`\nZatrzymano: ${why ?? ''}\n`);
   else io.stdout(`\nStan techniczny: ${TECHNICAL_PL[r.status]}\n`);
   const asked = r.stopped?.reason === 'decision_needed';
   printRequestAssessment(r.request, io, r.id, places, r.connectors, asked);
@@ -1284,9 +1323,11 @@ async function settleDecisions(
 
 const questionsOf = (report: DeletionReport): Questions => {
   const database = report.connectors.find((c) => c.database)?.database;
+  // nobody has this key, so there is nobody to ask about: the places wait for a request of a person
+  const nobody = database?.subjectFound === false;
   return {
-    decisions: database?.decisions ?? report.stopped?.decisions ?? [],
-    uncovered: report.dryRun ? (database?.uncovered ?? []) : [],
+    decisions: nobody ? [] : (database?.decisions ?? report.stopped?.decisions ?? []),
+    uncovered: report.dryRun && !nobody ? (database?.uncovered ?? []) : [],
     layout: database?.layout ?? {},
     unsupported: database?.refusals?.some((f) => f.cause === 'not_supported') === true,
   };
@@ -1578,6 +1619,8 @@ export async function runEngineCommand(
     () => import('@stonekeep/core/engine'),
   );
   const ctx = engine.loadEngineContext(connectorPath);
+  // a refused connection names the variable that was really read
+  setAddressVariable(ctx.connector.config.connection.urlEnv);
   if (!ctx.datamapFound && !flags.json) {
     io.stderr(
       `ostrzeżenie: nie ma mapy danych (${relative(io.cwd, ctx.connector.datamapPath)}); kolumny rozpoznaję tylko regułami. Najpierw uruchom \`stonekeep scan\`.\n`,
@@ -1587,6 +1630,15 @@ export async function runEngineCommand(
   const out = (value: unknown): void => {
     io.stdout(`${JSON.stringify(value, null, 2)}\n`);
   };
+  // a far or a big database answers after many seconds: say what the wait is for, never beside JSON
+  const working =
+    command === 'discover' || command === 'mask' || command === 'breach'
+      ? command
+      : command === 'export' || command === 'delete'
+        ? 'person'
+        : undefined;
+  if (!flags.json && working !== undefined)
+    io.progress?.(working, flags.lang === 'en' ? 'en' : 'pl');
 
   switch (command) {
     case 'discover': {

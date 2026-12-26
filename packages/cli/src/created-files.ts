@@ -118,18 +118,23 @@ export function writeCreated(root: string, list: CreatedList): void {
   );
 }
 
-/** `scan` wrote a listed map again: it is still our file. Any problem here is for `odlacz` to name. */
-export function refreshCreated(root: string, file: string): void {
-  if (!existsSync(join(root, LIST_FILENAME))) return;
+/**
+ * `scan` wrote a listed map again: it is still our file. Any problem here is for `odlacz` to name.
+ * True when the list itself was written again: then two files differ from the repository, not one.
+ */
+export function refreshCreated(root: string, file: string): boolean {
+  if (!existsSync(join(root, LIST_FILENAME))) return false;
   try {
     const list = readCreated(root, file);
     const entry = list?.files.find((f) => resolve(root, f.path) === file);
     const sha256 = hashFile(file);
-    if (!list || !entry || entry.sha256 === sha256) return;
+    if (!list || !entry || entry.sha256 === sha256) return false;
     entry.sha256 = sha256;
     writeCreated(root, list);
+    return true;
   } catch {
     // a list nobody can read must not stop a scan
+    return false;
   }
 }
 

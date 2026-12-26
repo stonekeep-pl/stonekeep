@@ -159,6 +159,7 @@ export {
   dataCategoryLabel,
   legalBasisLabel,
   renderRopaMarkdown,
+  ropaIssueText,
   specialConditionLabel,
 } from './ropa-render.js';
 export {

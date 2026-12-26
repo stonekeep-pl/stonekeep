@@ -1,4 +1,5 @@
 import {
+  PILOT,
   loadConfig,
   printable,
   printableText,
@@ -6,7 +7,7 @@ import {
   VERSION,
 } from '@stonekeep/core/scan';
 import { existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Io } from './index.js';
 
@@ -41,6 +42,13 @@ export function asCommand(path: string, platform: NodeJS.Platform = process.plat
 let found: { launcher: string | undefined } | undefined;
 const ownLauncher = (platform: NodeJS.Platform): string | undefined =>
   platform === process.platform ? (found ??= { launcher: kitLauncher() }).launcher : undefined;
+
+/**
+ * True when this program was made for a pilot kit or installed by one. Such a program is not what npm
+ * gives under its version number, so nothing may send its user to npm for "the same" program.
+ */
+export const fromKit = (platform: NodeJS.Platform = process.platform): boolean =>
+  PILOT || ownLauncher(platform) !== undefined;
 
 /**
  * How this person can start the program again. After `npx` there is no command `stonekeep`, and the
@@ -228,7 +236,13 @@ export function settledLanguage(
   try {
     return loadConfig(root, { configPath }).language ?? 'pl';
   } catch {
-    return 'pl';
+    // the file that was named is what is wrong: the project beside it may still say its language
+    if (configPath === undefined) return 'pl';
+    try {
+      return loadConfig(root).language ?? 'pl';
+    } catch {
+      return 'pl';
+    }
   }
 }
 
@@ -257,3 +271,44 @@ export function versionFor(command: string, version: string = VERSION): string {
 /** True when a command names a version that is newer than this program, which may not be published yet. */
 export const aheadOf = (command: string, version: string = VERSION): boolean =>
   versionFor(command, version) !== version;
+
+/** The word before a problem and before a warning, as every command writes it on stderr. */
+const PREFIX_PL: readonly (readonly [string, string])[] = [
+  ['error: ', 'błąd: '],
+  ['warning: ', 'uwaga: '],
+];
+
+/**
+ * In a Polish project a problem starts with "błąd:" and a warning with "uwaga:": a Polish sentence after
+ * "error:" looks broken. Only the first word of what is written on stderr changes; stdout, JSON, SARIF and
+ * exit codes are not touched, and a project in English (`language` of the settings, or `--lang en`) keeps
+ * the words it had. The language is looked up at the first problem, so a run without one reads nothing more.
+ */
+export function inProjectWords(io: Io, argv: readonly string[]): Io {
+  let polish: boolean | undefined;
+  const speaksPolish = (): boolean => {
+    if (polish !== undefined) return polish;
+    const at = argv.findIndex((a) => a === '--lang' || a.startsWith('--lang='));
+    const word = argv[at] ?? '';
+    const asked = at === -1 ? undefined : word.includes('=') ? word.split('=')[1] : argv[at + 1];
+    // a command may name the folder of the project
+    const named = argv
+      .slice(1)
+      .filter((a) => !a.startsWith('-'))
+      .map((a) => resolve(io.cwd, a))
+      .find((folder) => existsSync(join(folder, 'stonekeep.config.json')));
+    polish =
+      (asked === 'pl' || asked === 'en' ? asked : settledLanguage(undefined, named ?? io.cwd)) !==
+      'en';
+    return polish;
+  };
+  return {
+    ...io,
+    stderr: (text) => {
+      const pair = PREFIX_PL.find(([english]) => text.startsWith(english));
+      io.stderr(
+        pair !== undefined && speaksPolish() ? `${pair[1]}${text.slice(pair[0].length)}` : text,
+      );
+    },
+  };
+}
