@@ -5,8 +5,24 @@
 import { StonekeepError } from '../errors.js';
 import { SCREENING_QUESTIONS, screen, type ScreeningAnswer } from './criteria.js';
 import { snapshotOf, type ActivityFacts } from './facts.js';
-import { factsRefFor, type Assessment, type RiskLevel, type StoredRisk } from './file.js';
-import { QUESTIONS, checkProse, coversAll, coversAnswers, type ActivityStatus } from './assess.js';
+import {
+  REVIEW_TOPICS,
+  factsRefFor,
+  measureText,
+  type Assessment,
+  type ReviewTopic,
+  type RiskLevel,
+  type StoredMeasure,
+  type StoredRisk,
+} from './file.js';
+import {
+  QUESTIONS,
+  REVIEW_QUESTIONS,
+  checkProse,
+  coversAll,
+  coversAnswers,
+  type ActivityStatus,
+} from './assess.js';
 import { riskRule, suggestRisks } from './risks.js';
 
 export interface Who {
@@ -17,6 +33,12 @@ export interface Who {
 const refuse = (message: string): never => {
   throw new StonekeepError('CONFIG', message);
 };
+
+/** An answer given or confirmed after a review no longer waits for the look that review asked for. */
+function settled(a: Assessment, key: string): Assessment {
+  if (a.review?.open.includes(key) !== true) return a;
+  return { ...a, review: { ...a.review, open: a.review.open.filter((k) => k !== key) } };
+}
 
 /** `pozostale`: every question nobody has answered and the facts do not answer. */
 export function answerScreening(
@@ -59,12 +81,12 @@ export function decideNeed(
 ): Assessment {
   const result = screen(facts, a.screening.answers);
   return {
-    ...a,
+    ...settled(a, 'potrzeba'),
     screening: {
       ...a.screening,
       decision: {
         answer,
-        reason: checkProse(reason, 'uzasadnienie decyzji (--powod)'),
+        reason: checkProse(reason, 'uzasadnienie decyzji (--reason)'),
         ...who,
         indicated: result.indicated,
       },
@@ -90,7 +112,7 @@ export function answerQuestion(
     );
   const { ref, facts: snapshots } = onFacts(a, facts, who.on);
   return {
-    ...a,
+    ...settled(a, q.id),
     facts: snapshots,
     answers: {
       ...a.answers,
@@ -104,7 +126,7 @@ export interface RiskInput {
   harm?: string | undefined;
   likelihood?: RiskLevel | undefined;
   severity?: RiskLevel | undefined;
-  measures?: string[] | undefined;
+  measures?: StoredMeasure[] | undefined;
   residualLikelihood?: RiskLevel | undefined;
   residualSeverity?: RiskLevel | undefined;
   notApplicable?: string | undefined;
@@ -137,7 +159,7 @@ export function assessRisk(
     if (own) return refuse('Własne ryzyko, które nie występuje, po prostu usuń z pliku.');
     risk = {
       measures: [],
-      notApplicable: checkProse(input.notApplicable, 'powód (--powod)'),
+      notApplicable: checkProse(input.notApplicable, 'powód (--reason)'),
       ...who,
       facts: ref,
     };
@@ -148,9 +170,19 @@ export function assessRisk(
       return refuse(
         'Podaj prawdopodobieństwo i wagę przed zastosowaniem środków: --prawdopodobienstwo 1-4 --waga 1-4. Skalę pokazuje: stonekeep dpia ryzyka.',
       );
-    const measures = (input.measures ?? before?.measures ?? []).map((m) =>
-      checkProse(m, 'środek (--srodek)', 400).replace(/\s+/g, ' '),
-    );
+    const measures = (input.measures ?? before?.measures ?? []).map((m): StoredMeasure => {
+      const text = checkProse(measureText(m), 'środek (--srodek)', 400).replace(/\s+/g, ' ');
+      if (typeof m === 'string' || (m.owner === undefined && m.due === undefined)) return text;
+      if (m.due !== undefined && m.due < who.on)
+        return refuse(
+          `Termin środka „${text}” (${m.due}) już minął. Podaj dzień, który nadejdzie.`,
+        );
+      return {
+        text,
+        ...(m.owner !== undefined ? { owner: m.owner } : {}),
+        ...(m.due !== undefined ? { due: m.due } : {}),
+      };
+    });
     const residualLikelihood = input.residualLikelihood ?? before?.residualLikelihood;
     const residualSeverity = input.residualSeverity ?? before?.residualSeverity;
     if (residualLikelihood === undefined || residualSeverity === undefined)
@@ -210,11 +242,60 @@ export function setPriorConsultation(
     ...a,
     priorConsultation: {
       answer,
-      reason: checkProse(reason, 'uzasadnienie (--powod)'),
+      reason: checkProse(reason, 'uzasadnienie (--reason)'),
       ...who,
       covers: coversAnswers(a),
     },
   };
+}
+
+/** A planned measure is in place: its deadline and owner leave, the sentence and the assessment stay. */
+export function measureDone(a: Assessment, riskId: string, no: number): Assessment {
+  const risk = Object.hasOwn(a.risks, riskId) ? a.risks[riskId] : undefined;
+  const measure = risk?.measures[no - 1];
+  if (risk === undefined || measure === undefined)
+    return refuse(`Ryzyko „${riskId}” nie ma środka numer ${no}.`);
+  if (typeof measure === 'string')
+    return refuse(`Środek numer ${no} nie ma terminu ani osoby: jest zapisany jako działający.`);
+  const measures = risk.measures.map((m, i) => (i === no - 1 ? measureText(m) : m));
+  return { ...a, risks: { ...a.risks, [riskId]: { ...risk, measures } } };
+}
+
+/**
+ * The review of Art. 35(11): the day of the next one, and what a person says about the three things no
+ * file shows. A "yes" sends the answers that rest on it back for another look. While the day set before
+ * has not come, the day alone may be moved; once it has passed, the three answers are the review.
+ */
+export function setReview(
+  a: Assessment,
+  status: ActivityStatus,
+  until: string,
+  changes: Readonly<Partial<Record<ReviewTopic, 'tak' | 'nie'>>> | undefined,
+  who: Who,
+): Assessment {
+  if (until <= who.on) return refuse(`Dzień następnego przeglądu (${until}) musi dopiero nadejść.`);
+  const given = REVIEW_TOPICS.filter((topic) => changes?.[topic] !== undefined);
+  const due = a.review !== undefined && a.review.until < who.on;
+  if (given.length === 0 && !due)
+    return {
+      ...a,
+      review: { until, ...who, changes: a.review?.changes ?? {}, open: a.review?.open ?? [] },
+    };
+  if (given.length < REVIEW_TOPICS.length)
+    return refuse(
+      `Przegląd pyta o trzy rzeczy, których program nie widzi. Brakuje: ${REVIEW_TOPICS.filter(
+        (topic) => !given.includes(topic),
+      )
+        .map((m) => `--${m} tak|nie`)
+        .join(', ')}.`,
+    );
+  const have = new Set(status.items.map((i) => i.key));
+  const started = status.items.some((i) => i.group === 'opis');
+  const open = new Set<string>(a.review?.open ?? []);
+  for (const q of REVIEW_QUESTIONS)
+    if (changes?.[q.id] === 'tak')
+      for (const key of started ? q.keys.filter((k) => have.has(k)) : ['potrzeba']) open.add(key);
+  return { ...a, review: { until, ...who, changes: { ...changes }, open: [...open].sort() } };
 }
 
 /** The open and the outdated parts that stand in the way of closing. */
@@ -253,6 +334,13 @@ export function confirm(a: Assessment, facts: ActivityFacts, key: string, who: W
     const d = a.screening.decision ?? missing();
     return decideNeed(a, facts, d.answer, d.reason, who);
   }
+  if (key === 'przeglad' || key.startsWith('srodek:')) {
+    return refuse(
+      key === 'przeglad'
+        ? `Przeglądu się nie potwierdza: zapisz nowy, stonekeep dpia przeglad ${facts.id} --do <data> …`
+        : `Środka się nie potwierdza: stonekeep dpia ryzyko ${facts.id} <ryzyko> --wykonano <nr> --role <rola>`,
+    );
+  }
   if (key === 'iod') {
     const d = a.dpo ?? missing();
     return { ...a, dpo: { ...d, ...who, covers: coversAnswers(a) } };
@@ -269,7 +357,7 @@ export function confirm(a: Assessment, facts: ActivityFacts, key: string, who: W
   }
   const answer = (Object.hasOwn(a.answers, key) ? a.answers[key] : undefined) ?? missing();
   return {
-    ...a,
+    ...settled(a, key),
     facts: snapshots,
     answers: { ...a.answers, [key]: { ...answer, ...who, facts: ref } },
   };

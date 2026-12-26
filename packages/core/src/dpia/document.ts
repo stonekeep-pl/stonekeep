@@ -9,7 +9,14 @@
 import { formatArticle, art } from '../legal.js';
 import { dataCategoryLabel } from '../ropa-render.js';
 import { OUTCOME_PL, SOURCE_NAMES } from './criteria.js';
-import { QUESTIONS, type ActivityStatus, type AssessmentState, type ItemState } from './assess.js';
+import {
+  QUESTIONS,
+  type ActivityStatus,
+  type AssessmentState,
+  type ItemState,
+  type OpenMeasure,
+} from './assess.js';
+import { measureText } from './file.js';
 import type { ProjectFacts } from './facts.js';
 import {
   LEVEL_WORD_L,
@@ -43,12 +50,59 @@ export interface DocRisk extends Signed {
   notApplicable?: string | undefined;
   before?: string | undefined;
   after?: string | undefined;
-  measures: string[];
+  /** The two numbers alone, for the table of all risks: "3 / 3". */
+  beforeShort?: string | undefined;
+  afterShort?: string | undefined;
+  measures: DocMeasure[];
   /** Both values after the measures are at least 3 on the scale of the document. */
   pointsHigh: boolean;
 }
 
+export interface DocMeasure {
+  text: string;
+  /** Not in place yet: who answers for it and until when. */
+  owner?: string | undefined;
+  due?: string | undefined;
+  overdue: boolean;
+  /** The measure as one sentence, with what is still to be done. */
+  line: string;
+}
+
+/** One measure as a sentence: "szyfrowanie kopii (w toku: do 2027-03-01, odpowiada: IOD)". */
+export const measureLine = (m: Omit<DocMeasure, 'line'>): string => {
+  const plan = [
+    ...(m.due !== undefined ? [`do ${m.due}${m.overdue ? ', termin minął' : ''}`] : []),
+    ...(m.owner !== undefined ? [`odpowiada: ${m.owner}`] : []),
+  ];
+  return plan.length === 0 ? m.text : `${m.text} (w toku: ${plan.join(', ')})`;
+};
+
+/** What a reader has to know before reading on: one screen. */
+export interface DocSummary {
+  data: string[];
+  subjects: string[];
+  recipients: string[];
+  risks: { total: number; assessed: number; notApplicable: number; waiting: number };
+  /** Risks whose two values after the measures are both at least 3. */
+  high: string[];
+  open: number;
+  outdated: number;
+  openMeasures: OpenMeasure[];
+  /** "właściciel sklepu, 2026-12-21", when the assessment is closed and nothing changed since. */
+  decided: string | undefined;
+  reviewUntil: string | undefined;
+  reviewPassed: boolean;
+}
+
+export interface DocLine {
+  label: string;
+  value: string;
+}
+
 export interface DpiaDocument {
+  summary: DocSummary;
+  /** The summary as lines, the same in Markdown and on the page. */
+  summaryLines: DocLine[];
   activity: { id: string; name: string };
   controller: string;
   dpo: string | undefined;
@@ -65,7 +119,16 @@ export interface DpiaDocument {
     outcome: string;
     reason: string;
     decision: (Signed & { answer: string; reason: string }) | undefined;
-    questions: { text: string; state: string; basis: string; hint?: string | undefined }[];
+    /** Set when every answer of a person carries the same role and day: said once, not in every row. */
+    answeredBy: { by: string; on: string } | undefined;
+    questions: {
+      text: string;
+      state: string;
+      /** Where the answer comes from, without the stamp when `answeredBy` says it. */
+      basis: string;
+      fromFacts: boolean;
+      hint?: string | undefined;
+    }[];
     criteria: { source: string; no: string; title: string; state: string; approximate: boolean }[];
   };
   facts: DocFact[];
@@ -99,8 +162,8 @@ const STATE_WORD: Readonly<Record<AssessmentState, [string, string]>> = {
     'Tego dokumentu nie można jeszcze traktować jako oceny skutków. Lista braków jest niżej.',
   ],
   'do-przejrzenia': [
-    'Do ponownego przejrzenia: projekt się zmienił',
-    'Część odpowiedzi dotyczy stanu projektu, którego już nie ma. Niżej jest lista: co i dlaczego. Reszta pozostaje aktualna.',
+    'Do ponownego przejrzenia',
+    'Część odpowiedzi nie dotyczy już obecnego stanu: projekt się zmienił, minął termin albo zmianę zgłoszono w przeglądzie. Niżej jest lista: co i dlaczego. Reszta pozostaje aktualna.',
   ],
   zakonczona: [
     'Ocena zakończona',
@@ -116,6 +179,9 @@ const levels = (l: Level | undefined, s: Level | undefined): string | undefined 
   l === undefined || s === undefined
     ? undefined
     : `prawdopodobieństwo ${l} (${LEVEL_WORD_L[l]}), waga ${s} (${LEVEL_WORD_S[s]})`;
+
+const short = (l: Level | undefined, s: Level | undefined): string | undefined =>
+  l === undefined || s === undefined ? undefined : `${l} / ${s}`;
 
 const BASIS_PL: Readonly<Record<string, string>> = {
   consent: 'art. 6 ust. 1 lit. a (zgoda)',
@@ -197,7 +263,57 @@ export function buildDocument(
 
   const screening = status.screening;
   const need = a?.screening.decision;
-  return {
+  const given = Object.values(a?.screening.answers ?? {});
+  const [first] = given;
+  const answeredBy =
+    first !== undefined && given.every((g) => g.by === first.by && g.on === first.on)
+      ? { by: first.by, on: first.on }
+      : undefined;
+  const basisOf = (q: NonNullable<typeof screening>['questions'][number]): string => {
+    const g = a?.screening.answers[q.question.id];
+    if (q.fromFacts || g === undefined || answeredBy === undefined) return q.basis;
+    return g.note ?? '';
+  };
+  const assessedRisks = status.risks.filter(
+    (r) => r.stored !== undefined && r.stored.notApplicable === undefined,
+  );
+  const closing = item('decyzja');
+  const doc: Omit<DpiaDocument, 'summaryLines'> = {
+    summary: {
+      data: [
+        ...[...new Set((facts?.fields ?? []).map((f) => f.category))].map((c) =>
+          dataCategoryLabel('pl', c),
+        ),
+        ...(facts?.extraCategories ?? []),
+      ],
+      subjects: facts?.subjects ?? [],
+      recipients: (facts?.recipients ?? []).map((r) => r.name),
+      risks: {
+        total: status.risks.length,
+        assessed: assessedRisks.length,
+        notApplicable: status.risks.filter((r) => r.stored?.notApplicable !== undefined).length,
+        waiting: status.risks.filter((r) => r.stored === undefined).length,
+      },
+      high: assessedRisks
+        .filter(
+          (r) =>
+            r.stored?.residualLikelihood !== undefined &&
+            r.stored.residualSeverity !== undefined &&
+            pointsToHighResidual(r.stored.residualLikelihood, r.stored.residualSeverity),
+        )
+        .map((r) => r.title),
+      open: status.items.filter((i) => i.state === 'brak').length,
+      outdated: status.items.filter(
+        (i) => i.state === 'nieaktualne' || i.state === 'do-potwierdzenia',
+      ).length,
+      openMeasures: status.openMeasures,
+      decided:
+        status.state === 'zakonczona' && closing?.by !== undefined
+          ? `${closing.by}, ${closing.on ?? ''}`
+          : undefined,
+      reviewUntil: status.reviewUntil,
+      reviewPassed: status.reviewUntil !== undefined && status.reviewUntil < asOf,
+    },
     activity: { id: status.id, name: status.name },
     controller: project.controller.name,
     dpo: project.dpo?.name,
@@ -217,10 +333,12 @@ export function buildDocument(
         need === undefined
           ? undefined
           : { ...signed('potrzeba'), answer: need.answer, reason: need.reason },
+      answeredBy,
       questions: (screening?.questions ?? []).map((q) => ({
         text: q.question.text,
         state: QUESTION_STATE[q.state],
-        basis: q.basis,
+        basis: basisOf(q),
+        fromFacts: q.fromFacts,
         hint: q.hint,
       })),
       criteria: (screening?.criteria ?? []).map((c) => ({
@@ -261,7 +379,18 @@ export function buildDocument(
         notApplicable: s?.notApplicable,
         before: levels(s?.likelihood, s?.severity),
         after: levels(s?.residualLikelihood, s?.residualSeverity),
-        measures: s?.measures ?? [],
+        beforeShort: short(s?.likelihood, s?.severity),
+        afterShort: short(s?.residualLikelihood, s?.residualSeverity),
+        measures: (s?.measures ?? []).map((m, i): DocMeasure => {
+          const open = status.openMeasures.find((o) => o.risk === r.id && o.no === i + 1);
+          const measure = {
+            text: measureText(m),
+            owner: open?.owner,
+            due: open?.due,
+            overdue: open?.overdue ?? false,
+          };
+          return { ...measure, line: measureLine(measure) };
+        }),
         pointsHigh:
           s?.residualLikelihood !== undefined &&
           s.residualSeverity !== undefined &&
@@ -296,6 +425,7 @@ export function buildDocument(
     decision: a?.decision === undefined ? undefined : signed('decyzja'),
     movedFrom: a?.movedFrom,
   };
+  return { ...doc, summaryLines: summaryLines(doc) };
 }
 
 export const SCALE_INTRO =
@@ -325,6 +455,65 @@ const cell = (text: string): string => text.replace(/\|/g, '\\|').replace(/\s*\n
 const bullets = (values: readonly string[], empty = 'brak'): string =>
   values.length === 0 ? `- ${empty}\n` : values.map((v) => `- ${v}\n`).join('');
 
+function summaryLines(d: Omit<DpiaDocument, 'summaryLines'>): DocLine[] {
+  const s = d.summary;
+  const r = s.risks;
+  const some = (values: readonly string[], none: string): string =>
+    values.length > 0 ? values.join('; ') : none;
+  const next = [...s.openMeasures]
+    .filter((m) => m.due !== undefined)
+    .sort((x, y) => (x.due ?? '').localeCompare(y.due ?? ''))[0];
+  return [
+    { label: 'Jakie dane', value: some(s.data, 'rejestr i mapa danych nie wskazują żadnych') },
+    { label: 'Czyje', value: some(s.subjects, 'nie wskazano w rejestrze') },
+    { label: 'Kto je dostaje', value: some(s.recipients, 'rejestr nie wymienia odbiorców') },
+    {
+      label: 'Ryzyka dla osób',
+      value:
+        r.total === 0
+          ? 'analizy ryzyka nie zaczęto'
+          : `${r.total}: ocenione ${r.assessed}, nie występuje ${r.notApplicable}, bez oceny ${r.waiting}`,
+    },
+    {
+      label: 'Po środkach wskazują na wysokie ryzyko',
+      value: r.assessed === 0 ? 'brak ocen' : some(s.high, 'żadne'),
+    },
+    {
+      label: 'Środki w toku',
+      value:
+        s.openMeasures.length === 0
+          ? 'żadne'
+          : `${s.openMeasures.length}${next?.due !== undefined ? `, najbliższy termin ${next.due}` : ''}${s.openMeasures.some((m) => m.overdue) ? ', są po terminie' : ''}`,
+    },
+    {
+      label: 'Co jest otwarte',
+      value:
+        s.open + s.outdated === 0
+          ? 'nic'
+          : `bez odpowiedzi ${s.open}, do ponownego przejrzenia ${s.outdated}`,
+    },
+    {
+      label: 'Kto zdecydował i kiedy',
+      value:
+        s.decided ??
+        (d.state === 'niepotrzebna' && d.screening.decision?.by !== undefined
+          ? `${d.screening.decision.by}, ${d.screening.decision.on ?? ''} (oceny nie przeprowadzamy)`
+          : 'brak decyzji o zakończeniu'),
+    },
+    {
+      label: 'Następny przegląd',
+      value:
+        s.reviewUntil === undefined
+          ? 'nie ustawiono dnia (stonekeep dpia przeglad)'
+          : `do ${s.reviewUntil}${s.reviewPassed ? ', termin minął' : ''}`,
+    },
+  ];
+}
+
+export const ANNEX_TITLE = 'Załącznik: pytania i kryteria wstępnej oceny';
+export const REVIEW_NOTE =
+  'Ocenę trzeba przejrzeć, gdy zmienia się ryzyko (art. 35 ust. 11 RODO). Zmianę pól, odbiorców, celów i okresów pokazuje `stonekeep dpia sprawdz`. Zmiany liczby osób, nowego użycia tych samych danych i nowego dostawcy program nie widzi: o to pyta człowieka przegląd.';
+
 /** The document in Markdown. */
 export function renderDpiaMarkdown(d: DpiaDocument): string {
   const out: string[] = [];
@@ -340,6 +529,9 @@ export function renderDpiaMarkdown(d: DpiaDocument): string {
       `Odpowiedzi przeniesiono z oceny czynności \`${d.movedFrom}\` po jej podziale. Każda wymaga sprawdzenia dla tej czynności.`,
     );
 
+  p('## W skrócie');
+  p(...d.summaryLines.map((l) => `- **${l.label}:** ${l.value}`));
+
   p('## Otwarte pytania');
   p(
     d.open.length === 0
@@ -347,39 +539,58 @@ export function renderDpiaMarkdown(d: DpiaDocument): string {
       : `Bez odpowiedzi: ${d.open.length}.\n\n${bullets(d.open).trimEnd()}`,
   );
   if (d.outdated.length > 0) {
-    p('## Do ponownego przejrzenia po zmianie w projekcie');
+    p('## Do ponownego przejrzenia');
     for (const o of d.outdated) p(`- **${o.label}**\n${o.why.map((w) => `  - ${w}`).join('\n')}`);
   }
   if (d.notes.length > 0)
     p(`Zmiany, które nie podważają odpowiedzi:\n\n${bullets(d.notes).trimEnd()}`);
 
+  if (d.risks.length > 0) {
+    p('## Ryzyka w skrócie');
+    p(
+      'Prawdopodobieństwo / waga skutku dla osoby, każde w skali od 1 do 4, tak jak wybrał je człowiek. Skala i szczegóły są w punkcie 4.',
+    );
+    p(
+      '| Ryzyko | Przed środkami | Po środkach | Środki | Kto ocenił |',
+      '| --- | --- | --- | --- | --- |',
+      ...d.risks.map(
+        (r) =>
+          `| ${cell(r.title)}${STATE_MARK[r.state]} | ${
+            r.notApplicable !== undefined ? 'nie występuje' : (r.beforeShort ?? 'brak oceny')
+          } | ${
+            r.notApplicable !== undefined
+              ? ''
+              : `${r.afterShort ?? 'brak oceny'}${r.pointsHigh ? ' **wysokie**' : ''}`
+          } | ${cell(r.measures.map((m) => m.line).join('; '))} | ${
+            r.by === undefined ? '' : `${cell(r.by)}, ${r.on ?? ''}`
+          } |`,
+      ),
+    );
+  }
+
   p('## 1. Czy ocena skutków jest potrzebna');
   p(
     `Wstępna ocena: **${d.screening.outcome}**${d.screening.reason ? ` (${d.screening.reason})` : ''}. To wskazanie, a nie rozstrzygnięcie prawne.`,
   );
+  const met = d.screening.criteria.filter((c) => c.state === 'tak');
+  if (d.screening.criteria.length > 0)
+    p(
+      met.length === 0
+        ? 'Spełnione kryteria: żadne.'
+        : `Spełnione kryteria:\n\n${met
+            .map(
+              (c) =>
+                `- ${c.title} (${c.source}, ${c.no})${c.approximate ? '. Pytanie jest szersze niż kryterium: przeczytaj je w źródle' : ''}`,
+            )
+            .join('\n')}`,
+    );
   p(
     d.screening.decision === undefined
       ? 'Decyzja człowieka: **brak**.'
       : `Decyzja człowieka, czy przeprowadzić ocenę: **${d.screening.decision.answer}**${stamp(d.screening.decision)}${STATE_MARK[d.screening.decision.state]}. Uzasadnienie: ${d.screening.decision.reason}`,
   );
-  if (d.screening.questions.length > 0) {
-    p(
-      '| Pytanie | Odpowiedź | Skąd |',
-      '| --- | --- | --- |',
-      ...d.screening.questions.map(
-        (q) =>
-          `| ${cell(q.text)} | ${q.state} | ${cell(q.basis)}${q.hint !== undefined ? `. Wskazówka: ${cell(q.hint)}` : ''} |`,
-      ),
-    );
-    p(
-      '| Źródło | Nr | Kryterium | Spełnione |',
-      '| --- | --- | --- | --- |',
-      ...d.screening.criteria.map(
-        (c) =>
-          `| ${c.source} | ${c.no} | ${cell(c.title)}${c.approximate ? ' (pytanie jest szersze niż kryterium: przeczytaj je w źródle)' : ''} | ${c.state} |`,
-      ),
-    );
-  }
+  if (d.screening.questions.length > 0)
+    p(`Wszystkie pytania i kryteria są na końcu dokumentu („${ANNEX_TITLE}”).`);
 
   p(`## 2. Opis przetwarzania (${formatArticle(art(35, 7, 'a'), 'pl')})`);
   p('### Fakty z projektu');
@@ -439,7 +650,7 @@ export function renderDpiaMarkdown(d: DpiaDocument): string {
         `Ocena człowieka${stamp(r)}:`,
         '',
         `- przed zastosowaniem środków: ${r.before}`,
-        `- środki: ${r.measures.length > 0 ? r.measures.join('; ') : 'żadnych'}`,
+        `- środki: ${r.measures.length > 0 ? r.measures.map((m) => m.line).join('; ') : 'żadnych'}`,
         `- po zastosowaniu środków: ${r.after ?? 'brak oceny'}${r.pointsHigh ? '. **Wskazuje na wysokie ryzyko szczątkowe** (patrz punkt 7)' : ''}`,
       );
   }
@@ -449,6 +660,17 @@ export function renderDpiaMarkdown(d: DpiaDocument): string {
     'Środki przypisane do ryzyk są w punkcie 4. Środki wspólne z rejestru czynności (fakt, stonekeep.ropa.yaml):',
   );
   p(bullets(d.sharedMeasures, 'rejestr nie opisuje środków').trimEnd());
+  if (d.summary.openMeasures.length > 0)
+    p(
+      'Środki w toku: jeszcze nie działają, a ocena po środkach już je uwzględnia.',
+      '',
+      '| Środek | Ryzyko | Termin | Odpowiada |',
+      '| --- | --- | --- | --- |',
+      ...d.summary.openMeasures.map(
+        (m) =>
+          `| ${cell(m.text)} | ${cell(m.riskTitle)} | ${m.due ?? 'bez terminu'}${m.overdue ? ' **minął**' : ''} | ${cell(m.owner ?? 'nie wskazano')} |`,
+      ),
+    );
   answer('prawa');
 
   p('## 6. Kto brał udział');
@@ -480,7 +702,7 @@ export function renderDpiaMarkdown(d: DpiaDocument): string {
       '**Przed rozpoczęciem przetwarzania administrator konsultuje się z Prezesem UODO** (art. 36 ust. 1 RODO). Organ ma na pisemne zalecenie do ośmiu tygodni od wpłynięcia wniosku i może ten termin przedłużyć o sześć tygodni (art. 36 ust. 2).',
     );
 
-  p('## 8. Decyzja');
+  p('## 8. Decyzja i następny przegląd');
   p(
     d.state === 'zakonczona' && d.decision !== undefined
       ? `Ocena zakończona${stamp(d.decision)}.`
@@ -489,8 +711,35 @@ export function renderDpiaMarkdown(d: DpiaDocument): string {
         : 'Brak decyzji. Ocena nie jest zakończona.',
   );
   p(
-    'Ocenę trzeba przejrzeć, gdy zmienia się ryzyko (art. 35 ust. 11 RODO). `stonekeep dpia sprawdz` pokazuje po każdej zmianie projektu, których odpowiedzi to dotyczy.',
+    d.summary.reviewUntil === undefined
+      ? 'Dnia następnego przeglądu nie ustawiono.'
+      : `Następny przegląd: do ${d.summary.reviewUntil}${d.summary.reviewPassed ? '. **Termin minął.**' : '.'}`,
   );
+  p(REVIEW_NOTE);
+
+  if (d.screening.questions.length > 0) {
+    p(`## ${ANNEX_TITLE}`);
+    if (d.screening.answeredBy !== undefined)
+      p(
+        `Wszystkie odpowiedzi ludzi w tej tabeli: ${d.screening.answeredBy.by}, ${d.screening.answeredBy.on}. Odpowiedź z projektu ma źródło w swoim wierszu.`,
+      );
+    p(
+      '| Pytanie | Odpowiedź | Źródło albo uwaga |',
+      '| --- | --- | --- |',
+      ...d.screening.questions.map(
+        (q) =>
+          `| ${cell(q.text)} | ${q.state} | ${cell(q.basis)}${q.hint !== undefined ? `${q.basis ? '. ' : ''}Wskazówka: ${cell(q.hint)}` : ''} |`,
+      ),
+    );
+    p(
+      '| Kryterium | Źródło | Spełnione |',
+      '| --- | --- | --- |',
+      ...d.screening.criteria.map(
+        (c) =>
+          `| ${cell(c.title)}${c.approximate ? ' (pytanie jest szersze niż kryterium: przeczytaj je w źródle)' : ''} | ${c.source}, ${c.no} | ${c.state} |`,
+      ),
+    );
+  }
 
   p('## Źródła');
   p(bullets(LEGAL_NOTES).trimEnd());

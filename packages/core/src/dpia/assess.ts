@@ -23,7 +23,13 @@ import {
   type ProjectFacts,
   type SnapshotContent,
 } from './facts.js';
-import type { Assessment, DpiaFile, StoredRisk } from './file.js';
+import {
+  measureText,
+  type Assessment,
+  type DpiaFile,
+  type ReviewTopic,
+  type StoredRisk,
+} from './file.js';
 import { OWN_RISK_NEED, riskRule, suggestRisks, type RiskSuggestion } from './risks.js';
 
 export interface Question {
@@ -88,7 +94,50 @@ export const QUESTIONS: readonly Question[] = [
 ];
 
 export type ItemState = 'ok' | 'brak' | 'nieaktualne' | 'do-potwierdzenia';
-export type ItemGroup = 'rejestr' | 'wstepna' | 'opis' | 'ryzyko' | 'udzial' | 'decyzja';
+export type ItemGroup =
+  'rejestr' | 'wstepna' | 'opis' | 'ryzyko' | 'udzial' | 'decyzja' | 'srodek' | 'przeglad';
+
+/**
+ * What a review asks a person, because no file of the project shows it. A "yes" sends the named answers
+ * back for another look; where the assessment was never started it is the decision not to carry one out.
+ */
+export const REVIEW_QUESTIONS: readonly {
+  id: ReviewTopic;
+  ask: string;
+  said: string;
+  keys: readonly string[];
+}[] = [
+  {
+    id: 'skala',
+    ask: 'Czy od ostatniego przeglądu zmieniła się liczba osób albo zakres danych, których dotyczy przetwarzanie?',
+    said: 'zmieniła się liczba osób albo zakres danych; sprawdź też odpowiedź „duza-skala” we wstępnej ocenie',
+    keys: ['skala'],
+  },
+  {
+    id: 'uzycie',
+    ask: 'Czy tych samych danych używacie w nowy sposób albo do nowego celu?',
+    said: 'tych samych danych używa się w nowy sposób albo do nowego celu; dopisz cel do rejestru czynności',
+    keys: ['opis', 'niezbednosc'],
+  },
+  {
+    id: 'dostawca',
+    ask: 'Czy doszedł nowy dostawca albo odbiorca danych, którego nie ma w rejestrze czynności?',
+    said: 'doszedł dostawca albo odbiorca, którego nie ma w rejestrze; dopisz go do stonekeep.ropa.yaml',
+    keys: ['opis', 'prawa'],
+  },
+];
+
+/** A planned measure: not in place yet. */
+export interface OpenMeasure {
+  risk: string;
+  riskTitle: string;
+  /** Its number in the list of the risk, from 1. */
+  no: number;
+  text: string;
+  owner?: string | undefined;
+  due?: string | undefined;
+  overdue: boolean;
+}
 
 export interface StatusItem {
   /** What `stonekeep dpia potwierdz` takes: `opis`, `ryzyko:zdrowie`, `iod`. */
@@ -134,6 +183,10 @@ export interface ActivityStatus {
   risks: RiskStatus[];
   /** Changes that make no answer older but that the reader should know: a renamed table. */
   notes: string[];
+  /** Measures that carry a deadline or an owner: planned, not in place yet. */
+  openMeasures: OpenMeasure[];
+  /** The day of the next review a person set, when one is set. */
+  reviewUntil: string | undefined;
   /** For an activity that left the record: where its fields are today. */
   movedTo: { activity: string; fields: number }[];
   fieldsNowhere: number;
@@ -147,7 +200,11 @@ const sortedEntries = <T>(record: Readonly<Record<string, T>>): [string, T][] =>
 
 /** What the opinion of the officer and the question of Art. 36 were given on. */
 export const coversAnswers = (a: Assessment): string =>
-  hash12([sortedEntries(a.answers), sortedEntries(a.risks)]);
+  hash12([
+    sortedEntries(a.answers),
+    // who carries out a measure and until when is not what the officer gave an opinion on
+    sortedEntries(a.risks).map(([id, r]) => [id, { ...r, measures: r.measures.map(measureText) }]),
+  ]);
 /** What the closing decision was taken on. */
 export const coversAll = (a: Assessment): string =>
   hash12([coversAnswers(a), a.dpo ?? null, a.priorConsultation ?? null]);
@@ -176,7 +233,16 @@ function statusOf(
   assessment: Assessment,
   project: ProjectFacts,
   holders: (field: string) => string[],
+  today: string | undefined,
 ): Omit<ActivityStatus, 'id' | 'name' | 'facts' | 'assessment'> {
+  const review = assessment.review;
+  /** What a person reported in the last review about this answer. */
+  const reported = (key: string): string[] =>
+    review?.open.includes(key) === true
+      ? REVIEW_QUESTIONS.filter(
+          (q) => review.changes[q.id] === 'tak' && (q.keys.includes(key) || key === 'potrzeba'),
+        ).map((q) => `w przeglądzie z ${review.on} (${review.by}): ${q.said}`)
+      : [];
   const now = snapshotOf(facts);
   const compared = new Map<number, Compared>();
   const against = (ref: number): Compared => {
@@ -226,7 +292,7 @@ function statusOf(
       label: 'Decyzja, czy przeprowadzić ocenę skutków',
       state: 'brak',
       why: [
-        `wstępna ocena: ${screening.reason}. Decyduje człowiek: stonekeep dpia potrzeba ${facts.id} tak|nie --kto <rola> --powod "…"`,
+        `wstępna ocena: ${screening.reason}. Decyduje człowiek: stonekeep dpia potrzeba ${facts.id} tak|nie --role <rola> --reason "…"`,
       ],
     });
   else {
@@ -236,12 +302,13 @@ function statusOf(
       key: 'potrzeba',
       group: 'wstepna',
       label: `Decyzja, czy przeprowadzić ocenę skutków: ${need.answer}`,
-      state: came.length + went.length > 0 ? 'nieaktualne' : 'ok',
+      state: came.length + went.length + reported('potrzeba').length > 0 ? 'nieaktualne' : 'ok',
       why: [
         ...(came.length > 0
           ? [`od dnia decyzji doszły spełnione kryteria: ${came.join(', ')}`]
           : []),
         ...(went.length > 0 ? [`od dnia decyzji odpadły kryteria: ${went.join(', ')}`] : []),
+        ...reported('potrzeba'),
       ],
       by: need.by,
       on: need.on,
@@ -260,7 +327,7 @@ function statusOf(
         items.push({ key: q.id, group: 'opis', label: q.title, state: 'brak', why: [q.ask] });
         continue;
       }
-      const why = older(stored.facts, q.need);
+      const why = [...older(stored.facts, q.need), ...reported(q.id)];
       items.push({
         key: q.id,
         group: 'opis',
@@ -358,8 +425,8 @@ function statusOf(
       coversAnswers(assessment),
       [],
       project.dpo !== undefined && !project.dpo.name.trim().startsWith('TODO')
-        ? `rejestr wymienia inspektora: zapisz jego zalecenia, stonekeep dpia iod ${facts.id} "…" --kto IOD`
-        : `zapisz zalecenia inspektora albo to, że go nie wyznaczono: stonekeep dpia iod ${facts.id} --brak-iod --kto <rola>`,
+        ? `rejestr wymienia inspektora: zapisz jego zalecenia, stonekeep dpia iod ${facts.id} "…" --role IOD`
+        : `zapisz zalecenia inspektora albo to, że go nie wyznaczono: stonekeep dpia iod ${facts.id} --brak-iod --role <rola>`,
     );
     dependent(
       'konsultacje',
@@ -372,7 +439,7 @@ function statusOf(
       [],
       assessment.priorConsultation?.answer === 'nie-ustalono'
         ? 'odpowiedź „nie ustalono” zostawia pytanie otwarte'
-        : `odpowiada człowiek: stonekeep dpia konsultacje ${facts.id} tak|nie --kto <rola> --powod "…"`,
+        : `odpowiada człowiek: stonekeep dpia konsultacje ${facts.id} tak|nie --role <rola> --reason "…"`,
     );
     const before = items
       .filter((i) => i.group !== 'decyzja' && i.state !== 'ok')
@@ -385,8 +452,52 @@ function statusOf(
       assessment.decision,
       coversAll(assessment),
       before,
-      `gdy wszystko wyżej jest gotowe: stonekeep dpia zakoncz ${facts.id} --kto <rola>`,
+      `gdy wszystko wyżej jest gotowe: stonekeep dpia zakoncz ${facts.id} --role <rola>`,
     );
+  }
+
+  const openMeasures: OpenMeasure[] = risks.flatMap((r) =>
+    (r.stored?.measures ?? []).flatMap((m, i): OpenMeasure[] =>
+      typeof m === 'string' || (m.due === undefined && m.owner === undefined)
+        ? []
+        : [
+            {
+              risk: r.id,
+              riskTitle: r.title,
+              no: i + 1,
+              text: m.text,
+              owner: m.owner,
+              due: m.due,
+              overdue: today !== undefined && m.due !== undefined && m.due < today,
+            },
+          ],
+    ),
+  );
+  for (const m of openMeasures.filter((x) => x.overdue))
+    items.push({
+      key: `srodek:${m.risk}:${m.no}`,
+      group: 'srodek',
+      label: `Środek „${m.text}” (ryzyko: ${m.riskTitle})`,
+      state: 'nieaktualne',
+      why: [
+        `termin ${m.due ?? ''} minął${m.owner !== undefined ? `, odpowiada: ${m.owner}` : ''}. Gdy środek działa: stonekeep dpia ryzyko ${facts.id} ${m.risk} --wykonano ${m.no} --role <rola>. Gdy nie: oceń ryzyko ponownie z nowym terminem`,
+      ],
+    });
+  if (review !== undefined) {
+    const passed = today !== undefined && review.until < today;
+    items.push({
+      key: 'przeglad',
+      group: 'przeglad',
+      label: `Przegląd oceny do ${review.until} (art. 35 ust. 11 RODO)`,
+      state: passed ? 'nieaktualne' : 'ok',
+      why: passed
+        ? [
+            `termin przeglądu minął ${review.until}. Po przeglądzie: stonekeep dpia przeglad ${facts.id} --do <data> --skala tak|nie --uzycie tak|nie --dostawca tak|nie --role <rola>`,
+          ]
+        : [],
+      by: review.by,
+      on: review.on,
+    });
   }
 
   const decided = items.find((i) => i.key === 'potrzeba');
@@ -402,11 +513,21 @@ function statusOf(
           : items.every((i) => i.state === 'ok')
             ? 'zakonczona'
             : 'robocza';
-  return { state, screening, items, risks, notes: [...notes], movedTo: [], fieldsNowhere: 0 };
+  return {
+    state,
+    screening,
+    items,
+    risks,
+    notes: [...notes],
+    openMeasures,
+    reviewUntil: review?.until,
+    movedTo: [],
+    fieldsNowhere: 0,
+  };
 }
 
 /** The state of every activity of the record and of every assessment in the file. */
-export function assess(project: ProjectFacts, file: DpiaFile): ActivityStatus[] {
+export function assess(project: ProjectFacts, file: DpiaFile, today?: string): ActivityStatus[] {
   const holding = new Map<string, string[]>();
   for (const a of project.activities)
     for (const f of a.fields) holding.set(f.id, [...(holding.get(f.id) ?? []), a.id]);
@@ -426,6 +547,7 @@ export function assess(project: ProjectFacts, file: DpiaFile): ActivityStatus[] 
         assessment ?? { screening: { answers: {} }, answers: {}, risks: {}, facts: [] },
         project,
         holders,
+        today,
       ),
     };
   });
@@ -455,13 +577,15 @@ export function assess(project: ProjectFacts, file: DpiaFile): ActivityStatus[] 
           state: 'nieaktualne',
           why: [
             movedTo.length > 0
-              ? `jej pola są teraz w czynnościach: ${movedTo.map((m) => `${m.activity} (${m.fields})`).join(', ')}${nowhere > 0 ? `; ${nowhere} pól nie ma w żadnej` : ''}. Każda z nich potrzebuje własnej oceny; odpowiedzi można przenieść: stonekeep dpia przenies ${id} <nowa> --kto <rola>`
-              : `jej pól nie ma w żadnej czynności rejestru. Jeśli przetwarzanie się skończyło, usuń ocenę: stonekeep dpia usun ${id} --kto <rola>`,
+              ? `jej pola są teraz w czynnościach: ${movedTo.map((m) => `${m.activity} (${m.fields})`).join(', ')}${nowhere > 0 ? `; ${nowhere} pól nie ma w żadnej` : ''}. Każda z nich potrzebuje własnej oceny; odpowiedzi można przenieść: stonekeep dpia przenies ${id} <nowa> --role <rola>`
+              : `jej pól nie ma w żadnej czynności rejestru. Jeśli przetwarzanie się skończyło, usuń ocenę: stonekeep dpia usun ${id} --role <rola>`,
           ],
         },
       ],
       risks: [],
       notes: [],
+      openMeasures: [],
+      reviewUntil: undefined,
       movedTo,
       fieldsNowhere: nowhere,
     });

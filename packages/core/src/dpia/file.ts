@@ -54,6 +54,33 @@ const snapshotSchema = z
   })
   .strict();
 
+/**
+ * A measure is a sentence. One that is not in place yet carries who answers for it and until when; the
+ * day it is in place the two leave and the sentence stays.
+ */
+const measureSchema = z.union([
+  oneLine(400),
+  z.object({ text: oneLine(400), owner: role.optional(), due: calendarDate.optional() }).strict(),
+]);
+export type StoredMeasure = z.output<typeof measureSchema>;
+export const measureText = (m: StoredMeasure): string => (typeof m === 'string' ? m : m.text);
+
+export const REVIEW_TOPICS = ['skala', 'uzycie', 'dostawca'] as const;
+export type ReviewTopic = (typeof REVIEW_TOPICS)[number];
+
+/**
+ * Art. 35(11): the day until which a person looks at the assessment again, and what that person said
+ * about the things no file shows. `open` holds the answers that a "yes" sends back for another look.
+ */
+const reviewSchema = z
+  .object({
+    until: calendarDate,
+    ...stamp,
+    changes: z.record(z.enum(REVIEW_TOPICS), z.enum(['tak', 'nie'])).default({}),
+    open: z.array(z.string().max(80)).default([]),
+  })
+  .strict();
+
 const answerSchema = z.object({ text: prose, ...stamp, facts: factsRef }).strict();
 
 const riskSchema = z
@@ -63,7 +90,7 @@ const riskSchema = z
     harm: prose.optional(),
     likelihood: level.optional(),
     severity: level.optional(),
-    measures: z.array(oneLine(400)).default([]),
+    measures: z.array(measureSchema).default([]),
     residualLikelihood: level.optional(),
     residualSeverity: level.optional(),
     /** Why the suggested risk does not apply here. */
@@ -118,6 +145,7 @@ const assessmentSchema = z
       .object({ ...stamp, covers })
       .strict()
       .optional(),
+    review: reviewSchema.optional(),
     /** The activity whose answers were carried over after a split. */
     movedFrom: id.optional(),
     facts: z.array(snapshotSchema).default([]),
@@ -194,6 +222,7 @@ const HEADER = ` Ocena skutków dla ochrony danych (art. 35 RODO): odpowiedzi lu
  by     rola osoby, która odpowiedziała (np. IOD, właściciel sklepu). Bez nazwisk i adresów e-mail
  on     dzień odpowiedzi
  facts  numer stanu faktów z listy „facts” tej czynności: co program widział w projekcie tego dnia
+ review until  dzień, do którego człowiek przegląda ocenę ponownie (art. 35 ust. 11 RODO)
 
  Faktów (pola, odbiorcy, okresy) tu nie poprawiajcie: pochodzą z mapy danych i z rejestru czynności.
  Po zmianie w projekcie \`stonekeep dpia sprawdz\` powie, które odpowiedzi trzeba przejrzeć jeszcze raz.`;
