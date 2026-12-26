@@ -163,6 +163,11 @@ także `SELECT *`, aliasy (`k.telefon AS tel`), złączenia i tekst z wstawionym
 `rows[0]`, `map` i destrukturyzację. Kolumna jest wtedy polem tej tabeli, którą nazywa zapytanie, a nie każdej
 tabeli z kolumną o tej nazwie.
 
+Tekst zapytania nie musi stać w wywołaniu. Stonekeep czyta go także ze zmiennej (`$sql = '…'`, potem `$sql .= '…'`),
+z heredoc i nowdoc w PHP (`<<<SQL … SQL;`), z kawałków łączonych w kilku wierszach, z `sprintf`, z `implode`
+i `join` na liście napisanych kawałków oraz z `mysqli_query` i `pg_query`. W TypeScript nazwa musi być stałą
+(`const`).
+
 **Którędy:** zmienne, destrukturyzacja, obiekty zagnieżdżone, `...spread`, teksty, argumenty i wyniki
 funkcji, pola klas, funkcje zwrotne, import między plikami, haki `add_action` i `add_filter`, haki
 PrestaShop.
@@ -204,10 +209,15 @@ Te miejsca są **niesprawdzone**, a nie czyste.
 
 Znamy też miejsca, w których raport milczy albo mówi za mało. Sprawdź je sami:
 
-- zapytanie SQL, którego tekstu nie widać w miejscu wywołania (tekst w zmiennej, zapytanie składane w pętli,
-  `WITH`, `UNION`, zapytanie w nawiasie po `FROM`). „Zakres analizy” wymienia je jako nieodczytane. Pole wzięte
-  z takiego wyniku po nazwie, która coś mówi (`pesel`), jest pytaniem i nazywa się np. „pesel (z wyniku zapytania)”.
-  Cały taki wynik wysłany dalej `flows` pomija, a `pr` wskazuje jako miejsce do sprawdzenia;
+- zapytanie SQL, którego tekstu nie da się odczytać: tekst z parametru albo z innej funkcji, tabela albo lista
+  kolumn wstawiona jako wartość, dwa różne teksty pod jedną nazwą, w TypeScript tekst w `let`, a także `WITH`,
+  `UNION` i zapytanie w nawiasie po `FROM`. „Zakres analizy” wymienia je jako nieodczytane. Pole wzięte z takiego
+  wyniku po nazwie, która coś mówi (`pesel`), jest pytaniem i nazywa się np. „pesel (z wyniku zapytania)”. Cały taki
+  wynik wysłany do odbiorcy na zewnątrz jest w `pr` pytaniem o tego odbiorcę („cały wynik zapytania SQL, którego nie
+  udało się odczytać”), a `flows` wymienia tylko samo zapytanie;
+- zapytanie z tekstu, którego nie da się odczytać, zadane przez obiekt, którego Stonekeep nie zna jako bazy
+  (własna klasa `Baza`, repozytorium), gdy z tekstu nie widać nawet tego, że to `SELECT`. Wtedy zostaje tylko pytanie
+  o pola o mówiących nazwach;
 - wynik `INSERT … RETURNING` i procedur składowanych, widoki oraz kolumny, które zapytanie liczy wyrażeniem bez
   nazwy (`SELECT email || nazwisko`);
 - dane odłożone do obiektu na początku pliku, gdy klucz powstaje w trakcie działania (`stan[id] = klient`) albo gdy

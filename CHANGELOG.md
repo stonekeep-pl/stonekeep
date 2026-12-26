@@ -2,7 +2,6 @@
 
 ## 0.10.0 (2026-12-25)
 
-
 ### In short, for a project on 0.9.0
 
 **What is dangerous in 0.9.0.** `stonekeep delete --apply` and `stonekeep export` of 0.9.0 and earlier can reach rows of
@@ -72,6 +71,11 @@ a way that the code does not show whole, a table guessed from a name, and a serv
   through `rows`, `rows[0]`, `map` and destructuring and are fields of the table that the query names. `flows` and
   `flows --init` said nothing about such a shop before. A query that cannot be read is said to be unread first, and
   a field taken from its answer is named `pesel (z wyniku zapytania)`.
+- The text of a query is also read from a variable (`$sql = …`, `$sql .= …`), a PHP heredoc or nowdoc, `sprintf`,
+  `implode`, `join` of written pieces, and through `mysqli_query` and `pg_query`. The whole answer of an unread
+  query that goes to a recipient outside is a question about that recipient in `pr`.
+- A field that is masked in one file and passed whole in a new one is still judged by `masking-removed`, and no
+  longer described as a removed mask: the item says that this is a new place without the mask.
 - The host of a WebSocket (also the `ws` packages and `socket.io-client`), `Object.assign(process.env, …)`,
   `$_SERVER['NAME'] = …`, `HttpService` of NestJS, `Mail::to(…)->send(…)`, `WC()->customer`, the address and browser
   of a visitor in `$_SERVER`, a client of an unlisted package that is made with an address.
