@@ -1545,6 +1545,14 @@ export function callPhp(
     eng.gap('dynamic_variable', pos);
     return EMPTY;
   }
+  // `mysqli_fetch_assoc($res)`, `pg_fetch_all($res)`: the rows of the query that gave `$res`
+  if (
+    /^(?:mysqli|pg|sqlsrv|sqlite|db2|oci)_(?:fetch_\w+|stmt_get_result|get_result|execute)$/.test(
+      name,
+    ) &&
+    (first.props?.has('recordset') === true || first.src?.some((s) => s.queried) === true)
+  )
+    return { ...first, lib: undefined };
   if (name === 'define') {
     if (first.str !== undefined && (second.names || second.str !== undefined))
       eng.setGlobal(`php:${first.str}`, { names: second.names, str: second.str }, true);
