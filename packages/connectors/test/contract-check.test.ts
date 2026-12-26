@@ -1,0 +1,467 @@
+/**
+ * The contract check, against stand-ins only. This shows that the check keeps its own rules (no key,
+ * no call; a production address, no call; no secret in what it says; its record removed). It says
+ * nothing about any real provider: nobody has run it there.
+ */
+import { createHash } from 'node:crypto';
+import { http, HttpResponse } from 'msw';
+import { setupServer } from 'msw/node';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { ASSUMPTIONS } from '../src/assumptions.js';
+import {
+  CONTRACT_CHECKS,
+  contractExitCode,
+  contractSummaryPl,
+  runContractCheck,
+  type ContractResult,
+} from '../src/contract-check.js';
+import { FakeAuth0, FakeStripe, testHttp, type FakeCustomer } from './fakes.js';
+import {
+  FA,
+  FA_TOKEN,
+  FakeFakturownia,
+  FakeGetresponse,
+  GR,
+  GR_HOST,
+  GR_KEY,
+  json,
+  type Card,
+} from './polish-fakes.js';
+
+const server = setupServer();
+let calls: string[] = [];
+beforeAll(() => {
+  server.listen({ onUnhandledRequest: 'error' });
+  server.events.on('request:start', ({ request }) => {
+    calls.push(`${request.method} ${new URL(request.url).host}`);
+  });
+});
+afterAll(() => {
+  server.close();
+});
+beforeEach(() => {
+  calls = [];
+  server.resetHandlers();
+});
+
+const TAG = 'abc123def456';
+const options = { http: testHttp(), tag: () => TAG, now: () => new Date('2026-12-26T10:00:00Z') };
+const P = 'STONEKEEP_CONTRACT_';
+const resultOf = (r: ContractResult, id: string) => r.assumptions.find((a) => a.id === id)?.result;
+const seen = (r: ContractResult): string[] =>
+  r.assumptions.filter((a) => a.result === 'seen').map((a) => a.id);
+/** Nothing that was given as a key, and no address of the invented person, may be in the result. */
+const silent = (r: ContractResult, secrets: string[]): void => {
+  const text = JSON.stringify(r) + contractSummaryPl(r);
+  for (const s of [...secrets, TAG, '@', 'contract-abc']) expect(text).not.toContain(s);
+};
+
+describe('without keys', () => {
+  it.each(CONTRACT_CHECKS.map((c) => c.provider))(
+    '%s: nothing is called, and that is not a pass',
+    async (provider) => {
+      const r = await runContractCheck(provider, {}, options);
+      expect(r).toMatchObject({ provider, checked: false, host: null, date: '2026-12-26' });
+      expect(r.reasonPl).toContain('brak zmiennych środowiskowych');
+      expect(r.assumptions.map((a) => a.id)).toEqual(ASSUMPTIONS[provider]?.map((a) => a.id));
+      expect(new Set(r.assumptions.map((a) => a.result))).toEqual(new Set(['not_checked']));
+      expect(contractExitCode(r)).toBe(2);
+      expect(contractSummaryPl(r)).toContain('NICZEGO NIE SPRAWDZONO. To nie jest wynik pozytywny');
+      expect(calls).toEqual([]);
+    },
+  );
+
+  it('there is a check for every built-in integration, and each says which account it needs', () => {
+    expect(CONTRACT_CHECKS.map((c) => c.provider).sort()).toEqual(Object.keys(ASSUMPTIONS).sort());
+    for (const c of CONTRACT_CHECKS) {
+      expect(c.accountPl.length).toBeGreaterThan(40);
+      expect(c.accountPl).not.toContain('—');
+      for (const name of c.env) expect(name.startsWith(P)).toBe(true);
+    }
+  });
+
+  it('an unknown provider is nothing checked', async () => {
+    expect(contractExitCode(await runContractCheck('nobody', {}, options))).toBe(2);
+  });
+});
+
+describe('an address or a key that is not a test one: nothing is called', () => {
+  const live = ['sk', 'live', '51StonekeepNotARealKey000000'].join('_');
+  it.each<[string, Record<string, string>, string]>([
+    ['stripe', { [`${P}STRIPE_KEY`]: live }, 'nie jest kluczem testowym'],
+    [
+      'auth0',
+      {
+        [`${P}AUTH0_DOMAIN`]: 'shop.eu.auth0.com',
+        [`${P}AUTH0_CLIENT_ID`]: 'id',
+        [`${P}AUTH0_CLIENT_SECRET`]: 'secret-value-1',
+      },
+      'nie jest dzierżawą testową',
+    ],
+    [
+      'auth0',
+      {
+        [`${P}AUTH0_DOMAIN`]: 'login.shop-test.example',
+        [`${P}AUTH0_CLIENT_ID`]: 'id',
+        [`${P}AUTH0_CLIENT_SECRET`]: 'secret-value-1',
+      },
+      'nie jest dzierżawą testową',
+    ],
+    [
+      'fakturownia',
+      { [`${P}FAKTUROWNIA_DOMAIN`]: 'sklep', [`${P}FAKTUROWNIA_TOKEN`]: 'secret-value-1' },
+      'nie jest kontem testowym',
+    ],
+    [
+      'fakturownia',
+      {
+        [`${P}FAKTUROWNIA_DOMAIN`]: 'test.evil.example/x',
+        [`${P}FAKTUROWNIA_TOKEN`]: 'secret-value-1',
+      },
+      'nie jest kontem testowym',
+    ],
+    [
+      'mailchimp',
+      { [`${P}MAILCHIMP_KEY`]: 'not-a-key', [`${P}MAILCHIMP_AUDIENCE`]: 'abc' },
+      'nieznany format',
+    ],
+  ])('%s', async (provider, env, why) => {
+    const r = await runContractCheck(provider, env, options);
+    expect(r.checked).toBe(false);
+    expect(r.reasonPl).toContain(why);
+    expect(r.reasonPl).toContain('Niczego nie wywołano');
+    expect(contractExitCode(r)).toBe(2);
+    expect(calls).toEqual([]);
+    silent(
+      r,
+      Object.values(env).filter((v) => v.length > 8),
+    );
+  });
+});
+
+describe('Stripe stand-in', () => {
+  let stripe: FakeStripe;
+  /** What the stand-in lacks for this check: making and deleting a customer. */
+  const more = (leaves = false) => {
+    const deleted = new Set<string>();
+    let n = 0;
+    return [
+      http.post(`${FakeStripe.BASE}/v1/customers`, async ({ request }) => {
+        if (request.headers.get('authorization') !== `Bearer ${stripe.validKey}`)
+          return json({ error: { type: 'invalid_request_error' } }, 401);
+        const f = new URLSearchParams(await request.text());
+        const id = `cus_Made${++n}`;
+        const c: FakeCustomer = {
+          ...{ id, object: 'customer', email: f.get('email'), name: f.get('name') },
+          ...{ phone: f.get('phone'), description: f.get('description') },
+          ...{ address: null, shipping: null, preferred_locales: [] },
+          metadata: { stonekeep_contract: f.get('metadata[stonekeep_contract]') ?? '' },
+        };
+        stripe.customers.set(id, c);
+        return json({ ...c, livemode: false });
+      }),
+      http.delete(`${FakeStripe.BASE}/v1/customers/:id`, ({ params }) => {
+        const id = String(params.id);
+        if (leaves) return json({ error: { type: 'api_error' } }, 400);
+        stripe.customers.delete(id);
+        deleted.add(id);
+        return json({ id, object: 'customer', deleted: true });
+      }),
+      http.get(`${FakeStripe.BASE}/v1/customers/:id`, ({ params }) =>
+        deleted.has(String(params.id))
+          ? json({ id: params.id, object: 'customer', deleted: true })
+          : undefined,
+      ),
+    ];
+  };
+  beforeEach(() => {
+    stripe = new FakeStripe().seed();
+    server.use(...stripe.handlers());
+  });
+  const env = () => ({ [`${P}STRIPE_KEY`]: stripe.validKey });
+
+  it('makes two invented customers, sees what it assumed, and removes them again', async () => {
+    server.use(...more());
+    const before = [...stripe.customers.keys()];
+    const r = await runContractCheck('stripe', env(), options);
+    expect(r).toMatchObject({ checked: true, host: 'api.stripe.com', cleanedUp: true });
+    expect(seen(r).sort()).toEqual(
+      [
+        ...['auth', 'customer_by_id', 'customers_by_email', 'delete_customer', 'empty_unsets'],
+        ...['livemode', 'metadata_unset', 'missing_is_404', 'own_account', 'paging'],
+        'update_returns_customer',
+      ].sort(),
+    );
+    expect(contractExitCode(r)).toBe(0);
+    expect([...stripe.customers.keys()]).toEqual(before);
+    expect(new Set(calls)).toEqual(
+      new Set(['POST api.stripe.com', 'GET api.stripe.com', 'DELETE api.stripe.com']),
+    );
+    silent(r, [stripe.validKey]);
+  });
+
+  it('a provider that keeps a field after an empty value: that assumption differs', async () => {
+    server.use(...more());
+    server.use(
+      http.post(`${FakeStripe.BASE}/v1/customers/:id`, ({ params }) =>
+        json({ id: params.id, name: 'Contract Check', phone: null, metadata: {} }),
+      ),
+    );
+    const r = await runContractCheck('stripe', env(), options);
+    expect(resultOf(r, 'empty_unsets')).toBe('differs');
+    expect(contractExitCode(r)).toBe(1);
+    expect(contractSummaryPl(r)).toContain('INACZEJ  empty_unsets (HTTP 200)');
+  });
+
+  it('a record that could not be removed is said, and the run does not pass', async () => {
+    server.use(...more(true));
+    const r = await runContractCheck('stripe', env(), options);
+    expect(r.cleanedUp).toBe(false);
+    expect(contractExitCode(r)).toBe(1);
+    expect(contractSummaryPl(r)).toContain('rekord testowy mógł zostać');
+  });
+
+  it('a wrong key: nothing was seen, so nothing was checked', async () => {
+    server.use(...more());
+    const wrong = `${stripe.validKey}x`;
+    const r = await runContractCheck('stripe', { [`${P}STRIPE_KEY`]: wrong }, options);
+    expect(r.checked).toBe(false);
+    expect(resultOf(r, 'auth')).toBe('differs');
+    expect(contractExitCode(r)).toBe(1);
+    silent(r, [wrong]);
+  });
+});
+
+describe('Auth0 stand-in', () => {
+  it('makes one user in a test tenant, reads and deletes it', async () => {
+    const auth0 = new FakeAuth0().seed();
+    server.use(
+      http.post(`${FakeAuth0.BASE}/api/v2/users`, async ({ request }) => {
+        const body = (await request.json()) as { email: string };
+        const user_id = 'auth0|made1';
+        auth0.users.set(user_id, { user_id, email: body.email });
+        return json({ user_id, email: body.email }, 201);
+      }),
+      ...auth0.handlers(),
+    );
+    const env = {
+      [`${P}AUTH0_DOMAIN`]: FakeAuth0.DOMAIN,
+      [`${P}AUTH0_CLIENT_ID`]: auth0.clientId,
+      [`${P}AUTH0_CLIENT_SECRET`]: auth0.clientSecret,
+    };
+    const r = await runContractCheck('auth0', env, options);
+    expect(r).toMatchObject({ checked: true, host: FakeAuth0.DOMAIN, cleanedUp: true });
+    expect(seen(r).sort()).toEqual(
+      [
+        ...['delete_missing_user', 'delete_user', 'missing_user_code', 'token', 'user_by_id'],
+        ...['users_by_email', 'users_list'],
+      ].sort(),
+    );
+    // the stand-in's token is no JWT, and the check notices
+    expect(resultOf(r, 'token_is_jwt')).toBe('differs');
+    expect(auth0.users.size).toBe(3);
+    silent(r, [auth0.clientSecret, auth0.clientId]);
+  });
+});
+
+describe('PayU stand-in', () => {
+  const HOST = 'https://secure.snd.payu.com';
+  const secret = 'payu-client-secret-0123456789abcdef';
+  const standIn = (knowsNobody: boolean) => [
+    http.post(`${HOST}/pl/standard/user/oauth/authorize`, async ({ request }) => {
+      const f = new URLSearchParams(await request.text());
+      if (f.get('client_secret') !== secret) return json({ error: 'invalid_client' }, 401);
+      if (f.get('grant_type') === 'trusted_merchant' && knowsNobody)
+        return json({ error: 'access_denied' }, 401);
+      return json({ access_token: `t-${f.get('grant_type') ?? ''}`, expires_in: 43199 });
+    }),
+    http.get(`${HOST}/api/v2_1/paymethods`, () =>
+      json({ status: { statusCode: 'SUCCESS' }, cardTokens: [], blikTokens: [] }),
+    ),
+    http.delete(`${HOST}/api/v2_1/tokens/:token`, () =>
+      json({ status: { statusCode: 'DATA_NOT_FOUND' } }, 404),
+    ),
+  ];
+  const env = { [`${P}PAYU_CLIENT_ID`]: '300746', [`${P}PAYU_CLIENT_SECRET`]: secret };
+
+  it('calls the sandbox only; a customer nobody knows is refused, as assumed', async () => {
+    server.use(...standIn(true));
+    const r = await runContractCheck('payu', env, options);
+    expect(r).toMatchObject({ checked: true, host: 'secure.snd.payu.com', cleanedUp: null });
+    expect(seen(r).sort()).toEqual(['hosts', 'token', 'unknown_customer']);
+    expect(new Set(calls)).toEqual(new Set(['POST secure.snd.payu.com']));
+    silent(r, [secret]);
+  });
+
+  it('a sandbox that gives a token for anybody: the assumption differs and the rest is read', async () => {
+    server.use(...standIn(false));
+    const r = await runContractCheck('payu', env, options);
+    expect(resultOf(r, 'unknown_customer')).toBe('differs');
+    expect(seen(r)).toEqual(
+      expect.arrayContaining(['customer_field', 'paymethods', 'blik_tokens', 'not_found']),
+    );
+    // no card could be saved without a browser, so the deletion itself stays unchecked
+    expect(resultOf(r, 'delete_token')).toBe('not_checked');
+    expect(contractExitCode(r)).toBe(1);
+  });
+});
+
+describe('Przelewy24 stand-in', () => {
+  const key = 'p24-reports-key-0123456789abcdef';
+  const env = { [`${P}P24_POS_ID`]: '123456', [`${P}P24_REPORT_KEY`]: key };
+  it('checks the login on the sandbox and nothing else', async () => {
+    server.use(
+      http.get('https://sandbox.przelewy24.pl/api/v1/testAccess', ({ request }) =>
+        request.headers.get('authorization') ===
+        `Basic ${Buffer.from(`123456:${key}`).toString('base64')}`
+          ? json({ data: true, error: '' })
+          : json({ error: 'Incorrect authorization' }, 401),
+      ),
+    );
+    const r = await runContractCheck('przelewy24', env, options);
+    expect(r).toMatchObject({ checked: true, host: 'sandbox.przelewy24.pl', cleanedUp: null });
+    expect(seen(r).sort()).toEqual(['auth', 'hosts', 'test_access']);
+    expect(resultOf(r, 'no_erasure')).toBe('not_checked');
+    expect(calls).toEqual(['GET sandbox.przelewy24.pl']);
+    silent(r, [key]);
+    const bad = await runContractCheck(
+      'przelewy24',
+      { ...env, [`${P}P24_REPORT_KEY`]: 'x' },
+      options,
+    );
+    expect(bad.checked).toBe(false);
+    expect(contractExitCode(bad)).toBe(1);
+  });
+});
+
+describe('Mailchimp stand-in', () => {
+  const key = ['0123456789abcdef0123456789abcdef', 'us21'].join('-');
+  const MC = 'https://us21.api.mailchimp.com';
+  const LIST = 'abc123def4';
+  const md5 = (s: string): string => createHash('md5').update(s).digest('hex');
+  const env = { [`${P}MAILCHIMP_KEY`]: key, [`${P}MAILCHIMP_AUDIENCE`]: LIST };
+  const standIn = (name: string, count: number) => {
+    const members = new Set<string>();
+    const none = (): Response => json({ title: 'Resource Not Found', status: 404 }, 404);
+    return {
+      members,
+      handlers: [
+        http.get(`${MC}/3.0/ping`, () => json({ health_status: 'ok' })),
+        http.get(`${MC}/3.0/`, () => json({ account_id: 'acc1', account_name: 'Shop' })),
+        http.get(`${MC}/3.0/lists/:list`, ({ params }) =>
+          params.list === LIST ? json({ id: LIST, name, stats: { member_count: count } }) : none(),
+        ),
+        http.post(`${MC}/3.0/lists/:list/members`, async ({ request }) => {
+          const body = (await request.json()) as { email_address: string; status: string };
+          if (body.status !== 'unsubscribed') return json({ title: 'no' }, 400);
+          members.add(md5(body.email_address.toLowerCase()));
+          return json({ id: md5(body.email_address.toLowerCase()) });
+        }),
+        http.get(`${MC}/3.0/lists/:list/members/:hash`, ({ params }) =>
+          members.has(String(params.hash))
+            ? json({ id: params.hash, merge_fields: { FNAME: 'Contract', LNAME: 'Check' } })
+            : none(),
+        ),
+        http.post(`${MC}/3.0/lists/:list/members/:hash/actions/delete-permanent`, ({ params }) =>
+          members.delete(String(params.hash)) ? new HttpResponse(null, { status: 204 }) : none(),
+        ),
+      ],
+    };
+  };
+
+  it('writes only to an empty audience that carries the mark, and leaves it empty', async () => {
+    const mc = standIn('stonekeep-contract test', 0);
+    server.use(...mc.handlers);
+    const r = await runContractCheck('mailchimp', env, options);
+    expect(r).toMatchObject({ checked: true, host: 'us21.api.mailchimp.com', cleanedUp: true });
+    expect(seen(r).sort()).toEqual(
+      [
+        ...['auth', 'delete_permanent', 'errors', 'host', 'list', 'member', 'name_fields'],
+        ...['not_found', 'ping', 'root'],
+      ].sort(),
+    );
+    expect(mc.members.size).toBe(0);
+    silent(r, [key]);
+  });
+
+  it.each([
+    ['Newsletter', 0],
+    ['stonekeep-contract test', 3],
+  ])('an audience named "%s" with %i members is only read', async (name, count) => {
+    const mc = standIn(name, count);
+    server.use(...mc.handlers);
+    const r = await runContractCheck('mailchimp', env, options);
+    expect(r.cleanedUp).toBeNull();
+    expect(resultOf(r, 'delete_permanent')).toBe('not_checked');
+    expect(calls.filter((c) => !c.startsWith('GET'))).toEqual([]);
+  });
+});
+
+describe('GetResponse stand-in', () => {
+  it('reads a list that carries the mark, and changes nothing', async () => {
+    const gr = new FakeGetresponse();
+    gr.lists.add('TEST1');
+    server.use(
+      http.get(`${GR}/campaigns/TEST1`, () =>
+        json({ campaignId: 'TEST1', name: 'stonekeep-contract' }),
+      ),
+      ...gr.handlers(),
+    );
+    const env = { [`${P}GETRESPONSE_KEY`]: GR_KEY, [`${P}GETRESPONSE_LIST`]: 'TEST1' };
+    const r = await runContractCheck('getresponse', env, { ...options, standInBaseUrl: GR_HOST });
+    expect(r).toMatchObject({ checked: true, cleanedUp: null });
+    expect(seen(r).sort()).toEqual(
+      ['account', 'auth', 'contact_by_id', 'error_body', 'list_by_id', 'search_in_list'].sort(),
+    );
+    expect(resultOf(r, 'delete_contact')).toBe('not_checked');
+    expect(calls.filter((c) => !c.startsWith('GET'))).toEqual([]);
+    silent(r, [GR_KEY]);
+    // a list without the mark: only the first call
+    calls = [];
+    const other = await runContractCheck(
+      'getresponse',
+      { ...env, [`${P}GETRESPONSE_LIST`]: 'NEWS' },
+      { ...options, standInBaseUrl: GR_HOST },
+    );
+    expect(seen(other).sort()).toEqual(['auth', 'list_by_id']);
+    expect(calls).toHaveLength(1);
+  });
+});
+
+describe('Fakturownia stand-in', () => {
+  const env = { [`${P}FAKTUROWNIA_DOMAIN`]: 'sklep-test', [`${P}FAKTUROWNIA_TOKEN`]: FA_TOKEN };
+  const withCreate = (fa: FakeFakturownia) =>
+    http.post(`${FA}/clients.json`, async ({ request }) => {
+      const { client } = (await request.json()) as { client: Record<string, unknown> };
+      const made: Card = { ...client, id: 900 };
+      fa.cards.push(made);
+      return json(made, 201);
+    });
+
+  it('an account with an invoice is somebody’s bookkeeping: only read', async () => {
+    const fa = new FakeFakturownia();
+    fa.ignoresClientFilter = true; // every invoice, as the check asks without a client
+    server.use(withCreate(fa), ...fa.handlers());
+    const r = await runContractCheck('fakturownia', env, { ...options, standInBaseUrl: FA });
+    expect(seen(r)).toEqual(['auth']);
+    expect(r.cleanedUp).toBeNull();
+    expect(fa.writes).toEqual([]);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('an empty test account: one card is made, read, changed and deleted', async () => {
+    const fa = new FakeFakturownia();
+    fa.invoices = [];
+    server.use(withCreate(fa), ...fa.handlers());
+    const before = fa.cards.length;
+    const r = await runContractCheck('fakturownia', env, { ...options, standInBaseUrl: FA });
+    expect(r).toMatchObject({ checked: true, cleanedUp: true });
+    expect(seen(r).sort()).toEqual(
+      ['auth', 'client_calls', 'client_search', 'delete_answer', 'missing_client'].sort(),
+    );
+    // the stand-in searches by a part of the address, and the check sees that
+    expect(resultOf(r, 'address_compare')).toBe('differs');
+    expect(fa.cards).toHaveLength(before);
+    silent(r, [FA_TOKEN]);
+  });
+});

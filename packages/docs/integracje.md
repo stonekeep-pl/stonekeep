@@ -123,6 +123,27 @@ do korespondencji i rachunek. Jak długo zostaje reszta i na jakiej podstawie, z
 
 Pełną listę założeń, które program przyjmuje o każdej usłudze, razem ze stroną dokumentacji i wynikiem porównania, zawiera plik `packages/connectors/src/assumptions.ts`. Jak sprawdzić integrację na własnym koncie testowym, opisuje rozdział „Sprawdzenie na koncie testowym” niżej.
 
+## Sprawdzenie na koncie testowym
+
+Wszystkie integracje sprawdzono dotąd tylko z dokumentacją i na atrapie. Jeśli masz konto testowe u dostawcy, możesz sprawdzić założenia programu na prawdziwej usłudze. Służy do tego jedno polecenie na dostawcę:
+
+```
+pnpm --filter @stonekeep/connectors build
+node packages/connectors/scripts/contract-check.mjs stripe
+```
+
+Zamiast `stripe` wpisz `auth0`, `payu`, `przelewy24`, `mailchimp`, `getresponse` albo `fakturownia`. Polecenie z `--list` wypisuje dla każdego dostawcy nazwy zmiennych środowiskowych i to, jakiego konta potrzeba.
+
+Zasady, których to polecenie pilnuje:
+
+- Klucze czyta tylko ze zmiennych środowiskowych `STONEKEEP_CONTRACT_…`. Nie wypisuje ich i nie zapisuje.
+- Stripe: tylko klucz testowy. PayU i Przelewy24: tylko adres sandboksu. Auth0 i Fakturownia nie mają sandboksu, więc konto musi mieć w nazwie `test`, `dev`, `staging` albo `sandbox`. Mailchimp i GetResponse też go nie mają, więc lista musi mieć nazwę zaczynającą się od `stonekeep-contract`, a w Mailchimpie musi być pusta.
+- Pracuje na rekordzie, który samo utworzyło, z wymyślonymi danymi, i na końcu go usuwa. W PayU, Przelewy24 i GetResponse niczego nie tworzy i tylko czyta.
+- Wynik zapisuje w pliku `stonekeep-contract-<dostawca>.json`: dostawca, data, adres i lista założeń ze słowem `seen` (zgodne), `differs` (inaczej niż zakładano) albo `not_checked` (niesprawdzone). W pliku nie ma treści odpowiedzi dostawcy.
+- Bez kluczy albo na adresie, który nie jest testowy, niczego nie wywołuje i pisze wprost, że niczego nie sprawdzono. Kod wyjścia 2 nie oznacza wyniku pozytywnego. Kod 1 oznacza różnicę albo rekord testowy, który mógł zostać u dostawcy.
+
+Samo polecenie przetestowano tylko na atrapach. Dopóki nikt nie uruchomi go na koncie testowym, kolumna „prawdziwe konto” w tabeli wyżej zostaje bez zmian.
+
 ## Krótko: jedna linia na usługę
 
 Poniższe zestawienie pokazuje dla każdej usługi, co Stonekeep robi automatycznie, co wymaga udziału człowieka i co leży poza zakresem. Pomija to, czego nie wiadomo. Wtyczka bez deklaracji możliwości jest opisana jako „Nie wiadomo: brak deklaracji”.
