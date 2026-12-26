@@ -32,7 +32,7 @@ compliance, not a replacement for them.
   indication, not a legal verdict; it knows no list of operations exempt under Art. 35(5), sees no change
   in the number of people or at a supplier, and the scale of four steps is its own convention. The
   document is a draft for a person. See [dpia](dpia.md).
-- **It does not audit a firm and certifies nothing.** `audyt` holds a list of 48 control points of its own
+- **It does not audit a firm and certifies nothing.** `audyt` holds a list of 56 control points of its own
   choosing, shows the facts of the project next to each and records what a person answered. It gives no
   score, opens no contract, policy or breach register and does not check that the named evidence exists.
   Of Polish law it knows six points from three acts, read as published in Dziennik Ustaw and not checked
