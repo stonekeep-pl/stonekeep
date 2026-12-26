@@ -1,6 +1,6 @@
 /**
  * What `--help` prints. The general text names every command in one line; `stonekeep <command> --help`
- * has the options of that command. `pr`, `wydanie`, `panel` and `przejrzystosc` parse their own
+ * has the options of that command. `pr`, `wydanie`, `panel`, `przejrzystosc` and `dpia` parse their own
  * arguments and keep their own text.
  */
 import { VERSION } from '@stonekeep/core/scan';
@@ -426,6 +426,7 @@ Dokumenty
   porady [folder]      Porady RODO dla tego projektu, z numerami artykułów
   dokumenty [folder]   Polskie dokumenty RODO w ./rodo: klauzula, procedury, pisma
   ropa [folder]        Rejestr czynności przetwarzania (art. 30 RODO)
+  dpia <co>            Czy ocena skutków jest potrzebna, ryzyka dla osób, ocena skutków (art. 35 RODO)
   breach --tables a,b  Skutki naruszenia i szkic zgłoszenia z art. 33 RODO
   breach-card          Karta decyzji o naruszeniu: fakty, oceny, decyzja człowieka
   ankieta <co>         Ankiety klientów i dostawców: dowody, luki, pakiet z sumami

@@ -1,0 +1,104 @@
+# Sklep Rumianek: ocena skutków, która wie, kiedy jest nieaktualna
+
+**To przykład.** Sklep, spółka i zlecenia są zmyślone, w plikach nie ma danych żadnej osoby. Odpowiedzi
+w ocenie pokazują, jak działa `stonekeep dpia`, a nie jak należy ocenić prawdziwy sklep medyczny.
+
+Sklep internetowy sprzedaje wyroby medyczne i realizuje zlecenia z refundacją NFZ. W bazie ma tabelę
+`zlecenia_nfz` z numerem PESEL i rozpoznaniem choroby pacjenta. Rejestr czynności ma trzy czynności:
+`zamowienia`, `zlecenia-nfz` i `newsletter`.
+
+| Plik                                     | Co to jest                                             |
+| ---------------------------------------- | ------------------------------------------------------ |
+| `projekt/migracje/001_start.sql`         | schemat bazy                                           |
+| `projekt/stonekeep-datamap.json`         | mapa danych, zapisana przez `stonekeep scan`           |
+| `projekt/stonekeep.ropa.yaml`            | rejestr czynności, napisany przez człowieka            |
+| `projekt/stonekeep.dpia.yaml`            | odpowiedzi ludzi, zapisane poleceniami z kroków 1 do 4 |
+| `projekt/ocena-zlecenia-nfz.md`, `.html` | dokument oceny                                         |
+| `zmiana/002_orzeczenie.sql`              | zmiana w kodzie: dwie nowe kolumny                     |
+| `po-zmianie.txt`                         | co po tej zmianie mówi `stonekeep dpia sprawdz`        |
+
+Pliki w repozytorium są już po krokach 1 do 4. Żeby przejść je samodzielnie, skopiuj folder `projekt`
+w inne miejsce, usuń z kopii `stonekeep.dpia.yaml` i uruchamiaj polecenia w tej kopii. Test
+`packages/cli/test/dpia-example.test.ts` robi dokładnie to i porównuje wynik z plikami przykładu.
+
+## 1. Czy ocena jest potrzebna
+
+```bash
+stonekeep scan
+stonekeep dpia wstepna
+stonekeep dpia wstepna zlecenia-nfz
+```
+
+Na jedno pytanie program odpowiada sam: mapa danych ma pole `zlecenia_nfz.rozpoznanie_choroby` kategorii
+„zdrowie". Reszta czeka na człowieka, więc wynik to „brak odpowiedzi".
+
+```bash
+stonekeep dpia kryterium zlecenia-nfz duza-skala nie --role IOD --uwaga "około 400 zleceń rocznie, jeden sklep"
+stonekeep dpia kryterium zlecenia-nfz osoby-wymagajace-ochrony tak --role IOD --uwaga "pacjenci, w tym osoby starsze"
+stonekeep dpia kryterium zlecenia-nfz pozostale nie --role IOD
+stonekeep dpia potrzeba zlecenia-nfz tak --role "właściciel sklepu" --reason "Dane o zdrowiu pacjentów, czyli osób wymagających szczególnej opieki: dwa kryteria z wytycznych WP 248."
+
+stonekeep dpia kryterium zamowienia pozostale nie --role IOD
+stonekeep dpia potrzeba zamowienia nie --role "właściciel sklepu" --reason "Zwykła sprzedaż wysyłkowa, żadne kryterium nie jest spełnione."
+stonekeep dpia kryterium newsletter pozostale nie --role IOD
+stonekeep dpia potrzeba newsletter nie --role "właściciel sklepu" --reason "Sam adres e-mail, za zgodą; żadne kryterium nie jest spełnione."
+```
+
+## 2. Czego program nie wie
+
+```bash
+stonekeep dpia pytania zlecenia-nfz
+stonekeep dpia odpowiedz zlecenia-nfz opis "Pacjent albo osoba przez niego upoważniona podaje numer zlecenia i PESEL. Sklep pobiera zlecenie z systemu NFZ, wydaje wyrób i rozlicza refundację. Dostęp mają dwie osoby z obsługi zleceń." --role "kierownik sklepu"
+stonekeep dpia odpowiedz zlecenia-nfz skala "Około 400 zleceń rocznie, klienci z jednego województwa. Pacjent nie ma wpływu na zakres danych: określa go wzór zlecenia." --role "kierownik sklepu"
+stonekeep dpia odpowiedz zlecenia-nfz niezbednosc "PESEL, rozpoznanie i numer zlecenia są wymagane do rozliczenia refundacji. Nie zbieramy niczego poza treścią zlecenia." --role IOD
+stonekeep dpia odpowiedz zlecenia-nfz prawa "Klauzula informacyjna jest przy formularzu zlecenia. Wnioski osób obsługuje kierownik sklepu; usunięcie przed upływem 5 lat nie jest możliwe z powodu obowiązku rozliczeniowego." --role IOD
+stonekeep dpia odpowiedz zlecenia-nfz opinie-osob "Nie pytano pacjentów: zakres danych wynika z przepisów o refundacji i sklep nie może go zmienić." --role IOD
+```
+
+## 3. Ryzyko dla osób
+
+```bash
+stonekeep dpia ryzyka zlecenia-nfz
+stonekeep dpia ryzyko zlecenia-nfz nieuprawniony-dostep --prawdopodobienstwo 3 --waga 3 --srodek "logowanie dwuetapowe do panelu" --srodek "dostęp do zleceń tylko dla dwóch osób" --po-prawdopodobienstwo 2 --po-waga 3 --role IOD
+stonekeep dpia ryzyko zlecenia-nfz niepozadana-zmiana --prawdopodobienstwo 2 --waga 2 --srodek "historia zmian zlecenia" --po-prawdopodobienstwo 1 --po-waga 2 --role IOD
+stonekeep dpia ryzyko zlecenia-nfz utrata-danych --prawdopodobienstwo 2 --waga 2 --srodek "codzienna szyfrowana kopia zapasowa" --po-prawdopodobienstwo 1 --po-waga 2 --role IOD
+stonekeep dpia ryzyko zlecenia-nfz zdrowie --prawdopodobienstwo 2 --waga 4 --srodek "rozpoznanie widoczne tylko w widoku zlecenia, nie na liście" --po-prawdopodobienstwo 1 --po-waga 4 --role IOD
+stonekeep dpia ryzyko zlecenia-nfz tozsamosc --prawdopodobienstwo 2 --waga 3 --srodek "PESEL zamaskowany w panelu poza chwilą rozliczenia" --po-prawdopodobienstwo 1 --po-waga 3 --role IOD
+stonekeep dpia ryzyko zlecenia-nfz dane-wrazliwe-u-odbiorcy --nie-dotyczy --reason "Jedynym odbiorcą jest NFZ, który i tak wystawił zlecenie i ma te dane." --role IOD
+```
+
+## 4. Inspektor, art. 36, decyzja, dokument
+
+```bash
+stonekeep dpia iod zlecenia-nfz "Bez zastrzeżeń. Zalecam przegląd uprawnień do zleceń co pół roku." --role IOD
+stonekeep dpia konsultacje zlecenia-nfz nie --role "właściciel sklepu" --reason "Po zastosowaniu środków żadne ryzyko nie ma jednocześnie istotnego prawdopodobieństwa i istotnej wagi."
+stonekeep dpia zakoncz zlecenia-nfz --role "właściciel sklepu"
+stonekeep dpia dokument zlecenia-nfz -o ocena-zlecenia-nfz.md
+stonekeep dpia dokument zlecenia-nfz -o ocena-zlecenia-nfz.html
+stonekeep dpia sprawdz
+```
+
+`stonekeep dpia zakoncz` przed którymkolwiek z kroków wyżej kończy się kodem `4` i listą tego, czego
+brakuje. `stonekeep dpia sprawdz` po wszystkich krokach kończy się kodem `0`.
+
+## 5. Zmiana w kodzie
+
+Programista dodaje do zleceń stopień niepełnosprawności i numer rachunku do zwrotu nadpłaty:
+
+```bash
+cp ../zmiana/002_orzeczenie.sql migracje/
+stonekeep scan
+stonekeep dpia sprawdz
+```
+
+Wynik (kod `1`) jest w [`po-zmianie.txt`](po-zmianie.txt). Nowa kolumna o zdrowiu należy do kategorii, która
+już była: do przejrzenia są niezbędność i ryzyka tej kategorii. Numer rachunku wnosi nową kategorię: do
+przejrzenia są też opis, skala i ryzyka ogólne, a ryzyko `finanse` czeka na pierwszą ocenę. Odpowiedzi
+o prawach osób, o opinii pacjentów i ryzyko `tozsamosc` zostają aktualne. Czynności `zamowienia`
+i `newsletter` nie są dotknięte. Dokument nie mówi już „Ocena zakończona".
+
+Dalej: nowa odpowiedź (`stonekeep dpia odpowiedz`, `stonekeep dpia ryzyko`) albo, jeśli stara nadal jest
+prawdziwa, `stonekeep dpia potwierdz zlecenia-nfz <część> --role <rola>`, potem ponownie `iod`,
+`konsultacje` i `zakoncz`.
+
+Opis polecenia i źródeł prawa: [`packages/docs/dpia.md`](../../packages/docs/dpia.md).

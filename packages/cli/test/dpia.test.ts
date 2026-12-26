@@ -1,0 +1,656 @@
+/**
+ * `stonekeep dpia`: the pre-check, the answers of people, the document, and above all the check that
+ * says which answer is older than the project. Every scenario starts from the finished assessment of the
+ * example shop and changes the data map or the record the way a release would.
+ */
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { main, type Io } from '../src/index.js';
+
+const example = fileURLToPath(
+  new URL('../../../examples/sklep-rumianek/projekt/', import.meta.url),
+);
+const A = 'zlecenia-nfz';
+let dir: string;
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'stonekeep-dpia-'));
+  cpSync(example, dir, { recursive: true });
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+async function dpia(...argv: string[]) {
+  let out = '';
+  let err = '';
+  const io: Io = { stdout: (t) => (out += t), stderr: (t) => (err += t), cwd: dir, env: {} };
+  const code = await main(['dpia', ...argv, '--date', '2027-02-01'], io);
+  return { code, out, err };
+}
+
+interface Item {
+  key: string;
+  state: 'ok' | 'brak' | 'nieaktualne' | 'do-potwierdzenia';
+  why: string[];
+}
+interface Checked {
+  code: number;
+  state: string;
+  items: Item[];
+  notes: string[];
+  keys: (state: Item['state']) => string[];
+  why: (key: string) => string;
+}
+async function check(activity = A, ...more: string[]): Promise<Checked> {
+  const r = await dpia('sprawdz', activity, '--json', ...more);
+  const json = JSON.parse(r.out) as {
+    exitCode: number;
+    activities: { state: string; items: Item[]; notes: string[] }[];
+  };
+  const [a] = json.activities;
+  if (a === undefined) throw new Error('no activity in the answer');
+  expect(json.exitCode).toBe(r.code);
+  return {
+    code: r.code,
+    state: a.state,
+    items: a.items,
+    notes: a.notes,
+    keys: (state) =>
+      a.items
+        .filter((i) => i.state === state)
+        .map((i) => i.key)
+        .sort(),
+    why: (key) => (a.items.find((i) => i.key === key)?.why ?? []).join('\n'),
+  };
+}
+
+interface MapField {
+  id: string;
+  entity: string;
+  field: string;
+  category: string;
+  [key: string]: unknown;
+}
+function map(change: (fields: MapField[]) => MapField[]): void {
+  const path = join(dir, 'stonekeep-datamap.json');
+  const json = JSON.parse(readFileSync(path, 'utf8')) as { fields: MapField[] };
+  json.fields = change(json.fields);
+  writeFileSync(path, JSON.stringify(json, null, 2));
+}
+const column = (entity: string, field: string, category: string): MapField => ({
+  id: `${entity}.${field}`,
+  entity,
+  field,
+  category,
+  rule: 'test',
+  confidence: 0.9,
+  source: 'sql',
+  location: { file: 'migracje/002.sql', line: 3 },
+});
+function ropa(change: (text: string) => string): void {
+  const path = join(dir, 'stonekeep.ropa.yaml');
+  const before = readFileSync(path, 'utf8');
+  const after = change(before);
+  expect(after, 'the record was not changed').not.toBe(before);
+  writeFileSync(path, after);
+}
+const answers = (): string => readFileSync(join(dir, 'stonekeep.dpia.yaml'), 'utf8');
+
+describe('stonekeep dpia: help and wrong use', () => {
+  it('prints Polish help; a bare call, an unknown command and an unknown option are mistakes', async () => {
+    const help = await dpia('--help');
+    expect(help.code).toBe(0);
+    expect(help.out).toContain('Użycie:');
+    expect(help.out).not.toMatch(/[—–]/);
+    expect((await dpia()).code).toBe(2);
+    expect((await dpia('cokolwiek')).code).toBe(2);
+    expect((await dpia('sprawdz', '--nie-ma-takiej')).code).toBe(2);
+  });
+
+  it('needs the record of processing, an activity that exists and a role that is no address', async () => {
+    const unknown = await dpia('pytania', 'nie-ma');
+    expect(unknown).toMatchObject({ code: 2 });
+    expect(unknown.err).toContain('zamowienia, zlecenia-nfz, newsletter');
+    const address = await dpia('odpowiedz', A, 'opis', 'tekst', '--role', 'jan@example.com');
+    expect(address.code).toBe(2);
+    expect((await dpia('odpowiedz', A, 'opis', 'tekst')).code).toBe(2);
+    const mail = await dpia('odpowiedz', A, 'opis', 'pisz na jan@example.com', '--role', 'IOD');
+    expect(mail).toMatchObject({ code: 2 });
+    expect(mail.err).toContain('bez adresów e-mail');
+    rmSync(join(dir, 'stonekeep.ropa.yaml'));
+    const none = await dpia('sprawdz');
+    expect(none.code).toBe(2);
+    expect(none.err).toContain('stonekeep ropa --init');
+  });
+
+  it('a broken file of answers is an error, never an empty assessment', async () => {
+    writeFileSync(join(dir, 'stonekeep.dpia.yaml'), 'version: 1\nassessments: [\n');
+    expect((await dpia('sprawdz')).code).toBe(2);
+    writeFileSync(
+      join(dir, 'stonekeep.dpia.yaml'),
+      `version: 1\nassessments:\n  ${A}:\n    answers:\n      opis: { text: x, by: IOD, on: 2026-12-21, facts: 7 }\n`,
+    );
+    const lost = await dpia('sprawdz');
+    expect(lost.code).toBe(2);
+    expect(lost.err).toContain('wskazuje stan faktów, którego w pliku nie ma');
+  });
+});
+
+describe('stonekeep dpia: is an assessment needed', () => {
+  beforeEach(() => rmSync(join(dir, 'stonekeep.dpia.yaml')));
+
+  it('takes one answer from the data map and asks a person for the others', async () => {
+    const first = await dpia('wstepna', A, '--json');
+    const [r] = JSON.parse(first.out) as {
+      outcome: string;
+      indicated: string[];
+      unanswered: string[];
+    }[];
+    expect(r?.outcome).toBe('brak-odpowiedzi');
+    expect(r?.indicated).toEqual(['uodo-4', 'wp248-4']);
+    expect(r?.unanswered).toHaveLength(13);
+    expect((await dpia('sprawdz')).code).toBe(4);
+  });
+
+  it('large scale with health data is the case of Art. 35(3)(b); two criteria of a list point to it too', async () => {
+    await dpia('kryterium', A, 'osoby-wymagajace-ochrony', 'tak', '--role', 'IOD');
+    expect((await dpia('wstepna', A)).out).toContain('2 z wytycznych WP 248');
+    const scale = await dpia('kryterium', A, 'duza-skala', 'tak', '--role', 'IOD');
+    expect(scale.out).toContain('wskazuje na potrzebę oceny skutków');
+    expect(scale.out).toContain('art. 35 ust. 3 lit. b');
+  });
+
+  it('says "nie wskazuje" only when every question has an answer; "nie ustalono" is none', async () => {
+    await dpia('kryterium', 'newsletter', 'pozostale', 'nie', '--role', 'IOD');
+    expect((await dpia('wstepna', 'newsletter')).out).toContain('nie wskazuje na potrzebę');
+    const open = await dpia(
+      'kryterium',
+      'newsletter',
+      'duza-skala',
+      'nie-ustalono',
+      '--role',
+      'IOD',
+    );
+    expect(open.out).toContain('brak odpowiedzi');
+  });
+
+  it('a "no" of a person does not outweigh a health column of the data map', async () => {
+    await dpia('kryterium', A, 'dane-wrazliwe', 'nie', '--role', 'IOD');
+    const r = await dpia('wstepna', A);
+    expect(r.out).toContain('[tak] dane-wrazliwe');
+    expect(r.out).toContain('liczy się mapa');
+  });
+
+  it('the decision is of a person and needs a reason; one against the indication is said aloud', async () => {
+    expect((await dpia('potrzeba', A, 'nie', '--role', 'IOD')).code).toBe(2);
+    await dpia('kryterium', A, 'duza-skala', 'tak', '--role', 'IOD');
+    const no = await dpia('potrzeba', A, 'nie', '--role', 'właściciel', '--reason', 'bo tak');
+    expect(no.code).toBe(0);
+    expect(no.err).toContain('wstępna ocena wskazuje na potrzebę');
+  });
+});
+
+describe('stonekeep dpia: the document', () => {
+  it('cannot be closed, and does not say "zakończona", while a required answer is missing', async () => {
+    rmSync(join(dir, 'stonekeep.dpia.yaml'));
+    await dpia('potrzeba', A, 'tak', '--role', 'właściciel', '--reason', 'dane o zdrowiu');
+    const close = await dpia('zakoncz', A, '--role', 'właściciel');
+    expect(close.code).toBe(4);
+    expect(close.err).toContain('Niezbędność i proporcjonalność (brak odpowiedzi)');
+    expect(close.err).toContain('Konsultacja z inspektorem ochrony danych');
+    expect(answers()).not.toContain('decision:\n      by');
+    const doc = await dpia('dokument', A);
+    expect(doc.out).toContain('Wersja robocza: brakuje odpowiedzi');
+    expect(doc.out).not.toMatch(/Ocena zakończona/);
+    expect(doc.out.indexOf('## Otwarte pytania')).toBeLessThan(doc.out.indexOf('## 1.'));
+    expect(doc.err).toContain('to nie jest zakończona ocena');
+    expect((await dpia('sprawdz', A)).code).toBe(4);
+    expect((await dpia('sprawdz', A, '--tylko-zmiany')).code).toBe(0);
+  });
+
+  it('a decision written into the file by hand over a missing answer does not count', async () => {
+    writeFileSync(
+      join(dir, 'stonekeep.dpia.yaml'),
+      answers().replace(/\n {6}niezbednosc:\n(?: {8}.*\n)+/, '\n'),
+    );
+    const doc = await dpia('dokument', A);
+    expect(doc.out).not.toContain('**Ocena zakończona.**');
+    expect(doc.out).toContain('Decyzja wymaga potwierdzenia');
+    expect((await check()).code).toBe(1);
+  });
+
+  it('keeps facts apart from judgements, names the scale and the sources', async () => {
+    const doc = (await dpia('dokument', A)).out;
+    for (const part of [
+      '## 2. Opis przetwarzania (art. 35 ust. 7 lit. a RODO)',
+      '## 3. Niezbędność i proporcjonalność (art. 35 ust. 7 lit. b RODO)',
+      '## 4. Ryzyko naruszenia praw lub wolności osób (art. 35 ust. 7 lit. c RODO)',
+      '## 5. Środki planowane w celu zaradzenia ryzyku (art. 35 ust. 7 lit. d RODO)',
+      'Inspektor ochrony danych (art. 35 ust. 2 RODO)',
+      '## 7. Uprzednie konsultacje z organem nadzorczym (art. 36 ust. 1 RODO)',
+      '### Fakty z projektu',
+      '### Odpowiedzi ludzi',
+      'Program niczego nie mnoży',
+      'M.P. 2019 poz. 666',
+      'nie stwierdza zgodności z RODO',
+    ])
+      expect(doc, part).toContain(part);
+    expect(doc).toContain('zlecenia_nfz.pesel_pacjenta (migracje/001_start.sql:24)');
+    expect(doc).not.toMatch(/[—–]/);
+  });
+
+  it('the page is self-contained and escapes what people wrote', async () => {
+    await dpia('odpowiedz', A, 'opis', '<script>alert(1)</script> & reszta', '--role', 'IOD');
+    const r = await dpia('dokument', A, '--format', 'html');
+    expect(r.out).toContain('&lt;script&gt;alert(1)&lt;/script&gt; &amp; reszta');
+    expect(r.out).not.toMatch(/<script|<link|<img|https?:\/\//);
+    expect(r.out).toContain("default-src 'none'");
+  });
+
+  it('a residual risk of 3 and 3 is shown beside the answer about Art. 36, and decides nothing', async () => {
+    const r = await dpia(
+      ...['ryzyko', A, 'zdrowie', '--prawdopodobienstwo', '3', '--waga', '4'],
+      ...['--srodek', 'x', '--po-prawdopodobienstwo', '3', '--po-waga', '4', '--role', 'IOD'],
+    );
+    expect(r.out).toContain('art. 36');
+    const doc = (await dpia('dokument', A)).out;
+    expect(doc).toContain('**Wskazuje na wysokie ryzyko szczątkowe**');
+    const yes = await dpia('konsultacje', A, 'tak', '--role', 'właściciel', '--reason', 'zostaje');
+    expect(yes.out).toContain('konsultuje się z Prezesem UODO');
+  });
+
+  it('a risk needs both values before and after; measures cannot make it worse', async () => {
+    const base = ['ryzyko', A, 'tozsamosc', '--role', 'IOD'];
+    expect((await dpia(...base, '--prawdopodobienstwo', '5', '--waga', '1')).code).toBe(2);
+    const worse = await dpia(
+      ...base,
+      ...['--prawdopodobienstwo', '1', '--waga', '1', '--srodek', 'x'],
+      ...['--po-prawdopodobienstwo', '2', '--po-waga', '1'],
+    );
+    expect(worse.code).toBe(2);
+    const own = await dpia(
+      ...[
+        'ryzyko',
+        A,
+        '--dodaj',
+        'Pomylenie pacjentów o tym samym nazwisku',
+        '--skutek',
+        'Wyrób dostaje inna osoba',
+      ],
+      ...[
+        '--prawdopodobienstwo',
+        '2',
+        '--waga',
+        '3',
+        '--po-prawdopodobienstwo',
+        '2',
+        '--po-waga',
+        '3',
+      ],
+      ...['--role', 'kierownik sklepu'],
+    );
+    expect(own.code).toBe(0);
+    expect((await dpia('ryzyka', A)).out).toContain('wlasne-1: Pomylenie pacjentów');
+  });
+});
+
+describe('stonekeep dpia sprawdz: which answer is older than the project', () => {
+  it('nothing changed: nothing is asked again', async () => {
+    const r = await check();
+    expect(r).toMatchObject({ code: 0, state: 'zakonczona' });
+    expect(r.keys('nieaktualne')).toEqual([]);
+    expect((await dpia('sprawdz')).code).toBe(0);
+  });
+
+  it('a new column of a category that was there: necessity and the risks of that category', async () => {
+    map((fields) => [...fields, column('zlecenia_nfz', 'alergie', 'health')]);
+    const r = await check();
+    expect(r.code).toBe(1);
+    expect(r.keys('nieaktualne')).toEqual([
+      'niezbednosc',
+      'ryzyko:dane-wrazliwe-u-odbiorcy',
+      'ryzyko:zdrowie',
+    ]);
+    expect(r.why('niezbednosc')).toContain(
+      'nowa kolumna zlecenia_nfz.alergie w kategorii, która już tu była',
+    );
+    expect(r.keys('do-potwierdzenia')).toEqual(['decyzja', 'iod', 'konsultacje']);
+    expect(r.keys('ok')).toEqual(
+      expect.arrayContaining([
+        ...['opis', 'skala', 'prawa', 'opinie-osob', 'potrzeba'],
+        ...['ryzyko:tozsamosc', 'ryzyko:nieuprawniony-dostep', 'ryzyko:utrata-danych'],
+      ]),
+    );
+    expect(r.keys('brak')).toEqual([]);
+  });
+
+  it('a new category of data: the description, the general risks, and a risk nobody has assessed', async () => {
+    map((fields) => [...fields, column('zlecenia_nfz', 'numer_rachunku', 'financial')]);
+    const r = await check();
+    expect(r.code).toBe(1);
+    expect(r.keys('nieaktualne')).toEqual([
+      'niezbednosc',
+      'opis',
+      'ryzyko:dane-wrazliwe-u-odbiorcy',
+      'ryzyko:niepozadana-zmiana',
+      'ryzyko:nieuprawniony-dostep',
+      'ryzyko:utrata-danych',
+      'skala',
+    ]);
+    expect(r.why('opis')).toContain('wnosi kategorię danych, której ta czynność nie miała');
+    expect(r.keys('brak')).toEqual(['ryzyko:finanse']);
+    expect(r.keys('ok')).toEqual(
+      expect.arrayContaining(['prawa', 'ryzyko:zdrowie', 'ryzyko:tozsamosc', 'opinie-osob']),
+    );
+  });
+
+  it('a new health column where there was none changes the pre-check as well', async () => {
+    map((fields) => [...fields, column('zamowienia', 'choroby_przewlekle', 'health')]);
+    const r = await check('zamowienia');
+    expect(r).toMatchObject({ code: 1, state: 'do-przejrzenia' });
+    expect(r.why('potrzeba')).toContain('doszły spełnione kryteria: uodo-4, wp248-4');
+    expect((await check('newsletter')).code).toBe(0);
+    expect((await check(A)).code).toBe(0);
+  });
+
+  it('a new recipient: who gets the data, the rights of people, the risks of disclosure', async () => {
+    ropa((t) =>
+      t.replace('[Narodowy Fundusz Zdrowia]', '[Narodowy Fundusz Zdrowia, Biuro rachunkowe]'),
+    );
+    const r = await check();
+    expect(r.code).toBe(1);
+    expect(r.keys('nieaktualne')).toEqual([
+      'opis',
+      'prawa',
+      'ryzyko:dane-wrazliwe-u-odbiorcy',
+      'ryzyko:nieuprawniony-dostep',
+      'ryzyko:tozsamosc',
+      'ryzyko:zdrowie',
+    ]);
+    expect(r.why('prawa')).toBe('nowy odbiorca danych: Biuro rachunkowe');
+    expect(r.keys('ok')).toEqual(
+      expect.arrayContaining([
+        ...['niezbednosc', 'skala', 'opinie-osob', 'potrzeba'],
+        ...['ryzyko:niepozadana-zmiana', 'ryzyko:utrata-danych'],
+      ]),
+    );
+  });
+
+  it('a recipient in the decision about one field counts like one in the record', async () => {
+    writeFileSync(
+      join(dir, 'stonekeep.policy.yaml'),
+      'version: 1\nfields:\n  zlecenia_nfz.pesel_pacjenta:\n    recipients: [firma windykacyjna]\n',
+    );
+    const r = await check();
+    expect(r.code).toBe(1);
+    expect(r.why('ryzyko:tozsamosc')).toBe('nowy odbiorca danych: firma windykacyjna');
+  });
+
+  it('a recipient removed: the same parts, and the reason says that it is gone', async () => {
+    ropa((t) => t.replace('recipients: [Narodowy Fundusz Zdrowia]', 'recipients: []'));
+    const r = await check();
+    expect(r.code).toBe(1);
+    expect(r.keys('nieaktualne')).toEqual([
+      'opis',
+      'prawa',
+      'ryzyko:dane-wrazliwe-u-odbiorcy',
+      'ryzyko:nieuprawniony-dostep',
+      'ryzyko:tozsamosc',
+      'ryzyko:zdrowie',
+    ]);
+    expect(r.why('opis')).toBe('odbiorcy Narodowy Fundusz Zdrowia nie ma już wśród odbiorców');
+    expect(r.keys('ok')).toContain('niezbednosc');
+  });
+
+  it('a renamed table with the same columns makes no answer older, and is said', async () => {
+    map((fields) =>
+      fields.map((f) =>
+        f.entity === 'zlecenia_nfz'
+          ? { ...f, entity: 'zlecenia_wyroby', id: `zlecenia_wyroby.${f.field}` }
+          : f,
+      ),
+    );
+    ropa((t) => t.replace('entities: [zlecenia_nfz]', 'entities: [zlecenia_wyroby]'));
+    const r = await check();
+    expect(r).toMatchObject({ code: 0, state: 'zakonczona' });
+    expect(r.notes).toEqual(['tabela zlecenia_nfz nazywa się teraz zlecenia_wyroby']);
+    expect((await dpia('dokument', A)).out).toContain('**Ocena zakończona.**');
+  });
+
+  it('a renamed table that also got a column is a rename and one new column, not a new table', async () => {
+    map((fields) => [
+      ...fields.map((f) =>
+        f.entity === 'zlecenia_nfz'
+          ? { ...f, entity: 'zlecenia_wyroby', id: `zlecenia_wyroby.${f.field}` }
+          : f,
+      ),
+      column('zlecenia_wyroby', 'alergie', 'health'),
+    ]);
+    ropa((t) => t.replace('entities: [zlecenia_nfz]', 'entities: [zlecenia_wyroby]'));
+    const r = await check();
+    expect(r.keys('nieaktualne')).toEqual([
+      'niezbednosc',
+      'ryzyko:dane-wrazliwe-u-odbiorcy',
+      'ryzyko:zdrowie',
+    ]);
+    expect(r.why('niezbednosc')).toBe(
+      'nowa kolumna zlecenia_wyroby.alergie w kategorii, która już tu była: „Dane dotyczące zdrowia (art. 9 RODO)”',
+    );
+    expect(r.notes).toEqual(['tabela zlecenia_nfz nazywa się teraz zlecenia_wyroby']);
+  });
+
+  it('a table that left and another one that came with other columns is not a rename', async () => {
+    map((fields) => [
+      ...fields.filter((f) => f.entity !== 'zlecenia_nfz'),
+      column('recepty', 'pesel_pacjenta', 'government_id'),
+      column('recepty', 'lek', 'health'),
+      column('recepty', 'lekarz', 'identity'),
+      column('recepty', 'dawkowanie', 'health'),
+    ]);
+    ropa((t) => t.replace('entities: [zlecenia_nfz]', 'entities: [recepty]'));
+    const r = await check();
+    expect(r.notes).toEqual([]);
+    expect(r.keys('nieaktualne')).toEqual(expect.arrayContaining(['opis', 'skala', 'prawa']));
+  });
+
+  it('a column renamed by a person in the data map is the same column', async () => {
+    const path = join(dir, 'stonekeep-datamap.json');
+    const json = JSON.parse(readFileSync(path, 'utf8')) as {
+      version: number;
+      fields: MapField[];
+      renamed?: Record<string, { from: string; on: string }>;
+    };
+    json.fields = json.fields.map((f) =>
+      f.id === 'zlecenia_nfz.pesel_pacjenta'
+        ? { ...f, field: 'pesel', id: 'zlecenia_nfz.pesel' }
+        : f,
+    );
+    writeFileSync(path, JSON.stringify(json));
+    expect((await check()).keys('nieaktualne')).toContain('ryzyko:tozsamosc');
+    json.version = 2;
+    json.renamed = {
+      'zlecenia_nfz.pesel': { from: 'zlecenia_nfz.pesel_pacjenta', on: '2027-01-15' },
+    };
+    writeFileSync(path, JSON.stringify(json));
+    expect(await check()).toMatchObject({ code: 0, state: 'zakonczona' });
+  });
+
+  it('an activity split in two: the old assessment says where its fields are, nothing moves by itself', async () => {
+    ropa((t) =>
+      t
+        .replace(
+          / {2}- id: zlecenia-nfz\n {4}name: .*\n/,
+          '  - id: zlecenia-wydanie\n    name: Wydanie wyrobu na zlecenie\n',
+        )
+        .replace(
+          '    entities: [zlecenia_nfz]\n',
+          '    fields: [zlecenia_nfz.pesel_pacjenta, zlecenia_nfz.imie_nazwisko_pacjenta]\n',
+        )
+        .replace(
+          '  - id: newsletter',
+          `  - id: zlecenia-rozliczenie
+    name: Rozliczenie refundacji z NFZ
+    purposes: [rozliczenie refundacji]
+    legalBasis: [legal_obligation]
+    specialCategoryConditions: [health_care]
+    dataSubjects: [pacjenci]
+    fields: [zlecenia_nfz.pesel_pacjenta, zlecenia_nfz.rozpoznanie_choroby]
+    recipients: [Narodowy Fundusz Zdrowia]
+    retention: 5 lat (przykład)
+  - id: newsletter`,
+        ),
+    );
+    const all = await dpia('sprawdz');
+    expect(all.code).toBe(1);
+    expect(all.out).toContain('Czynności zlecenia-nfz nie ma już w rejestrze');
+    expect(all.out).toContain('zlecenia-wydanie (2), zlecenia-rozliczenie (2)');
+    expect(all.out).toContain('stonekeep dpia przenies zlecenia-nfz <nowa>');
+    // the new activities have no answers of their own
+    expect((await check('zlecenia-rozliczenie')).state).toBe('przed-decyzja');
+
+    expect((await dpia('przenies', A, 'zlecenia-wydanie', '--role', 'IOD')).code).toBe(0);
+    const moved = await check('zlecenia-wydanie');
+    expect(moved.code).toBe(1);
+    expect(moved.why('niezbednosc')).toContain(
+      'kolumny zlecenia_nfz.rozpoznanie_choroby („Dane dotyczące zdrowia (art. 9 RODO)”) nie ma już w tej czynności; jest teraz w czynności: zlecenia-rozliczenie; była ostatnią kolumną tej kategorii',
+    );
+    expect(moved.why('potrzeba')).toContain('odpadły kryteria: uodo-4, wp248-4');
+    // the opinion of the officer and the decision were given for another activity
+    expect(moved.keys('brak')).toEqual(['decyzja', 'iod', 'konsultacje']);
+    expect((await dpia('dokument', 'zlecenia-wydanie')).out).toContain(
+      'Odpowiedzi przeniesiono z oceny czynności `zlecenia-nfz`',
+    );
+    expect((await dpia('przenies', A, 'zlecenia-wydanie', '--role', 'IOD')).code).toBe(2);
+    expect((await dpia('usun', 'newsletter')).code).toBe(2);
+    expect((await dpia('usun', A)).code).toBe(0);
+    expect((await dpia('sprawdz', 'zlecenia-wydanie', '--tylko-zmiany')).code).toBe(1);
+  });
+
+  it('an activity that keeps its name and gives fields to a new one says where they went', async () => {
+    ropa((t) =>
+      t
+        .replace(
+          '    entities: [zlecenia_nfz]\n',
+          '    fields: [zlecenia_nfz.pesel_pacjenta, zlecenia_nfz.rozpoznanie_choroby]\n',
+        )
+        .replace(
+          '  - id: newsletter',
+          `  - id: odbior
+    name: Odbiór wyrobu przez osobę upoważnioną
+    purposes: [potwierdzenie odbioru]
+    legalBasis: [legal_obligation]
+    dataSubjects: [osoby odbierające]
+    fields: [zlecenia_nfz.imie_nazwisko_pacjenta]
+    recipients: []
+    retention: 5 lat (przykład)
+  - id: newsletter`,
+        ),
+    );
+    const r = await check();
+    expect(r.code).toBe(1);
+    expect(r.why('niezbednosc')).toContain('jest teraz w czynności: odbior');
+    expect(r.keys('ok')).toEqual(
+      expect.arrayContaining(['ryzyko:zdrowie', 'ryzyko:tozsamosc', 'prawa']),
+    );
+  });
+
+  it('a change of the purpose or of the retention period in the record reaches the answers that rest on it', async () => {
+    ropa((t) =>
+      t.replace(
+        'retention: 5 lat od końca roku, w którym zrealizowano',
+        'retention: 10 lat od końca roku, w którym zrealizowano',
+      ),
+    );
+    const r = await check();
+    expect(r.keys('nieaktualne')).toEqual(['niezbednosc']);
+    expect(r.why('niezbednosc')).toContain('okres przechowywania. Było: „5 lat');
+  });
+
+  it('looking again: confirm what still holds, answer what does not, then the officer and the decision', async () => {
+    map((fields) => [...fields, column('zlecenia_nfz', 'alergie', 'health')]);
+    expect((await dpia('zakoncz', A, '--role', 'właściciel sklepu')).code).toBe(4);
+    await dpia(
+      'odpowiedz',
+      A,
+      'niezbednosc',
+      'Alergie są potrzebne do doboru wyrobu.',
+      '--role',
+      'IOD',
+    );
+    await dpia(
+      'potwierdz',
+      A,
+      'ryzyko:zdrowie',
+      'ryzyko:dane-wrazliwe-u-odbiorcy',
+      '--role',
+      'IOD',
+    );
+    const mid = await check();
+    expect(mid.keys('nieaktualne')).toEqual([]);
+    expect(mid.keys('do-potwierdzenia')).toEqual(['decyzja', 'iod', 'konsultacje']);
+    expect(mid.code).toBe(1);
+    expect((await dpia('zakoncz', A, '--role', 'właściciel sklepu')).code).toBe(4);
+    await dpia('potwierdz', A, 'iod', 'konsultacje', '--role', 'IOD');
+    expect((await dpia('potwierdz', A, 'decyzja', '--role', 'IOD')).code).toBe(2);
+    expect((await dpia('zakoncz', A, '--role', 'właściciel sklepu')).code).toBe(0);
+    expect(await check()).toMatchObject({ code: 0, state: 'zakonczona' });
+    // the facts the first answers were given on stay in the file for those that still rest on them
+    expect(answers()).toMatch(/facts:\n {6}- id: 1\n[\s\S]*- id: 2\n/);
+    expect(answers().startsWith('# Ocena skutków')).toBe(true);
+  });
+
+  it('ways of data in the code are facts when a report of flows is given, and are not guessed without it', async () => {
+    const finding = {
+      source: { fieldIds: ['zlecenia_nfz.rozpoznanie_choroby'] },
+      sink: {
+        recipient: { kind: 'application_log', name: 'logger' },
+        location: { file: 'src/zlecenia.ts', line: 41, column: 3 },
+      },
+    };
+    writeFileSync(
+      join(dir, 'drogi.json'),
+      JSON.stringify({ version: 2, kind: 'possible_paths', findings: [finding] }),
+    );
+    const risks = await dpia('ryzyka', A, '--drogi', 'drogi.json');
+    expect(risks.out).toContain('[?] dane-w-logach');
+    expect(risks.out).toContain('zlecenia_nfz.rozpoznanie_choroby → logger (src/zlecenia.ts:41)');
+    const r = await check(A, '--drogi', 'drogi.json');
+    expect(r.keys('brak')).toEqual(['ryzyko:dane-w-logach']);
+    await dpia(
+      ...[
+        'ryzyko',
+        A,
+        'dane-w-logach',
+        '--prawdopodobienstwo',
+        '3',
+        '--waga',
+        '3',
+        '--srodek',
+        'usunięto wpis z logu',
+      ],
+      ...[
+        '--po-prawdopodobienstwo',
+        '1',
+        '--po-waga',
+        '3',
+        '--role',
+        'IOD',
+        '--drogi',
+        'drogi.json',
+      ],
+    );
+    // without the report the program cannot know whether the way is still there, and says so
+    const blind = await check();
+    expect(blind.notes.join(' ')).toContain('dróg nie porównano');
+    expect((await dpia('ryzyka', A)).out).not.toContain('[?] dane-w-logach');
+    expect((await dpia('sprawdz', A, '--drogi', 'brak.json')).code).toBe(2);
+    writeFileSync(
+      join(dir, 'drogi.json'),
+      JSON.stringify({ version: 2, kind: 'possible_paths', findings: [] }),
+    );
+    const gone = await check(A, '--drogi', 'drogi.json');
+    expect(gone.why('ryzyko:dane-w-logach')).toContain('nie ma już w kodzie');
+  });
+});

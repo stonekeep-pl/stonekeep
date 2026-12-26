@@ -11,6 +11,12 @@ packages/server/ui
 # Generated table: formatting it would look like drift
 packages/docs/integracje.md
 
+# Written by `stonekeep`; a test compares these bytes with what the commands write
+examples/sklep-rumianek/projekt/stonekeep-datamap.json
+examples/sklep-rumianek/projekt/stonekeep.dpia.yaml
+examples/sklep-rumianek/projekt/ocena-zlecenia-nfz.md
+examples/sklep-rumianek/projekt/ocena-zlecenia-nfz.html
+
 # Written by the demo; the report manifest lists checksums of these bytes
 packages/site/przyklad
 

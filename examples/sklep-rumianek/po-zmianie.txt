@@ -1,0 +1,36 @@
+Ocena skutków dla ochrony danych: stan na 2026-12-21
+
+zamowienia: Realizacja zamówień
+  oceny nie przeprowadzamy (decyzja aktualna)
+
+zlecenia-nfz: Realizacja zleceń na wyroby medyczne z refundacją
+  DO PONOWNEGO PRZEJRZENIA: projekt się zmienił
+  Do ponownego przejrzenia (8):
+    ! Opis przetwarzania (kierownik sklepu, 2026-12-21)  [opis]
+        nowa kolumna zlecenia_nfz.numer_rachunku_bankowego wnosi kategorię danych, której ta czynność nie miała: „Dane finansowe (rachunek bankowy, karta, dochody)”
+    ! Skala i kontekst (kierownik sklepu, 2026-12-21)  [skala]
+        nowa kolumna zlecenia_nfz.numer_rachunku_bankowego wnosi kategorię danych, której ta czynność nie miała: „Dane finansowe (rachunek bankowy, karta, dochody)”
+    ! Niezbędność i proporcjonalność (IOD, 2026-12-21)  [niezbednosc]
+        nowa kolumna zlecenia_nfz.numer_rachunku_bankowego wnosi kategorię danych, której ta czynność nie miała: „Dane finansowe (rachunek bankowy, karta, dochody)”
+        nowa kolumna zlecenia_nfz.stopien_niepelnosprawnosci w kategorii, która już tu była: „Dane dotyczące zdrowia (art. 9 RODO)”
+    ! Dane zobaczy albo dostanie ktoś nieuprawniony (IOD, 2026-12-21)  [ryzyko:nieuprawniony-dostep]
+        nowa kolumna zlecenia_nfz.numer_rachunku_bankowego wnosi kategorię danych, której ta czynność nie miała: „Dane finansowe (rachunek bankowy, karta, dochody)”
+    ! Dane zostaną zmienione bez uprawnienia albo przez pomyłkę (IOD, 2026-12-21)  [ryzyko:niepozadana-zmiana]
+        nowa kolumna zlecenia_nfz.numer_rachunku_bankowego wnosi kategorię danych, której ta czynność nie miała: „Dane finansowe (rachunek bankowy, karta, dochody)”
+    ! Dane zostaną utracone albo nie będzie do nich dostępu (IOD, 2026-12-21)  [ryzyko:utrata-danych]
+        nowa kolumna zlecenia_nfz.numer_rachunku_bankowego wnosi kategorię danych, której ta czynność nie miała: „Dane finansowe (rachunek bankowy, karta, dochody)”
+    ! Ujawnienie informacji o zdrowiu albo innych danych szczególnych kategorii (IOD, 2026-12-21)  [ryzyko:zdrowie]
+        nowa kolumna zlecenia_nfz.stopien_niepelnosprawnosci w kategorii, która już tu była: „Dane dotyczące zdrowia (art. 9 RODO)”
+    ! Dane wrażliwe poza kontrolą administratora, u odbiorcy (IOD, 2026-12-21)  [ryzyko:dane-wrazliwe-u-odbiorcy]
+        nowa kolumna zlecenia_nfz.numer_rachunku_bankowego wnosi kategorię danych, której ta czynność nie miała: „Dane finansowe (rachunek bankowy, karta, dochody)”
+        nowa kolumna zlecenia_nfz.stopien_niepelnosprawnosci w kategorii, która już tu była: „Dane dotyczące zdrowia (art. 9 RODO)”
+  Do potwierdzenia, gdy powyższe będzie gotowe (3): iod, konsultacje, decyzja
+  Brak odpowiedzi (1):
+    ? Użycie danych finansowych przez kogoś nieuprawnionego  [ryzyko:finanse]
+  Bez zmian, nadal aktualne (4): potrzeba, prawa, opinie-osob, ryzyko:tozsamosc
+  Co dalej: nowa odpowiedź (stonekeep dpia odpowiedz|ryzyko zlecenia-nfz …) albo, jeśli nadal aktualna: stonekeep dpia potwierdz zlecenia-nfz <część> --role <rola>
+
+newsletter: Newsletter
+  oceny nie przeprowadzamy (decyzja aktualna)
+
+Wynik: 1 ocena wymaga ponownego przejrzenia po zmianie w projekcie. Kod 1.

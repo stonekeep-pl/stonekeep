@@ -1,0 +1,329 @@
+# Ocena skutków dla ochrony danych (art. 35 RODO): odpowiedzi ludzi.
+# Plik zapisuje `stonekeep dpia`. Zatwierdzajcie go w repozytorium razem z mapą danych i rejestrem.
+
+# by     rola osoby, która odpowiedziała (np. IOD, właściciel sklepu). Bez nazwisk i adresów e-mail
+# on     dzień odpowiedzi
+# facts  numer stanu faktów z listy „facts” tej czynności: co program widział w projekcie tego dnia
+
+# Faktów (pola, odbiorcy, okresy) tu nie poprawiajcie: pochodzą z mapy danych i z rejestru czynności.
+# Po zmianie w projekcie `stonekeep dpia sprawdz` powie, które odpowiedzi trzeba przejrzeć jeszcze raz.
+
+version: 1
+assessments:
+  zlecenia-nfz:
+    screening:
+      answers:
+        duza-skala:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+          note: około 400 zleceń rocznie, jeden sklep
+        osoby-wymagajace-ochrony:
+          answer: tak
+          by: IOD
+          on: 2026-12-21
+          note: pacjenci, w tym osoby starsze
+        ocena:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        decyzje-automatyczne:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        monitorowanie:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        monitorowanie-miejsc-publicznych:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        biometria:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        genetyka:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        laczenie-zbiorow:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        zaleznosc-od-oceniajacego:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        nowe-rozwiazania:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        blokada-prawa-lub-uslugi:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        lokalizacja:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+      decision:
+        answer: tak
+        reason: "Dane o zdrowiu pacjentów, czyli osób wymagających szczególnej opieki: dwa kryteria z wytycznych WP 248."
+        by: właściciel sklepu
+        on: 2026-12-21
+        indicated:
+          - uodo-4
+          - wp248-4
+          - wp248-7
+    dpo:
+      opinion: Bez zastrzeżeń. Zalecam przegląd uprawnień do zleceń co pół roku.
+      by: IOD
+      on: 2026-12-21
+      covers: b98c1c3163a1
+    priorConsultation:
+      answer: nie
+      reason: Po zastosowaniu środków żadne ryzyko nie ma jednocześnie istotnego prawdopodobieństwa i istotnej wagi.
+      by: właściciel sklepu
+      on: 2026-12-21
+      covers: b98c1c3163a1
+    facts:
+      - id: 1
+        on: 2026-12-21
+        purposes:
+          - realizacja zlecenia na wyrób medyczny i rozliczenie refundacji z NFZ
+        legalBasis:
+          - legal_obligation
+        subjects:
+          - osoby odbierające wyrób w imieniu pacjenta
+          - pacjenci
+        fields:
+          zlecenia_nfz.imie_nazwisko_pacjenta: identity
+          zlecenia_nfz.pesel_pacjenta: government_id
+          zlecenia_nfz.rozpoznanie_choroby: health
+        extraCategories: []
+        recipients:
+          - Narodowy Fundusz Zdrowia
+        transfers: []
+        retention: 5 lat od końca roku, w którym zrealizowano zlecenie (przykład)
+        measures:
+          - Dostęp do panelu sklepu po zalogowaniu dwuetapowym
+          - Szyfrowanie bazy danych i kopii zapasowych
+    decision:
+      by: właściciel sklepu
+      on: 2026-12-21
+      covers: 18ea5e578e5e
+    answers:
+      opis:
+        text: Pacjent albo osoba przez niego upoważniona podaje numer zlecenia i PESEL. Sklep pobiera zlecenie z systemu NFZ, wydaje wyrób i rozlicza refundację. Dostęp mają dwie osoby z obsługi zleceń.
+        by: kierownik sklepu
+        on: 2026-12-21
+        facts: 1
+      skala:
+        text: "Około 400 zleceń rocznie, klienci z jednego województwa. Pacjent nie ma wpływu na zakres danych: określa go wzór zlecenia."
+        by: kierownik sklepu
+        on: 2026-12-21
+        facts: 1
+      niezbednosc:
+        text: PESEL, rozpoznanie i numer zlecenia są wymagane do rozliczenia refundacji. Nie zbieramy niczego poza treścią zlecenia.
+        by: IOD
+        on: 2026-12-21
+        facts: 1
+      prawa:
+        text: Klauzula informacyjna jest przy formularzu zlecenia. Wnioski osób obsługuje kierownik sklepu; usunięcie przed upływem 5 lat nie jest możliwe z powodu obowiązku rozliczeniowego.
+        by: IOD
+        on: 2026-12-21
+        facts: 1
+      opinie-osob:
+        text: "Nie pytano pacjentów: zakres danych wynika z przepisów o refundacji i sklep nie może go zmienić."
+        by: IOD
+        on: 2026-12-21
+        facts: 1
+    risks:
+      nieuprawniony-dostep:
+        likelihood: 3
+        severity: 3
+        measures:
+          - logowanie dwuetapowe do panelu
+          - dostęp do zleceń tylko dla dwóch osób
+        residualLikelihood: 2
+        residualSeverity: 3
+        by: IOD
+        on: 2026-12-21
+        facts: 1
+      niepozadana-zmiana:
+        likelihood: 2
+        severity: 2
+        measures:
+          - historia zmian zlecenia
+        residualLikelihood: 1
+        residualSeverity: 2
+        by: IOD
+        on: 2026-12-21
+        facts: 1
+      utrata-danych:
+        likelihood: 2
+        severity: 2
+        measures:
+          - codzienna szyfrowana kopia zapasowa
+        residualLikelihood: 1
+        residualSeverity: 2
+        by: IOD
+        on: 2026-12-21
+        facts: 1
+      zdrowie:
+        likelihood: 2
+        severity: 4
+        measures:
+          - rozpoznanie widoczne tylko w widoku zlecenia, nie na liście
+        residualLikelihood: 1
+        residualSeverity: 4
+        by: IOD
+        on: 2026-12-21
+        facts: 1
+      tozsamosc:
+        likelihood: 2
+        severity: 3
+        measures:
+          - PESEL zamaskowany w panelu poza chwilą rozliczenia
+        residualLikelihood: 1
+        residualSeverity: 3
+        by: IOD
+        on: 2026-12-21
+        facts: 1
+      dane-wrazliwe-u-odbiorcy:
+        measures: []
+        notApplicable: Jedynym odbiorcą jest NFZ, który i tak wystawił zlecenie i ma te dane.
+        by: IOD
+        on: 2026-12-21
+        facts: 1
+  zamowienia:
+    screening:
+      answers:
+        ocena:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        decyzje-automatyczne:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        monitorowanie:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        monitorowanie-miejsc-publicznych:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        dane-wrazliwe:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        biometria:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        genetyka:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        duza-skala:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        laczenie-zbiorow:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        osoby-wymagajace-ochrony:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        zaleznosc-od-oceniajacego:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        nowe-rozwiazania:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        blokada-prawa-lub-uslugi:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        lokalizacja:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+      decision:
+        answer: nie
+        reason: Zwykła sprzedaż wysyłkowa, żadne kryterium nie jest spełnione.
+        by: właściciel sklepu
+        on: 2026-12-21
+        indicated: []
+  newsletter:
+    screening:
+      answers:
+        ocena:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        decyzje-automatyczne:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        monitorowanie:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        monitorowanie-miejsc-publicznych:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        dane-wrazliwe:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        biometria:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        genetyka:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        duza-skala:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        laczenie-zbiorow:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        osoby-wymagajace-ochrony:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        zaleznosc-od-oceniajacego:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        nowe-rozwiazania:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        blokada-prawa-lub-uslugi:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+        lokalizacja:
+          answer: nie
+          by: IOD
+          on: 2026-12-21
+      decision:
+        answer: nie
+        reason: Sam adres e-mail, za zgodą; żadne kryterium nie jest spełnione.
+        by: właściciel sklepu
+        on: 2026-12-21
+        indicated: []

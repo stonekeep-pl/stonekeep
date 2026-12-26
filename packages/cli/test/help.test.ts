@@ -11,10 +11,10 @@ const COMMANDS = [
   ...['init', 'scan', 'check', 'pr', 'wydanie', 'panel', 'policy', 'porady', 'dokumenty', 'ropa'],
   ...['discover', 'export', 'delete', 'request-status', 'zamowienia', 'shop', 'report'],
   ...['przejrzystosc', 'retention', 'flows', 'mask', 'breach', 'breach-card', 'ankieta'],
-  ...['evidence', 'setup', 'skill', 'migracja', 'odlacz'],
+  ...['evidence', 'setup', 'skill', 'migracja', 'odlacz', 'dpia'],
 ];
 /** These parse their own arguments and have had a Polish text of their own. */
-const OWN = ['pr', 'wydanie', 'panel', 'przejrzystosc'];
+const OWN = ['pr', 'wydanie', 'panel', 'przejrzystosc', 'dpia'];
 /** Options the help before this one named, by the command whose text has to keep them. */
 const BEFORE: Record<string, string[]> = {
   scan: ['config', 'datamap', 'out', 'dry-run', 'json', 'lang', 'allow-incomplete'],
