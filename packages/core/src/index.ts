@@ -332,6 +332,8 @@ export {
 export * as transparency from './transparency/index.js';
 export * as processorRecord from './ropa-processor.js';
 export * as dpia from './dpia/index.js';
+/** Roles and days of entries a person signs: shared by `dpia` and `audyt`. */
+export * as stamps from './stamps.js';
 export { SIGNATURE_FILES } from './signing/names.js';
 export { PILOT, VERSION } from './version.js';
 export * from './changes/index.js';
