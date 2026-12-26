@@ -694,6 +694,8 @@ export class Engine {
           kind: 'nested',
           open: opennessOf(field) ?? 'piece',
           ...(isTold(opennessOf(field)) && { asks: { entity: hint.name, field } }),
+          ...(opennessOf(field) === 'free' &&
+            !ERROR_LIKE.test(hint.name) && { written: 'type' as const }),
           entity: `${hint.name}.${field}`,
           model: `${hint.name}.${field}`,
           origin: 'parameter',
@@ -833,6 +835,15 @@ export class Engine {
     const judged = this.options.classify(isRequest || s.unnamed === true ? undefined : last, name);
     const related = isRequest ? undefined : this.options.entityOf(name);
     const person = PERSON_PARTS.test(name);
+    // `req.body.uwagi`, `reklamacja.komentarz`: nothing says what is in it, and a person wrote it
+    const isWritten =
+      !judged &&
+      related === undefined &&
+      opennessOf(name) === 'free' &&
+      !isUnknown(s) &&
+      s.vague !== true &&
+      (s.kind === 'formdata' || s.kind === 'record') &&
+      !ERROR_LIKE.test(last);
     const part: SrcObj =
       related !== undefined
         ? {
@@ -848,8 +859,11 @@ export class Engine {
           : {
               kind: 'nested',
               open: opennessOf(name) ?? 'piece',
-              ...(isUnknown(s) &&
-                opennessOf(name) === 'free' && { asks: { entity: s.entity, field: name } }),
+              ...((isUnknown(s) || isWritten) &&
+                opennessOf(name) === 'free' && {
+                  asks: { entity: isRequest ? 'request' : s.entity, field: name },
+                }),
+              ...(isWritten && { written: 'form' as const }),
               entity: isRequest ? 'request' : `${s.entity}.${name}`,
               model: isRequest ? 'request' : `${s.model ?? s.entity}.${name}`,
               origin: s.origin,
@@ -999,14 +1013,40 @@ export class Engine {
     return this.shared(`env:${name}`)?.names ?? [];
   }
 
+  /** `process.env`, `$_ENV`, and `$_SERVER` under a name that is no part of the request. */
+  isEnv(holder: Val, key?: string): boolean {
+    return (
+      holder.lib?.some((l) => isServerEnv(l) || (key !== undefined && isServerVar(l, key))) === true
+    );
+  }
+
+  /** The code writes an address to a variable of the server: from here on that is one host it can have. */
+  writeEnv(key: string, v: Val): void {
+    const written = v.names?.filter((n) => n.k === 'endpoint');
+    this.know(key, written);
+    if (written?.length) this.setGlobal(`env:${key}`, { names: written }, false);
+  }
+
   private libProp(l: Lib, name: string, pos: Pos): Val {
     if (l.pkg === 'php' && l.path[0] === 'Context') {
       if (name === 'customer') return { src: [this.record('Customer', 'prestashop', pos)] };
       if (name === 'cart') return { src: [this.record('Cart', 'prestashop', pos)] };
       return EMPTY;
     }
+    // `WC()->customer` is the customer of this visit, as `WC()->customer()` is
+    if (l.pkg === 'php' && l.path[0] === 'WC' && name === 'customer')
+      return { src: [this.record('WC_Customer', 'woocommerce', pos)] };
+    // `$_SERVER['REMOTE_ADDR']`: what the web server says of the visitor
+    const ofVisitor = isServerVars(l) ? own(VISITOR_VARS, name) : undefined;
+    if (ofVisitor !== undefined)
+      return this.readSrc(
+        { kind: 'formdata', entity: 'request', origin: 'request', basis: 'known_api', pos },
+        ofVisitor,
+        pos,
+      );
     // what the code writes there itself is one address that the variable can have
-    if (isServerEnv(l)) return { names: [{ k: 'env', name }, ...this.writtenEnv(name)] };
+    if (isServerEnv(l) || isServerVar(l, name))
+      return { names: [{ k: 'env', name }, ...this.writtenEnv(name)] };
     if (l.path.length > 12) return EMPTY;
     // `const x = require('pkg')` is the default export until a name of it is read
     const path = l.path[0] === REQUIRED && l.path.length === 1 ? [name] : [...l.path, name];
@@ -1249,10 +1289,8 @@ export class Engine {
       for (const c of holder.cls ?? []) this.setField(c, `::${key}`, value);
       return;
     }
-    if (key !== undefined && holder.lib?.some(isServerEnv)) {
-      const written = v.names?.filter((n) => n.k === 'endpoint');
-      this.know(key, written);
-      if (written?.length) this.setGlobal(`env:${key}`, { names: written }, false);
+    if (key !== undefined && this.isEnv(holder, key)) {
+      this.writeEnv(key, v);
       return;
     }
     if (target.obj.k === 'this' || target.obj.k === 'global') return;
@@ -1721,7 +1759,7 @@ export class Engine {
     const texts = address.map((p) => (typeof p === 'number' ? values[p]?.str : p));
     if (typeof first !== 'number') {
       const found = hostOf(texts, isSum);
-      const isValue = typeof second === 'number' && /^https?:\/\/$/i.test(first ?? '');
+      const isValue = typeof second === 'number' && /^(?:https?|wss?):\/\/$/i.test(first ?? '');
       const own = isValue ? values[second]?.names : undefined;
       return found && [{ k: 'endpoint', ...found }, ...(own ?? [])];
     }
@@ -2145,7 +2183,7 @@ export class Engine {
       const isOutside =
         /^(?:ai|analytics|http)$/.test(what.kind) && what.recipient.kind !== 'own_service';
       const asks = this.options.askIn?.has(arg.file) === true;
-      const state = { isNamed: false };
+      const state = { isNamed: false, isWritten: false, isForm: false };
       const open = new Set<Openness>();
       const emit = (taint: Taint, within: readonly string[]): void => {
         if (taint.onlyOut === true && !['http', 'ai', 'analytics'].includes(what.kind)) return;
@@ -2190,14 +2228,27 @@ export class Engine {
                 t || !isOutside ? undefined : x.src?.filter((s) => s.asks && isTold(s.open));
               if (t) emit(t, within);
               else if (told?.length) for (const s of told) emit(this.toldBy(s), within);
-              else if (asks) open.add(this.openness(x, within));
+              else if (asks) {
+                const said = this.openness(x, within);
+                const from = said === 'free' && x.src?.length ? x.src.map((s) => s.written) : [];
+                // a field of a form, and no value without an origin: it counts apart
+                if (from.length > 0 && from.every((w) => w === 'form')) state.isForm = true;
+                else open.add(said);
+                if (from.length > 0 && !from.includes(undefined)) state.isWritten = true;
+              }
             }
           : undefined,
       });
       // something goes there, and nobody knows what: is it perhaps data of a person?
-      if (!state.isNamed && open.size > 0) {
-        const speaks = open.has('object') || (open.has('free') && what.kind !== 'log');
-        this.gap(speaks ? 'unknown_value' : 'unknown_piece', arg);
+      if (!state.isNamed && (open.size > 0 || state.isForm)) {
+        // what a person wrote into a form says of whom it pleases, also in a log of the shop; in a table
+        // of its own it is where it belongs
+        const speaks =
+          open.has('object') ||
+          (open.has('free') && what.kind !== 'log') ||
+          (state.isForm && !/^(?:log|storage)$/.test(what.kind));
+        const isText = state.isWritten && what.kind === 'log';
+        this.gap(speaks ? 'unknown_value' : isText ? 'free_text' : 'unknown_piece', arg);
       }
     }
   }
@@ -2737,7 +2788,10 @@ function isBuiltIn(callee: Expr): boolean {
 /** More than a piece: a text that somebody writes, or a whole object. */
 const isTold = (x: Openness | undefined): boolean => x === 'free' || x === 'object';
 /** Only its name is known: a parameter, or a variable that no code here gives a value. */
-const isUnknown = (s: SrcObj): boolean => s.kind === 'nested' && s.origin === 'parameter';
+const isUnknown = (s: SrcObj): boolean =>
+  s.kind === 'nested' && (s.origin === 'parameter' || s.written !== undefined);
+/** The holder of `message` is an error, and what stands in it wrote a program. */
+const ERROR_LIKE = /(?:^e|^ex|err|error|exception|fault|blad|wyjatek)$/i;
 
 interface Input {
   e: Expr;
@@ -2785,6 +2839,29 @@ export function named(v: Val, name: string): Val {
 /** `process.env`, and `$_ENV` in PHP. */
 const isServerEnv = (l: Lib): boolean =>
   l.pkg === 'js' && l.path[0] === 'process' && l.path[1] === 'env' && l.path.length === 2;
+
+/** What the web server says of one request and of itself (RFC 3875, and the manual of PHP on `$_SERVER`). */
+const OF_REQUEST =
+  /^(?:HTTP|REQUEST|REMOTE|SERVER|SCRIPT|PHP|CONTENT|REDIRECT|PATH|ORIG|GATEWAY|AUTH|SSL|FCGI)_|^(?:HTTPS|QUERY_STRING|DOCUMENT_ROOT|DOCUMENT_URI|PATH|argv|argc|UNIQUE_ID)$/;
+/**
+ * `$_SERVER['CRM_URL']`: PHP puts the variables of the server there as well, and Symfony and Laravel read
+ * their settings from it.
+ */
+const isServerVars = (l: Lib): boolean =>
+  l.pkg === 'php' && l.path.length === 1 && l.path[0] === '$_SERVER';
+const isServerVar = (l: Lib, key: string): boolean => isServerVars(l) && !OF_REQUEST.test(key);
+/**
+ * The keys of `$_SERVER` that say who the visitor is, under the name that a request object of a framework
+ * gives the same thing (`$request->ip()`). The headers are the ones that proxies and Cloudflare set.
+ */
+const VISITOR_VARS: Readonly<Record<string, string | undefined>> = {
+  REMOTE_ADDR: 'ip',
+  HTTP_X_FORWARDED_FOR: 'ip',
+  HTTP_X_REAL_IP: 'ip',
+  HTTP_CLIENT_IP: 'ip',
+  HTTP_CF_CONNECTING_IP: 'ip',
+  HTTP_USER_AGENT: 'userAgent',
+};
 
 /** `KURIER_URL`, `URLS.courier`, `this.logger`: a chain of names as written. */
 export function dotted(e: Expr): string | undefined {

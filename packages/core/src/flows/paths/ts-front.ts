@@ -9,6 +9,7 @@
 import { isComponentFile } from '../../changes/component.js';
 import { holdsCode } from '../analyse.js';
 import { foreignForms, addresses, addressPieces, hostOf } from './address.js';
+import { serviceOfPackage } from './services.js';
 import { DECLARATIONS } from './files.js';
 import { ADDRESS_PROPS, OPENED } from './exits.js';
 import { own } from './own.js';
@@ -927,6 +928,15 @@ class FileLowering {
       }
       if (from.module === '@nestjs/common' && name === 'Logger')
         set({ k: 'lib', pkg: 'pino', path: ['nest'] });
+      // `HttpService` of NestJS and `AxiosInstance` are axios: the same calls with the same arguments
+      else if (
+        (from.module === '@nestjs/axios' && from.name === 'HttpService') ||
+        (from.module === 'axios' && /^Axios(?:Instance|Static)?$/.test(from.name))
+      )
+        set({ k: 'lib', pkg: 'axios', path: ['default'] });
+      // an object of a company on the list, handed over by its type: `private stripe: Stripe`
+      else if (serviceOfPackage(from.module) !== undefined)
+        set({ k: 'lib', pkg: from.module, path: [from.name, 'new'] });
       else if (
         from.module === 'openai' ||
         from.module === '@anthropic-ai/sdk' ||

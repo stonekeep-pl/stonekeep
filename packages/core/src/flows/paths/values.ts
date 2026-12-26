@@ -128,6 +128,11 @@ export interface SrcObj {
    * wrote. When it goes to a recipient outside, the question is about this field.
    */
   asks?: { entity: string; field: string } | undefined;
+  /**
+   * Such a field of a form or of a record (`form`), or of a declared type (`type`): a person wrote what
+   * stands in it, and nothing else is known of it. It counts like a value that no code gives.
+   */
+  written?: 'form' | 'type' | undefined;
   pos: Pos;
 }
 
@@ -173,6 +178,11 @@ export interface Lib {
   entity?: string | undefined;
   /** Provider of an AI model object (`openai('gpt-4o')` of `@ai-sdk/openai`). */
   provider?: string | undefined;
+  /**
+   * PHP: what a method gave back that nothing here knows, `WPCF7_Submission::get_instance()->get_posted_data()`.
+   * It is a value that no code gives, like the result of a function that nobody declared.
+   */
+  foreign?: true | undefined;
 }
 
 export type TargetName =
@@ -250,7 +260,7 @@ export const isForeign = (v: Val): boolean =>
   v.lib.length > 0 &&
   v.lib.every(
     (l) =>
-      l.pkg !== 'php' &&
+      (l.pkg !== 'php' || l.foreign === true) &&
       l.path.includes('()') &&
       !BUILT_IN_MODULE.test(l.pkg) &&
       !(l.pkg === 'js' && (l.path[0] ?? '') in globalThis),
@@ -276,7 +286,9 @@ export const isUnsaid = (v: Val): boolean =>
     !v.inst?.length &&
     v.src !== undefined &&
     v.src.length > 0 &&
-    v.src.every((s) => s.kind === 'nested' && s.origin === 'parameter'));
+    v.src.every(
+      (s) => s.kind === 'nested' && (s.origin === 'parameter' || s.written !== undefined),
+    ));
 
 export function isEmpty(v: Val): boolean {
   return (
@@ -334,10 +346,10 @@ function unionBy<T>(
 
 const srcKey = kept(
   (s: SrcObj): string =>
-    `${s.kind}|${s.entity}|${s.origin}|${s.list === true ? 1 : 0}|${[...(s.removed ?? [])].sort().join(',')}|${s.only ? [...s.only].sort().join(',') : '*'}|${s.review === true ? 1 : 0}|${s.vague === true ? 1 : 0}|${s.given ?? ''}|${s.fields?.join(',') ?? ''}|${s.open ?? ''}|${s.unnamed ? 1 : 0}|${s.asks ? `${s.asks.entity}.${s.asks.field}` : ''}`,
+    `${s.kind}|${s.entity}|${s.origin}|${s.list === true ? 1 : 0}|${[...(s.removed ?? [])].sort().join(',')}|${s.only ? [...s.only].sort().join(',') : '*'}|${s.review === true ? 1 : 0}|${s.vague === true ? 1 : 0}|${s.given ?? ''}|${s.fields?.join(',') ?? ''}|${s.open ?? ''}|${s.unnamed ? 1 : 0}|${s.asks ? `${s.asks.entity}.${s.asks.field}` : ''}|${s.written ?? ''}`,
 );
 const libKey = (l: Lib): string =>
-  `${l.pkg}|${l.path.join('.')}|${l.entity ?? ''}|${l.provider ?? ''}|${(l.names ?? []).map(nameKey).join(',')}`;
+  `${l.pkg}|${l.path.join('.')}|${l.entity ?? ''}|${l.provider ?? ''}|${l.foreign ? 1 : 0}|${(l.names ?? []).map(nameKey).join(',')}`;
 export const nameKey = (n: TargetName): string =>
   n.k === 'endpoint'
     ? `e:${n.host}${n.open === undefined ? '' : `|${n.open}`}`
