@@ -680,27 +680,31 @@ function projectOf(file: string): string {
 
 /**
  * A project of Doctrine has its tables twice: as entities, and in the SQL that made them (its migrations,
- * a dump). A column of SQL that an entity of the same project maps is left out, so the map has it once,
- * at the property. What only the SQL knows stays: a table without an entity, a column of a parent from a
- * package. Names are compared as the usual naming strategies make them (`dataUrodzenia`,
+ * a dump). The SQL says what the database has, so its fields stay exactly as they are, and a property
+ * that maps a column the SQL of the same project has is left out. The entities add what the SQL does not
+ * know: a column no migration made yet, a project without any SQL. So a project that was read from its
+ * SQL before keeps every field it had, under the same name, and the commands that work on the database
+ * keep matching them. Names are compared as the usual naming strategies make them (`dataUrodzenia`,
  * `data_urodzenia`).
  */
-export function withoutMigrationDoubles(fields: readonly SchemaField[]): SchemaField[] {
-  const mapped = new Map<string, Set<string>>();
+export function withoutEntityDoubles(fields: readonly SchemaField[]): SchemaField[] {
+  if (!fields.some((f) => f.source === 'doctrine')) return [...fields];
+  const inSql = new Map<string, string[]>();
   for (const f of fields) {
-    if (f.source !== 'doctrine') continue;
-    const leaf = f.field.split('.').pop() ?? f.field;
-    const key = `${normalizeName(f.tableName ?? f.entity)}\n${normalizeName(f.columnName ?? leaf)}`;
-    let projects = mapped.get(key);
-    if (!projects) mapped.set(key, (projects = new Set()));
-    projects.add(projectOf(f.location.file));
+    if (f.source !== 'sql') continue;
+    const key = `${normalizeName(f.entity)}\n${normalizeName(f.field)}`;
+    const files = inSql.get(key);
+    if (files) files.push(f.location.file);
+    else inSql.set(key, [f.location.file]);
   }
-  if (mapped.size === 0) return [...fields];
   return fields.filter((f) => {
-    if (f.source !== 'sql') return true;
-    const projects = mapped.get(`${normalizeName(f.entity)}\n${normalizeName(f.field)}`);
-    if (!projects) return true;
-    for (const p of projects) if (p === '' || f.location.file.startsWith(`${p}/`)) return false;
-    return true;
+    if (f.source !== 'doctrine') return true;
+    const leaf = f.field.split('.').pop() ?? f.field;
+    const files = inSql.get(
+      `${normalizeName(f.tableName ?? f.entity)}\n${normalizeName(f.columnName ?? leaf)}`,
+    );
+    if (!files) return true;
+    const project = projectOf(f.location.file);
+    return !files.some((file) => project === '' || file.startsWith(`${project}/`));
   });
 }

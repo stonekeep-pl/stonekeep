@@ -18,13 +18,15 @@
   in docblocks (`@ORM\Column`). An entity gets its properties with the table and column names the mapping says, types,
   `options: comment`, primary keys and `ManyToOne`/`OneToOne` relations, and the columns of its mapped parents, traits
   and embedded classes, each with its file and line. Doctrine migrations (`addSql`) are replayed like SQL files.
-- A column of SQL that an entity of the same project maps is listed once, at the property. What only the SQL knows
-  stays under the name of its table: a table without an entity, a column of a class from a package.
+- Where the SQL of the same project (migrations, a dump) has a column that a property maps, the field of the SQL
+  stays as it was and the property is not listed beside it. The entities add what the SQL does not know. A project
+  that was read from its SQL keeps every field under the same name.
 - Named under "not checked" and not guessed: a parent, a trait or an embedded class that no file of the project
   defines, an attribute that cannot be read, a mapping in XML, YAML or PHP code, documents of MongoDB ODM.
 - The data map may now hold fields with the source `doctrine`. A map written by this version with such fields is not
-  read by an older version. Deleting and masking in the database do not use these fields: they go on by the rules
-  and by the columns of the database itself, as before.
+  read by an older version. `delete`, `anonymize`, `export` and `mask` do not take these fields from the map: they
+  go on by the fields of the SQL, by the rules and by the columns of the database itself. When the map has such fields,
+  these commands say so and name them.
 - A project without PHP gets the same result as before.
 
 ### Answering the questions table by table

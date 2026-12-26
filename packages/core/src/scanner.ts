@@ -50,7 +50,7 @@ import {
   looksLikeDoctrine,
   parseDoctrine,
   phpClassHeads,
-  withoutMigrationDoubles,
+  withoutEntityDoubles,
 } from './parsers/doctrine.js';
 import { parsePrisma } from './parsers/prisma.js';
 import { mayBeSchema, parseSchemaDocument } from './parsers/schema.js';
@@ -531,8 +531,8 @@ export function collectSchemaFields(
     insideProject([config.root], path) === undefined ? undefined : peek(path);
   for (const f of schemaDocs)
     safely(f.path, () => parseSchemaDocument(f, report, { load, skipped }));
-  // an entity of Doctrine and the migration that made its table are one column
-  const kept = withoutMigrationDoubles(fields);
+  // a column the SQL has and an entity of Doctrine maps is one column: the field of the SQL
+  const kept = withoutEntityDoubles(fields);
   for (const f of kept) f.dataSource = sourceOf(f.location.file);
   return { fields: kept, filesScanned, warnings, incomplete, notChecked, unreadable };
 }

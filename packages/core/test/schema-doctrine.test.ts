@@ -2,10 +2,21 @@
  * Entities of Doctrine ORM and its migrations. The example project (an invented Polish clinic) was
  * written before the parser. The list of its columns below was written after the parser, before the
  * parser ran on the example for the first time. The cases under "single constructs", "several kinds"
- * and "hostile" were written after it.
+ * and "hostile" were written after it. The rule for a column that both an entity and the SQL have was
+ * turned round later (the field of the SQL stays), and the list of the tables below was written then.
  */
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { categories, example, lineOf, measure, read, readFolder } from './schema-kinds.js';
+import {
+  categories,
+  example,
+  inFolder,
+  lineOf,
+  measure,
+  read,
+  readFolder,
+} from './schema-kinds.js';
 
 const CLINIC = example('doctrine-przychodnia');
 
@@ -36,17 +47,67 @@ const ENTITIES: Record<string, string[]> = {
   Lek: ['id', 'nazwaHandlowa', 'substancjaCzynna', 'kodEan'],
   Ubezpieczyciel: ['id', 'nazwa', 'nip'],
 };
-/** What only the migrations know: tables without a read entity, columns of classes from packages. */
-const ONLY_SQL: Record<string, string[]> = {
-  recepta: ['numer_dokumentu', 'wystawiono', 'deleted_at'],
-  ubezpieczyciel: ['skladka_amount', 'skladka_currency'],
+/** The tables the two migrations leave behind. 16 of the columns no read entity maps. */
+const TABLES: Record<string, string[]> = {
+  pacjenci: [
+    'id',
+    'lekarz_id',
+    'imie',
+    'nazwisko',
+    'data_urodzenia',
+    'pesel',
+    'telefon',
+    'email',
+    'adres_ulica',
+    'adres_kod_pocztowy',
+    'adres_miejscowosc',
+    'utworzono',
+    'zmieniono',
+    'grupa_krwi',
+  ],
+  lekarze: ['id', 'imie', 'nazwisko', 'nr_pwz', 'specjalizacja', 'telefon_sluzbowy'],
+  wizyta: [
+    'id',
+    'pacjent_id',
+    'lekarz_id',
+    'gabinet_id',
+    'termin',
+    'rozpoznanie',
+    'zalecenia',
+    'status',
+  ],
+  recepta: [
+    'id',
+    'pacjent_id',
+    'numer_dokumentu',
+    'wystawiono',
+    'kod_recepty',
+    'lek',
+    'dawkowanie',
+    'deleted_at',
+  ],
+  gabinet: ['id', 'numer', 'pietro', 'nazwa'],
+  lek: ['id', 'nazwa_handlowa', 'substancja_czynna', 'kod_ean'],
+  ubezpieczyciel: ['id', 'nazwa', 'nip', 'skladka_amount', 'skladka_currency'],
   skierowanie: ['id', 'cel'],
   zgody_marketingowe: ['id', 'pacjent_id', 'email', 'udzielono'],
   messenger_messages: ['id', 'body', 'headers', 'queue_name', 'created_at'],
 };
 const ids = (of: Record<string, string[]>): string[] =>
   Object.entries(of).flatMap(([entity, fields]) => fields.map((f) => `${entity}.${f}`));
-const COLUMNS = [...ids(ENTITIES), ...ids(ONLY_SQL)];
+/** The files of the clinic, without those of one folder. */
+function clinicWithout(folder: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(join(CLINIC, dir), { withFileTypes: true })) {
+      const rel = dir === '' ? entry.name : `${dir}/${entry.name}`;
+      if (entry.isDirectory()) walk(rel);
+      else if (!rel.startsWith(`${folder}/`)) out[rel] = readFileSync(join(CLINIC, rel), 'utf8');
+    }
+  };
+  walk('');
+  return out;
+}
 /** The places of the clinic that cannot be read, as `file:line`. */
 const UNREAD = [
   'config/doctrine/Zgoda.orm.xml:0',
@@ -56,17 +117,18 @@ const UNREAD = [
   'src/Entity/Ubezpieczyciel.php:20',
 ];
 
-describe('the clinic: entities of Doctrine with their migrations', () => {
-  const got = readFolder(CLINIC);
+describe('the clinic: its entities of Doctrine alone', () => {
+  const got = read(clinicWithout('migrations'));
 
-  it('measure: every column found once, none invented, every unread place named', () => {
-    const m = measure(got, { columns: COLUMNS, unread: UNREAD });
+  it('measure: every mapped property found once, none invented, every unread place named', () => {
+    const m = measure(got, { columns: ids(ENTITIES), unread: UNREAD });
     expect(m.missed).toEqual([]);
     expect(m.wrong).toEqual([]);
-    expect(`${m.found} of ${m.all}`).toBe('60 of 60');
+    expect(`${m.found} of ${m.all}`).toBe('44 of 44');
     expect(`${m.named} of ${m.unread}`).toBe('5 of 5');
     expect(got.named).toEqual(UNREAD);
     expect(new Set(got.ids).size).toBe(got.ids.length);
+    expect(got.fields.every((f) => f.source === 'doctrine')).toBe(true);
   });
 
   it('a property carries its file and line, the table, the column, the type and the comment', () => {
@@ -143,15 +205,38 @@ describe('the clinic: entities of Doctrine with their migrations', () => {
     expect(got.ids.filter((id) => /dto|repository|falszywa/i.test(id))).toEqual([]);
   });
 
-  it('the migrations are replayed, and a column an entity maps is listed once, at the property', () => {
-    // every column of these tables is mapped
-    for (const table of ['pacjenci', 'lekarze', 'wizyta', 'gabinet', 'lek'])
-      expect(
-        got.ids.filter((id) => id.startsWith(`${table}.`)),
-        table,
-      ).toEqual([]);
-    // added by the second migration, mapped by the entity
-    expect(got.field('Pacjent.grupaKrwi')).toBeDefined();
+  it('a class from a package is named', () => {
+    const named = Object.fromEntries(got.notChecked.map((n) => [`${n.file}:${n.line ?? 0}`, n]));
+    expect(named['src/Entity/Recepta.php:10']).toMatchObject({
+      kind: 'base',
+      name: 'BaseDokument',
+    });
+    expect(named['src/Entity/Recepta.php:12']?.name).toBe('SoftDeleteableEntity');
+    expect(named['src/Entity/Ubezpieczyciel.php:20']?.name).toBe('Money');
+    expect(named['src/Entity/Skierowanie.php:12']?.what).toContain('loadMetadata');
+    expect(named['config/doctrine/Zgoda.orm.xml:0']?.kind).toBe('form');
+  });
+});
+
+describe('the clinic: entities of Doctrine with their migrations', () => {
+  const got = readFolder(CLINIC);
+
+  it('measure: every column of the migrations once, no property beside it, the unread places named', () => {
+    const m = measure(got, { columns: ids(TABLES), unread: UNREAD });
+    expect(m.missed).toEqual([]);
+    expect(m.wrong).toEqual([]);
+    expect(`${m.found} of ${m.all}`).toBe('60 of 60');
+    expect(`${m.named} of ${m.unread}`).toBe('5 of 5');
+    expect(got.named).toEqual(UNREAD);
+    // each of the 44 mapped properties is a column the migrations have: the field of the SQL stays
+    expect(got.fields.filter((f) => f.source === 'doctrine')).toEqual([]);
+  });
+
+  it('the migrations are replayed: a column added later is there, a dropped table is gone', () => {
+    expect(got.field('pacjenci.grupa_krwi')?.location).toEqual({
+      file: 'migrations/Version20240301090000.php',
+      line: 15,
+    });
     // dropped by the second migration
     expect(got.ids.filter((id) => id.startsWith('stare_zgody.'))).toEqual([]);
     // only `up` counts
@@ -162,37 +247,39 @@ describe('the clinic: entities of Doctrine with their migrations', () => {
     });
   });
 
-  it('a class from a package is named, and its columns come from the migration', () => {
-    const named = Object.fromEntries(got.notChecked.map((n) => [`${n.file}:${n.line ?? 0}`, n]));
-    expect(named['src/Entity/Recepta.php:10']).toMatchObject({
-      kind: 'base',
-      name: 'BaseDokument',
-    });
-    expect(named['src/Entity/Recepta.php:12']?.name).toBe('SoftDeleteableEntity');
-    expect(named['src/Entity/Ubezpieczyciel.php:20']?.name).toBe('Money');
-    expect(named['src/Entity/Skierowanie.php:12']?.what).toContain('loadMetadata');
-    expect(named['config/doctrine/Zgoda.orm.xml:0']?.kind).toBe('form');
+  it('the columns of a class from a package come from the migration', () => {
     expect(got.field('recepta.numer_dokumentu')?.source).toBe('sql');
+    expect(got.field('ubezpieczyciel.skladka_amount')?.source).toBe('sql');
   });
 
   it('the scan finds the personal data of the clinic and leaves the harmless tables alone', () => {
     const { map, asked } = categories(CLINIC);
     const known = new Set([...Object.keys(map), ...asked]);
     for (const id of [
-      'Pacjent.pesel',
-      'Pacjent.email',
-      'Pacjent.telefon',
-      'Pacjent.nazwisko',
-      'Pacjent.dataUrodzenia',
-      'Pacjent.adres.ulica',
-      'Pacjent.adres.kodPocztowy',
-      'Lekarz.nazwisko',
+      'pacjenci.pesel',
+      'pacjenci.email',
+      'pacjenci.telefon',
+      'pacjenci.nazwisko',
+      'pacjenci.data_urodzenia',
+      'pacjenci.adres_ulica',
+      'pacjenci.adres_kod_pocztowy',
+      'lekarze.nazwisko',
       'zgody_marketingowe.email',
     ])
       expect(known.has(id), id).toBe(true);
-    expect(map['Pacjent.pesel']).toBe('government_id');
+    expect(map['pacjenci.pesel']).toBe('government_id');
     for (const id of Object.keys(map))
-      expect(/^(?:Gabinet|Lek|messenger_messages)\./.test(id), id).toBe(false);
+      expect(/^(?:gabinet|lek|messenger_messages)\./.test(id), id).toBe(false);
+  });
+
+  it('the entities alone give the same findings under the names of the properties', () => {
+    const files = clinicWithout('migrations');
+    const { map, asked } = inFolder(files, categories);
+    const known = new Set([...Object.keys(map), ...asked]);
+    for (const id of ['Pacjent.pesel', 'Pacjent.email', 'Pacjent.adres.ulica', 'Lekarz.nazwisko'])
+      expect(known.has(id), id).toBe(true);
+    expect(map['Pacjent.pesel']).toBe('government_id');
+    for (const id of Object.keys(map)) expect(/^(?:Gabinet|Lek)\./.test(id), id).toBe(false);
   });
 });
 
@@ -352,18 +439,30 @@ class A {
 describe('several kinds in one project', () => {
   const pacjent = `${HEAD}#[ORM\\Entity]\n#[ORM\\Table(name: 'pacjenci')]\nclass Pacjent\n{\n    #[ORM\\Id, ORM\\Column]\n    private int $id;\n    #[ORM\\Column(length: 11)]\n    private string $pesel;\n}\n`;
 
-  it('a dump in SQL beside the entities: a mapped column once, the rest of the dump stays', () => {
+  it('a dump in SQL beside the entities: the fields of the dump stay, a property adds what it lacks', () => {
     const got = read({
       'src/Entity/Pacjent.php': pacjent,
       'schema.sql': `CREATE TABLE pacjenci (id INT PRIMARY KEY, pesel VARCHAR(11), stary_telefon VARCHAR(20));\nCREATE TABLE logi (id INT, tresc TEXT);\n`,
     });
     expect(got.ids).toEqual([
-      'Pacjent.id',
-      'Pacjent.pesel',
       'logi.id',
       'logi.tresc',
+      'pacjenci.id',
+      'pacjenci.pesel',
       'pacjenci.stary_telefon',
     ]);
+    const more = read({
+      'src/Entity/Pacjent.php': pacjent.replace(
+        /\n}\n$/,
+        `\n    #[ORM\\Column(length: 120)]\n    private string $nazwiskoRodowe;\n}\n`,
+      ),
+      'schema.sql': `CREATE TABLE pacjenci (id INT PRIMARY KEY, pesel VARCHAR(11));\n`,
+    });
+    expect(more.ids).toEqual(['Pacjent.nazwiskoRodowe', 'pacjenci.id', 'pacjenci.pesel']);
+    expect(more.field('Pacjent.nazwiskoRodowe')).toMatchObject({
+      source: 'doctrine',
+      tableName: 'pacjenci',
+    });
     expect(got.warnings.filter((w) => /differ|conflict/i.test(w))).toEqual([]);
   });
 
@@ -373,8 +472,20 @@ describe('several kinds in one project', () => {
       'apps/klinika/migrations/Version1.php': `<?php\nfinal class Version1 extends AbstractMigration\n{\n    public function up(Schema $schema): void\n    {\n        $this->addSql('CREATE TABLE pacjenci (id INT NOT NULL, pesel VARCHAR(11) NOT NULL)');\n    }\n}\n`,
       'apps/stary/db/schema.sql': `CREATE TABLE pacjenci (id INT, pesel CHAR(11));\n`,
     });
-    expect(got.ids).toEqual(['Pacjent.id', 'Pacjent.pesel', 'pacjenci.id', 'pacjenci.pesel']);
-    expect(got.field('pacjenci.pesel')?.location.file).toBe('apps/stary/db/schema.sql');
+    // the migration of the clinic covers its entity; the dump of the other project does not
+    const only = read({
+      'apps/klinika/src/Entity/Pacjent.php': pacjent,
+      'apps/stary/db/schema.sql': `CREATE TABLE pacjenci (id INT, pesel CHAR(11));\n`,
+    });
+    expect(only.ids).toEqual(['Pacjent.id', 'Pacjent.pesel', 'pacjenci.id', 'pacjenci.pesel']);
+    expect(only.field('pacjenci.pesel')?.location.file).toBe('apps/stary/db/schema.sql');
+    expect(got.fields.filter((f) => f.source === 'doctrine')).toEqual([]);
+    expect(got.fields.map((f) => `${f.entity}.${f.field} ${f.location.file}`).sort()).toEqual([
+      'pacjenci.id apps/klinika/migrations/Version1.php',
+      'pacjenci.id apps/stary/db/schema.sql',
+      'pacjenci.pesel apps/klinika/migrations/Version1.php',
+      'pacjenci.pesel apps/stary/db/schema.sql',
+    ]);
   });
 
   it('Laravel migrations and entities of Doctrine in two folders are both read', () => {

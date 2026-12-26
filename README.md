@@ -72,9 +72,9 @@ two SQL files: each column once in the data map, and a question only where the d
 Entities of Doctrine ORM (Symfony) are read from their attributes (`#[ORM\Column]`) and annotations
 (`@ORM\Column`): an entity with its properties, the table and column names the mapping says, types, comments
 and relations, with the columns of mapped parents, traits and embedded classes. Doctrine migrations
-(`addSql`) are replayed like SQL. A column of SQL that an entity of the same project maps is listed once, at
-the property; what only the SQL knows (a table without an entity, a column of a class from a package) stays
-under the name of its table. A parent, a trait or an embedded class from a package, a mapping in XML, YAML
+(`addSql`) are replayed like SQL. Where the SQL of the same project (its migrations, a dump) has a column
+that a property maps, the field of the SQL stays and the property is not listed beside it; the entities
+add what the SQL does not know, and are the whole schema of a project without SQL. A parent, a trait or an embedded class from a package, a mapping in XML, YAML
 or PHP code, and documents of MongoDB ODM are listed under "not checked".
 
 ## Quick start

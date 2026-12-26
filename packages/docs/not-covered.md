@@ -35,6 +35,13 @@ compliance, not a replacement for them.
   default. The join table of a many-to-many relation is not listed. With single table inheritance the
   columns of a child class are listed under the child. Whether a column may be empty is not recorded,
   for no kind of schema.
+- **The commands of the database do not use a field known from a Doctrine entity alone.** `delete`,
+  `anonymize`, `export` and `mask` match the fields of SQL, Prisma and TypeORM to the columns of the
+  database. A field that only an entity gives (a project without migrations and without a dump, or a
+  column no migration made yet) is not matched: its column is judged by the rules alone, by its name in
+  the database, so a column that is personal data only by its comment or by a decision in the map may
+  be left out. The commands print a warning that names such fields. Commit the migrations or a schema
+  dump and the map gets the columns of the database.
 - **It does not tell apart tables of the same name.** The data map has one entry per table and field. Two
   projects in one repository, or two schemas of one database (`auth.users`, `app.users`), share the
   entry `users.email`: accepting the field for one accepts it for the other. No field is lost, and a
