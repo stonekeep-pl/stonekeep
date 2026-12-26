@@ -743,7 +743,9 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
 
 - **MySQL and MariaDB** for `discover`, `export` and `delete` (`connector: mysql` or `mariadb`, package
   `mysql2@3`). Looking and copying work on every version. `delete --apply` works only on the exact versions
-  the tests ran on: MySQL 8.4.7 and MariaDB 11.4.14 on Windows; anywhere else it shows the plan and refuses.
+  the tests ran on: MySQL 8.4.7 and MariaDB 11.4.14 on Windows, and on Linux MySQL 8.4.13 and 8.0.46, MariaDB
+  11.4.14, 10.11.20, 10.11.14 and 10.6.28, there with the settings of the proof; anywhere else it shows the plan and
+  refuses.
   It also refuses tables without transactions, triggers that write somewhere, and logins that cannot prove
   what a run changed. See `packages/docs/mysql.md`.
   On MySQL from 8.0.22 the session of the program turns `derived_condition_pushdown` off and checks that it

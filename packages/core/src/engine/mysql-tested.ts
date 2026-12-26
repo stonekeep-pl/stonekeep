@@ -24,6 +24,106 @@ export interface TestedServer {
 export const TESTED_SERVERS: readonly TestedServer[] = [
   { version: '8.4.7', system: 'Win64', build: 'MySQL Community Server - GPL' },
   { version: '11.4.14-MariaDB', system: 'Win64', build: 'MariaDB Server' },
+  {
+    version: '8.4.13',
+    system: 'Linux',
+    build: 'MySQL Community Server - GPL',
+    settings: {
+      lower_case_table_names: '0',
+      partial_revokes: 'OFF',
+      sql_mode:
+        'ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION',
+      activate_all_roles_on_login: 'OFF',
+      mandatory_roles: '',
+      log_bin: 'ON',
+    },
+  },
+  {
+    version: '8.0.46',
+    system: 'Linux',
+    build: 'MySQL Community Server - GPL',
+    settings: {
+      lower_case_table_names: '0',
+      partial_revokes: 'OFF',
+      sql_mode:
+        'ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION',
+      activate_all_roles_on_login: 'OFF',
+      mandatory_roles: '',
+      log_bin: 'ON',
+    },
+  },
+  {
+    version: '8.0.46-0ubuntu0.22.04.6',
+    system: 'Linux',
+    build: '(Ubuntu)',
+    settings: {
+      lower_case_table_names: '0',
+      partial_revokes: 'OFF',
+      sql_mode:
+        'ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION',
+      activate_all_roles_on_login: 'OFF',
+      mandatory_roles: '',
+      log_bin: 'ON',
+    },
+  },
+  {
+    version: '8.0.46-0ubuntu0.24.04.6',
+    system: 'Linux',
+    build: '(Ubuntu)',
+    settings: {
+      lower_case_table_names: '0',
+      partial_revokes: 'OFF',
+      sql_mode:
+        'ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION',
+      activate_all_roles_on_login: 'OFF',
+      mandatory_roles: '',
+      log_bin: 'ON',
+    },
+  },
+  {
+    version: '11.4.14-MariaDB-ubu2404',
+    system: 'debian-linux-gnu',
+    build: 'mariadb.org binary distribution',
+    settings: {
+      lower_case_table_names: '0',
+      sql_mode:
+        'STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION',
+      log_bin: 'OFF',
+    },
+  },
+  {
+    version: '10.11.20-MariaDB-ubu2204',
+    system: 'debian-linux-gnu',
+    build: 'mariadb.org binary distribution',
+    settings: {
+      lower_case_table_names: '0',
+      sql_mode:
+        'STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION',
+      log_bin: 'OFF',
+    },
+  },
+  {
+    version: '10.6.28-MariaDB-ubu2204',
+    system: 'debian-linux-gnu',
+    build: 'mariadb.org binary distribution',
+    settings: {
+      lower_case_table_names: '0',
+      sql_mode:
+        'STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION',
+      log_bin: 'OFF',
+    },
+  },
+  {
+    version: '10.11.14-MariaDB-0ubuntu0.24.04.1',
+    system: 'debian-linux-gnu',
+    build: 'Ubuntu 24.04',
+    settings: {
+      lower_case_table_names: '0',
+      sql_mode:
+        'STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION',
+      log_bin: 'OFF',
+    },
+  },
 ];
 
 /**

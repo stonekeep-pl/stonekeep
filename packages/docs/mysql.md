@@ -9,13 +9,25 @@ na tych serwerach jest inne. `mask` i `breach` działają tylko z PostgreSQL.
 Podgląd i kopia danych działają na każdej wersji. `delete --apply` działa **tylko** na wersjach, na których
 przeszły testy:
 
-| Serwer  | Wersja  | System     |
-| ------- | ------- | ---------- |
-| MySQL   | 8.4.7   | Windows 64 |
-| MariaDB | 11.4.14 | Windows 64 |
+| Serwer  | Wersja   | System       |
+| ------- | -------- | ------------ |
+| MySQL   | 8.4.7    | Windows 64   |
+| MariaDB | 11.4.14  | Windows 64   |
+| MySQL   | 8.4.13   | Linux        |
+| MySQL   | 8.0.46   | Linux        |
+| MySQL   | 8.0.46   | Ubuntu 22.04 |
+| MySQL   | 8.0.46   | Ubuntu 24.04 |
+| MariaDB | 11.4.14  | Ubuntu 24.04 |
+| MariaDB | 10.11.20 | Ubuntu 22.04 |
+| MariaDB | 10.6.28  | Ubuntu 22.04 |
+| MariaDB | 10.11.14 | Ubuntu 24.04 |
 
-Na każdej innej (także Linux, Percona, Amazon RDS i Aurora, klaster Galera) program pokazuje plan, mówi, że
-wersji nie sprawdzono, i niczego nie zmienia. Inna wersja może inaczej liczyć, blokować i usuwać kaskadowo.
+„Linux” to wydanie producenta (MySQL Community Server). Wydania dla Ubuntu 22.04 i 24.04 to pakiety z samego Ubuntu, a MariaDB
+także pakiety z mariadb.org. Na Linuksie liczą się też ustawienia serwera, z którymi przeszły testy, np. `sql_mode` i
+`lower_case_table_names`. Jeśli są inne, program nazwie pierwsze z nich i niczego nie zmieni.
+
+Na każdym innym serwerze (także Percona, Amazon RDS i Aurora, klaster Galera) program pokazuje plan, mówi, że wersji
+nie sprawdzono, i niczego nie zmienia. Inna wersja może inaczej liczyć, blokować i usuwać kaskadowo.
 Nową wersję dopisuje się do listy `TESTED_SERVERS` dopiero wtedy, gdy przejdą na niej te same testy.
 
 **MySQL 8.0 i role.** Na MySQL 8.0 nie wystarczą prawa, które login ma tylko przez rolę, jeśli rola dostała je na nazwę
