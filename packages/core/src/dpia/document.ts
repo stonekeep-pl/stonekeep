@@ -564,9 +564,7 @@ function summaryLines(d: Omit<DpiaDocument, 'summaryLines'>): DocLine[] {
   const r = s.risks;
   const some = (values: readonly string[], none: string): string =>
     values.length > 0 ? values.join('; ') : none;
-  const next = [...s.openMeasures]
-    .filter((m) => m.due !== undefined)
-    .sort((x, y) => (x.due ?? '').localeCompare(y.due ?? ''))[0];
+  const next = [...s.openMeasures].sort((x, y) => x.due.localeCompare(y.due))[0];
   return [
     { label: 'Jakie dane', value: some(s.data, 'rejestr i mapa danych nie wskazują żadnych') },
     { label: 'Czyje', value: some(s.subjects, 'nie wskazano w rejestrze') },

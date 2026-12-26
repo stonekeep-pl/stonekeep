@@ -352,3 +352,9 @@ export function factsRefFor(
   const ref = Math.max(0, ...assessment.facts.map((f) => f.id)) + 1;
   return { ref, facts: [...assessment.facts, { id: ref, on: today, ...now }] };
 }
+
+/** A copy without the named keys. */
+export const omit = <T extends object, K extends keyof T>(value: T, ...keys: K[]): Omit<T, K> =>
+  Object.fromEntries(
+    Object.entries(value).filter(([key]) => !(keys as PropertyKey[]).includes(key)),
+  ) as Omit<T, K>;

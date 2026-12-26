@@ -10,6 +10,7 @@ import {
   factsRefFor,
   measurePlanned,
   measureText,
+  omit,
   type Assessment,
   type ReviewTopic,
   type RiskLevel,
@@ -349,7 +350,7 @@ export function measureDone(
   if (!measurePlanned(measure))
     return refuse(`Środek numer ${no} nie ma terminu ani osoby: jest zapisany jako działający.`);
   const measures = risk.measures.map((m, i) => (i === no - 1 ? measureText(m) : m));
-  const { nowLikelihood: _l, nowSeverity: _s, ...rest } = risk;
+  const rest = omit(risk, 'nowLikelihood', 'nowSeverity');
   if (!measures.some(measurePlanned)) {
     if (now !== undefined)
       return refuse('To był ostatni środek w toku: oceną na dziś jest odtąd ocena po środkach.');
@@ -468,7 +469,7 @@ export function confirm(a: Assessment, facts: ActivityFacts, key: string, who: W
       return refuse(
         `Zalecenia wydała rola „${d.by}” i tylko ona może potwierdzić, że nadal obowiązują. Nowe zalecenia: stonekeep dpia iod ${facts.id} "…" --role <rola>`,
       );
-    const { covers: _c, response, ...rest } = d;
+    const { response, ...rest } = omit(d, 'covers');
     const entry = { ...rest, ...who };
     return {
       ...a,

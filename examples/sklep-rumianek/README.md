@@ -24,6 +24,12 @@ w inne miejsce, usuń z kopii `stonekeep.dpia.yaml` i uruchamiaj polecenia w tej
 Na terminalu wystarczy samo `stonekeep dpia`: polecenie prowadzi przez te same pytania po kolei
 i zapisuje każdą odpowiedź. Kroki niżej są tym samym w postaci poleceń, które można wkleić do skryptu.
 
+Trzy role, każda robi swoje. **Kierownik sklepu** odpowiada na pytania i ocenia ryzyko. **Właściciel
+sklepu** podejmuje decyzje administratora: czy ocenę przeprowadzić, co z zaleceniami inspektora, czy
+pozostaje wysokie ryzyko, czy ocenę zakończyć. **Inspektor ochrony danych (IOD)** tylko doradza
+(art. 35 ust. 2 i art. 39 ust. 1 lit. c RODO). Decyzji w roli inspektora program nie zapisze, a zaleceń
+inspektora nie przyjmie od roli, która decydowała.
+
 ## 1. Czy ocena jest potrzebna
 
 ```bash
@@ -89,8 +95,14 @@ stonekeep dpia sprawdz
 ```
 
 Jeden środek jeszcze nie działa: szyfrowanie kolumny ma termin 31 marca 2027 r. i rolę „programista”.
-Dokument pokazuje go jako środek w toku; po terminie `stonekeep dpia sprawdz` kończy się kodem `1`, dopóki
-ktoś nie zapisze `stonekeep dpia ryzyko zlecenia-nfz tozsamosc --wykonano 2 --role IOD`.
+Dlatego ryzyko `tozsamosc` ma dwie wartości po środkach, dzisiejszą (2 / 3) i tę po wdrożeniu (1 / 3),
+a dokument mówi „Ocena zakończona warunkowo: jeden środek ma zacząć działać do 2027-03-31”. Po terminie
+`stonekeep dpia sprawdz` kończy się kodem `1`, dopóki ktoś nie zapisze
+`stonekeep dpia ryzyko zlecenia-nfz tozsamosc --wykonano 2 --role programista`. Wtedy właściciel jeszcze
+raz potwierdza odpowiedź o art. 36 i zakończenie, bo obie zapadły, gdy środek nie działał.
+
+Właściciel nie przyjął jednego z trzech zaleceń inspektora. Dokument podaje to wprost, razem
+z uzasadnieniem.
 
 `stonekeep dpia zakoncz` przed którymkolwiek z kroków wyżej kończy się kodem `4` i listą tego, czego
 brakuje. `stonekeep dpia sprawdz` po wszystkich krokach kończy się kodem `0`.
@@ -106,13 +118,14 @@ stonekeep dpia sprawdz
 ```
 
 Wynik (kod `1`) jest w [`po-zmianie.txt`](po-zmianie.txt). Nowa kolumna o zdrowiu należy do kategorii, która
-już była: do przejrzenia są niezbędność i ryzyka tej kategorii. Numer rachunku wnosi nową kategorię: do
-przejrzenia są też opis, skala i ryzyka ogólne, a ryzyko `finanse` czeka na pierwszą ocenę. Odpowiedzi
-o prawach osób, o opinii pacjentów i ryzyko `tozsamosc` zostają aktualne. Czynności `zamowienia`
-i `newsletter` nie są dotknięte. Dokument nie mówi już „Ocena zakończona".
+już była: do przejrzenia są niezbędność, tajemnica zawodowa i ryzyka tej kategorii. Numer rachunku wnosi
+nową kategorię: do przejrzenia są też opis, skala, drogi danych w kodzie, ryzyka ogólne i pytanie o inne
+ryzyka, a ryzyko `finanse` czeka na pierwszą ocenę. Odpowiedzi o prawach osób, o opinii pacjentów
+i ryzyko `tozsamosc` zostają aktualne. Czynności `zamowienia` i `newsletter` nie są dotknięte. Dokument
+nie mówi już „Ocena zakończona”.
 
 Dalej: nowa odpowiedź (`stonekeep dpia odpowiedz`, `stonekeep dpia ryzyko`) albo, jeśli stara nadal jest
-prawdziwa, `stonekeep dpia potwierdz zlecenia-nfz <część> --role <rola>`, potem ponownie `iod`,
-`konsultacje` i `zakoncz`.
+prawdziwa, `stonekeep dpia potwierdz zlecenia-nfz <część> --role <rola>`. Potem inspektor potwierdza albo zmienia
+zalecenia (`iod`), a właściciel `stanowisko`, `konsultacje` i `zakoncz`.
 
 Opis polecenia i źródeł prawa: [`packages/docs/dpia.md`](../../packages/docs/dpia.md).

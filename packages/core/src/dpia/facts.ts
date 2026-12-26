@@ -97,7 +97,7 @@ export function gapsOf(paths: PathReport | undefined): string[] {
   const place = (at: { file: string; line: number } | undefined): string =>
     at === undefined ? '' : `, np. ${at.file}:${at.line}`;
   // a report written by hand or by an older version may lack the part about its own limits
-  const coverage = (paths as Partial<PathReport>).coverage;
+  const coverage = (paths as { coverage?: Partial<PathReport['coverage']> }).coverage;
   if (coverage === undefined)
     return ['raport nie mówi, czego nie przeczytał (brak części coverage)'];
   return [

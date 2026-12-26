@@ -27,6 +27,7 @@ import {
 import {
   measurePlanned,
   measureText,
+  omit,
   type Assessment,
   type DpiaFile,
   type ReviewTopic,
@@ -254,8 +255,7 @@ const sortedEntries = <T>(record: Readonly<Record<string, T>>): [string, T][] =>
  * wrote an entry and when is proven by the history of the repository and by nothing in this file.
  */
 const stateless = (r: StoredRisk): unknown => {
-  const { nowLikelihood: _l, nowSeverity: _s, ...rest } = r;
-  return { ...rest, measures: r.measures.map(measureText) };
+  return { ...omit(r, 'nowLikelihood', 'nowSeverity'), measures: r.measures.map(measureText) };
 };
 /** What the advice of the officer is about: the answers and the risks, without who carries a measure out. */
 export const coversContent = (a: Assessment): string =>
