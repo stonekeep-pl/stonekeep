@@ -261,7 +261,7 @@ export function openLines(
       `${t.notCheckedHow}\n`;
   // once in a run, where the entries are: the code is what is typed, and nobody knows it by heart
   if (toCheck.length > 0 || notAssessed.length > 0)
-    out += `${t.categoryCodes(CATEGORIES.map((code) => [code, t.category(code)]))}\n`;
+    out += `${t.whereItGoes}\n${t.categoryCodes(CATEGORIES.map((code) => [code, t.category(code)]))}\n`;
   return out + passedLines(passedOver, lang);
 }
 

@@ -8,6 +8,7 @@ export const EN: ScanTexts = {
   wrote: (file) => `Wrote ${file}`,
   wroteList: (file, list) =>
     `Also wrote ${list} (the list of files that init created, with the hash of the map). Commit both files: git add ${file} ${list}`,
+  wroteCopy: (copy) => `Commit the copy of the earlier map (${copy}) too: git add ${copy}`,
   dryRun: 'Dry run: datamap not written.',
   disclaimer:
     'Note: classification is heuristic and needs human review. Stonekeep helps you track personal data; it does not guarantee legal compliance.',
@@ -93,6 +94,12 @@ export const EN: ScanTexts = {
     `  ... and ${n} more tables (all of them, with the lines to paste: stonekeep scan --pytania; full list: --json)`,
   oneLineOneTable:
     'One pasted line settles only the columns it names. A new column in that table comes back as a question, and the line changes nothing that was found.',
+  whereItGoes:
+    'Where a line goes: in stonekeep.config.json, between the braces of "overrides". A comma stands between two lines and none after the last. A line "no personal data" is pasted the same way. An example with two lines (the names are made up, paste your own):\n' +
+    '  "overrides": {\n' +
+    '    "table_a.column_1": { "category": "other" },\n' +
+    '    "table_b.column_2": { "category": "contact" }\n' +
+    '  }',
   categoryCodes: (codes) =>
     `Codes that "category" takes: ${codes.map(([code]) => code).join(', ')}.`,
   noReason: (n) =>

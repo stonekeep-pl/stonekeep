@@ -138,6 +138,20 @@ export function refreshCreated(root: string, file: string): boolean {
   }
 }
 
+/**
+ * The map of this project was created by `init` of this program, which writes the list: no older version
+ * ever wrote it, since a file that was there before `init` stays out of the list. A list that cannot be
+ * read proves nothing.
+ */
+export function mapMadeByInit(root: string, file: string): boolean {
+  if (!existsSync(join(root, LIST_FILENAME))) return false;
+  try {
+    return readCreated(root, file)?.files.some((f) => resolve(root, f.path) === file) === true;
+  } catch {
+    return false;
+  }
+}
+
 /** `stonekeep init`, and then a note of what it created. Files that were there before stay out. */
 export async function runInitAndList(path: string, flags: InitFlags, io: Io): Promise<number> {
   const { runInitCommand } = await import('./init-command.js');

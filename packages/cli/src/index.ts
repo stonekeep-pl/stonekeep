@@ -44,7 +44,7 @@ import {
   typedCommand,
   unexpected,
 } from './hint.js';
-import { refreshCreated } from './created-files.js';
+import { mapMadeByInit, refreshCreated } from './created-files.js';
 import type { Working } from './progress.js';
 import { howToAdd } from './missing-package.js';
 import type { Review } from './review-command.js';
@@ -243,8 +243,7 @@ function refuseToReplace(config: ResolvedConfig): DataMap | undefined {
  * The copy that the first map of version 2 left is there, and the map is of version 1 again: somebody has
  * run an older program since, and its map has lost the types of the settled columns.
  */
-const wroteBack = (root: string, map: DataMap): boolean => {
-  if (map.version !== 1) return false;
+const scanCopyIsThere = (root: string): boolean => {
   try {
     const text = readFileSync(join(root, MIGRATION_BACKUP_FILENAME), 'utf8');
     return (JSON.parse(text) as { madeBy?: unknown }).madeBy === 'scan';
@@ -252,6 +251,8 @@ const wroteBack = (root: string, map: DataMap): boolean => {
     return false;
   }
 };
+const wroteBack = (root: string, map: DataMap): boolean =>
+  map.version === 1 && scanCopyIsThere(root);
 
 /** Earlier names stay in the map as long as their field is in the code. */
 const namesKept = (
@@ -312,13 +313,19 @@ function runScan(
   const partial = result.incomplete.length > 0;
   const found = new Set(result.fields.map((f) => f.id));
   const kept = partial ? (before?.fields ?? []).filter((f) => !found.has(f.id)) : [];
+  const made = createDataMap(
+    [...result.fields, ...kept],
+    config,
+    settledTypes(result.settled),
+    namesKept(before, result.identities),
+  );
   const map = {
-    ...createDataMap(
-      [...result.fields, ...kept],
-      config,
-      settledTypes(result.settled),
-      namesKept(before, result.identities),
-    ),
+    ...made,
+    // The copy of the first map of version 2 is there, and the last decision with a type is gone: the map
+    // stays of version 2. Version 1 beside that copy would read as the work of an older program.
+    ...(before?.version === 2 &&
+      made.version === 1 &&
+      scanCopyIsThere(root) && { version: 2 as const }),
     ...(partial && { incomplete: true as const }),
   };
   // An empty map would look like a result, and would replace a good one.
@@ -332,9 +339,16 @@ function runScan(
   const said: string[] = [];
   if (tooLarge !== undefined) said.push(lang === 'pl' ? mapTooLargePl(tooLarge) : tooLarge);
   let listWritten = false;
+  let copyWritten = false;
   if (!flags.dryRun && !nothing && tooLarge === undefined) {
     const copy = join(root, MIGRATION_BACKUP_FILENAME);
-    if (before?.version === 1 && map.version === 2) {
+    // A map that `init` of this program created was never read by an older one: the new version needs
+    // no copy and no word about 0.9.0. Every other map of version 1 may be one that 0.9.0 still reads.
+    const older =
+      before?.version === 1 &&
+      map.version === 2 &&
+      (existsSync(copy) || !mapMadeByInit(root, config.datamapPath));
+    if (older) {
       if (wroteBack(root, before)) said.push(t.olderWrote);
       else if (!existsSync(copy)) {
         const old = readFileSync(config.datamapPath, 'utf8');
@@ -342,6 +356,7 @@ function runScan(
           { path: relative(root, config.datamapPath), before: old, after: serializeDataMap(map) },
         ]);
         said.push(t.newVersion);
+        copyWritten = true;
       }
     }
     writeDataMap(config.datamapPath, map);
@@ -409,9 +424,10 @@ function runScan(
         ? t.mapLeft
         : t.mapNotWritten
       : t.wrote(shown);
-  const also = listWritten
-    ? `${t.wroteList(slashed(shown), slashed(relative(io.cwd, join(root, 'stonekeep-files.json'))))}\n`
-    : '';
+  const beside = (name: string): string => slashed(relative(io.cwd, join(root, name)));
+  const also =
+    (listWritten ? `${t.wroteList(slashed(shown), beside('stonekeep-files.json'))}\n` : '') +
+    (copyWritten ? `${t.wroteCopy(beside(MIGRATION_BACKUP_FILENAME))}\n` : '');
   io.stdout(`${done}\n${also}${t.disclaimer}\n`);
   return whole;
 }

@@ -6,6 +6,8 @@ export interface ScanTexts {
   wrote: (file: string) => string;
   /** The list of files of `init` was written too: both belong to one commit. */
   wroteList: (file: string, list: string) => string;
+  /** The copy of the map of version 1 was written in this run: it belongs to the same commit. */
+  wroteCopy: (copy: string) => string;
   dryRun: string;
   disclaimer: string;
   ok: (found: number, files: number) => string;
@@ -53,6 +55,8 @@ export interface ScanTexts {
   noReason: (n: number) => string;
   /** The codes that "category" takes, each with its name. */
   categoryCodes: (codes: readonly (readonly [string, string])[]) => string;
+  /** A whole `overrides` with two pasted lines: where a line goes, and the comma between two. */
+  whereItGoes: string;
   why: Record<FieldToCheck['why'], string>;
   maybe: (category: string) => string;
   notChecked: (n: number) => string;
@@ -149,6 +153,8 @@ export const PL: ScanTexts = {
   wrote: (file) => `Zapisano ${file}`,
   wroteList: (file, list) =>
     `Zapisano też ${list} (lista plików, które utworzył init, ze skrótem mapy). Do repozytorium dodaj oba pliki: git add ${file} ${list}`,
+  wroteCopy: (copy) =>
+    `Kopię poprzedniej mapy (${copy}) też dodaj do repozytorium: git add ${copy}`,
   dryRun: 'Próba: mapa danych nie została zapisana.',
   disclaimer:
     'Uwaga: rozpoznawanie opiera się na nazwach i wymaga sprawdzenia przez człowieka. Stonekeep pomaga pilnować danych osobowych, ale nie gwarantuje zgodności z prawem.',
@@ -209,6 +215,12 @@ export const PL: ScanTexts = {
     `  ... i jeszcze tabele: ${n} (wszystkie, z wierszami do wklejenia: stonekeep scan --pytania; pełna lista: --json)`,
   oneLineOneTable:
     'Jeden wklejony wiersz rozstrzyga tylko kolumny, które wymienia. Nowa kolumna w tej tabeli wróci jako pytanie, a tego, co znaleziono, wiersz nie zmienia.',
+  whereItGoes:
+    'Gdzie wkleić wiersz: w stonekeep.config.json, między nawiasami „overrides”. Dwa wiersze dzieli przecinek, po ostatnim go nie ma. Wiersz „bez danych osobowych” wkleja się tak samo. Przykład z dwoma wierszami (nazwy są zmyślone, wklej swoje):\n' +
+    '  "overrides": {\n' +
+    '    "tabela_a.kolumna_1": { "category": "other" },\n' +
+    '    "tabela_b.kolumna_2": { "category": "contact" }\n' +
+    '  }',
   categoryCodes: (codes) =>
     `Kody do wpisania w „category” (wpisuje się kod, nie polską nazwę): ${codes.map(([code, name]) => `${code} (${name})`).join(', ')}.`,
   noReason: (n) =>
