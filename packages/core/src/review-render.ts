@@ -235,7 +235,7 @@ function noteText(
     case 'rules-newer':
       return `Ta gałąź jest starsza niż gałąź bazowa, która blokuje już także: ${items}. Te reguły tu jeszcze nie działają. Zaktualizuj gałąź.`;
     case 'base-is-head':
-      return `Porównano wersję z nią samą (${items}), więc to porównanie nie pokaże zmian, które już zapisano w repozytorium. Podaj wcześniejszą wersję.`;
+      return `Porównano wersję z nią samą (${items}): wersja podana w --base to ta, na której teraz pracujesz. To porównanie pokaże więc tylko zmiany, których jeszcze nie zapisano w repozytorium (bez git commit). Żeby sprawdzić wcześniejsze zmiany, podaj starszą wersję, np. --base HEAD~1 albo poprzedni tag.`;
   }
 }
 
