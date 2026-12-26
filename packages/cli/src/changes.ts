@@ -96,6 +96,9 @@ import { reviewAgainst, type ReviewWithVersions } from './review-command.js';
 import { because, textsOf } from './scan-text.js';
 
 /** Where the rules about keeping data are, the same places as in `stonekeep przejrzystosc`. */
+/** From so many new open columns on, the report says how a whole table is settled. */
+const SETTLED_TOGETHER = 3;
+
 const RETENTION_FILES = ['stonekeep.retention.yaml', 'retencja/reguly.yaml'];
 
 export interface Compared {
@@ -383,6 +386,13 @@ export async function compareRevisions(root: string, options: CompareOptions): P
       notes.push(
         `Wygląda na zmianę nazwy tabeli: ${was} → ${is}. Jej kolumny są dlatego na liście jako nowe. Jeśli to ta sama tabela, przenieś decyzje: stonekeep migracja --rename ${was}=${is}`,
       );
+  // Each open column has a line of its own here. Whoever answers them does it table by table, and the
+  // lines for that are in the scan: said where the person meets the questions.
+  const openNew = unchecked.filter((u) => u.isNew && (u.kind === 'field' || u.kind === 'table'));
+  if (openNew.length >= SETTLED_TOGETHER)
+    notes.push(
+      'Nowe pola do sprawdzenia rozstrzyga się tabelami, jednym wierszem w „overrides” na tabelę. Gotowe wiersze z nazwami kolumn pokazuje: stonekeep scan --dry-run --pytania. Wiersz dotyczy tylko kolumn, które wymienia, a nowa kolumna wróci jako pytanie.',
+    );
   const code = await codeTransfers(config, base, head.map, scope, changed, {
     fields: checked.toCheck,
     tables: checked.notAssessed,

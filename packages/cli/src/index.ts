@@ -54,6 +54,7 @@ import {
   decisionsLeft,
   isLang,
   openLines,
+  unreasonedLines,
   stateLines,
   textsOf,
   type Lang,
@@ -244,6 +245,8 @@ function runScan(
     json: boolean;
     allowIncomplete: boolean;
     lang?: Lang | undefined;
+    /** Every table that waits, with its line to paste: nothing is cut. */
+    allQuestions?: boolean;
   },
   io: Io,
 ): number {
@@ -351,7 +354,8 @@ function runScan(
   io.stdout(`${t.scanned(result.filesScanned, result.schemaFieldCount, map.fields.length)}\n`);
   if (map.fields.length > 0) io.stdout(fieldRows(map.fields, lang, result.reasons));
   io.stdout(stateLines(map.fields, lang, unknownCategories(config)));
-  io.stdout(openLines(result, lang));
+  io.stdout(openLines(result, lang, { all: flags.allQuestions === true }));
+  io.stdout(unreasonedLines(config, lang));
   // `scan` writes the full names into the map; the decisions in the other files keep the short ones.
   if (before !== undefined && oldNames(before, result.identities) > 0) io.stdout(`\n${oldMap(io)}`);
   io.stdout(`\n${t.notFound}\n`);
@@ -422,6 +426,8 @@ function printCheck(
   review?: Review,
   printReview?: (review: Review, io: Io) => void,
   pathPrefix = review?.pathPrefix,
+  /** In the text: every table that waits (`--pytania`), and the decisions without a reason. */
+  questions: { all?: boolean; unreasoned?: string } = {},
 ): void {
   const t = textsOf(lang);
   const nothing = result.nothingRead === true;
@@ -536,7 +542,8 @@ function printCheck(
   if (result.ok) {
     io.stdout(`${t.ok(result.detected, result.filesScanned)}\n`);
   }
-  io.stdout(openLines(result, lang));
+  io.stdout(openLines(result, lang, { all: questions.all === true }));
+  io.stdout(questions.unreasoned ?? '');
   if (review) {
     if (format === 'github') {
       for (const n of review.result.notes ?? []) {
@@ -563,6 +570,7 @@ async function runCheck(
     allowIncomplete: boolean;
     base?: string | undefined;
     lang?: Lang | undefined;
+    allQuestions?: boolean;
   },
   io: Io,
 ): Promise<number> {
@@ -622,6 +630,7 @@ async function runCheck(
     review,
     reviews?.printReview,
     pathPrefix,
+    { all: flags.allQuestions === true, unreasoned: unreasonedLines(config, lang) },
   );
   if (nothing) return EXIT_ERROR;
   return result.ok && review?.result.ok !== false ? EXIT_OK : EXIT_UNMAPPED;
@@ -654,6 +663,7 @@ export const OPTIONS = {
   json: { type: 'boolean', default: false },
   strict: { type: 'boolean', default: false },
   'allow-incomplete': { type: 'boolean', default: false },
+  pytania: { type: 'boolean', default: false },
   connector: { type: 'string' },
   subject: { type: 'string' },
   'subject-env': { type: 'string' },
@@ -1050,6 +1060,7 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
             json: values.json,
             allowIncomplete: values['allow-incomplete'],
             lang: spoken,
+            allQuestions: values.pytania,
           },
           io,
         );
@@ -1064,6 +1075,7 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
             allowIncomplete: values['allow-incomplete'],
             base: values.base,
             lang: spoken,
+            allQuestions: values.pytania,
           },
           io,
         );
@@ -1208,7 +1220,11 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
           resolve(io.cwd, path),
           values.config && resolve(io.cwd, values.config),
         ) === 'en';
-      io.stderr(`error: ${typed(english ? error.message : mapProblemPl(error.message), io.env)}\n`);
+      const said = english
+        ? error.message
+        : ((await import('./category-help.js')).wrongCategoryPl(error) ??
+          mapProblemPl(error.message));
+      io.stderr(`error: ${typed(said, io.env)}\n`);
       const rights =
         error.code === 'DATABASE'
           ? noTableRightPl(error.message, command === 'export' || command === 'discover')
