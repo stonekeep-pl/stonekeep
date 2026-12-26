@@ -158,5 +158,7 @@ report of an independent run of the program before the repair. Without rules a n
 - On `9c60118` `pr` asked about these columns by the name of the variable (`rows.pesel`) and guessed the table.
   `flows` and `flows --init`, which do not ask, said nothing at all: that is in `core/test/flows-paths-sql-rows.test.ts`
   and `cli/test/init-walk.test.ts`, since this set runs `pr` only.
+- Later the same day one expectation changed: "cały wynik zapytania do partnera" expected the file to be named as a
+  place to look at, and now expects the question about the recipient of the whole unread answer. Numbers are the same.
 - The review asked for a safe change is a tax number that goes to the CRM of the company itself: a question on both
   commits, and no stop.

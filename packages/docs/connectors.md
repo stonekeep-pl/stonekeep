@@ -87,13 +87,13 @@ The `HttpClient` handles retries and error hygiene.
 
 One id leads to one record. The same person often has more, so each connector looks for them:
 
-| Provider    | Looked for                                                                                       | Cannot be looked for                    |
-| ----------- | ------------------------------------------------------------------------------------------------ | --------------------------------------- |
-| Stripe      | other customers with the same e-mail, subscriptions, payments, invoices, saved cards and tax ids | payments of guests (no customer object) |
-| Auth0       | other accounts with the same e-mail, e.g. a Google login                                         | an account without an e-mail            |
-| Mailchimp   | the same address in audiences that are not in the config                                         | reports of campaigns, shop data         |
-| GetResponse | the same address on lists that are not in the config                                             | contacts removed in the last 60 days    |
-| Fakturownia | other client cards with the same e-mail                                                          | invoices without a card of this person  |
+| Provider    | Looked for                                                                                       | Cannot be looked for                                                                                                 |
+| ----------- | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| Stripe      | other customers with the same e-mail, subscriptions, payments, invoices, saved cards and tax ids | payments of guests (no customer object)                                                                              |
+| Auth0       | other accounts with the same e-mail, e.g. a Google login                                         | an account without an e-mail                                                                                         |
+| Mailchimp   | the same address in audiences that are not in the config                                         | reports of campaigns, shop data                                                                                      |
+| GetResponse | other contacts with the same address on the configured lists                                     | lists that are not in the config (the documented search works inside one list); contacts removed in the last 60 days |
+| Fakturownia | other client cards with the same e-mail                                                          | invoices without a card of this person                                                                               |
 
 - **Other records are named and left alone.** The address may be shared, so the request stays open until a
   person has looked. Records that belong to the same person can be included in the run:
@@ -221,13 +221,13 @@ service.
 
 How the services compare the letters of an address, as their documentation says (read on 20 December 2026):
 
-| Service     | Letters                                                                   | Source                                                                                           |
-| ----------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Stripe      | capital and small letters differ                                          | [List all customers](https://docs.stripe.com/api/customers/list)                                 |
-| Auth0       | capital and small letters differ; its own accounts are kept in small ones | [Get users by email](https://auth0.com/docs/api/management/v2/users-by-email/get-users-by-email) |
-| Mailchimp   | the address in small letters leads to the member                          | [Methods and parameters](https://mailchimp.com/developer/marketing/docs/methods-parameters/)     |
-| GetResponse | nothing found about it; `exactMatch` promises the "exact value"           | [API reference](https://apireference.getresponse.com/)                                           |
-| Fakturownia | nothing found about it                                                    | [README of the API](https://github.com/fakturownia/API)                                          |
+| Service     | Letters                                                                                          | Source                                                                                           |
+| ----------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| Stripe      | capital and small letters differ                                                                 | [List all customers](https://docs.stripe.com/api/customers/list)                                 |
+| Auth0       | capital and small letters differ; its own accounts are kept in small ones                        | [Get users by email](https://auth0.com/docs/api/management/v2/users-by-email/get-users-by-email) |
+| Mailchimp   | the address in small letters leads to the member                                                 | [Methods and parameters](https://mailchimp.com/developer/marketing/docs/methods-parameters/)     |
+| GetResponse | nothing found about it (read again on 26 December 2026); Stonekeep compares the addresses itself | [API reference](https://apireference.getresponse.com/)                                           |
+| Fakturownia | nothing found about it                                                                           | [README of the API](https://github.com/fakturownia/API)                                          |
 
 Stonekeep searches for the address as the shop has it and in small letters, and says so when nobody is found. At
 GetResponse and Fakturownia "not found" therefore never means "not there": the step stays open until a person has looked.
@@ -360,13 +360,13 @@ endpoints. It covers:
 
 ## Polskie i popularne usługi: PayU, Przelewy24, Mailchimp, GetResponse, Fakturownia
 
-| Typ           | Co robi przy usunięciu                                                                                                                                       | Czego nie rusza                                                                     |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
-| `payu`        | usuwa zapisane tokeny kart klienta (`DELETE /api/v2_1/tokens/{token}`); potrzebuje e-maila i `extCustomerId`                                                 | zamówienia i płatności (księgowość); tokenów BLIK PayU nie pozwala usunąć przez API |
-| `przelewy24`  | sprawdza dostęp (`/api/v1/testAccess`) i oznacza krok jako ręczny: Przelewy24 nie udostępnia API do usuwania osób                                            | transakcje (księgowość)                                                             |
-| `mailchimp`   | trwale usuwa subskrybenta z wybranych audience (`delete-permanent`)                                                                                          | nic więcej nie jest przechowywane po stronie Stonekeep                              |
-| `getresponse` | usuwa kontakt z wybranych list (`DELETE /contacts/{id}`) i odczytuje wynik; gdy imię się nie zgadza albo pod adresem jest lub był ktoś jeszcze, staje i pyta | kontaktu na innych listach; kopii, którą GetResponse trzyma do 60 dni               |
-| `fakturownia` | usuwa kartę klienta bez faktur; z karty z fakturami czyści dane kontaktowe i odczytuje wynik                                                                 | faktur: nigdy ich nie zmienia, nie anuluje i nie usuwa                              |
+| Typ           | Co robi przy usunięciu                                                                                                                                       | Czego nie rusza                                                                                                                        |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `payu`        | usuwa zapisane tokeny kart klienta (`DELETE /api/v2_1/tokens/{token}`); potrzebuje e-maila i `extCustomerId`                                                 | zamówienia i płatności (księgowość); tokenów BLIK PayU nie pozwala usunąć przez API                                                    |
+| `przelewy24`  | sprawdza dostęp (`/api/v1/testAccess`) i oznacza krok jako ręczny: Przelewy24 nie udostępnia API do usuwania osób                                            | transakcje (księgowość)                                                                                                                |
+| `mailchimp`   | trwale usuwa subskrybenta z wybranych audience (`delete-permanent`)                                                                                          | nic więcej nie jest przechowywane po stronie Stonekeep                                                                                 |
+| `getresponse` | usuwa kontakt z wybranych list (`DELETE /contacts/{id}`) i odczytuje wynik; gdy imię się nie zgadza albo pod adresem jest lub był ktoś jeszcze, staje i pyta | kontaktu na listach spoza konfiguracji (API nie pozwala go tam wyszukać, sprawdza człowiek); kopii, którą GetResponse trzyma do 60 dni |
+| `fakturownia` | usuwa kartę klienta bez faktur; z karty z fakturami czyści dane kontaktowe i odczytuje wynik                                                                 | faktur: nigdy ich nie zmienia, nie anuluje i nie usuwa                                                                                 |
 
 Przykład (`stonekeep.connector.yaml`):
 

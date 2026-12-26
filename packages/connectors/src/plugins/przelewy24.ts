@@ -20,7 +20,7 @@ const HOSTS = {
 /**
  * Przelewy24 (Poland) connector, https://developers.przelewy24.pl/.
  *
- * Its REST documentation (1.0.18, read 2026-12-15) has no customer object, no way to find
+ * Its REST documentation (1.0.18, read 2026-12-26) has no customer object, no way to find
  * transactions by person and no method that erases anything. So this connector does not pretend to erase.
  * It verifies the API credentials (`GET /api/v1/testAccess`) and reports the subject as
  * "handled manually": the console lists Przelewy24 as a processor that still holds

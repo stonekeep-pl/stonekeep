@@ -187,7 +187,14 @@ export async function wyslijRaport(sql: string): Promise<void> {
   {
     family: 'zapytanie, którego nie da się odczytać',
     name: 'cały wynik zapytania do partnera',
-    expect: { named: 'src/raport-caly.ts' },
+    // Was `{ named: 'src/raport-caly.ts' }`: the file was a place to look at. The program now asks about the
+    // recipient of the whole answer, which is the stronger form of the same answer.
+    expect: {
+      kind: 'new-recipient',
+      field: /^cały wynik zapytania SQL/,
+      recipient: 'api.partner.example',
+      ask: true,
+    },
     edit: add(
       'src/raport-caly.ts',
       `${DB}

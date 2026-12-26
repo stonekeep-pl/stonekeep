@@ -167,6 +167,11 @@ function wordsOf(i: ChangeItem): { title: string; ask: string } {
     return { ...KIND[i.kind], ask: 'Do czego ten własny system potrzebuje tego pola?' };
   if (i.kind === 'new-recipient' && isInnerRecipient(i))
     return { ...KIND[i.kind], ask: 'Do czego ten system potrzebuje tego pola?' };
+  if (i.kind === 'masking-removed' && i.elsewhere)
+    return {
+      title: 'Nowe miejsce bez maskowania, które to pole ma gdzie indziej',
+      ask: 'Czy w tym miejscu ma być widać pełną wartość?',
+    };
   return KIND[i.kind];
 }
 
@@ -251,6 +256,8 @@ function beforeAfter(i: ChangeItem, quote: Quote): string {
   if (i.kind === 'control-changed')
     return `było: ${i.before ? word(i.before) : 'brak'}, jest: ${i.after ? word(i.after) : 'brak'}`;
   if (i.before === undefined) return '';
+  if (i.elsewhere && i.after !== undefined)
+    return `w dotychczasowych miejscach nadal ${word(i.before)}, tutaj ${word(i.after)}`;
   if (i.after === undefined)
     return i.kind === 'recipient-removed' || i.kind === 'path-removed'
       ? ''

@@ -124,6 +124,11 @@ a way that the code does not show whole, a table guessed from a name, and a serv
   through `rows`, `rows[0]`, `map` and destructuring and are fields of the table that the query names. `flows` and
   `flows --init` said nothing about such a shop before. A query that cannot be read is said to be unread first, and
   a field taken from its answer is named `pesel (z wyniku zapytania)`.
+- The text of a query is also read from a variable (`$sql = …`, `$sql .= …`), a PHP heredoc or nowdoc, `sprintf`,
+  `implode`, `join` of written pieces, and through `mysqli_query` and `pg_query`. The whole answer of an unread
+  query that goes to a recipient outside is a question about that recipient in `pr`.
+- A field that is masked in one file and passed whole in a new one is still judged by `masking-removed`, and no
+  longer described as a removed mask: the item says that this is a new place without the mask.
 - The host of a WebSocket (also the `ws` packages and `socket.io-client`), `Object.assign(process.env, …)`,
   `$_SERVER['NAME'] = …`, `HttpService` of NestJS, `Mail::to(…)->send(…)`, `WC()->customer`, the address and browser
   of a visitor in `$_SERVER`, a client of an unlisted package that is made with an address.
@@ -839,6 +844,37 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   takes the code printed by a run that erased the person but could not record it in the consent ledger.
 - Connectors no longer read every 404 as "gone", and an incomplete list stops the run before any write.
 - A dry run no longer creates or touches the consent ledger file.
+
+### Connectors compared with the providers' documentation
+
+Every assumption of the seven connectors was compared with the public documentation of the provider on 26 December 2026
+(`packages/connectors/src/assumptions.ts`: the page, the day and the verdict). No connector has been run on a real
+account so far; `packages/docs/integracje.md` says so in one table, and the technical appendix of a report says it
+beside each connector. Six things differed from the documentation:
+
+- **Stripe:** the fields `individual_name` and `business_name` of a customer are emptied with the rest, and an answer
+  that still shows one of them is not a proof of the change.
+- **Auth0:** a custom domain without `audience` is refused. The audience is always the address of the tenant, so the
+  token was asked for an API that does not exist.
+- **PayU:** the number of the customer is sent under both spellings that the documentation shows (`extCustomerId` and
+  `ext_customer_id`).
+- **Mailchimp:** a key without a data centre goes to `api.mailchimp.com`, the address in the documentation. Such a key
+  was refused before. A key with a data centre (`-us21`) keeps its address.
+- **GetResponse searches list by list.** The documentation has a search inside one list only, and no flag for an exact
+  address; the connector asked for a search over the whole account with such a flag. Now it reads each list of
+  `campaignIds`, checks that the list exists and compares the addresses itself. **This changes a report:** contacts on
+  lists outside `campaignIds` are no longer counted. They are a manual step (`other_list`) in every report, and the
+  request stays open until a person has looked or approved it. The key is checked on the first list of `campaignIds`,
+  so a list of another account is said at the start.
+- **GetResponse, a wrong key:** the documentation gives both 401 and 403 for it. Both end the run before any change.
+
+Where a provider documents no deletion, the manual step now says whom to ask and what to keep: payments of guests in
+Stripe, BLIK tokens in PayU, transactions in Przelewy24 and the other lists in GetResponse.
+
+`node packages/connectors/scripts/contract-check.mjs <provider>` checks the assumptions on a test account of yours
+(`--list` names the variables and the account). It reads keys from `STONEKEEP_CONTRACT_*` only, calls a sandbox or an
+account marked as a test one, works on a record it made itself and writes `stonekeep-contract-<provider>.json`. Without
+keys it checks nothing and ends with 2, which is not a pass. It was tested against stand-ins only.
 
 ### New
 

@@ -42,12 +42,15 @@ describePluginContract({
   fake: () => grFake(),
   writes: 'erase',
   evidence: {
-    'contact.search': { request: { method: 'GET', path: /^\/v3\/contacts$/ } },
+    'contact.search': { request: { method: 'GET', path: /^\/v3\/campaigns\/[^/]+\/contacts$/ } },
     'contact.export': { copy: 'contact' },
     'contact.unsubscribe': { request: { method: 'POST', path: /^\/v3\/contacts/ } },
     'contact.erase': { request: { method: 'DELETE', path: /^\/v3\/contacts\/[^/]+$/ } },
     'contact.confirm': { step: { action: /^confirm$/, resource: 'contact' } },
-    'other_contact.search': { request: { method: 'GET', path: /^\/v3\/contacts$/ } },
+    'other_contact.search': {
+      request: { method: 'GET', path: /^\/v3\/campaigns\/[^/]+\/contacts$/ },
+    },
+    'other_list.manual': { coverage: { state: 'unknown', resource: 'other_list' } },
     'inactive_contact.manual': { coverage: { state: 'unknown', resource: 'inactive_contact' } },
   },
   // Nobody knows how GetResponse compares letters, so "not found" is no "not there".
@@ -62,7 +65,10 @@ describePluginContract({
     fake: () => grFake([contact('c1'), contact('c2', ALICE, 'PROMO')]),
   },
   incomplete: [
-    { name: 'contacts', rules: [full('/v3/contacts', (i) => contact(`loop${i}`, ALICE, `L${i}`))] },
+    {
+      name: 'contacts',
+      rules: [full('/v3/campaigns/NEWS/contacts', (i) => contact(`loop${i}`, ALICE, 'NEWS'))],
+    },
   ],
   notFound: {
     wrongPath: {

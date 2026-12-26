@@ -213,3 +213,49 @@ export async function wyslijRaport(sql: string): Promise<void> {
     expect(out).not.toContain('rows.nr_dowodu');
   }, 120_000);
 });
+
+describe('a field that is masked in one place and goes out whole in a new one', () => {
+  const MASKED = `import { pool } from './db';
+
+const zakryj = (t: string): string => t.slice(0, 3) + '******';
+export async function zapisz(id: number): Promise<void> {
+  const { rows } = await pool.query('SELECT telefon FROM klienci WHERE id = $1', [id]);
+  console.log('klient', zakryj(rows[0].telefon));
+}
+`;
+  const WHOLE = `import { pool } from './db';
+
+export async function raport(): Promise<void> {
+  const { rows } = await pool.query('SELECT telefon FROM klienci WHERE id > 10');
+  console.info({ wynik: rows });
+}
+`;
+  const RULES = `version: 1
+revision: '1'
+project: sklep-sql
+decisions:
+  masking-removed: zablokuj
+`;
+
+  it('is stopped, and not with the words that a mask was removed: none was', async () => {
+    const r = await shop({ 'src/zapis.ts': MASKED, 'stonekeep.change-policy.yaml': RULES });
+    r.write('src/raport.ts', WHOLE);
+    r.commit('raport');
+    const { code, out } = await r.run('pr', '--base', 'start');
+    expect(code).toBe(1);
+    expect(out).not.toContain('Zniknęło maskowanie');
+    expect(out).toContain(
+      '[zablokuj] Nowe miejsce bez maskowania, które to pole ma gdzie indziej: „klienci.telefon”',
+    );
+    expect(out).toContain('src/raport.ts:5');
+  }, 120_000);
+
+  it('a mask that is really taken away keeps its words', async () => {
+    const r = await shop({ 'src/zapis.ts': MASKED, 'stonekeep.change-policy.yaml': RULES });
+    r.write('src/zapis.ts', MASKED.replace('zakryj(rows[0].telefon)', 'rows[0].telefon'));
+    r.commit('bez maski');
+    const { code, out } = await r.run('pr', '--base', 'start');
+    expect(code).toBe(1);
+    expect(out).toContain('[zablokuj] Zniknęło maskowanie: „klienci.telefon”');
+  }, 120_000);
+});

@@ -5,10 +5,13 @@ import { createDefaultRegistry } from '../src/index.js';
 import {
   GDPR_ROLE_PL,
   buildCapabilityModel,
+  buildStateModel,
+  howCheckedPl,
   renderCapabilityHtml,
   renderCapabilityMarkdown,
   renderCapabilitySummaryHtml,
   renderCapabilitySummaryMarkdown,
+  renderStateMarkdown,
   replaceGenerated,
   type CapabilityInput,
 } from '../src/capability-table.js';
@@ -213,6 +216,34 @@ describe('declarations of the built-in plugins', () => {
     expect(generated('../../docs/integracje.md', 'capabilities-summary')).toBe(
       renderCapabilitySummaryMarkdown(declared).trim(),
     );
+  });
+
+  it('the docs state table says what the registry declares', () => {
+    expect(generated('../../docs/integracje.md', 'integration-state')).toBe(
+      renderStateMarkdown(declared).trim(),
+    );
+  });
+
+  it('the state table claims no real account and no erasure where there is none', () => {
+    const rows = buildStateModel(declared);
+    expect(rows.map((r) => r.type).sort()).toEqual([
+      ...['auth0', 'fakturownia', 'getresponse', 'mailchimp', 'payu', 'przelewy24', 'stripe'],
+    ]);
+    for (const r of rows) {
+      expect(r.checkedPl).toContain('prawdziwe konto: dotąd nie');
+      expect(r.checkedPl).toMatch(/dokumentacja dostawcy: czytana 2026-12-\d\d/);
+      expect(r.checkedPl).toContain('atrapa (program udający usługę): tak');
+    }
+    const p24 = rows.find((r) => r.type === 'przelewy24');
+    expect(p24).toMatchObject({ finds: [], exports: [], erases: [] });
+    expect(p24?.manual.length).toBeGreaterThan(0);
+    expect(p24?.checkedPl).toContain('nieodczytanych 0');
+    // a part of these API pages could not be read, and the table does not hide that
+    const getresponse = rows.find((r) => r.type === 'getresponse');
+    expect(getresponse?.checkedPl).toMatch(/nieodczytanych [1-9]/);
+    // an undeclared plugin gets no guess
+    expect(renderStateMarkdown([{ type: 'x' }])).toContain('Nie wiadomo: brak deklaracji');
+    expect(howCheckedPl('x', undefined)).toBe('Nie wiadomo: brak deklaracji');
   });
 
   it('never promises an erasure that no plugin performs', () => {

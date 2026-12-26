@@ -101,6 +101,9 @@ export interface PathFindingV2 {
   limits?: readonly string[] | undefined;
 }
 
+/** The whole answer of a query that was not read: nobody knows its columns. */
+export const UNREAD_ANSWER = 'cały wynik zapytania SQL, którego nie udało się odczytać';
+
 /**
  * Paths in format version 2. `map`: the fields that a value without a type can be, by its name:
  * `u.telefon` is probably `users.telefon`.
@@ -141,7 +144,9 @@ export function transfersFromPaths(
         source.entity === ''
           ? source.field
           : source.entity === QUERY_RESULT
-            ? `${source.field} (z wyniku zapytania)`
+            ? source.field === '*'
+              ? UNREAD_ANSWER
+              : `${source.field} (z wyniku zapytania)`
             : `${source.entity}.${source.field}`;
       const names = ids.length > 0 ? ids : [own];
       const constant =

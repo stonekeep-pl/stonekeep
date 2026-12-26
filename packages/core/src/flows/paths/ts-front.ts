@@ -1773,6 +1773,23 @@ class FileLowering {
       return node.head.text + node.templateSpans.map((s) => SQL_HOLE + s.literal.text).join('');
     if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node))
       return this.sqlText(node.expression, depth + 1, byName);
+    // sql`SELECT … WHERE id = ${id}` given to the call
+    if (ts.isTaggedTemplateExpression(node)) return this.sqlText(node.template, depth + 1, byName);
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      /^(?:trim|trimStart|trimEnd|join)$/.test(node.expression.name.text)
+    ) {
+      const { expression: of, name } = node.expression;
+      if (name.text !== 'join') return this.sqlText(of, depth + 1, byName);
+      // ['SELECT …', 'FROM …'].join(' ')
+      const [by] = node.arguments;
+      if (!ts.isArrayLiteralExpression(of) || (by !== undefined && !ts.isStringLiteralLike(by)))
+        return undefined;
+      const pieces = of.elements.map((e) => this.sqlText(e, depth + 1, byName));
+      if (pieces[0] === undefined) return undefined;
+      return pieces.map((s) => s ?? SQL_HOLE).join(by?.text ?? ',');
+    }
     if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
       const left = this.sqlText(node.left, depth + 1, byName);
       // the text has to begin with what is written, or nobody knows whether it is a query

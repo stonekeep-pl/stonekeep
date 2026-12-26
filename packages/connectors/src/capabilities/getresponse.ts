@@ -2,8 +2,8 @@ import { GETRESPONSE_PRIVACY } from './contacts.js';
 import type { PluginCapabilities } from '../capabilities.js';
 
 /**
- * Based on the OpenAPI description of API v3 (version 3.2026-12-18) and the help pages listed in
- * `docs`. The plugin ran only against local fakes, so nothing is above `mock`.
+ * Based on the OpenAPI description of API v3 (version 3.2026-12-18, of which the first sixth was
+ * read on 2026-12-26: all paths of contacts and lists, not the schemas) and the pages listed in `docs`. The plugin ran only against local fakes, so nothing is above `mock`.
  */
 export const getresponseCapabilities: PluginCapabilities = {
   version: 1,
@@ -18,7 +18,7 @@ export const getresponseCapabilities: PluginCapabilities = {
           implemented: true,
           verified: 'mock',
           notePl:
-            'Po dokładnym adresie e-mail, na wszystkich listach konta. Gdy kontakty mają różne imiona, Stonekeep się zatrzymuje i pyta.',
+            'Po adresie e-mail, osobno na każdej liście z konfiguracji. Adresy porównuje Stonekeep. Gdy kontakty mają różne imiona, Stonekeep się zatrzymuje i pyta.',
         },
         export: {
           api: 'documented',
@@ -48,13 +48,37 @@ export const getresponseCapabilities: PluginCapabilities = {
     },
     {
       resource: 'other_contact',
-      labelPl: 'Ten sam adres na innych listach',
+      labelPl: 'Inne kontakty z tym samym adresem na listach z konfiguracji',
       operations: {
         search: {
           api: 'documented',
           implemented: true,
           verified: 'mock',
-          notePl: 'Stonekeep podaje, ile ich jest, i nic na tych listach nie zmienia.',
+          notePl: 'Stonekeep podaje, ile ich jest, i nie zmienia ich bez decyzji człowieka.',
+        },
+      },
+    },
+    {
+      resource: 'other_list',
+      labelPl: 'Ten sam adres na listach spoza konfiguracji',
+      operations: {
+        search: {
+          api: 'not_documented',
+          implemented: false,
+          verified: 'none',
+          notePl:
+            'W przeczytanej części opisu API jest tylko wyszukiwanie w jednej liście. Stonekeep nie zna pozostałych list konta.',
+        },
+        manual: {
+          api: 'not_documented',
+          implemented: true,
+          verified: 'mock',
+          notePl: 'Każdy raport o tym przypomina.',
+          stepsPl: [
+            'W panelu GetResponse wyszukaj adres e-mail tej osoby we wszystkich listach (Kontakty, Szukaj).',
+            'Listę, na której jest ta osoba, dopisz do campaignIds i uruchom usuwanie ponownie albo usuń kontakt w panelu.',
+            'Zapisz, na których listach szukano i co znaleziono. Jeśli konto ma tylko listy z konfiguracji, osoba odpowiedzialna może zatwierdzić to raz w retentionApprovals.',
+          ],
         },
       },
     },
@@ -119,20 +143,25 @@ export const getresponseCapabilities: PluginCapabilities = {
   permissions: ['klucz API konta (zakresów klucza nie sprawdzono)'],
   dryRun: 'reads_only',
   docs: [
-    { url: 'https://apireference.getresponse.com/', checkedOn: '2026-12-19' },
-    { url: 'https://apidocs.getresponse.com/v3/limits', checkedOn: '2026-12-19' },
-    { url: 'https://apidocs.getresponse.com/v3/errors', checkedOn: '2026-12-19' },
+    { url: 'https://apireference.getresponse.com/open-api.json', checkedOn: '2026-12-26' },
+    { url: 'https://apidocs.getresponse.com/v3/limits', checkedOn: '2026-12-26' },
+    { url: 'https://apidocs.getresponse.com/v3/errors', checkedOn: '2026-12-26' },
     {
       url: 'https://www.getresponse.com/help/how-do-i-remove-a-list-of-contacts.html',
-      checkedOn: '2026-12-19',
+      checkedOn: '2026-12-26',
     },
+    // https://www.getresponse.com/help/how-do-i-get-my-account-ready-for-gdpr.html answered 404 on 2026-12-26.
+    { url: 'https://apidocs.getresponse.com/v3/authentication', checkedOn: '2026-12-26' },
+    { url: 'https://apidocs.getresponse.com/v3/quick-start', checkedOn: '2026-12-26' },
     {
-      url: 'https://www.getresponse.com/help/how-do-i-get-my-account-ready-for-gdpr.html',
-      checkedOn: '2026-12-19',
+      url: 'https://www.getresponse.com/help/where-can-i-find-inactive-contacts.html',
+      checkedOn: '2026-12-26',
     },
   ],
   limitsPl: [
     'Sprawdzone tylko na lokalnej atrapie GetResponse, nie na prawdziwym koncie.',
+    'Opis API GetResponse udało się 26.12.2026 przeczytać tylko w części (cała grupa kontaktów). Jest w niej wyszukiwanie w jednej liście, nie ma wyszukiwania w całym koncie. Stonekeep szuka więc tylko na listach z konfiguracji, a pozostałe listy zostawia człowiekowi.',
+    'Dokumentacja nie mówi, jak GetResponse porównuje adres przy wyszukiwaniu, więc Stonekeep porównuje go sam.',
     'Usunięty kontakt GetResponse trzyma jeszcze do 60 dni. Tego API nie pokazuje, więc raport zostawia to do decyzji człowieka.',
     'Konta GetResponse MAX mają inny adres API i nie są obsługiwane.',
     'Danych sklepu, stron docelowych i webinarów w GetResponse Stonekeep nie sprawdza.',

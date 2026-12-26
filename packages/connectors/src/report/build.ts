@@ -25,6 +25,7 @@ import {
   type ReviewRule,
 } from '@stonekeep/core';
 import type { PluginCapabilities } from '../capabilities.js';
+import { documentationReadPl } from '../capability-table.js';
 import {
   PILOT_ENDS_PL,
   type AssessableConnector,
@@ -1415,7 +1416,15 @@ function weakestCheck(c: PluginCapabilities | undefined): keyof typeof CHECKED_A
 }
 function checkedAgainst(c: PluginCapabilities | undefined): string {
   const weakest = weakestCheck(c);
-  return weakest ? CHECKED_AGAINST[weakest] : 'brak deklaracji';
+  if (!weakest) return 'brak deklaracji';
+  // The day the provider's documentation was read stands beside it, so "mock" is not the whole story.
+  const read = documentationReadPl(c);
+  const real = weakest === 'none' || weakest === 'mock';
+  return (
+    CHECKED_AGAINST[weakest] +
+    (read !== null ? `; dokumentacja dostawcy czytana ${read}` : '') +
+    (real ? '; na prawdziwym koncie dotąd nie sprawdzono' : '')
+  );
 }
 
 /** A random part such as the one in an external customer id. */
