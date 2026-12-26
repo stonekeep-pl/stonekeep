@@ -149,6 +149,9 @@ const READ_FIRST =
 
 /** Open questions on the screen; the report has more. */
 const SHOWN = 15;
+/** The same pointer as in the report for a pull request: the entries are in the scan. */
+const SETTLE_BY_TABLE =
+  'Pola do sprawdzenia rozstrzyga się tabelami: gotowy wpis dla każdej tabeli pokazuje stonekeep scan --dry-run --pytania, a wkleja się go do „overrides” w stonekeep.config.json.';
 
 function createChange(flags: ReportFlags, io: Io): number {
   const { client, out, base } = flags;
@@ -217,6 +220,7 @@ function createChange(flags: ReportFlags, io: Io): number {
   const more =
     Math.max(0, report.toCheck.total - SHOWN) + Math.max(0, report.notRead.total - SHOWN);
   if (more > 0) io.stdout(`  ... i jeszcze ${more} (pełna lista: stonekeep scan --json)\n`);
+  if (report.toCheck.total > 0) io.stdout(`  ${SETTLE_BY_TABLE}\n`);
   io.stdout(
     `Suma manifestu SHA-256: ${written.manifestSha256}\n${KEEP_SUM}` +
       'Odpowiedzi klienta zapisz w stonekeep.policy.yaml i przygotuj raport jeszcze raz.\n',
