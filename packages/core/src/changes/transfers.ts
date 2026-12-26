@@ -272,6 +272,12 @@ export function merge(
       known.places.push(place);
       if (t.aliases?.some((a) => known.aliases?.includes(a) !== true))
         known.aliases = [...new Set([...(known.aliases ?? []), ...t.aliases])];
+      // declared and found: what the code shows is the stronger fact. As a declaration alone the way would
+      // pass the stop for grave data, so one line in the answers would lift it.
+      if (known.origin === 'schema' && t.origin === 'code') {
+        const { places, aliases } = known;
+        out.set(id, { ...t, ...(aliases && { aliases }), id, places });
+      }
     } else out.set(id, { ...t, id, places: [place] });
   }
   return [...out.values()]

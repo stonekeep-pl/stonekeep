@@ -151,6 +151,26 @@ fields:
     expect(code).toBe(0);
   });
 
+  it.each([
+    ['alone', ''],
+    ['with an empty purpose and owner', '    purpose:\n    owner:\n'],
+    ['with a purpose and no owner', '    purpose: dostawa\n    owner:\n'],
+    ['with answers that decide nothing', '    purpose: nie ustalono\n    owner: nie ustalono\n'],
+  ])('the recipient %s is no decision: it still stops', async (_, answers) => {
+    first.write(
+      'stonekeep.policy.yaml',
+      `version: 1
+fields:
+  klienci.pesel:
+${answers}    recipients: [api.analityka-probna.example]
+`,
+    );
+    const { code, out } = await first.run('pr', '--base', 'start');
+    expect(out).toContain('[zablokuj] Nowy odbiorca danych: „klienci.pesel”');
+    expect(out).toContain('sam odbiorca nie wystarczy');
+    expect(code).toBe(1);
+  });
+
   it('an exception in the rules of the base for this field and this recipient lets it through', async () => {
     const r = await shop({ 'stonekeep.change-policy.yaml': EXCEPTION });
     r.write('src/analityka.ts', ANALYTICS);

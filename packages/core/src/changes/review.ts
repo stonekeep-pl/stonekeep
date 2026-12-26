@@ -591,10 +591,9 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
         ...about(t),
         ...(kind === 'new-recipient' && replaced && { before: replaced.recipient }),
         ...(t.recipient !== undefined && { after: t.recipient }),
-        blockedBy:
-          t.origin === 'schema' && blocksRecipient(findings, t)
-            ? 'stonekeep.policy.yaml:recipient-added'
-            : undefined,
+        blockedBy: blocksRecipient(findings, t)
+          ? 'stonekeep.policy.yaml:recipient-added'
+          : undefined,
       };
       if (t.recipient === undefined) raws.push(raw);
       else if (!fresh.has(key)) fresh.set(key, raw);

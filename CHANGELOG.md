@@ -59,7 +59,8 @@ Without a decision of the client about new recipients, `pr` and `wydanie` stop a
 change (exit code 1) in which the code sends a number of the state (PESEL, NIP, a document number), health or another
 special category, financial data or a credential to a new recipient. In earlier builds of 0.10.0 this was a question,
 and committing the data map turned a stopped change into one that only asked. It stops until the recipient is
-written at the field in `stonekeep.policy.yaml` (`recipients`, with purpose and owner) or an exception with
+written at the field in `stonekeep.policy.yaml` (`recipients`, with purpose and owner; the recipient alone, also with
+`nie ustalono`, is no decision) or an exception with
 `rule: new-recipient` is in the rules of the base. A project that has its own decision for `new-recipient` or
 `new-ai-transfer` in `stonekeep.change-policy.yaml` keeps it, milder or not. Contact data still only ask, and so does
 a way that the code does not show whole, a table guessed from a name, and a service of the company itself.

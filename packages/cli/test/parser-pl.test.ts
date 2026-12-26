@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { parseChangePolicy, parsePolicy } from '@stonekeep/core';
 import { main } from '../src/index.js';
 import { mapProblemPl, parserProblemPl } from '../src/parser-pl.js';
 import { unreadSchema } from '../src/changes.js';
@@ -117,4 +118,61 @@ describe('a file that pr could not read', () => {
         new RegExp(`^Nie odczytano pliku: ${file.replace(/\./g, '\\.')}: `),
       );
   });
+});
+
+describe('errors in the files that people write', () => {
+  const said = (read: () => unknown): string => {
+    try {
+      read();
+    } catch (error) {
+      return mapProblemPl((error as Error).message);
+    }
+    throw new Error('the file was accepted');
+  };
+  it('the rules of the client: every line in Polish, the names of the entries as they are', () => {
+    const text = said(() =>
+      parseChangePolicy('exceptions:\n  - rule: new-recipient\n    field: klienci.pesel\n'),
+    );
+    expect(text).toBe(
+      [
+        'Plik stonekeep.change-policy.yaml ma błędy i niczego z niego nie użyto:',
+        '  - version: wpisz 1',
+        '  - revision: tego brakuje',
+        '  - exceptions.0.owner: tego brakuje',
+        '  - exceptions.0.reason: tego brakuje',
+        '  - exceptions.0.expiresOn: tego brakuje',
+      ].join('\n'),
+    );
+  });
+  it.each([
+    'version: 1\nrevision: "1"\ndecisions: { new-recipient: może }\n',
+    'version: 1\nrevision: "1"\ndecisions: { nowe: pokaż }\n',
+    'version: 1\nrevision: 1\nprohibitions: [{ id: A b, reason: x }]\n',
+    'version: 1\nrevision: &a "1"\nproject: *a\n',
+    'version: 1\nrevision: "1"\nexceptions: [{ rule: brak, field: a.b, owner: a@b.pl, reason: x, expiresOn: 2026-02-31 }]\n',
+    'version: 1\nrevision: "1"\nexceptions: [{ rule: renamed, field: a.b, owner: IOD, reason: x, expiresOn: 2026-02-03 }]\n',
+    'version: 1\nrevision: "1"\nexceptions: [{ rule: new-recipient, field: a.b, owner: IOD, reason: x, expiresOn: 2026-02-03 }]\n',
+    'version: 1\nrevision: "1"\nexceptions: [{ rule: unread-file, field: a.b, recipient: x, owner: IOD, reason: x, expiresOn: 2026-02-03 }]\n',
+    'version: [\n',
+    'inne: 1\n',
+  ])('the rules %j', (yaml) => {
+    const text = said(() => parseChangePolicy(yaml));
+    for (const line of text.split('\n')) expect(line).not.toMatch(LEFT);
+    expect(text).toContain('Plik ');
+  });
+  it.each([
+    'version: 2\n',
+    'version: 1\nfields: { klienci.email: { cel: x, purpose: 5, owner: a@b.pl, reviewBy: 2026-02-31 } }\n',
+    'version: 1\nfields: { klienci.email: { recipients: kurier, activity: Dwa Słowa, purpose: "" } }\n',
+    'version: 1\nfields: { a.b: {}, a.b: {} }\n',
+    'version: 1\nfields: &a {}\n',
+    'version: 1\nblocking: [nic]\nexceptions: [{ field: "" }]\n',
+  ])('the decisions about fields %j', (yaml) => {
+    const text = said(() => parsePolicy(yaml));
+    for (const line of text.split('\n')) expect(line).not.toMatch(LEFT);
+    expect(text).toMatch(/wiersz \d+: /);
+  });
+  /** Words of our own English sentences; the names of entries and of rules stay. */
+  const LEFT =
+    /\b(?:must|required|expected|unknown key|known keys|not allowed|does not|write|line|value|invalid|duplicate)\b/;
 });

@@ -273,7 +273,7 @@ describe('nothing is green by accident', () => {
     write('stonekeep.change-policy.yaml', 'version: 1\nzakazy: []\n');
     const damaged = await pr();
     expect(damaged.code).toBe(2);
-    expect(damaged.err).toContain('Invalid rules');
+    expect(damaged.err).toContain('ma błędy i niczego z niego nie użyto');
     expect((await run('pr', '--base', 'nie-ma-takiej')).code).toBe(2);
     expect((await run('pr')).code).toBe(2);
   });

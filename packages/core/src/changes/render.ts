@@ -290,7 +290,7 @@ function why(i: ChangeItem, quote: Quote): string {
   ];
   if (v.grave === true && i.decision === 'block')
     out.push(
-      `dane tej kategorii nie idą do nowego odbiorcy bez zapisanej decyzji; wpisz odbiorcę przy tym polu w stonekeep.policy.yaml (recipients, razem z celem i osobą odpowiedzialną) albo zapisz wyjątek w ${CHANGE_POLICY_FILENAME}: rule: ${i.kind}, to pole, ten odbiorca, osoba, powód i termin`,
+      `dane tej kategorii nie idą do nowego odbiorcy bez zapisanej decyzji; przy tym polu w stonekeep.policy.yaml wpisz cel (purpose), osobę odpowiedzialną (owner) i dokładnie takiego odbiorcę w recipients${i.recipient === undefined ? '' : `: ${quote(i.recipient)}`}; sam odbiorca nie wystarczy. Możesz też zapisać wyjątek w ${CHANGE_POLICY_FILENAME}: rule: ${i.kind}, to pole, ten odbiorca, osoba, powód i termin; wyjątek działa dopiero wtedy, gdy jest w wersji, z którą porównujesz`,
     );
   const e = i.accepted.exception ?? i.proposed.exception;
   if (e?.state === 'valid' && i.decision === 'show')
