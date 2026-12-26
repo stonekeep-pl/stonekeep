@@ -1,7 +1,10 @@
 /**
- * The page of a data protection impact assessment, for printing. The same rules as the other report
- * pages: inline CSS, no scripts, no requests, every value escaped. The model comes from
+ * The page of a data protection impact assessment, for the screen and for printing. The same rules as
+ * the other report pages: inline CSS, no scripts, no requests, every value escaped. The model comes from
  * `@stonekeep/core` (`dpia.buildDocument`); this file only lays it out.
+ *
+ * The order is the reader's: the state, one screen of summary, what is open, all risks in one table, and
+ * only then the parts of Art. 35(7) in full. The lists of the pre-check are an annex.
  */
 import type { dpia } from '@stonekeep/core';
 import { CSS, list, or, section, shape } from './client-html.js';
@@ -17,6 +20,8 @@ export interface DpiaPageTexts {
   severity: Readonly<Record<1 | 2 | 3 | 4, string>>;
   highNote: string;
   disclaimer: string;
+  reviewNote: string;
+  annexTitle: string;
   sources: readonly string[];
 }
 
@@ -41,22 +46,54 @@ const stamp = (s: Signed): string =>
     ? ''
     : ` <span class="proof"><span>Odpowiada:</span> ${esc(s.by)}, ${dayPl(s.on)}</span>`;
 
-const table = (head: readonly string[], rows: readonly (readonly string[])[]): string =>
-  `<table><thead><tr>${head.map((h) => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows
+/** Escaped, and what Markdown marks as code set as code. */
+const code = (text: string): string =>
+  esc(text).replace(/`([^`]+)`/g, '<span class="kod">$1</span>');
+
+/** A column: its heading and how much of the width it takes (`t` the text, `w` wide, `m` medium, `s` yes or no). */
+type Col = readonly [heading: string, width: 't' | 'w' | 'm' | 'n' | 's'];
+
+/**
+ * A table whose first column is the subject of the row. Each cell carries the heading of its column, so
+ * that on a narrow screen, where the row becomes a block, no value stands without its label.
+ */
+const table = (cols: readonly Col[], rows: readonly (readonly string[])[], cls = ''): string =>
+  `<table class="${cls}"><colgroup>${cols.map(([, w]) => `<col class="c${w}">`).join('')}</colgroup><thead><tr>${cols
+    .map(([h]) => `<th scope="col">${h}</th>`)
+    .join('')}</tr></thead><tbody>${rows
     .map(
       ([first, ...cells]) =>
-        `<tr><th scope="row">${first ?? ''}</th>${cells.map((c) => `<td>${c}</td>`).join('')}</tr>`,
+        `<tr><th scope="row">${first ?? ''}</th>${cells
+          .map(
+            (c, i) =>
+              `<td${c === '' ? ' class="e"' : ''} data-l="${esc(cols[i + 1]?.[0] ?? '')}">${c}</td>`,
+          )
+          .join('')}</tr>`,
     )
     .join('')}</tbody></table>`;
 
+/** Lengths for paper in mm and pt, as in the other reports; for the screen in px, as in the release report. */
 const EXTRA = `.kod{font-family:Consolas,"Liberation Mono",Menlo,monospace;font-size:9pt}
-h3{font:600 10pt "Segoe UI",system-ui,sans-serif;margin:1.6mm 0 .6mm;break-after:avoid}
-.fact{border-left:.8pt solid #161616;padding-left:2.4mm;margin:0 0 1.6mm}
-.judge{border-left:3pt double #161616;padding-left:2.4mm;margin:0 0 1.6mm}
-.kind{font:600 8.5pt "Segoe UI",system-ui,sans-serif;text-transform:uppercase;letter-spacing:.08em;color:#333;margin:0 0 .4mm}
+h3{font:700 10.5pt/1.2 Georgia,"Times New Roman","Noto Serif",serif;margin:2.6mm 0 .8mm;break-after:avoid}
+section{margin:0 0 4mm}h2{margin-bottom:1.4mm}p{margin-bottom:1.6mm}
+col.ct{width:auto}col.cw{width:30%}col.cm{width:22%}col.cn{width:16%}col.cs{width:11%}
+table{table-layout:auto;margin:0 0 2.4mm}th,td{padding:.9mm 1.8mm}
+.sum{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.2fr);gap:0;margin:0 0 2mm;border-top:1pt solid #161616}
+.sum dt,.sum dd{margin:0;padding:1mm 1.8mm 1mm 0;border-bottom:.5pt solid #777}.sum dt{font-weight:600}
+.fact{border-left:.8pt solid #161616;padding-left:2.6mm;margin:1.6mm 0 3mm}
+.judge{border-left:3pt double #161616;padding-left:2.6mm;margin:1.6mm 0 3mm;break-inside:avoid}
+.nb{white-space:nowrap}
+.risk{border:.8pt solid #161616;padding:1.8mm 2.6mm;margin:0 0 2.6mm;break-inside:avoid}.risk h3{margin-top:0}
+.kind{font:600 8.5pt "Segoe UI",system-ui,sans-serif;text-transform:uppercase;letter-spacing:.08em;color:#333;margin:0 0 .6mm}
 .q{font-style:italic;color:#222}
-.draft{border:1pt solid #161616;padding:1.2mm 2.4mm;margin:0 0 2.2mm}
-.foot{font-size:8.5pt;color:#333;margin-top:2mm}`;
+.hi{font-weight:700;border-bottom:1.4pt solid #161616;white-space:nowrap}
+.draft{border:1pt solid #161616;padding:1.4mm 2.6mm;margin:0 0 3mm}
+@media screen{body{font-size:15px;line-height:1.5}.page{max-width:920px}.page p,.page li,.page dt,.page dd,.meta,table,thead th,.proof,.state p{font-size:15px}.page h1{font-size:27px}.page h2{font-size:19px;margin:0 0 10px;padding-top:8px}h3{font-size:17px;margin:20px 0 6px}.page section{margin-bottom:30px}.page p{margin-bottom:10px}li{margin-bottom:4px}.badge{font-size:14px}.kind{font-size:12.5px;margin-bottom:4px}.kod{font-size:14px}.state{padding:12px 16px;margin-bottom:16px}.state .w{font-size:22px}.draft{padding:10px 14px;margin-bottom:22px}th,td{padding:7px 10px}table{margin-bottom:16px}.sum dt,.sum dd{padding:7px 10px 7px 0}.sum{margin-bottom:14px}.fact,.judge{padding-left:14px;margin:14px 0 18px}.risk{padding:14px 16px;margin-bottom:16px}}
+@media screen and (max-width:760px){.page{padding:18px 16px 40px;margin:0;max-width:none}.state{flex-wrap:wrap}.state .w{max-width:none}
+.sum{grid-template-columns:1fr}.sum dt{border-bottom:0;padding-bottom:0}.sum dd{padding-top:2px}
+table,tbody,tr,tbody th,td{display:block;width:auto}colgroup,thead{display:none}
+tr{padding:8px 0;border-bottom:.5pt solid #777}tbody th,td{border:0;padding:2px 0}tbody th{font-weight:600}
+td::before{content:attr(data-l) ": ";font-weight:600;color:#333}td.e{display:none}}`;
 
 export function renderDpiaHtml(d: Doc, texts: DpiaPageTexts): string {
   const st = LOOK[d.state];
@@ -66,23 +103,10 @@ export function renderDpiaHtml(d: Doc, texts: DpiaPageTexts): string {
     if (a === undefined) return '';
     return `<div class="judge"><p class="kind">Odpowiedź człowieka</p><h3>${esc(a.title)}${MARK[a.state]}</h3><p class="q">${esc(a.ask)} (${esc(a.legal)})</p><p>${or(a.text, 'Brak odpowiedzi.')}${stamp(a)}</p></div>`;
   };
-  const facts = `<div class="fact"><p class="kind">Fakty z projektu</p>${table(
-    ['Co', 'Wartość', 'Źródło'],
-    d.facts.map((f) => [
-      esc(f.label),
-      f.values.length > 0 ? f.values.map(esc).join('; ') : '<span class="nil">brak</span>',
-      `<span class="kod">${esc(f.source)}</span>`,
-    ]),
-  )}${
-    d.fields.length > 0
-      ? `<p>Pola według kategorii (plik i wiersz schematu):</p><ul>${d.fields
-          .map(
-            (c) =>
-              `<li>${esc(c.category)}: <span class="kod">${c.fields.map(esc).join(', ')}</span></li>`,
-          )
-          .join('')}</ul>`
-      : ''
-  }</div>`;
+
+  const summary = `<dl class="sum">${d.summaryLines
+    .map((l) => `<dt>${esc(l.label)}</dt><dd>${esc(l.value)}</dd>`)
+    .join('')}</dl>`;
 
   const open =
     d.open.length === 0
@@ -95,40 +119,133 @@ export function renderDpiaHtml(d: Doc, texts: DpiaPageTexts): string {
     )
     .join('');
 
+  const overview =
+    d.risks.length === 0
+      ? ''
+      : section(
+          's-all',
+          'Ryzyka w skrócie',
+          `<p>Prawdopodobieństwo / waga skutku dla osoby, każde w skali od 1 do 4, tak jak wybrał je człowiek. Skala i szczegóły są w punkcie 4.</p>${table(
+            [
+              ['Ryzyko', 't'],
+              ['Przed środkami', 's'],
+              ['Po środkach', 's'],
+              ['Środki', 'w'],
+              ['Kto ocenił', 'n'],
+            ],
+            d.risks.map((r) => [
+              esc(r.title) + MARK[r.state],
+              r.notApplicable !== undefined ? 'nie występuje' : or(r.beforeShort, 'brak oceny'),
+              r.notApplicable !== undefined
+                ? ''
+                : or(r.afterShort, 'brak oceny') +
+                  (r.pointsHigh ? ' <span class="hi">wysokie</span>' : ''),
+              r.measures.map((m) => esc(m.line)).join('; '),
+              r.by === undefined ? '' : `${esc(r.by)}, <span class="nb">${dayPl(r.on)}</span>`,
+            ]),
+          )}`,
+        );
+
   const need = d.screening.decision;
+  const met = d.screening.criteria.filter((c) => c.state === 'tak');
   const screening =
     `<p>Wstępna ocena: <b>${esc(d.screening.outcome)}</b>${d.screening.reason ? ` (${esc(d.screening.reason)})` : ''}. To wskazanie, a nie rozstrzygnięcie prawne.</p>` +
+    (d.screening.criteria.length === 0
+      ? ''
+      : met.length === 0
+        ? '<p>Spełnione kryteria: żadne.</p>'
+        : `<p>Spełnione kryteria:</p><ul>${met
+            .map(
+              (c) =>
+                `<li>${esc(c.title)} <span class="proof">(${esc(c.source)}, ${esc(c.no)})</span>${
+                  c.approximate
+                    ? ' <i>Pytanie jest szersze niż kryterium: przeczytaj je w źródle.</i>'
+                    : ''
+                }</li>`,
+            )
+            .join('')}</ul>`) +
     `<div class="judge"><p class="kind">Decyzja człowieka</p><p>${
       need === undefined
         ? '<b>Brak decyzji</b>, czy przeprowadzić ocenę.'
         : `Czy przeprowadzić ocenę: <b>${esc(need.answer)}</b>${MARK[need.state]}. ${esc(need.reason)}${stamp(need)}`
     }</p></div>` +
     (d.screening.questions.length > 0
-      ? table(
-          ['Pytanie', 'Odpowiedź', 'Skąd'],
-          d.screening.questions.map((q) => [
-            esc(q.text),
-            esc(q.state),
-            esc(q.basis) + (q.hint !== undefined ? `<br><i>Wskazówka: ${esc(q.hint)}</i>` : ''),
-          ]),
-        ) +
-        table(
-          ['Kryterium', 'Źródło', 'Spełnione'],
-          d.screening.criteria.map((c) => [
-            esc(c.title) +
-              (c.approximate
-                ? ' <i>(pytanie jest szersze niż kryterium: przeczytaj je w źródle)</i>'
-                : ''),
-            `${esc(c.source)}, ${esc(c.no)}`,
-            esc(c.state),
-          ]),
-        )
+      ? `<p>Wszystkie pytania i kryteria są na końcu dokumentu („${esc(texts.annexTitle)}”).</p>`
       : '');
+
+  const annex =
+    d.screening.questions.length === 0
+      ? ''
+      : section(
+          's-annex',
+          esc(texts.annexTitle),
+          (d.screening.answeredBy !== undefined
+            ? `<p>Wszystkie odpowiedzi ludzi w tej tabeli: ${esc(d.screening.answeredBy.by)}, ${dayPl(d.screening.answeredBy.on)}. Odpowiedź z projektu ma źródło w swoim wierszu.</p>`
+            : '') +
+            table(
+              [
+                ['Pytanie', 't'],
+                ['Odpowiedź', 's'],
+                ['Źródło albo uwaga', 'm'],
+              ],
+              d.screening.questions.map((q) => [
+                esc(q.text),
+                q.state === 'tak' ? '<b>tak</b>' : esc(q.state),
+                [esc(q.basis), q.hint !== undefined ? `<i>Wskazówka: ${esc(q.hint)}</i>` : '']
+                  .filter(Boolean)
+                  .join('<br>'),
+              ]),
+            ) +
+            table(
+              [
+                ['Kryterium', 't'],
+                ['Źródło', 'm'],
+                ['Spełnione', 's'],
+              ],
+              d.screening.criteria.map((c) => [
+                esc(c.title) +
+                  (c.approximate
+                    ? ' <i>(pytanie jest szersze niż kryterium: przeczytaj je w źródle)</i>'
+                    : ''),
+                `${esc(c.source)}, ${esc(c.no)}`,
+                c.state === 'tak' ? '<b>tak</b>' : esc(c.state),
+              ]),
+            ),
+        );
+
+  const facts = `<div class="fact"><p class="kind">Fakty z projektu</p>${table(
+    [
+      ['Co', 'm'],
+      ['Wartość', 't'],
+      ['Źródło', 'w'],
+    ],
+    d.facts.map((f) => [
+      esc(f.label),
+      f.values.length > 0 ? f.values.map(code).join('; ') : '<span class="nil">brak</span>',
+      f.source
+        .split(', ')
+        .map((x) => `<span class="kod">${esc(x)}</span>`)
+        .join(', '),
+    ]),
+  )}${
+    d.fields.length > 0
+      ? `<p>Pola według kategorii (plik i wiersz schematu):</p><ul>${d.fields
+          .map(
+            (c) =>
+              `<li>${esc(c.category)}: <span class="kod">${c.fields.map(esc).join(', ')}</span></li>`,
+          )
+          .join('')}</ul>`
+      : ''
+  }</div>`;
 
   const risks =
     `<p>${esc(texts.scaleIntro)}</p>` +
     table(
-      ['Stopień', 'Prawdopodobieństwo', 'Waga skutku dla osoby'],
+      [
+        ['Stopień', 's'],
+        ['Prawdopodobieństwo', 't'],
+        ['Waga skutku dla osoby', 't'],
+      ],
       ([1, 2, 3, 4] as const).map((n) => [
         String(n),
         esc(texts.likelihood[n]),
@@ -150,13 +267,33 @@ export function renderDpiaHtml(d: Doc, texts: DpiaPageTexts): string {
             : r.before === undefined
               ? '<p><b>Brak oceny.</b></p>'
               : `<ul><li>Przed zastosowaniem środków: ${esc(r.before)}</li><li>Środki: ${
-                  r.measures.length > 0 ? r.measures.map(esc).join('; ') : 'żadnych'
+                  r.measures.length > 0 ? r.measures.map((m) => esc(m.line)).join('; ') : 'żadnych'
                 }</li><li>Po zastosowaniu środków: ${or(r.after, 'brak oceny')}${
                   r.pointsHigh ? '. <b>Wskazuje na wysokie ryzyko szczątkowe</b>' : ''
                 }</li></ul><p>${stamp(r)}</p>`;
-        return `<h3>${esc(r.title)}${MARK[r.state]}</h3><p>Co może spotkać osobę: ${esc(r.harm)}</p>${source}<div class="judge"><p class="kind">Ocena człowieka</p>${judged}</div>`;
+        return `<div class="risk"><h3>${esc(r.title)}${MARK[r.state]}</h3><p>Co może spotkać osobę: ${esc(r.harm)}</p>${source}<div class="judge"><p class="kind">Ocena człowieka</p>${judged}</div></div>`;
       })
       .join('');
+
+  const planned =
+    d.summary.openMeasures.length === 0
+      ? ''
+      : `<p>Środki w toku: jeszcze nie działają, a ocena po środkach już je uwzględnia.</p>${table(
+          [
+            ['Środek', 't'],
+            ['Ryzyko', 'm'],
+            ['Termin', 's'],
+            ['Odpowiada', 's'],
+          ],
+          d.summary.openMeasures.map((m) => [
+            esc(m.text),
+            esc(m.riskTitle),
+            m.due === undefined
+              ? 'bez terminu'
+              : dayPl(m.due) + (m.overdue ? ' <span class="hi">minął</span>' : ''),
+            or(m.owner, 'nie wskazano'),
+          ]),
+        )}`;
 
   const high = d.risks.filter((r) => r.pointsHigh);
   const pc = d.priorConsultation;
@@ -175,11 +312,16 @@ export function renderDpiaHtml(d: Doc, texts: DpiaPageTexts): string {
       : '');
 
   const decision =
-    d.state === 'zakonczona' && d.decision !== undefined
+    (d.state === 'zakonczona' && d.decision !== undefined
       ? `<p><b>Ocena zakończona.</b>${stamp(d.decision)}</p>`
       : d.decision !== undefined
         ? `<p>Decyzję o zakończeniu zapisano${stamp(d.decision)}, ale od tego czasu ocena albo projekt się zmieniły. <b>Decyzja wymaga potwierdzenia.</b></p>`
-        : '<p><b>Brak decyzji.</b> Ocena nie jest zakończona.</p>';
+        : '<p><b>Brak decyzji.</b> Ocena nie jest zakończona.</p>') +
+    `<p>${
+      d.summary.reviewUntil === undefined
+        ? 'Dnia następnego przeglądu nie ustawiono.'
+        : `Następny przegląd: do ${dayPl(d.summary.reviewUntil)}.${d.summary.reviewPassed ? ' <b>Termin minął.</b>' : ''}`
+    }</p><p>${esc(texts.reviewNote)}</p>`;
 
   return `<!doctype html>
 <html lang="pl">
@@ -200,17 +342,20 @@ export function renderDpiaHtml(d: Doc, texts: DpiaPageTexts): string {
 <div class="state ${st.look}" role="group" aria-label="Stan oceny">${shape(st.shape)}<span class="w">${esc(d.stateWord)}</span><p>${esc(d.stateLead)}</p></div>
 <p class="draft">${esc(texts.disclaimer)}</p>
 ${d.movedFrom !== undefined ? `<p>Odpowiedzi przeniesiono z oceny czynności <span class="kod">${esc(d.movedFrom)}</span> po jej podziale. Każda wymaga sprawdzenia dla tej czynności.</p>` : ''}
+${section('s-sum', 'W skrócie', summary)}
 ${section('s-open', `Otwarte pytania${d.open.length > 0 ? ` (${d.open.length})` : ''}`, open)}
-${d.outdated.length > 0 ? section('s-old', `Do ponownego przejrzenia po zmianie w projekcie (${d.outdated.length})`, `<ul>${outdated}</ul>`) : ''}
+${d.outdated.length > 0 ? section('s-old', `Do ponownego przejrzenia (${d.outdated.length})`, `<ul>${outdated}</ul>`) : ''}
 ${d.notes.length > 0 ? section('s-notes', 'Zmiany, które nie podważają odpowiedzi', list(d.notes, '')) : ''}
+${overview}
 ${section('s-need', '1. Czy ocena skutków jest potrzebna', screening)}
 ${section('s-desc', '2. Opis przetwarzania (art. 35 ust. 7 lit. a RODO)', facts + answer('opis') + answer('skala') + answer('interes'))}
 ${section('s-nec', '3. Niezbędność i proporcjonalność (art. 35 ust. 7 lit. b RODO)', answer('niezbednosc'))}
 ${section('s-risk', '4. Ryzyko naruszenia praw lub wolności osób (art. 35 ust. 7 lit. c RODO)', risks)}
-${section('s-meas', '5. Środki planowane w celu zaradzenia ryzyku (art. 35 ust. 7 lit. d RODO)', `<p>Środki przypisane do ryzyk są w punkcie 4.</p><div class="fact"><p class="kind">Fakt z rejestru czynności: środki wspólne</p>${list(d.sharedMeasures, 'Rejestr nie opisuje środków.')}</div>${answer('prawa')}`)}
+${section('s-meas', '5. Środki planowane w celu zaradzenia ryzyku (art. 35 ust. 7 lit. d RODO)', `<p>Środki przypisane do ryzyk są w punkcie 4.</p><div class="fact"><p class="kind">Fakt z rejestru czynności: środki wspólne</p>${list(d.sharedMeasures, 'Rejestr nie opisuje środków.')}</div>${planned}${answer('prawa')}`)}
 ${section('s-who', '6. Kto brał udział', `<div class="judge"><p class="kind">Inspektor ochrony danych (art. 35 ust. 2 RODO)</p><p>${d.dpoOpinion === undefined ? `<b>Brak zapisu konsultacji.</b>` : `${esc(d.dpoOpinion.text)}${MARK[d.dpoOpinion.state]}${stamp(d.dpoOpinion)}`}</p></div>${answer('opinie-osob')}`)}
 ${section('s-36', '7. Uprzednie konsultacje z organem nadzorczym (art. 36 ust. 1 RODO)', consultation)}
-${section('s-dec', '8. Decyzja', `${decision}<p>Ocenę trzeba przejrzeć, gdy zmienia się ryzyko (art. 35 ust. 11 RODO). Polecenie <span class="kod">stonekeep dpia sprawdz</span> pokazuje po każdej zmianie projektu, których odpowiedzi to dotyczy.</p>`)}
+${section('s-dec', '8. Decyzja i następny przegląd', decision)}
+${annex}
 ${section('s-src', 'Źródła', list(texts.sources, ''))}
 </main>
 </body>
