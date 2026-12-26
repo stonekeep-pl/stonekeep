@@ -118,6 +118,8 @@ describe('a comparison that cannot start', () => {
       expect(r.code).toBe(2);
       expect(r.err).toMatch(/^błąd: W tym repozytorium nie ma wersji „mian”/);
       expect(r.err).toContain('git branch -a');
+      // the name may have been meant as a tag
+      expect(r.err).toContain('znaczniki `git tag`');
       expect(r.err).not.toMatch(/Git ref|was not found|Check the name/);
     }
   });

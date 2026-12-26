@@ -67,7 +67,8 @@ function writeRopa(path: string, flags: RopaFlags, plain: Io, io: Io): number {
     }
     writeFileAtomic(
       flags.ropa === undefined ? ownFile(root, ropaPath) : ropaPath,
-      ropaTemplate(datamap, language ?? 'en'),
+      // like `init`: what was asked for, then the language of the project, then Polish
+      ropaTemplate(datamap, language ?? (config.language === 'en' ? 'en' : 'pl')),
     );
     // the file speaks the language that was asked for; the sentence about it, that of the project
     io.stdout(

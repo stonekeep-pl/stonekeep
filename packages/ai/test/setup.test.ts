@@ -20,7 +20,7 @@ import {
   type ProposalProvider,
   type SetupOptions,
 } from '../src/index.js';
-import { cutMark, cutMarksPl } from '../src/render.js';
+import { cutMark, cutMarksPl, renderProposal } from '../src/render.js';
 import { warningPl } from '../src/setup.js';
 
 const FIXTURE = fileURLToPath(new URL('../../../fixtures/postgres-shop/', import.meta.url));
@@ -227,6 +227,29 @@ describe('stonekeep setup (interactive diff)', () => {
     });
     expect(subject).toEqual({ table: 'klienci', key: 'id' });
     expect(retain.map((r) => r.table)).toEqual(['faktury']);
+    // the reason of the local rules is Polish in a Polish file, English in an English one, and a reason
+    // that a model wrote is never replaced
+    const metadata = {
+      entities: [
+        { name: 'klienci', columns: [column('id'), column('email', 'email')] },
+        { name: 'faktury', columns: [column('id'), column('klient_id'), column('numer')] },
+      ],
+    };
+    const proposal = heuristicProposal(metadata);
+    expect(renderProposal(proposal, metadata, undefined, { lang: 'pl' }).yaml).toContain(
+      'reason: Dokumenty księgowe zwykle trzeba przechowywać przez okres wymagany prawem (sprawdź, jaki)',
+    );
+    expect(renderProposal(proposal, metadata, undefined, { lang: 'pl' }).yaml).not.toContain(
+      'Accounting records',
+    );
+    expect(renderProposal(proposal, metadata).yaml).toContain('reason: Accounting records are');
+    const own = {
+      ...proposal,
+      retain: proposal.retain.map((r) => ({ ...r, reason: 'Art. 74 ustawy' })),
+    };
+    expect(renderProposal(own, metadata, undefined, { lang: 'pl' }).yaml).toContain(
+      'reason: Art. 74 ustawy',
+    );
     expect(foreignKeys).toContainEqual({
       table: 'wiadomosci',
       column: 'klient_id',

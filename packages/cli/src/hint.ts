@@ -236,7 +236,13 @@ export function settledLanguage(
   try {
     return loadConfig(root, { configPath }).language ?? 'pl';
   } catch {
-    return 'pl';
+    // the file that was named is what is wrong: the project beside it may still say its language
+    if (configPath === undefined) return 'pl';
+    try {
+      return loadConfig(root).language ?? 'pl';
+    } catch {
+      return 'pl';
+    }
   }
 }
 

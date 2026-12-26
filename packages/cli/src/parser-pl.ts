@@ -3,6 +3,22 @@
  * sentences stand in JSON and SARIF, where programs read them, so they are turned here, where people do.
  * A sentence that is not known stays as it is; `parser-pl.test.ts` finds every one that the sources can say.
  */
+import { existsSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { textsOf } from './scan-text.js';
+
+/** The variable that holds the address of the database in this run, once the connector file was read. */
+let addressVariable: string | undefined;
+/** Called by an engine command with `connection.urlEnv` as the file, or its default, gives it. */
+export const setAddressVariable = (name: string | undefined): void => {
+  addressVariable = name;
+};
+/** Where the address is: the variable really used when it is known, and never a key the file does not have. */
+const whereAddressPl = (): string =>
+  addressVariable !== undefined
+    ? `w zmiennej środowiskowej ${addressVariable}`
+    : 'w zmiennej środowiskowej STONEKEEP_DATABASE_URL (inną nazwę podaje connection.urlEnv, jeśli jest w stonekeep.connector.yaml)';
+
 const AT = String.raw`(.+?) near line (\d+)`;
 const at = (file = '', line = ''): string => `${file}, wiersz ${line}`;
 const LIST = '(?:\\. (?:Split it, or list|List) it under "exclude" if it holds no schema)?';
@@ -268,9 +284,9 @@ function meaningPl(code: string, context: string): string {
     case '25006':
       return 'To połączenie pozwala tylko czytać, a ten krok zmienia dane.';
     case '28P01':
-      return 'Baza odrzuciła hasło. Sprawdź adres bazy w zmiennej środowiskowej, którą nazywa connection.urlEnv.';
+      return `Baza odrzuciła hasło. Sprawdź adres bazy ${whereAddressPl()}.`;
     case '3D000':
-      return 'Na serwerze nie ma bazy o tej nazwie. Sprawdź adres bazy w zmiennej środowiskowej, którą nazywa connection.urlEnv.';
+      return `Na serwerze nie ma bazy o tej nazwie. Sprawdź adres bazy ${whereAddressPl()}.`;
     default:
       return '';
   }
@@ -286,7 +302,7 @@ function databaseErrorPl(message: string): string | undefined {
     message,
   );
   if (lost)
-    return `Nie udało się połączyć z bazą albo połączenie zostało przerwane ${stepPl(lost[1] ?? '')}${lost[2] === undefined ? '' : ` (${lost[2]})`}. Sprawdź adres bazy w zmiennej środowiskowej, którą nazywa connection.urlEnv, i to, czy serwer działa.`;
+    return `Nie udało się połączyć z bazą albo połączenie zostało przerwane ${stepPl(lost[1] ?? '')}${lost[2] === undefined ? '' : ` (${lost[2]})`}. Sprawdź adres bazy ${whereAddressPl()}, i to, czy serwer działa.`;
   const m =
     /^Database error (\S+?)(?: \(([a-z_]+)\))? during (.+?)((?:, (?:table|column|command|constraint) "[^"]*")*)$/.exec(
       message,
@@ -317,7 +333,7 @@ function gitProblemPl(message: string): string | undefined {
     /^Git ref "(.*)" (was not found in this repository|is not in this shallow clone)/.exec(message);
   if (ref)
     return ref[2]?.startsWith('was') === true
-      ? `W tym repozytorium nie ma wersji „${ref[1] ?? ''}”: ani gałęzi, ani znacznika, ani commitu o tej nazwie.\nSprawdź nazwę (gałęzie pokaże \`git branch -a\`) albo najpierw uruchom \`git fetch\`. Stonekeep sam niczego nie pobiera.`
+      ? `W tym repozytorium nie ma wersji „${ref[1] ?? ''}”: ani gałęzi, ani znacznika, ani commitu o tej nazwie.\nSprawdź nazwę (gałęzie pokaże \`git branch -a\`, znaczniki \`git tag\`) albo najpierw uruchom \`git fetch\`. Stonekeep sam niczego nie pobiera.`
       : `Wersji „${ref[1] ?? ''}” nie ma w tej płytkiej kopii repozytorium, więc nie ma z czym porównać.\n${FULL_HISTORY_PL}`;
   const none = /^Not a git repository: ([\s\S]+?)\n/.exec(message);
   if (none)
@@ -366,6 +382,20 @@ function missingVariablePl(message: string): string | undefined {
   );
 }
 
+/** A file that a command was sent to and that is not there. */
+function missingFilePl(message: string): string | undefined {
+  const config = /^Config file not found: (.+)$/.exec(message);
+  if (config)
+    return `Nie ma pliku ustawień: ${config[1] ?? ''}\nSprawdź ścieżkę podaną w --config. Bez tej opcji program czyta stonekeep.config.json z folderu projektu, a gdy go nie ma, przyjmuje ustawienia domyślne.`;
+  const ropa = /^ROPA file not found: (.+)\n/.exec(message);
+  if (ropa)
+    return `Nie ma pliku rejestru czynności: ${ropa[1] ?? ''}\nSzablon do uzupełnienia zapisze: \`stonekeep ropa --init\``;
+  const entry = /^Entry file (.+) not found$/.exec(message);
+  if (entry)
+    return `Nie ma pliku z wpisem: ${entry[1] ?? ''}\nPusty formularz zapisze: \`stonekeep breach-card --template -o wpis.yaml\``;
+  return undefined;
+}
+
 /** A command that was typed in a way it does not take: the sentences of `index.ts` and of `init`. */
 function usageProblemPl(message: string): string | undefined {
   const value = /^unknown --(\S+) "(.*)" \(expected (.+)\)$/.exec(message);
@@ -381,6 +411,32 @@ function usageProblemPl(message: string): string | undefined {
   return undefined;
 }
 
+/**
+ * The map of the same name in a folder above, up to the root of the repository (the folder with `.git`).
+ * Outside of a repository nothing is looked for: a map of another project could stand anywhere above.
+ */
+export function mapAbove(missing: string): string | undefined {
+  const name = basename(missing);
+  const found: string[] = [];
+  // the folder itself is the root of the repository: nothing above belongs to it
+  if (existsSync(join(dirname(missing), '.git'))) return undefined;
+  for (let at = dirname(dirname(missing)), last = dirname(missing); at !== last; at = dirname(at)) {
+    last = at;
+    if (existsSync(join(at, name))) found.push(join(at, name));
+    if (existsSync(join(at, '.git'))) return found[0];
+  }
+  return undefined;
+}
+
+/** The same for a project in English: the sentence of the core, and where the map is. */
+export function mapAboveEn(message: string): string {
+  const gone = /^Datamap not found: (.+)\n/.exec(message);
+  const above = gone ? mapAbove(gone[1] ?? '') : undefined;
+  return above === undefined
+    ? message
+    : `No data map in this folder: ${gone?.[1] ?? ''}\nThe map of this project is above: ${above}\nRun the command in ${dirname(above)} (where that map is). Do not run scan here: it would write a second map, for this subfolder only.`;
+}
+
 export function mapProblemPl(message: string): string {
   const refused =
     refusedDatabasePl(message) ??
@@ -388,13 +444,20 @@ export function mapProblemPl(message: string): string {
     pushdownPl(message) ??
     gitProblemPl(message) ??
     missingVariablePl(message) ??
-    usageProblemPl(message);
+    usageProblemPl(message) ??
+    missingFilePl(message);
   if (refused !== undefined) return refused;
   if (/^The data map would have /.test(message)) return mapTooLargePl(message);
   const policy = /^Policy (.+?) is too large: more than ([\d.]+) MB/.exec(message);
   if (policy)
     return `Plik zasad ${policy[1] ?? ''} jest za duży: ma ponad ${policy[2] ?? ''} MB, a tyle wynosi granica dla zasad projektu, które piszą ludzie. Sprawdź, czy to właściwy plik. Projekt z większą liczbą decyzji sprawdzaj częściami, folder po folderze.`;
   const gone = /^Datamap not found: (.+)\n/.exec(message);
+  if (gone) {
+    // a subfolder of a project that has its map above: `scan` here would write a second map
+    const above = mapAbove(gone[1] ?? '');
+    if (above !== undefined)
+      return `Nie ma mapy danych w tym folderze: ${gone[1] ?? ''}\nMapa tego projektu jest wyżej: ${above}\nUruchom polecenie w folderze ${dirname(above)} (tam, gdzie jest ta mapa). Nie uruchamiaj tu scan: zapisałby drugą mapę, tylko dla tego podfolderu.`;
+  }
   if (gone)
     return `Nie ma mapy danych: ${gone[1] ?? ''}\nNajpierw uruchom \`stonekeep scan\` i dodaj do repozytorium plik, który powstanie. Jeśli scan odpowiedział, że mapa byłaby za duża, podaj tu też każdej części projektu jej własne --config i --datamap.`;
   const connector = /^Cannot read connector config (.+?): ENOENT\b/.exec(message);
@@ -420,6 +483,8 @@ export function mapProblemPl(message: string): string {
 }
 
 export function parserProblemPl(sentence: string): string {
+  // nothing at all was read: the one sentence that `scan` and `check` say for it
+  if (sentence.startsWith('No schema was read')) return textsOf('pl').nothingRead;
   for (const [pattern, say] of SENTENCES) {
     const found = pattern.exec(sentence);
     if (found) return say(...found.slice(1));

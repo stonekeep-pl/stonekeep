@@ -1,7 +1,7 @@
 import { printable } from '@stonekeep/core';
 import { connectorConfigSchema } from '@stonekeep/core/connector-config';
 import { stringify } from 'yaml';
-import { OFFLINE_NOTE } from './heuristic.js';
+import { ACCOUNTING_REASON, OFFLINE_NOTE } from './heuristic.js';
 import type { SchemaMetadata } from './metadata.js';
 import type { Proposal } from './proposal.js';
 
@@ -41,6 +41,10 @@ const WORDS = {
     offline: 'Propozycja z reguł programu, bez sieci: sprawdź każdy wpis przed użyciem.',
   },
 } as const;
+
+/** `ACCOUNTING_REASON` for a file in Polish. */
+export const ACCOUNTING_REASON_PL =
+  'Dokumenty księgowe zwykle trzeba przechowywać przez okres wymagany prawem (sprawdź, jaki)';
 
 const MAX_NOTES = 20;
 const MAX_TEXT = 300;
@@ -115,7 +119,11 @@ export function renderProposal(
   for (const r of proposal.retain) {
     if (!hasTable(r.table, 'retain') || r.table === proposal.subject.table) continue;
     table(r.table).retain = {
-      reason: modelText(r.reason, MAX_TEXT, options.lang),
+      // the sentence of the local rules is this program's own; a reason of a model stays as it wrote it
+      reason:
+        options.lang === 'pl' && r.reason === ACCOUNTING_REASON
+          ? ACCOUNTING_REASON_PL
+          : modelText(r.reason, MAX_TEXT, options.lang),
       reference: null,
       anonymize: [...new Set(r.anonymize)].filter((c) => hasColumn(r.table, c, 'retain.anonymize')),
     };

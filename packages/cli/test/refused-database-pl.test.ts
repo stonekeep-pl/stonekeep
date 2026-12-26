@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { refusedDatabase } from '../../core/src/engine/mysql.js';
 import { requireEnv } from '../../core/src/engine/context.js';
 import { sanitizeDbError } from '../../core/src/engine/sql.js';
-import { mapProblemPl, noTableRightPl } from '../src/parser-pl.js';
+import { setAddressVariable, mapProblemPl, noTableRightPl } from '../src/parser-pl.js';
 
 describe('a database the server refuses, in Polish', () => {
   it('MySQL 8.0 with an active role', () => {
@@ -150,9 +150,20 @@ describe('any other answer of a server, in Polish', () => {
     });
     const text = mapProblemPl(sanitizeDbError(refused, 'discover').message);
     expect(text).toBe(
-      'Nie udało się połączyć z bazą albo połączenie zostało przerwane przy czytaniu listy tabel (ECONNREFUSED). Sprawdź adres bazy w zmiennej środowiskowej, którą nazywa connection.urlEnv, i to, czy serwer działa.',
+      'Nie udało się połączyć z bazą albo połączenie zostało przerwane przy czytaniu listy tabel (ECONNREFUSED). Sprawdź adres bazy w zmiennej środowiskowej STONEKEEP_DATABASE_URL (inną nazwę podaje connection.urlEnv, jeśli jest w stonekeep.connector.yaml), i to, czy serwer działa.',
     );
     expect(text).not.toContain('127.0.0.1');
+    // once the connector file was read, the variable that was really used is named, and no key of the file
+    try {
+      setAddressVariable('SKLEP_BAZA');
+      const named = mapProblemPl(sanitizeDbError(refused, 'discover').message);
+      expect(named).toContain(
+        'Sprawdź adres bazy w zmiennej środowiskowej SKLEP_BAZA, i to, czy serwer działa.',
+      );
+      expect(named).not.toMatch(/connection\.urlEnv|STONEKEEP_DATABASE_URL/);
+    } finally {
+      setAddressVariable(undefined);
+    }
   });
 
   it('no sentence of the engine about a server stays in English', () => {

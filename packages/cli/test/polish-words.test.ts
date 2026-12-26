@@ -3,13 +3,13 @@
  * answered in Polish. A project in English keeps every word it had; exit codes and results for programs
  * do not change. A second `init` says at once that it did nothing.
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { inProjectWords } from '../src/hint.js';
 import { main } from '../src/index.js';
-import { mapProblemPl } from '../src/parser-pl.js';
+import { mapAbove, mapProblemPl } from '../src/parser-pl.js';
 
 let dir: string;
 beforeEach(() => {
@@ -175,5 +175,125 @@ describe('init for the second time', () => {
     expect(preview.out).toContain(
       'This project is already set up: this time init wrote and changed nothing.',
     );
+  });
+});
+
+describe('scan names every file it wrote', () => {
+  it('the list of init beside the map, with the one command that adds both; not when it did not change', async () => {
+    put('db/1.sql', USERS);
+    await run('init', '--ci', 'none');
+    const same = await run('scan');
+    expect(same.out).toContain('Zapisano stonekeep-datamap.json');
+    expect(same.out).not.toContain('stonekeep-files.json');
+    put('db/2.sql', 'ALTER TABLE users ADD COLUMN telefon text;\n');
+    const changed = await run('scan');
+    expect(changed.out).toContain(
+      'Do repozytorium dodaj oba pliki: git add stonekeep-datamap.json stonekeep-files.json',
+    );
+    // a project without the list (0.9.0, or a scan without init) is told about one file only
+    rmSync(join(dir, 'stonekeep-files.json'));
+    put('db/3.sql', 'ALTER TABLE users ADD COLUMN pesel text;\n');
+    expect((await run('scan')).out).not.toContain('stonekeep-files.json');
+  });
+});
+
+describe('check in a subfolder of a project', () => {
+  const inFolder = async (folder: string, ...args: string[]) => {
+    const io = { out: '', err: '' };
+    const code = await main(args, {
+      stdout: (t) => (io.out += t),
+      stderr: (t) => (io.err += t),
+      cwd: join(dir, folder),
+      env: {},
+    });
+    return { code, ...io };
+  };
+
+  it('names the map above, up to the root of the repository, and does not send to scan', async () => {
+    put('db/1.sql', USERS);
+    mkdirSync(join(dir, '.git'));
+    await run('scan');
+    mkdirSync(join(dir, 'db/stare'));
+    const r = await inFolder('db/stare', 'check');
+    expect(r.code).toBe(2);
+    expect(r.err).toContain(
+      `Mapa tego projektu jest wyżej: ${join(dir, 'stonekeep-datamap.json')}`,
+    );
+    expect(r.err).toContain('Nie uruchamiaj tu scan: zapisałby drugą mapę');
+    expect(r.err).not.toContain('Najpierw uruchom');
+    expect(mapAbove(join(dir, 'db', 'stare', 'stonekeep-datamap.json'))).toBe(
+      join(dir, 'stonekeep-datamap.json'),
+    );
+  });
+
+  it('outside of a repository, at its root, or with no map above: the advice it always gave', async () => {
+    put('db/1.sql', USERS);
+    await run('scan');
+    // no .git anywhere: a map above could be another project
+    expect(mapAbove(join(dir, 'db', 'stonekeep-datamap.json'))).toBeUndefined();
+    expect((await inFolder('db', 'check')).err).toContain('Najpierw uruchom');
+    // the subfolder is a repository of its own
+    mkdirSync(join(dir, 'db/.git'));
+    expect(mapAbove(join(dir, 'db', 'stonekeep-datamap.json'))).toBeUndefined();
+    // a repository whose root has no map
+    rmSync(join(dir, 'stonekeep-datamap.json'));
+    rmSync(join(dir, 'db/.git'), { recursive: true });
+    mkdirSync(join(dir, '.git'));
+    expect(mapAbove(join(dir, 'db', 'stonekeep-datamap.json'))).toBeUndefined();
+  });
+});
+
+describe('a file that is not there, and a schema that was not read', () => {
+  it('settings, the record and an entry of a breach card: Polish, with the way out', async () => {
+    put('db/1.sql', USERS);
+    await run('scan');
+    const config = await run('scan', '--config', 'nie-ma.json');
+    expect(config.code).toBe(2);
+    expect(config.err).toMatch(
+      /^błąd: Nie ma pliku ustawień: .*nie-ma\.json\nSprawdź ścieżkę podaną w --config\./,
+    );
+    const ropa = await run('ropa');
+    expect(ropa.code).toBe(2);
+    expect(ropa.err).toMatch(
+      /^błąd: Nie ma pliku rejestru czynności: .*stonekeep\.ropa\.yaml\nSzablon do uzupełnienia zapisze: /,
+    );
+    expect(ropa.err).toContain('ropa --init');
+    const entry = await run('breach-card', '--card', 'k.json', '--entry', 'nie-ma.yaml');
+    expect(entry.code).toBe(2);
+    expect(entry.err).toMatch(/^błąd: Nie ma pliku z wpisem: nie-ma\.yaml\n/);
+    for (const r of [config, ropa, entry]) expect(r.err).not.toMatch(/not found|Run `/);
+  });
+
+  it('in English they are the sentences of the core', async () => {
+    put('db/1.sql', USERS);
+    await run('scan');
+    english();
+    expect((await run('ropa')).err).toMatch(/^error: ROPA file not found: /);
+    expect((await run('scan', '--config', 'x.json')).err).toMatch(
+      /^error: Config file not found: /,
+    );
+  });
+
+  it('ropa --init writes the template in the language of the project, as init does', async () => {
+    put('db/1.sql', USERS);
+    await run('scan');
+    await run('ropa', '--init');
+    expect(readFileSync(join(dir, 'stonekeep.ropa.yaml'), 'utf8')).toMatch(/^language: pl$/m);
+    rmSync(join(dir, 'stonekeep.ropa.yaml'));
+    await run('ropa', '--init', '--lang', 'en');
+    expect(readFileSync(join(dir, 'stonekeep.ropa.yaml'), 'utf8')).toMatch(/^language: en$/m);
+    rmSync(join(dir, 'stonekeep.ropa.yaml'));
+    english();
+    await run('ropa', '--init');
+    expect(readFileSync(join(dir, 'stonekeep.ropa.yaml'), 'utf8')).toMatch(/^language: en$/m);
+  });
+
+  it('init without a schema says in Polish that nothing was read, and in English as before', async () => {
+    const polish = await run('init', '--ci', 'none', '--dry-run');
+    expect(polish.code).toBe(2);
+    expect(polish.err).toContain('nie odczytano: Nie odczytano żadnego schematu.');
+    expect(polish.err).not.toContain('No schema was read');
+    const en = await run('init', '--ci', 'none', '--dry-run', '--lang', 'en');
+    expect(en.err).toContain('No schema was read');
   });
 });
