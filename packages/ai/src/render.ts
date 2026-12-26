@@ -46,10 +46,18 @@ const MAX_NOTES = 20;
 const MAX_TEXT = 300;
 
 /** Text a model wrote, as one line that a terminal and a YAML comment cannot misread, and not endless. */
-function modelText(text: string, max = MAX_TEXT): string {
+function modelText(text: string, max = MAX_TEXT, lang: FileLang = 'en'): string {
   const line = printable(text.slice(0, max).replace(/\s+/g, ' '));
-  return text.length > max ? `${line}... [cut, ${text.length} characters]` : line;
+  return text.length > max ? `${line}... ${cutMark(text.length, lang)}` : line;
 }
+
+/** The mark after a text that was cut, with the length it had. */
+export const cutMark = (length: number, lang: FileLang): string =>
+  lang === 'pl' ? `[ucięto, cały tekst ma znaków: ${length}]` : `[cut, ${length} characters]`;
+
+/** The same mark inside a sentence that was made in English and is said in Polish. */
+export const cutMarksPl = (text: string): string =>
+  text.replace(/\[cut, (\d+) characters\]/g, (_, length: string) => cutMark(Number(length), 'pl'));
 
 /** `model`: who wrote the notes and reasons. Without it they come from the local rules. */
 function renderNotes(
@@ -62,12 +70,15 @@ function renderNotes(
   // the note of the local rules is a sentence of this program; a note of a model stays as it wrote it
   const lines = notes
     .slice(0, MAX_NOTES)
-    .map((n) => `#  - ${model === undefined && n === OFFLINE_NOTE ? w.offline : modelText(n)}\n`);
+    .map(
+      (n) =>
+        `#  - ${model === undefined && n === OFFLINE_NOTE ? w.offline : modelText(n, MAX_TEXT, lang)}\n`,
+    );
   if (notes.length > MAX_NOTES) lines.push(`#  - ${w.more(notes.length - MAX_NOTES)}\n`);
   if (model === undefined) return lines.length > 0 ? `${w.review}\n${lines.join('')}` : '';
   return (
-    (reasons ? `${w.reasons(modelText(model))}\n` : '') +
-    (lines.length > 0 ? `${w.byModel(modelText(model))}\n${lines.join('')}` : '')
+    (reasons ? `${w.reasons(modelText(model, MAX_TEXT, lang))}\n` : '') +
+    (lines.length > 0 ? `${w.byModel(modelText(model, MAX_TEXT, lang))}\n${lines.join('')}` : '')
   );
 }
 
@@ -104,7 +115,7 @@ export function renderProposal(
   for (const r of proposal.retain) {
     if (!hasTable(r.table, 'retain') || r.table === proposal.subject.table) continue;
     table(r.table).retain = {
-      reason: modelText(r.reason),
+      reason: modelText(r.reason, MAX_TEXT, options.lang),
       reference: null,
       anonymize: [...new Set(r.anonymize)].filter((c) => hasColumn(r.table, c, 'retain.anonymize')),
     };

@@ -20,6 +20,7 @@ import {
   type ProposalProvider,
   type SetupOptions,
 } from '../src/index.js';
+import { cutMark, cutMarksPl } from '../src/render.js';
 import { warningPl } from '../src/setup.js';
 
 const FIXTURE = fileURLToPath(new URL('../../../fixtures/postgres-shop/', import.meta.url));
@@ -145,6 +146,12 @@ describe('stonekeep setup (interactive diff)', () => {
 
   it('a warning nobody listed is shown as the planner wrote it', () => {
     expect(warningPl('a sentence of tomorrow')).toBe('a sentence of tomorrow');
+    // a name that was cut carries its mark in Polish as well; an English file keeps the English mark
+    expect(warningPl('mask: unknown table "abc... [cut, 1000 characters]" dropped')).toBe(
+      'mask: pominięto tabelę „abc... [ucięto, cały tekst ma znaków: 1000]”, bo nie ma jej w schemacie',
+    );
+    expect(cutMark(1000, 'en')).toBe('[cut, 1000 characters]');
+    expect(cutMarksPl('nothing was cut here')).toBe('nothing was cut here');
     expect(warningPl('retain.anonymize: unknown column "t.c" dropped')).toBe(
       'retain.anonymize: pominięto kolumnę „t.c”, bo nie ma jej w schemacie',
     );
@@ -319,7 +326,8 @@ describe('stonekeep setup (interactive diff)', () => {
       expect(text).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e]/);
       expect(text.length).toBeLessThan(40_000);
       expect(text).toContain('# Te uwagi napisał model model-x, a nie Stonekeep. Mogą być błędne:');
-      expect(text).toContain('[cut, 1000000 characters]');
+      expect(text).toContain('[ucięto, cały tekst ma znaków: 1000000]');
+      expect(text).not.toMatch(/\[cut, \d+ characters\]/);
       expect(text).toContain('[pominięto kolejne uwagi: 4982]');
     }
     expect(out).toMatch(/^uwaga: nie pokazano kolejnych ostrzeżeń: \d+$/m);

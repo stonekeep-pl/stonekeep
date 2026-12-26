@@ -30,7 +30,7 @@ import {
 import { buildPrompt } from './prompt.js';
 import type { Proposal } from './proposal.js';
 import type { ProposalProvider } from './providers.js';
-import { renderProposal } from './render.js';
+import { cutMarksPl, renderProposal } from './render.js';
 
 export interface SetupIo {
   stdout: (text: string) => void;
@@ -187,6 +187,10 @@ function hideNames(metadata: SchemaMetadata, alias: SetupOptions['alias']): Alia
  * of the file and is not translated.
  */
 export function warningPl(warning: string): string {
+  return cutMarksPl(sentencePl(warning));
+}
+
+function sentencePl(warning: string): string {
   const dropped = /^(.+?): unknown (table|column) "(.*)" dropped$/.exec(warning);
   if (dropped)
     return `${dropped[1] ?? ''}: pominięto ${dropped[2] === 'table' ? 'tabelę' : 'kolumnę'} „${dropped[3] ?? ''}”, bo nie ma jej w schemacie`;
