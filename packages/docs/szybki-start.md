@@ -47,7 +47,7 @@ w `stonekeep.config.json`:
 ```
 
 albo komentarz `-- stonekeep-ignore` w linii z kolumną. Jedna decyzja może dotyczyć kilku kolumn tabeli, np.
-`"wizyty.{wywiad,uwagi}"`; `scan` podaje gotowy wpis dla każdej tabeli, która czeka na decyzję. Są wśród nich tabele
+`"wizyty.{wywiad,uwagi}"`; `scan` podaje gotowy wpis dla każdej z pierwszych dwunastu tabel, które czekają na decyzję, a `scan --pytania` dla wszystkich. Wpis z `"ignore"` wymienia tylko kolumny, o których nazwa nic nie mówi; dla pozostałych jest wpis z `"category"`, w którym poprawiasz kod kategorii. Są wśród nich tabele
 „nieocenione”: nic w nich nie wskazuje na ludzi, ale ktoś musi to raz potwierdzić. Zatwierdź pliki w repozytorium. Od teraz CI
 pokaże czerwoną kontrolę w pull requeście, który dodaje nowe dane osobowe bez wpisu w mapie. Żeby
 blokowała scalenie, ustaw ją w GitHub jako wymaganą (Settings, Rules, required status checks).

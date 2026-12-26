@@ -13,6 +13,13 @@ The way was there: one pasted line in `overrides` settles the open columns of on
 - A decision that still has the empty reason of the pasted line (`"note": "powód: "`) holds and is named by `scan` and
   `check` (as a number) until somebody writes why, and who decided. Settings without any `note` are left alone.
 - The report of a change (`pr`) points to these lines when three or more new columns are open.
+- Every table that waits gets its entry, also one with a single question. Before, a table with one or two questions had
+  none. A column whose name or type speaks for personal data gets an entry with `"category"`, never one with `"ignore"`.
+- The codes that `"category"` takes are printed once in a run, with their Polish names.
+- `"category": "dane kontaktowe"` is refused in Polish in a Polish project: the message names the entry, the codes and the
+  nearest one (`contact`). It was an English sentence about snake_case.
+- `dokumenty`, `porady`, `ropa` and `raport` point to `scan --pytania` and say that the entry goes into
+  stonekeep.config.json.
 - No file format changes.
 
 ## 0.10.0 (2026-12-25)

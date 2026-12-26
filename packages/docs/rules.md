@@ -150,7 +150,8 @@ type down, and the change of the map stands in the pull request.
 **One line settles one table.** Under the questions of a table `scan` and `check` print the line to paste into `overrides`:
 `"wizyty.{kolor,licznik}": { "ignore": true, "note": "powód: " }`. It names the columns, so it settles only those: a column
 that comes later is asked about again, and nothing that was found changes. A column whose name or type speaks for personal
-data is never in such a line; for it the line with a `category` is offered. The screen shows twelve tables; `--pytania`
+data is never in such a line; for it the line with a `category` is offered, and the codes that `category` takes are
+printed once below, with their Polish names. The screen shows twelve tables; `--pytania`
 shows all of them, each with its line, so one run is enough for the whole list. A line that was pasted with the empty reason
 holds, and `scan` and `check` count it until somebody writes into `note` why the columns are not personal and who decided so.
 No command writes a decision by itself.
