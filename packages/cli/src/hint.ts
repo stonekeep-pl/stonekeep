@@ -1,4 +1,5 @@
 import {
+  PILOT,
   loadConfig,
   printable,
   printableText,
@@ -41,6 +42,13 @@ export function asCommand(path: string, platform: NodeJS.Platform = process.plat
 let found: { launcher: string | undefined } | undefined;
 const ownLauncher = (platform: NodeJS.Platform): string | undefined =>
   platform === process.platform ? (found ??= { launcher: kitLauncher() }).launcher : undefined;
+
+/**
+ * True when this program was made for a pilot kit or installed by one. Such a program is not what npm
+ * gives under its version number, so nothing may send its user to npm for "the same" program.
+ */
+export const fromKit = (platform: NodeJS.Platform = process.platform): boolean =>
+  PILOT || ownLauncher(platform) !== undefined;
 
 /**
  * How this person can start the program again. After `npx` there is no command `stonekeep`, and the

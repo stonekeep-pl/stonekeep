@@ -4,7 +4,6 @@ import {
   ambiguousText,
   CONFIG_FILENAME,
   DEFAULT_DATAMAP_FILENAME,
-  PILOT,
   POLICY_FILENAME,
   StonekeepError,
   ROPA_FILENAME,
@@ -29,8 +28,8 @@ import {
   gitFailed,
 } from '@stonekeep/core';
 import { nameOfProject } from './project-name.js';
-import { checkedPaths, gitlabJob, planWorkflow } from './ci.js';
-import { aheadOf, speaking, versionFor } from './hint.js';
+import { CI_PACKAGE, checkedPaths, gitlabJob, planWorkflow } from './ci.js';
+import { aheadOf, fromKit, speaking, versionFor } from './hint.js';
 import { parserProblemPl } from './parser-pl.js';
 import { decisionsLeft, openLines, unknownCategoryLines } from './scan-text.js';
 import { readTemplate, type Template } from './template-config.js';
@@ -44,6 +43,8 @@ export interface InitFlags {
   from?: string | undefined;
   dryRun: boolean;
   force: boolean;
+  /** For the tests: as if the program came from a pilot kit, or did not. Not an option of the command. */
+  kit?: boolean | undefined;
 }
 
 type Lang = 'pl' | 'en';
@@ -166,6 +167,10 @@ const T = {
     noCi: 'Nie wykryto GitHub ani GitLab, więc nowych pól nic nie pilnuje. Dodaj kontrolę: stonekeep init --ci github. Na razie sprawdzaj sam: stonekeep check',
     waitsFor: (version: string) =>
       `CI wywołuje @stonekeep/cli@${version}, pierwszą wersję z poleceniem pr. Dopóki nie ma jej w npm, kontrola w CI kończy się błędem pobierania, a nie oceną zmiany.`,
+    kitNoCi:
+      'Ten program pochodzi z zestawu pilotażowego, a init nie zapisał pliku CI: taki plik pobierałby Stonekeep z npm, a nie z zestawu. Gotowe zadania są w folderze ci zestawu (ci/github.yml i ci/gitlab.yml), a kroki na początku każdego pliku. Na razie sprawdzaj sam: stonekeep check',
+    kitWorkflow: (spec: string, file: string) =>
+      `Uwaga: zapisane zadanie CI pobiera ${spec} z npm, a ten program pochodzi z zestawu pilotażowego. Gdy npm nie ma tej wersji, zadanie kończy się błędem pobierania (E404 albo ETARGET), a nie oceną zmiany. Wtedy użyj pliku ${file} z zestawu: instaluje Stonekeep z pliku ZIP, a kroki są na jego początku.`,
     gitlabMissing:
       'Kontrola zacznie działać dopiero gdy dodasz powyższe zadanie do .gitlab-ci.yml. Na razie CI niczego nie sprawdza.',
     ciOther: (file: string) =>
@@ -263,6 +268,10 @@ const T = {
     noCi: 'No GitHub or GitLab was detected, so nothing watches for new fields. Add the check: stonekeep init --ci github. Until then check by hand: stonekeep check',
     waitsFor: (version: string) =>
       `CI calls @stonekeep/cli@${version}, the first version with the command pr. Until it is on npm, the check in CI fails to download it instead of judging the change.`,
+    kitNoCi:
+      'This program comes from the pilot kit, and init wrote no CI file: such a file would fetch Stonekeep from npm, not from the kit. Ready jobs are in the folder ci of the kit (ci/github.yml and ci/gitlab.yml), with the steps at the top of each file. Until then check by hand: stonekeep check',
+    kitWorkflow: (spec: string, file: string) =>
+      `Note: the written CI job fetches ${spec} from npm, and this program comes from the pilot kit. When npm does not have that version, the job fails to download it (E404 or ETARGET) instead of judging the change. Then use ${file} of the kit: it installs Stonekeep from the ZIP, and its steps are at its top.`,
     gitlabMissing:
       'The check starts to work only when you add the job above to .gitlab-ci.yml. Until then CI checks nothing.',
     ciOther: (file: string) =>
@@ -475,7 +484,8 @@ function init(path: string, flags: InitFlags, io: Io): number {
   const repo = gitRoot(root);
   const projectPath = repo !== undefined ? posix(relative(repo, root)) : '';
   // the workflow would fetch the version on npm, which is another one; the kit has files of its own
-  const ci: Ci = ciFlag !== 'auto' ? (ciFlag as Ci) : PILOT ? 'none' : detectCi(root, repo);
+  const kit = flags.kit ?? fromKit();
+  const ci: Ci = ciFlag !== 'auto' ? (ciFlag as Ci) : kit ? 'none' : detectCi(root, repo);
   const workflow =
     ci === 'github'
       ? planWorkflow(
@@ -483,6 +493,7 @@ function init(path: string, flags: InitFlags, io: Io): number {
           projectPath,
           lang,
           repo === undefined ? 'main' : defaultBranch(repo),
+          kit,
         )
       : undefined;
   const keepMap = existsSync(config.datamapPath) && !flags.force;
@@ -612,16 +623,19 @@ function init(path: string, flags: InitFlags, io: Io): number {
     if (!checked.includes(projectPath)) {
       if (checked.includes(undefined)) unguarded.push(t.ciUnclear(shown(file)));
       else {
-        gitlabSnippet = gitlabJob(projectPath, existing, lang);
+        gitlabSnippet = gitlabJob(projectPath, existing, lang, kit);
         unguarded.push(t.gitlabMissing);
       }
     }
   } else {
-    unguarded.push(t.noCi);
+    // in a kit nothing was looked for, and the file it would advise fetches from npm: name the ready ones
+    unguarded.push(kit ? t.kitNoCi : t.noCi);
   }
   if (repo === undefined && ci !== 'none') unguarded.push(t.noGit);
   if ((workflow !== undefined || gitlabSnippet !== undefined) && aheadOf('pr'))
     notes.push(t.waitsFor(versionFor('pr')));
+  if (kit && (gitlabSnippet !== undefined || (workflow !== undefined && 'content' in workflow)))
+    notes.push(t.kitWorkflow(CI_PACKAGE, `ci/${ci}.yml`));
 
   io.stdout(`\n${t.files}\n${lines.join('\n')}\n`);
   if (template) {
