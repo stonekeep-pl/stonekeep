@@ -138,8 +138,23 @@ function dropsConstraint(name: string, action: string): boolean {
   );
 }
 
+/** The word after blanks that ends the type of a column. Sticky: tried at one place only. */
 const TYPE_TERMINATOR =
-  /\s+(?:not\b|null\b|default\b|primary\b|references\b|unique\b|check\b|constraint\b|collate\b|generated\b|auto_increment\b|autoincrement\b|comment\b|on\b|identity\b|as\b|invisible\b|encoding\b|masked\b|encrypted\b|sparse\b|virtual\b|stored\b|after\b|first\b)/i;
+  /(?:not\b|null\b|default\b|primary\b|references\b|unique\b|check\b|constraint\b|collate\b|generated\b|auto_increment\b|autoincrement\b|comment\b|on\b|identity\b|as\b|invisible\b|encoding\b|masked\b|encrypted\b|sparse\b|virtual\b|stored\b|after\b|first\b)/iy;
+
+/**
+ * Where the type ends: at the first run of blanks that one of the words above follows. One pass over
+ * the runs of blanks. `rest.split(/\s+(?:word)/)` gave the same cut and tried every blank of a run as a
+ * start, which took minutes on a megabyte of blanks (the place of a long comment in the masked text).
+ */
+function typeEnd(rest: string): number {
+  const blanks = /\s+/g;
+  for (let run = blanks.exec(rest); run; run = blanks.exec(rest)) {
+    TYPE_TERMINATOR.lastIndex = blanks.lastIndex;
+    if (TYPE_TERMINATOR.test(rest)) return run.index;
+  }
+  return rest.length;
+}
 
 function unquote(ident: string): string {
   const first = ident[0];
@@ -180,8 +195,8 @@ function columnType(rest: string | undefined): string | undefined {
   if (rest === undefined) return undefined;
   // `wiek AS (...)`: a computed column has no type of its own
   if (/^(?:generated|as)\b/i.test(rest)) return undefined;
-  const type = rest.split(TYPE_TERMINATOR)[0]?.trim();
-  return type === undefined || type.length === 0 ? undefined : type;
+  const type = rest.slice(0, typeEnd(rest)).trim();
+  return type.length === 0 ? undefined : type;
 }
 
 /**

@@ -28,6 +28,8 @@
   go on by the fields of the SQL, by the rules and by the columns of the database itself. When the map has such fields,
   these commands say so and name them.
 - A project without PHP gets the same result as before.
+- An SQL file with a megabyte inside one column definition (a very long comment, a long run of blanks) is read in
+  about a second. It took minutes before, because the cut of the column type tried every blank as a start.
 
 ### Answering the questions table by table
 
