@@ -9,6 +9,11 @@
  * - WP 248 rev.01 of the Article 29 Working Party (4 October 2017), endorsed by the EDPB on 25 May 2018
  *   (9 criteria, the same rule of two). Its criteria are named here in our own Polish words.
  *
+ * The list of UODO says of itself that it "uzupełnia i konkretyzuje" the guidelines, and both speak of
+ * "two criteria" without saying whose. So distinct criteria are counted over both sources, and a
+ * criterion of the list that says the same as one of the guidelines counts once (`same`). Neither
+ * source states this way of counting in so many words: it is the more careful reading.
+ *
  * The program answers one question from the data map (special categories of data). Everything else is
  * asked of a person. The result is an indication, never a legal verdict.
  */
@@ -124,6 +129,8 @@ export interface Criterion {
   needs: readonly string[];
   /** The questions are wider than the criterion: a "yes" is a reason to read the criterion itself. */
   approximate?: true;
+  /** The criterion of the other source that says the same has the same word here: they count once. */
+  same: string;
 }
 
 export const SOURCE_NAMES: Readonly<Record<CriterionSource, string>> = {
@@ -136,6 +143,7 @@ export const CRITERIA: readonly Criterion[] = [
   {
     source: 'art35',
     no: 'a',
+    same: 'art35-a',
     title:
       'Systematyczna, kompleksowa ocena czynników osobowych oparta na zautomatyzowanym przetwarzaniu, w tym profilowaniu, która jest podstawą decyzji wywołujących skutki prawne albo podobnie znacząco wpływających na osobę',
     needs: ['ocena', 'decyzje-automatyczne'],
@@ -144,6 +152,7 @@ export const CRITERIA: readonly Criterion[] = [
   {
     source: 'art35',
     no: 'b',
+    same: 'art35-b',
     title:
       'Przetwarzanie na dużą skalę szczególnych kategorii danych osobowych albo danych o wyrokach skazujących i czynach zabronionych',
     needs: ['dane-wrazliwe', 'duza-skala'],
@@ -151,12 +160,14 @@ export const CRITERIA: readonly Criterion[] = [
   {
     source: 'art35',
     no: 'c',
+    same: 'art35-c',
     title: 'Systematyczne monitorowanie na dużą skalę miejsc dostępnych publicznie',
     needs: ['monitorowanie-miejsc-publicznych'],
   },
   {
     source: 'uodo',
     no: '1',
+    same: 'ocena',
     title:
       'Ewaluacja lub ocena, w tym profilowanie i przewidywanie (analiza behawioralna) w celach wywołujących negatywne skutki prawne, fizyczne, finansowe lub inne niedogodności dla osób fizycznych',
     needs: ['ocena'],
@@ -165,6 +176,7 @@ export const CRITERIA: readonly Criterion[] = [
   {
     source: 'uodo',
     no: '2',
+    same: 'decyzje',
     title:
       'Zautomatyzowane podejmowanie decyzji wywołujących skutki prawne, finansowe lub podobne istotne skutki',
     needs: ['decyzje-automatyczne'],
@@ -172,6 +184,7 @@ export const CRITERIA: readonly Criterion[] = [
   {
     source: 'uodo',
     no: '3',
+    same: 'monitorowanie',
     title:
       'Systematyczne monitorowanie na dużą skalę miejsc dostępnych publicznie wykorzystujące elementy rozpoznawania cech lub właściwości obiektów, które znajdą się w monitorowanej przestrzeni',
     needs: ['monitorowanie-miejsc-publicznych'],
@@ -180,6 +193,7 @@ export const CRITERIA: readonly Criterion[] = [
   {
     source: 'uodo',
     no: '4',
+    same: 'wrazliwe',
     title:
       'Przetwarzanie szczególnych kategorii danych osobowych i dotyczących wyroków skazujących i czynów zabronionych',
     needs: ['dane-wrazliwe'],
@@ -187,14 +201,22 @@ export const CRITERIA: readonly Criterion[] = [
   {
     source: 'uodo',
     no: '5',
+    same: 'biometria',
     title:
       'Przetwarzanie danych biometrycznych wyłącznie w celu identyfikacji osoby fizycznej bądź w celu kontroli dostępu',
     needs: ['biometria'],
   },
-  { source: 'uodo', no: '6', title: 'Przetwarzanie danych genetycznych', needs: ['genetyka'] },
+  {
+    source: 'uodo',
+    no: '6',
+    same: 'genetyka',
+    title: 'Przetwarzanie danych genetycznych',
+    needs: ['genetyka'],
+  },
   {
     source: 'uodo',
     no: '7',
+    same: 'skala',
     title:
       'Dane przetwarzane na dużą skalę (liczba osób, zakres przetwarzania, okres przechowywania, geograficzny zakres przetwarzania)',
     needs: ['duza-skala'],
@@ -202,6 +224,7 @@ export const CRITERIA: readonly Criterion[] = [
   {
     source: 'uodo',
     no: '8',
+    same: 'laczenie',
     title:
       'Przeprowadzanie porównań, ocena lub wnioskowanie na podstawie analizy danych pozyskanych z różnych źródeł',
     needs: ['laczenie-zbiorow'],
@@ -209,6 +232,7 @@ export const CRITERIA: readonly Criterion[] = [
   {
     source: 'uodo',
     no: '9',
+    same: 'slabsi',
     title:
       'Przetwarzanie danych dotyczących osób, których ocena i świadczone im usługi są uzależnione od podmiotów lub osób, które dysponują uprawnieniami nadzorczymi i/lub ocennymi',
     needs: ['zaleznosc-od-oceniajacego'],
@@ -216,6 +240,7 @@ export const CRITERIA: readonly Criterion[] = [
   {
     source: 'uodo',
     no: '10',
+    same: 'nowe',
     title:
       'Innowacyjne wykorzystanie lub zastosowanie rozwiązań technologicznych lub organizacyjnych',
     needs: ['nowe-rozwiazania'],
@@ -223,6 +248,7 @@ export const CRITERIA: readonly Criterion[] = [
   {
     source: 'uodo',
     no: '11',
+    same: 'blokada',
     title:
       'Gdy przetwarzanie samo w sobie uniemożliwia osobom, których dane dotyczą, wykonywanie prawa lub korzystanie z usługi lub umowy',
     needs: ['blokada-prawa-lub-uslugi'],
@@ -230,49 +256,63 @@ export const CRITERIA: readonly Criterion[] = [
   {
     source: 'uodo',
     no: '12',
+    same: 'lokalizacja',
     title: 'Przetwarzanie danych lokalizacyjnych',
     needs: ['lokalizacja'],
   },
   {
     source: 'wp248',
     no: '1',
+    same: 'ocena',
     title: 'Ocena lub punktacja, w tym profilowanie i prognozowanie',
     needs: ['ocena'],
   },
   {
     source: 'wp248',
     no: '2',
+    same: 'decyzje',
     title: 'Zautomatyzowane podejmowanie decyzji o skutku prawnym lub podobnie istotnym',
     needs: ['decyzje-automatyczne'],
   },
-  { source: 'wp248', no: '3', title: 'Systematyczne monitorowanie', needs: ['monitorowanie'] },
+  {
+    source: 'wp248',
+    no: '3',
+    same: 'monitorowanie',
+    title: 'Systematyczne monitorowanie',
+    needs: ['monitorowanie'],
+  },
   {
     source: 'wp248',
     no: '4',
+    same: 'wrazliwe',
     title: 'Dane wrażliwe lub dane o wysoce osobistym charakterze',
     needs: ['dane-wrazliwe'],
   },
   {
     source: 'wp248',
     no: '5',
+    same: 'skala',
     title: 'Dane przetwarzane na dużą skalę',
     needs: ['duza-skala'],
   },
   {
     source: 'wp248',
     no: '6',
+    same: 'laczenie',
     title: 'Dopasowywanie lub łączenie zbiorów danych',
     needs: ['laczenie-zbiorow'],
   },
   {
     source: 'wp248',
     no: '7',
+    same: 'slabsi',
     title: 'Dane osób wymagających szczególnej opieki',
     needs: ['osoby-wymagajace-ochrony'],
   },
   {
     source: 'wp248',
     no: '8',
+    same: 'nowe',
     title:
       'Innowacyjne wykorzystanie lub stosowanie nowych rozwiązań technologicznych lub organizacyjnych',
     needs: ['nowe-rozwiazania'],
@@ -280,6 +320,7 @@ export const CRITERIA: readonly Criterion[] = [
   {
     source: 'wp248',
     no: '9',
+    same: 'blokada',
     title:
       'Przetwarzanie, które samo w sobie uniemożliwia osobom skorzystanie z prawa, usługi lub umowy',
     needs: ['blokada-prawa-lub-uslugi'],
@@ -323,6 +364,8 @@ export interface ScreeningResult {
   /** Ids of the criteria that are met, sorted: what a decision of a person was taken on. */
   indicated: string[];
   unanswered: string[];
+  /** How many distinct criteria of the list and of the guidelines are met, equal ones once. */
+  distinct: number;
 }
 
 export interface StoredScreeningAnswer {
@@ -375,8 +418,10 @@ export function screen(
     };
   });
   const met = criteria.filter((c) => c.state === 'tak');
-  const count = (source: CriterionSource): number =>
-    met.filter((c) => c.criterion.source === source).length;
+  /** Distinct criteria of the list and of the guidelines together; two that say the same count once. */
+  const distinct = new Set(
+    met.filter((c) => c.criterion.source !== 'art35').map((c) => c.criterion.same),
+  ).size;
   const unanswered = questions.filter((q) => q.state === 'brak').map((q) => q.question.id);
   const article = met.find((c) => c.criterion.source === 'art35');
   let outcome: ScreeningOutcome;
@@ -384,9 +429,9 @@ export function screen(
   if (article !== undefined) {
     outcome = 'wskazuje';
     reason = `odpowiedzi pasują do przypadku z art. 35 ust. 3 lit. ${article.criterion.no} RODO`;
-  } else if (count('uodo') >= 2 || count('wp248') >= 2) {
+  } else if (distinct >= 2) {
     outcome = 'wskazuje';
-    reason = `spełnione kryteria: ${count('uodo')} z wykazu Prezesa UODO i ${count('wp248')} z wytycznych WP 248; co do zasady dwa wystarczają`;
+    reason = `spełnione różne kryteria: ${distinct} (wykaz Prezesa UODO i wytyczne WP 248 liczone razem, odpowiadające sobie raz); co do zasady dwa wystarczają`;
   } else if (unanswered.length > 0) {
     outcome = 'brak-odpowiedzi';
     reason = `na ${unanswered.length} z ${questions.length} pytań nikt jeszcze nie odpowiedział`;
@@ -395,7 +440,7 @@ export function screen(
     reason =
       met.length === 0
         ? 'żadne kryterium nie jest spełnione'
-        : 'spełnione jest jedno kryterium; wykaz mówi, że administrator może mimo to uznać ocenę za potrzebną';
+        : 'spełnione jest jedno kryterium (to samo w wykazie i w wytycznych liczy się raz); wykaz mówi, że administrator może mimo to uznać ocenę za potrzebną';
   }
   return {
     outcome,
@@ -404,5 +449,6 @@ export function screen(
     criteria,
     indicated: met.map((c) => criterionId(c.criterion)).sort(),
     unanswered,
+    distinct,
   };
 }

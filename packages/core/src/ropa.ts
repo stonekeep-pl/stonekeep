@@ -69,6 +69,11 @@ const transferSchema = z
     country: text,
     /** Safeguard, e.g. "adequacy decision", "SCC 2021/914". */
     safeguard: text.optional(),
+    /**
+     * The transfer rests on the second subparagraph of Art. 49(1). Only then does Art. 30(1)(e) ask
+     * the record for the documentation of suitable safeguards.
+     */
+    art49Second: z.literal(true).optional(),
   })
   .strict();
 
@@ -182,7 +187,10 @@ export type RopaIssueCode =
   | 'unknown-field'
   | 'no-personal-data'
   | 'missing-special-category-condition'
+  /** A transfer under Art. 49(1) second subparagraph without the documentation Art. 30(1)(e) asks for. */
   | 'transfer-without-safeguard'
+  /** Advice only: a transfer whose ground of Chapter V the record does not name. No gap of the record. */
+  | 'transfer-safeguard-unnamed'
   | 'no-security-measures'
   | 'uncovered-entity'
   /** The map comes from a scan that did not read every schema file. */
@@ -207,6 +215,11 @@ export interface Ropa {
   /** Datamap entities with personal data that no activity references. */
   uncoveredEntities: string[];
   issues: RopaIssue[];
+  /**
+   * Advice that is no gap of the record: nothing here is an open point, and `--strict` does not look
+   * at it. Today: transfers whose safeguard the record does not name.
+   */
+  advice: RopaIssue[];
 }
 
 export interface BuildRopaOptions {
@@ -267,6 +280,7 @@ export function buildRopa(
     byTable.set(tableId(f), list);
   }
 
+  const advice: RopaIssue[] = [];
   const covered = new Set<string>();
   const activities = config.activities.map((a): RopaActivity => {
     const selected = new Map<string, DataMapField>();
@@ -320,14 +334,23 @@ export function buildRopa(
       });
     }
     for (const t of a.transfers) {
-      if (t.safeguard === undefined) {
+      if (t.safeguard !== undefined) continue;
+      // Art. 30(1)(e): the record documents safeguards only "in the case of transfers referred to in
+      // the second subparagraph of Article 49(1)". For any other transfer naming the ground is advice.
+      if (t.art49Second === true)
         issues.push({
           code: 'transfer-without-safeguard',
           activity: a.id,
           subject: t.country,
-          message: `Transfer to "${t.country}" in activity "${a.id}" has no safeguard (GDPR Chapter V).`,
+          message: `Transfer to "${t.country}" in activity "${a.id}" rests on Art. 49(1) second subparagraph and has no documentation of suitable safeguards (GDPR Art. 30(1)(e)).`,
         });
-      }
+      else
+        advice.push({
+          code: 'transfer-safeguard-unnamed',
+          activity: a.id,
+          subject: t.country,
+          message: `Advice: the record does not name the ground of the transfer to "${t.country}" in activity "${a.id}" (e.g. an adequacy decision, Art. 45, or standard contractual clauses, Art. 46). The record need not document it (Art. 30(1)(e)), but the transfer needs one, and a named ground is easier to show.`,
+        });
     }
     const securityMeasures = a.securityMeasures ?? config.securityMeasures;
     if (securityMeasures.length === 0) {
@@ -373,6 +396,7 @@ export function buildRopa(
     activities,
     uncoveredEntities,
     issues,
+    advice,
   };
 }
 

@@ -67,6 +67,33 @@ it('ropa -o says in Polish what it wrote and what is open, in the words of the d
   for (const line of said) expect(document).toContain(`- ${line.slice('uwaga: '.length)}`);
 });
 
+it('a transfer without a named safeguard is advice: said, not counted, and --strict passes on it', async () => {
+  await run('init', '--ci', 'none');
+  const file = join(dir, 'stonekeep.ropa.yaml');
+  const before = await run('ropa', '--strict', '-o', 'przed.md');
+  const count = (out: string): number => Number(/kwestie do wyjaśnienia: (\d+)/.exec(out)?.[1]);
+  const set = (transfers: string): void => {
+    const text = readFileSync(file, 'utf8');
+    expect(text).toMatch(/^ {4}transfers: .*$/m);
+    writeFileSync(file, text.replace(/^ {4}transfers: .*$/m, `    transfers: ${transfers}`));
+  };
+  set('[{ country: USA }]');
+  const plain = await run('ropa', '--strict', '-o', 'rejestr.md');
+  expect(count(plain.out)).toBe(count(before.out));
+  expect(plain.err).toContain(
+    'wskazówka: `todo`: przekazanie do: USA: rejestr nie nazywa jego podstawy',
+  );
+  expect(plain.err).not.toMatch(/uwaga: .*przekazanie do: USA/);
+  expect(readFileSync(join(dir, 'rejestr.md'), 'utf8')).toContain('## Wskazówki');
+  set('[{ country: USA, art49Second: true }]');
+  const art49 = await run('ropa', '--strict', '-o', 'rejestr.md');
+  expect(art49.code).toBe(1);
+  expect(count(art49.out)).toBe(count(before.out) + 1);
+  expect(art49.err).toContain(
+    'uwaga: `todo`: przekazanie do: USA na podstawie art. 49 ust. 1 akapit drugi RODO bez dokumentacji odpowiednich zabezpieczeń, której wymaga art. 30 ust. 1 lit. e',
+  );
+});
+
 it('asked for English, it answers in English as before', async () => {
   await run('init', '--ci', 'none');
   const r = await run('ropa', '--lang', 'en', '-o', 'record.md');

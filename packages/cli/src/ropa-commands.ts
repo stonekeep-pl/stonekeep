@@ -114,5 +114,12 @@ function writeRopa(path: string, flags: RopaFlags, plain: Io, io: Io): number {
         ? `uwaga: ${ropaIssueText(issue, 'pl')}\n`
         : `warning: ${printable(issue.message)}\n`,
     );
+  // Advice is no open point: it is said, and `--strict` does not count it.
+  for (const advice of ropa.advice)
+    io.stderr(
+      spoken === 'pl'
+        ? `wskazówka: ${ropaIssueText(advice, 'pl')}\n`
+        : `advice: ${printable(advice.message)}\n`,
+    );
   return flags.strict && ropa.issues.length > 0 ? 1 : 0;
 }

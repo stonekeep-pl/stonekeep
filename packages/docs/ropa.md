@@ -16,8 +16,16 @@ application. A new Art. 30(5) was signed on 16 December 2026 (procedure 2025/013
 Art. 37(1)(b) or (c) requires a DPO.
 
 Stonekeep also lists open points: PII tables that no activity covers, entity names that don't
-match the datamap, special-category or health data without an Art. 9(2) condition, transfers
-without a safeguard, and activities without security measures.
+match the datamap, special-category or health data without an Art. 9(2) condition, and activities
+without security measures.
+
+**Transfers.** Art. 30(1)(e) asks the record for "the documentation of suitable safeguards" only "in the
+case of transfers referred to in the second subparagraph of Article 49(1)". So only a transfer marked
+`art49Second: true` without `safeguard` is an open point (and counts for `--strict`). For any other
+transfer, naming the ground in `safeguard` (an adequacy decision, Art. 45; standard contractual clauses,
+Art. 46) is advice: the command says it as "wskazówka" / "advice", the document lists it under its own
+heading, and `--strict` does not count it. The transfer itself still needs a ground of Chapter V; the
+record simply is not where the law asks for it. Read in the Polish text of OJ L 119 on 26 December 2026.
 
 > The record is a draft for the controller to review, with the help of a DPO where there is one. Data categories come from heuristic classification
 > of schema names. Stonekeep does not decide purposes or legal bases, and the record does not by
@@ -120,9 +128,12 @@ controllers:
 The record has the four parts of Art. 30(2): (a) the processor, each controller, their representatives
 and data protection officers, (b) the categories of processing for each controller, (c) transfers to
 third countries with their safeguards, (d) a general description of the security measures of Art. 32(1).
-A `TODO` left in the file and a transfer without `safeguard` are open points: `--strict` ends with 1.
-A missing officer or missing measures are notes, because the paragraph asks for them "where applicable"
-and "where possible". Options: `--projekt`, `--rejestr`, `--format md|json`, `--date`, `-o`.
+A `TODO` left in the file is an open point: `--strict` ends with 1. Art. 30(2)(c) asks for "the
+documentation of suitable safeguards" only "in the case of transfers referred to in the second subparagraph
+of Article 49(1)". So a transfer marked `art49Second: true` without `safeguard` is an open point, and any
+other transfer without `safeguard` is a note: the record does not need the description, though the transfer
+still needs a ground of Chapter V. A missing officer or missing measures are notes too, because the
+paragraph asks for them "where applicable" and "where possible". Options: `--projekt`, `--rejestr`, `--format md|json`, `--date`, `-o`.
 
 The content of Art. 30(2) was read on 26 December 2026 in the Polish text of OJ L 119 (copy of the
 Publications Office); the reading tool gave points (a) to (d) in its own words, so the headings of the

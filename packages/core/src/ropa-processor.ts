@@ -2,8 +2,13 @@
  * The record of a processor: "rejestr kategorii czynności przetwarzania", GDPR Art. 30(2). A software
  * house keeps one for the clients whose data it processes. What goes in is what the paragraph lists:
  * (a) who the processor and each controller are, with representatives and the data protection officer,
- * (b) the categories of processing done for each controller, (c) transfers to third countries with their
+ * (b) the categories of processing done for each controller, (c) transfers to third countries, each with
+ * the name of the country, and for transfers under the second subparagraph of Art. 49(1) the documented
  * safeguards, (d) where possible a general description of the security measures of Art. 32(1).
+ *
+ * The paragraph asks for the documentation of safeguards only in that one case. For any other transfer
+ * the description is welcome and its absence is a note: the ground of Chapter V has to exist, but this
+ * record is not where the regulation wants it written.
  *
  * Nothing of it can be read from a schema: which clients a firm has is known to people. So the file is
  * written by a person, and the program checks that no part the paragraph asks for is left open.
@@ -20,7 +25,14 @@ export const PROCESSOR_RECORD_FILENAME = 'stonekeep.ropa-processor.yaml';
 
 const text = z.string().trim().min(1);
 const contact = z.object({ name: text, contact: text }).strict();
-const transfer = z.object({ country: text, safeguard: text.optional() }).strict();
+const transfer = z
+  .object({
+    country: text,
+    safeguard: text.optional(),
+    /** The transfer rests on the second subparagraph of Art. 49(1): compelling legitimate interests. */
+    art49Second: z.literal(true).optional(),
+  })
+  .strict();
 
 export const processorRecordSchema = z
   .object({
@@ -134,9 +146,14 @@ export function buildProcessorRecord(config: ProcessorRecordConfig, asOf: string
       ...c.transfers.flatMap((t) => [t.country, t.safeguard]),
     ]);
     for (const t of c.transfers)
-      if (t.safeguard === undefined)
+      if (t.safeguard !== undefined) continue;
+      else if (t.art49Second === true)
         issues.push(
-          `${where}: przekazanie do „${t.country}” nie ma opisanych zabezpieczeń (pole safeguard)`,
+          `${where}: przekazanie do „${t.country}” na podstawie art. 49 ust. 1 akapit drugi RODO nie ma dokumentacji zabezpieczeń (pole safeguard); ${formatArticle(art(30, 2, 'c'), 'pl')} wymaga jej w rejestrze`,
+        );
+      else
+        notes.push(
+          `${where}: przekazanie do „${t.country}” nie ma opisu zabezpieczeń. Rejestr wymaga go tylko dla przekazań z art. 49 ust. 1 akapit drugi (wtedy dopisz art49Second: true); podstawa z rozdziału V RODO musi istnieć niezależnie od rejestru`,
         );
     if ((c.securityMeasures ?? config.securityMeasures).length === 0)
       notes.push(
@@ -176,6 +193,8 @@ controllers:
     # Przekazania do państwa trzeciego albo organizacji międzynarodowej; puste, gdy ich nie ma
     transfers: []
     #  - { country: USA, safeguard: standardowe klauzule umowne 2021/914 }
+    # Przekazanie na podstawie art. 49 ust. 1 akapit drugi RODO: rejestr musi mieć dokumentację zabezpieczeń
+    #  - { country: ..., art49Second: true, safeguard: ... }
 `;
 }
 
@@ -217,7 +236,17 @@ export function renderProcessorRecordMarkdown(record: ProcessorRecord): string {
         c.transfers.length === 0
           ? 'brak'
           : c.transfers
-              .map((t) => cell(`${t.country}: ${t.safeguard ?? 'zabezpieczenia do uzupełnienia'}`))
+              .map((t) =>
+                cell(
+                  `${t.country}${t.art49Second === true ? ' (art. 49 ust. 1 akapit drugi)' : ''}${
+                    t.safeguard !== undefined
+                      ? `: ${t.safeguard}`
+                      : t.art49Second === true
+                        ? ': dokumentacja zabezpieczeń do uzupełnienia'
+                        : ''
+                  }`,
+                ),
+              )
               .join('; ')
       } |`,
       `| Ogólny opis środków bezpieczeństwa z art. 32 ust. 1 (lit. d) | ${
