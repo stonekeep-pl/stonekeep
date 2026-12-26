@@ -64,7 +64,13 @@ export const mailchimpConfigSchema = z
 export type MailchimpConfig = z.output<typeof mailchimpConfigSchema>;
 
 const LISTS_PER_PAGE = 1000;
-const KEY_FORMAT = /^[0-9a-f]{20,40}-([a-z]{2}\d{1,2})$/;
+/**
+ * The documentation read on 2026-12-26 gives one address, https://api.mailchimp.com/3.0/, and says nothing
+ * about a data centre in the key. Keys that end with one (`…-us21`) exist, and for them the address of
+ * that data centre is kept. A wrong address answers with an error, never with "nobody found".
+ */
+const KEY_FORMAT = /^[0-9a-f]{20,40}(?:-([a-z]{2}\d{1,2}))?$/;
+const DOCUMENTED_HOST = 'https://api.mailchimp.com';
 
 /** The id of a subscriber at Mailchimp. Not a protection of anything. */
 const md5 = (email: string): string => createHash('md5').update(email).digest('hex');
@@ -86,7 +92,7 @@ class MailchimpConnector implements SaasConnector {
   constructor(
     private readonly config: MailchimpConfig,
     apiKey: string,
-    dc: string,
+    dc: string | undefined,
     ctx: PluginContext,
   ) {
     this.name = config.name ?? 'mailchimp';
@@ -96,7 +102,7 @@ class MailchimpConnector implements SaasConnector {
     const basic = Buffer.from(`stonekeep:${apiKey}`).toString('base64');
     this.http = new HttpClient({
       connector: this.name,
-      baseUrl: `https://${dc}.api.mailchimp.com`,
+      baseUrl: dc === undefined ? DOCUMENTED_HOST : `https://${dc}.api.mailchimp.com`,
       auth: () => Promise.resolve({ authorization: `Basic ${basic}` }),
       errorCode: mailchimpErrorCode,
       ...(ctx.logger ? { logger: ctx.logger } : {}),
@@ -329,10 +335,10 @@ export const mailchimpPlugin: SaasPlugin<MailchimpConfig> = {
     const key = await ctx.secrets.resolve(config.apiKey);
     const value = key.reveal();
     const match = KEY_FORMAT.exec(value);
-    if (!match?.[1]) {
+    if (!match) {
       throw new StonekeepError(
         'CONFIG',
-        `${key.ref} is not a Mailchimp API key (expected <key>-<datacenter>, e.g. …-us21)`,
+        `${key.ref} is not a Mailchimp API key (expected <key> or <key>-<datacenter>, e.g. …-us21)`,
       );
     }
     return new MailchimpConnector(config, value, match[1], ctx);

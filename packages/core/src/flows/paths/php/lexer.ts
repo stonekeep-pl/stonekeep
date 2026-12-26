@@ -164,7 +164,7 @@ const HEREDOC_RE =
   /<<<[ \t]*(?:'([A-Za-z_\x80-￿][\w\x80-￿]*)'|"([A-Za-z_\x80-￿][\w\x80-￿]*)"|([A-Za-z_\x80-￿][\w\x80-￿]*))\r?\n/y;
 const VALUE_RE = /^[A-Za-z_][A-Za-z0-9_.\-:/]{0,79}$/;
 const MASK_RE = /^[*xX#• ]+$/;
-const URL_RE = /^https?:\/\/([^/?#]*)([/?#]?)/i;
+const URL_RE = /^(?:https?|wss?):\/\/([^/?#]*)([/?#]?)/i;
 const HOST_RE = /^[A-Za-z0-9._-]+$/;
 /** Longer literals keep no value/host: nothing the analysis needs is that long. */
 const MAX_COOK = 2048;

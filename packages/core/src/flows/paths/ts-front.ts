@@ -9,6 +9,8 @@
 import { isComponentFile } from '../../changes/component.js';
 import { holdsCode } from '../analyse.js';
 import { foreignForms, addresses, addressPieces, hostOf } from './address.js';
+import { serviceOfPackage } from './services.js';
+import { isSelect, readSql, SQL_HOLE } from './sql-read.js';
 import { DECLARATIONS } from './files.js';
 import { ADDRESS_PROPS, OPENED } from './exits.js';
 import { own } from './own.js';
@@ -30,6 +32,10 @@ import type {
   Program,
   Stmt,
 } from './ir.js';
+
+/** Names of calls that hand a query to a database: only there a query kept under a name is looked up. */
+const ASKS_DATABASE =
+  /quer|sql|exec|select|fetch|raw|prepare|^(run|all|get|one|many|any|oneOrNone|manyOrNone|none|unsafe|db)$/i;
 
 export interface SourceText {
   file: string;
@@ -927,6 +933,15 @@ class FileLowering {
       }
       if (from.module === '@nestjs/common' && name === 'Logger')
         set({ k: 'lib', pkg: 'pino', path: ['nest'] });
+      // `HttpService` of NestJS and `AxiosInstance` are axios: the same calls with the same arguments
+      else if (
+        (from.module === '@nestjs/axios' && from.name === 'HttpService') ||
+        (from.module === 'axios' && /^Axios(?:Instance|Static)?$/.test(from.name))
+      )
+        set({ k: 'lib', pkg: 'axios', path: ['default'] });
+      // an object of a company on the list, handed over by its type: `private stripe: Stripe`
+      else if (serviceOfPackage(from.module) !== undefined)
+        set({ k: 'lib', pkg: from.module, path: [from.name, 'new'] });
       else if (
         from.module === 'openai' ||
         from.module === '@anthropic-ai/sdk' ||
@@ -1621,7 +1636,7 @@ class FileLowering {
         callee: this.expr(node.tag),
         args: spans.map((s) => ({ e: this.expr(s.expression), pos: this.pos(s.expression) })),
       };
-      return this.queryResult(call, node);
+      return this.queryResult(this.withSql(call, node.template, node.tag), node);
     }
     if (ts.isYieldExpression(node))
       return node.expression
@@ -1723,7 +1738,86 @@ class FileLowering {
       const cls = this.options.program.classes.get(this.classes[this.classes.length - 1] ?? '');
       return { k: 'call', pos, callee: { k: 'super', pos, cls: cls?.id ?? '' }, args };
     }
-    return this.queryResult({ k: 'call', pos, callee: this.expr(callee), args }, node);
+    return this.queryResult(
+      this.withSql({ k: 'call', pos, callee: this.expr(callee), args }, node.arguments[0], callee),
+      node,
+    );
+  }
+
+  /** `pool.query('SELECT imie FROM klienci')`: the text says which columns of which table come back. */
+  private withSql(
+    call: Extract<Expr, { k: 'call' }>,
+    text: ts.Node | undefined,
+    callee: ts.Node,
+  ): Expr {
+    if (text === undefined) return call;
+    const { ts } = this;
+    // A text written at the call costs nothing to look at. A name is looked up only where the call
+    // is one that asks a database: the lookup of every first argument of every call is not free.
+    const name = ts.isPropertyAccessExpression(callee)
+      ? callee.name.text
+      : ts.isIdentifier(callee)
+        ? callee.text
+        : '';
+    const sql = this.sqlText(text, 0, ASKS_DATABASE.test(name));
+    if (sql !== undefined && isSelect(sql)) call.sql = readSql(sql) ?? 'unread';
+    return call;
+  }
+
+  /** The text of a query as far as the code writes it; a value put into it is a hole. */
+  private sqlText(node: ts.Node, depth: number, byName: boolean): string | undefined {
+    const { ts } = this;
+    if (depth > 6) return undefined;
+    if (ts.isStringLiteralLike(node)) return node.text;
+    if (ts.isTemplateExpression(node))
+      return node.head.text + node.templateSpans.map((s) => SQL_HOLE + s.literal.text).join('');
+    if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node))
+      return this.sqlText(node.expression, depth + 1, byName);
+    // sql`SELECT … WHERE id = ${id}` given to the call
+    if (ts.isTaggedTemplateExpression(node)) return this.sqlText(node.template, depth + 1, byName);
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      /^(?:trim|trimStart|trimEnd|join)$/.test(node.expression.name.text)
+    ) {
+      const { expression: of, name } = node.expression;
+      if (name.text !== 'join') return this.sqlText(of, depth + 1, byName);
+      // ['SELECT …', 'FROM …'].join(' ')
+      const [by] = node.arguments;
+      if (!ts.isArrayLiteralExpression(of) || (by !== undefined && !ts.isStringLiteralLike(by)))
+        return undefined;
+      const pieces = of.elements.map((e) => this.sqlText(e, depth + 1, byName));
+      if (pieces[0] === undefined) return undefined;
+      return pieces.map((s) => s ?? SQL_HOLE).join(by?.text ?? ',');
+    }
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+      const left = this.sqlText(node.left, depth + 1, byName);
+      // the text has to begin with what is written, or nobody knows whether it is a query
+      if (left === undefined) return undefined;
+      return left + (this.sqlText(node.right, depth + 1, byName) ?? SQL_HOLE);
+    }
+    // `{ text: 'SELECT …', values: [...] }` of pg
+    if (ts.isObjectLiteralExpression(node)) {
+      const text = node.properties.find(
+        (p): p is ts.PropertyAssignment =>
+          ts.isPropertyAssignment(p) &&
+          ts.isIdentifier(p.name) &&
+          (p.name.text === 'text' || p.name.text === 'sql'),
+      );
+      return text ? this.sqlText(text.initializer, depth + 1, byName) : undefined;
+    }
+    if (byName && ts.isIdentifier(node)) {
+      const decl = this.checker.getSymbolAtLocation(node)?.declarations?.[0];
+      const isConst =
+        decl !== undefined &&
+        ts.isVariableDeclaration(decl) &&
+        ts.isVariableDeclarationList(decl.parent) &&
+        (decl.parent.flags & ts.NodeFlags.Const) !== 0;
+      return isConst && decl.initializer
+        ? this.sqlText(decl.initializer, depth + 1, byName)
+        : undefined;
+    }
+    return undefined;
   }
 
   /** `db.$queryRaw<Order[]>`…``: the SQL is not read, but the code says what comes back. */

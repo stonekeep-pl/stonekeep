@@ -1,7 +1,7 @@
 import type { PluginCapabilities } from '../capabilities.js';
 
 /**
- * Based on the README of https://github.com/fakturownia/API (read 2026-12-19). The plugin ran only
+ * Based on the README of https://github.com/fakturownia/API (read in full on 2026-12-26). The plugin ran only
  * against local fakes, so nothing is above `mock`. Nothing that changes an invoice is implemented,
  * although the API offers it.
  */
@@ -134,7 +134,8 @@ export const fakturowniaCapabilities: PluginCapabilities = {
   permissions: ['kod autoryzacyjny API konta (węższych uprawnień nie sprawdzono)'],
   dryRun: 'reads_only',
   docs: [
-    { url: 'https://github.com/fakturownia/API/blob/master/README.md', checkedOn: '2026-12-19' },
+    { url: 'https://github.com/fakturownia/API/blob/master/README.md', checkedOn: '2026-12-26' },
+    { url: 'https://app.fakturownia.pl/api', checkedOn: '2026-12-26' },
     { url: 'https://github.com/fakturownia/API/blob/master/KSeF.md', checkedOn: '2026-12-19' },
     { url: 'https://fakturownia.pl/api', checkedOn: '2026-12-19' },
     // VAT Act, consolidated text, Art. 112: how long invoices are kept.
@@ -142,7 +143,7 @@ export const fakturowniaCapabilities: PluginCapabilities = {
   ],
   limitsPl: [
     'Sprawdzone tylko na lokalnej atrapie Fakturowni, nie na prawdziwym koncie.',
-    'Dokumentacja nie podaje limitów zapytań, kodów błędów ani treści odpowiedzi na usunięcie. Stonekeep czeka po odpowiedzi 429 i czyta wynik jeszcze raz.',
+    'Dokumentacja podaje tylko błąd 422 (odrzucona zmiana). Nie podaje limitów zapytań, odpowiedzi 401, 404 i 429 ani treści odpowiedzi na usunięcie. Stonekeep czeka po odpowiedzi 429 i czyta wynik jeszcze raz.',
     'Faktur Stonekeep nigdy nie zmienia, nie anuluje i nie usuwa. Faktury w KSeF też zostają.',
     'Przed wyczyszczeniem danych kontaktowych sprawdź, czy klient nie ma nieopłaconych faktur.',
     'Wydatków, dokumentów magazynowych i płatności Stonekeep nie sprawdza.',

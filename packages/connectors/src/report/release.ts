@@ -130,6 +130,11 @@ const WAY_KINDS: Partial<Record<ChangeKind, readonly [string, string]>> = {
   'new-path': ['Nowe miejsce, w którym dane mogą się zapisać', 'Kto to czyta i jak długo to leży?'],
   'masking-removed': ['Danych już się nie zakrywa', 'Czy odbiorca ma widzieć pełną wartość?'],
 };
+/** No mask was taken away: the places that hide the field are still there, and a new one does not. */
+const UNMASKED_ELSEWHERE = [
+  'W nowym miejscu danych się nie zakrywa, choć gdzie indziej są zakryte',
+  'Czy w tym miejscu ma być widać pełną wartość?',
+] as const;
 /** The same kind of change, when the data leaves and the code does not say where to. */
 const TO_UNKNOWN = [
   'Dane mogą wychodzić pod nieustalony adres',
@@ -382,7 +387,9 @@ export function buildReleaseReport(input: ReleaseReportInput): {
             ? TO_INNER
             : i.kind === 'new-recipient' && i.isName
               ? TO_UNKNOWN
-              : WAY_KINDS[i.kind];
+              : i.kind === 'masking-removed' && i.elsewhere
+                ? UNMASKED_ELSEWHERE
+                : WAY_KINDS[i.kind];
     const other = OTHER[i.kind];
     const fact = FACT[i.kind];
     const stopped = i.decision === 'block';

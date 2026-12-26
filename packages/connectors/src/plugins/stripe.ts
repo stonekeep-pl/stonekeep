@@ -134,6 +134,12 @@ const OTHER_MODE = /similar object exists in (live|test) mode/i;
 
 /** Fields that are unset by the update. Stripe answers with the customer as it is afterwards. */
 const CLEARED = ['name', 'email', 'phone', 'description', 'address', 'shipping'] as const;
+/**
+ * Two more fields with her name (https://docs.stripe.com/api/customers/object, read 2026-12-26). An
+ * account on an older API version does not know them and would refuse the whole update, so they are
+ * sent only when the customer that was read has them filled.
+ */
+const NEWER_NAMES = ['individual_name', 'business_name'] as const;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 
@@ -580,6 +586,11 @@ class StripeConnector implements SaasConnector {
           shipping: '',
           preferred_locales: '',
         };
+        const more = NEWER_NAMES.filter((f) => {
+          const value = (customer as unknown as Record<string, unknown>)[f];
+          return typeof value === 'string' && value !== '';
+        });
+        for (const f of more) form[f] = '';
         for (const key of Object.keys(customer.metadata ?? {})) form[`metadata[${key}]`] = '';
         form['metadata[stonekeep_anonymized]'] = 'true';
         await this.http.request({
@@ -599,7 +610,11 @@ class StripeConnector implements SaasConnector {
           proves: ({ body }) =>
             isRecord(body) &&
             body.id === customer.id &&
-            CLEARED.every((f) => body[f] === null || body[f] === ''),
+            // A name field that the answer still shows was not emptied, whether we sent it or not.
+            [...CLEARED, ...NEWER_NAMES].every(
+              (f) => body[f] === undefined || body[f] === null || body[f] === '',
+            ) &&
+            CLEARED.every((f) => f in body),
         });
       }
     }

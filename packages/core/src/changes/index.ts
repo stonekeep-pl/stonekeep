@@ -52,5 +52,13 @@ export {
   type ChangeFormatOptions,
   type GitlabIssue,
 } from './render.js';
+export {
+  changedEnvAddresses,
+  envAddresses,
+  findingsThroughEnv,
+  isServerEnvFile,
+  type EnvAddress,
+  type EnvChange,
+} from './env-files.js';
 export { recipientKey } from './transfers.js';
 export { verdictOf } from './verdict.js';

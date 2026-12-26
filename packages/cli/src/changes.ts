@@ -37,8 +37,12 @@ import {
   copyBaseFiles,
   createDataMap,
   dateInZone,
+  changedEnvAddresses,
   decodeSource,
   errorMessage,
+  findingsThroughEnv,
+  flowsConfigSchema,
+  isServerEnvFile,
   globToRegExp,
   identityKey,
   ignoredPaths,
@@ -75,6 +79,7 @@ import {
   type CheckResult,
   type FieldIdentity,
   type DataMap,
+  type EnvChange,
   type FlowsConfigInput,
   type LoadedChangePolicy,
   type NetworkCall,
@@ -375,13 +380,17 @@ export async function compareRevisions(root: string, options: CompareOptions): P
       };
     }),
     // the table was there and has a new column: the line about the table alone would not tell
-    ...checked.notAssessed.flatMap(({ table, columns, location }) =>
+    ...checked.notAssessed.flatMap(({ table, columns, location, added }) =>
       since(columnsOf(table)).isNew || cameToList(table, columns) !== undefined
         ? []
         : columns.flatMap((column): Unchecked[] => {
             const id = `${table}.${column}`;
             const text = `Pole „${id}” w tabeli, której nikt jeszcze nie ocenił`;
-            const { file, line } = location;
+            // the migration that added the column, and not the one that made the table
+            const { file, line } =
+              added !== undefined && Object.hasOwn(added, column)
+                ? (added[column] ?? location)
+                : location;
             return since([id]).isNew ? [{ kind: 'field', text, file, line, ...since([id]) }] : [];
           }),
     ),
@@ -880,6 +889,17 @@ async function codeTransfers(
       project: scope.project,
       projectFrom: 'configuration',
     };
+    // a `.env` file of the change can give a variable of the server another host
+    const envChanges = changedEnvAddresses(
+      here
+        .filter((f) => isServerEnvFile(f.path) && f.mode.startsWith('100'))
+        .flatMap((f) => {
+          const now = sourceText(join(config.root, f.path));
+          const before = base.readFile(f.movedFrom ?? f.path);
+          return now === undefined ? [] : [{ path: f.path, before, now }];
+        }),
+    );
+    const envUsed = new Set<EnvChange>();
     // one time for both versions: what the first one leaves goes to the second
     const until = performance.now() + PATHS_TIME_BUDGET_MS;
     let runs = different.length * (isSame ? 1 : 2);
@@ -938,7 +958,7 @@ async function codeTransfers(
         }
         for (const g of coverage.gaps)
           if (g.code === 'not_settled') for (const p of g.at) unsettled.add(p.file);
-          else if (g.code === 'unknown_value') {
+          else if (g.code === 'unknown_value' || g.code === 'free_text') {
             for (const one of g.at) unknownValues[side].push(one);
             if (side === 'now' && g.more !== undefined) isCut = true;
           } else if (g.code === 'unknown_piece')
@@ -977,6 +997,9 @@ async function codeTransfers(
       // finish is neither new nor gone, so it counts for both. So does a file that git ignores: it
       // is on this computer only, and no part of the change.
       const { before, now } = found;
+      const { http, targets } = flowsConfigSchema.parse(flows);
+      const throughEnv = findingsThroughEnv(now, envChanges, { ...http?.targets, ...targets });
+      for (const c of throughEnv.used) envUsed.add(c);
       out.before.push(
         ...transfersFromPaths(
           [...before, ...seenIn(now, nameBefore, new Set([...missed.before, ...outside]))],
@@ -985,7 +1008,11 @@ async function codeTransfers(
         ),
       );
       out.now.push(
-        ...transfersFromPaths([...now, ...seenIn(before, nameNow, missed.now)], scope, map),
+        ...transfersFromPaths(
+          [...now, ...throughEnv.findings, ...seenIn(before, nameNow, missed.now)],
+          scope,
+          map,
+        ),
       );
     }
     // A file can be out of reach for a moment while the folder is listed. Then the analysis does not know
@@ -1091,6 +1118,7 @@ async function codeTransfers(
         })),
         ...newUnknown(unknownValues, nameNow),
         ...newUnknown(unknownPieces, nameNow).map((u) => ({ ...u, isPiece: true as const })),
+        ...envNotes(envChanges, envUsed),
         {
           kind: 'code',
           text: `Kod: przeczytane pliki TypeScript, JavaScript i PHP: ${filesRead}, razem z przekazaniami między funkcjami i plikami. Innych języków ani kodu bibliotek nie sprawdzono.${changed.some((f) => isComponentFile(f.path)) ? ' Z komponentów Vue, Svelte i Astro przeczytano tylko skrypt w TypeScript.' : ''}`,
@@ -1109,6 +1137,38 @@ async function codeTransfers(
   } finally {
     if (temp !== undefined) removeTemporary(temp);
   }
+}
+
+/** Names of own addresses that frameworks use: nobody else is behind them. */
+const OWN_ENV =
+  /(?:^|_)(?:APP|SITE|FRONTEND|HOME|NEXTAUTH|SELF|BASE|PUBLIC)_(?:URL|URI|HOST|ORIGIN)$/i;
+
+/**
+ * What a `.env` file of the change does, in words: one line for each variable that data of a person leaves
+ * through, and one for all the others of a file.
+ */
+function envNotes(changes: readonly EnvChange[], used: ReadonlySet<EnvChange>): Unchecked[] {
+  const asked = changes
+    .filter((c) => used.has(c))
+    .map(({ file, line, name }): Unchecked => ({
+      kind: 'file',
+      text: `Plik z ustawieniami serwera wpisuje do zmiennej ${name} inny adres niż wcześniej, a przez tę zmienną wychodzą dane osobowe. Raport pyta więc o nowego odbiorcę. Z kodu nie widać, czy serwer czyta ten plik`,
+      file,
+      line,
+      isNew: true,
+    }));
+  const rest = changes.filter((c) => !used.has(c) && !OWN_ENV.test(c.name));
+  const others = [...new Set(rest.map((c) => c.file))].map((file): Unchecked => {
+    const names = rest.filter((c) => c.file === file).map((c) => c.name);
+    const more = names.length > 5 ? ` i jeszcze ${names.length - 5}` : '';
+    return {
+      kind: 'file',
+      text: `Plik z ustawieniami serwera wpisuje nowy adres do: ${names.slice(0, 5).join(', ')}${more}. W przeczytanym kodzie nie znaleziono danych osobowych, które wychodzą tą drogą`,
+      file,
+      isNew: true,
+    };
+  });
+  return [...asked, ...others];
 }
 
 /** The files that an import of a changed one can mean. Nothing outside of the folder is opened. */

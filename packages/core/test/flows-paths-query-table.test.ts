@@ -62,19 +62,38 @@ it('SELECT ... FROM klienci: only the fields of klienci', async () => {
 it('a query that does not name one table leaves the table open', async () => {
   for (const query of [
     'process.env.ZAPYTANIE ?? ""',
-    '"SELECT k.email, n.imie FROM klienci k JOIN newsletter n ON n.email = k.email"',
     '"SELECT email, imie FROM klienci, newsletter"',
-    '"SELECT k.email, n.imie FROM klienci k, newsletter n"',
     '"SELECT email, imie FROM klienci AS k, newsletter AS n WHERE k.id = n.id"',
-    `'SELECT k.email, n.imie FROM klienci k JOIN "newsletter" n ON n.email = k.email'`,
     `'SELECT email, imie FROM klienci UNION SELECT email, imie FROM "newsletter"'`,
-    '"SELECT email, imie FROM klienci WHERE id IN (SELECT id FROM newsletter)"',
     // A view, or a table that the map does not hold: nobody may be left out for that.
     '"SELECT email, imie FROM widok_osob"',
-    '"SELECT email, imie, EXTRACT(YEAR FROM ur) FROM klienci"',
     '"UPDATE klienci SET imie = imie RETURNING email, imie"',
   ])
     expect((await sources(query)).map((s) => s.fieldIds)).toEqual([[], []]);
+});
+
+// These six stood in the list above until the columns of a SELECT were read (see flows-paths-sql-rows): the
+// reader of then knew a query only by its one table, so every join was "open". A column that names its
+// table (`k.email`) says where it comes from, and a table inside WHERE or a FROM inside a function gives no
+// column, so the answer is the table and not a guess over every table with such a field.
+it('a column that names its table is a field of that table, also in a join', async () => {
+  for (const query of [
+    '"SELECT k.email, n.imie FROM klienci k JOIN newsletter n ON n.email = k.email"',
+    '"SELECT k.email, n.imie FROM klienci k, newsletter n"',
+    `'SELECT k.email, n.imie FROM klienci k JOIN "newsletter" n ON n.email = k.email'`,
+  ])
+    expect((await sources(query)).map((s) => s.fieldIds).sort()).toEqual([
+      ['klienci.email'],
+      ['newsletter.imie'],
+    ]);
+  for (const query of [
+    '"SELECT email, imie FROM klienci WHERE id IN (SELECT id FROM newsletter)"',
+    '"SELECT email, imie, EXTRACT(YEAR FROM ur) FROM klienci"',
+  ])
+    expect((await sources(query)).map((s) => s.fieldIds).sort()).toEqual([
+      ['klienci.email'],
+      ['klienci.imie'],
+    ]);
 });
 
 it('an alias, an order by two columns and a schema change nothing', async () => {

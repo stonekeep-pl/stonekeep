@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { rules } from './cases-heldout-2.mjs';
 import { BASE } from './project.mjs';
-import { allCases, project, summary } from './run.mjs';
+import { allCases, baseOf, project, summary } from './run.mjs';
 
 test('100 and 40 safe changes, 40 and 22 violations, no family in two parts', () => {
   const all = allCases(); // throws for a repeated case, a shared family or a missing expectation
@@ -17,6 +17,15 @@ test('100 and 40 safe changes, 40 and 22 violations, no family in two parts', ()
       [60, 24],
       [40, 16],
       [40, 22],
+    ],
+  );
+  // the parts written after 0.10.0: the named silences, and changes in the way shops are really written
+  assert.deepEqual(
+    ['luki', 'wlasne', 'nowicjusz'].map((part) => [count(part, true), count(part, false)]),
+    [
+      [16, 15],
+      [25, 25],
+      [4, 8],
     ],
   );
 });
@@ -46,7 +55,10 @@ test('every edit fits the base project and changes it', () => {
     );
     for (const c of allCases()) {
       cpSync(join(dir, 'a'), join(dir, 'b'), { recursive: true });
-      assert.doesNotThrow(() => c.edit(project(join(dir, 'b'))), `${c.family} / ${c.name}`);
+      // what a part adds to the shop is in its first commit too
+      const b = project(join(dir, 'b'));
+      for (const [f, text] of Object.entries(baseOf(c.part))) if (!(f in BASE)) b.add(f, text);
+      assert.doesNotThrow(() => c.edit(b), `${c.family} / ${c.name}`);
       rmSync(join(dir, 'b'), { recursive: true, force: true, maxRetries: 5 });
     }
   } finally {

@@ -16,6 +16,27 @@ export const SOCKETS: Readonly<Record<string, RegExp | undefined>> = {
   WebTransport: /^$/,
 };
 
+/**
+ * Packages that give such a connection, for Node and for a page: the export `makes` it, constructed or
+ * called with the address first, and it behaves like `as`, an object of `SOCKETS` or of `PACKAGE_SOCKETS`.
+ * Sources: the README of each package at npmjs.com.
+ */
+export const SOCKET_PACKAGES: Readonly<Record<string, { makes: RegExp; as: string } | undefined>> =
+  {
+    ws: { makes: /^(?:default|WebSocket)$/, as: 'WebSocket' },
+    'isomorphic-ws': { makes: /^(?:default|WebSocket)$/, as: 'WebSocket' },
+    'reconnecting-websocket': { makes: /^default$/, as: 'WebSocket' },
+    partysocket: { makes: /^(?:default|WebSocket)$/, as: 'WebSocket' },
+    'socket.io-client': { makes: /^(?:default|io|connect|Manager)$/, as: 'socket.io' },
+  };
+/**
+ * What such an object of a package sends with. No type of the code is called like this, so a socket that
+ * a server of socket.io hands over (`client: Socket`, the browser of the visitor) is none of them.
+ */
+export const PACKAGE_SOCKETS: Readonly<Record<string, RegExp | undefined>> = {
+  'socket.io': /^(?:emit|emitWithAck|send)$/,
+};
+
 /** Calls of a browser, without `window.` before them. The number is the argument with the address. */
 export const BROWSER_CALLS: Readonly<Record<string, number | undefined>> = {
   open: 0,

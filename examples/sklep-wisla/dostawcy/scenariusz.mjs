@@ -203,7 +203,7 @@ async function scenariusz({ work, stops, say, projekt, dane, zgoda, poPrzebiegu 
   uslugi.faults.push({
     service: 'getresponse',
     method: 'GET',
-    path: /^\/v3\/contacts$/,
+    path: /^\/v3\/campaigns\/\w+\/contacts$/,
     times: 1,
     how: 429,
   });

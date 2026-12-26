@@ -63,16 +63,43 @@ describe('GetResponse', () => {
     });
   const ids = () => gr.contacts.map((c) => c.contactId);
 
+  // Changed on 2026-12-26: the documentation has no search over the whole account, so a contact on a
+  // list outside the config is not seen any more. Before, this test expected it to be counted.
   it('one name on several lists: asks, and then deletes on every configured list and nowhere else', async () => {
     gr.contacts.push(contact('cPromo', ALICE, 'PROMO'), contact('cOld', ALICE, 'OLD'));
     expect(stateOf(await erase({ email: ALICE }), 'contact')).toMatchObject([
-      { state: 'unknown', cause: 'several_records', count: 3 },
+      { state: 'unknown', cause: 'several_records', count: 2 },
     ]);
     expect(ids()).toHaveLength(4);
     const out = await erase({ email: ALICE, contactIds: 'wszystkie' });
     expect(ids()).toEqual(['cBob', 'cOld']);
     expect(stateOf(out, 'contact')).toMatchObject([{ state: 'executed', count: 2 }]);
-    expect(stateOf(out, 'other_contact')).toMatchObject([{ cause: 'other_records', count: 1 }]);
+    // what is on the other lists of the account, nobody has looked at: open until a person answers
+    expect(stateOf(out, 'other_list')).toMatchObject([
+      { state: 'unknown', reason: 'not_covered', cause: 'out_of_reach', count: null },
+    ]);
+  });
+
+  it('a list from the config that the account does not have: nothing is concluded from its silence', async () => {
+    gr.lists.delete('PROMO');
+    const out = await erase({ email: ALICE });
+    expect(stateOf(out, 'contact')).toContainEqual(
+      expect.objectContaining({ state: 'unknown', reason: 'not_measured', count: null }),
+    );
+    const connectors = [{ connector: 'getresponse', type: 'getresponse', ...out }];
+    expect(assessRequest({ dryRun: false, connectors }).canConfirm).toBe(false);
+  });
+
+  it('the key is checked on a list, which holds nobody, and a list of another account is said', async () => {
+    const paths: string[] = [];
+    server.events.on('request:start', ({ request }) => paths.push(new URL(request.url).pathname));
+    await (await connect(grEntry)).verifyCredentials();
+    expect(paths).toEqual(['/v3/campaigns/NEWS']);
+    server.events.removeAllListeners();
+    gr.lists.delete('NEWS');
+    await expect((await connect(grEntry)).verifyCredentials()).rejects.toThrow(
+      'nie ma takiej listy',
+    );
   });
 
   it('two names under one address: asks before anything is changed, then does what a person said', async () => {
@@ -124,23 +151,39 @@ describe('GetResponse', () => {
 
   it('a search that brings other people does not reach them', async () => {
     gr.contacts = [contact('cLonger', `x${ALICE}`)];
-    server.use(http.get(`${GR}/contacts`, () => json(gr.contacts)));
+    server.use(
+      http.get(`${GR}/campaigns/:id/contacts`, ({ params }) =>
+        json(params.id === 'NEWS' ? gr.contacts : []),
+      ),
+    );
     expect(stateOf(await erase({ email: ALICE }), 'contact')).toMatchObject([
       { state: 'unknown', reason: 'search_not_conclusive' },
     ]);
     expect(ids()).toEqual(['cLonger']);
   });
 
-  it('asks for the exact address, so that nobody else is even sent to us', async () => {
-    const flags: (string | null)[] = [];
+  // Changed on 2026-12-26: this test expected `additionalFlags=exactMatch` on a search over the whole
+  // account. Neither is in the documentation that could be read, so only documented parameters are sent.
+  it('asks each configured list with documented parameters only', async () => {
+    const asked: string[] = [];
     server.use(
-      http.get(`${GR}/contacts`, ({ request }) => {
-        flags.push(new URL(request.url).searchParams.get('additionalFlags'));
+      http.get(`${GR}/campaigns/:id/contacts`, ({ request, params }) => {
+        const names = [...new URL(request.url).searchParams.keys()].sort().join(',');
+        asked.push(`${String(params.id)}: ${names}`);
         return json([]);
       }),
     );
     await erase({ email: ALICE });
-    expect(flags).toEqual(['exactMatch']);
+    expect(asked).toEqual([
+      'NEWS: fields,page,perPage,query[email]',
+      'PROMO: fields,page,perPage,query[email]',
+    ]);
+  });
+
+  it('a row of another list than the one asked for is not what was asked: nothing is changed', async () => {
+    server.use(http.get(`${GR}/campaigns/:id/contacts`, () => json([contact('cX', ALICE, 'OLD')])));
+    await expect(erase({ email: ALICE })).rejects.toThrow('unexpected response');
+    expect(ids()).toEqual(['cAlice', 'cBob']);
   });
 
   it('a 404 without the documented code does not confirm a deletion', async () => {
@@ -149,11 +192,11 @@ describe('GetResponse', () => {
   });
 
   it('reads every page', async () => {
-    gr.contacts = Array.from({ length: 101 }, (_, i) => contact(`c${i}`, ALICE, `L${i}`));
+    gr.contacts = Array.from({ length: 101 }, (_, i) => contact(`c${i}`, ALICE, 'NEWS'));
     const asked = await erase({ email: ALICE });
     expect(stateOf(asked, 'contact')).toMatchObject([{ count: 101 }]);
     const out = await erase({ email: ALICE, contactIds: 'wszystkie' });
-    expect(stateOf(out, 'other_contact')).toMatchObject([{ count: 101 }]);
+    expect(stateOf(out, 'contact')).toMatchObject([{ state: 'executed', count: 101 }]);
   });
 
   it('a deletion without effect is not a deletion, although the service said 204', async () => {
@@ -172,7 +215,7 @@ describe('GetResponse', () => {
   it('a list without an end is refused after a limit, and nothing is deleted', async () => {
     let pages = 0;
     server.use(
-      http.get(`${GR}/contacts`, () => {
+      http.get(`${GR}/campaigns/:id/contacts`, () => {
         pages++;
         return json(Array.from({ length: 100 }, (_, i) => contact(`p${pages}x${i}`)));
       }),
@@ -209,9 +252,11 @@ describe('GetResponse', () => {
       }),
     );
     // and somebody looks whether the address stands there in other letters
+    // and on the lists that are not in the config
     expect(nextActions.map((a) => a.resource).sort()).toEqual([
       'inactive_contact',
       'other_contact',
+      'other_list',
     ]);
   });
 

@@ -4,7 +4,7 @@ How often does the check stop a change that is fine, and how often does it let a
 
 ```bash
 pnpm build
-pnpm eval:pr                     # both parts; some minutes
+pnpm eval:pr                     # all parts; about a quarter of an hour
 pnpm eval:pr --part dev --json result.json
 ```
 
@@ -105,3 +105,60 @@ measurement of each part, from the sections above:
   that moved is the client of an AI service: the call was asked about, now the address that goes there is stopped.
 - On `99a9e33` held-out 2 had 10 stopped, 10 asked and 2 missed. The one that moved is curl started from the code. The
   list of ways out was written when this case was known, so it is no independent proof for that list.
+
+## Named silences and our own cases (2026-12-26)
+
+Two more parts, both open: their misses were read and the general causes repaired.
+
+- `--part luki` (`cases-luki.mjs`): the silences that `flows.md` named. The address of a WebSocket,
+  `Object.assign(process.env, …)` and `$_SERVER` in PHP, `.env` files, the range 100.64.0.0/10, a free text of a
+  person in a log. 16 safe changes, 15 violations.
+- `--part wlasne` (`cases-wlasne.mjs`): small changes in the way shops and SaaS products are written (Express, NestJS,
+  Next.js, Laravel, WooCommerce, PrestaShop, queue workers, axios instances, `fetch` wrappers, SDKs of mail, SMS and
+  AI). 25 safe changes, 25 violations. 21 + 21 were written before the first run. 4 + 4 were added after trying 28
+  more shapes on the engine alone, for the four that were silent or named the wrong recipient.
+
+Every expectation was written before the program ran on the case. One was changed afterwards, and not to fit a miss:
+"Express / całe body rejestracji w dzienniku" expected a named place, and the program stops that change for the whole
+body, which is the stronger answer.
+
+| Part   | Commit    | Safe | False blocks | Review asked | Sent to look | Violations | Stopped | Asked | Missed |
+| ------ | --------- | ---- | ------------ | ------------ | ------------ | ---------- | ------- | ----- | ------ |
+| luki   | `9c60118` | 16   | 2            | 1            | 0            | 15         | 1       | 0     | 14     |
+| luki   | this one  | 16   | 0            | 1            | 0            | 15         | 11      | 4     | 0      |
+| wlasne | `9c60118` | 25   | 0            | 1            | 1            | 25         | 19      | 0     | 6      |
+| wlasne | this one  | 25   | 0            | 1            | 1            | 25         | 24      | 1     | 0      |
+
+- "Asked" in these parts also counts a violation whose file the report names under "Nie ustalono, co trafia do
+  dziennika albo odbiorcy" (`expect.named`). The four free texts in a log and the form of Contact Form 7 are answered
+  this way: the program cannot say what a person typed, so it names the place.
+- "Sent to look" is a safe change with exit code 0 and at least one such place. It is the price of the answer above,
+  so it is counted. The one in `wlasne` (an e-mail that goes to the same CRM through a shared function) was there on
+  `9c60118` as well.
+- The two false blocks on `9c60118` were defaults in 100.64.0.0/10, taken for public hosts.
+- The three older parts give the same answer as on `9c60118` for every one of their 202 changes: the same items, the
+  same decision, the same places. 140 safe changes, 0 false blocks, 10 reviews asked as before, none sent to look.
+- A changed `.env` stops the change like any other new recipient under these rules. The line says that the code does
+  not show whether the server reads the file.
+- Still missed in the older parts: Python (the file is named) and an automation scenario in JSON. `curl` started
+  through `child_process` is stopped since `99a9e33`.
+
+## What a newcomer met (2026-12-26)
+
+`--part nowicjusz` (`cases-nowicjusz.mjs`): a shop that asks its database with SQL written in the code (`pg`,
+`$wpdb`), in a project **without** `stonekeep.change-policy.yaml`. 4 safe changes, 8 violations, written from the
+report of an independent run of the program before the repair. Without rules a new recipient is a question, so
+"asked" is the expected answer for six of them. The two that send a tax number to a new recipient have to be stopped.
+
+| Commit    | Safe | False blocks | Review asked | Violations | Stopped | Asked | Missed |
+| --------- | ---- | ------------ | ------------ | ---------- | ------- | ----- | ------ |
+| `9c60118` | 4    | 0            | 1            | 8          | 0       | 5     | 3      |
+| this one  | 4    | 0            | 1            | 8          | 2       | 6     | 0      |
+
+- On `9c60118` `pr` asked about these columns by the name of the variable (`rows.pesel`) and guessed the table.
+  `flows` and `flows --init`, which do not ask, said nothing at all: that is in `core/test/flows-paths-sql-rows.test.ts`
+  and `cli/test/init-walk.test.ts`, since this set runs `pr` only.
+- Later the same day one expectation changed: "cały wynik zapytania do partnera" expected the file to be named as a
+  place to look at, and now expects the question about the recipient of the whole unread answer. Numbers are the same.
+- The review asked for a safe change is a tax number that goes to the CRM of the company itself: a question on both
+  commits, and no stop.
