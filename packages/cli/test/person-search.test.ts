@@ -66,7 +66,7 @@ describe('what the program writes is never refused', () => {
     expect(findPerson('raport-wydania.json', { fromKey: mark }, [])).toBeUndefined();
   });
 
-  it.each(['sprawa', 'wydanie', 'ankieta', 'sprawa-po-awarii'])(
+  it.each(['sprawa', 'sprawa-starsza-wersja', 'wydanie', 'ankieta', 'sprawa-po-awarii'])(
     'every id in a real file is in the list, so no new one can wait for an unlucky day: %s',
     (name) => {
       const file = fileURLToPath(new URL(`./most/${name}.json`, import.meta.url));
@@ -94,7 +94,7 @@ describe('what the program writes is never refused', () => {
 });
 
 describe('what the program counts and measures', () => {
-  it.each(['sprawa', 'wydanie', 'ankieta', 'sprawa-po-awarii'])(
+  it.each(['sprawa', 'sprawa-starsza-wersja', 'wydanie', 'ankieta', 'sprawa-po-awarii'])(
     'no number in a real file is mistaken for the customer with that number: %s',
     (name) => {
       const file = fileURLToPath(new URL(`./most/${name}.json`, import.meta.url));

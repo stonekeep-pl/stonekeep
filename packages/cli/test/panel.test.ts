@@ -58,6 +58,22 @@ function change(path: string, edit: (v: never) => unknown): void {
   edit(v);
   put(path, JSON.stringify(v, null, 2));
 }
+/**
+ * Writes into the case report the sum of this run report, as `report create` would have for it;
+ * without a text the sum is taken out, as in a case report of an older version.
+ */
+function sum(text: string | undefined): void {
+  change('sprawa/raport-sprawy/zalacznik-techniczny.json', (a: { deletionSha256?: string }) => {
+    if (text === undefined) delete a.deletionSha256;
+    else a.deletionSha256 = sha(text);
+  });
+  const appendix = read('sprawa/raport-sprawy/zalacznik-techniczny.json');
+  change('sprawa/raport-sprawy/manifest.json', (m: { files: { path: string; sha256: string }[] }) =>
+    m.files
+      .filter((f) => f.path === 'zalacznik-techniczny.json')
+      .forEach((f) => (f.sha256 = sha(appendix))),
+  );
+}
 const CASE = [
   ...['panel', 'plik', '--typ', 'sprawa', '--project', 'sklep-wisla'],
   ...['--raport', 'sprawa/raport.json', '--ocena', 'sprawa/ocena.json'],
@@ -131,10 +147,13 @@ describe('panel plik', () => {
       '663f584d-3e7c-4131-b26e-abd862a53149.739.1797716875235.fakturownia,payu.f600401732a8b16702f268bcfa7eed28';
     const hint = `Uruchom razem z --finish-earlier-erasure ${code}`;
     change('sprawa/raport.json', (r: { hints: string[] }) => (r.hints = [hint]));
+    // The sample knows the sum of its run report, so the case report is made for the changed one.
+    sum(read('sprawa/raport.json'));
     expect((await run(...CASE)).code).toBe(0);
     rmSync(at('do-panelu.json'));
     const phone = `${hint}, tel. 000 000 191`;
     change('sprawa/raport.json', (r: { hints: string[] }) => (r.hints = [phone]));
+    sum(read('sprawa/raport.json'));
     expect((await run(...CASE)).err).toContain('raport.json: są tu dane osoby');
   });
 
@@ -226,22 +245,10 @@ describe('panel plik', () => {
   });
 
   it('a report that changed after the case report was made is not signed', async () => {
+    // A case report of an older version carries no sum of the run report.
+    sum(undefined);
     expect((await run(...CASE)).out).toContain('nie zna sumy raportu z wykonania');
     rmSync(at('do-panelu.json'));
-    const sum = (text: string) => {
-      change(
-        'sprawa/raport-sprawy/zalacznik-techniczny.json',
-        (a: { deletionSha256: string }) => (a.deletionSha256 = sha(text)),
-      );
-      const appendix = read('sprawa/raport-sprawy/zalacznik-techniczny.json');
-      change(
-        'sprawa/raport-sprawy/manifest.json',
-        (m: { files: { path: string; sha256: string }[] }) =>
-          m.files
-            .filter((f) => f.path === 'zalacznik-techniczny.json')
-            .forEach((f) => (f.sha256 = sha(appendix))),
-      );
-    };
     sum(read('sprawa/raport.json'));
     expect((await run(...CASE)).out).toContain('to ten sam plik');
     rmSync(at('do-panelu.json'));
@@ -267,6 +274,21 @@ describe('panel plik', () => {
     change('sprawa/ocena.json', edit);
     const r = await run(...CASE);
     expect([r.code, r.err.includes('Ocena nie wynika z tego raportu')]).toEqual([2, true]);
+  });
+
+  it('an assessment made before the program knew a place to check is refused, with the way on', async () => {
+    // Made on 19.12.2026, before GetResponse had the manual step for the lists outside the config.
+    for (const f of (JSON.parse(sample('sprawa-starsza-wersja')) as Bridge).files)
+      if (!f.path.startsWith('podpis-')) put(`sprawa/${f.path}`, f.text);
+    const old = JSON.parse(read('sprawa/ocena.json')) as Assessment & { decision: string };
+    expect(old.decision).toBe('closable');
+    expect(JSON.stringify(old)).not.toContain('other_list');
+    const r = await run(...CASE);
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('Ocena nie wynika z tego raportu');
+    expect(r.err).toContain('ocenę zrobiła starsza wersja programu, a ta zna więcej miejsc');
+    expect(r.err).toMatch(/stonekeep(\.cmd)? request-status <raport\.json> --json/);
+    expect(existsSync(at('do-panelu.json'))).toBe(false);
   });
 
   it('refuses a key that stands twice: the first value would hide from everybody', async () => {
