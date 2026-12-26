@@ -41,7 +41,7 @@ export function listed<T>(items: readonly T[], row: (item: T) => string, lang: L
 }
 
 /** What the built-in rules call the kinds of personal data. */
-const CATEGORIES = [
+export const CATEGORIES = [
   ...['contact', 'credential', 'demographic', 'financial', 'government_id', 'health'],
   ...['identity', 'location', 'online_identifier', 'other', 'special_category'],
 ];
@@ -147,12 +147,15 @@ function questions(all: readonly FieldToCheck[], lang: Lang, whole: boolean): st
   const t = TEXT[lang];
   const hint = (f: FieldToCheck): string =>
     f.category !== undefined ? t.maybe(t.category(f.category)) : '';
-  if (all.length < GROUPED)
-    return all
-      .map((f) => `  ${printable(f.id)}  ${at(f.location)}  ${t.why[f.why]}${hint(f)}\n`)
-      .join('');
   const [first] = all;
   if (!first) return '';
+  // one or two questions keep a row each, and the table still gets its entry to paste
+  if (all.length < GROUPED)
+    return (
+      all
+        .map((f) => `  ${printable(f.id)}  ${at(f.location)}  ${t.why[f.why]}${hint(f)}\n`)
+        .join('') + twoWays(tableOf(first), all, t)
+    );
   // what is more likely personal comes first, and is not cut off
   const order = ['retyped', 'unclear', 'free_text', 'unrecognised'] as const;
   const sorted = order.flatMap((why) => all.filter((f) => f.why === why));
@@ -237,8 +240,7 @@ export function openLines(
         .map((fields) => questions(fields, lang, all))
         .join('') +
       (tables.length > most ? `${t.moreTables(tables.length - most)}\n` : '') +
-      `${t.toCheckHow}\n` +
-      (tables.some((fields) => fields.length >= GROUPED) ? `${t.oneLineOneTable}\n` : '');
+      `${t.toCheckHow}\n${t.oneLineOneTable}\n`;
   }
   if (notAssessed.length > 0)
     out +=
@@ -257,6 +259,9 @@ export function openLines(
       `\n${t.notChecked(notChecked.length)}\n` +
       listed(notChecked, (n) => `  ${at(n)}  ${printable(t.what(n))}\n`, lang) +
       `${t.notCheckedHow}\n`;
+  // once in a run, where the entries are: the code is what is typed, and nobody knows it by heart
+  if (toCheck.length > 0 || notAssessed.length > 0)
+    out += `${t.categoryCodes(CATEGORIES.map((code) => [code, t.category(code)]))}\n`;
   return out + passedLines(passedOver, lang);
 }
 

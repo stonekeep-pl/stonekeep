@@ -91,6 +91,8 @@ export const EN: ScanTexts = {
     `  ... and ${n} more tables (all of them, with the lines to paste: stonekeep scan --pytania; full list: --json)`,
   oneLineOneTable:
     'One pasted line settles only the columns it names. A new column in that table comes back as a question, and the line changes nothing that was found.',
+  categoryCodes: (codes) =>
+    `Codes that "category" takes: ${codes.map(([code]) => code).join(', ')}.`,
   noReason: (n) =>
     `Columns settled as "no personal data" without a reason: ${n}. The decisions hold. In stonekeep.config.json they have an empty "reason: ". Write there why that is so and who decided it.`,
   maybe: (category) => ` (perhaps ${category})`,

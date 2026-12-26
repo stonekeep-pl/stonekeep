@@ -49,6 +49,8 @@ export interface ScanTexts {
   oneLineOneTable: string;
   /** Decisions "no personal data" whose reason is still the empty one of the pasted line. */
   noReason: (n: number) => string;
+  /** The codes that "category" takes, each with its name. */
+  categoryCodes: (codes: readonly (readonly [string, string])[]) => string;
   why: Record<FieldToCheck['why'], string>;
   maybe: (category: string) => string;
   notChecked: (n: number) => string;
@@ -203,6 +205,8 @@ export const PL: ScanTexts = {
     `  ... i jeszcze tabele: ${n} (wszystkie, z wierszami do wklejenia: stonekeep scan --pytania; pełna lista: --json)`,
   oneLineOneTable:
     'Jeden wklejony wiersz rozstrzyga tylko kolumny, które wymienia. Nowa kolumna w tej tabeli wróci jako pytanie, a tego, co znaleziono, wiersz nie zmienia.',
+  categoryCodes: (codes) =>
+    `Kody do wpisania w „category” (wpisuje się kod, nie polską nazwę): ${codes.map(([code, name]) => `${code} (${name})`).join(', ')}.`,
   noReason: (n) =>
     `Kolumny uznane za wolne od danych osobowych bez podanego powodu: ${n}. Decyzje obowiązują. W stonekeep.config.json mają puste „powód: ”. Dopisz tam, dlaczego tak jest i kto tak zdecydował.`,
   maybe: (category) => ` (może: ${category})`,
