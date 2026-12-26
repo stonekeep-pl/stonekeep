@@ -227,7 +227,8 @@ describe('declarations of the built-in plugins', () => {
   it('the state table claims no real account and no erasure where there is none', () => {
     const rows = buildStateModel(declared);
     expect(rows.map((r) => r.type).sort()).toEqual([
-      ...['auth0', 'fakturownia', 'getresponse', 'mailchimp', 'payu', 'przelewy24', 'stripe'],
+      ...['auth0', 'baselinker', 'fakturownia', 'getresponse', 'mailchimp', 'payu'],
+      ...['przelewy24', 'stripe'],
     ]);
     for (const r of rows) {
       expect(r.checkedPl).toContain('prawdziwe konto: dotąd nie');
