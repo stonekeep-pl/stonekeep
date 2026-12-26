@@ -5,7 +5,9 @@ Pokazuje nowe pola z danymi osobowymi, nowych odbiorców, przekazania do usług 
 i zmienione okresy przechowywania. Każdą zmianę ocenia według zasad, które ustalił klient.
 
 Polecenie niczego nie wysyła i nie zmienia projektu. Pliki z kodem (TypeScript, JavaScript, PHP) z wersji bazowej zapisuje na czas
-pracy w folderze tymczasowym i potem go usuwa.
+pracy w folderze tymczasowym i potem go usuwa. Po przerwanym przebiegu sprząta tylko foldery, które sam utworzył
+i których proces już nie działa. Folder o innej nazwie zaczynającej się od `stonekeep-`, także po starszej wersji programu,
+zostaje: można go usunąć ręcznie.
 
 Wynik to pytania do ludzi. Nowe pole nie dowodzi, że dane są już zbierane. Droga w kodzie nie dowodzi, że
 dane wysłano. Stonekeep nie wskazuje podstawy prawnej.

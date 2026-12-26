@@ -391,6 +391,31 @@ it('the second report of a committed project is about the same version, and says
   expect((await release('r3')).json.to.label).toContain('nie ma jeszcze w repozytorium');
 });
 
+it('the warning about names says that it means texts typed into the report, not fields of the schema', async () => {
+  const r = await release('r1');
+  expect(r.err).toContain(
+    'w tekstach, które trafiają do raportu (odpowiedzi z zasad, nazwa klienta i projektu, nazwy plików)',
+  );
+  expect(r.err).toContain('To nie dotyczy pól schematu');
+  // the short sentence that contradicted a recognised "imie" is gone
+  expect(r.err).not.toContain('program nie rozpoznaje imion ani nazwisk.');
+  expect(r.out).not.toContain('nie rozpoznaje');
+});
+
+it('the list of files of init, which scan writes beside the map, is no change of the project', async () => {
+  // as `scan` leaves it when only the map was committed: the note of the program differs, nothing else
+  write('stonekeep-files.json', '{"version":1,"files":[]}\n');
+  commit('lista');
+  write('stonekeep-files.json', '{"version":1,"files":[],"x":1}\n');
+  expect(git('status', '--porcelain').trim()).toBe('M stonekeep-files.json');
+  const only = await release('r1');
+  expect(only.json.to.label).toBe('bieżąca wersja');
+  expect(only.html).not.toContain('nie ma jeszcze w repozytorium');
+  // a file that only ends like it is a file of the project, and a change
+  write('moje-stonekeep-files.json', '{}\n');
+  expect((await release('r3')).json.to.label).toContain('nie ma jeszcze w repozytorium');
+});
+
 describe('words of the owner (review of the owner reading)', () => {
   it('says that nothing blocks and that questions wait, in the report and in what the command prints', async () => {
     const r = await release('r');

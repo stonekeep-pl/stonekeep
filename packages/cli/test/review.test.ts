@@ -161,6 +161,8 @@ describe('check --base: a version compared with itself', () => {
       const r = await run('check', '--base', base);
       expect(r.code).toBe(0); // CI on the base branch itself does this with every push
       expect(r.out).toContain('Porównano wersję z nią samą');
+      expect(r.out).toContain('których jeszcze nie zapisano w repozytorium (bez git commit)');
+      expect(r.out).toContain('podaj starszą wersję, np. --base HEAD~1');
       expect(r.out).not.toContain('brak zmian względem');
     }
   });

@@ -75,3 +75,83 @@ it('does not touch a copy that a migration has made, and --dry-run and --json st
   expect(() => JSON.parse(r.out) as object).not.toThrow();
   expect(read(COPY)).toBe('{"own":1}');
 });
+
+// A project that `init` of this program made has no map that 0.9.0 ever read: nothing to copy, nothing to say.
+it('a project made by init gets version 2 without a copy and without a word about an older version', async () => {
+  rmSync(join(dir, MAP));
+  expect((await run('init', '--ci', 'none')).code).toBe(0);
+  expect(version()).toBe(1);
+  write(
+    'stonekeep.config.json',
+    JSON.stringify({ overrides: { 'wpisy_qx.miara_qz': { ignore: true, note: 'powód: miara' } } }),
+  );
+  const first = await run('scan', '--lang', 'pl');
+  expect(version()).toBe(2);
+  expect(existsSync(join(dir, COPY))).toBe(false);
+  expect(first.all()).not.toMatch(/0\.9\.0|wersję 2|starsza wersja|mapa-kopia/);
+  // the decision is taken back: version 1 again, and still nobody speaks of an older program
+  write('stonekeep.config.json', JSON.stringify({ overrides: {} }));
+  for (const command of ['scan', 'check', 'scan']) {
+    const r = await run(command, '--lang', 'pl');
+    expect(r.all(), command).not.toMatch(/0\.9\.0|starsza wersja|mapa-kopia/);
+  }
+  expect(existsSync(join(dir, COPY))).toBe(false);
+});
+
+it('a map that was there before init is still treated as one that 0.9.0 may read', async () => {
+  // the map of beforeEach was written by a scan, so init leaves it out of its list
+  expect((await run('init', '--ci', 'none')).code).toBe(0);
+  const before = read(MAP);
+  decide();
+  const first = await run('scan', '--lang', 'pl');
+  expect(first.all()).toContain('Stonekeep 0.9.0 nie przeczyta już tej mapy');
+  expect(first.out).toContain(`git add ${COPY}`);
+  expect(existsSync(join(dir, COPY))).toBe(true);
+  expect((await run('migracja', '--undo')).code).toBe(0);
+  expect(read(MAP)).toBe(before);
+});
+
+it('this program taking its own decision back is not called the work of an older one', async () => {
+  decide();
+  await run('scan');
+  expect(existsSync(join(dir, COPY))).toBe(true);
+  write('stonekeep.config.json', JSON.stringify({ overrides: {} }));
+  const back = await run('scan', '--lang', 'pl');
+  expect(back.all()).not.toContain('starsza wersja');
+  // the copy is there, so the map stays of the version it has
+  expect(version()).toBe(2);
+  expect((await run('check', '--lang', 'pl')).all()).not.toContain('starsza wersja');
+  // an older program that writes version 1 over it is still noticed
+  const map = JSON.parse(read(MAP)) as { version: number };
+  write(MAP, JSON.stringify({ ...map, version: 1 }));
+  expect((await run('check', '--lang', 'pl')).all()).toContain('Mapę zapisała starsza wersja');
+});
+
+it('init --force over a map of 0.9.0 does not make it a map created here: the copy and the way back stay', async () => {
+  // a map as 0.9.0 wrote it: version 1, and a field that the schema of today no longer has
+  const old = JSON.parse(read(MAP)) as { fields: Record<string, unknown>[] };
+  const [first] = old.fields;
+  write(
+    MAP,
+    `${JSON.stringify({ ...old, fields: [...old.fields, { ...first, id: 'klienci.stary', field: 'stary' }] }, null, 2)}\n`,
+  );
+  expect((await run('init', '--ci', 'none', '--force')).code).toBe(0);
+  expect(version()).toBe(1);
+  const listed = JSON.parse(read('stonekeep-files.json')) as { files: { path: string }[] };
+  expect(listed.files.map((f) => f.path)).not.toContain(MAP);
+  const before = read(MAP);
+  // init wrote settings of its own: the decision goes into them
+  const settings = JSON.parse(read('stonekeep.config.json')) as Record<string, unknown>;
+  write(
+    'stonekeep.config.json',
+    JSON.stringify({ ...settings, overrides: { 'wpisy_qx.miara_qz': { ignore: true } } }),
+  );
+  const first2 = await run('scan', '--lang', 'pl');
+  expect(version()).toBe(2);
+  expect(first2.all()).toContain('Stonekeep 0.9.0 nie przeczyta już tej mapy');
+  expect(first2.out).toContain(`git add ${COPY}`);
+  expect(existsSync(join(dir, COPY))).toBe(true);
+  expect((await run('migracja', '--undo')).code).toBe(0);
+  expect(read(MAP)).toBe(before);
+  expect(existsSync(join(dir, COPY))).toBe(false);
+});

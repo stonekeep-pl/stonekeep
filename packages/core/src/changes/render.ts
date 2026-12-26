@@ -30,7 +30,7 @@ export const RECORD_COLUMNS = 'Nowe kwoty, daty i podobne kolumny w tabelach o l
 const KIND: Readonly<Record<ChangeKind, { title: string; ask: string }>> = {
   'unmapped-field': {
     title: 'Pole z danymi osobowymi, którego nie ma w mapie danych',
-    ask: 'Uruchom `stonekeep scan` i dodaj plik mapy do tej zmiany.',
+    ask: 'Uruchom `stonekeep scan` i dodaj do tej zmiany każdy plik, który zapisze: mapę, a razem z nią stonekeep-files.json, jeśli projekt go ma.',
   },
   'new-field': {
     title: 'Nowe pole z danymi osobowymi',
@@ -308,13 +308,23 @@ const place = (i: ChangeItem): string =>
 
 const of = (r: ChangeReview, d: Decision): ChangeItem[] => r.items.filter((i) => i.decision === d);
 
+/**
+ * What happened when the base is the checked commit: said so that a first user knows it is no failure, and
+ * what the comparison still shows (the working copy is read, so work without a commit is seen).
+ */
+export const SELF_PL =
+  'Porównano wersję z nią samą: wersja podana w --base to ta, na której teraz pracujesz. Widać więc tylko zmiany, których jeszcze nie zapisano w repozytorium (bez git commit), a zapisanych nie.';
+/** The next step, when nothing at all was seen. */
+export const SELF_NEXT_PL =
+  'Żeby zobaczyć wcześniejsze zmiany, podaj starszą wersję, np. --base HEAD~1 albo poprzedni tag (listę pokaże git tag).';
+
 /** The first sentence of every form. Never says that all is well when something was not read. */
 export function changeResult(r: ChangeReview): string {
   const result = resultOf(r);
   if (r.comparedWith.self !== true) return result;
   // A version compared with itself proves nothing, so "nothing to decide" would be a false calm.
   const calm = r.items.length + r.gaps.length === 0;
-  return `Porównano wersję z nią samą, więc nie widać zmian, które już zapisano w repozytorium. ${calm ? 'Podaj wcześniejszą wersję.' : result}`;
+  return `${SELF_PL} ${calm ? SELF_NEXT_PL : result}`;
 }
 
 const openPlaces = (r: ChangeReview): number =>

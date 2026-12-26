@@ -21,7 +21,7 @@ import {
   type RopaConfig,
 } from '@stonekeep/core';
 import { ciChecks } from './ci.js';
-import { speaking } from './hint.js';
+import { fromKit, speaking } from './hint.js';
 import type { Io } from './index.js';
 import { noteOpenQuestions } from './open-questions.js';
 import { PARTIAL_MAP_EN, PARTIAL_MAP_PL } from './partial-map.js';
@@ -112,7 +112,18 @@ export interface AdviceFlags {
   format?: string | undefined;
   out?: string | undefined;
   strict: boolean;
+  /** For tests: as if the program came from the pilot kit. */
+  kit?: boolean;
 }
+
+/**
+ * What to do about a project without CI, said by a program of the pilot kit: the job that `init` writes
+ * fetches Stonekeep from npm, which need not have this version, so the kit's own files are the way.
+ */
+export const KIT_CI_ACTION = {
+  pl: 'Ten program pochodzi z zestawu pilotażowego: użyj gotowego zadania z folderu ci zestawu (ci/github.yml albo ci/gitlab.yml), kroki są na początku każdego pliku. Zadanie, które zapisuje stonekeep init --ci github, pobierałoby Stonekeep z npm, a nie z zestawu.',
+  en: 'This program comes from the pilot kit: use a ready job from the folder ci of the kit (ci/github.yml or ci/gitlab.yml); the steps are at the top of each file. The job that stonekeep init --ci github writes would fetch Stonekeep from npm, not from the kit.',
+} as const;
 
 /** `stonekeep porady [path]` (alias `advise`): project-specific RODO checklist. */
 export const runAdviceCommand = (path: string, flags: AdviceFlags, io: Io): number =>
@@ -148,13 +159,14 @@ function advise(path: string, flags: AdviceFlags, plain: Io, io: Io): number {
     io.stderr(
       `${lang === 'pl' ? 'uwaga' : 'warning'}: ${lang === 'pl' ? PARTIAL_MAP_PL : PARTIAL_MAP_EN}\n`,
     );
+  const kit = flags.kit ?? fromKit();
   const advice = adviseProject({
     datamap: project.datamap,
     ropa: project.ropa,
     hasCi: project.hasCi,
     hasDocuments: project.hasDocuments,
     language: lang,
-  });
+  }).map((a) => (kit && a.id === 'noCi' ? { ...a, action: KIT_CI_ACTION[lang] } : a));
   const said = lang === 'pl' ? PARTIAL_MAP_PL : PARTIAL_MAP_EN;
   const output =
     format === 'json'

@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { StonekeepError } from '@stonekeep/core/scan';
-import { aheadOf, NEXT_RELEASE, versionFor } from './hint.js';
+import { aheadOf, fromKit, NEXT_RELEASE, versionFor } from './hint.js';
 
 export type CiLang = 'pl' | 'en';
 
@@ -92,6 +92,27 @@ const waitsFor = (lang: CiLang, indent: string): string =>
           ? `Stonekeep: pr działa od wersji ${NEXT_RELEASE}. Dopóki nie ma jej w npm, to zadanie kończy się błędem pobierania, a nie oceną zmiany.`
           : `Stonekeep: pr needs ${NEXT_RELEASE}. Until it is on npm, this job fails to download it instead of judging the change.`
       }\n`;
+/** The package and version that the written job fetches from npm. */
+export const CI_PACKAGE = CLI;
+/**
+ * Said in a file that a program of the pilot kit writes: the job fetches from npm, and the kit is not
+ * what npm has. The kit brings jobs of its own, which install from its ZIP.
+ */
+const fromKitNote = (lang: CiLang, indent: string, file: 'github' | 'gitlab'): string =>
+  (lang === 'pl'
+    ? [
+        `Uwaga: to zadanie pobiera ${CLI} z npm, a zapisał je program z zestawu pilotażowego.`,
+        'Gdy npm nie ma tej wersji, zadanie kończy się błędem pobierania (E404 albo ETARGET), a nie oceną zmiany.',
+        `Wtedy użyj pliku ci/${file}.yml z zestawu: instaluje Stonekeep z pliku ZIP, a kroki są na jego początku.`,
+      ]
+    : [
+        `Note: this job fetches ${CLI} from npm, and a program of the pilot kit wrote it.`,
+        'When npm does not have that version, the job fails to download it (E404 or ETARGET) instead of judging the change.',
+        `Then use ci/${file}.yml of the kit: it installs Stonekeep from the ZIP, and its steps are at its top.`,
+      ]
+  )
+    .map((line) => `${indent}# ${line}\n`)
+    .join('');
 /**
  * `pr` reads TypeScript with the compiler of TypeScript, which Stonekeep does not bring along. One
  * version, the one Stonekeep is tested with: a range would run whatever was published that day.
@@ -133,13 +154,14 @@ export function githubWorkflow(
   lang: CiLang,
   suffix = '',
   branch = 'main',
+  kit: boolean = fromKit(),
 ): string {
   const comment =
     lang === 'pl'
       ? '# Stonekeep: blokuje PR, który dodaje dane osobowe bez wpisu w mapie danych (RODO).'
       : '# Stonekeep: blocks a PR that adds personal data without a datamap entry (GDPR).';
   return `${comment}
-${waitsFor(lang, '')}name: ${suffix === '' ? 'Stonekeep' : JSON.stringify(`Stonekeep: ${projectPath}`)}
+${waitsFor(lang, '')}${kit ? fromKitNote(lang, '', 'github') : ''}name: ${suffix === '' ? 'Stonekeep' : JSON.stringify(`Stonekeep: ${projectPath}`)}
 on:
   pull_request:
   push:
@@ -171,10 +193,15 @@ ${
 }
 
 /** `existing`: the text of `.gitlab-ci.yml`, where a job of another project may hold the name. */
-export function gitlabJob(projectPath: string, existing = '', lang: CiLang = 'pl'): string {
+export function gitlabJob(
+  projectPath: string,
+  existing = '',
+  lang: CiLang = 'pl',
+  kit: boolean = fromKit(),
+): string {
   return `stonekeep${/^stonekeep:/m.test(existing) ? `-${slug(projectPath)}` : ''}:
   image: node:22
-${waitsFor(lang, '  ')}  rules:
+${waitsFor(lang, '  ')}${kit ? fromKitNote(lang, '  ', 'gitlab') : ''}  rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
   variables:
     GIT_DEPTH: 0
@@ -207,6 +234,7 @@ export function planWorkflow(
   projectPath: string,
   lang: CiLang,
   branch = 'main',
+  kit: boolean = fromKit(),
 ): WorkflowPlan {
   const dir = join(repo, '.github', 'workflows');
   const names = existsSync(dir)
@@ -217,7 +245,7 @@ export function planWorkflow(
   const texts = new Map(names.map((f) => [f, unix(readFileSync(join(dir, f), 'utf8'))]));
   const suffixes = (file: string): string => /^stonekeep(-.+)?\.yml$/.exec(file)?.[1] ?? '';
   const expected = (file: string, l: CiLang = lang): string =>
-    githubWorkflow(projectPath, l, suffixes(file), branch);
+    githubWorkflow(projectPath, l, suffixes(file), branch, kit);
 
   const own = `stonekeep-${slug(projectPath)}`;
   for (const [name, text] of texts) {

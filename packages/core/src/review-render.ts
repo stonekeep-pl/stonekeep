@@ -202,7 +202,7 @@ function noteText(
       return (
         `Mapa danych jest nieaktualna: w kodzie ${plural(n, 'jest', 'są', 'jest')} ${n} ` +
         `${plural(n, 'pole z danymi osobowymi, którego', 'pola z danymi osobowymi, których', 'pól z danymi osobowymi, których')} ` +
-        `w niej nie ma: ${items}. Uruchom „${command} scan” i dodaj plik mapy do pull requesta. ` +
+        `w niej nie ma: ${items}. Uruchom „${command} scan” i dodaj do pull requesta każdy plik, który zapisze: mapę, a razem z nią stonekeep-files.json, jeśli projekt go ma. ` +
         'Do tego czasu to porównanie jest niepełne.'
       );
     case 'map-stale':
@@ -235,7 +235,7 @@ function noteText(
     case 'rules-newer':
       return `Ta gałąź jest starsza niż gałąź bazowa, która blokuje już także: ${items}. Te reguły tu jeszcze nie działają. Zaktualizuj gałąź.`;
     case 'base-is-head':
-      return `Porównano wersję z nią samą (${items}), więc to porównanie nie pokaże zmian, które już zapisano w repozytorium. Podaj wcześniejszą wersję.`;
+      return `Porównano wersję z nią samą (${items}): wersja podana w --base to ta, na której teraz pracujesz. To porównanie pokaże więc tylko zmiany, których jeszcze nie zapisano w repozytorium (bez git commit). Żeby sprawdzić wcześniejsze zmiany, podaj starszą wersję, np. --base HEAD~1 albo poprzedni tag.`;
   }
 }
 

@@ -18,7 +18,7 @@ export function noteOpenQuestions(config: ResolvedConfig, io: Io, lang: 'pl' | '
   const names = ids.slice(0, SHOWN).join(', ') + (ids.length > SHOWN ? ', …' : '');
   io.stderr(
     lang === 'pl'
-      ? `uwaga: pola, co do których Stonekeep nie ma pewności i których nie ma w tym wyniku: ${ids.length} (${names}). Rozstrzygnij je: stonekeep scan --lang pl\n`
-      : `warning: fields Stonekeep is not sure about, missing from this result: ${ids.length} (${names}). Settle them: stonekeep scan\n`,
+      ? `uwaga: pola, co do których Stonekeep nie ma pewności i których nie ma w tym wyniku: ${ids.length} (${names}). Rozstrzygnij je: stonekeep scan --pytania pokaże gotowy wpis dla każdej tabeli, a wpis wkleja się do „overrides” w stonekeep.config.json\n`
+      : `warning: fields Stonekeep is not sure about, missing from this result: ${ids.length} (${names}). Settle them: stonekeep scan --pytania --lang en prints an entry for every table, and the entry goes into "overrides" in stonekeep.config.json\n`,
   );
 }

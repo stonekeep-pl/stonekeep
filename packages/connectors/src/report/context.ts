@@ -75,6 +75,9 @@ export function collectReportContext(root: string): ReportContext {
 const REPORT_FILE =
   /^(?:raport-[a-z-]+\.(?:html|json)|manifest\.json|podpis-manifest\.\w+|szczegoly-techniczne\.\w+)$/;
 
+/** A line of `git status` about a state file of this program, changed or new, in any folder. */
+const OWN_STATE = /^(?: M|M |MM|A |AM|\?\?) (?:.*\/)?stonekeep-files\.json$/;
+
 /** An earlier report in the project is no change of the project. A folder with anything else in it is one. */
 function changesIn(dir: string, status: string): boolean {
   const top = git(dir, ['rev-parse', '--show-toplevel'])?.trim();
@@ -82,6 +85,8 @@ function changesIn(dir: string, status: string): boolean {
     .split('\0')
     .filter((line) => line !== '')
     .some((line) => {
+      // the list of files that `init` created is the program's own note: `scan` writes it beside the map
+      if (OWN_STATE.test(line)) return false;
       if (top === undefined || !/^\?\? .*\/$/.test(line)) return true;
       try {
         const files = readdirSync(join(top, line.slice(3)), { withFileTypes: true });

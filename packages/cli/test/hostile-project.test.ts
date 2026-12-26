@@ -895,7 +895,7 @@ describe('a place where nothing can be written', () => {
     const r = await run(['scan', dir, '--out', join(dir, 'db/schema.sql/mapa.json')], top);
     expect(r.code).toBe(EXIT_ERROR);
     expect(r.stderr).toMatch(
-      /^error: Nie można zapisać albo odczytać: .*(?:mapa\.json|schema\.sql) \(/,
+      /^błąd: Nie można zapisać albo odczytać: .*(?:mapa\.json|schema\.sql) \(/,
     );
     expect(r.stderr).not.toContain('Nieoczekiwany');
     expect(r.stderr).not.toMatch(/\n\s+at /);

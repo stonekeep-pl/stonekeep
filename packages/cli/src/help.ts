@@ -29,6 +29,8 @@ ${FILES}
   -o, --out <plik>       To samo co --datamap: gdzie zapisać mapę
       --dry-run          Pokaż wynik i nie zapisuj mapy
       --json             Wynik do odczytu przez program
+      --pytania          Pokaż wszystkie tabele, które czekają na decyzję, każdą z wierszem do wklejenia
+                         do „overrides”. Bez tej opcji widać pierwszych dwanaście
 ${LANG}
       --allow-incomplete Zakończ kodem 0, choć części plików schematu nie udało się przeczytać. Lista tych
                          plików jest wypisywana zawsze
@@ -42,6 +44,7 @@ ${FILES}
       --format <f>       text | json | github | sarif | markdown (domyślnie: github w GitHub Actions, poza nim
                          text). markdown to podsumowanie dla pull requesta i wymaga --base
       --strict           Kod 1 także za wpisy mapy, których nie ma już w kodzie, i za zmienioną kategorię
+      --pytania          Pokaż wszystkie tabele, które czekają na decyzję, każdą z wierszem do wklejenia
 ${LANG}
       --allow-incomplete Przejdź, choć części plików schematu nie udało się przeczytać
       --base <ref>       Zapytaj też właściciela o zmiany od tej wersji w git (lokalnej, np. origin/main):

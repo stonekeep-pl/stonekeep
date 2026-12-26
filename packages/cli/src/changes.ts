@@ -96,6 +96,9 @@ import { reviewAgainst, type ReviewWithVersions } from './review-command.js';
 import { because, textsOf } from './scan-text.js';
 
 /** Where the rules about keeping data are, the same places as in `stonekeep przejrzystosc`. */
+/** From so many new open columns on, the report says how a whole table is settled. */
+const SETTLED_TOGETHER = 3;
+
 const RETENTION_FILES = ['stonekeep.retention.yaml', 'retencja/reguly.yaml'];
 
 export interface Compared {
@@ -301,6 +304,21 @@ export async function compareRevisions(root: string, options: CompareOptions): P
     if (was.includes(true)) return { isNew: false };
     return was.includes(false) ? { isNew: true } : { isNew: true, unsure: true };
   };
+  /**
+   * The new columns of a table that the base passed over as a list of things, and that waits now: `init`
+   * and `check` said of it that nothing has to be done, and this change is what ended that.
+   */
+  let listsBefore: ReadonlySet<string> | undefined;
+  const cameToList = (table: string, columns: readonly string[]): string[] | undefined => {
+    const fresh = columns.filter((c) => since([`${table}.${c}`]).isNew);
+    if (fresh.length === 0 || since(columnsOf(table)).isNew) return undefined;
+    try {
+      listsBefore ??= listsOfThingsIn(config, base);
+    } catch {
+      listsBefore = new Set();
+    }
+    return listsBefore.has(table) ? fresh : undefined;
+  };
   const columnsOf = (table: string): string[] =>
     checked.identities.filter((f) => f.id === `${table}.${f.field}`).map((f) => f.id);
   const record =
@@ -343,16 +361,22 @@ export async function compareRevisions(root: string, options: CompareOptions): P
       line: f.location.line,
       isNew: true,
     })),
-    ...checked.notAssessed.map(({ table, location }): Unchecked => ({
-      kind: 'table',
-      text: `Tabela „${table}”: nic w niej nie wskazuje na ludzi, ale nikt jej jeszcze nie ocenił`,
-      file: location.file,
-      line: location.line,
-      ...since(columnsOf(table)),
-    })),
+    ...checked.notAssessed.map(({ table, columns, location }): Unchecked => {
+      const came = cameToList(table, columns);
+      return {
+        kind: 'table',
+        text:
+          came === undefined
+            ? `Tabela „${table}”: nic w niej nie wskazuje na ludzi, ale nikt jej jeszcze nie ocenił`
+            : `Tabela „${table}”: dotąd pominięta jako lista rzeczy, bez pytań. Ta zmiana dodaje ${came.length === 1 ? `kolumnę ${came.join('')}, której nazwa tego nie rozstrzyga` : `kolumny ${came.join(', ')}, których nazwy tego nie rozstrzygają`}, więc tabela czeka na ocenę`,
+        file: location.file,
+        line: location.line,
+        ...(came === undefined ? since(columnsOf(table)) : { isNew: true }),
+      };
+    }),
     // the table was there and has a new column: the line about the table alone would not tell
     ...checked.notAssessed.flatMap(({ table, columns, location }) =>
-      since(columnsOf(table)).isNew
+      since(columnsOf(table)).isNew || cameToList(table, columns) !== undefined
         ? []
         : columns.flatMap((column): Unchecked[] => {
             const id = `${table}.${column}`;
@@ -383,6 +407,13 @@ export async function compareRevisions(root: string, options: CompareOptions): P
       notes.push(
         `Wygląda na zmianę nazwy tabeli: ${was} → ${is}. Jej kolumny są dlatego na liście jako nowe. Jeśli to ta sama tabela, przenieś decyzje: stonekeep migracja --rename ${was}=${is}`,
       );
+  // Each open column has a line of its own here. Whoever answers them does it table by table, and the
+  // lines for that are in the scan: said where the person meets the questions.
+  const openNew = unchecked.filter((u) => u.isNew && (u.kind === 'field' || u.kind === 'table'));
+  if (openNew.length >= SETTLED_TOGETHER)
+    notes.push(
+      'Nowe pola do sprawdzenia rozstrzyga się tabelami, jednym wierszem w „overrides” na tabelę. Gotowe wiersze z nazwami kolumn pokazuje: stonekeep scan --dry-run --pytania. Wiersz dotyczy tylko kolumn, które wymienia, a nowa kolumna wróci jako pytanie.',
+    );
   const code = await codeTransfers(config, base, head.map, scope, changed, {
     fields: checked.toCheck,
     tables: checked.notAssessed,
@@ -563,6 +594,22 @@ function readSchemaOf<T>(
   } finally {
     if (root !== undefined) removeTemporary(root);
   }
+}
+
+/** The tables that the base passed over as lists of things, as `scan` there would have said it. */
+function listsOfThingsIn(config: ResolvedConfig, base: BaseSnapshot): ReadonlySet<string> {
+  if (base.commit === undefined) return new Set();
+  return readSchemaOf(
+    config,
+    base,
+    base.scanRules,
+    (earlier) =>
+      new Set(
+        check(earlier, { version: 1, fields: [] })
+          .passedOver.filter((p) => p.as === 'things')
+          .map((p) => p.table),
+      ),
+  );
 }
 
 /**

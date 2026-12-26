@@ -66,8 +66,9 @@ describe('stonekeep discover / export / delete / mask', () => {
   it('discover lists roles and PII columns', async () => {
     const { code, stdout } = await run(['discover']);
     expect(code).toBe(EXIT_OK);
-    expect(stdout).toMatch(/invoices\s+retained/);
-    expect(stdout).toMatch(/users\s+subject\s+PII .*email:contact/);
+    expect(stdout).toMatch(/invoices\s+zostaje \(retain\)/);
+    expect(stdout).toMatch(/users\s+osoba\s+.*email \(dane kontaktowe\)/);
+    expect(stdout).not.toMatch(/\bPII\b|subject-data|Schema "/);
   });
 
   it('delete is a dry run unless --apply is given', async () => {
@@ -76,6 +77,18 @@ describe('stonekeep discover / export / delete / mask', () => {
     expect(dry.stdout).toContain('PRÓBA: w bazie niczego nie zmieniono');
     expect(dry.stdout).toMatch(/zachowaj\s+invoices\s+1 wiersz .*\(Invoices must be kept/);
     expect(await sql(prod, 'SELECT id FROM users WHERE id = 1')).toHaveLength(1);
+
+    expect(dry.stdout).toContain('Plan usunięcia');
+
+    // a key that matches nobody: that is said before anything else about the database, and no plan of
+    // zero rows or list of duties stands in front of it
+    const nobody = await run(['delete', '--subject', '424242']);
+    expect(nobody.code).toBe(5);
+    expect(nobody.stdout).toContain(
+      'Nie ma osoby o tym kluczu: niczego nie próbowano zmienić. Sprawdź klucz: to wartość kolumny subject.key',
+    );
+    expect(nobody.stdout).not.toMatch(/Plan usunięcia|0 wierszy|Miejsca, których nic nie łączy/);
+    expect(nobody.stdout).not.toContain('pokazuje próba bez --apply');
 
     const applied = await run(['delete', '--subject', '1', '--apply']);
     expect(applied.code).toBe(EXIT_OK);

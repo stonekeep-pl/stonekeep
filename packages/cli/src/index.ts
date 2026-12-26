@@ -37,23 +37,32 @@ import {
 import {
   Interrupted,
   interrupted,
+  inProjectWords,
   readable,
   settledLanguage,
   typed,
   typedCommand,
   unexpected,
 } from './hint.js';
-import { refreshCreated } from './created-files.js';
+import { mapMadeByInit, refreshCreated } from './created-files.js';
+import type { Working } from './progress.js';
 import { howToAdd } from './missing-package.js';
 import type { Review } from './review-command.js';
 import { saveForUndo } from './undo-copy.js';
-import { mapProblemPl, mapTooLargePl, noTableRightPl, parserProblemPl } from './parser-pl.js';
+import {
+  mapAboveEn,
+  mapProblemPl,
+  mapTooLargePl,
+  noTableRightPl,
+  parserProblemPl,
+} from './parser-pl.js';
 import {
   because,
   categoryName,
   decisionsLeft,
   isLang,
   openLines,
+  unreasonedLines,
   stateLines,
   textsOf,
   type Lang,
@@ -75,6 +84,12 @@ export interface Io {
   /** Interactive prompt; only present when stdin is a terminal. */
   ask?: (question: string) => Promise<string>;
   color?: boolean;
+  /**
+   * A word before a long run, by the name of the work; wiped by the next thing that is printed, and `''`
+   * wipes it. Only present where a person watches a terminal (`progress.ts`). Never call it for a result
+   * that a program reads.
+   */
+  progress?: (what: Working | '', lang?: 'pl' | 'en') => void;
 }
 
 /** Exported for the test: a terminal is two streams. */
@@ -128,6 +143,32 @@ const defaultIo = (): Io => ({
   ...(process.stdin.isTTY ? { ask: askTerminal } : {}),
   color: process.stdout.isTTY && !('NO_COLOR' in process.env),
 });
+
+/**
+ * The same with a word before a long run, where a person watches the terminal. The few lines that draw it
+ * are loaded only there: a pipe, a file and a build never pay for them.
+ */
+async function watchedIo(): Promise<Io> {
+  const io = defaultIo();
+  if (!process.stderr.isTTY) return io;
+  const status = (await import('./progress.js')).statusLine(process.stderr, process.env);
+  if (!status.working) return io;
+  const ask = io.ask;
+  return {
+    ...io,
+    stdout: status.before(io.stdout),
+    stderr: status.before(io.stderr),
+    ...(ask
+      ? {
+          ask: (question: string) => {
+            status.clear();
+            return ask(question);
+          },
+        }
+      : {}),
+    progress: status.working,
+  };
+}
 
 function pad(s: string, n: number): string {
   return s.length >= n ? s : s + ' '.repeat(n - s.length);
@@ -202,8 +243,7 @@ function refuseToReplace(config: ResolvedConfig): DataMap | undefined {
  * The copy that the first map of version 2 left is there, and the map is of version 1 again: somebody has
  * run an older program since, and its map has lost the types of the settled columns.
  */
-const wroteBack = (root: string, map: DataMap): boolean => {
-  if (map.version !== 1) return false;
+const scanCopyIsThere = (root: string): boolean => {
   try {
     const text = readFileSync(join(root, MIGRATION_BACKUP_FILENAME), 'utf8');
     return (JSON.parse(text) as { madeBy?: unknown }).madeBy === 'scan';
@@ -211,6 +251,8 @@ const wroteBack = (root: string, map: DataMap): boolean => {
     return false;
   }
 };
+const wroteBack = (root: string, map: DataMap): boolean =>
+  map.version === 1 && scanCopyIsThere(root);
 
 /** Earlier names stay in the map as long as their field is in the code. */
 const namesKept = (
@@ -244,6 +286,8 @@ function runScan(
     json: boolean;
     allowIncomplete: boolean;
     lang?: Lang | undefined;
+    /** Every table that waits, with its line to paste: nothing is cut. */
+    allQuestions?: boolean;
   },
   io: Io,
 ): number {
@@ -258,6 +302,7 @@ function runScan(
   const before = flags.dryRun ? undefined : refuseToReplace(config);
   // the map before this scan, also in a dry run: a file it has fields from must not be lost unseen
   const earlier = before ?? (flags.dryRun ? mapIfReadable(config.datamapPath) : undefined);
+  if (!flags.json) io.progress?.('schemas', lang);
   const scanned = scan(config, {}, earlier);
   const result = {
     ...scanned,
@@ -268,13 +313,19 @@ function runScan(
   const partial = result.incomplete.length > 0;
   const found = new Set(result.fields.map((f) => f.id));
   const kept = partial ? (before?.fields ?? []).filter((f) => !found.has(f.id)) : [];
+  const made = createDataMap(
+    [...result.fields, ...kept],
+    config,
+    settledTypes(result.settled),
+    namesKept(before, result.identities),
+  );
   const map = {
-    ...createDataMap(
-      [...result.fields, ...kept],
-      config,
-      settledTypes(result.settled),
-      namesKept(before, result.identities),
-    ),
+    ...made,
+    // The copy of the first map of version 2 is there, and the last decision with a type is gone: the map
+    // stays of version 2. Version 1 beside that copy would read as the work of an older program.
+    ...(before?.version === 2 &&
+      made.version === 1 &&
+      scanCopyIsThere(root) && { version: 2 as const }),
     ...(partial && { incomplete: true as const }),
   };
   // An empty map would look like a result, and would replace a good one.
@@ -287,9 +338,17 @@ function runScan(
       : EXIT_OK;
   const said: string[] = [];
   if (tooLarge !== undefined) said.push(lang === 'pl' ? mapTooLargePl(tooLarge) : tooLarge);
+  let listWritten = false;
+  let copyWritten = false;
   if (!flags.dryRun && !nothing && tooLarge === undefined) {
     const copy = join(root, MIGRATION_BACKUP_FILENAME);
-    if (before?.version === 1 && map.version === 2) {
+    // A map that `init` of this program created was never read by an older one: the new version needs
+    // no copy and no word about 0.9.0. Every other map of version 1 may be one that 0.9.0 still reads.
+    const older =
+      before?.version === 1 &&
+      map.version === 2 &&
+      (existsSync(copy) || !mapMadeByInit(root, config.datamapPath));
+    if (older) {
       if (wroteBack(root, before)) said.push(t.olderWrote);
       else if (!existsSync(copy)) {
         const old = readFileSync(config.datamapPath, 'utf8');
@@ -297,10 +356,11 @@ function runScan(
           { path: relative(root, config.datamapPath), before: old, after: serializeDataMap(map) },
         ]);
         said.push(t.newVersion);
+        copyWritten = true;
       }
     }
     writeDataMap(config.datamapPath, map);
-    refreshCreated(root, config.datamapPath);
+    listWritten = refreshCreated(root, config.datamapPath);
   }
 
   if (flags.json) {
@@ -351,7 +411,8 @@ function runScan(
   io.stdout(`${t.scanned(result.filesScanned, result.schemaFieldCount, map.fields.length)}\n`);
   if (map.fields.length > 0) io.stdout(fieldRows(map.fields, lang, result.reasons));
   io.stdout(stateLines(map.fields, lang, unknownCategories(config)));
-  io.stdout(openLines(result, lang));
+  io.stdout(openLines(result, lang, { all: flags.allQuestions === true }));
+  io.stdout(unreasonedLines(config, lang));
   // `scan` writes the full names into the map; the decisions in the other files keep the short ones.
   if (before !== undefined && oldNames(before, result.identities) > 0) io.stdout(`\n${oldMap(io)}`);
   io.stdout(`\n${t.notFound}\n`);
@@ -363,7 +424,11 @@ function runScan(
         ? t.mapLeft
         : t.mapNotWritten
       : t.wrote(shown);
-  io.stdout(`${done}\n${t.disclaimer}\n`);
+  const beside = (name: string): string => slashed(relative(io.cwd, join(root, name)));
+  const also =
+    (listWritten ? `${t.wroteList(slashed(shown), beside('stonekeep-files.json'))}\n` : '') +
+    (copyWritten ? `${t.wroteCopy(beside(MIGRATION_BACKUP_FILENAME))}\n` : '');
+  io.stdout(`${done}\n${also}${t.disclaimer}\n`);
   return whole;
 }
 
@@ -422,6 +487,8 @@ function printCheck(
   review?: Review,
   printReview?: (review: Review, io: Io) => void,
   pathPrefix = review?.pathPrefix,
+  /** In the text: every table that waits (`--pytania`), and the decisions without a reason. */
+  questions: { all?: boolean; unreasoned?: string } = {},
 ): void {
   const t = textsOf(lang);
   const nothing = result.nothingRead === true;
@@ -536,7 +603,8 @@ function printCheck(
   if (result.ok) {
     io.stdout(`${t.ok(result.detected, result.filesScanned)}\n`);
   }
-  io.stdout(openLines(result, lang));
+  io.stdout(openLines(result, lang, { all: questions.all === true }));
+  io.stdout(questions.unreasoned ?? '');
   if (review) {
     if (format === 'github') {
       for (const n of review.result.notes ?? []) {
@@ -563,6 +631,7 @@ async function runCheck(
     allowIncomplete: boolean;
     base?: string | undefined;
     lang?: Lang | undefined;
+    allQuestions?: boolean;
   },
   io: Io,
 ): Promise<number> {
@@ -573,13 +642,21 @@ async function runCheck(
         : 'text'
       : (flags.format as Format);
   if (!['text', 'json', 'github', 'sarif', 'markdown'].includes(format)) {
-    io.stderr(
-      `error: unknown --format "${String(flags.format)}" (expected text, json, github, sarif or markdown)\n`,
+    usageProblem(
+      io,
+      flags.lang,
+      `unknown --format "${String(flags.format)}" (expected text, json, github, sarif or markdown)`,
+      resolve(io.cwd, path),
     );
     return EXIT_ERROR;
   }
   if (format === 'markdown' && flags.base === undefined) {
-    io.stderr('error: --format markdown describes changes, so it needs --base <ref>\n');
+    usageProblem(
+      io,
+      flags.lang,
+      '--format markdown describes changes, so it needs --base <ref>',
+      resolve(io.cwd, path),
+    );
     return EXIT_ERROR;
   }
   const root = resolve(io.cwd, path);
@@ -590,6 +667,7 @@ async function runCheck(
   const lang = languageOf(flags.lang, config);
   io.stderr(unknownCategoryLines(config, lang));
   const datamap = readDataMap(config.datamapPath);
+  if (format === 'text') io.progress?.('schemas', lang);
   const result = check(config, datamap, {
     strict: flags.strict,
     allowIncomplete: flags.allowIncomplete,
@@ -622,6 +700,7 @@ async function runCheck(
     review,
     reviews?.printReview,
     pathPrefix,
+    { all: flags.allQuestions === true, unreasoned: unreasonedLines(config, lang) },
   );
   if (nothing) return EXIT_ERROR;
   return result.ok && review?.result.ok !== false ? EXIT_OK : EXIT_UNMAPPED;
@@ -643,6 +722,16 @@ const SUBCOMMANDS: ReadonlySet<string> = new Set([
   'questionnaire',
 ]);
 
+/** Every name that starts a command, for the answer to one that starts none. A test runs each of them. */
+export const COMMAND_NAMES: readonly string[] = [
+  ...['init', 'scan', 'check', 'policy', 'migracja', 'migrate-map', 'odlacz', 'detach'],
+  ...['pr', 'zmiany', 'wydanie', 'release', 'flows', 'report', 'raport', 'przejrzystosc'],
+  ...['transparency', 'panel', 'porady', 'advise', 'dokumenty', 'documents', 'ropa', 'breach'],
+  ...['breach-card', 'ankieta', 'questionnaire', 'setup', 'skill', 'discover', 'delete', 'export'],
+  ...['mask', 'request-status', 'retention', 'przechowywanie', 'evidence', 'zamowienia', 'orders'],
+  ...['shop', 'sklep', 'help'],
+];
+
 const REPOSITORY_COMMANDS = new Set(['pr', 'zmiany', 'wydanie', 'release', 'report', 'init']);
 /** Every option of the commands that do not parse their own arguments. The help has to name each. */
 export const OPTIONS = {
@@ -654,6 +743,7 @@ export const OPTIONS = {
   json: { type: 'boolean', default: false },
   strict: { type: 'boolean', default: false },
   'allow-incomplete': { type: 'boolean', default: false },
+  pytania: { type: 'boolean', default: false },
   connector: { type: 'string' },
   subject: { type: 'string' },
   'subject-env': { type: 'string' },
@@ -745,12 +835,20 @@ export const OPTIONS = {
   version: { type: 'boolean', short: 'v', default: false },
 } as const;
 
+const slashed = (path: string): string => path.replace(/\\/g, '/');
+
+/** A command typed in a way it does not take, said in the language of the project. */
+function usageProblem(io: Io, asked: string | undefined, english: string, root = io.cwd): void {
+  const said = settledLanguage(asked, root) === 'en' ? english : mapProblemPl(english);
+  io.stderr(`error: ${said}\n`);
+}
+
 const readsRepository = (argv: readonly string[]): boolean =>
   REPOSITORY_COMMANDS.has(argv[0] ?? '') ||
   argv.some((a) => a === '--base' || a.startsWith('--base='));
 
-export async function main(argv: readonly string[], given: Io = defaultIo()): Promise<number> {
-  const io = readable(given);
+export async function main(argv: readonly string[], given?: Io): Promise<number> {
+  const io = inProjectWords(readable(given ?? (await watchedIo())), argv);
   // a command that reads the repository reads it once; the panel serves for hours and reads it anew
   // for each request. The core is loaded here only for those commands, which load it anyway.
   const close = readsRepository(argv)
@@ -761,6 +859,8 @@ export async function main(argv: readonly string[], given: Io = defaultIo()): Pr
   } catch (error) {
     return error instanceof Interrupted ? interrupted(io) : unexpected(error, io);
   } finally {
+    // a command that printed nothing leaves no word behind either
+    io.progress?.('');
     close();
   }
 }
@@ -800,9 +900,12 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
       options: OPTIONS,
     });
   } catch (error) {
-    io.stderr(
-      `error: ${errorMessage(error)}\n${(await import('./help.js')).seeHelp(typedCommand(io.env))}`,
-    );
+    const { parseProblemPl } = await import('./usage-pl.js');
+    const said =
+      settledLanguage(undefined, io.cwd) === 'en'
+        ? errorMessage(error)
+        : parseProblemPl(error, Object.keys(OPTIONS));
+    io.stderr(`error: ${said}\n${(await import('./help.js')).seeHelp(typedCommand(io.env))}`);
     return EXIT_ERROR;
   }
 
@@ -825,14 +928,14 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
     return command === undefined && !values.help ? EXIT_ERROR : EXIT_OK;
   }
   if (extra.length > 0) {
-    io.stderr(`error: unexpected arguments: ${extra.join(' ')}\n`);
+    usageProblem(io, values.lang, `unexpected arguments: ${extra.join(' ')}`);
     return EXIT_ERROR;
   }
 
   try {
     if (command === 'setup' || command === 'skill') {
       if (rest.length > 0) {
-        io.stderr(`error: unexpected arguments: ${rest.join(' ')}\n`);
+        usageProblem(io, values.lang, `unexpected arguments: ${rest.join(' ')}`);
         return EXIT_ERROR;
       }
       const { runAiCommand } = await import('./ai-commands.js');
@@ -987,7 +1090,7 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
     }
     if (isEngine) {
       if (rest.length > 0) {
-        io.stderr(`error: unexpected arguments: ${rest.join(' ')}\n`);
+        usageProblem(io, values.lang, `unexpected arguments: ${rest.join(' ')}`);
         return EXIT_ERROR;
       }
       const { runEngineCommand } = await import('./engine-commands.js');
@@ -1024,7 +1127,7 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
     }
     if (command === 'breach-card') {
       if (rest.length > 0) {
-        io.stderr(`error: unexpected arguments: ${rest.join(' ')}\n`);
+        usageProblem(io, values.lang, `unexpected arguments: ${rest.join(' ')}`);
         return EXIT_ERROR;
       }
       const { runBreachCardCommand } = await import('./breach-card-command.js');
@@ -1043,7 +1146,7 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
     }
     const { lang } = values;
     if ((command === 'scan' || command === 'check') && lang !== undefined && !isLang(lang)) {
-      io.stderr(`error: unknown --lang "${lang}" (expected pl or en)\n`);
+      usageProblem(io, undefined, `unknown --lang "${lang}" (expected pl or en)`);
       return EXIT_ERROR;
     }
     const spoken = lang !== undefined && isLang(lang) ? lang : undefined;
@@ -1058,6 +1161,7 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
             json: values.json,
             allowIncomplete: values['allow-incomplete'],
             lang: spoken,
+            allQuestions: values.pytania,
           },
           io,
         );
@@ -1072,6 +1176,7 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
             allowIncomplete: values['allow-incomplete'],
             base: values.base,
             lang: spoken,
+            allQuestions: values.pytania,
           },
           io,
         );
@@ -1198,11 +1303,15 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
           io,
         );
       }
-      default:
-        io.stderr(
-          `error: unknown command "${command}"\n${(await import('./help.js')).seeHelp(typedCommand(io.env))}`,
-        );
+      default: {
+        const { unknownCommandPl } = await import('./usage-pl.js');
+        const said =
+          settledLanguage(values.lang, io.cwd) === 'en'
+            ? `unknown command "${command}"`
+            : unknownCommandPl(command, COMMAND_NAMES);
+        io.stderr(`error: ${said}\n${(await import('./help.js')).seeHelp(typedCommand(io.env))}`);
         return EXIT_ERROR;
+      }
     }
   } catch (error) {
     if (error instanceof MissingPackageError) {
@@ -1216,7 +1325,11 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
           resolve(io.cwd, path),
           values.config && resolve(io.cwd, values.config),
         ) === 'en';
-      io.stderr(`error: ${typed(english ? error.message : mapProblemPl(error.message), io.env)}\n`);
+      const said = english
+        ? mapAboveEn(error.message)
+        : ((await import('./category-help.js')).wrongCategoryPl(error) ??
+          mapProblemPl(error.message));
+      io.stderr(`error: ${typed(said, io.env)}\n`);
       const rights =
         error.code === 'DATABASE'
           ? noTableRightPl(error.message, command === 'export' || command === 'discover')

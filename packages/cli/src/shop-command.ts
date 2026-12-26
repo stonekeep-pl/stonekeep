@@ -65,7 +65,7 @@ export async function runShopConfig(args: readonly string[], io: Io): Promise<nu
 const notAShop = (): StonekeepError =>
   new StonekeepError(
     'CONFIG',
-    'To nie jest baza WooCommerce ani PrestaShop. Konfigurację napisz ręcznie: packages/docs/mysql.md',
+    'To nie jest baza WooCommerce ani PrestaShop. Konfigurację napisz ręcznie: https://github.com/stonekeep-pl/stonekeep/blob/main/packages/docs/mysql.md',
   );
 
 /** `stonekeep shop find`: who has this address. The address comes from the environment only. */

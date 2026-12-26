@@ -4,16 +4,7 @@
  * the file byte for byte, with the signature that `report sign` makes.
  */
 import { createHash } from 'node:crypto';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import {
@@ -39,6 +30,8 @@ import {
   verdictOf,
   withFieldPolicies,
   type FieldPolicy,
+  makeTemporary,
+  removeTemporary,
 } from '@stonekeep/core';
 import { SIGNATURE_FILES } from '@stonekeep/core/signing';
 import { typed } from './hint.js';
@@ -351,7 +344,7 @@ function assessedFrom(files: Files): void {
 
 /** The signature of `report sign` over the same files, made in a folder of its own. */
 function sign(files: Files, project: string, flags: Flags, io: Io): void {
-  const dir = mkdtempSync(join(tmpdir(), 'stonekeep-panel-'));
+  const dir = makeTemporary('stonekeep-panel-');
   try {
     for (const [path, content] of files) {
       const to = join(dir, ...path.split('/'));
@@ -367,7 +360,7 @@ function sign(files: Files, project: string, flags: Flags, io: Io): void {
     );
     for (const name of SIGNATURE_FILES) files.set(name, readFileSync(join(dir, name), 'utf8'));
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    removeTemporary(dir);
   }
 }
 

@@ -80,10 +80,19 @@ export function printRequestAssessment(
   systems?: Systems,
   /** The run stopped because a person has to answer questions first. */
   asked = false,
+  /** What only the run that just ended knows. `request-status` reads a report and gives none. */
+  run: { dryRun?: boolean; nobody?: boolean } = {},
 ): void {
   if (reportId !== undefined) io.stdout(`Numer raportu: ${reportId}\n`);
   io.stdout(`Wniosek: ${DECISION_PL[r.decision]}\n`);
-  for (const c of r.resources) {
+  // Nobody has this key: no table holds anything of that person, so no table has a state or a duty.
+  const resources =
+    run.nobody === true ? r.resources.filter((c) => c.resource === '*') : r.resources;
+  const actions =
+    run.nobody === true
+      ? r.nextActions.filter((a) => a.code === 'check_subject_key')
+      : r.nextActions;
+  for (const c of resources) {
     const count = c.count === null ? 'nie policzono' : String(c.count);
     const basis = c.approval
       ? `, podstawa: ${c.approval.reference} (${c.approval.approvedBy})`
@@ -101,12 +110,12 @@ export function printRequestAssessment(
     );
     for (const p of r.problems) io.stdout(`  - ${describeProblemPl(p, systems)}\n`);
   }
-  for (const a of r.nextActions)
+  for (const a of actions)
     io.stdout(
       `Następny krok: ${
         // the run stopped for questions: starting it again without answers would stop it again
         asked && a.code === 'start_connector'
-          ? `Odpowiedz na pytania o tę bazę (pokazuje je próba bez --apply), potem uruchom polecenie ponownie${a.connector === undefined ? '' : ` (${systemPl(a.connector, systems)})`}`
+          ? `Odpowiedz na pytania o tę bazę (${run.dryRun === true ? 'są wypisane wyżej' : 'pokazuje je próba bez --apply'}), potem uruchom polecenie ponownie${a.connector === undefined ? '' : ` (${systemPl(a.connector, systems)})`}`
           : describeNextActionPl(a, undefined, places, systems)
       }\n`,
     );

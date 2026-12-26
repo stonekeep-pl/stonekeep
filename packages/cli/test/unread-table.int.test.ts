@@ -114,7 +114,7 @@ const UNTOUCHED = [
 ];
 const ids = (rows: unknown[]): unknown[] => rows.map((r) => (r as { id: number }).id);
 const SAYS = /której ta rola nie może czytać, ma klucz obcy/;
-const FAILED = /23503|błąd bazy|\[DATABASE\]|Database error/;
+const FAILED = /23503|błąd bazy|\[DATABASE\]|Database error|Baza zgłosiła błąd/;
 const PLACE = ['--place', 'zamowienia.klient_id=hers'];
 /** The three ways to call her orders hers: on the command line, in the dialog, in the config. */
 const ways = (ddl: string): (() => Promise<Ran>)[] => [

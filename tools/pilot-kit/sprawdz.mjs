@@ -301,7 +301,7 @@ try {
     r.code === 1 &&
       /^subject:\n {2}table: users\n {2}key: id$/m.test(proposal) &&
       // the lines of the file are shown as the file will hold them
-      proposal.includes('proposed by `stonekeep setup`') &&
+      proposal.includes('propozycja polecenia `stonekeep setup`') &&
       !existsSync(connector),
     r.all,
   );

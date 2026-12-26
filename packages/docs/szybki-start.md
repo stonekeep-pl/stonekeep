@@ -4,16 +4,27 @@ Stonekeep pomaga małym zespołom i programistom, którzy sami odpowiadają za R
 osobowe w kodzie, pilnuje ich w pull requestach i przygotowuje dokumenty po polsku. Działa lokalnie,
 bez konta i bez telemetrii.
 
+> **Która wersja działa.** Ten przewodnik opisuje wersję 0.10.0. Którą wersję uruchamiasz, pokaże
+> `npx @stonekeep/cli@0.10.0 --version`, a którą ma npm: `npm view @stonekeep/cli version`. Samo `npx @stonekeep/cli`,
+> bez numeru, może uruchomić starszą wersję 0.9.0, która nie ma części opisanych tu poleceń i zachowuje się inaczej,
+> więc wszystkie polecenia niżej podają numer. Dopóki npm nie ma wersji 0.10.0 (polecenie z numerem kończy się
+> wtedy błędem E404 albo ETARGET), drogą jest zestaw pilotażowy: jego instrukcja mówi, jak uruchamiać te same
+> polecenia bez npm.
+
 ## 1. Konfiguracja w jednej komendzie
 
 W katalogu projektu (tam, gdzie są migracje SQL, schemat Prisma, encje TypeORM albo OpenAPI):
 
 ```bash
-npx @stonekeep/cli init
+npx @stonekeep/cli@0.10.0 init
 ```
 
 > **Windows, PowerShell:** wpisz `npx.cmd` zamiast `npx`. Samo `npx` kończy się tam często błędem
 > „npx.ps1 cannot be loaded”. Nie musisz zmieniać ustawień systemu.
+
+Niżej część poleceń jest zapisana krótko, jako `stonekeep …`. Po `npx` takiego polecenia w systemie nie ma: wpisuj
+wtedy `npx @stonekeep/cli@0.10.0 …`. Program sam wypisuje następne kroki w postaci, którą da się wkleić, także gdy pochodzi
+z zestawu pilotażowego.
 
 Stonekeep:
 
@@ -24,7 +35,9 @@ Stonekeep:
 - dodaje workflow GitHub Actions (albo pokazuje zadanie dla GitLab CI). Od wersji 0.10.0 plik podaje jedną
   wersję Stonekeep dla całego zespołu i poza mapą ocenia każdy pull request poleceniem [`pr`](zmiany.md). Bez zasad
   klienta `pr` zatrzymuje zmianę tylko wtedy, gdy są w niej dane spoza mapy danych, gdy zatrzymuje ją reguła
-  `blocking` z `stonekeep.policy.yaml` albo gdy porównanie jest niepełne; resztę tylko pokazuje. Pliku utworzonego przez starszą wersję `init` nie zmienia, ale mówi, czego w nim brakuje;
+  `blocking` z `stonekeep.policy.yaml` albo gdy porównanie jest niepełne; resztę tylko pokazuje. Pliku utworzonego przez starszą wersję `init` nie zmienia, ale mówi, czego w nim brakuje.
+  Program z zestawu pilotażowego tego pliku nie zapisuje, bo plik pobierałby Stonekeep z npm, a nie z zestawu:
+  gotowe zadania są w folderze `ci` zestawu (`ci/github.yml`, `ci/gitlab.yml`), a kroki na początku każdego pliku;
 - od wersji 0.10.0: zapisuje listę utworzonych plików `stonekeep-files.json`, z której korzysta
   [`odlacz`](usuwanie.md), gdy zechcesz usunąć Stonekeep;
 - od wersji 0.10.0: osobno wypisuje pola, których nazwa nie rozstrzyga, co w nich jest
@@ -47,7 +60,7 @@ w `stonekeep.config.json`:
 ```
 
 albo komentarz `-- stonekeep-ignore` w linii z kolumną. Jedna decyzja może dotyczyć kilku kolumn tabeli, np.
-`"wizyty.{wywiad,uwagi}"`; `scan` podaje gotowy wpis dla każdej tabeli, która czeka na decyzję. Są wśród nich tabele
+`"wizyty.{wywiad,uwagi}"`; `scan` podaje gotowy wpis dla każdej z pierwszych dwunastu tabel, które czekają na decyzję, a `scan --pytania` dla wszystkich. Wpis z `"ignore"` wymienia tylko kolumny, o których nazwa nic nie mówi; dla pozostałych jest wpis z `"category"`, w którym poprawiasz kod kategorii. Są wśród nich tabele
 „nieocenione”: nic w nich nie wskazuje na ludzi, ale ktoś musi to raz potwierdzić. Zatwierdź pliki w repozytorium. Od teraz CI
 pokaże czerwoną kontrolę w pull requeście, który dodaje nowe dane osobowe bez wpisu w mapie. Żeby
 blokowała scalenie, ustaw ją w GitHub jako wymaganą (Settings, Rules, required status checks).
@@ -106,7 +119,7 @@ Uzupełnij `stonekeep.ropa.yaml`: cele, podstawy prawne, kategorie osób i okres
 Kategorie danych Stonekeep bierze z mapy danych. Potem:
 
 ```bash
-npx @stonekeep/cli ropa -o rejestr.md
+npx @stonekeep/cli@0.10.0 ropa -o rejestr.md
 ```
 
 Dostajesz rejestr po polsku z listą rozbieżności, np. tabel z danymi osobowymi, których nie obejmuje
@@ -119,7 +132,7 @@ Zgłoś naruszenie bez zbędnej zwłoki, w miarę możliwości w ciągu 72 godzi
 których dotyczy incydent, i godzinę stwierdzenia naruszenia (`--aware`, czas w Polsce):
 
 ```bash
-npx -p @stonekeep/cli -p pg@8 -p @faker-js/faker@10 stonekeep breach --tables klienci,adresy --aware 2026-11-08T10:30 --lang pl -o naruszenie.md
+npx -p @stonekeep/cli@0.10.0 -p pg@8 -p @faker-js/faker@10 stonekeep breach --tables klienci,adresy --aware 2026-11-08T10:30 --lang pl -o naruszenie.md
 ```
 
 To polecenie czyta bazę, dlatego potrzebuje [dwóch dodatkowych pakietów](instalacja.md#polecenia-które-potrzebują-dodatkowych-pakietów).
@@ -132,15 +145,15 @@ zgłoszeniem do organu (art. 33) i zawiadomieniem osób (art. 34), ale decyduje 
 nie wysyła:
 
 ```bash
-npx @stonekeep/cli breach-card --template -o wpis.yaml               # formularz do wypełnienia
-npx @stonekeep/cli breach-card --card karta.json --entry wpis.yaml   # zapis i wydruk karty
+npx @stonekeep/cli@0.10.0 breach-card --template -o wpis.yaml               # formularz do wypełnienia
+npx @stonekeep/cli@0.10.0 breach-card --card karta.json --entry wpis.yaml   # zapis i wydruk karty
 ```
 
 ## 5. Porady i dokumenty
 
 ```bash
-npx @stonekeep/cli porady       # co poprawić, z odwołaniami do RODO
-npx @stonekeep/cli dokumenty    # wzory: klauzula informacyjna, procedury, pisma, upoważnienie
+npx @stonekeep/cli@0.10.0 porady       # co poprawić, z odwołaniami do RODO
+npx @stonekeep/cli@0.10.0 dokumenty    # wzory: klauzula informacyjna, procedury, pisma, upoważnienie
 ```
 
 Szczegóły: [Porady, dokumenty i źródła prawa](prawo.md).

@@ -3,6 +3,22 @@
  * sentences stand in JSON and SARIF, where programs read them, so they are turned here, where people do.
  * A sentence that is not known stays as it is; `parser-pl.test.ts` finds every one that the sources can say.
  */
+import { existsSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { textsOf } from './scan-text.js';
+
+/** The variable that holds the address of the database in this run, once the connector file was read. */
+let addressVariable: string | undefined;
+/** Called by an engine command with `connection.urlEnv` as the file, or its default, gives it. */
+export const setAddressVariable = (name: string | undefined): void => {
+  addressVariable = name;
+};
+/** Where the address is: the variable really used when it is known, and never a key the file does not have. */
+const whereAddressPl = (): string =>
+  addressVariable !== undefined
+    ? `w zmiennej środowiskowej ${addressVariable}`
+    : 'w zmiennej środowiskowej STONEKEEP_DATABASE_URL (inną nazwę podaje connection.urlEnv, jeśli jest w stonekeep.connector.yaml)';
+
 const AT = String.raw`(.+?) near line (\d+)`;
 const at = (file = '', line = ''): string => `${file}, wiersz ${line}`;
 const LIST = '(?:\\. (?:Split it, or list|List) it under "exclude" if it holds no schema)?';
@@ -202,19 +218,251 @@ function pushdownPl(message: string): string | undefined {
   return `Serwer ${m[1] ?? ''} nie zachował dla tego połączenia ustawienia derived_condition_pushdown=off. Gdy ta optymalizacja jest włączona, MySQL pomijał w wyszukiwaniu wiersz, który był w tabeli (zmierzone na ${(m[2] ?? '').replace(' and ', ' i ')}). Ustawienia sesji gubi zwykle pośrednik albo pula połączeń (proxy, pooler): połącz się z serwerem bezpośrednio. Niczego nie odczytano ani nie zmieniono.`;
 }
 
+/** What the run was doing when the server answered with an error (`context` of `sanitizeDbError`). */
+const STEP_PL: Readonly<Record<string, string>> = {
+  'subject lock': 'przy blokowaniu wiersza osoby',
+  'subject key': 'przy sprawdzaniu klucza osoby',
+  'subject lookup': 'przy szukaniu osoby',
+  'erasure check': 'przy sprawdzaniu wcześniejszego usunięcia',
+  'unrelated tables': 'przy sprawdzaniu tabel bez powiązania z osobą',
+  'breach assessment': 'przy liczeniu skutków naruszenia',
+  discover: 'przy czytaniu listy tabel',
+  export: 'przy kopii danych',
+  delete: 'przy usuwaniu',
+  anonymize: 'przy czyszczeniu danych',
+  mask: 'przy tworzeniu kopii do testów',
+};
+const TABLE_STEP_PL: Readonly<Record<string, (table: string) => string>> = {
+  'delete on': (t) => `przy usuwaniu z tabeli ${t}`,
+  'detach on': (t) => `przy odłączaniu wierszy w tabeli ${t}`,
+  'anonymize on': (t) => `przy czyszczeniu danych w tabeli ${t}`,
+  copying: (t) => `przy kopiowaniu tabeli ${t}`,
+};
+function stepPl(context: string): string {
+  const known = STEP_PL[context];
+  if (known !== undefined) return known;
+  const at = /^(delete on|detach on|anonymize on|copying) "(.+)"$/.exec(context);
+  const say = at === null ? undefined : TABLE_STEP_PL[at[1] ?? ''];
+  return say !== undefined ? say(at?.[2] ?? '') : `w kroku „${context}”`;
+}
+
+/** Steps in which the first value the server reads is the key of the person. */
+const TAKES_SUBJECT = /^(?:subject (?:lock|key|lookup)|export|delete|anonymize)$/;
+const CONNECTOR_FILE = 'stonekeep.connector.yaml';
+
+/** What a code of the server means for the person who has to do something about it. Short, no promise. */
+function meaningPl(code: string, context: string): string {
+  switch (code) {
+    case '22P02':
+    case '22007':
+      return TAKES_SUBJECT.test(context)
+        ? `Wartość nie pasuje do typu kolumny. Najczęściej to klucz osoby podany w innej postaci niż kolumna subject.key z ${CONNECTOR_FILE}, np. e-mail zamiast numeru. Podaj wartość z tej kolumny.`
+        : 'Wartość nie pasuje do typu kolumny.';
+    case '42883':
+      return `Baza nie ma funkcji albo operatora dla tych typów. Zwykle znaczy to, że połączone kolumny mają różne typy, np. tekst i liczbę: sprawdź foreignKeys tej tabeli w ${CONNECTOR_FILE}.`;
+    case '23503':
+      return 'Wiersza nie da się usunąć ani zmienić, bo wskazuje go inna tabela (klucz obcy).';
+    case '23505':
+      return 'Wartość powtórzyłaby się w kolumnie, która wymaga unikalnych wartości.';
+    case '23502':
+      return 'Kolumna nie przyjmuje pustej wartości (NOT NULL).';
+    case '23514':
+      return 'Wartość nie spełnia warunku CHECK tej tabeli.';
+    case '22001':
+      return 'Wartość jest dłuższa, niż pozwala kolumna.';
+    case '40001':
+    case '40P01':
+      return 'Inna sesja zmieniała te same wiersze w tym samym czasie. Uruchom polecenie ponownie.';
+    case '57014':
+      return 'Baza przerwała zapytanie przed końcem.';
+    case '42P01':
+      return `Takiej tabeli nie ma w bazie. Sprawdź nazwy tabel i schemat (connection.schema) w ${CONNECTOR_FILE}.`;
+    case '42703':
+      return `Takiej kolumny nie ma w bazie. Sprawdź nazwy kolumn w ${CONNECTOR_FILE}.`;
+    case '42501':
+      return 'Ta rola nie ma potrzebnego prawa.';
+    case '25006':
+      return 'To połączenie pozwala tylko czytać, a ten krok zmienia dane.';
+    case '28P01':
+      return `Baza odrzuciła hasło. Sprawdź adres bazy ${whereAddressPl()}.`;
+    case '3D000':
+      return `Na serwerze nie ma bazy o tej nazwie. Sprawdź adres bazy ${whereAddressPl()}.`;
+    default:
+      return '';
+  }
+}
+
+/**
+ * Any other answer of a server (`sanitizeDbError` of the engine), in Polish: the code as the server gave it,
+ * the step, the names the engine kept, and what the code usually means. Nothing here says what was or was
+ * not changed: the run says that itself, beside this sentence.
+ */
+function databaseErrorPl(message: string): string | undefined {
+  const lost = /^Database connection or driver error during (.+?)(?: \(([A-Z_0-9]+)\))?$/.exec(
+    message,
+  );
+  if (lost)
+    return `Nie udało się połączyć z bazą albo połączenie zostało przerwane ${stepPl(lost[1] ?? '')}${lost[2] === undefined ? '' : ` (${lost[2]})`}. Sprawdź adres bazy ${whereAddressPl()}, i to, czy serwer działa.`;
+  const m =
+    /^Database error (\S+?)(?: \(([a-z_]+)\))? during (.+?)((?:, (?:table|column|command|constraint) "[^"]*")*)$/.exec(
+      message,
+    );
+  if (!m) return undefined;
+  const [, code = '', name, context = '', rest = ''] = m;
+  const part = (what: string): string | undefined =>
+    new RegExp(`, ${what} "([^"]*)"`).exec(rest)?.[1];
+  const names = [
+    ['Tabela', part('table')],
+    ['Kolumna', part('column')],
+    ['Ograniczenie', part('constraint')],
+  ]
+    .filter(([, value]) => value !== undefined)
+    .map(([label, value]) => ` ${label ?? ''}: ${value ?? ''}.`)
+    .join('');
+  const meaning = meaningPl(code, context);
+  return `Baza zgłosiła błąd ${code}${name === undefined ? '' : ` (${name})`} ${stepPl(context)}.${names}${meaning === '' ? '' : ` ${meaning}`}`;
+}
+
+/** How to get the whole history, where a clone has only its end. */
+const FULL_HISTORY_PL =
+  'W GitHub Actions ustaw „fetch-depth: 0” przy actions/checkout. W innych miejscach uruchom `git fetch --unshallow`.';
+
+/** Why a comparison with an earlier version (`--base`) could not start: git and its names, in Polish. */
+function gitProblemPl(message: string): string | undefined {
+  const ref =
+    /^Git ref "(.*)" (was not found in this repository|is not in this shallow clone)/.exec(message);
+  if (ref)
+    return ref[2]?.startsWith('was') === true
+      ? `W tym repozytorium nie ma wersji „${ref[1] ?? ''}”: ani gałęzi, ani znacznika, ani commitu o tej nazwie.\nSprawdź nazwę (gałęzie pokaże \`git branch -a\`, znaczniki \`git tag\`) albo najpierw uruchom \`git fetch\`. Stonekeep sam niczego nie pobiera.`
+      : `Wersji „${ref[1] ?? ''}” nie ma w tej płytkiej kopii repozytorium, więc nie ma z czym porównać.\n${FULL_HISTORY_PL}`;
+  const none = /^Not a git repository: ([\s\S]+?)\n/.exec(message);
+  if (none)
+    return `To nie jest repozytorium Git: ${none[1] ?? ''}\nPorównanie z wcześniejszą wersją czyta ją z historii Git. Uruchom polecenie w folderze sklonowanego repozytorium (tam, gdzie jest .git).`;
+  const invalid = /^Invalid git ref (.+)\. Give one branch, tag or commit/.exec(message);
+  if (invalid)
+    return `Błędna nazwa wersji ${invalid[1] ?? ''}. Podaj jedną gałąź, znacznik albo commit, np. origin/main.`;
+  const apart =
+    /^(This shallow clone does not reach the common history of HEAD and|HEAD and) "(.*)"/.exec(
+      message,
+    );
+  if (apart)
+    return apart[1] === 'HEAD and'
+      ? `Bieżąca wersja i „${apart[2] ?? ''}” nie mają wspólnej historii, więc nie ma wersji, z którą można porównać. Podaj w --base commit, od którego zaczyna się ta zmiana.`
+      : `Ta płytka kopia repozytorium nie sięga wspólnej historii bieżącej wersji i „${apart[2] ?? ''}”.\n${FULL_HISTORY_PL}`;
+  const foreign = /^git refuses to read ([\s\S]+?): the directory belongs to another user\./.exec(
+    message,
+  );
+  if (foreign)
+    return `git nie chce czytać ${foreign[1] ?? ''}: folder należy do innego użytkownika.\nW CI dopisz go do „safe.directory” w ustawieniach git tego użytkownika.`;
+  return undefined;
+}
+
+/** What a variable of the environment is for (`purpose` of `requireEnv` in the engine). */
+const PURPOSE_PL: Readonly<Record<string, string>> = {
+  'database URL': 'adres bazy',
+  'source database URL': 'adres bazy źródłowej',
+  'target database URL': 'adres bazy docelowej',
+  'mask secret': 'sekret maskowania',
+  'consent ledger secret': 'sekret rejestru zgód',
+};
+
+/** The first stop after `setup`: the address of the database is nowhere. Says how to give it, in both shells. */
+function missingVariablePl(message: string): string | undefined {
+  const m = /^Environment variable (\S+) \((.+)\) is not set$/.exec(message);
+  if (!m) return undefined;
+  const [, name = '', purpose = ''] = m;
+  const address = /URL$/.test(purpose);
+  const value = address ? 'postgresql://login:hasło@serwer:5432/baza' : '…';
+  return (
+    `Zmienna środowiskowa ${name} (${PURPOSE_PL[purpose] ?? purpose}) nie jest ustawiona. Ustaw ją w tym terminalu i uruchom polecenie ponownie:\n` +
+    `  bash, zsh:   export ${name}='${value}'\n` +
+    `  PowerShell:  $env:${name} = '${value}'\n` +
+    (address ? 'Adres bazy MySQL albo MariaDB zaczyna się od mysql://. ' : '') +
+    `Nie wpisuj ${address ? 'adresu z hasłem' : 'sekretu'} do plików projektu.`
+  );
+}
+
+/** A file that a command was sent to and that is not there. */
+function missingFilePl(message: string): string | undefined {
+  const config = /^Config file not found: (.+)$/.exec(message);
+  if (config)
+    return `Nie ma pliku ustawień: ${config[1] ?? ''}\nSprawdź ścieżkę podaną w --config. Bez tej opcji program czyta stonekeep.config.json z folderu projektu, a gdy go nie ma, przyjmuje ustawienia domyślne.`;
+  const ropa = /^ROPA file not found: (.+)\n/.exec(message);
+  if (ropa)
+    return `Nie ma pliku rejestru czynności: ${ropa[1] ?? ''}\nSzablon do uzupełnienia zapisze: \`stonekeep ropa --init\``;
+  const entry = /^Entry file (.+) not found$/.exec(message);
+  if (entry)
+    return `Nie ma pliku z wpisem: ${entry[1] ?? ''}\nPusty formularz zapisze: \`stonekeep breach-card --template -o wpis.yaml\``;
+  return undefined;
+}
+
+/** A command that was typed in a way it does not take: the sentences of `index.ts` and of `init`. */
+function usageProblemPl(message: string): string | undefined {
+  const value = /^unknown --(\S+) "(.*)" \(expected (.+)\)$/.exec(message);
+  if (value) {
+    const allowed = (value[3] ?? '').replace(/,? or /, ', ');
+    return `nieznana wartość opcji --${value[1] ?? ''}: „${value[2] ?? ''}”. Dozwolone wartości: ${allowed}.`;
+  }
+  const extra = /^unexpected arguments: (.+)$/.exec(message);
+  if (extra)
+    return `nadmiarowe argumenty: ${extra[1] ?? ''}. To polecenie ich nie przyjmuje. Wartość ze spacją ujmij w cudzysłów.`;
+  if (message === '--format markdown describes changes, so it needs --base <ref>')
+    return '--format markdown opisuje zmiany, więc potrzebuje wersji do porównania: dodaj --base <wersja>, np. --base main.';
+  return undefined;
+}
+
+/**
+ * The map of the same name in a folder above, up to the root of the repository (the folder with `.git`).
+ * Outside of a repository nothing is looked for: a map of another project could stand anywhere above.
+ */
+export function mapAbove(missing: string): string | undefined {
+  const name = basename(missing);
+  const found: string[] = [];
+  // the folder itself is the root of the repository: nothing above belongs to it
+  if (existsSync(join(dirname(missing), '.git'))) return undefined;
+  for (let at = dirname(dirname(missing)), last = dirname(missing); at !== last; at = dirname(at)) {
+    last = at;
+    if (existsSync(join(at, name))) found.push(join(at, name));
+    if (existsSync(join(at, '.git'))) return found[0];
+  }
+  return undefined;
+}
+
+/** The same for a project in English: the sentence of the core, and where the map is. */
+export function mapAboveEn(message: string): string {
+  const gone = /^Datamap not found: (.+)\n/.exec(message);
+  const above = gone ? mapAbove(gone[1] ?? '') : undefined;
+  return above === undefined
+    ? message
+    : `No data map in this folder: ${gone?.[1] ?? ''}\nThe map of this project is above: ${above}\nRun the command in ${dirname(above)} (where that map is). Do not run scan here: it would write a second map, for this subfolder only.`;
+}
+
 export function mapProblemPl(message: string): string {
-  const refused = refusedDatabasePl(message) ?? lockedPl(message) ?? pushdownPl(message);
+  const refused =
+    refusedDatabasePl(message) ??
+    lockedPl(message) ??
+    pushdownPl(message) ??
+    gitProblemPl(message) ??
+    missingVariablePl(message) ??
+    usageProblemPl(message) ??
+    missingFilePl(message);
   if (refused !== undefined) return refused;
   if (/^The data map would have /.test(message)) return mapTooLargePl(message);
   const policy = /^Policy (.+?) is too large: more than ([\d.]+) MB/.exec(message);
   if (policy)
     return `Plik zasad ${policy[1] ?? ''} jest za duży: ma ponad ${policy[2] ?? ''} MB, a tyle wynosi granica dla zasad projektu, które piszą ludzie. Sprawdź, czy to właściwy plik. Projekt z większą liczbą decyzji sprawdzaj częściami, folder po folderze.`;
   const gone = /^Datamap not found: (.+)\n/.exec(message);
+  if (gone) {
+    // a subfolder of a project that has its map above: `scan` here would write a second map
+    const above = mapAbove(gone[1] ?? '');
+    if (above !== undefined)
+      return `Nie ma mapy danych w tym folderze: ${gone[1] ?? ''}\nMapa tego projektu jest wyżej: ${above}\nUruchom polecenie w folderze ${dirname(above)} (tam, gdzie jest ta mapa). Nie uruchamiaj tu scan: zapisałby drugą mapę, tylko dla tego podfolderu.`;
+  }
   if (gone)
     return `Nie ma mapy danych: ${gone[1] ?? ''}\nNajpierw uruchom \`stonekeep scan\` i dodaj do repozytorium plik, który powstanie. Jeśli scan odpowiedział, że mapa byłaby za duża, podaj tu też każdej części projektu jej własne --config i --datamap.`;
   const connector = /^Cannot read connector config (.+?): ENOENT\b/.exec(message);
   if (connector)
-    return `Nie ma pliku ${connector[1] ?? ''}. Ten plik mówi programowi, która tabela opisuje osobę i co wolno usunąć. Propozycję przygotuje \`stonekeep setup --offline\` (niczego nie wysyła, pyta przed zapisem); można go też napisać ręcznie według packages/docs/engine.md.`;
+    return `Nie ma pliku ${connector[1] ?? ''}. Ten plik mówi programowi, która tabela opisuje osobę i co wolno usunąć. Propozycję przygotuje \`stonekeep setup --offline\` (niczego nie wysyła, pyta przed zapisem); można go też napisać ręcznie według https://github.com/stonekeep-pl/stonekeep/blob/main/packages/docs/engine.md`;
   const kind = /^Cannot read datamap (.+?): (not a file|larger than ([\d.]+) MB)/.exec(message);
   if (kind)
     return `Nie da się odczytać mapy danych ${kind[1] ?? ''}: ${kind[3] === undefined ? 'to nie jest zwykły plik.' : `plik jest większy niż ${kind[3]} MB, a tyle wynosi granica dla pliku JSON projektu. ${RIGHT_FILE_PL}`}`;
@@ -231,10 +479,12 @@ export function mapProblemPl(message: string): string {
   const broken = /^Cannot parse datamap (.+?): ([\s\S]+)$/.exec(message);
   if (broken)
     return `Nie da się odczytać mapy danych ${broken[1] ?? ''}, bo to nie jest poprawny JSON (${broken[2] ?? ''}). Przywróć ją z historii repozytorium albo utwórz na nowo: \`stonekeep scan\`.`;
-  return message;
+  return databaseErrorPl(message) ?? message;
 }
 
 export function parserProblemPl(sentence: string): string {
+  // nothing at all was read: the one sentence that `scan` and `check` say for it
+  if (sentence.startsWith('No schema was read')) return textsOf('pl').nothingRead;
   for (const [pattern, say] of SENTENCES) {
     const found = pattern.exec(sentence);
     if (found) return say(...found.slice(1));

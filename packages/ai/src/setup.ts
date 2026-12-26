@@ -30,7 +30,7 @@ import {
 import { buildPrompt } from './prompt.js';
 import type { Proposal } from './proposal.js';
 import type { ProposalProvider } from './providers.js';
-import { renderProposal } from './render.js';
+import { cutMarksPl, renderProposal } from './render.js';
 
 export interface SetupIo {
   stdout: (text: string) => void;
@@ -181,7 +181,32 @@ function hideNames(metadata: SchemaMetadata, alias: SetupOptions['alias']): Alia
  * explicit yes, and never in a non-interactive session. With `preview` it stops after showing
  * the request.
  */
-/** What the run says about the proposal itself. Warnings of the planner stay as it wrote them. */
+/**
+ * A warning of the planner (`renderProposal`), in Polish. The list itself stays in English for programs that
+ * read the result; a sentence nobody listed here is shown as it is. The part before the first colon is a key
+ * of the file and is not translated.
+ */
+export function warningPl(warning: string): string {
+  return cutMarksPl(sentencePl(warning));
+}
+
+function sentencePl(warning: string): string {
+  const dropped = /^(.+?): unknown (table|column) "(.*)" dropped$/.exec(warning);
+  if (dropped)
+    return `${dropped[1] ?? ''}: pominięto ${dropped[2] === 'table' ? 'tabelę' : 'kolumnę'} „${dropped[3] ?? ''}”, bo nie ma jej w schemacie`;
+  if (warning === 'subject: the proposed subject does not exist in the metadata; fix it before use')
+    return 'subject: proponowanej tabeli osoby albo jej klucza nie ma w schemacie; popraw to przed użyciem';
+  const unmasked = /^mask: hidden column "(.*)" is personal data but has no strategy$/.exec(
+    warning,
+  );
+  if (unmasked)
+    return `mask: ukryta kolumna „${unmasked[1] ?? ''}” zawiera dane osobowe, ale nie ma strategii`;
+  const invalid = /^invalid: ([\s\S]*)$/.exec(warning);
+  if (invalid) return `błędny wpis: ${invalid[1] ?? ''}`;
+  return warning;
+}
+
+/** What the run says about the proposal itself. The list of warnings in the result stays as the planner wrote it. */
 const SAID = {
   pl: {
     offline: (tables: number, columns: number) =>
@@ -194,6 +219,14 @@ const SAID = {
     cancelled: 'Anulowano: nic nie zapisano.',
     saved: (file: string) => `Zapisano ${file}. Przejrzyj ten plik.`,
     next: 'Adres bazy program bierze ze zmiennej środowiskowej STONEKEEP_DATABASE_URL. Następny krok: stonekeep discover (porówna ten plik z bazą i niczego w niej nie zmieni).',
+    warning: 'uwaga',
+    moreWarnings: (n: number) => `nie pokazano kolejnych ostrzeżeń: ${n}`,
+    hidden: (names: string) => `Nazwy zastąpione pseudonimami: ${names}`,
+    similar: (names: string) => `nazwy podobne do ukrytej, ale wysyłane bez zmiany: ${names}`,
+    otherForms:
+      'Inne formy ukrytego słowa mogły zostać. Dokładną treść przeczytasz najpierw z --preview.',
+    sending: (tables: number, columns: number, to: string) =>
+      `Wysyłam same nazwy ze schematu (tabele: ${tables}, kolumny: ${columns}; bez wartości z bazy) do ${to}...`,
   },
   en: {
     offline: (tables: number, columns: number) =>
@@ -205,6 +238,14 @@ const SAID = {
     cancelled: 'Cancelled: nothing was saved.',
     saved: (file: string) => `Saved ${file}. Review it.`,
     next: 'The address of the database is read from the environment variable STONEKEEP_DATABASE_URL. Next: stonekeep discover (checks this file against the database and changes nothing there).',
+    warning: 'warning',
+    moreWarnings: (n: number) => `${n} more warnings are not shown`,
+    hidden: (names: string) => `Hidden behind pseudonyms: ${names}`,
+    similar: (names: string) => `similar to a hidden name, but sent as is: ${names}`,
+    otherForms:
+      'Other forms of a hidden word may remain. Use --preview to read the exact text first.',
+    sending: (tables: number, columns: number, to: string) =>
+      `Sending schema metadata only (${tables} entities, ${columns} columns; no data values) to ${to}...`,
   },
 } as const;
 
@@ -227,7 +268,6 @@ export async function runSetup(options: SetupOptions): Promise<SetupResult> {
   if (local && typeof options.provider === 'function') provider = options.provider(metadata);
 
   const columns = metadata.entities.reduce((n, e) => n + e.columns.length, 0);
-  const size = `${metadata.entities.length} entities, ${columns} columns`;
   let proposal: Proposal;
   let unmasked: string[] = [];
   if (local) {
@@ -237,14 +277,10 @@ export async function runSetup(options: SetupOptions): Promise<SetupResult> {
     const prompt = buildPrompt(sent.metadata);
     assertSafeToSend(prompt); // before saying "Sending"; the provider checks again
     if (sent.aliases.size > 0) {
-      io.stderr(`Hidden behind pseudonyms: ${sent.aliases.hiddenNames().join(', ')}\n`);
+      io.stderr(`${said.hidden(sent.aliases.hiddenNames().join(', '))}\n`);
       const similar = similarNames(sent.metadata, sent.aliases);
-      if (similar.length > 0) {
-        io.stderr(`warning: similar to a hidden name, but sent as is: ${similar.join(', ')}\n`);
-      }
-      io.stderr(
-        'Other forms of a hidden word may remain. Use --preview to read the exact text first.\n',
-      );
+      if (similar.length > 0) io.stderr(`${said.warning}: ${said.similar(similar.join(', '))}\n`);
+      io.stderr(`${said.otherForms}\n`);
     }
     if (!(await maySend(options, sent, lang, provider.model))) {
       io.stdout(
@@ -254,7 +290,7 @@ export async function runSetup(options: SetupOptions): Promise<SetupResult> {
       );
       return { saved: false, yaml: '', warnings: [], changed: false, notSent: true };
     }
-    io.stderr(`Sending schema metadata only (${size}; no data values) to ${provider.name}...\n`);
+    io.stderr(`${said.sending(metadata.entities.length, columns, provider.name)}\n`);
     proposal = restoreProposal(await provider.propose(prompt), sent.aliases);
     unmasked = unmaskedHidden(proposal, metadata, sent);
   }
@@ -274,12 +310,10 @@ export async function runSetup(options: SetupOptions): Promise<SetupResult> {
     }
     if (typeof parsed === 'object' && parsed !== null) existing = parsed as Record<string, unknown>;
   }
-  const rendered = renderProposal(
-    proposal,
-    metadata,
-    existing,
-    local ? {} : { model: provider.model ?? provider.name },
-  );
+  const rendered = renderProposal(proposal, metadata, existing, {
+    lang,
+    ...(local ? {} : { model: provider.model ?? provider.name }),
+  });
   // First, so that no number of invented names pushes them out of sight.
   rendered.warnings.unshift(
     ...unmasked.map((id) => `mask: hidden column "${id}" is personal data but has no strategy`),
@@ -288,9 +322,9 @@ export async function runSetup(options: SetupOptions): Promise<SetupResult> {
   const invalid = rendered.warnings.filter((w) => w.startsWith('invalid:'));
   const others = rendered.warnings.filter((w) => !w.startsWith('invalid:'));
   for (const w of [...others.slice(0, MAX_WARNINGS), ...invalid])
-    io.stderr(`warning: ${printable(w)}\n`);
+    io.stderr(`${said.warning}: ${printable(lang === 'pl' ? warningPl(w) : w)}\n`);
   if (others.length > MAX_WARNINGS)
-    io.stderr(`warning: ${others.length - MAX_WARNINGS} more warnings are not shown\n`);
+    io.stderr(`${said.warning}: ${said.moreWarnings(others.length - MAX_WARNINGS)}\n`);
 
   const diff = diffLines(existingText, rendered.yaml);
   const changed = diff.some((l) => l.op !== ' ');
@@ -303,7 +337,9 @@ export async function runSetup(options: SetupOptions): Promise<SetupResult> {
   if (rendered.warnings.some((w) => w.startsWith('invalid:'))) {
     throw new StonekeepError(
       'CONFIG',
-      'The proposal is not a valid connector config; nothing was saved',
+      lang === 'pl'
+        ? 'Propozycja nie jest poprawnym plikiem konektora (zobacz „błędny wpis” wyżej). Nic nie zapisano.'
+        : 'The proposal is not a valid connector config; nothing was saved',
     );
   }
   if (!io.ask) {
