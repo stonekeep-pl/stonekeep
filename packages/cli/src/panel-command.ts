@@ -338,7 +338,7 @@ function assessedFrom(files: Files): void {
     steps.some((s) => (s['state'] === 'confirmed') !== isObject(s['confirmation']))
   )
     refuse(
-      'Ocena nie wynika z tego raportu z wykonania: ktoś zmienił jeden z plików albo zatwierdzenie straciło ważność. Zrób ocenę jeszcze raz: stonekeep request-status <raport.json> --json',
+      'Ocena nie wynika z tego raportu z wykonania: ktoś zmienił jeden z plików, zatwierdzenie straciło ważność albo ocenę zrobiła starsza wersja programu, a ta zna więcej miejsc, które trzeba sprawdzić. Zrób ocenę jeszcze raz: stonekeep request-status <raport.json> --json',
     );
 }
 

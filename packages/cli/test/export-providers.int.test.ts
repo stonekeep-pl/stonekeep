@@ -19,10 +19,25 @@ let harness: PgHarness;
 let url: string;
 let status = 200;
 let contacts: unknown[] = [];
+type Contact = { contactId: string; campaign: { campaignId: string } };
+// Answers in the documented form: a list is an object, and contacts are asked for list by list.
 const server = createServer((req, res) => {
-  const one = /^\/v3\/contacts\/\w+$/.test(req.url ?? '');
-  res.writeHead(status, { 'content-type': 'application/json' });
-  res.end(JSON.stringify(one ? contacts[0] : contacts));
+  const path = (req.url ?? '').split('?')[0] ?? '';
+  const list = /^\/v3\/campaigns\/(\w+)(\/contacts)?$/.exec(path);
+  const one = /^\/v3\/contacts\/(\w+)$/.exec(path);
+  const all = contacts as Contact[];
+  const body =
+    status !== 200
+      ? { httpStatus: status, code: 1014, message: 'stand-in refusal' }
+      : one
+        ? all.find((c) => c.contactId === one[1])
+        : list?.[2] !== undefined
+          ? all.filter((c) => c.campaign.campaignId === list[1])
+          : list
+            ? { campaignId: list[1], name: `lista ${list[1]}` }
+            : undefined;
+  res.writeHead(body === undefined ? 404 : status, { 'content-type': 'application/json' });
+  res.end(JSON.stringify(body ?? { httpStatus: 404, code: 1013, message: 'not found' }));
 });
 beforeAll(async () => {
   harness = await startHarness();
@@ -50,7 +65,7 @@ beforeEach(async () => {
 connector: postgres
 subject: { table: users, key: id }
 saas:
-  - { type: getresponse, apiBase: 'http://127.0.0.1:${port}', apiKey: env:KEY, campaignIds: [A], identity: { email: { column: email }, name: { column: full_name } } }
+  - { type: getresponse, apiBase: 'http://127.0.0.1:${port}', apiKey: env:KEY, campaignIds: [A, B], identity: { email: { column: email }, name: { column: full_name } } }
 `,
   );
 });
@@ -69,10 +84,15 @@ const ALL = ['--with-providers', '-o', 'kopia.zip'];
 const saved = () =>
   JSON.parse(readFileSync(file, 'utf8')) as { complete: boolean; providers: { state: string }[] };
 
-it('database and service read in full: a whole copy, exit 0', async () => {
+// GetResponse lets nobody search a whole account for an address, only list by list. So a copy with
+// this service is never whole: the lists outside the configuration are named as not looked at.
+it('configured lists read and nothing found: the lists outside the configuration keep the copy open, exit 4', async () => {
   const r = await run(...ALL);
-  expect(r.code).toBe(0);
-  expect(saved()).toMatchObject({ complete: true, providers: [{ state: 'nothing_found' }] });
+  expect(r.code).toBe(4);
+  expect(r.stdout).toContain('getresponse: nie ma danych tej osoby');
+  expect(r.stdout).toContain('na listach, których nie ma w konfiguracji (campaignIds)');
+  expect(r.stdout).toContain('Kopia danych z usług nie jest pełna');
+  expect(saved()).toMatchObject({ complete: false, providers: [{ state: 'nothing_found' }] });
 });
 
 it.each([
