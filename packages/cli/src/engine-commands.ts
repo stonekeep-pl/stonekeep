@@ -473,9 +473,6 @@ const untouchedPl = (u: UncoveredTable, person?: 'goes' | 'gone'): string => {
   // Found, and nobody has said yet whose it is.
   if (u.reason === 'not_linked' && u.rows !== undefined && u.rows > 0)
     return `${n} z danymi, które wskazują tę osobę. Nikt jeszcze nie rozstrzygnął, czyje to wiersze`;
-  // Her e-mail in a column of a table without a key is no key of a person: say what was found.
-  if (u.reason === 'looks_linked' && u.rows !== undefined && u.rows > 0 && u.side === undefined)
-    return `${n} z wartością tej osoby, ale tabeli nie łączy z nią żaden klucz. Nikt jeszcze nie rozstrzygnął, czyje to wiersze`;
   if (u.side !== undefined)
     return `${n} z tą samą wartością, co u tej osoby ${u.side.from.join(', ')}. Nikt jeszcze nie rozstrzygnął, czy to jej wiersze`;
   if (u.notCleared)
@@ -488,6 +485,10 @@ const untouchedPl = (u: UncoveredTable, person?: 'goes' | 'gone'): string => {
     return `${n} bez zmian mimo odpowiedzi „to jej dane”: zależą od nich wiersze innych osób albo zapisy, które muszą zostać${guessedPl(u)}`;
   if (u.nobody !== undefined)
     return `${n} pod wierszami tej osoby (${u.nobody.parent}) bez wpisanej osoby. Nikt jeszcze nie rozstrzygnął, czyje to wiersze`;
+  // Her e-mail in a column of a table without a key is no key of a person: say what was found. Last of
+  // all, because every line above is about rows somebody has already answered for, or asks more exactly.
+  if (u.reason === 'looks_linked' && u.rows !== undefined && u.rows > 0)
+    return `${n} z wartością tej osoby, ale tabeli nie łączy z nią żaden klucz. Nikt jeszcze nie rozstrzygnął, czyje to wiersze`;
   if (u.reason !== 'not_searched') return UNTOUCHED[u.reason];
   if (u.file)
     return 'tabela czyta plik albo wynik programu na serwerze bazy (file_fdw): nie szukano tu danych tej osoby';
