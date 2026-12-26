@@ -135,7 +135,7 @@ const T = {
       settings: `z pliku ${CONFIG_FILENAME}`,
     },
     request: (folder: string) =>
-      `Gdy ktoś poprosi o kopię albo usunięcie swoich danych, program potrzebuje bazy${folder === '' ? '' : ` (uruchom w folderze ${folder})`}: napisz ręcznie stonekeep.connector.yaml (packages/docs/engine.md) albo niech zaproponuje go stonekeep setup (najpierw zapyta, czy wysłać do usługi AI nazwy tabel i kolumn, bez danych; z --offline niczego nie wysyła). Potem stonekeep discover pokaże, co obejmie.`,
+      `Gdy ktoś poprosi o kopię albo usunięcie swoich danych, program potrzebuje bazy${folder === '' ? '' : ` (uruchom w folderze ${folder})`}: napisz ręcznie stonekeep.connector.yaml (https://github.com/stonekeep-pl/stonekeep/blob/main/packages/docs/engine.md) albo niech zaproponuje go stonekeep setup (najpierw zapyta, czy wysłać do usługi AI nazwy tabel i kolumn, bez danych; z --offline niczego nie wysyła). Potem stonekeep discover pokaże, co obejmie.`,
     later: 'Dokumentacja RODO, gdy będzie czas:',
     oldWorkflow: (file: string) =>
       `Plik ${file} utworzyła starsza wersja: nie podaje wersji Stonekeep albo nie ocenia zmian (pr). Nadal działa i nie zmieniono go. Nową treść wpisze: stonekeep init --ci github --force (pokaże każdy usunięty wiersz)`,
@@ -236,7 +236,7 @@ const T = {
       settings: `from ${CONFIG_FILENAME}`,
     },
     request: (folder: string) =>
-      `When somebody asks for a copy or the deletion of their data, the program needs the database${folder === '' ? '' : ` (run these in the folder ${folder})`}: write stonekeep.connector.yaml by hand (packages/docs/engine.md), or let stonekeep setup propose it (it first asks whether the names of tables and columns may go to an AI service, no data; with --offline it sends nothing). Then stonekeep discover shows what it covers.`,
+      `When somebody asks for a copy or the deletion of their data, the program needs the database${folder === '' ? '' : ` (run these in the folder ${folder})`}: write stonekeep.connector.yaml by hand (https://github.com/stonekeep-pl/stonekeep/blob/main/packages/docs/engine.md), or let stonekeep setup propose it (it first asks whether the names of tables and columns may go to an AI service, no data; with --offline it sends nothing). Then stonekeep discover shows what it covers.`,
     later: 'GDPR documents, when there is time:',
     oldWorkflow: (file: string) =>
       `${file} was made by an older version: it names no version of Stonekeep or does not judge changes (pr). It still works and was not changed. To replace it: stonekeep init --ci github --force (shows every line it removes)`,
@@ -467,6 +467,7 @@ function init(path: string, flags: InitFlags, io: Io): number {
       throw new StonekeepError('CONFIG', t.templateTaken(shown(configFile)));
   }
   const config = template ? resolveConfig(root, template.config) : loadConfig(root);
+  io.progress?.('schemas', lang);
   const result = scan(config);
   const inWords = (w: string): string => printable(lang === 'pl' ? parserProblemPl(w) : w);
   for (const w of result.warnings)

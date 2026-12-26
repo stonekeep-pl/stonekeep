@@ -66,8 +66,9 @@ describe('stonekeep discover / export / delete / mask', () => {
   it('discover lists roles and PII columns', async () => {
     const { code, stdout } = await run(['discover']);
     expect(code).toBe(EXIT_OK);
-    expect(stdout).toMatch(/invoices\s+retained/);
-    expect(stdout).toMatch(/users\s+subject\s+PII .*email:contact/);
+    expect(stdout).toMatch(/invoices\s+zostaje \(retain\)/);
+    expect(stdout).toMatch(/users\s+osoba\s+.*email \(dane kontaktowe\)/);
+    expect(stdout).not.toMatch(/\bPII\b|subject-data|Schema "/);
   });
 
   it('delete is a dry run unless --apply is given', async () => {

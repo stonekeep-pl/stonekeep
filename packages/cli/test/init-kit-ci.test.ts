@@ -12,7 +12,7 @@ import { runInitCommand, type InitFlags } from '../src/init-command.js';
 
 const { parse: parseYaml } = createRequire(new URL('../../core/package.json', import.meta.url))(
   'yaml',
-) as typeof import('yaml');
+) as { parse: (text: string) => unknown };
 
 let dir: string;
 beforeEach(() => {

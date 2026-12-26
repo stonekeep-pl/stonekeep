@@ -1,4 +1,5 @@
 import { mapProblemPl } from './parser-pl.js';
+import { categoryName } from './scan-text.js';
 import { constants, copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import {
@@ -251,20 +252,45 @@ function subjectFrom(flags: EngineFlags, io: Io): string {
   return value;
 }
 
-function printDiscovery(r: DiscoveryResult, io: Io): void {
-  io.stdout(`Schema "${r.schema}", subject ${r.subject.table}.${r.subject.key}\n`);
-  const w = r.tables.reduce((w, t) => Math.max(w, t.name.length), 5);
+/** What ties a table to the person, in words. The words of the connector file stand beside those it has. */
+const ROLE_PL: Readonly<Record<DiscoveryResult['tables'][number]['role'], string>> = {
+  subject: 'osoba',
+  'subject-data': 'dane osoby',
+  retained: 'zostaje (retain)',
+  excluded: 'pominięta (exclude)',
+  unrelated: 'bez powiązania',
+};
+
+/** Exported for the test: the text is made from a result alone, without a database. */
+export function printDiscovery(r: DiscoveryResult, io: Io): void {
+  io.stdout(
+    `Schemat „${r.schema}”. Osobę opisuje tabela ${r.subject.table}, jej klucz to kolumna ${r.subject.key}.\n`,
+  );
+  const head = ['Tabela', 'Rola', 'Kolumny z danymi osobowymi'] as const;
+  const w = r.tables.reduce((w, t) => Math.max(w, t.name.length), head[0].length);
+  const roles = Math.max(...Object.values(ROLE_PL).map((x) => x.length));
+  const row = (name: string, role: string, columns: string): string =>
+    `  ${pad(name, w)}  ${pad(role, roles)}  ${columns}`.trimEnd() + '\n';
+  io.stdout(row(...head));
   for (const t of r.tables) {
     const pii = t.columns
       .filter((c) => c.pii)
-      .map((c) => `${c.name}:${c.pii?.category ?? ''}${c.pii?.question !== undefined ? '?' : ''}`);
-    io.stdout(
-      `  ${pad(t.name, w)}  ${pad(t.role, 12)}  ${pii.length > 0 ? `PII ${pii.join(', ')}` : ''}\n`.replace(
-        /\s+\n$/,
-        '\n',
-      ),
-    );
+      .map(
+        (c) =>
+          `${c.name} (${categoryName(c.pii?.category ?? '', 'pl')})${c.pii?.question !== undefined ? '?' : ''}`,
+      );
+    io.stdout(row(t.name, ROLE_PL[t.role], pii.join(', ')));
   }
+  if (r.tables.some((t) => t.columns.some((c) => c.pii?.question !== undefined)))
+    io.stdout('Znak „?”: nazwa kolumny nie rozstrzyga, czy to dane osobowe. Sprawdź sam.\n');
+  const apart = r.tables
+    .filter((t) => t.role === 'unrelated' && t.columns.some((c) => c.pii))
+    .map((t) => t.name);
+  if (apart.length > 0)
+    io.stdout(
+      `Bez powiązania z osobą, a z danymi osobowymi: ${apart.join(', ')}. Usunięcie i kopia same ich nie obejmą. ` +
+        `Dopisz powiązanie (tables.<tabela>.foreignKeys w ${CONNECTOR_CONFIG_FILENAME}) albo rozstrzygnij je przy wniosku, gdy delete lub export znajdzie tam wartość tej osoby.\n`,
+    );
   const soft = r.foreignKeys.filter((fk) => fk.source === 'config');
   if (soft.length > 0) {
     io.stdout(
@@ -1587,6 +1613,15 @@ export async function runEngineCommand(
   const out = (value: unknown): void => {
     io.stdout(`${JSON.stringify(value, null, 2)}\n`);
   };
+  // a far or a big database answers after many seconds: say what the wait is for, never beside JSON
+  const working =
+    command === 'discover' || command === 'mask' || command === 'breach'
+      ? command
+      : command === 'export' || command === 'delete'
+        ? 'person'
+        : undefined;
+  if (!flags.json && working !== undefined)
+    io.progress?.(working, flags.lang === 'en' ? 'en' : 'pl');
 
   switch (command) {
     case 'discover': {
