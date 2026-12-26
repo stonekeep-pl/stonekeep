@@ -69,19 +69,25 @@ describe('stonekeep ropa przetwarzajacy', () => {
     expect(r.out).not.toMatch(/[—–]/);
   });
 
-  it('a transfer without safeguards is an open point; no officer is a note', async () => {
+  it('Art. 30(2)(c): safeguards are an open point only for a transfer under Art. 49(1) second subparagraph', async () => {
+    // any other transfer without them is a note, and --strict passes
     write(
       FILE.replace(', safeguard: standardowe klauzule umowne 2021/914', '').replace(
         /^dpo:.*\n/m,
         '',
       ),
     );
-    const r = await record('--strict', '-o', 'rejestr.md');
-    expect(r.code).toBe(1);
-    expect(r.err).toContain('przekazanie do „USA” nie ma opisanych zabezpieczeń');
+    const plain = await record('--strict', '-o', 'rejestr.md');
+    expect(plain.code).toBe(0);
     const text = readFileSync(join(dir, 'rejestr.md'), 'utf8');
     expect(text).toContain('## Uwagi');
+    expect(text).toContain('Rejestr wymaga go tylko dla przekazań z art. 49 ust. 1 akapit drugi');
     expect(text).toContain('nie podano inspektora ochrony danych podmiotu przetwarzającego');
+
+    write(FILE.replace(', safeguard: standardowe klauzule umowne 2021/914', ', art49Second: true'));
+    const r = await record('--strict', '-o', 'rejestr.md');
+    expect(r.code).toBe(1);
+    expect(r.err).toContain('art. 49 ust. 1 akapit drugi RODO nie ma dokumentacji zabezpieczeń');
     const json = JSON.parse((await record('--format', 'json')).out) as { issues: string[] };
     expect(json.issues).toHaveLength(1);
   });
