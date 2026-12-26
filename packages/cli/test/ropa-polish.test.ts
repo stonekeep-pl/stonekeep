@@ -83,3 +83,10 @@ it('ropa --init speaks the language of the project', async () => {
   const en = await run('ropa', '--init', '--lang', 'en');
   expect(en.out).toMatch(/^Wrote stonekeep\.ropa\.yaml\. Split the TODO activity/);
 });
+
+it('the note of a map that a scan left incomplete uses the words of the other commands', async () => {
+  const { ropaIssueText } = await import('../../core/src/ropa-render.js');
+  const said = ropaIssueText({ code: 'incomplete-map', message: '' }, 'pl');
+  expect(said).toContain('nie odczytał albo nie ocenił wszystkich plików schematu');
+  expect(said).not.toMatch(/did not read|data map/);
+});

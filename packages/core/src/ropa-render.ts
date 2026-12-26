@@ -202,7 +202,7 @@ const PL: Labels = {
     'uncovered-entity': (s) =>
       `encja \`${s}\` zawiera dane osobowe, ale żadna czynność przetwarzania jej nie obejmuje`,
     'incomplete-map': () =>
-      'mapa danych pochodzi ze skanu, który nie odczytał wszystkich plików schematu, więc może brakować kategorii danych; uruchom „stonekeep scan”, aż będzie pełny',
+      'mapa danych pochodzi ze skanu, który nie odczytał albo nie ocenił wszystkich plików schematu, więc może brakować kategorii danych; uruchom „stonekeep scan”, aż będzie pełny',
   },
 };
 
