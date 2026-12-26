@@ -319,7 +319,8 @@ export function gatherEvidence(input: EvidenceInputs): ProjectEvidence {
       dpo === undefined || dpo.name.trim().startsWith('TODO')
         ? { text: 'rejestr nie wymienia inspektora ochrony danych', where: ropa.name }
         : {
-            text: `rejestr wymienia inspektora: ${dpo.name}`,
+            // the role, not the name: the report goes to people who need not know who it is
+            text: `rejestr wymienia inspektora ochrony danych (odcisk wpisu ${stateId([dpo.name, JSON.stringify(dpo)]).slice(0, 8)}; zmienia się, gdy zmienią się dane inspektora w rejestrze)`,
             where: at(ropa.name, lineOf(ropa.text, /^dpo:/)),
           },
     ]);
@@ -409,7 +410,12 @@ export function gatherEvidence(input: EvidenceInputs): ProjectEvidence {
     for (const finding of input.paths.value.findings) {
       const { recipient } = finding.sink;
       if (own.has(recipient.kind)) continue;
-      for (const field of finding.source.fieldIds) {
+      // data read from a request has no field of the map behind it: it is named as the code names it
+      const fields =
+        finding.source.fieldIds.length > 0
+          ? finding.source.fieldIds
+          : [`${finding.source.entity}.${finding.source.field}`];
+      for (const field of fields) {
         const text = `${field} -> ${recipient.kind}: ${recipient.name}`;
         if (seen.has(text)) continue;
         seen.add(text);

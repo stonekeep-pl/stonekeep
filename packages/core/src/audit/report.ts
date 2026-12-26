@@ -5,18 +5,28 @@
  * The report gives no score and no share of anything, and it never says that the firm complies. It says
  * what people answered, on which facts, and what is still to do.
  */
-import { AREAS, CONTROLS, KIND_PL, type ControlKind } from './controls.js';
+import { AREAS, KIND_PL, type AreaId, type ControlKind } from './controls.js';
 import type { Evidence, EvidenceEntry } from './evidence.js';
-import { RESULT_PL, type Result } from './file.js';
-import type { AuditState, AuditStatus, FindingState, ItemState } from './assess.js';
+import { RESULT_PL, SEVERITY_PL, type Result, type Severity } from './file.js';
+import {
+  byUrgency,
+  lateWords,
+  type AuditState,
+  type AuditStatus,
+  type FindingState,
+  type ItemState,
+} from './assess.js';
 
 export const AUDIT_DISCLAIMER =
   'Stonekeep nie certyfikuje i nie poświadcza zgodności z przepisami. Ten raport zapisuje, co ludzie odpowiedzieli na punkty kontrolne i na jakich faktach z projektu. Fakty pochodzą z plików projektu i z heurystycznego rozpoznania nazw pól; oceny, dowody i ustalenia wpisali ludzie w pliku stonekeep.audyt.yaml. Program nie sprawdza, czy wskazany dowód istnieje ani czy ocena jest słuszna. To nie jest porada prawna.';
 
 export const AUDIT_SOURCES: readonly string[] = [
   'Rozporządzenie (UE) 2016/679 (RODO), tekst polski z Dz. Urz. UE L 119 z 4.5.2016. Każdy punkt kontrolny podaje przepis, z którego pochodzi.',
-  'Punkty oznaczone jako dobra praktyka nie są obowiązkiem z rozporządzenia.',
-  'Lista punktów jest wyborem dla małej firmy, która prowadzi sklep internetowy albo tworzy oprogramowanie. Nie obejmuje przepisów innych niż RODO.',
+  'Ustawa z dnia 10 maja 2018 r. o ochronie danych osobowych (tekst jednolity: Dz. U. z 2019 r. poz. 1781), art. 10 i 11.',
+  'Ustawa z dnia 12 lipca 2024 r. Prawo komunikacji elektronicznej (Dz. U. z 2024 r. poz. 1221), art. 398 do 400.',
+  'Ustawa z dnia 26 czerwca 1974 r. Kodeks pracy (tekst jednolity: Dz. U. z 2025 r. poz. 277), art. 22(1) do 22(1b), 22(2) i 22(3). Zapis 22(1) oznacza artykuł 22 z indeksem 1.',
+  'Punkty oznaczone jako dobra praktyka nie są obowiązkiem z przepisu. Punkty własne dodała firma; program ich nie sprawdzał.',
+  'Lista punktów jest wyborem dla małej firmy, która prowadzi sklep internetowy albo tworzy oprogramowanie. Z przepisów polskich obejmuje tylko wymienione wyżej; zmian ogłoszonych po tych tekstach nie sprawdzano.',
 ];
 
 export const FINGERPRINT_NOTE =
@@ -25,12 +35,17 @@ export const FINGERPRINT_NOTE =
 export interface ReportLine {
   label: string;
   value: string;
+  /** Things the line names one by one, below its value. */
+  items?: string[];
 }
 
 export interface ReportFinding {
   id: string;
   control: string;
   question: string;
+  area: string;
+  severity: Severity;
+  severityWord: string;
   text: string;
   action: string;
   owner: string;
@@ -83,8 +98,13 @@ export interface AuditReport {
   asOf: string;
   state: AuditState;
   stateWord: string;
+  /** The audit is finished and still something is late: the headline is no calm one. */
+  alert: boolean;
   stateLead: string;
   summary: ReportLine[];
+  /** Against the results of the last closing on an earlier day. */
+  comparison:
+    { base: string; groups: { title: string; items: string[] }[]; same: number } | undefined;
   /** Who assessed, who wrote findings, who accepted actions; said openly when it is one role. */
   roles: string;
   findings: ReportFinding[];
@@ -154,8 +174,24 @@ function rolesSentence(status: AuditStatus): string {
   return parts.join(' ');
 }
 
+/** The officer answered points about the officer: said in the summary, whoever else took part. */
+export function officerSentence(status: AuditStatus): string | undefined {
+  const own = status.controls.filter((c) => c.officerJudgesSelf);
+  if (own.length === 0) return undefined;
+  const roles = uniq(own.map((c) => c.answer?.by ?? ''));
+  return `Punkty o inspektorze ochrony danych ocenił sam inspektor (${roles.join(', ')}): ${own.map((c) => c.control.id).join(', ')}. Inspektor ocenia tu własną pozycję, a art. 38 ust. 6 RODO każe zapewnić, by jego zadania nie powodowały konfliktu interesów. Te punkty powinna ocenić inna rola.`;
+}
+
+const change = (before: Result, now: Result): string =>
+  `z „${RESULT_PL[before]}” na „${RESULT_PL[now]}”`;
+
 export function buildAuditReport(status: AuditStatus, controller: string | undefined): AuditReport {
-  const byId = new Map(CONTROLS.map((c) => [c.id, c]));
+  const byId = new Map(status.controls.map((c) => [c.control.id, c.control]));
+  const areaOf = (id: AreaId): string => AREAS.find((a) => a.id === id)?.title ?? id;
+  /** A point for a reader: the question first, the name of the point after it. */
+  const named = (id: string): string => `${byId.get(id)?.question ?? id} (${id})`;
+  const withResult = (result: Result): string[] =>
+    status.controls.filter((c) => c.answer?.result === result).map((c) => named(c.control.id));
   const answered = status.controls.filter((c) => c.answer !== undefined);
   const count = (result: Result): number =>
     answered.filter((c) => c.answer?.result === result).length;
@@ -192,12 +228,42 @@ export function buildAuditReport(status: AuditStatus, controller: string | undef
             : `${names.length}: ${names.join(', ')}`;
         })();
 
+  // every count is said, also a zero: "nothing open" above "two actions in progress" reads as all done
   const openParts = [
-    missing.length > 0 ? `punkty bez odpowiedzi: ${missing.length}` : '',
-    old.length > 0 ? `odpowiedzi do ponownego przejrzenia: ${old.length}` : '',
+    `punkty bez odpowiedzi: ${missing.length}`,
+    `odpowiedzi do ponownego przejrzenia: ${old.length}`,
     bare.length > 0 ? `punkty bez ustalenia i działania: ${bare.length}` : '',
+    `działania naprawcze w toku: ${open.length - late.length}, po terminie: ${late.length}`,
     status.closedOutdated ? 'zakończenie do potwierdzenia' : '',
   ].filter(Boolean);
+  const own = status.controls.filter((c) => c.control.kind === 'wlasny').length;
+  const officer = officerSentence(status);
+  const cmp = status.comparison;
+  const comparison: AuditReport['comparison'] =
+    cmp === undefined
+      ? undefined
+      : {
+          base: `${cmp.base.on} (zakończenie: ${cmp.base.by})`,
+          same: cmp.same,
+          groups: [
+            {
+              title: 'Lepiej',
+              items: cmp.better.map((x) => `${named(x.control.id)}: ${change(x.before, x.now)}`),
+            },
+            {
+              title: 'Gorzej',
+              items: cmp.worse.map((x) => `${named(x.control.id)}: ${change(x.before, x.now)}`),
+            },
+            {
+              title: 'Nowe punkty albo pierwsza odpowiedź',
+              items: cmp.fresh.map((x) => `${named(x.control.id)}: „${RESULT_PL[x.now]}”`),
+            },
+            {
+              title: 'Zmiana zakresu (z „nie dotyczy” albo na „nie dotyczy”)',
+              items: cmp.scope.map((x) => `${named(x.control.id)}: ${change(x.before, x.now)}`),
+            },
+          ].filter((g) => g.items.length > 0),
+        };
 
   const lead: Record<AuditState, string> = {
     nierozpoczety: 'Nikt nie odpowiedział jeszcze na żaden punkt kontrolny.',
@@ -212,35 +278,56 @@ export function buildAuditReport(status: AuditStatus, controller: string | undef
         : 'Po zakończeniu audytu zmieniono odpowiedzi albo ustalenia. Zakończenie wymaga potwierdzenia; do tego czasu audyt nie jest zakończony.',
     zakonczony:
       `Każdy punkt ma odpowiedź, która dotyczy obecnego stanu projektu. Zakończenie: ${status.closed?.by ?? ''}, ${status.closed?.on ?? ''}.` +
-      (late.length > 0 ? ` Działania naprawcze po terminie: ${late.length}.` : '') +
+      (late.length > 0
+        ? ` Po terminie: ${late.map((f) => `${f.id} (termin ${f.finding.due}, odpowiada: ${f.finding.owner})`).join('; ')}.`
+        : '') +
       ' To nie jest stwierdzenie, że firma spełnia wymagania: wyniki punktów są niżej.',
   };
 
   const summary: ReportLine[] = [
-    { label: 'Co jest otwarte', value: openParts.length > 0 ? openParts.join('; ') : 'nic' },
+    { label: 'Co jest otwarte', value: openParts.join('; ') },
+    {
+      label: 'Po terminie',
+      value: late.length === 0 ? 'żadne działanie' : lateWords(late.length),
+      items: late.map(
+        (f) =>
+          `${f.finding.action} Termin ${f.finding.due}, odpowiada: ${f.finding.owner} (${f.id})`,
+      ),
+    },
+    {
+      label: 'Punkty z wynikiem „niespełnione”',
+      value: count('niespelnione') === 0 ? 'żaden' : '',
+      items: withResult('niespelnione'),
+    },
+    {
+      label: 'Punkty z wynikiem „częściowo”',
+      value: count('czesciowo') === 0 ? 'żaden' : '',
+      items: withResult('czesciowo'),
+    },
     {
       label: 'Działania naprawcze',
       value:
         status.findings.length === 0
           ? 'nie zapisano żadnego ustalenia'
-          : `w toku ${open.length - late.length}, po terminie ${late.length}, przyjęte jako wykonane ${done.length}` +
+          : `ustaleń ${status.findings.length}, z tego przyjęte jako wykonane ${done.length}` +
             (next !== undefined ? `; najbliższy termin ${next.finding.due}` : ''),
     },
     {
-      label: 'Po terminie',
-      value:
-        late.length === 0
-          ? 'żadne'
-          : late
-              .map((f) => `${f.id} (termin ${f.finding.due}, odpowiada: ${f.finding.owner})`)
-              .join('; '),
-    },
-    {
       label: 'Punkty kontrolne',
-      value: `${status.controls.length}; niespełnione ${count('niespelnione')}, częściowo ${count('czesciowo')}, nie dotyczy ${count('nie-dotyczy')}, bez odpowiedzi ${missing.length}`,
+      value: `${status.controls.length}${own > 0 ? `, w tym własnych ${own}` : ''}; nie dotyczy ${count('nie-dotyczy')}, bez odpowiedzi ${missing.length}`,
     },
     { label: 'Kto audytował i kiedy', value: audited },
-    { label: 'Podział ról', value: rolesSentence(status) },
+    {
+      label: 'Podział ról',
+      value: rolesSentence(status) + (officer !== undefined ? ` ${officer}` : ''),
+    },
+    {
+      label: 'Porównanie z poprzednim zakończeniem',
+      value:
+        cmp === undefined
+          ? 'nie ma wcześniejszego zakończenia, z którym można porównać wyniki'
+          : `z dnia ${cmp.base.on}: lepiej ${cmp.better.length}, gorzej ${cmp.worse.length}, nowe ${cmp.fresh.length}, zmiana zakresu ${cmp.scope.length}, bez zmian ${cmp.same}`,
+    },
     { label: 'Tabele z danymi osobowymi poza rejestrem', value: outside },
     {
       label: 'Czego program nie sprawdził',
@@ -258,13 +345,15 @@ export function buildAuditReport(status: AuditStatus, controller: string | undef
     },
   ];
 
-  const rank: Record<FindingState, number> = { 'po-terminie': 0, otwarte: 1, wykonane: 2 };
-  const findings = [...status.findings]
-    .sort((x, y) => rank[x.state] - rank[y.state] || x.finding.due.localeCompare(y.finding.due))
-    .map((f): ReportFinding => ({
+  const findings = [...status.findings].sort(byUrgency).map((f): ReportFinding => {
+    const control = byId.get(f.finding.control);
+    return {
       id: f.id,
       control: f.finding.control,
-      question: byId.get(f.finding.control)?.question ?? '',
+      question: control?.question ?? f.finding.control,
+      area: control !== undefined ? areaOf(control.area) : '',
+      severity: f.finding.severity,
+      severityWord: SEVERITY_PL[f.finding.severity],
       text: f.finding.text,
       action: f.finding.action,
       owner: f.finding.owner,
@@ -276,7 +365,8 @@ export function buildAuditReport(status: AuditStatus, controller: string | undef
       postponed: f.finding.postponed.length,
       done: f.finding.done,
       selfAccepted: f.selfAccepted,
-    }));
+    };
+  });
 
   const usedKeys = new Map<string, Evidence>();
   for (const c of status.controls) for (const e of c.evidence) usedKeys.set(e.key, e);
@@ -286,9 +376,14 @@ export function buildAuditReport(status: AuditStatus, controller: string | undef
     controller,
     asOf: status.today,
     state: status.state,
-    stateWord: STATE_WORD[status.state],
+    stateWord:
+      status.state === 'zakonczony' && late.length > 0
+        ? `Audyt zakończony, ale ${lateWords(late.length)}`
+        : STATE_WORD[status.state],
+    alert: status.state === 'zakonczony' && late.length > 0,
     stateLead: lead[status.state],
     summary,
+    comparison,
     roles: rolesSentence(status),
     findings,
     outdated: old.map((c) => ({
@@ -323,7 +418,7 @@ export function buildAuditReport(status: AuditStatus, controller: string | undef
           needsFinding: c.needsFinding,
           notes: c.notes,
         })),
-    })),
+    })).filter((area) => area.controls.length > 0),
     facts: [...usedKeys.values()].map((e) => ({
       key: e.key,
       label: e.label,
@@ -356,17 +451,24 @@ export function renderAuditMarkdown(r: AuditReport): string {
   p(`> ${AUDIT_DISCLAIMER}`);
 
   p('## W skrócie');
-  p(...r.summary.map((l) => `- **${l.label}:** ${l.value}`));
+  p(
+    ...r.summary.flatMap((l) => [
+      `- **${l.label}:**${l.value !== '' ? ` ${l.value}` : ''}`,
+      ...(l.items ?? []).map((item) => `  - ${item}`),
+    ]),
+  );
 
   p('## Ustalenia i działania naprawcze');
   if (r.findings.length === 0) p('Nie zapisano żadnego ustalenia.');
   else {
     p(
-      '| Ustalenie | Co stwierdzono | Działanie naprawcze | Odpowiada | Termin | Stan |',
-      '| --- | --- | --- | --- | --- | --- |',
+      'Kolejność: najpierw działania po terminie, potem według wagi, którą podał człowiek.',
+      '',
+      '| Punkt | Waga | Co stwierdzono | Działanie naprawcze | Odpowiada | Termin | Stan |',
+      '| --- | --- | --- | --- | --- | --- | --- |',
       ...r.findings.map(
         (f) =>
-          `| \`${f.id}\` | ${cell(f.text)} *(${cell(f.by)}, ${f.on})* | ${cell(f.action)} | ${cell(f.owner)} | ${f.due}${f.postponed > 0 ? ` (przesunięty ${f.postponed} ${f.postponed === 1 ? 'raz' : 'razy'})` : ''} | ${f.state === 'po-terminie' ? '**PO TERMINIE**' : f.stateWord}${
+          `| ${cell(f.question)} (\`${f.id}\`) | ${f.severityWord} | ${cell(f.text)} *(${cell(f.by)}, ${f.on})* | ${cell(f.action)} | ${cell(f.owner)} | ${f.due}${f.postponed > 0 ? ` (przesunięty ${f.postponed} ${f.postponed === 1 ? 'raz' : 'razy'})` : ''} | ${f.state === 'po-terminie' ? '**PO TERMINIE**' : f.stateWord}${
             f.done !== undefined
               ? `: ${cell(f.done.evidence)} *(przyjęcie: ${cell(f.done.by)}, ${f.done.on}${f.selfAccepted ? '; ta sama rola, która wykonywała' : ''})*`
               : ''
@@ -376,6 +478,15 @@ export function renderAuditMarkdown(r: AuditReport): string {
     p(
       'Działanie przyjęte jako wykonane nie zmienia wyniku punktu: punkt ocenia się ponownie (`stonekeep audyt ocen`).',
     );
+  }
+
+  if (r.comparison !== undefined) {
+    p('## Porównanie z poprzednim zakończeniem');
+    p(
+      `Porównanie samych wyników z zakończeniem z dnia ${r.comparison.base}. Treści dawnych odpowiedzi program nie przechowuje; są w historii repozytorium.`,
+    );
+    for (const g of r.comparison.groups) p(`**${g.title}:**`, '', ...g.items.map((i) => `- ${i}`));
+    p(`Bez zmiany wyniku: ${r.comparison.same}.`);
   }
 
   if (r.outdated.length > 0) {

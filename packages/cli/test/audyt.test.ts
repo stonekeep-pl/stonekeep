@@ -4,7 +4,15 @@
  * and two branches that were merged either agree or are told apart.
  */
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -72,9 +80,9 @@ async function answerAll(except: readonly string[] = [], role = 'IOD'): Promise<
 const close = (role = 'właściciel sklepu') => audyt('zakoncz', '--role', role);
 
 describe('the catalogue', () => {
-  it('has between 25 and 40 points, each with a provision, a reason and what counts as evidence', () => {
-    expect(ids.length).toBeGreaterThanOrEqual(25);
-    expect(ids.length).toBeLessThanOrEqual(40);
+  it('has 48 points, each with a provision, a reason and what counts as evidence', () => {
+    // 39 of the first list and nine more: Polish acts, a child's consent, joint controllers, a representative
+    expect(ids.length).toBe(48);
     expect(new Set(ids).size).toBe(ids.length);
     for (const c of audit.CONTROLS) {
       expect(c.question, c.id).toMatch(/\?$/);
@@ -83,10 +91,17 @@ describe('the catalogue', () => {
       expect(c.evidence.length, c.id).toBeGreaterThan(20);
       // a good practice says in its source that it is none of the duties
       if (c.kind === 'dobra-praktyka') expect(c.legal, c.id).toMatch(/^pomaga/);
+      // a duty of a Polish act names the act, and no point of the program calls itself the firm's own
+      if (c.kind === 'obowiazek-pl')
+        expect(c.legal, c.id).toMatch(
+          /ustawy z 10 maja 2018 r\.|Prawa komunikacji elektronicznej|Kodeksu pracy/,
+        );
+      else if (c.kind === 'obowiazek') expect(c.legal, c.id).toMatch(/RODO$/);
+      expect(c.kind, c.id).not.toBe('wlasny');
       for (const text of [c.question, c.why, c.evidence, c.legal])
         expect(text, c.id).not.toMatch(/[—–]/);
     }
-    for (const area of audit.AREAS)
+    for (const area of audit.AREAS.filter((x) => x.id !== 'wlasne'))
       expect(
         audit.CONTROLS.some((c) => c.area === area.id),
         area.id,
@@ -203,6 +218,8 @@ describe('findings and corrective actions', () => {
       'ustalenie',
       control,
       'Brakuje umowy z dostawcą hostingu.',
+      '--waga',
+      'srednia',
       '--dzialanie',
       'Zawrzeć umowę.',
       '--odpowiada',
@@ -283,7 +300,19 @@ describe('findings and corrective actions', () => {
 
   it('needs a role that answers, a day to come and a known point', async () => {
     expect(
-      (await audyt('ustalenie', 'okresy', 'Coś.', '--dzialanie', 'Coś.', '--role', 'IOD')).code,
+      (
+        await audyt(
+          'ustalenie',
+          'okresy',
+          'Coś.',
+          '--waga',
+          'mala',
+          '--dzialanie',
+          'Coś.',
+          '--role',
+          'IOD',
+        )
+      ).code,
     ).toBe(2);
     expect(
       (
@@ -291,6 +320,8 @@ describe('findings and corrective actions', () => {
           'ustalenie',
           'okresy',
           'Coś.',
+          '--waga',
+          'srednia',
           '--dzialanie',
           'Coś.',
           '--odpowiada',
@@ -374,6 +405,8 @@ describe('finishing', () => {
       'ustalenie',
       'okresy',
       'Newsletter bez okresu.',
+      '--waga',
+      'srednia',
       '--dzialanie',
       'Ustalić okres.',
       '--odpowiada',
@@ -523,7 +556,7 @@ describe('a file changed by hand', () => {
       FILE,
       read().replace(
         /\nstates:/,
-        '\nclosed:\n  by: prezes\n  on: 2026-12-22\n  covers: 0123456789ab\nstates:',
+        '\nclosed:\n  by: prezes\n  on: 2026-12-22\n  covers: 0123456789ab\n  results: {}\nstates:',
       ),
     );
     const check = await audyt('sprawdz');
@@ -540,6 +573,8 @@ describe('a file changed by hand', () => {
       'ustalenie',
       'okresy',
       'Brak okresu.',
+      '--waga',
+      'srednia',
       '--dzialanie',
       'Ustalić.',
       '--odpowiada',
@@ -727,6 +762,9 @@ describe('the guide', () => {
       '',
       'Rejestr ma pozycje TODO.',
       '',
+      'ogromna',
+      's',
+      '',
       'Uzupełnić rejestr.',
       '',
       'kierownik sklepu',
@@ -812,5 +850,560 @@ describe('the guide', () => {
     expect(r.out).toContain('! Odbiorcy danych: doszło „newsletter: Platforma mailingowa”');
     expect((await audyt('sprawdz', '--tylko-zmiany')).code).toBe(0);
     expect(read()).toContain('wybor-przetwarzajacych:\n    result: spelnione');
+  });
+});
+
+describe('the first screen of the report', () => {
+  const finding = (control: string, weight: string, due: string, ...more: string[]) =>
+    audyt(
+      'ustalenie',
+      control,
+      `Brak w punkcie ${control}.`,
+      '--waga',
+      weight,
+      '--dzialanie',
+      `Naprawić ${control}.`,
+      '--odpowiada',
+      'programista',
+      '--termin',
+      due,
+      '--role',
+      'IOD',
+      ...more,
+    );
+
+  it('says what is open with every count, and names the points that are not fulfilled by their question', async () => {
+    await answerAll(['okresy', 'zgoda'], 'audytor');
+    await audyt('ocen', 'okresy', 'niespelnione', '--role', 'audytor');
+    await audyt('ocen', 'zgoda', 'czesciowo', '--dowod', 'Zapis dnia zgody.', '--role', 'audytor');
+    await finding('okresy', 'duza', '2027-02-01');
+    await finding('zgoda', 'mala', '2027-02-01');
+    expect((await close()).code).toBe(0);
+    const md = (await audyt('raport')).out;
+    expect(md).toContain(
+      '**Co jest otwarte:** punkty bez odpowiedzi: 0; odpowiedzi do ponownego przejrzenia: 0; działania naprawcze w toku: 2, po terminie: 0',
+    );
+    expect(md).not.toMatch(/Co jest otwarte:\*\* nic/);
+    const okresy = audit.controlById('okresy')?.question ?? '?';
+    const zgoda = audit.controlById('zgoda')?.question ?? '?';
+    expect(md).toContain(`- **Punkty z wynikiem „niespełnione”:**\n  - ${okresy} (okresy)`);
+    expect(md).toContain(`- **Punkty z wynikiem „częściowo”:**\n  - ${zgoda} (zgoda)`);
+    // the finding names its point by the question; the code name comes after it
+    expect(md).toContain(`| ${okresy} (\`okresy-1\`) | duża |`);
+    const html = (await audyt('raport', '--format', 'html')).out;
+    expect(html).toContain(`${okresy} <span class="id">okresy-1</span>`);
+    // a command in a program text is set as code, not printed with its backticks
+    expect(html).not.toContain('&#96;');
+    expect(html).toContain('<span class="kod">stonekeep ropa przetwarzajacy --init</span>');
+    // one way of writing a day on the page
+    expect(html.replace(/<style>[\s\S]*?<\/style>/, '')).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+  });
+
+  it('a late action is in the headline of a finished audit, in every output', async () => {
+    await answerAll(['okresy'], 'audytor');
+    await audyt('ocen', 'okresy', 'niespelnione', '--role', 'audytor');
+    await finding('okresy', 'srednia', '2027-01-10');
+    await close();
+    expect((await on('2027-01-10', 'raport')).out).toContain('**Audyt zakończony.**');
+    const md = (await on('2027-01-11', 'raport')).out;
+    expect(md).toContain('**Audyt zakończony, ale 1 działanie naprawcze jest po terminie.**');
+    expect(md).not.toContain('**Audyt zakończony.**');
+    expect(md).toContain(
+      '- **Po terminie:** 1 działanie naprawcze jest po terminie\n  - Naprawić okresy.',
+    );
+    const html = (await on('2027-01-11', 'raport', '--format', 'html')).out;
+    expect(html).toMatch(
+      /class="state to_complete"[^>]*>.*?<span class="w">Audyt zakończony, ale 1 działanie/s,
+    );
+    const check = await on('2027-01-11', 'sprawdz');
+    expect(check.code).toBe(1);
+    expect(check.out).toContain('zakończony, ale 1 działanie naprawcze jest po terminie');
+    expect((await on('2027-01-11')).out).toContain('zakończony, ale 1 działanie');
+    expect(audit.lateWords(2)).toBe('2 działania naprawcze są po terminie');
+    expect(audit.lateWords(5)).toBe('5 działań naprawczych jest po terminie');
+    expect(audit.lateWords(12)).toBe('12 działań naprawczych jest po terminie');
+    expect(audit.lateWords(22)).toBe('22 działania naprawcze są po terminie');
+  });
+
+  it('the weight of a finding is a word of a person: no default, and it orders the findings after lateness', async () => {
+    await audyt('ocen', 'okresy', 'niespelnione', '--role', 'IOD');
+    const bare = await audyt(
+      'ustalenie',
+      'okresy',
+      'Brak.',
+      '--dzialanie',
+      'Naprawić.',
+      '--odpowiada',
+      'IOD',
+      '--termin',
+      '2027-02-01',
+      '--role',
+      'IOD',
+    );
+    expect(bare.code).toBe(2);
+    expect(bare.err).toContain('Waga ustalenia (--waga)');
+    for (const wrong of ['1', 'wysoka', 'krytyczne', ''])
+      expect((await finding('okresy', wrong, '2027-02-01')).code, wrong).toBe(2);
+    expect(existsSync(join(dir, FILE))).toBe(true);
+    expect(read()).not.toContain('findings:');
+    await audyt('ocen', 'zgoda', 'niespelnione', '--role', 'IOD');
+    await audyt('ocen', 'cookies', 'niespelnione', '--role', 'IOD');
+    await audyt('ocen', 'polityki', 'niespelnione', '--role', 'IOD');
+    await finding('okresy', 'mala', '2027-01-05'); // will be late
+    await finding('zgoda', 'srednia', '2027-03-01');
+    await finding('cookies', 'duza', '2027-06-01');
+    await finding('polityki', 'duza', '2027-04-01');
+    const md = (await on('2027-01-20', 'raport')).out;
+    const order = [...md.matchAll(/\(`([a-z-]+-1)`\) \| (duża|średnia|mała) \|/g)].map((m) => m[1]);
+    expect(order).toEqual(['okresy-1', 'polityki-1', 'cookies-1', 'zgoda-1']);
+    // a weight changed by hand after the closing would show; here it only has to be one of the three words
+    put(FILE, read().replace('severity: mala', 'severity: 3'));
+    expect((await audyt('sprawdz')).code).toBe(2);
+  });
+});
+
+describe('who judges whom', () => {
+  it('the officer who answers a point about the officer is named in the report, with the provision', async () => {
+    const own = await audyt(
+      'ocen',
+      'iod-pozycja',
+      'spelnione',
+      '--dowod',
+      'Opis pozycji.',
+      '--role',
+      'IOD',
+    );
+    expect(own.code).toBe(0);
+    expect(own.err).toContain('art. 38 ust. 6 RODO');
+    const other = await audyt(
+      'ocen',
+      'okresy',
+      'spelnione',
+      '--dowod',
+      'Rejestr.',
+      '--role',
+      'IOD',
+    );
+    expect(other.err).not.toContain('art. 38 ust. 6');
+    const md = (await audyt('raport')).out;
+    expect(md).toContain(
+      'Punkty o inspektorze ochrony danych ocenił sam inspektor (IOD): iod-pozycja.',
+    );
+    expect(md).toContain('Te punkty powinna ocenić inna rola.');
+    expect((await audyt('sprawdz')).out).toContain('uwaga: iod-pozycja: punkt o inspektorze');
+    // the owner answers it instead: the remark is gone
+    await audyt(
+      'ocen',
+      'iod-pozycja',
+      'spelnione',
+      '--dowod',
+      'Opis pozycji.',
+      '--role',
+      'właściciel sklepu',
+    );
+    expect((await audyt('raport')).out).not.toContain('ocenił sam inspektor');
+  });
+
+  it('reads the officer from the words of the role, and nobody else', () => {
+    for (const role of [
+      'IOD',
+      'iod',
+      'zastępca IOD',
+      'Inspektor ochrony danych',
+      'inspektorka ochrony danych',
+      'DPO',
+    ])
+      expect(audit.isOfficerRole(role), role).toBe(true);
+    for (const role of [
+      'właściciel sklepu',
+      'audytor',
+      'periodyk',
+      'inspektor BHP',
+      'kierownik działu IODyny',
+    ])
+      expect(audit.isOfficerRole(role), role).toBe(false);
+    const about = audit.CONTROLS.filter((c) => c.aboutOfficer === true).map((c) => c.id);
+    expect(about).toEqual([
+      'iod-wyznaczenie',
+      'iod-kontakt',
+      'iod-pozycja',
+      'iod-zawiadomienie-uodo',
+      'iod-dane-na-stronie',
+    ]);
+  });
+
+  it('the guide warns before the officer answers such a point and lets the person skip it', async () => {
+    const r = await run(['audyt', '--date', DAY], ['IOD', '10', 'p', 'k']);
+    expect(r.out).toContain('to punkt o inspektorze ochrony danych, a twoja rola to inspektor');
+    expect(existsSync(join(dir, FILE))).toBe(false);
+  });
+});
+
+describe('points of the firm', () => {
+  const own = (name: string, ...more: string[]) =>
+    audyt(
+      'wlasny',
+      name,
+      'Czy kopie papierowe są w zamkniętej szafie?',
+      '--dlaczego',
+      'Wymaga tego umowa z klientem.',
+      '--zrodlo',
+      'umowa z klientem, załącznik o bezpieczeństwie',
+      '--role',
+      'IOD',
+      ...more,
+    );
+
+  it("are added with a question, a reason and a source, and are marked as the firm's own", async () => {
+    expect(
+      (
+        await audyt(
+          'wlasny',
+          'x',
+          'Bez znaku zapytania',
+          '--dlaczego',
+          'Bo tak.',
+          '--zrodlo',
+          'decyzja',
+          '--role',
+          'IOD',
+        )
+      ).code,
+    ).toBe(2);
+    expect(
+      (await audyt('wlasny', 'kopie', 'Czy tak?', '--zrodlo', 'decyzja', '--role', 'IOD')).code,
+    ).toBe(2);
+    expect(
+      (await audyt('wlasny', 'kopie', 'Czy tak?', '--dlaczego', 'Bo tak.', '--role', 'IOD')).code,
+    ).toBe(2);
+    expect(
+      (
+        await audyt(
+          'wlasny',
+          'Kopie Papierowe',
+          'Czy tak?',
+          '--dlaczego',
+          'Bo tak.',
+          '--zrodlo',
+          'decyzja',
+          '--role',
+          'IOD',
+        )
+      ).code,
+    ).toBe(2);
+    expect(
+      (await audyt('wlasny', 'kopie', 'Czy tak?', '--dlaczego', 'Bo tak.', '--zrodlo', 'decyzja'))
+        .code,
+    ).toBe(2);
+    expect(existsSync(join(dir, FILE))).toBe(false);
+    expect(await own('kopie-papierowe')).toMatchObject({ code: 0 });
+    expect((await own('kopie-papierowe')).code).toBe(2);
+    const list = await audyt('punkty', 'wlasne');
+    expect(list.out).toContain(
+      '[?] wlasny-kopie-papierowe: Czy kopie papierowe są w zamkniętej szafie?',
+    );
+    expect(list.out).toContain(
+      'umowa z klientem, załącznik o bezpieczeństwie (punkt własny firmy, nie z listy programu)',
+    );
+    const point = await audyt('punkt', 'wlasny-kopie-papierowe');
+    expect(point.out).toContain('Program nie ma do tego punktu żadnych faktów z projektu');
+    // a point that carries the name of a point of the program cannot be written in by hand either
+    put(FILE, read().replace('wlasny-kopie-papierowe:', 'okresy:'));
+    expect((await audyt('sprawdz')).code).toBe(2);
+  });
+
+  it('follow the same rules: no closing without an answer, a finding for a bad result, a change by hand shows', async () => {
+    await answerAll();
+    await own('kopie-papierowe');
+    const early = await close();
+    expect(early.code).toBe(4);
+    expect(early.err).toContain('punkty bez odpowiedzi (1): wlasny-kopie-papierowe');
+    expect((await audyt('ocen', 'wlasny-kopie-papierowe', 'spelnione', '--role', 'IOD')).code).toBe(
+      2,
+    );
+    await audyt(
+      'ocen',
+      'wlasny-kopie-papierowe',
+      'czesciowo',
+      '--dowod',
+      'Szafa jest, klucza nikt nie pilnuje.',
+      '--role',
+      'IOD',
+    );
+    expect((await close()).err).toContain(
+      'bez ustalenia i działania naprawczego (1): wlasny-kopie-papierowe',
+    );
+    expect(
+      (
+        await audyt(
+          'ustalenie',
+          'wlasny-kopie-papierowe',
+          'Klucz leży w szufladzie.',
+          '--waga',
+          'srednia',
+          '--dzialanie',
+          'Wyznaczyć osobę.',
+          '--odpowiada',
+          'kierownik',
+          '--termin',
+          '2027-02-01',
+          '--role',
+          'IOD',
+        )
+      ).code,
+    ).toBe(0);
+    expect((await close()).code).toBe(0);
+    const md = (await audyt('raport')).out;
+    expect(md).toContain('### Punkty własne firmy');
+    expect(md).toContain('49, w tym własnych 1');
+    // an answered point stays in the audit
+    const gone = await audyt('wlasny', 'kopie-papierowe', '--usun', '--role', 'IOD');
+    expect(gone.code).toBe(2);
+    expect(gone.err).toContain('należy do audytu');
+    // the question changed in an editor after the closing
+    put(
+      FILE,
+      read().replace(
+        'Czy kopie papierowe są w zamkniętej szafie?',
+        'Czy kopie papierowe istnieją?',
+      ),
+    );
+    const check = await audyt('sprawdz');
+    expect(check.code).toBe(1);
+    expect(check.out).toContain('Po zakończeniu audytu zmieniono odpowiedzi albo ustalenia');
+  });
+
+  it('a point nobody answered can be taken away again; a new point un-finishes a finished audit', async () => {
+    await answerAll();
+    await close();
+    const added = await own('kopie-papierowe');
+    expect(added.err).toContain('audyt nie jest już zakończony');
+    expect((await audyt('sprawdz')).code).not.toBe(0);
+    expect((await audyt('raport')).out).not.toContain('Audyt zakończony');
+    expect((await audyt('wlasny', 'kopie-papierowe', '--usun', '--role', 'IOD')).code).toBe(0);
+    expect((await audyt('wlasny', 'kopie-papierowe', '--usun', '--role', 'IOD')).code).toBe(2);
+    expect((await audyt('sprawdz')).code).toBe(0);
+  });
+});
+
+describe('the audit before this one', () => {
+  it('a closing keeps the results; the next closing on a later day says what is better, worse and new', async () => {
+    await answerAll(['okresy', 'zgoda', 'cookies']);
+    await audyt('ocen', 'okresy', 'niespelnione', '--role', 'IOD');
+    await audyt('ocen', 'zgoda', 'spelnione', '--dowod', 'Zapis zgody.', '--role', 'IOD');
+    await audyt('ocen', 'cookies', 'nie-dotyczy', '--reason', 'Tylko konieczne.', '--role', 'IOD');
+    await audyt(
+      'ustalenie',
+      'okresy',
+      'Brak okresu.',
+      '--waga',
+      'duza',
+      '--dzialanie',
+      'Ustalić.',
+      '--odpowiada',
+      'programista',
+      '--termin',
+      '2027-02-01',
+      '--role',
+      'IOD',
+    );
+    await close();
+    const first = (await audyt('raport')).out;
+    expect(first).toContain('nie ma wcześniejszego zakończenia');
+    expect(first).not.toContain('## Porównanie z poprzednim zakończeniem');
+    expect(read()).toMatch(/closed:\n(?:.*\n)*?\s+results:\n\s+podstawa-prawna: spelnione/);
+    // closing again on the same day is the same audit: nothing to compare with
+    await close();
+    expect(read()).not.toContain('previous:');
+
+    const D2 = '2027-01-20';
+    await on(
+      D2,
+      'wykonano',
+      'okresy-1',
+      '--dowod',
+      'Okres jest w rejestrze.',
+      '--role',
+      'właściciel sklepu',
+    );
+    await on(
+      D2,
+      'ocen',
+      'okresy',
+      'spelnione',
+      '--dowod',
+      'Rejestr, każda czynność.',
+      '--role',
+      'IOD',
+    );
+    await on(
+      D2,
+      'ocen',
+      'zgoda',
+      'czesciowo',
+      '--dowod',
+      'Zapis bez wersji treści.',
+      '--role',
+      'IOD',
+    );
+    await on(
+      D2,
+      'ustalenie',
+      'zgoda',
+      'Brak wersji.',
+      '--waga',
+      'mala',
+      '--dzialanie',
+      'Dodać.',
+      '--odpowiada',
+      'programista',
+      '--termin',
+      '2027-09-01',
+      '--role',
+      'IOD',
+    );
+    await on(D2, 'ocen', 'cookies', 'spelnione', '--dowod', 'Baner zgody.', '--role', 'IOD');
+    await on(
+      D2,
+      'wlasny',
+      'kopie',
+      'Czy kopie są w szafie?',
+      '--dlaczego',
+      'Umowa.',
+      '--zrodlo',
+      'umowa z klientem',
+      '--role',
+      'IOD',
+    );
+    await on(D2, 'ocen', 'wlasny-kopie', 'spelnione', '--dowod', 'Szafa.', '--role', 'IOD');
+    // before the new closing the comparison is with the last closing
+    const open = (await on(D2, 'raport')).out;
+    expect(open).toContain(
+      'z dnia 2026-12-22: lepiej 1, gorzej 1, nowe 1, zmiana zakresu 1, bez zmian 45',
+    );
+    expect(await on(D2, 'zakoncz', '--role', 'właściciel sklepu')).toMatchObject({ code: 0 });
+    const md = (await on(D2, 'raport')).out;
+    expect(md).toContain('## Porównanie z poprzednim zakończeniem');
+    expect(md).toMatch(/\*\*Lepiej:\*\*\n\n- [^\n]*\(okresy\): z „niespełnione” na „spełnione”/);
+    expect(md).toMatch(/\*\*Gorzej:\*\*\n\n- [^\n]*\(zgoda\): z „spełnione” na „częściowo”/);
+    expect(md).toMatch(
+      /\*\*Nowe punkty albo pierwsza odpowiedź:\*\*\n\n- Czy kopie są w szafie\? \(wlasny-kopie\): „spełnione”/,
+    );
+    expect(md).toMatch(
+      /\*\*Zmiana zakresu[^\n]*\n\n- [^\n]*\(cookies\): z „nie dotyczy” na „spełnione”/,
+    );
+    expect(md).toContain('Bez zmiany wyniku: 45.');
+    const json = JSON.parse((await on(D2, 'sprawdz', '--json')).out) as {
+      comparison: { base: { on: string }; better: string[]; worse: string[]; new: string[] };
+    };
+    expect(json.comparison).toMatchObject({
+      base: { on: DAY },
+      better: ['okresy'],
+      worse: ['zgoda'],
+      new: ['wlasny-kopie'],
+    });
+    // only results are kept of the earlier audit: no evidence, no note
+    const previous = read().slice(read().indexOf('\nprevious:'), read().indexOf('\nstates:'));
+    expect(previous).toContain('okresy: niespelnione');
+    expect(previous).not.toMatch(/evidence|note|Dowód dla/);
+    // the earlier results changed by hand: the closing no longer fits the file
+    put(FILE, read().replace(/(previous:\n(?:.*\n)*?\s+okresy: )niespelnione/, '$1spelnione'));
+    const check = await on(D2, 'sprawdz');
+    expect(check.code).toBe(1);
+    expect((await on(D2, 'raport')).out).not.toContain('**Audyt zakończony.**');
+  });
+
+  it('the results kept by a closing cannot be edited to look better while the closing still counts', async () => {
+    await answerAll(['okresy']);
+    await audyt('ocen', 'okresy', 'niespelnione', '--role', 'IOD');
+    await audyt(
+      'ustalenie',
+      'okresy',
+      'Brak.',
+      '--waga',
+      'duza',
+      '--dzialanie',
+      'Ustalić.',
+      '--odpowiada',
+      'IOD',
+      '--termin',
+      '2027-02-01',
+      '--role',
+      'IOD',
+    );
+    await close();
+    put(FILE, read().replace(/(closed:\n(?:.*\n)*?\s+okresy: )niespelnione/, '$1spelnione'));
+    expect((await audyt('sprawdz')).code).toBe(1);
+    expect((await audyt('raport')).out).not.toContain('**Audyt zakończony.**');
+  });
+});
+
+describe('facts that come only with an option, from real files', () => {
+  it('--drogi takes the report that `stonekeep flows --format json` wrote', async () => {
+    mkdirSync(join(dir, 'src'));
+    writeFileSync(
+      join(dir, 'src/zamowienia.js'),
+      'export function h(req, res) { console.log(req.body.email); }\n',
+    );
+    writeFileSync(
+      join(dir, 'stonekeep.config.json'),
+      JSON.stringify({ datamap: 'stonekeep-datamap.json', flows: {} }),
+    );
+    const flows = await run(['flows', '.', '--format', 'json']);
+    expect(flows.err).toBe('');
+    expect(JSON.parse(flows.out)).toMatchObject({ kind: 'possible_paths' });
+    writeFileSync(join(dir, 'drogi.json'), flows.out);
+    const without = await audyt('punkt', 'srodki-bezpieczenstwa');
+    expect(without.out).toContain(
+      'Możliwe drogi danych w kodzie: NIE SPRAWDZONO, nie podano raportu dróg danych',
+    );
+    const point = await audyt('punkt', 'srodki-bezpieczenstwa', '--drogi', 'drogi.json');
+    expect(point.out).not.toContain('Możliwe drogi danych w kodzie: NIE SPRAWDZONO');
+    expect(point.out).toMatch(
+      /Fakt: Możliwe drogi danych w kodzie \(\d+\):\n {4}- request\.email -> application_log: console {2}\[src\/zamowienia\.js:1\]/,
+    );
+    // answered with the report; a later run without it makes nothing old and says that it did not compare
+    expect(
+      (
+        await audyt(
+          'ocen',
+          'srodki-bezpieczenstwa',
+          'spelnione',
+          '--dowod',
+          'Przegląd logów.',
+          '--role',
+          'IOD',
+          '--drogi',
+          'drogi.json',
+        )
+      ).code,
+    ).toBe(0);
+    const blind = await audyt('sprawdz', '--tylko-zmiany');
+    expect(blind.code).toBe(0);
+    expect(blind.out).toContain('srodki-bezpieczenstwa');
+    expect(blind.out).toContain('nie porównano');
+    // not a report of flows, and a file that is not there
+    writeFileSync(join(dir, 'inne.json'), JSON.stringify({ version: 1, fields: [] }));
+    expect((await audyt('sprawdz', '--drogi', 'inne.json')).code).toBe(2);
+    expect((await audyt('sprawdz', '--drogi', 'brak.json')).code).toBe(2);
+  });
+
+  it('--reguly takes the rules file of the Polish guide to retention', async () => {
+    const doc = readFileSync(
+      fileURLToPath(new URL('../../docs/przechowywanie.md', import.meta.url)),
+      'utf8',
+    ).replace(/\r\n/g, '\n');
+    const rules = /```yaml\n([\s\S]*?)```/.exec(doc)?.[1] ?? '';
+    expect(rules).toContain('rules:');
+    writeFileSync(join(dir, 'reguly.yaml'), rules);
+    const point = await audyt('punkt', 'okresy', '--reguly', 'reguly.yaml');
+    expect(point.code).toBe(0);
+    expect(point.out).toMatch(/Fakt: Reguły przechowywania \(\d+\):/);
+    expect(point.out).toMatch(/\[reguly\.yaml:\d+\]/);
+    expect((await audyt('punkt', 'okresy')).out).toContain('Reguły przechowywania: NIE SPRAWDZONO');
+    writeFileSync(join(dir, 'zle.yaml'), 'rules: [{ id: 1 }]\n');
+    const bad = await audyt('punkt', 'okresy', '--reguly', 'zle.yaml');
+    expect(bad.code).toBe(2);
+    expect(bad.err).toContain('ma błędy');
   });
 });

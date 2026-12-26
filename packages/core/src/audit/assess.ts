@@ -5,12 +5,15 @@
  */
 import { createHash } from 'node:crypto';
 import { compareStrings } from '../text.js';
-import { CONTROLS, type Control } from './controls.js';
+import { isOfficerRole, type Control } from './controls.js';
 import { UNKNOWN_STATE, diffState, type Evidence, type ProjectEvidence } from './evidence.js';
 import {
   RESULT_PL,
+  SEVERITIES,
+  controlsOf,
   findingNo,
   type AuditFile,
+  type Result,
   type StoredAnswer,
   type StoredFinding,
 } from './file.js';
@@ -47,6 +50,20 @@ export interface ControlStatus {
   findings: FindingStatus[];
   /** The result says something is wrong and no finding says what is done about it. */
   needsFinding: boolean;
+  /** The point is about the data protection officer and the officer answered it. */
+  officerJudgesSelf: boolean;
+}
+
+/** What changed against the results of the last closing on an earlier state. Results only, no texts. */
+export interface Comparison {
+  base: { by: string; on: string };
+  better: { control: Control; before: Result; now: Result }[];
+  worse: { control: Control; before: Result; now: Result }[];
+  /** The point had no result then: a new point, or one nobody had answered. */
+  fresh: { control: Control; now: Result }[];
+  /** To or from "nie dotyczy": neither better nor worse. */
+  scope: { control: Control; before: Result; now: Result }[];
+  same: number;
 }
 
 export type AuditState = 'nierozpoczety' | 'roboczy' | 'do-przejrzenia' | 'zakonczony';
@@ -65,6 +82,7 @@ export interface AuditStatus {
   unchecked: Evidence[];
   /** Why the audit cannot be closed now. Empty: it can. */
   blockers: string[];
+  comparison: Comparison | undefined;
 }
 
 const hash12 = (value: unknown): string =>
@@ -79,6 +97,10 @@ const sortedEntries = <T>(record: Readonly<Record<string, T>>): [string, T][] =>
  */
 export const coversOf = (file: AuditFile): string =>
   hash12([
+    sortedEntries(file.own).map(([id, o]) => [id, o.question, o.why, o.source, o.by, o.on]),
+    file.previous === undefined
+      ? null
+      : [file.previous.by, file.previous.on, sortedEntries(file.previous.results)],
     sortedEntries(file.controls).map(([id, a]) => [
       id,
       a.result,
@@ -91,6 +113,7 @@ export const coversOf = (file: AuditFile): string =>
     sortedEntries(file.findings).map(([id, f]) => [
       id,
       f.control,
+      f.severity,
       f.text,
       f.action,
       f.owner,
@@ -102,11 +125,50 @@ export const coversOf = (file: AuditFile): string =>
     ]),
   ]);
 
+/** The results of every answered point, as a closing keeps them. */
+export const resultsOf = (file: AuditFile): Record<string, Result> =>
+  Object.fromEntries(Object.entries(file.controls).map(([id, a]) => [id, a.result]));
+
 export const closingHolds = (file: AuditFile): boolean =>
-  file.closed !== undefined && file.closed.covers === coversOf(file);
+  file.closed !== undefined &&
+  file.closed.covers === coversOf(file) &&
+  JSON.stringify(sortedEntries(file.closed.results)) ===
+    JSON.stringify(sortedEntries(resultsOf(file)));
+
+const RANK: Readonly<Record<Result, number>> = {
+  spelnione: 3,
+  czesciowo: 2,
+  niespelnione: 1,
+  'nie-dotyczy': 0,
+};
+
+function compare(file: AuditFile, controls: readonly ControlStatus[]): Comparison | undefined {
+  // a closing that holds is today's audit: it is compared with the one before it
+  const base = closingHolds(file) ? file.previous : (file.closed ?? file.previous);
+  if (base === undefined) return undefined;
+  const out: Comparison = {
+    base: { by: base.by, on: base.on },
+    better: [],
+    worse: [],
+    fresh: [],
+    scope: [],
+    same: 0,
+  };
+  for (const { control, answer } of controls) {
+    if (answer === undefined) continue;
+    const before = Object.hasOwn(base.results, control.id) ? base.results[control.id] : undefined;
+    const now = answer.result;
+    if (before === undefined) out.fresh.push({ control, now });
+    else if (before === now) out.same += 1;
+    else if (before === 'nie-dotyczy' || now === 'nie-dotyczy')
+      out.scope.push({ control, before, now });
+    else (RANK[now] > RANK[before] ? out.better : out.worse).push({ control, before, now });
+  }
+  return out;
+}
 
 export function findingStatuses(file: AuditFile, today: string): FindingStatus[] {
-  const order = new Map(CONTROLS.map((c, i) => [c.id, i]));
+  const order = new Map(controlsOf(file).map((c, i) => [c.id, i]));
   return Object.entries(file.findings)
     .sort(
       ([a, x], [b, y]) =>
@@ -133,7 +195,7 @@ export function assessAudit(
   const reviewUntil = file.review?.until;
   const reviewPassed = reviewUntil !== undefined && reviewUntil < today;
 
-  const controls = CONTROLS.map((control): ControlStatus => {
+  const controls = controlsOf(file).map((control): ControlStatus => {
     const shown = control.facts.map((key) => evidence[key]);
     const answer = Object.hasOwn(file.controls, control.id) ? file.controls[control.id] : undefined;
     const own = findings.filter((f) => f.finding.control === control.id);
@@ -147,6 +209,7 @@ export function assessAudit(
         notes: [],
         findings: own,
         needsFinding: false,
+        officerJudgesSelf: false,
       };
     const why: string[] = [];
     const notes: string[] = [];
@@ -169,6 +232,11 @@ export function assessAudit(
       notes.push(
         `wszystkie działania naprawcze są przyjęte jako wykonane, a wynik punktu to nadal „${RESULT_PL[answer.result]}”: wykonane działanie nie zmienia wyniku samo, punkt ocenia się ponownie`,
       );
+    const officerJudgesSelf = control.aboutOfficer === true && isOfficerRole(answer.by);
+    if (officerJudgesSelf)
+      notes.push(
+        `punkt o inspektorze ochrony danych ocenił sam inspektor (${answer.by}): to ocena własnej pozycji (art. 38 ust. 6 RODO o konflikcie interesów); punkt powinna ocenić inna rola`,
+      );
     return {
       control,
       evidence: shown,
@@ -178,6 +246,7 @@ export function assessAudit(
       notes,
       findings: own,
       needsFinding: wrong && own.length === 0,
+      officerJudgesSelf,
     };
   });
 
@@ -231,7 +300,36 @@ export function assessAudit(
     reviewPassed,
     unchecked,
     blockers,
+    comparison: compare(file, controls),
   };
+}
+
+/** Findings as a reader wants them: late first, then by weight, then by deadline. */
+export const byUrgency = (x: FindingStatus, y: FindingStatus): number => {
+  const rank: Record<FindingState, number> = { 'po-terminie': 0, otwarte: 1, wykonane: 2 };
+  return (
+    rank[x.state] - rank[y.state] ||
+    SEVERITIES.indexOf(x.finding.severity) - SEVERITIES.indexOf(y.finding.severity) ||
+    x.finding.due.localeCompare(y.finding.due)
+  );
+};
+
+/** `1 działanie naprawcze jest po terminie`, `2 działania naprawcze są po terminie`. */
+export function lateWords(count: number): string {
+  const few = count % 10 >= 2 && count % 10 <= 4 && (count % 100 < 12 || count % 100 > 14);
+  return count === 1
+    ? '1 działanie naprawcze jest po terminie'
+    : few
+      ? `${count} działania naprawcze są po terminie`
+      : `${count} działań naprawczych jest po terminie`;
+}
+
+/** The state in words. A finished audit with a late action says so in the same breath. */
+export function auditStateText(status: AuditStatus): string {
+  const late = status.findings.filter((f) => f.state === 'po-terminie').length;
+  return status.state === 'zakonczony' && late > 0
+    ? `zakończony, ale ${lateWords(late)}`
+    : AUDIT_STATE_PL[status.state];
 }
 
 export const AUDIT_STATE_PL: Readonly<Record<AuditState, string>> = {

@@ -39,7 +39,7 @@ export function nextStep(status: a.AuditStatus): string | undefined {
       : `stonekeep audyt potwierdz ${old.control.id} --role <rola>   albo nowa ocena: stonekeep audyt ocen ${old.control.id} …`;
   const bare = status.controls.find((s) => s.needsFinding);
   if (bare !== undefined)
-    return `stonekeep audyt ustalenie ${bare.control.id} "<co stwierdzono>" --dzialanie "…" --odpowiada <rola> --termin <data> --role <rola>`;
+    return `stonekeep audyt ustalenie ${bare.control.id} "<co stwierdzono>" --waga duza|srednia|mala --dzialanie "…" --odpowiada <rola> --termin <data> --role <rola>`;
   const open = status.controls.find((s) => s.state === 'brak');
   if (open !== undefined)
     return `stonekeep audyt punkt ${open.control.id}   potem   stonekeep audyt ocen ${open.control.id} spelnione|czesciowo|niespelnione|nie-dotyczy --dowod "…" --role <rola>`;
@@ -56,7 +56,7 @@ export function overview(status: a.AuditStatus): string {
   const open = status.findings.filter((f) => f.state === 'otwarte').length;
   const out = [
     `Audyt ochrony danych: stan na ${status.today}`,
-    `  ${a.AUDIT_STATE_PL[status.state]}`,
+    `  ${a.auditStateText(status)}`,
     `  punkty kontrolne: ${status.controls.length}; bez odpowiedzi: ${count('brak')}, do ponownego przejrzenia: ${count('nieaktualne') + count('do-potwierdzenia')}`,
     `  działania naprawcze: w toku ${open}, po terminie ${late}`,
   ];
@@ -101,6 +101,17 @@ const RESULT_KEYS = {
   x: 'nie-dotyczy',
   'nie-dotyczy': 'nie-dotyczy',
   'nie dotyczy': 'nie-dotyczy',
+} as const;
+const SEVERITY_KEYS = {
+  d: 'duza',
+  duza: 'duza',
+  duża: 'duza',
+  s: 'srednia',
+  srednia: 'srednia',
+  średnia: 'srednia',
+  m: 'mala',
+  mala: 'mala',
+  mała: 'mala',
 } as const;
 const YES_NO = { t: 'tak', tak: 'tak', n: 'nie', nie: 'nie' } as const;
 
@@ -212,18 +223,22 @@ async function guide(host: AuditGuideHost): Promise<number> {
   }
   const who: a.Who = { by: role, on: host.today };
 
-  a.AREAS.forEach((area, i) => {
+  // an area without points (the firm's own, before the first one) is not offered
+  const areas = a.AREAS.filter((area) =>
+    loaded.status.controls.some((s) => s.control.area === area.id),
+  );
+  areas.forEach((area, i) => {
     const left = loaded.status.controls.filter((s) => s.control.area === area.id && waiting(s));
     say(`  ${i + 1}. ${area.title}: do zrobienia ${left.length}`);
   });
   let area: a.AreaId | undefined;
   for (;;) {
     const answer = (
-      await ask(`\nKtóry obszar? [1-${a.AREAS.length}, Enter = wszystkie po kolei, k = wyjście] `)
+      await ask(`\nKtóry obszar? [1-${areas.length}, Enter = wszystkie po kolei, k = wyjście] `)
     ).trim();
     if (/^k$/i.test(answer)) return 0;
     if (answer === '') break;
-    const found = a.AREAS[Number(answer) - 1] ?? a.AREAS.find((x) => x.id === answer);
+    const found = areas[Number(answer) - 1] ?? areas.find((x) => x.id === answer);
     if (found !== undefined) {
       area = found.id;
       break;
@@ -234,19 +249,23 @@ async function guide(host: AuditGuideHost): Promise<number> {
   const todo = loaded.status.controls.filter((s) => inScope(s) && waiting(s)).length;
   say(
     '',
-    `Punktów do zrobienia: ${todo}. Na punkt przypadają dwa pytania (wynik i dowód albo uzasadnienie); przy wyniku „częściowo” albo „niespełnione” jeszcze cztery o ustalenie i działanie.`,
+    `Punktów do zrobienia: ${todo}. Na punkt przypadają dwa pytania (wynik i dowód albo uzasadnienie); przy wyniku „częściowo” albo „niespełnione” jeszcze pięć o ustalenie i działanie.`,
     `Bez ustaleń to najwyżej ${todo * 2 + 2} pytań, razem z pytaniem o zakończenie i o dzień następnego audytu. Przerwać można po każdym.`,
     '',
   );
 
   // --- the steps -------------------------------------------------------------------------------
   const askFinding = async (id: string): Promise<void> => {
-    say('  Ustalenie i działanie naprawcze (cztery pytania).');
+    say('  Ustalenie i działanie naprawcze (pięć pytań).');
     const text = await prose('Co stwierdzono?', 'opis tego, co stwierdzono');
+    const severity = await choose(
+      'Waga ustalenia [d = duża / s = średnia / m = mała]:',
+      SEVERITY_KEYS,
+    );
     const action = await prose('Działanie naprawcze: co trzeba zrobić?', 'działanie naprawcze');
     const owner = await roleOf('Kto odpowiada za wykonanie (rola): ');
     const due = await day('Termin wykonania (RRRR-MM-DD): ');
-    const added = a.addFinding(loaded.file, id, { text, action, owner, due }, who);
+    const added = a.addFinding(loaded.file, id, { severity, text, action, owner, due }, who);
     say(`  Ustalenie ${added.id}.`);
     save(added.file);
   };
@@ -264,6 +283,10 @@ async function guide(host: AuditGuideHost): Promise<number> {
       ...(k.notApplicable !== undefined ? [`  Zwykle nie dotyczy: ${k.notApplicable}`] : []),
       ...factLines(s, 6),
     );
+    if (k.aboutOfficer === true && a.isOfficerRole(who.by))
+      say(
+        '  Uwaga: to punkt o inspektorze ochrony danych, a twoja rola to inspektor. To ocena własnej pozycji (art. 38 ust. 6 RODO o konflikcie interesów). Lepiej, żeby ocenił go ktoś inny: p = pomiń. Jeśli odpowiesz, raport to pokaże.',
+      );
     if (s.state === 'ok' && s.needsFinding) {
       say(`  Wynik: ${a.RESULT_PL[s.answer?.result ?? 'niespelnione']}. Brakuje ustalenia.`);
       await askFinding(k.id);
@@ -397,7 +420,7 @@ async function guide(host: AuditGuideHost): Promise<number> {
   const { status } = loaded;
   say(
     '',
-    `Audyt: ${a.AUDIT_STATE_PL[status.state]}.`,
+    `Audyt: ${a.auditStateText(status)}.`,
     ...(status.blockers.length > 0 ? ['Zostało:', ...status.blockers.map((b) => `  - ${b}`)] : []),
     'Raport: stonekeep audyt raport -o audyt.html',
   );

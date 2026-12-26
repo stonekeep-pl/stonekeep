@@ -7,15 +7,26 @@
 # by        rola osoby, która odpowiedziała (np. IOD, właściciel sklepu). Bez nazwisk i adresów e-mail
 # on        dzień odpowiedzi
 # seen      na jakim stanie faktów z projektu podano odpowiedź (nazwy z listy „states”)
-# findings  ustalenia: co stwierdzono, działanie naprawcze, kto je wykonuje (owner), termin (due),
-#           kto zapisał ustalenie (by), kto przyjął wykonanie i na jakim dowodzie (done)
-# closed    kto i kiedy zakończył audyt; covers to odcisk odpowiedzi i ustaleń z tego dnia.
+# own       punkty własne firmy: pytanie, powód, źródło. Obowiązują je te same zasady co punkty programu
+# findings  ustalenia: co stwierdzono, waga (severity: duza, srednia, mala), działanie naprawcze,
+#           kto je wykonuje (owner), termin (due), kto zapisał ustalenie (by),
+#           kto przyjął wykonanie i na jakim dowodzie (done)
+# closed    kto i kiedy zakończył audyt; covers to odcisk odpowiedzi i ustaleń z tego dnia,
+#           results to same wyniki punktów z tego dnia, do porównania z następnym audytem.
 #           Odcisk nie jest podpisem: pokazuje zmianę zrobioną obok programu, a kto pisał, mówi historia git
+# previous  wyniki poprzedniego zakończenia (z wcześniejszego dnia); bez treści odpowiedzi
 # states    stany faktów z projektu. Nie poprawiajcie ich ręcznie: nazwa stanu wynika z jego treści
 #
 # Program nie certyfikuje i nie poświadcza zgodności z przepisami. Po zmianie w projekcie
 # `stonekeep audyt sprawdz` powie, które odpowiedzi trzeba przejrzeć jeszcze raz.
 version: 1
+own:
+  wlasny-zlecenia-papierowe:
+    question: Czy papierowe zlecenia NFZ leżą w zamkniętej szafie i czy są niszczone po okresie przechowywania?
+    why: Umowa z oddziałem funduszu wymaga ochrony dokumentacji papierowej. Program widzi bazę danych, papieru nie.
+    source: umowa z oddziałem NFZ (przykład), część o ochronie dokumentacji
+    by: IOD
+    on: 2026-12-22
 controls:
   podstawa-prawna:
     result: spelnione
@@ -27,6 +38,13 @@ controls:
   zgoda:
     result: czesciowo
     evidence: Formularz newslettera zapisuje dzień zgody, a link do wypisania jest w stopce każdej wiadomości.
+    by: IOD
+    on: 2026-12-22
+    seen:
+      podstawy: 6c74f2fcb2bc
+  zgoda-dziecka:
+    result: nie-dotyczy
+    note: "Sklep sprzedaje wyroby medyczne dorosłym: regulamin wymaga pełnoletności, a newsletter nie jest kierowany do dzieci."
     by: IOD
     on: 2026-12-22
     seen:
@@ -46,10 +64,10 @@ controls:
     seen:
       pola: 6096709d3a5f
   polityki:
-    result: czesciowo
-    evidence: "Dokument „Zasady ochrony danych w sklepie” w folderze „RODO”: dostęp, uprawnienia, naruszenia, żądania osób."
+    result: spelnione
+    evidence: "Dokument „Zasady ochrony danych w sklepie” w wersji z 12 stycznia 2027 r.: dostęp, uprawnienia, naruszenia, żądania osób, dzień przeglądu i rola odpowiedzialna."
     by: IOD
-    on: 2026-12-22
+    on: 2027-01-15
     seen:
       kategorie: 3d77e759e2fb
   klauzula:
@@ -62,7 +80,7 @@ controls:
       odbiorcy: 575b6ebf1e04
       przekazania: 4f53cda18c2b
       okresy: 7688b1919285
-      iod: 051cb6ac0e15
+      iod: 22d24f141456
   klauzula-inne-zrodlo:
     result: spelnione
     evidence: Dane osoby odbierającej wyrób podaje pacjent; informacja dla tej osoby jest na potwierdzeniu odbioru. Wzór w folderze „RODO”.
@@ -124,6 +142,13 @@ controls:
     on: 2026-12-22
     seen:
       przetwarzajacy: brak
+  wspoladministratorzy:
+    result: nie-dotyczy
+    note: Sklep sam ustala cele i sposoby przetwarzania; nie prowadzi wspólnych akcji z partnerami ani strony w serwisie społecznościowym.
+    by: IOD
+    on: 2026-12-22
+    seen:
+      odbiorcy: 575b6ebf1e04
   polecenie-administratora:
     result: spelnione
     evidence: Lista pięciu ról z dostępem do panelu, upoważnienia podpisane przy zatrudnieniu; przegląd uprawnień co pół roku, ostatni w październiku 2026 r.
@@ -260,25 +285,25 @@ controls:
   iod-wyznaczenie:
     result: spelnione
     evidence: Notatka z analizy art. 37 ust. 1 z marca 2026 r.; inspektor wyznaczony dobrowolnie, dokument wyznaczenia w folderze „RODO”.
-    by: IOD
+    by: właściciel sklepu
     on: 2026-12-22
     seen:
-      iod: 051cb6ac0e15
+      iod: 22d24f141456
       szczegolne: 64ef425faeca
   iod-kontakt:
     result: spelnione
-    evidence: Kontakt do inspektora w stopce sklepu i w każdej klauzuli; potwierdzenie zawiadomienia Prezesa UODO w folderze „RODO”.
-    by: IOD
+    evidence: Kontakt do inspektora jest w stopce sklepu i w każdej klauzuli.
+    by: właściciel sklepu
     on: 2026-12-22
     seen:
-      iod: 051cb6ac0e15
+      iod: 22d24f141456
   iod-pozycja:
     result: spelnione
     evidence: Inspektor opiniuje nowych dostawców i zmiany w formularzach, podlega właścicielowi sklepu i nie pełni w sklepie innej funkcji.
-    by: IOD
+    by: właściciel sklepu
     on: 2026-12-22
     seen:
-      iod: 051cb6ac0e15
+      iod: 22d24f141456
   przekazania:
     result: spelnione
     evidence: "Ankiety dostawców z listopada 2026 r.: firma kurierska i operator płatności przetwarzają dane w Polsce i w Niemczech; rejestr nie ma przekazań."
@@ -287,6 +312,12 @@ controls:
     seen:
       przekazania: 4f53cda18c2b
       odbiorcy: 575b6ebf1e04
+  przedstawiciel-w-unii:
+    result: nie-dotyczy
+    note: Spółka ma siedzibę w Polsce.
+    by: IOD
+    on: 2026-12-22
+    seen: {}
   faza-projektowania:
     result: spelnione
     evidence: "Każda zmiana schematu przechodzi przez stonekeep check w CI; nowe pola opiniuje inspektor. Przykład: zmiana z listopada 2026 r."
@@ -302,9 +333,57 @@ controls:
     on: 2026-12-22
     seen:
       pola: 6096709d3a5f
+  iod-zawiadomienie-uodo:
+    result: spelnione
+    evidence: "Potwierdzenie zawiadomienia Prezesa UODO z marca 2026 r. w folderze „RODO”: złożone 9 dni po wyznaczeniu inspektora."
+    by: właściciel sklepu
+    on: 2026-12-22
+    seen:
+      iod: 22d24f141456
+  iod-dane-na-stronie:
+    result: spelnione
+    evidence: Strona „Ochrona danych” w sklepie podaje imię, nazwisko i adres e-mail inspektora od dnia wyznaczenia.
+    by: właściciel sklepu
+    on: 2026-12-22
+    seen:
+      iod: 22d24f141456
+  marketing-zgoda:
+    result: spelnione
+    evidence: Newsletter trafia tylko na adresy z zapisaną zgodą na informację handlową; sklep nie wysyła ofert SMS-em i nie dzwoni z ofertą.
+    by: IOD
+    on: 2026-12-22
+    seen:
+      podstawy: 6c74f2fcb2bc
+  cookies:
+    result: spelnione
+    evidence: "Przegląd strony z grudnia 2026 r.: przed zgodą zapisują się tylko pliki koszyka i sesji, a statystyka uruchamia się po zgodzie. Zrzuty w folderze „RODO”."
+    by: IOD
+    on: 2026-12-22
+    seen: {}
+  dane-kandydatow-i-pracownikow:
+    result: spelnione
+    evidence: Formularz rekrutacyjny i kwestionariusz osobowy porównane z Kodeksem pracy w grudniu 2026 r.; zgoda na przyszłe rekrutacje jest osobna i dobrowolna.
+    by: właściciel sklepu
+    on: 2026-12-22
+    seen:
+      czynnosci: 6f428107f668
+      kategorie: 3d77e759e2fb
+  monitoring-pracownikow:
+    result: nie-dotyczy
+    note: Sklep nie ma kamer i nie kontroluje poczty ani komputerów pracowników.
+    by: właściciel sklepu
+    on: 2026-12-22
+    seen: {}
+  wlasny-zlecenia-papierowe:
+    result: spelnione
+    evidence: Szafa w biurze zamykana na klucz, klucz u kierownika sklepu; protokół niszczenia z grudnia 2026 r. w folderze „RODO”.
+    by: IOD
+    on: 2026-12-22
+    seen: {}
 findings:
   zgoda-1:
     control: zgoda
+    severity: srednia
     text: Sklep zapisuje dzień zgody na newsletter, ale nie zapisuje, którą wersję treści zgody osoba widziała.
     action: Dodać do zapisu zgody identyfikator wersji treści.
     owner: programista
@@ -313,6 +392,7 @@ findings:
     on: 2026-12-22
   polityki-1:
     control: polityki
+    severity: mala
     text: Dokument zasad nie ma dnia ostatniego przeglądu ani osoby, która go przegląda.
     action: Przejrzeć dokument, dopisać dzień przeglądu i rolę odpowiedzialną za następny.
     owner: kierownik sklepu
@@ -325,6 +405,7 @@ findings:
       on: 2027-01-15
   umowy-powierzenia-1:
     control: umowy-powierzenia
+    severity: duza
     text: Dostawca hostingu przetwarza dane sklepu, a nie ma go wśród odbiorców w rejestrze i nie ma z nim umowy powierzenia.
     action: Zawrzeć umowę powierzenia z dostawcą hostingu i dopisać go do rejestru czynności.
     owner: właściciel sklepu
@@ -333,15 +414,118 @@ findings:
     on: 2026-12-22
 closed:
   by: właściciel sklepu
+  on: 2027-01-15
+  covers: 51c11a73681d
+  results:
+    podstawa-prawna: spelnione
+    zgoda: czesciowo
+    zgoda-dziecka: nie-dotyczy
+    dane-szczegolne: spelnione
+    minimalizacja: spelnione
+    polityki: spelnione
+    klauzula: spelnione
+    klauzula-inne-zrodlo: spelnione
+    sprzeciw-marketing: spelnione
+    rejestr-czynnosci: spelnione
+    rejestr-pokrycie: spelnione
+    rejestr-przetwarzajacego: nie-dotyczy
+    wybor-przetwarzajacych: spelnione
+    umowy-powierzenia: niespelnione
+    dalsze-powierzenie: nie-dotyczy
+    wspoladministratorzy: nie-dotyczy
+    polecenie-administratora: spelnione
+    zadania-termin: spelnione
+    dostep-kopia: spelnione
+    sprostowanie-usuniecie: spelnione
+    powiadomienie-odbiorcow: spelnione
+    przenoszenie: spelnione
+    decyzje-automatyczne: nie-dotyczy
+    okresy: spelnione
+    usuwanie-po-okresie: spelnione
+    srodki-bezpieczenstwa: spelnione
+    testowanie-srodkow: spelnione
+    odtwarzanie: spelnione
+    szkolenia: spelnione
+    zgloszenie-naruszenia: spelnione
+    rejestr-naruszen: spelnione
+    zawiadomienie-osob: spelnione
+    naruszenie-u-przetwarzajacego: spelnione
+    dpia-potrzeba: spelnione
+    dpia-wykonanie: spelnione
+    iod-wyznaczenie: spelnione
+    iod-kontakt: spelnione
+    iod-pozycja: spelnione
+    przekazania: spelnione
+    przedstawiciel-w-unii: nie-dotyczy
+    faza-projektowania: spelnione
+    domyslna-ochrona: spelnione
+    iod-zawiadomienie-uodo: spelnione
+    iod-dane-na-stronie: spelnione
+    marketing-zgoda: spelnione
+    cookies: spelnione
+    dane-kandydatow-i-pracownikow: spelnione
+    monitoring-pracownikow: nie-dotyczy
+    wlasny-zlecenia-papierowe: spelnione
+previous:
+  by: właściciel sklepu
   on: 2026-12-22
-  covers: 1b1617729b42
+  results:
+    podstawa-prawna: spelnione
+    zgoda: czesciowo
+    zgoda-dziecka: nie-dotyczy
+    dane-szczegolne: spelnione
+    minimalizacja: spelnione
+    polityki: czesciowo
+    klauzula: spelnione
+    klauzula-inne-zrodlo: spelnione
+    sprzeciw-marketing: spelnione
+    rejestr-czynnosci: spelnione
+    rejestr-pokrycie: spelnione
+    rejestr-przetwarzajacego: nie-dotyczy
+    wybor-przetwarzajacych: spelnione
+    umowy-powierzenia: niespelnione
+    dalsze-powierzenie: nie-dotyczy
+    wspoladministratorzy: nie-dotyczy
+    polecenie-administratora: spelnione
+    zadania-termin: spelnione
+    dostep-kopia: spelnione
+    sprostowanie-usuniecie: spelnione
+    powiadomienie-odbiorcow: spelnione
+    przenoszenie: spelnione
+    decyzje-automatyczne: nie-dotyczy
+    okresy: spelnione
+    usuwanie-po-okresie: spelnione
+    srodki-bezpieczenstwa: spelnione
+    testowanie-srodkow: spelnione
+    odtwarzanie: spelnione
+    szkolenia: spelnione
+    zgloszenie-naruszenia: spelnione
+    rejestr-naruszen: spelnione
+    zawiadomienie-osob: spelnione
+    naruszenie-u-przetwarzajacego: spelnione
+    dpia-potrzeba: spelnione
+    dpia-wykonanie: spelnione
+    iod-wyznaczenie: spelnione
+    iod-kontakt: spelnione
+    iod-pozycja: spelnione
+    przekazania: spelnione
+    przedstawiciel-w-unii: nie-dotyczy
+    faza-projektowania: spelnione
+    domyslna-ochrona: spelnione
+    iod-zawiadomienie-uodo: spelnione
+    iod-dane-na-stronie: spelnione
+    marketing-zgoda: spelnione
+    cookies: spelnione
+    dane-kandydatow-i-pracownikow: spelnione
+    monitoring-pracownikow: nie-dotyczy
+    wlasny-zlecenia-papierowe: spelnione
 review:
   until: 2027-12-22
   by: właściciel sklepu
   on: 2026-12-22
 states:
-  051cb6ac0e15:
-    - "rejestr wymienia inspektora: Inspektor ochrony danych (przykład)"
+  22d24f141456:
+    - rejestr wymienia inspektora ochrony danych (odcisk wpisu b3369298; zmienia się, gdy zmienią się dane inspektora w rejestrze)
   2c1121011a64:
     - "newsletter: zdecydowano, że oceny się nie przeprowadza"
     - "zamowienia: zdecydowano, że oceny się nie przeprowadza"

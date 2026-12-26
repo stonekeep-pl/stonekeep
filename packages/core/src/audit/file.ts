@@ -16,7 +16,14 @@ import { UNSAFE_TEXT, calendarDate, checkedText } from '../policy.js';
 import { formatZodError } from '../rules.js';
 import { compareStrings } from '../text.js';
 import { parseYamlText } from '../yaml-text.js';
-import { CONTROLS, EVIDENCE_KEYS, controlById } from './controls.js';
+import {
+  CONTROLS,
+  EVIDENCE_KEYS,
+  OWN_PREFIX,
+  controlById,
+  ownControl,
+  type Control,
+} from './controls.js';
 import { UNKNOWN_STATE, stateId } from './evidence.js';
 
 export const AUDIT_FILENAME = 'stonekeep.audyt.yaml';
@@ -41,6 +48,15 @@ const prose = checkedText(4000).refine(
   'must not contain control characters',
 );
 const role = oneLine(80);
+
+/** How much a finding weighs, said by a person in a word. There is no number and no default. */
+export const SEVERITIES = ['duza', 'srednia', 'mala'] as const;
+export type Severity = (typeof SEVERITIES)[number];
+export const SEVERITY_PL: Readonly<Record<Severity, string>> = {
+  duza: 'duża',
+  srednia: 'średnia',
+  mala: 'mała',
+};
 const stamp = { by: role, on: calendarDate };
 const stateRef = z.string().regex(/^([0-9a-f]{12}|brak)$/);
 
@@ -60,6 +76,7 @@ const answerSchema = z
 const findingSchema = z
   .object({
     control: z.string(),
+    severity: z.enum(SEVERITIES),
     text: prose,
     action: prose,
     /** The role that carries the action out. */
@@ -79,13 +96,35 @@ const findingSchema = z
   })
   .strict();
 
+/** The results of a closed audit, by point: what the next audit is compared with. No texts. */
+const results = z.record(z.enum(RESULTS));
+
+const ownSchema = z
+  .object({ question: oneLine(400), why: prose, source: oneLine(300), ...stamp })
+  .strict();
+
 const fileSchema = z
   .object({
     version: z.literal(1),
+    /** Points the firm added for itself. They follow the same rules as the points of the program. */
+    own: z
+      .record(
+        z
+          .string()
+          .regex(/^wlasny-[a-z0-9]+(-[a-z0-9]+)*$/)
+          .max(60),
+        ownSchema,
+      )
+      .default({}),
     controls: z.record(answerSchema).default({}),
     findings: z.record(z.string().regex(/^[a-z0-9][a-z0-9-]*-\d+$/), findingSchema).default({}),
     closed: z
-      .object({ ...stamp, covers: z.string().regex(/^[0-9a-f]{12}$/) })
+      .object({ ...stamp, covers: z.string().regex(/^[0-9a-f]{12}$/), results })
+      .strict()
+      .optional(),
+    /** The closing before this one, on an earlier day: only who, when and the results. */
+    previous: z
+      .object({ ...stamp, results })
       .strict()
       .optional(),
     /** The day the firm set for its next audit. */
@@ -101,7 +140,24 @@ export type AuditFile = z.output<typeof fileSchema>;
 export type StoredAnswer = z.output<typeof answerSchema>;
 export type StoredFinding = z.output<typeof findingSchema>;
 
-export const emptyAudit = (): AuditFile => ({ version: 1, controls: {}, findings: {}, states: {} });
+export const emptyAudit = (): AuditFile => ({
+  version: 1,
+  own: {},
+  controls: {},
+  findings: {},
+  states: {},
+});
+
+/** The points of this audit: the list of the program and then the firm's own, in the order of the file. */
+export const controlsOf = (file: Pick<AuditFile, 'own'>): Control[] => [
+  ...CONTROLS,
+  ...Object.entries(file.own).map(([id, own]) => ownControl(id, own)),
+];
+export const controlIn = (file: Pick<AuditFile, 'own'>, id: string): Control | undefined =>
+  controlById(id) ??
+  (Object.hasOwn(file.own, id)
+    ? ownControl(id, file.own[id] as AuditFile['own'][string])
+    : undefined);
 
 const broken = (source: string, what: string): never => {
   throw new StonekeepError(
@@ -139,8 +195,11 @@ export function parseAudit(text: string, source: string): AuditFile {
         source,
         `stan faktów „${id}” został zmieniony ręcznie: jego treść nie zgadza się z nazwą. Stanów nie poprawia się w pliku, pochodzą z projektu.`,
       );
+  for (const id of Object.keys(file.own))
+    if (!id.startsWith(OWN_PREFIX) || controlById(id) !== undefined)
+      broken(source, `punkt własny „${id}” ma nazwę punktu z listy programu.`);
   for (const [id, answer] of Object.entries(file.controls)) {
-    const control = controlById(id);
+    const control = controlIn(file, id);
     if (control === undefined)
       return broken(source, `nie ma punktu kontrolnego „${id}”. Punkty: stonekeep audyt punkty.`);
     for (const [key, ref] of Object.entries(answer.seen)) {
@@ -169,7 +228,7 @@ export function parseAudit(text: string, source: string): AuditFile {
       );
   }
   for (const [id, finding] of Object.entries(file.findings)) {
-    if (controlById(finding.control) === undefined)
+    if (controlIn(file, finding.control) === undefined)
       broken(source, `ustalenie „${id}” dotyczy punktu „${finding.control}”, którego nie ma.`);
     if (id.slice(0, id.lastIndexOf('-')) !== finding.control)
       broken(
@@ -201,10 +260,14 @@ const HEADER = `# Audyt ochrony danych: odpowiedzi ludzi na punkty kontrolne i u
 # by        rola osoby, która odpowiedziała (np. IOD, właściciel sklepu). Bez nazwisk i adresów e-mail
 # on        dzień odpowiedzi
 # seen      na jakim stanie faktów z projektu podano odpowiedź (nazwy z listy „states”)
-# findings  ustalenia: co stwierdzono, działanie naprawcze, kto je wykonuje (owner), termin (due),
-#           kto zapisał ustalenie (by), kto przyjął wykonanie i na jakim dowodzie (done)
-# closed    kto i kiedy zakończył audyt; covers to odcisk odpowiedzi i ustaleń z tego dnia.
+# own       punkty własne firmy: pytanie, powód, źródło. Obowiązują je te same zasady co punkty programu
+# findings  ustalenia: co stwierdzono, waga (severity: duza, srednia, mala), działanie naprawcze,
+#           kto je wykonuje (owner), termin (due), kto zapisał ustalenie (by),
+#           kto przyjął wykonanie i na jakim dowodzie (done)
+# closed    kto i kiedy zakończył audyt; covers to odcisk odpowiedzi i ustaleń z tego dnia,
+#           results to same wyniki punktów z tego dnia, do porównania z następnym audytem.
 #           Odcisk nie jest podpisem: pokazuje zmianę zrobioną obok programu, a kto pisał, mówi historia git
+# previous  wyniki poprzedniego zakończenia (z wcześniejszego dnia); bez treści odpowiedzi
 # states    stany faktów z projektu. Nie poprawiajcie ich ręcznie: nazwa stanu wynika z jego treści
 #
 # Program nie certyfikuje i nie poświadcza zgodności z przepisami. Po zmianie w projekcie
@@ -229,7 +292,11 @@ export const findingNo = (id: string): number => Number(id.slice(id.lastIndexOf(
  * lines. States no answer stands on are left out. What comes out is read again before it is returned.
  */
 export function renderAudit(file: AuditFile): string {
-  const order = new Map(CONTROLS.map((c, i) => [c.id, i]));
+  const order = new Map(controlsOf(file).map((c, i) => [c.id, i]));
+  const byOrder = <T>(record: Readonly<Record<string, T>>): Record<string, T> =>
+    Object.fromEntries(
+      Object.entries(record).sort(([a], [b]) => (order.get(a) ?? 0) - (order.get(b) ?? 0)),
+    );
   const controls = Object.fromEntries(
     Object.entries(file.controls).sort(([a], [b]) => (order.get(a) ?? 0) - (order.get(b) ?? 0)),
   );
@@ -249,9 +316,17 @@ export function renderAudit(file: AuditFile): string {
   );
   const body = without({
     version: 1,
+    ...(Object.keys(file.own).length > 0 ? { own: file.own } : {}),
     ...(Object.keys(controls).length > 0 ? { controls } : {}),
     ...(Object.keys(findings).length > 0 ? { findings } : {}),
-    closed: file.closed,
+    closed:
+      file.closed === undefined
+        ? undefined
+        : { ...file.closed, results: byOrder(file.closed.results) },
+    previous:
+      file.previous === undefined
+        ? undefined
+        : { ...file.previous, results: byOrder(file.previous.results) },
     review: file.review,
     ...(Object.keys(states).length > 0 ? { states } : {}),
   });

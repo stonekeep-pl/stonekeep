@@ -15,15 +15,27 @@ export const AREAS = [
   { id: 'podstawy', title: 'Podstawy prawne i zasady przetwarzania' },
   { id: 'informacja', title: 'Obowiązki informacyjne (art. 12 do 14)' },
   { id: 'rejestr', title: 'Rejestr czynności przetwarzania (art. 30)' },
-  { id: 'powierzenie', title: 'Podmioty przetwarzające i umowy (art. 28 i 29)' },
+  {
+    id: 'powierzenie',
+    title: 'Podmioty przetwarzające, współadministratorzy i umowy (art. 26, 28 i 29)',
+  },
   { id: 'zadania', title: 'Żądania osób (art. 12, 15 do 22)' },
   { id: 'retencja', title: 'Okresy przechowywania' },
   { id: 'bezpieczenstwo', title: 'Bezpieczeństwo przetwarzania (art. 32)' },
   { id: 'naruszenia', title: 'Naruszenia ochrony danych (art. 33 i 34)' },
   { id: 'dpia', title: 'Ocena skutków dla ochrony danych (art. 35)' },
   { id: 'iod', title: 'Inspektor ochrony danych (art. 37 do 39)' },
-  { id: 'przekazania', title: 'Przekazywanie danych do państw trzecich (rozdział V)' },
+  {
+    id: 'przekazania',
+    title: 'Państwa trzecie: przekazywanie danych (rozdział V) i przedstawiciel w Unii (art. 27)',
+  },
   { id: 'projektowanie', title: 'Ochrona danych w fazie projektowania i domyślna (art. 25)' },
+  {
+    id: 'polskie',
+    title:
+      'Przepisy polskie: ustawa o ochronie danych, Prawo komunikacji elektronicznej, Kodeks pracy',
+  },
+  { id: 'wlasne', title: 'Punkty własne firmy' },
 ] as const;
 export type AreaId = (typeof AREAS)[number]['id'];
 
@@ -47,7 +59,7 @@ export const EVIDENCE_KEYS = [
 ] as const;
 export type EvidenceKey = (typeof EVIDENCE_KEYS)[number];
 
-export type ControlKind = 'obowiazek' | 'dobra-praktyka';
+export type ControlKind = 'obowiazek' | 'obowiazek-pl' | 'dobra-praktyka' | 'wlasny';
 
 export interface Control {
   id: string;
@@ -62,11 +74,18 @@ export interface Control {
   facts: readonly EvidenceKey[];
   /** When the point usually does not apply. Shown as a hint; a person still decides and says why. */
   notApplicable?: string;
+  /**
+   * The point is about the data protection officer. When the officer answers it, the officer judges
+   * the officer's own position, and the report says so (Art. 38(6)).
+   */
+  aboutOfficer?: true;
 }
 
 export const KIND_PL: Readonly<Record<ControlKind, string>> = {
   obowiazek: 'obowiązek z RODO',
+  'obowiazek-pl': 'obowiązek z ustawy polskiej',
   'dobra-praktyka': 'dobra praktyka, nie obowiązek z RODO',
+  wlasny: 'punkt własny firmy, nie z listy programu',
 };
 
 export const CONTROLS: readonly Control[] = [
@@ -94,6 +113,20 @@ export const CONTROLS: readonly Control[] = [
       'Zapis chwili i treści zgody (na przykład pole z datą zgody i wersją treści), link do wypisania w każdej wiadomości, opis tego, co dzieje się z danymi po wycofaniu.',
     facts: ['podstawy'],
     notApplicable: 'gdy żadna czynność nie opiera się na zgodzie',
+  },
+  {
+    id: 'zgoda-dziecka',
+    area: 'podstawy',
+    kind: 'obowiazek',
+    legal: 'art. 8 ust. 1 i 2 RODO',
+    question:
+      'Czy tam, gdzie usługę internetową oferujecie bezpośrednio dziecku na podstawie zgody, zgodę za dziecko poniżej 16 lat wyraża albo aprobuje rodzic lub opiekun i czy staracie się to sprawdzić?',
+    why: 'Przy usługach społeczeństwa informacyjnego oferowanych bezpośrednio dziecku zgoda dziecka, które ukończyło 16 lat, jest skuteczna. Poniżej tego wieku zgodę wyraża lub aprobuje osoba sprawująca władzę rodzicielską lub opiekę, a administrator, uwzględniając dostępną technologię, podejmuje rozsądne starania, by to zweryfikować. Państwo może przewidzieć niższą granicę, co najmniej 13 lat; w tekście jednolitym polskiej ustawy o ochronie danych osobowych (Dz. U. z 2019 r. poz. 1781) takiego przepisu nie ma.',
+    evidence:
+      'Opis tego, do kogo usługa jest kierowana, pytanie o wiek albo inny sposób ustalenia wieku przy zgodzie i sposób uzyskania zgody rodzica lub opiekuna.',
+    facts: ['podstawy'],
+    notApplicable:
+      'gdy żadnej usługi nie oferujecie bezpośrednio dzieciom albo nie opieracie jej na zgodzie',
   },
   {
     id: 'dane-szczegolne',
@@ -252,6 +285,19 @@ export const CONTROLS: readonly Control[] = [
       'Lista podwykonawców z dostępem do danych klientów, zgoda każdego klienta (szczegółowa albo ogólna z informowaniem o zmianach) i umowy z podwykonawcami.',
     facts: ['przetwarzajacy'],
     notApplicable: 'gdy firma nie przetwarza danych w imieniu innych administratorów',
+  },
+  {
+    id: 'wspoladministratorzy',
+    area: 'powierzenie',
+    kind: 'obowiazek',
+    legal: 'art. 26 ust. 1 i 2 RODO',
+    question:
+      'Czy tam, gdzie cele i sposoby przetwarzania ustalacie wspólnie z inną firmą, macie z nią uzgodnienia o podziale obowiązków i czy osoby znają ich zasadniczą treść?',
+    why: 'Jeżeli co najmniej dwóch administratorów wspólnie ustala cele i sposoby przetwarzania, są oni współadministratorami. W drodze wspólnych uzgodnień określają w przejrzysty sposób, kto wypełnia które obowiązki, zwłaszcza wobec żądań osób i obowiązków informacyjnych. Zasadnicza treść uzgodnień jest udostępniana osobom, których dane dotyczą.',
+    evidence:
+      'Lista przypadków współadministrowania (na przykład wspólna akcja z partnerem, strona firmy w serwisie społecznościowym), uzgodnienia z każdym partnerem i miejsce, w którym osoba może przeczytać ich zasadniczą treść.',
+    facts: ['odbiorcy'],
+    notApplicable: 'gdy z nikim nie ustalacie wspólnie celów i sposobów przetwarzania',
   },
   {
     id: 'polecenie-administratora',
@@ -496,6 +542,7 @@ export const CONTROLS: readonly Control[] = [
   {
     id: 'iod-wyznaczenie',
     area: 'iod',
+    aboutOfficer: true,
     kind: 'obowiazek',
     legal: 'art. 37 ust. 1 RODO',
     question:
@@ -508,6 +555,7 @@ export const CONTROLS: readonly Control[] = [
   {
     id: 'iod-kontakt',
     area: 'iod',
+    aboutOfficer: true,
     kind: 'obowiazek',
     legal: 'art. 37 ust. 7 RODO',
     question:
@@ -521,6 +569,7 @@ export const CONTROLS: readonly Control[] = [
   {
     id: 'iod-pozycja',
     area: 'iod',
+    aboutOfficer: true,
     kind: 'obowiazek',
     legal: 'art. 38 ust. 1 do 3 i 6 RODO',
     question:
@@ -544,6 +593,20 @@ export const CONTROLS: readonly Control[] = [
     evidence:
       'Dla każdego dostawcy: państwo przetwarzania i podstawa przekazania (decyzja Komisji, standardowe klauzule z dniem zawarcia) albo zapis, że dane nie opuszczają EOG.',
     facts: ['przekazania', 'odbiorcy'],
+  },
+
+  {
+    id: 'przedstawiciel-w-unii',
+    area: 'przekazania',
+    kind: 'obowiazek',
+    legal: 'art. 27 ust. 1 i 2 RODO',
+    question:
+      'Jeżeli firma nie ma jednostki organizacyjnej w Unii, a oferuje towary lub usługi osobom w Unii albo monitoruje ich zachowanie: czy wyznaczyła na piśmie przedstawiciela w Unii?',
+    why: 'Obowiązek dotyczy administratora i podmiotu przetwarzającego spoza Unii, do których rozporządzenie stosuje się na podstawie art. 3 ust. 2. Nie ma zastosowania między innymi do przetwarzania sporadycznego, które nie obejmuje na dużą skalę danych szczególnych kategorii i jest mało prawdopodobne, by powodowało ryzyko dla osób. Pytanie zadajemy, bo software house bywa częścią grupy albo pracuje dla klienta spoza Unii.',
+    evidence:
+      'Adres siedziby albo oddziału w Unii; dla firmy spoza Unii pisemne wyznaczenie przedstawiciela i miejsce, w którym podano jego dane.',
+    facts: [],
+    notApplicable: 'gdy firma ma siedzibę albo oddział w Polsce lub w innym państwie Unii',
   },
 
   // --- by design and by default -------------------------------------------------------------------
@@ -571,7 +634,112 @@ export const CONTROLS: readonly Control[] = [
       'Przegląd formularzy (które pola są obowiązkowe i dlaczego) i ustawień widoczności danych klienta.',
     facts: ['pola'],
   },
+
+  // --- Polish acts ----------------------------------------------------------------------------------
+  {
+    id: 'iod-zawiadomienie-uodo',
+    area: 'polskie',
+    kind: 'obowiazek-pl',
+    aboutOfficer: true,
+    legal: 'art. 10 ust. 1, 4 i 6 ustawy z 10 maja 2018 r. o ochronie danych osobowych',
+    question:
+      'Czy o wyznaczeniu inspektora ochrony danych zawiadomiliście Prezesa UODO w ciągu 14 dni i czy tak samo zgłaszacie każdą zmianę jego danych oraz odwołanie?',
+    why: 'Podmiot, który wyznaczył inspektora, zawiadamia Prezesa Urzędu w terminie 14 dni od dnia wyznaczenia i wskazuje imię, nazwisko oraz adres poczty elektronicznej lub numer telefonu inspektora. W tym samym terminie zgłasza każdą zmianę tych danych i odwołanie inspektora. Zawiadomienie ma postać elektroniczną z kwalifikowanym podpisem elektronicznym albo podpisem potwierdzonym profilem zaufanym.',
+    evidence:
+      'Potwierdzenie złożenia zawiadomienia z dniem wyznaczenia i dniem zgłoszenia; przy zmianie inspektora albo jego danych potwierdzenie zgłoszenia zmiany.',
+    facts: ['iod'],
+    notApplicable: 'gdy firma nie wyznaczyła inspektora ochrony danych',
+  },
+  {
+    id: 'iod-dane-na-stronie',
+    area: 'polskie',
+    kind: 'obowiazek-pl',
+    aboutOfficer: true,
+    legal: 'art. 11 ustawy z 10 maja 2018 r. o ochronie danych osobowych',
+    question:
+      'Czy imię, nazwisko i adres e-mail lub numer telefonu inspektora są na waszej stronie internetowej, a jeżeli strony nie macie, w miejscu prowadzenia działalności?',
+    why: 'Podmiot, który wyznaczył inspektora, udostępnia te dane niezwłocznie po wyznaczeniu na swojej stronie internetowej, a jeżeli nie prowadzi własnej strony, w sposób ogólnie dostępny w miejscu prowadzenia działalności. To więcej niż dane kontaktowe z art. 37 ust. 7 RODO: ustawa wymaga imienia i nazwiska.',
+    evidence: 'Adres strony z danymi inspektora i dzień, w którym je tam umieszczono.',
+    facts: ['iod'],
+    notApplicable: 'gdy firma nie wyznaczyła inspektora ochrony danych',
+  },
+  {
+    id: 'marketing-zgoda',
+    area: 'polskie',
+    kind: 'obowiazek-pl',
+    legal: 'art. 398 ust. 1 i 2 oraz art. 400 Prawa komunikacji elektronicznej',
+    question:
+      'Czy informację handlową, w tym marketing bezpośredni, wysyłacie e-mailem, SMS-em albo przekazujecie telefonicznie tylko osobom, które wcześniej wyraziły na to zgodę?',
+    why: 'Zakazane jest używanie automatycznych systemów wywołujących i telekomunikacyjnych urządzeń końcowych do przesyłania informacji handlowej, w tym marketingu bezpośredniego, chyba że abonent lub użytkownik końcowy uprzednio wyraził na to zgodę. Zgoda może być wyrażona przez udostępnienie adresu elektronicznego w celu przesyłania informacji handlowej. Do uzyskania zgody stosuje się odpowiednio przepisy o ochronie danych osobowych. To osobna zgoda, niezależna od podstawy z art. 6 RODO.',
+    evidence:
+      'Treść zgody przy zapisie na newsletter i przy numerze telefonu, zapis tego, kto i kiedy ją wyraził, oraz sposób, w jaki lista wysyłki pomija osoby bez zgody.',
+    facts: ['podstawy'],
+    notApplicable: 'gdy firma nie wysyła informacji handlowych i nie dzwoni z ofertą',
+  },
+  {
+    id: 'cookies',
+    area: 'polskie',
+    kind: 'obowiazek-pl',
+    legal: 'art. 399 ust. 1 do 3 oraz art. 400 Prawa komunikacji elektronicznej',
+    question:
+      'Czy pliki cookie i podobne technologie, które nie są konieczne do usługi żądanej przez użytkownika, zapisujecie i odczytujecie dopiero po poinformowaniu go i po jego zgodzie?',
+    why: 'Przechowywanie informacji w urządzeniu końcowym użytkownika i dostęp do niej są dozwolone, gdy użytkownik został uprzednio poinformowany w sposób jednoznaczny, łatwy i zrozumiały o celu oraz o możliwości określenia warunków w ustawieniach, a potem wyraził zgodę. Warunków nie stosuje się, jeżeli jest to konieczne do transmisji komunikatu albo do dostarczenia usługi żądanej przez użytkownika. Zgodę można wyrazić za pomocą ustawień oprogramowania lub konfiguracji usługi.',
+    evidence:
+      'Lista plików cookie i skryptów zewnętrznych z celem każdego, podział na konieczne i pozostałe oraz sprawdzenie w przeglądarce, że pozostałe nie pojawiają się przed zgodą.',
+    facts: [],
+    notApplicable: 'gdy strona i aplikacja zapisują tylko to, co konieczne do żądanej usługi',
+  },
+  {
+    id: 'dane-kandydatow-i-pracownikow',
+    area: 'polskie',
+    kind: 'obowiazek-pl',
+    legal: 'art. 22(1) § 1 do 4, art. 22(1a) i art. 22(1b) Kodeksu pracy',
+    question:
+      'Czy od kandydatów do pracy i od pracowników żądacie tylko danych wymienionych w Kodeksie pracy, a inne dane przetwarzacie wyłącznie za zgodą, której brak niczym nie grozi?',
+    why: 'Kodeks pracy wymienia dane, których pracodawca żąda od osoby ubiegającej się o zatrudnienie i od pracownika; innych żąda, gdy jest to niezbędne do zrealizowania uprawnienia lub spełnienia obowiązku z przepisu prawa. Zgoda może być podstawą przetwarzania innych danych, z wyjątkiem danych z art. 10 RODO; jej brak lub wycofanie nie może powodować negatywnych konsekwencji. Dane szczególnych kategorii za zgodą tylko wtedy, gdy osoba przekazuje je z własnej inicjatywy. Przepisy dotyczą umowy o pracę, nie współpracy między firmami.',
+    evidence:
+      'Formularz rekrutacyjny i kwestionariusz osobowy porównane z listą z Kodeksu pracy, treść zgody na inne dane (na przykład na przyszłe rekrutacje) i okres przechowywania zgłoszeń kandydatów.',
+    facts: ['czynnosci', 'kategorie'],
+    notApplicable: 'gdy firma nikogo nie zatrudnia na umowę o pracę i nie prowadzi rekrutacji',
+  },
+  {
+    id: 'monitoring-pracownikow',
+    area: 'polskie',
+    kind: 'obowiazek-pl',
+    legal: 'art. 22(2) § 1, 3 i 6 do 9 oraz art. 22(3) Kodeksu pracy',
+    question:
+      'Jeżeli stosujecie monitoring wizyjny, kontrolę służbowej poczty albo inny monitoring pracowników: czy jego cele, zakres i sposób są ustalone w regulaminie pracy albo w obwieszczeniu i czy pracownicy zostali o nim poinformowani?',
+    why: 'Pracodawca może wprowadzić monitoring, jeżeli jest to niezbędne do celów wymienionych w Kodeksie pracy. Cele, zakres i sposób zastosowania ustala się w układzie zbiorowym, regulaminie pracy albo obwieszczeniu; pracowników informuje się nie później niż 2 tygodnie przed uruchomieniem, a nowego pracownika na piśmie przed dopuszczeniem do pracy. Nagrania obrazu przechowuje się nie dłużej niż 3 miesiące od dnia nagrania, chyba że są dowodem w postępowaniu. Monitorowane miejsca oznacza się w sposób widoczny. Kontrola poczty nie może naruszać tajemnicy korespondencji.',
+    evidence:
+      'Zapis w regulaminie pracy albo obwieszczenie, dzień poinformowania pracowników, oznaczenia monitorowanych miejsc i ustawiony okres przechowywania nagrań.',
+    facts: [],
+    notApplicable: 'gdy firma nie zatrudnia pracowników albo nie stosuje żadnego monitoringu',
+  },
 ];
 
 export const controlById = (id: string): Control | undefined => CONTROLS.find((c) => c.id === id);
 export const areaTitle = (id: AreaId): string => AREAS.find((a) => a.id === id)?.title ?? id;
+
+/** A point a firm added for itself. It has no facts of the project and is marked as its own. */
+export const OWN_PREFIX = 'wlasny-';
+export interface OwnPoint {
+  question: string;
+  why: string;
+  source: string;
+}
+export const ownControl = (id: string, own: OwnPoint): Control => ({
+  id,
+  area: 'wlasne',
+  kind: 'wlasny',
+  legal: own.source,
+  question: own.question,
+  why: own.why,
+  evidence: 'Wskazuje osoba, która ocenia punkt: dokument, zapis albo miejsce, w którym to widać.',
+  facts: [],
+});
+
+/** Does this role name the data protection officer? Roles are typed by people, so this is a reading of words. */
+export const isOfficerRole = (role: string): boolean =>
+  /(^|[^\p{L}])(iod|dpo|abi)([^\p{L}]|$)|inspektor\p{L}* ochrony danych|inspektor\p{L}* danych/iu.test(
+    role,
+  );

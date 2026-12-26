@@ -52,8 +52,10 @@ Użycie:
                        [--dowod "gdzie jest dowód"] [--reason "dlaczego nie dotyczy"] [--uwaga "…"]
                                                Wynik punktu. Dowód jest wymagany przy spelnione i czesciowo,
                                                uzasadnienie przy nie-dotyczy
-  stonekeep audyt ustalenie <punkt> "<co stwierdzono>" --dzialanie "…" --odpowiada <rola> --termin <data> --role <rola>
-                                               Ustalenie z działaniem naprawczym
+  stonekeep audyt ustalenie <punkt> "<co stwierdzono>" --waga duza|srednia|mala --dzialanie "…"
+                       --odpowiada <rola> --termin <data> --role <rola>
+                                               Ustalenie z działaniem naprawczym. Wagę podaje człowiek,
+                                               słowem; program jej nie zgaduje
   stonekeep audyt wykonano <ustalenie> --dowod "…" --role <rola>
                                                Przyjęcie działania jako wykonanego; wyniku punktu to nie zmienia
   stonekeep audyt termin <ustalenie> <data> --reason "…" --role <rola>
@@ -61,7 +63,11 @@ Użycie:
   stonekeep audyt potwierdz <punkt>... --role <rola>
                                                Po zmianie w projekcie: odpowiedź nadal prawdziwa
                                                (nie dla wyniku nie-dotyczy: ten podaje się od nowa)
-  stonekeep audyt zakoncz --role <rola>        Zakończenie audytu; kod 4, gdy czegoś brakuje
+  stonekeep audyt wlasny <nazwa> "<pytanie?>" --dlaczego "…" --zrodlo "…" --role <rola>
+                                               Punkt własny firmy (np. z umowy z klientem). Obowiązują go
+                                               te same zasady; --usun zdejmuje punkt bez odpowiedzi
+  stonekeep audyt zakoncz --role <rola>        Zakończenie audytu; kod 4, gdy czegoś brakuje. Zapisuje same
+                                               wyniki, żeby następny audyt powiedział, co się zmieniło
   stonekeep audyt przeglad --do <data> --role <rola>
                                                Dzień następnego audytu
   stonekeep audyt raport [--format md|html] [-o <plik>]
@@ -105,6 +111,10 @@ const OPTIONS = {
   uwaga: { type: 'string' },
   dowod: { type: 'string' },
   dzialanie: { type: 'string' },
+  waga: { type: 'string' },
+  dlaczego: { type: 'string' },
+  zrodlo: { type: 'string' },
+  usun: { type: 'boolean', default: false },
   odpowiada: { type: 'string' },
   termin: { type: 'string' },
   do: { type: 'string' },
@@ -280,11 +290,22 @@ function cmdList(c: Ctx, args: readonly string[]): number {
   const out: string[] = [];
   for (const x of a.AREAS) {
     if (area !== undefined && x.id !== area) continue;
+    const points = status.controls.filter((k) => k.control.area === x.id);
+    if (points.length === 0) {
+      // only the firm's own area can be empty
+      if (area !== undefined)
+        out.push(
+          `${x.title}  [${x.id}]`,
+          '  Nie ma jeszcze żadnego: stonekeep audyt wlasny <nazwa> "<pytanie?>" --dlaczego "…" --zrodlo "…" --role <rola>',
+          '',
+        );
+      continue;
+    }
     out.push(`${x.title}  [${x.id}]`);
-    for (const s of status.controls.filter((k) => k.control.area === x.id)) {
+    for (const s of points) {
       out.push(
         `  [${MARK[s.state]}] ${s.control.id}: ${s.control.question}`,
-        `        ${s.control.legal}${s.control.kind === 'dobra-praktyka' ? ' (dobra praktyka, nie obowiązek z RODO)' : ''}; wynik: ${resultLine(s)}${s.needsFinding ? '; BRAK USTALENIA' : ''}`,
+        `        ${s.control.legal}${s.control.kind !== 'obowiazek' ? ` (${a.KIND_PL[s.control.kind]})` : ''}; wynik: ${resultLine(s)}${s.needsFinding ? '; BRAK USTALENIA' : ''}`,
       );
     }
     out.push('');
@@ -330,7 +351,7 @@ function cmdShow(c: Ctx, args: readonly string[]): number {
     ...s.notes.map((n) => `  uwaga: ${n}`),
     ...s.findings.map(
       (f) =>
-        `  Ustalenie ${f.id} (${f.state === 'po-terminie' ? 'PO TERMINIE' : f.state}): ${f.finding.text} Działanie: ${f.finding.action} Odpowiada: ${f.finding.owner}, termin ${f.finding.due}.`,
+        `  Ustalenie ${f.id} (${a.SEVERITY_PL[f.finding.severity]}; ${f.state === 'po-terminie' ? 'PO TERMINIE' : f.state}): ${f.finding.text} Działanie: ${f.finding.action} Odpowiada: ${f.finding.owner}, termin ${f.finding.due}.`,
     ),
     ...(s.needsFinding ? ['  Brakuje ustalenia i działania naprawczego.'] : []),
     '',
@@ -367,16 +388,20 @@ function cmdAnswer(c: Ctx, args: readonly string[]): number {
     c.io.stderr(
       `uwaga: przy tym punkcie program nie sprawdził: ${blind.map((e) => `${e.label.toLowerCase()} (${e.missing ?? ''})`).join('; ')}. Raport to pokaże.\n`,
     );
+  if (s.control.aboutOfficer === true && a.isOfficerRole(stamp.by))
+    c.io.stderr(
+      'uwaga: to punkt o inspektorze ochrony danych, a ocenia go inspektor. To ocena własnej pozycji (art. 38 ust. 6 RODO o konflikcie interesów): punkt powinna ocenić inna rola. Raport to pokaże.\n',
+    );
   if ((result === 'czesciowo' || result === 'niespelnione') && s.findings.length === 0)
     c.io.stdout(
-      `Ten wynik wymaga ustalenia z działaniem naprawczym: stonekeep audyt ustalenie ${s.control.id} "<co stwierdzono>" --dzialanie "…" --odpowiada <rola> --termin <data> --role <rola>\n`,
+      `Ten wynik wymaga ustalenia z działaniem naprawczym: stonekeep audyt ustalenie ${s.control.id} "<co stwierdzono>" --waga duza|srednia|mala --dzialanie "…" --odpowiada <rola> --termin <data> --role <rola>\n`,
     );
   return 0;
 }
 
 function cmdFinding(c: Ctx, args: readonly string[]): number {
   const text =
-    'ustalenie <punkt> "<co stwierdzono>" --dzialanie "…" --odpowiada <rola> --termin <data> --role <rola>';
+    'ustalenie <punkt> "<co stwierdzono>" --waga duza|srednia|mala --dzialanie "…" --odpowiada <rola> --termin <data> --role <rola>';
   if (args.length !== 2) usage(text);
   const loaded = load(c);
   const s = one(loaded, args[0], text);
@@ -387,6 +412,7 @@ function cmdFinding(c: Ctx, args: readonly string[]): number {
     loaded.file,
     s.control.id,
     {
+      severity: v.waga,
       text: args[1],
       action: v.dzialanie,
       owner: t.checkRole(v.odpowiada),
@@ -396,7 +422,7 @@ function cmdFinding(c: Ctx, args: readonly string[]): number {
   );
   save(c, file);
   c.io.stdout(
-    `Zapisano ustalenie ${id}: odpowiada ${file.findings[id]?.owner ?? ''}, termin ${file.findings[id]?.due ?? ''}.\n` +
+    `Zapisano ustalenie ${id} (${a.SEVERITY_PL[file.findings[id]?.severity ?? 'srednia']}): odpowiada ${file.findings[id]?.owner ?? ''}, termin ${file.findings[id]?.due ?? ''}.\n` +
       `Gdy działanie będzie wykonane: stonekeep audyt wykonano ${id} --dowod "…" --role <rola>\n`,
   );
   if (loaded.status.closed !== undefined && !loaded.status.closedOutdated)
@@ -450,6 +476,39 @@ function cmdConfirm(c: Ctx, args: readonly string[]): number {
   return 0;
 }
 
+function cmdOwn(c: Ctx, args: readonly string[]): number {
+  const text =
+    'wlasny <nazwa> "<pytanie?>" --dlaczego "…" --zrodlo "…" --role <rola>   albo   wlasny <nazwa> --usun --role <rola>';
+  const loaded = load(c);
+  const v = c.values;
+  if (v.usun) {
+    if (args.length !== 1) usage(text);
+    const name = args[0] ?? '';
+    const id = name.startsWith(a.OWN_PREFIX) ? name : `${a.OWN_PREFIX}${name}`;
+    who(c);
+    save(c, a.removeOwnPoint(loaded.file, id));
+    c.io.stdout(`Usunięto punkt własny ${id}.\n`);
+    return 0;
+  }
+  if (args.length !== 2) usage(text);
+  const stamp = who(c);
+  const { file, id } = a.addOwnPoint(
+    loaded.file,
+    args[0] ?? '',
+    { question: args[1], why: v.dlaczego, source: v.zrodlo },
+    stamp,
+  );
+  save(c, file);
+  c.io.stdout(
+    `Zapisano punkt własny ${id} (${stamp.by}, ${stamp.on}). Ocena: stonekeep audyt ocen ${id} spelnione|czesciowo|niespelnione|nie-dotyczy --dowod "…" --role <rola>\n`,
+  );
+  if (loaded.status.closed !== undefined && !loaded.status.closedOutdated)
+    c.io.stderr(
+      'uwaga: audyt był zakończony. Nowy punkt nie ma odpowiedzi: audyt nie jest już zakończony.\n',
+    );
+  return 0;
+}
+
 function oneRoleWarning(status: a.AuditStatus, closing: string): string | undefined {
   const roles = new Set([
     closing,
@@ -476,6 +535,8 @@ function cmdClose(c: Ctx, args: readonly string[]): number {
     return 4;
   }
   c.io.stdout(`Audyt zakończony (${stamp.by}, ${stamp.on}).\n`);
+  const officer = a.officerSentence(loaded.status);
+  if (officer !== undefined) c.io.stderr(`uwaga: ${officer}\n`);
   const late = loaded.status.findings.filter((f) => f.state === 'po-terminie');
   const open = loaded.status.findings.filter((f) => f.state === 'otwarte');
   c.io.stdout(
@@ -577,11 +638,23 @@ function cmdCheck(c: Ctx, args: readonly string[]): number {
           findings: status.findings.map((f) => ({
             id: f.id,
             control: f.finding.control,
+            severity: f.finding.severity,
             state: f.state,
             owner: f.finding.owner,
             due: f.finding.due,
           })),
           unchecked: status.unchecked.map((e) => e.key),
+          comparison:
+            status.comparison === undefined
+              ? null
+              : {
+                  base: status.comparison.base,
+                  better: status.comparison.better.map((x) => x.control.id),
+                  worse: status.comparison.worse.map((x) => x.control.id),
+                  new: status.comparison.fresh.map((x) => x.control.id),
+                  scope: status.comparison.scope.map((x) => x.control.id),
+                  same: status.comparison.same,
+                },
         },
         null,
         2,
@@ -591,7 +664,7 @@ function cmdCheck(c: Ctx, args: readonly string[]): number {
   }
   const out: string[] = [
     `Audyt ochrony danych: stan na ${c.today}`,
-    `  ${a.AUDIT_STATE_PL[status.state]}${status.closed !== undefined ? ` (zakończenie: ${status.closed.by}, ${status.closed.on})` : ''}`,
+    `  ${a.auditStateText(status)}${status.closed !== undefined ? ` (zakończenie: ${status.closed.by}, ${status.closed.on})` : ''}`,
     '',
   ];
   const stale = status.controls.filter((s) => s.state === 'nieaktualne');
@@ -599,8 +672,8 @@ function cmdCheck(c: Ctx, args: readonly string[]): number {
   const missing = status.controls.filter((s) => s.state === 'brak');
   const bare = status.controls.filter((s) => s.needsFinding);
   const fine = status.controls.filter((s) => s.state === 'ok');
-  const late = status.findings.filter((f) => f.state === 'po-terminie');
-  const open = status.findings.filter((f) => f.state === 'otwarte');
+  const late = status.findings.filter((f) => f.state === 'po-terminie').sort(a.byUrgency);
+  const open = status.findings.filter((f) => f.state === 'otwarte').sort(a.byUrgency);
   if (stale.length > 0) {
     out.push(`Do ponownego przejrzenia po zmianie w projekcie (${stale.length}):`);
     for (const s of stale) {
@@ -623,7 +696,7 @@ function cmdCheck(c: Ctx, args: readonly string[]): number {
     out.push(`Działania naprawcze po terminie (${late.length}):`);
     for (const f of late)
       out.push(
-        `  ! ${f.id}: termin ${f.finding.due}, odpowiada ${f.finding.owner}. ${f.finding.action}`,
+        `  ! ${f.id} (${a.SEVERITY_PL[f.finding.severity]}): termin ${f.finding.due}, odpowiada ${f.finding.owner}. ${f.finding.action}`,
       );
     out.push(
       '  Co dalej: stonekeep audyt wykonano <ustalenie> --dowod "…" --role <rola>   albo   stonekeep audyt termin <ustalenie> <data> --reason "…" --role <rola>',
@@ -649,7 +722,7 @@ function cmdCheck(c: Ctx, args: readonly string[]): number {
   }
   if (open.length > 0)
     out.push(
-      `Działania naprawcze w toku (${open.length}): ${open.map((f) => `${f.id} do ${f.finding.due} (${f.finding.owner})`).join('; ')}`,
+      `Działania naprawcze w toku (${open.length}): ${open.map((f) => `${f.id} do ${f.finding.due} (${a.SEVERITY_PL[f.finding.severity]}; ${f.finding.owner})`).join('; ')}`,
     );
   for (const s of status.controls)
     for (const n of s.notes) out.push(`uwaga: ${s.control.id}: ${n}`);
@@ -742,6 +815,9 @@ export async function runAuditCommand(
       case 'potwierdz':
       case 'potwierdź':
         return cmdConfirm(c, args);
+      case 'wlasny':
+      case 'własny':
+        return cmdOwn(c, args);
       case 'zakoncz':
       case 'zakończ':
         return cmdClose(c, args);

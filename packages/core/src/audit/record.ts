@@ -5,17 +5,21 @@
  */
 import { checkProse } from '../dpia/index.js';
 import { StonekeepError } from '../errors.js';
-import { controlById, type Control } from './controls.js';
+import { CONTROLS, OWN_PREFIX, type Control } from './controls.js';
 import { UNKNOWN_STATE, stateId, stateOf, type ProjectEvidence } from './evidence.js';
 import {
   RESULTS,
   RESULT_PL,
+  SEVERITIES,
+  SEVERITY_PL,
+  controlIn,
   findingNo,
+  type Severity,
   type AuditFile,
   type Result,
   type StoredAnswer,
 } from './file.js';
-import { closingHolds, coversOf, type AuditStatus } from './assess.js';
+import { closingHolds, coversOf, resultsOf, type AuditStatus } from './assess.js';
 
 export interface Who {
   by: string;
@@ -26,9 +30,9 @@ const refuse = (message: string): never => {
   throw new StonekeepError('CONFIG', message);
 };
 
-function known(id: string): Control {
+function known(file: AuditFile, id: string): Control {
   return (
-    controlById(id) ??
+    controlIn(file, id) ??
     refuse(`Nie ma punktu kontrolnego „${id}”. Lista punktów: stonekeep audyt punkty.`)
   );
 }
@@ -75,7 +79,7 @@ export function answerControl(
   input: AnswerInput,
   who: Who,
 ): AuditFile {
-  const control = known(controlId);
+  const control = known(file, controlId);
   const result = (RESULTS as readonly string[]).includes(input.result ?? '')
     ? (input.result as Result)
     : refuse(`Wynik punktu: wpisz ${RESULTS.join(', ')}.`);
@@ -122,7 +126,7 @@ export function confirmControl(
   controlId: string,
   who: Who,
 ): AuditFile {
-  const control = known(controlId);
+  const control = known(file, controlId);
   const answer = Object.hasOwn(file.controls, control.id) ? file.controls[control.id] : undefined;
   if (answer === undefined)
     return refuse(
@@ -141,6 +145,8 @@ export function confirmControl(
 }
 
 export interface FindingInput {
+  /** `duza`, `srednia` or `mala`: a person says it, there is no default. */
+  severity: string | undefined;
   text: string | undefined;
   action: string | undefined;
   owner: string;
@@ -153,9 +159,14 @@ export function addFinding(
   input: FindingInput,
   who: Who,
 ): { file: AuditFile; id: string } {
-  const control = known(controlId);
+  const control = known(file, controlId);
   if (input.due < who.on)
     refuse(`Termin działania (${input.due}) już minął. Podaj dzień, który dopiero nadejdzie.`);
+  const severity = (SEVERITIES as readonly string[]).includes(input.severity ?? '')
+    ? (input.severity as Severity)
+    : refuse(
+        `Waga ustalenia (--waga): wpisz ${SEVERITIES.join(', ')} (${SEVERITIES.map((x) => SEVERITY_PL[x]).join(', ')}). Program jej nie zgaduje.`,
+      );
   const numbers = Object.keys(file.findings)
     .filter((id) => file.findings[id]?.control === control.id)
     .map(findingNo);
@@ -168,6 +179,7 @@ export function addFinding(
         ...file.findings,
         [id]: {
           control: control.id,
+          severity,
           text: checkProse(input.text, 'opis tego, co stwierdzono'),
           action: checkProse(input.action, 'działanie naprawcze (--dzialanie)'),
           owner: input.owner,
@@ -262,7 +274,76 @@ export function closeAudit(file: AuditFile, status: AuditStatus, who: Who): Audi
   const kept = status.reviewPassed
     ? rest
     : { ...rest, ...(review !== undefined ? { review } : {}) };
-  return { ...kept, closed: { ...who, covers: coversOf(kept) } };
+  // the closing before this one, when it was given on an earlier day, is what this audit is compared with
+  const earlier =
+    file.closed !== undefined && file.closed.on < who.on
+      ? { by: file.closed.by, on: file.closed.on, results: file.closed.results }
+      : file.previous;
+  const next = { ...kept, ...(earlier !== undefined ? { previous: earlier } : {}) };
+  return { ...next, closed: { ...who, covers: coversOf(next), results: resultsOf(next) } };
+}
+
+export interface OwnInput {
+  question: string | undefined;
+  why: string | undefined;
+  source: string | undefined;
+}
+
+const oneLine = (value: string | undefined, what: string, max: number): string => {
+  const text = checkProse(value, what).replace(/\s+/g, ' ');
+  if (text.length > max) refuse(`${what}: najwyżej ${max} znaków.`);
+  return text;
+};
+
+/** A point of the firm's own. From then on it is asked, answered and closed like any other. */
+export function addOwnPoint(
+  file: AuditFile,
+  name: string,
+  input: OwnInput,
+  who: Who,
+): { file: AuditFile; id: string } {
+  const slug = name.startsWith(OWN_PREFIX) ? name.slice(OWN_PREFIX.length) : name;
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) || slug.length > 50)
+    refuse(
+      'Nazwa punktu własnego: małe litery bez polskich znaków, cyfry i łączniki, najwyżej 50 znaków (np. kopie-papierowe).',
+    );
+  const id = `${OWN_PREFIX}${slug}`;
+  if (Object.hasOwn(file.own, id) || CONTROLS.some((c) => c.id === id))
+    refuse(`Punkt „${id}” już jest. Punkty: stonekeep audyt punkty wlasne.`);
+  const question = oneLine(input.question, 'pytanie punktu', 400);
+  if (!question.endsWith('?')) refuse('Pytanie punktu własnego kończy się znakiem zapytania.');
+  return {
+    id,
+    file: {
+      ...file,
+      own: {
+        ...file.own,
+        [id]: {
+          question,
+          why: checkProse(input.why, 'powód, dla którego firma o to pyta (--dlaczego)'),
+          source: oneLine(
+            input.source,
+            'źródło punktu (--zrodlo): przepis, umowa z klientem, norma albo decyzja firmy',
+            300,
+          ),
+          ...who,
+        },
+      },
+    },
+  };
+}
+
+/** Only a point nobody answered and no finding names can go: an answered one is part of the audit. */
+export function removeOwnPoint(file: AuditFile, id: string): AuditFile {
+  if (!Object.hasOwn(file.own, id)) refuse(`Nie ma punktu własnego „${id}”.`);
+  if (
+    Object.hasOwn(file.controls, id) ||
+    Object.values(file.findings).some((f) => f.control === id)
+  )
+    refuse(
+      `Punkt „${id}” ma odpowiedź albo ustalenie, więc należy do audytu i zostaje. Gdy przestał dotyczyć firmy: stonekeep audyt ocen ${id} nie-dotyczy --reason "…" --role <rola>`,
+    );
+  return { ...file, own: Object.fromEntries(Object.entries(file.own).filter(([k]) => k !== id)) };
 }
 
 export function setReview(

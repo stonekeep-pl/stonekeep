@@ -2,31 +2,48 @@
 
 Administrator: Sklep medyczny Rumianek sp. z o.o. (przykład). Stan na dzień 2027-01-15.
 
-**Audyt zakończony.** Każdy punkt ma odpowiedź, która dotyczy obecnego stanu projektu. Zakończenie: właściciel sklepu, 2026-12-22. To nie jest stwierdzenie, że firma spełnia wymagania: wyniki punktów są niżej.
+**Audyt zakończony.** Każdy punkt ma odpowiedź, która dotyczy obecnego stanu projektu. Zakończenie: właściciel sklepu, 2027-01-15. To nie jest stwierdzenie, że firma spełnia wymagania: wyniki punktów są niżej.
 
 > Stonekeep nie certyfikuje i nie poświadcza zgodności z przepisami. Ten raport zapisuje, co ludzie odpowiedzieli na punkty kontrolne i na jakich faktach z projektu. Fakty pochodzą z plików projektu i z heurystycznego rozpoznania nazw pól; oceny, dowody i ustalenia wpisali ludzie w pliku stonekeep.audyt.yaml. Program nie sprawdza, czy wskazany dowód istnieje ani czy ocena jest słuszna. To nie jest porada prawna.
 
 ## W skrócie
 
-- **Co jest otwarte:** nic
-- **Działania naprawcze:** w toku 2, po terminie 0, przyjęte jako wykonane 1; najbliższy termin 2027-01-31
-- **Po terminie:** żadne
-- **Punkty kontrolne:** 39; niespełnione 1, częściowo 2, nie dotyczy 3, bez odpowiedzi 0
-- **Kto audytował i kiedy:** IOD; odpowiedzi z dnia 2026-12-22; zakończenie: właściciel sklepu, 2026-12-22
-- **Podział ról:** Oceny punktów: IOD. Ustalenia: IOD. Przyjęcie wykonanych działań: IOD. Zakończenie audytu: właściciel sklepu.
+- **Co jest otwarte:** punkty bez odpowiedzi: 0; odpowiedzi do ponownego przejrzenia: 0; działania naprawcze w toku: 2, po terminie: 0
+- **Po terminie:** żadne działanie
+- **Punkty z wynikiem „niespełnione”:**
+  - Czy z każdym podmiotem przetwarzającym macie umowę powierzenia z elementami z art. 28 ust. 3, zawartą na piśmie albo elektronicznie? (umowy-powierzenia)
+- **Punkty z wynikiem „częściowo”:**
+  - Czy tam, gdzie podstawą jest zgoda, umiecie wykazać, że osoba jej udzieliła, i czy zgodę można wycofać równie łatwo, jak się jej udziela? (zgoda)
+- **Działania naprawcze:** ustaleń 3, z tego przyjęte jako wykonane 1; najbliższy termin 2027-01-31
+- **Punkty kontrolne:** 49, w tym własnych 1; nie dotyczy 7, bez odpowiedzi 0
+- **Kto audytował i kiedy:** IOD, właściciel sklepu; odpowiedzi z dni od 2026-12-22 do 2027-01-15; zakończenie: właściciel sklepu, 2027-01-15
+- **Podział ról:** Oceny punktów: IOD, właściciel sklepu. Ustalenia: IOD. Przyjęcie wykonanych działań: IOD. Zakończenie audytu: właściciel sklepu.
+- **Porównanie z poprzednim zakończeniem:** z dnia 2026-12-22: lepiej 1, gorzej 0, nowe 0, zmiana zakresu 0, bez zmian 48
 - **Tabele z danymi osobowymi poza rejestrem:** program nie znalazł żadnej
 - **Czego program nie sprawdził:** rejestr podmiotu przetwarzającego; reguły przechowywania; możliwe drogi danych w kodzie
 - **Następny audyt:** do 2027-12-22
 
 ## Ustalenia i działania naprawcze
 
-| Ustalenie | Co stwierdzono | Działanie naprawcze | Odpowiada | Termin | Stan |
-| --- | --- | --- | --- | --- | --- |
-| `umowy-powierzenia-1` | Dostawca hostingu przetwarza dane sklepu, a nie ma go wśród odbiorców w rejestrze i nie ma z nim umowy powierzenia. *(IOD, 2026-12-22)* | Zawrzeć umowę powierzenia z dostawcą hostingu i dopisać go do rejestru czynności. | właściciel sklepu | 2027-01-31 | w toku |
-| `zgoda-1` | Sklep zapisuje dzień zgody na newsletter, ale nie zapisuje, którą wersję treści zgody osoba widziała. *(IOD, 2026-12-22)* | Dodać do zapisu zgody identyfikator wersji treści. | programista | 2027-03-31 | w toku |
-| `polityki-1` | Dokument zasad nie ma dnia ostatniego przeglądu ani osoby, która go przegląda. *(IOD, 2026-12-22)* | Przejrzeć dokument, dopisać dzień przeglądu i rolę odpowiedzialną za następny. | kierownik sklepu | 2027-01-31 | przyjęte jako wykonane: Dokument zasad w wersji z 12 stycznia 2027 r. ma dzień przeglądu i wskazuje kierownika sklepu. *(przyjęcie: IOD, 2027-01-15)* |
+Kolejność: najpierw działania po terminie, potem według wagi, którą podał człowiek.
+
+| Punkt | Waga | Co stwierdzono | Działanie naprawcze | Odpowiada | Termin | Stan |
+| --- | --- | --- | --- | --- | --- | --- |
+| Czy z każdym podmiotem przetwarzającym macie umowę powierzenia z elementami z art. 28 ust. 3, zawartą na piśmie albo elektronicznie? (`umowy-powierzenia-1`) | duża | Dostawca hostingu przetwarza dane sklepu, a nie ma go wśród odbiorców w rejestrze i nie ma z nim umowy powierzenia. *(IOD, 2026-12-22)* | Zawrzeć umowę powierzenia z dostawcą hostingu i dopisać go do rejestru czynności. | właściciel sklepu | 2027-01-31 | w toku |
+| Czy tam, gdzie podstawą jest zgoda, umiecie wykazać, że osoba jej udzieliła, i czy zgodę można wycofać równie łatwo, jak się jej udziela? (`zgoda-1`) | średnia | Sklep zapisuje dzień zgody na newsletter, ale nie zapisuje, którą wersję treści zgody osoba widziała. *(IOD, 2026-12-22)* | Dodać do zapisu zgody identyfikator wersji treści. | programista | 2027-03-31 | w toku |
+| Czy macie spisane zasady ochrony danych w zakresie proporcjonalnym do tego, co przetwarzacie, i czy są one przeglądane? (`polityki-1`) | mała | Dokument zasad nie ma dnia ostatniego przeglądu ani osoby, która go przegląda. *(IOD, 2026-12-22)* | Przejrzeć dokument, dopisać dzień przeglądu i rolę odpowiedzialną za następny. | kierownik sklepu | 2027-01-31 | przyjęte jako wykonane: Dokument zasad w wersji z 12 stycznia 2027 r. ma dzień przeglądu i wskazuje kierownika sklepu. *(przyjęcie: IOD, 2027-01-15)* |
 
 Działanie przyjęte jako wykonane nie zmienia wyniku punktu: punkt ocenia się ponownie (`stonekeep audyt ocen`).
+
+## Porównanie z poprzednim zakończeniem
+
+Porównanie samych wyników z zakończeniem z dnia 2026-12-22 (zakończenie: właściciel sklepu). Treści dawnych odpowiedzi program nie przechowuje; są w historii repozytorium.
+
+**Lepiej:**
+
+- Czy macie spisane zasady ochrony danych w zakresie proporcjonalnym do tego, co przetwarzacie, i czy są one przeglądane? (polityki): z „częściowo” na „spełnione”
+
+Bez zmiany wyniku: 48.
 
 ## Czego program nie sprawdził
 
@@ -55,6 +72,13 @@ Działanie przyjęte jako wykonane nie zmienia wyniku punktu: punkt ocenia się 
 - Fakty z projektu: Cele i podstawy prawne w rejestrze: 3
 - Ustalenia: `zgoda-1`
 
+**`zgoda-dziecka`** Czy tam, gdzie usługę internetową oferujecie bezpośrednio dziecku na podstawie zgody, zgodę za dziecko poniżej 16 lat wyraża albo aprobuje rodzic lub opiekun i czy staracie się to sprawdzić?
+
+- Źródło: art. 8 ust. 1 i 2 RODO (obowiązek z RODO)
+- Wynik: **nie dotyczy** *(IOD, 2026-12-22)*
+- Uzasadnienie: Sklep sprzedaje wyroby medyczne dorosłym: regulamin wymaga pełnoletności, a newsletter nie jest kierowany do dzieci.
+- Fakty z projektu: Cele i podstawy prawne w rejestrze: 3
+
 **`dane-szczegolne`** Czy dla danych szczególnych kategorii (na przykład o zdrowiu) wskazano wyjątek z art. 9 ust. 2, który pozwala je przetwarzać?
 
 - Źródło: art. 9 ust. 1 i 2 RODO (obowiązek z RODO)
@@ -72,11 +96,10 @@ Działanie przyjęte jako wykonane nie zmienia wyniku punktu: punkt ocenia się 
 **`polityki`** Czy macie spisane zasady ochrony danych w zakresie proporcjonalnym do tego, co przetwarzacie, i czy są one przeglądane?
 
 - Źródło: art. 24 ust. 1 i 2 RODO (obowiązek z RODO)
-- Wynik: **częściowo** *(IOD, 2026-12-22)*
-- Dowód wskazany przez człowieka: Dokument „Zasady ochrony danych w sklepie” w folderze „RODO”: dostęp, uprawnienia, naruszenia, żądania osób.
+- Wynik: **spełnione** *(IOD, 2027-01-15)*
+- Dowód wskazany przez człowieka: Dokument „Zasady ochrony danych w sklepie” w wersji z 12 stycznia 2027 r.: dostęp, uprawnienia, naruszenia, żądania osób, dzień przeglądu i rola odpowiedzialna.
 - Fakty z projektu: Kategorie danych w czynnościach: 8
 - Ustalenia: `polityki-1`
-- Uwaga programu: wszystkie działania naprawcze są przyjęte jako wykonane, a wynik punktu to nadal „częściowo”: wykonane działanie nie zmienia wyniku samo, punkt ocenia się ponownie
 
 ### Obowiązki informacyjne (art. 12 do 14)
 
@@ -123,7 +146,7 @@ Działanie przyjęte jako wykonane nie zmienia wyniku punktu: punkt ocenia się 
 - Uzasadnienie: Sklep nie przetwarza danych w imieniu innych administratorów.
 - Fakty z projektu: Rejestr podmiotu przetwarzającego: nie sprawdzono (nie ma rejestru podmiotu przetwarzającego (stonekeep.ropa-processor.yaml); zaczyna go `stonekeep ropa przetwarzajacy --init`)
 
-### Podmioty przetwarzające i umowy (art. 28 i 29)
+### Podmioty przetwarzające, współadministratorzy i umowy (art. 26, 28 i 29)
 
 **`wybor-przetwarzajacych`** Czy przed powierzeniem danych sprawdzacie, że dostawca daje wystarczające gwarancje ochrony danych?
 
@@ -145,6 +168,13 @@ Działanie przyjęte jako wykonane nie zmienia wyniku punktu: punkt ocenia się 
 - Wynik: **nie dotyczy** *(IOD, 2026-12-22)*
 - Uzasadnienie: Sklep nie jest podmiotem przetwarzającym dla nikogo.
 - Fakty z projektu: Rejestr podmiotu przetwarzającego: nie sprawdzono (nie ma rejestru podmiotu przetwarzającego (stonekeep.ropa-processor.yaml); zaczyna go `stonekeep ropa przetwarzajacy --init`)
+
+**`wspoladministratorzy`** Czy tam, gdzie cele i sposoby przetwarzania ustalacie wspólnie z inną firmą, macie z nią uzgodnienia o podziale obowiązków i czy osoby znają ich zasadniczą treść?
+
+- Źródło: art. 26 ust. 1 i 2 RODO (obowiązek z RODO)
+- Wynik: **nie dotyczy** *(IOD, 2026-12-22)*
+- Uzasadnienie: Sklep sam ustala cele i sposoby przetwarzania; nie prowadzi wspólnych akcji z partnerami ani strony w serwisie społecznościowym.
+- Fakty z projektu: Odbiorcy danych: 3
 
 **`polecenie-administratora`** Czy osoby, które mają dostęp do danych (pracownicy, współpracownicy), przetwarzają je wyłącznie na polecenie administratora?
 
@@ -287,25 +317,25 @@ Działanie przyjęte jako wykonane nie zmienia wyniku punktu: punkt ocenia się 
 **`iod-wyznaczenie`** Czy sprawdzono, czy firma musi wyznaczyć inspektora ochrony danych, i zapisano wynik z uzasadnieniem?
 
 - Źródło: art. 37 ust. 1 RODO (obowiązek z RODO)
-- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Wynik: **spełnione** *(właściciel sklepu, 2026-12-22)*
 - Dowód wskazany przez człowieka: Notatka z analizy art. 37 ust. 1 z marca 2026 r.; inspektor wyznaczony dobrowolnie, dokument wyznaczenia w folderze „RODO”.
 - Fakty z projektu: Inspektor ochrony danych w rejestrze: 1; Pola z danymi szczególnych kategorii: 1
 
 **`iod-kontakt`** Czy dane kontaktowe inspektora są opublikowane i czy zawiadomiono o nich organ nadzorczy?
 
 - Źródło: art. 37 ust. 7 RODO (obowiązek z RODO)
-- Wynik: **spełnione** *(IOD, 2026-12-22)*
-- Dowód wskazany przez człowieka: Kontakt do inspektora w stopce sklepu i w każdej klauzuli; potwierdzenie zawiadomienia Prezesa UODO w folderze „RODO”.
+- Wynik: **spełnione** *(właściciel sklepu, 2026-12-22)*
+- Dowód wskazany przez człowieka: Kontakt do inspektora jest w stopce sklepu i w każdej klauzuli.
 - Fakty z projektu: Inspektor ochrony danych w rejestrze: 1
 
 **`iod-pozycja`** Czy inspektor jest włączany we wszystkie sprawy ochrony danych, ma do tego zasoby, nie dostaje instrukcji co do wykonywania zadań i nie ma konfliktu interesów?
 
 - Źródło: art. 38 ust. 1 do 3 i 6 RODO (obowiązek z RODO)
-- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Wynik: **spełnione** *(właściciel sklepu, 2026-12-22)*
 - Dowód wskazany przez człowieka: Inspektor opiniuje nowych dostawców i zmiany w formularzach, podlega właścicielowi sklepu i nie pełni w sklepie innej funkcji.
 - Fakty z projektu: Inspektor ochrony danych w rejestrze: 1
 
-### Przekazywanie danych do państw trzecich (rozdział V)
+### Państwa trzecie: przekazywanie danych (rozdział V) i przedstawiciel w Unii (art. 27)
 
 **`przekazania`** Czy wiecie, którzy dostawcy przetwarzają dane poza Europejskim Obszarem Gospodarczym, i czy każde takie przekazanie ma podstawę z rozdziału V?
 
@@ -313,6 +343,12 @@ Działanie przyjęte jako wykonane nie zmienia wyniku punktu: punkt ocenia się 
 - Wynik: **spełnione** *(IOD, 2026-12-22)*
 - Dowód wskazany przez człowieka: Ankiety dostawców z listopada 2026 r.: firma kurierska i operator płatności przetwarzają dane w Polsce i w Niemczech; rejestr nie ma przekazań.
 - Fakty z projektu: Przekazania do państw trzecich w rejestrze: program nic nie znalazł w stonekeep.ropa.yaml; Odbiorcy danych: 3
+
+**`przedstawiciel-w-unii`** Jeżeli firma nie ma jednostki organizacyjnej w Unii, a oferuje towary lub usługi osobom w Unii albo monitoruje ich zachowanie: czy wyznaczyła na piśmie przedstawiciela w Unii?
+
+- Źródło: art. 27 ust. 1 i 2 RODO (obowiązek z RODO)
+- Wynik: **nie dotyczy** *(IOD, 2026-12-22)*
+- Uzasadnienie: Spółka ma siedzibę w Polsce.
 
 ### Ochrona danych w fazie projektowania i domyślna (art. 25)
 
@@ -329,6 +365,56 @@ Działanie przyjęte jako wykonane nie zmienia wyniku punktu: punkt ocenia się 
 - Wynik: **spełnione** *(IOD, 2026-12-22)*
 - Dowód wskazany przez człowieka: Przegląd formularzy z grudnia 2026 r.: telefon jest nieobowiązkowy, recenzje publikowane są bez nazwiska.
 - Fakty z projektu: Pola z danymi osobowymi: 11
+
+### Przepisy polskie: ustawa o ochronie danych, Prawo komunikacji elektronicznej, Kodeks pracy
+
+**`iod-zawiadomienie-uodo`** Czy o wyznaczeniu inspektora ochrony danych zawiadomiliście Prezesa UODO w ciągu 14 dni i czy tak samo zgłaszacie każdą zmianę jego danych oraz odwołanie?
+
+- Źródło: art. 10 ust. 1, 4 i 6 ustawy z 10 maja 2018 r. o ochronie danych osobowych (obowiązek z ustawy polskiej)
+- Wynik: **spełnione** *(właściciel sklepu, 2026-12-22)*
+- Dowód wskazany przez człowieka: Potwierdzenie zawiadomienia Prezesa UODO z marca 2026 r. w folderze „RODO”: złożone 9 dni po wyznaczeniu inspektora.
+- Fakty z projektu: Inspektor ochrony danych w rejestrze: 1
+
+**`iod-dane-na-stronie`** Czy imię, nazwisko i adres e-mail lub numer telefonu inspektora są na waszej stronie internetowej, a jeżeli strony nie macie, w miejscu prowadzenia działalności?
+
+- Źródło: art. 11 ustawy z 10 maja 2018 r. o ochronie danych osobowych (obowiązek z ustawy polskiej)
+- Wynik: **spełnione** *(właściciel sklepu, 2026-12-22)*
+- Dowód wskazany przez człowieka: Strona „Ochrona danych” w sklepie podaje imię, nazwisko i adres e-mail inspektora od dnia wyznaczenia.
+- Fakty z projektu: Inspektor ochrony danych w rejestrze: 1
+
+**`marketing-zgoda`** Czy informację handlową, w tym marketing bezpośredni, wysyłacie e-mailem, SMS-em albo przekazujecie telefonicznie tylko osobom, które wcześniej wyraziły na to zgodę?
+
+- Źródło: art. 398 ust. 1 i 2 oraz art. 400 Prawa komunikacji elektronicznej (obowiązek z ustawy polskiej)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Newsletter trafia tylko na adresy z zapisaną zgodą na informację handlową; sklep nie wysyła ofert SMS-em i nie dzwoni z ofertą.
+- Fakty z projektu: Cele i podstawy prawne w rejestrze: 3
+
+**`cookies`** Czy pliki cookie i podobne technologie, które nie są konieczne do usługi żądanej przez użytkownika, zapisujecie i odczytujecie dopiero po poinformowaniu go i po jego zgodzie?
+
+- Źródło: art. 399 ust. 1 do 3 oraz art. 400 Prawa komunikacji elektronicznej (obowiązek z ustawy polskiej)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Przegląd strony z grudnia 2026 r.: przed zgodą zapisują się tylko pliki koszyka i sesji, a statystyka uruchamia się po zgodzie. Zrzuty w folderze „RODO”.
+
+**`dane-kandydatow-i-pracownikow`** Czy od kandydatów do pracy i od pracowników żądacie tylko danych wymienionych w Kodeksie pracy, a inne dane przetwarzacie wyłącznie za zgodą, której brak niczym nie grozi?
+
+- Źródło: art. 22(1) § 1 do 4, art. 22(1a) i art. 22(1b) Kodeksu pracy (obowiązek z ustawy polskiej)
+- Wynik: **spełnione** *(właściciel sklepu, 2026-12-22)*
+- Dowód wskazany przez człowieka: Formularz rekrutacyjny i kwestionariusz osobowy porównane z Kodeksem pracy w grudniu 2026 r.; zgoda na przyszłe rekrutacje jest osobna i dobrowolna.
+- Fakty z projektu: Czynności w rejestrze: 3; Kategorie danych w czynnościach: 8
+
+**`monitoring-pracownikow`** Jeżeli stosujecie monitoring wizyjny, kontrolę służbowej poczty albo inny monitoring pracowników: czy jego cele, zakres i sposób są ustalone w regulaminie pracy albo w obwieszczeniu i czy pracownicy zostali o nim poinformowani?
+
+- Źródło: art. 22(2) § 1, 3 i 6 do 9 oraz art. 22(3) Kodeksu pracy (obowiązek z ustawy polskiej)
+- Wynik: **nie dotyczy** *(właściciel sklepu, 2026-12-22)*
+- Uzasadnienie: Sklep nie ma kamer i nie kontroluje poczty ani komputerów pracowników.
+
+### Punkty własne firmy
+
+**`wlasny-zlecenia-papierowe`** Czy papierowe zlecenia NFZ leżą w zamkniętej szafie i czy są niszczone po okresie przechowywania?
+
+- Źródło: umowa z oddziałem NFZ (przykład), część o ochronie dokumentacji (punkt własny firmy, nie z listy programu)
+- Wynik: **spełnione** *(IOD, 2026-12-22)*
+- Dowód wskazany przez człowieka: Szafa w biurze zamykana na klucz, klucz u kierownika sklepu; protokół niszczenia z grudnia 2026 r. w folderze „RODO”.
 
 ## Załącznik 2: fakty z projektu
 
@@ -387,7 +473,7 @@ Program nic nie znalazł w stonekeep.ropa.yaml.
 
 ### Inspektor ochrony danych w rejestrze
 
-- rejestr wymienia inspektora: Inspektor ochrony danych (przykład) [stonekeep.ropa.yaml:8]
+- rejestr wymienia inspektora ochrony danych (odcisk wpisu b3369298; zmienia się, gdy zmienią się dane inspektora w rejestrze) [stonekeep.ropa.yaml:8]
 
 ### Czynności w rejestrze
 
@@ -432,6 +518,9 @@ Nie sprawdzono: nie podano raportu dróg danych (opcja --drogi <plik>, plik z `s
 ## Źródła i zastrzeżenia
 
 - Rozporządzenie (UE) 2016/679 (RODO), tekst polski z Dz. Urz. UE L 119 z 4.5.2016. Każdy punkt kontrolny podaje przepis, z którego pochodzi.
-- Punkty oznaczone jako dobra praktyka nie są obowiązkiem z rozporządzenia.
-- Lista punktów jest wyborem dla małej firmy, która prowadzi sklep internetowy albo tworzy oprogramowanie. Nie obejmuje przepisów innych niż RODO.
+- Ustawa z dnia 10 maja 2018 r. o ochronie danych osobowych (tekst jednolity: Dz. U. z 2019 r. poz. 1781), art. 10 i 11.
+- Ustawa z dnia 12 lipca 2024 r. Prawo komunikacji elektronicznej (Dz. U. z 2024 r. poz. 1221), art. 398 do 400.
+- Ustawa z dnia 26 czerwca 1974 r. Kodeks pracy (tekst jednolity: Dz. U. z 2025 r. poz. 277), art. 22(1) do 22(1b), 22(2) i 22(3). Zapis 22(1) oznacza artykuł 22 z indeksem 1.
+- Punkty oznaczone jako dobra praktyka nie są obowiązkiem z przepisu. Punkty własne dodała firma; program ich nie sprawdzał.
+- Lista punktów jest wyborem dla małej firmy, która prowadzi sklep internetowy albo tworzy oprogramowanie. Z przepisów polskich obejmuje tylko wymienione wyżej; zmian ogłoszonych po tych tekstach nie sprawdzano.
 - Zakończenie audytu ma w pliku odcisk odpowiedzi i ustaleń. Odcisk nie jest podpisem: pokazuje, że plik zmieniono obok programu, a nie kto to zrobił. Kto i kiedy pisał, mówi historia repozytorium.
