@@ -289,7 +289,7 @@ export function printDiscovery(r: DiscoveryResult, io: Io): void {
   if (apart.length > 0)
     io.stdout(
       `Bez powiązania z osobą, a z danymi osobowymi: ${apart.join(', ')}. Usunięcie i kopia same ich nie obejmą. ` +
-        `Dopisz powiązanie (tables.<tabela>.foreignKeys w ${CONNECTOR_CONFIG_FILENAME}) albo rozstrzygnij je przy wniosku, gdy delete lub export znajdzie tam wartość tej osoby.\n`,
+        `Dopisz powiązanie (tables.<tabela>.foreignKeys w ${CONNECTOR_CONFIG_FILENAME}) albo rozstrzygnij je przy wniosku, gdy delete lub export znajdzie tam wartość tej osoby.\n${apart.map((t) => ruleWithoutLinkPl(t)).join('')}`,
     );
   const soft = r.foreignKeys.filter((fk) => fk.source === 'config');
   if (soft.length > 0) {
@@ -434,6 +434,29 @@ const guessedPl = (u: UncoveredTable): string =>
       return `. W wierszach pod nimi jest w kolumnie ${table}.${c} numer innego klienta. Jeśli ta kolumna nigdy nie wskazuje klienta (np. to numer pracownika), zapisz to w konfiguracji: tables: { ${table}: { notPerson: [{ column: ${c}, reason: 'dlaczego' }] } }`;
     })
     .join('');
+/**
+ * Tables that the connector file gives a rule of keeping, and the table of people: what the file of this
+ * run says, for the lines that tell a person that a rule does nothing. Set when the file is read.
+ */
+let fileRules: { retained: ReadonlySet<string>; subject: string } | undefined;
+export const setFileRules = (rules: typeof fileRules): void => {
+  fileRules = rules;
+};
+/**
+ * A rule of keeping on a table that nothing links to the person is never used: the plan cannot tell which
+ * rows are hers. Said where the table is shown, with the entry that makes the link.
+ */
+export const ruleWithoutLinkPl = (table: string, columns: readonly string[] = []): string => {
+  if (fileRules?.retained.has(table) !== true) return '';
+  const [column] = columns;
+  const link =
+    column === undefined
+      ? `tables: { ${table}: { foreignKeys: [{ column: <kolumna>, references: ${fileRules.subject}.<kolumna> }] } }`
+      : `tables: { ${table}: { foreignKeys: [{ column: ${column}, references: ${fileRules.subject}.<kolumna z tą samą wartością> }] } }`;
+  return `  uwaga: reguła „retain” tabeli ${table} z ${CONNECTOR_CONFIG_FILENAME} nic tu nie robi, bo tabeli nie łączy z osobą żaden klucz. Powiązanie dopisuje wpis: ${link}\n`;
+};
+const NO_LINK: ReadonlySet<UncoveredTable['reason']> = new Set(['looks_linked', 'not_linked']);
+
 const untouchedPl = (u: UncoveredTable, person?: 'goes' | 'gone'): string => {
   const n = rowsPl(u.rows ?? 0);
   if (u.reason === 'materialized_view')
@@ -450,6 +473,9 @@ const untouchedPl = (u: UncoveredTable, person?: 'goes' | 'gone'): string => {
   // Found, and nobody has said yet whose it is.
   if (u.reason === 'not_linked' && u.rows !== undefined && u.rows > 0)
     return `${n} z danymi, które wskazują tę osobę. Nikt jeszcze nie rozstrzygnął, czyje to wiersze`;
+  // Her e-mail in a column of a table without a key is no key of a person: say what was found.
+  if (u.reason === 'looks_linked' && u.rows !== undefined && u.rows > 0 && u.side === undefined)
+    return `${n} z wartością tej osoby, ale tabeli nie łączy z nią żaden klucz. Nikt jeszcze nie rozstrzygnął, czyje to wiersze`;
   if (u.side !== undefined)
     return `${n} z tą samą wartością, co u tej osoby ${u.side.from.join(', ')}. Nikt jeszcze nie rozstrzygnął, czy to jej wiersze`;
   if (u.notCleared)
@@ -570,7 +596,7 @@ function printDelete(r: DeleteResult, io: Io): void {
   printBlind(r.uncovered, io);
   for (const u of (r.uncovered ?? []).filter((x) => x.grant === undefined))
     io.stdout(
-      `  bez zmian  ${u.table}${u.columns?.length ? ` (${u.columns.join(', ')})` : ''}: ${untouchedPl(u, person)}${u.parent !== undefined ? ` ${u.parent}` : ''}\n`,
+      `  bez zmian  ${u.table}${u.columns?.length ? ` (${u.columns.join(', ')})` : ''}: ${untouchedPl(u, person)}${u.parent !== undefined ? ` ${u.parent}` : ''}\n${NO_LINK.has(u.reason) ? ruleWithoutLinkPl(u.table, u.columns) : ''}`,
     );
   if (r.unrelated?.length)
     io.stdout(`  uznane za niezwiązane z tymi osobami: ${r.unrelated.join(', ')}\n`);
@@ -750,7 +776,10 @@ function printRequestStatus(r: DeletionReport, io: Io, places = ''): void {
   if (r.stopped) io.stdout(`\nZatrzymano: ${why ?? ''}\n`);
   else io.stdout(`\nStan techniczny: ${TECHNICAL_PL[r.status]}\n`);
   const asked = r.stopped?.reason === 'decision_needed';
-  printRequestAssessment(r.request, io, r.id, places, r.connectors, asked);
+  printRequestAssessment(r.request, io, r.id, places, r.connectors, asked, {
+    dryRun: r.dryRun,
+    nobody: r.stopped?.reason === 'subject_not_found',
+  });
   if (!r.dryRun && r.request.nextActions.some((a) => a.code === 'do_manual_step'))
     io.stdout(
       'Instrukcje kroków ręcznych, kto je robi i do kiedy: stonekeep request-status <raport z -o>\n',
@@ -1621,6 +1650,14 @@ export async function runEngineCommand(
   const ctx = engine.loadEngineContext(connectorPath);
   // a refused connection names the variable that was really read
   setAddressVariable(ctx.connector.config.connection.urlEnv);
+  setFileRules({
+    retained: new Set(
+      Object.entries(ctx.connector.config.tables)
+        .filter(([, t]) => t.retain !== undefined)
+        .map(([name]) => name),
+    ),
+    subject: ctx.connector.config.subject.table,
+  });
   if (!ctx.datamapFound && !flags.json) {
     io.stderr(
       `ostrzeżenie: nie ma mapy danych (${relative(io.cwd, ctx.connector.datamapPath)}); kolumny rozpoznaję tylko regułami. Najpierw uruchom \`stonekeep scan\`.\n`,
