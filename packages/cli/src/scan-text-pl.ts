@@ -4,6 +4,8 @@ import type { FieldToCheck, NotChecked, Reason } from '@stonekeep/core';
 export interface ScanTexts {
   scanned: (files: number, all: number, found: number) => string;
   wrote: (file: string) => string;
+  /** The list of files of `init` was written too: both belong to one commit. */
+  wroteList: (file: string, list: string) => string;
   dryRun: string;
   disclaimer: string;
   ok: (found: number, files: number) => string;
@@ -139,6 +141,8 @@ export const PL: ScanTexts = {
   scanned: (files, all, found) =>
     `Stonekeep scan: przeczytane pliki: ${files}, pola w schematach: ${all}, pola z danymi osobowymi: ${found}`,
   wrote: (file) => `Zapisano ${file}`,
+  wroteList: (file, list) =>
+    `Zapisano też ${list} (lista plików, które utworzył init, ze skrótem mapy). Do repozytorium dodaj oba pliki: git add ${file} ${list}`,
   dryRun: 'Próba: mapa danych nie została zapisana.',
   disclaimer:
     'Uwaga: rozpoznawanie opiera się na nazwach i wymaga sprawdzenia przez człowieka. Stonekeep pomaga pilnować danych osobowych, ale nie gwarantuje zgodności z prawem.',

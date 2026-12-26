@@ -90,6 +90,13 @@ const RELEASE_OPTIONS = {
   help: { type: 'boolean', short: 'h', default: false },
 } as const;
 
+/**
+ * About the texts of the report, not about the columns of the schema: `imie` and `nazwisko` as names of
+ * fields are recognised, and a name that somebody typed into an answer or a name of a client is not.
+ */
+export const NAMES_NOTE_PL =
+  'Uwaga: w tekstach, które trafiają do raportu (odpowiedzi z zasad, nazwa klienta i projektu, nazwy plików), program nie rozpoznaje wpisanych tam imion ani nazwisk. To nie dotyczy pól schematu: te rozpoznaje po nazwach. Przeczytaj raport, zanim go wyślesz.';
+
 export async function runReleaseCommand(args: readonly string[], io: Io): Promise<number> {
   const fail = (message: string): number => {
     io.stderr(`error: ${typed(message, io.env)}\n`);
@@ -230,9 +237,7 @@ export async function runReleaseCommand(args: readonly string[], io: Io): Promis
     );
     // the report for the client names no files, and whoever runs this has to know which one
     for (const gap of changes.gaps) io.stderr(`Dla zespołu: ${printable(gap)}\n`);
-    io.stderr(
-      'Uwaga: program nie rozpoznaje imion ani nazwisk. Przeczytaj raport, zanim go wyślesz.\n',
-    );
+    io.stderr(`${NAMES_NOTE_PL}\n`);
     return changes.ok && report.state !== 'incomplete' ? 0 : 1;
   } catch (error) {
     if (!(error instanceof StonekeepError)) return unexpected(error, io);

@@ -30,7 +30,7 @@ export const RECORD_COLUMNS = 'Nowe kwoty, daty i podobne kolumny w tabelach o l
 const KIND: Readonly<Record<ChangeKind, { title: string; ask: string }>> = {
   'unmapped-field': {
     title: 'Pole z danymi osobowymi, którego nie ma w mapie danych',
-    ask: 'Uruchom `stonekeep scan` i dodaj plik mapy do tej zmiany.',
+    ask: 'Uruchom `stonekeep scan` i dodaj do tej zmiany każdy plik, który zapisze: mapę, a razem z nią stonekeep-files.json, jeśli projekt go ma.',
   },
   'new-field': {
     title: 'Nowe pole z danymi osobowymi',

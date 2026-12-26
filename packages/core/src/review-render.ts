@@ -202,7 +202,7 @@ function noteText(
       return (
         `Mapa danych jest nieaktualna: w kodzie ${plural(n, 'jest', 'są', 'jest')} ${n} ` +
         `${plural(n, 'pole z danymi osobowymi, którego', 'pola z danymi osobowymi, których', 'pól z danymi osobowymi, których')} ` +
-        `w niej nie ma: ${items}. Uruchom „${command} scan” i dodaj plik mapy do pull requesta. ` +
+        `w niej nie ma: ${items}. Uruchom „${command} scan” i dodaj do pull requesta każdy plik, który zapisze: mapę, a razem z nią stonekeep-files.json, jeśli projekt go ma. ` +
         'Do tego czasu to porównanie jest niepełne.'
       );
     case 'map-stale':

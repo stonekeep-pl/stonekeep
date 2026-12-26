@@ -6,6 +6,8 @@ export const EN: ScanTexts = {
   scanned: (files, all, found) =>
     `Stonekeep scan: ${files} files, ${all} schema fields, ${found} personal data fields`,
   wrote: (file) => `Wrote ${file}`,
+  wroteList: (file, list) =>
+    `Also wrote ${list} (the list of files that init created, with the hash of the map). Commit both files: git add ${file} ${list}`,
   dryRun: 'Dry run: datamap not written.',
   disclaimer:
     'Note: classification is heuristic and needs human review. Stonekeep helps you track personal data; it does not guarantee legal compliance.',

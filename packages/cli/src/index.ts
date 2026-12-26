@@ -49,7 +49,13 @@ import type { Working } from './progress.js';
 import { howToAdd } from './missing-package.js';
 import type { Review } from './review-command.js';
 import { saveForUndo } from './undo-copy.js';
-import { mapProblemPl, mapTooLargePl, noTableRightPl, parserProblemPl } from './parser-pl.js';
+import {
+  mapAboveEn,
+  mapProblemPl,
+  mapTooLargePl,
+  noTableRightPl,
+  parserProblemPl,
+} from './parser-pl.js';
 import {
   because,
   categoryName,
@@ -322,6 +328,7 @@ function runScan(
       : EXIT_OK;
   const said: string[] = [];
   if (tooLarge !== undefined) said.push(lang === 'pl' ? mapTooLargePl(tooLarge) : tooLarge);
+  let listWritten = false;
   if (!flags.dryRun && !nothing && tooLarge === undefined) {
     const copy = join(root, MIGRATION_BACKUP_FILENAME);
     if (before?.version === 1 && map.version === 2) {
@@ -335,7 +342,7 @@ function runScan(
       }
     }
     writeDataMap(config.datamapPath, map);
-    refreshCreated(root, config.datamapPath);
+    listWritten = refreshCreated(root, config.datamapPath);
   }
 
   if (flags.json) {
@@ -398,7 +405,10 @@ function runScan(
         ? t.mapLeft
         : t.mapNotWritten
       : t.wrote(shown);
-  io.stdout(`${done}\n${t.disclaimer}\n`);
+  const also = listWritten
+    ? `${t.wroteList(slashed(shown), slashed(relative(io.cwd, join(root, 'stonekeep-files.json'))))}\n`
+    : '';
+  io.stdout(`${done}\n${also}${t.disclaimer}\n`);
   return whole;
 }
 
@@ -798,6 +808,8 @@ export const OPTIONS = {
   help: { type: 'boolean', short: 'h', default: false },
   version: { type: 'boolean', short: 'v', default: false },
 } as const;
+
+const slashed = (path: string): string => path.replace(/\\/g, '/');
 
 /** A command typed in a way it does not take, said in the language of the project. */
 function usageProblem(io: Io, asked: string | undefined, english: string, root = io.cwd): void {
@@ -1277,7 +1289,9 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
           resolve(io.cwd, path),
           values.config && resolve(io.cwd, values.config),
         ) === 'en';
-      io.stderr(`error: ${typed(english ? error.message : mapProblemPl(error.message), io.env)}\n`);
+      io.stderr(
+        `error: ${typed(english ? mapAboveEn(error.message) : mapProblemPl(error.message), io.env)}\n`,
+      );
       const rights =
         error.code === 'DATABASE'
           ? noTableRightPl(error.message, command === 'export' || command === 'discover')
