@@ -103,6 +103,12 @@ const T = {
     noPii:
       'Nie wykryto pól z danymi osobowymi. Sprawdź wynik ręcznie: nazwy pól mogą być nietypowe.',
     files: 'Pliki:',
+    alreadySet: (n: number) =>
+      `Ten projekt jest już skonfigurowany: tym razem init niczego nie zapisał ani nie zmienił. ${
+        n === 0
+          ? 'Od zapisania mapy nie przybyło w schematach żadne pole z danymi osobowymi.'
+          : `Nowe od zapisania mapy: pola z danymi osobowymi, których w niej nie ma (${n}); wymienia je wiersz z wykrzyknikiem niżej.`
+      } Kroki „Co dalej” są te same co za pierwszym razem.`,
     created: 'utworzono',
     wouldCreate: 'zostanie utworzony',
     overwritten: 'nadpisano',
@@ -204,6 +210,12 @@ const T = {
       'Note: this project stores sensitive data. Encrypt it and restrict access to these columns.',
     noPii: 'No personal data fields detected. Check by hand: field names may be unusual.',
     files: 'Files:',
+    alreadySet: (n: number) =>
+      `This project is already set up: this time init wrote and changed nothing. ${
+        n === 0
+          ? 'No field with personal data has appeared in the schemas since the map was saved.'
+          : `New since the map was saved: fields with personal data that it lacks (${n}); the line with the exclamation mark below names them.`
+      } The steps under "Next" are the same as the first time.`,
     created: 'created',
     wouldCreate: 'would be created',
     overwritten: 'overwritten',
@@ -686,6 +698,13 @@ function init(path: string, flags: InitFlags, io: Io): number {
       : []),
     ...unguarded,
   ];
+  // a second run: say at once that nothing was done, and the only thing that can be new
+  if (
+    saved !== undefined &&
+    lines.every((l) => l.startsWith('  = ')) &&
+    gitlabSnippet === undefined
+  )
+    io.stdout(`\n${t.alreadySet(missing.length)}\n`);
   if (problems.length > 0) io.stdout(`\n${problems.map((p) => `! ${p}`).join('\n')}\n`);
   if (notes.length > 0) io.stdout(`\n${notes.join('\n')}\n`);
 
