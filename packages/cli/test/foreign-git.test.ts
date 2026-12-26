@@ -634,6 +634,7 @@ describe('what else could change what is read', () => {
     const dir = project();
     await run(['scan'], dir);
     const tmp = folder('tmp');
+    // a name that only begins like ours is somebody's folder, however old: it stays
     const old = join(tmp, 'stonekeep-git-zabity');
     mkdirSync(old);
     utimesSync(old, new Date(Date.now() - 2 * 86_400_000), new Date(Date.now() - 2 * 86_400_000));
@@ -641,13 +642,13 @@ describe('what else could change what is read', () => {
     const { placeOfProcess } = await import('../../core/src/temp-folders.js');
     const here = placeOfProcess();
     const ended = spawnSync(process.execPath, ['-e', '']).pid;
-    mkdirSync(join(tmp, `stonekeep-schema-${here}-${ended}-abc`));
-    const fresh = join(tmp, `stonekeep-base-${here}-${process.ppid}-dzisiejszy`);
+    mkdirSync(join(tmp, `stonekeep-schema-${here}-${ended}-Ab3dE9`));
+    const fresh = join(tmp, `stonekeep-base-${here}-${process.ppid}-Dzis12`);
     mkdirSync(fresh);
     // a link with our name is not followed, and what it leads to stays
     const elsewhere = folder('gdzie-indziej');
     writeFileSync(join(elsewhere, 'zostaje.txt'), 'x');
-    const link = join(tmp, `stonekeep-git-${here}-${ended}-link`);
+    const link = join(tmp, `stonekeep-git-${here}-${ended}-Link12`);
     symlinkSync(elsewhere, link, 'junction');
     utimesSync(
       elsewhere,
@@ -664,8 +665,9 @@ describe('what else could change what is read', () => {
     }
     expect(readdirSync(tmp).sort()).toEqual(
       [
-        `stonekeep-base-${here}-${process.ppid}-dzisiejszy`,
-        `stonekeep-git-${here}-${ended}-link`,
+        `stonekeep-base-${here}-${process.ppid}-Dzis12`,
+        `stonekeep-git-${here}-${ended}-Link12`,
+        'stonekeep-git-zabity',
       ].sort(),
     );
     expect(existsSync(join(elsewhere, 'zostaje.txt'))).toBe(true);
@@ -677,9 +679,9 @@ describe('what else could change what is read', () => {
     const { sweepTemporary } = await import('../../core/src/temp-folders.js');
     // the same process id in two places; and one folder of a version that wrote no place
     for (const name of [
-      `stonekeep-git-0badc0de-${ended}-a`,
-      `stonekeep-git-feedf00d-${ended}-b`,
-      `stonekeep-git-${ended}-c`,
+      `stonekeep-git-0badc0de-${ended}-Aaaaa1`,
+      `stonekeep-git-feedf00d-${ended}-Bbbbb2`,
+      `stonekeep-git-${ended}-Ccccc3`,
     ])
       mkdirSync(join(tmp, name));
     vi.stubEnv('TMPDIR', tmp);
@@ -691,7 +693,7 @@ describe('what else could change what is read', () => {
       vi.unstubAllEnvs();
     }
     expect(readdirSync(tmp).sort()).toEqual(
-      [`stonekeep-git-${ended}-c`, `stonekeep-git-feedf00d-${ended}-b`].sort(),
+      [`stonekeep-git-${ended}-Ccccc3`, `stonekeep-git-feedf00d-${ended}-Bbbbb2`].sort(),
     );
   });
 

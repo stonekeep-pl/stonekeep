@@ -24,6 +24,8 @@ import {
 } from '../src/temp-folders.js';
 
 const NEW = ['stonekeep-pakiet-', 'stonekeep-weryfikacja-', 'stonekeep-panel-'] as const;
+const OLD = ['stonekeep-git-', 'stonekeep-base-', 'stonekeep-schema-'] as const;
+const ALL = [...OLD, ...NEW] as const;
 const TWO_DAYS_AGO = new Date(Date.now() - 2 * 86_400_000);
 let outer: string;
 let tmp: string;
@@ -83,12 +85,81 @@ describe('folders of a package, a check of a package and a panel', () => {
     expect(readdirSync(tmp).sort()).toEqual([...living].sort());
   });
 
-  it('of another place stay for a day, because nobody here can tell whether that run lives', () => {
-    const fresh = `stonekeep-panel-0badc0de-${ended}-Ab3dE9`;
-    make(fresh);
-    make(`stonekeep-panel-feedf00d-${ended}-Ab3dE9`, true);
+  it('of another place stay, however old: nobody here can tell whether that run lives', () => {
+    const others = ALL.flatMap((prefix) => [
+      `${prefix}0badc0de-${ended}-Ab3dE9`,
+      `${prefix}feedf00d-${process.ppid}-Ab3dE9`,
+    ]);
+    for (const name of others) make(name, true);
     sweepTemporary('aaaaaaaa');
-    expect(readdirSync(tmp)).toEqual([fresh]);
+    sweepTemporary();
+    expect(readdirSync(tmp).sort()).toEqual([...others].sort());
+  });
+});
+
+describe('every prefix, the three older ones too', () => {
+  it('a folder that a person keeps under a name beginning like ours is never removed', () => {
+    const here = placeOfProcess();
+    const kept = [
+      // these two were removed by an ordinary `pr` of an earlier version, three days old
+      'stonekeep-git-kopia-projektu-klienta',
+      'stonekeep-schema-moja-praca',
+      'stonekeep-base-stara',
+      // folders of versions that wrote no place, or another end
+      `stonekeep-git-${ended}-Ab3dE9`,
+      'stonekeep-git-Ab3dE9',
+      `stonekeep-base-${here}-${ended}-abc`,
+      `stonekeep-schema-${here}-${ended}-Ab3dE9x`,
+      `stonekeep-git-${here.toUpperCase()}X-${ended}-Ab3dE9`,
+      `stonekeep-git-${here}-0-Ab3dE9`,
+      `stonekeep-git-${here}--5-Ab3dE9`,
+    ];
+    for (const name of kept) make(name, true);
+    writeFileSync(join(tmp, 'stonekeep-git-kopia-projektu-klienta', 'umowa.txt'), 'umowa');
+    sweepTemporary();
+    expect(readdirSync(tmp).sort()).toEqual([...kept].sort());
+    expect(existsSync(join(tmp, 'stonekeep-git-kopia-projektu-klienta', 'umowa.txt'))).toBe(true);
+  });
+
+  it('of a stopped run in this place is removed, fresh or old', () => {
+    const here = placeOfProcess();
+    for (const prefix of ALL) {
+      make(`${prefix}${here}-${ended}-Ab3dE9`);
+      make(`${prefix}${here}-${ended}-Zz9zZ9`, true);
+    }
+    sweepTemporary();
+    expect(readdirSync(tmp)).toEqual([]);
+  });
+
+  it('of a run that lives stays though it looks days old', () => {
+    const here = placeOfProcess();
+    const living = ALL.map((prefix) => `${prefix}${here}-${process.ppid}-Ab3dE9`);
+    for (const name of living) make(name, true);
+    sweepTemporary();
+    expect(readdirSync(tmp).sort()).toEqual([...living].sort());
+  });
+
+  it('a clock that jumps, forwards or back, removes nothing of a living run or of another place', () => {
+    const here = placeOfProcess();
+    const stay = ALL.flatMap((prefix) => [
+      `${prefix}${here}-${process.ppid}-Ab3dE9`,
+      `${prefix}0badc0de-${ended}-Ab3dE9`,
+    ]);
+    for (const name of stay) make(name);
+    const gone = `stonekeep-git-${here}-${ended}-Ab3dE9`;
+    make(gone);
+    const ahead = new Date(Date.now() + 365 * 86_400_000);
+    utimesSync(join(tmp, gone), ahead, ahead);
+    vi.useFakeTimers();
+    try {
+      for (const jump of [10 * 365 * 86_400_000, -10 * 365 * 86_400_000]) {
+        vi.setSystemTime(Date.now() + jump);
+        sweepTemporary();
+        expect(readdirSync(tmp).sort()).toEqual([...stay].sort());
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

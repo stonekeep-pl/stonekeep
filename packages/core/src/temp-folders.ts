@@ -3,9 +3,13 @@
  * hold names and sources of a project, so they go when the run ends. A run that was stopped (Ctrl+C, a
  * signal of a supervisor) ends at once, as without this program: its work is synchronous, so a handler of
  * the signal would only run at its end and the stop would not be obeyed. Its folders carry the place of
- * the process and its id, and the next run in the same place removes them as soon as that process is gone;
- * any of ours older than a day too. Nothing else is ever removed: not a file, not a link, not a folder of
- * another user, and under the newer prefixes no folder whose name has not the whole form this file writes.
+ * the process and its id, and the next run in the same place removes them once that process is gone.
+ *
+ * Nothing else is ever removed: not a file, not a link, not a folder of another user, not a folder whose
+ * name has not the whole form this file writes, not a folder of a process that lives, however old it
+ * looks, and not a folder of another place (another machine or container that shares the folder), because
+ * nobody here can tell whether that run lives. The age of a folder decides nothing: a clock can jump, and a
+ * person can keep a folder under a name that begins like ours. Better a forgotten folder than a removed one.
  */
 import { createHash } from 'node:crypto';
 import { lstatSync, mkdtempSync, readdirSync, readlinkSync, rmSync } from 'node:fs';
@@ -23,18 +27,18 @@ const PREFIXES = [
   'stonekeep-panel-',
 ] as const;
 type Prefix = (typeof PREFIXES)[number];
-/**
- * Prefixes under which every folder of ours has the whole form `<place>-<pid>-<six characters>`. Earlier
- * versions wrote other names there, and so does anybody else (a test of a panel, a person): a folder that
- * has not exactly our form is not ours and is never removed, however old it is.
- */
-const WHOLE_FORM_ONLY: ReadonlySet<string> = new Set([
+/** Under these the message of a folder that cannot be made speaks of a signature. */
+const FOR_SIGNING: ReadonlySet<string> = new Set([
   'stonekeep-pakiet-',
   'stonekeep-weryfikacja-',
   'stonekeep-panel-',
 ]);
-const WHOLE_FORM = /^[0-9a-f]{8}-\d+-[A-Za-z0-9]{6}$/;
-const DAY_MS = 24 * 60 * 60 * 1000;
+/**
+ * Every folder of ours is `<prefix><place>-<pid>-<six characters>`. Earlier versions wrote other names, and
+ * so does anybody else (a test, a person who keeps a copy as `stonekeep-git-kopia-projektu`): a folder that
+ * has not exactly this form is not ours.
+ */
+const WHOLE_FORM = /^([0-9a-f]{8})-(\d+)-[A-Za-z0-9]{6}$/;
 
 const living = new Set<string>();
 let started = false;
@@ -73,11 +77,10 @@ function running(pid: number): boolean {
 }
 
 /**
- * Folders of ours that a stopped run left: its process is gone, or the folder is older than a day. Only
- * folders of this user, never through a link: run as root, it would otherwise remove those of others.
+ * Folders of ours that a stopped run left: made in this place by a process that is gone. Only folders of
+ * this user, never through a link: run as root, it would otherwise remove those of others.
  */
 export function sweepTemporary(here: string = placeOfProcess()): void {
-  const now = Date.now();
   const uid = process.getuid?.();
   let names: string[];
   try {
@@ -88,17 +91,16 @@ export function sweepTemporary(here: string = placeOfProcess()): void {
   for (const name of names) {
     const prefix = PREFIXES.find((p) => name.startsWith(p));
     if (prefix === undefined) continue;
-    if (WHOLE_FORM_ONLY.has(prefix) && !WHOLE_FORM.test(name.slice(prefix.length))) continue;
+    const [, at, id] = WHOLE_FORM.exec(name.slice(prefix.length)) ?? [];
+    if (at !== here || id === undefined) continue;
+    const pid = Number(id);
+    if (!Number.isSafeInteger(pid) || pid <= 0 || pid === process.pid || running(pid)) continue;
     const path = join(tmpdir(), name);
     if (living.has(path)) continue;
     try {
       const found = lstatSync(path);
       if (!found.isDirectory() || (uid !== undefined && found.uid !== uid)) continue;
-      // `<place>-<pid>-`: a process of another place, or a folder without one, is alive for a day
-      const [, at, id] = /^([0-9a-f]{8})-(\d+)-/.exec(name.slice(prefix.length)) ?? [];
-      const pid = Number(id);
-      const gone = at === here && Number.isInteger(pid) && pid !== process.pid && !running(pid);
-      if (gone || now - found.mtimeMs > DAY_MS) rmSync(path, { recursive: true, force: true });
+      rmSync(path, { recursive: true, force: true });
     } catch {
       // gone already, or not ours to remove
     }
@@ -117,7 +119,7 @@ export function makeTemporary(prefix: Prefix): string {
     folder = mkdtempSync(join(tmpdir(), `${prefix}${placeOfProcess()}-${process.pid}-`));
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code ?? String(error);
-    const what = WHOLE_FORM_ONLY.has(prefix)
+    const what = FOR_SIGNING.has(prefix)
       ? 'Nie udało się przygotować plików do podpisu ani do sprawdzenia'
       : 'Nie udało się zapisać wcześniejszej wersji ani kopii repozytorium';
     throw new StonekeepError(
