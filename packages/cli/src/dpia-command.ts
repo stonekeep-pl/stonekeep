@@ -28,6 +28,7 @@ import {
   writeFileAtomic,
   type PathReport,
 } from '@stonekeep/core';
+import { runGuide } from './dpia-guide.js';
 import type { Io } from './index.js';
 
 const HELP = `stonekeep dpia: czy ocena skutków jest potrzebna, analiza ryzyka i ocena skutków dla ochrony danych (art. 35 RODO)
@@ -38,6 +39,8 @@ z rolą i datą trafiają do stonekeep.dpia.yaml. Po zmianie w projekcie program
 trzeba przejrzeć jeszcze raz i dlaczego; pozostałe zostają aktualne.
 
 Użycie:
+  stonekeep dpia                                          Na terminalu: prowadzi przez pytania po kolei i zapisuje każdą
+                                                          odpowiedź; w potoku i w CI: stan i następny krok
   stonekeep dpia wstepna [czynność]                       Na co wskazują fakty i odpowiedzi: kryteria z art. 35 ust. 3, wykazu Prezesa UODO i WP 248
   stonekeep dpia kryterium <czynność> <kryterium|pozostale> tak|nie|nie-ustalono --role <rola>
                                                           Odpowiedź na pytanie wstępnej oceny
@@ -50,6 +53,12 @@ Użycie:
                         --po-prawdopodobienstwo 1-4 --po-waga 1-4 --role <rola>
   stonekeep dpia ryzyko <czynność> <ryzyko> --nie-dotyczy --reason "…" --role <rola>
   stonekeep dpia ryzyko <czynność> --dodaj "<nazwa>" --skutek "<co może spotkać osobę>" … --role <rola>
+  stonekeep dpia ryzyko <czynność> <ryzyko> --wykonano <nr> --role <rola>
+                                                          Środek z terminem już działa
+  stonekeep dpia przeglad <czynność> --do <data> [--skala tak|nie --uzycie tak|nie --dostawca tak|nie] --role <rola>
+                                                          Dzień następnego przeglądu (art. 35 ust. 11). Po terminie: trzy
+                                                          pytania o to, czego program nie widzi (liczba osób, nowe użycie
+                                                          danych, nowy dostawca)
   stonekeep dpia iod <czynność> "<zalecenia inspektora>" --role <rola>     (albo --brak-iod)
   stonekeep dpia konsultacje <czynność> tak|nie|nie-ustalono --role <rola> --reason "…"
                                                           Czy po środkach pozostaje wysokie ryzyko (art. 36)
@@ -71,6 +80,8 @@ Opcje wspólne:
       --drogi <plik>      Raport \`stonekeep flows --format json\`: drogi danych w kodzie jako fakty
       --date <data>       Dzień odpowiedzi albo dokumentu (domyślnie dziś, strefa Europe/Warsaw)
       --uwaga "…"         Uwaga do odpowiedzi na pytanie wstępnej oceny
+      --termin <data>     Po --srodek: środek jeszcze nie działa, ma działać do tego dnia
+      --odpowiada <rola>  Po --srodek: kto odpowiada za ten środek
       --json              Wynik maszynowy (wstepna, sprawdz)
 
 Rola w --role to rola (np. IOD, właściciel sklepu), nie nazwisko i nie adres e-mail.
@@ -92,6 +103,13 @@ const OPTIONS = {
   prawdopodobienstwo: { type: 'string' },
   waga: { type: 'string' },
   srodek: { type: 'string', multiple: true },
+  termin: { type: 'string', multiple: true },
+  odpowiada: { type: 'string', multiple: true },
+  wykonano: { type: 'string' },
+  do: { type: 'string' },
+  skala: { type: 'string' },
+  uzycie: { type: 'string' },
+  dostawca: { type: 'string' },
   'po-prawdopodobienstwo': { type: 'string' },
   'po-waga': { type: 'string' },
   'nie-dotyczy': { type: 'boolean', default: false },
@@ -106,7 +124,13 @@ const OPTIONS = {
 } as const;
 
 function parse(args: readonly string[]) {
-  return parseArgs({ args: [...args], allowPositionals: true, strict: true, options: OPTIONS });
+  return parseArgs({
+    args: [...args],
+    allowPositionals: true,
+    strict: true,
+    options: OPTIONS,
+    tokens: true,
+  });
 }
 
 interface Ctx {
@@ -115,6 +139,29 @@ interface Ctx {
   path: string;
   today: string;
   values: ReturnType<typeof parse>['values'];
+  tokens: ReturnType<typeof parse>['tokens'];
+}
+
+/** `--srodek "…" --termin 2027-03-01 --odpowiada IOD`: a deadline and a role belong to the measure before them. */
+function measuresOf(c: Ctx): d.StoredMeasure[] | undefined {
+  const out: { text: string; due?: string; owner?: string }[] = [];
+  for (const token of c.tokens) {
+    if (token.kind !== 'option') continue;
+    const value = token.value ?? '';
+    if (token.name === 'srodek') out.push({ text: value });
+    if (token.name !== 'termin' && token.name !== 'odpowiada') continue;
+    const last = out[out.length - 1];
+    if (last === undefined)
+      throw new StonekeepError(
+        'CONFIG',
+        `--${token.name} dotyczy środka: podaj go po --srodek "…".`,
+      );
+    if (token.name === 'termin') last.due = t.checkDate(value, '--termin');
+    else last.owner = t.checkRole(value);
+  }
+  return out.length === 0
+    ? undefined
+    : out.map((m) => (m.due === undefined && m.owner === undefined ? m.text : m));
 }
 
 const usage = (text: string): never => {
@@ -165,7 +212,7 @@ function load(c: Ctx) {
     paths: readPaths(c),
   });
   const { file, text } = d.readDpia(c.path);
-  return { project, file, text, statuses: d.assess(project, file) };
+  return { project, file, text, statuses: d.assess(project, file, c.today) };
 }
 
 type Loaded = ReturnType<typeof load>;
@@ -404,7 +451,7 @@ function cmdRisks(c: Ctx, args: readonly string[]): number {
       out.push(`      ocena (${s.by}, ${s.on}): nie występuje. ${s.notApplicable}`);
     else if (s?.likelihood !== undefined)
       out.push(
-        `      ocena (${s.by}, ${s.on}): przed środkami ${s.likelihood}/${s.severity ?? '?'}, po środkach ${s.residualLikelihood ?? '?'}/${s.residualSeverity ?? '?'} (prawdopodobieństwo/waga); środki: ${s.measures.join('; ') || 'żadnych'}`,
+        `      ocena (${s.by}, ${s.on}): przed środkami ${s.likelihood}/${s.severity ?? '?'}, po środkach ${s.residualLikelihood ?? '?'}/${s.residualSeverity ?? '?'} (prawdopodobieństwo/waga); środki: ${s.measures.map((m, i) => `${i + 1}. ${d.measureText(m)}${typeof m !== 'string' && m.due !== undefined ? ` (w toku, do ${m.due})` : ''}`).join('; ') || 'żadnych'}`,
       );
     if (r.item.state === 'nieaktualne') for (const w of r.item.why) out.push(`      ! ${w}`);
   }
@@ -428,6 +475,14 @@ function cmdRisk(c: Ctx, args: readonly string[]): number {
   const loaded = load(c);
   const { facts, assessment } = one(c, loaded, args[0], text);
   const id = v.dodaj !== undefined ? d.ownRiskId(assessment) : (args[1] ?? '');
+  if (v.wykonano !== undefined) {
+    if (!/^[1-9]\d?$/.test(v.wykonano))
+      throw new StonekeepError('CONFIG', `--wykonano to numer środka, a jest „${v.wykonano}”.`);
+    t.checkRole(v.role);
+    save(c, loaded, facts.id, d.measureDone(assessment, id, Number(v.wykonano)));
+    c.io.stdout(`Zapisano: środek ${v.wykonano} ryzyka „${id}” działa.\n`);
+    return 0;
+  }
   const next = d.assessRisk(
     assessment,
     facts,
@@ -437,7 +492,7 @@ function cmdRisk(c: Ctx, args: readonly string[]): number {
       harm: v.skutek,
       likelihood: level(v.prawdopodobienstwo, '--prawdopodobienstwo'),
       severity: level(v.waga, '--waga'),
-      measures: v.srodek,
+      measures: measuresOf(c),
       residualLikelihood: level(v['po-prawdopodobienstwo'], '--po-prawdopodobienstwo'),
       residualSeverity: level(v['po-waga'], '--po-waga'),
       notApplicable: v['nie-dotyczy'] ? (v.reason ?? '') : undefined,
@@ -559,6 +614,39 @@ function cmdClose(c: Ctx, args: readonly string[]): number {
   return 0;
 }
 
+function cmdReview(c: Ctx, args: readonly string[]): number {
+  const text =
+    'przeglad <czynność> --do <data> [--skala tak|nie --uzycie tak|nie --dostawca tak|nie] --role <rola>';
+  if (args.length !== 1) usage(text);
+  const v = c.values;
+  const until = v.do ?? usage(text);
+  const loaded = load(c);
+  const { facts, assessment, status } = one(c, loaded, args[0], text);
+  const topic = (value: string | undefined, flag: string): 'tak' | 'nie' | undefined =>
+    value === undefined ? undefined : (answerOf(value, ['tak', 'nie'], flag) as 'tak' | 'nie');
+  const changes = {
+    skala: topic(v.skala, '--skala'),
+    uzycie: topic(v.uzycie, '--uzycie'),
+    dostawca: topic(v.dostawca, '--dostawca'),
+  };
+  const given = Object.fromEntries(Object.entries(changes).filter(([, x]) => x !== undefined));
+  const next = d.setReview(
+    assessment,
+    status,
+    t.checkDate(until, '--do'),
+    Object.keys(given).length === 0 ? undefined : given,
+    who(c),
+  );
+  save(c, loaded, facts.id, next);
+  c.io.stdout(`Następny przegląd oceny czynności ${facts.id}: do ${next.review?.until ?? ''}.\n`);
+  const open = next.review?.open ?? [];
+  if (open.length > 0)
+    c.io.stdout(
+      `Do ponownego przejrzenia po tym, co zgłoszono: ${open.join(', ')}. Szczegóły: stonekeep dpia sprawdz ${facts.id}\n`,
+    );
+  return 0;
+}
+
 async function cmdDocument(c: Ctx, args: readonly string[]): Promise<number> {
   const loaded = load(c);
   const id = args[0] ?? usage('dokument <czynność> [--format md|html] [-o <plik>]');
@@ -579,6 +667,8 @@ async function cmdDocument(c: Ctx, args: readonly string[]): Promise<number> {
       severity: d.SEVERITY_PL,
       highNote: d.HIGH_NOTE,
       disclaimer: d.DISCLAIMER,
+      reviewNote: d.REVIEW_NOTE.replace(/`/g, ''),
+      annexTitle: d.ANNEX_TITLE,
       sources: d.LEGAL_NOTES,
     });
   }
@@ -598,7 +688,7 @@ const STATE_LINE: Readonly<Record<d.AssessmentState, string>> = {
   'przed-decyzja': 'czeka na decyzję człowieka, czy przeprowadzić ocenę',
   niepotrzebna: 'oceny nie przeprowadzamy (decyzja aktualna)',
   robocza: 'wersja robocza: brakuje odpowiedzi',
-  'do-przejrzenia': 'DO PONOWNEGO PRZEJRZENIA: projekt się zmienił',
+  'do-przejrzenia': 'DO PONOWNEGO PRZEJRZENIA',
   zakonczona: 'zakończona, aktualna',
   'bez-czynnosci': 'DO PONOWNEGO PRZEJRZENIA: czynności nie ma już w rejestrze',
 };
@@ -632,6 +722,8 @@ function cmdCheck(c: Ctx, args: readonly string[]): number {
               on: on ?? null,
             })),
             notes: s.notes,
+            reviewUntil: s.reviewUntil ?? null,
+            openMeasures: s.openMeasures,
           })),
         },
         null,
@@ -671,6 +763,20 @@ function cmdCheck(c: Ctx, args: readonly string[]): number {
         `  Bez zmian, nadal aktualne (${fine.length}): ${fine.map((i) => i.key).join(', ')}`,
       );
     for (const n of s.notes) out.push(`  uwaga: ${n}`);
+    const planned = s.openMeasures.filter((m) => !m.overdue);
+    if (planned.length > 0)
+      out.push(
+        `  Środki w toku (${planned.length}): ${planned.map((m) => `${m.text}${m.due !== undefined ? `, do ${m.due}` : ''}${m.owner !== undefined ? `, ${m.owner}` : ''}`).join('; ')}`,
+      );
+    if (s.reviewUntil !== undefined && s.reviewUntil >= c.today)
+      out.push(`  Następny przegląd: do ${s.reviewUntil}`);
+    else if (
+      s.reviewUntil === undefined &&
+      (s.state === 'zakonczona' || s.state === 'niepotrzebna')
+    )
+      out.push(
+        `  Dnia następnego przeglądu nie ustawiono: stonekeep dpia przeglad ${s.id} --do <data> --role <rola>`,
+      );
     if (stale.length > 0 && s.facts !== undefined)
       out.push(
         `  Co dalej: nowa odpowiedź (stonekeep dpia odpowiedz|ryzyko ${s.id} …) albo, jeśli nadal aktualna: stonekeep dpia potwierdz ${s.id} <część> --role <rola>`,
@@ -679,7 +785,7 @@ function cmdCheck(c: Ctx, args: readonly string[]): number {
   }
   out.push(
     code === 1
-      ? `Wynik: ${changed.length} ${changed.length === 1 ? 'ocena wymaga' : 'ocen(y) wymaga(ją)'} ponownego przejrzenia po zmianie w projekcie. Kod 1.`
+      ? `Wynik: ${changed.length} ${changed.length === 1 ? 'ocena wymaga' : 'ocen(y) wymaga(ją)'} ponownego przejrzenia${changed.every((s) => s.items.every((i) => !old(i) || i.group === 'przeglad' || i.group === 'srodek')) ? ': minął termin' : ' po zmianie w projekcie'}. Kod 1.`
       : code === 4
         ? `Wynik: nic się nie zdezaktualizowało, ale w ${open.length} ${open.length === 1 ? 'czynności' : 'czynnościach'} brakuje odpowiedzi. Kod 4.`
         : 'Wynik: żadna odpowiedź nie jest starsza niż projekt. Kod 0.',
@@ -744,11 +850,11 @@ export async function runDpiaCommand(
     io.stderr(`error: ${errorMessage(error)}\n\n${HELP}`);
     return 2;
   }
-  const { values, positionals } = parsed;
+  const { values, positionals, tokens } = parsed;
   const [sub, ...args] = positionals;
-  if (values.help || sub === undefined || sub === 'help') {
+  if (values.help || sub === 'help') {
     io.stdout(HELP);
-    return values.help || sub === 'help' ? 0 : 2;
+    return 0;
   }
   try {
     const now =
@@ -762,12 +868,28 @@ export async function runDpiaCommand(
       root,
       today: t.todayOf(now),
       values,
+      tokens,
       path:
         values.oceny !== undefined
           ? resolve(io.cwd, values.oceny)
           : ownFile(root, resolve(root, d.DPIA_FILENAME)),
     };
+    if (sub === undefined) {
+      let loaded: Loaded | undefined;
+      return await runGuide({
+        io,
+        today: c.today,
+        role: values.role !== undefined ? t.checkRole(values.role) : undefined,
+        load: () => (loaded = load(c)),
+        save: (activity, assessment) => {
+          if (loaded !== undefined) save(c, loaded, activity, assessment);
+        },
+      });
+    }
     switch (sub) {
+      case 'przeglad':
+      case 'przegląd':
+        return cmdReview(c, args);
       case 'wstepna':
       case 'wstępna':
         return cmdScreening(c, args);

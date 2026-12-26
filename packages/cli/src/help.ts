@@ -425,8 +425,8 @@ Zmiany i raporty dla klienta
 Dokumenty
   porady [folder]      Porady RODO dla tego projektu, z numerami artykułów
   dokumenty [folder]   Polskie dokumenty RODO w ./rodo: klauzula, procedury, pisma
-  ropa [folder]        Rejestr czynności przetwarzania (art. 30 RODO)
-  dpia <co>            Czy ocena skutków jest potrzebna, ryzyka dla osób, ocena skutków (art. 35 RODO)
+  ropa [folder]        Rejestr czynności (art. 30 RODO); ropa przetwarzajacy: rejestr przetwarzającego
+  dpia [co]            Ocena skutków (art. 35 RODO): prowadzi przez pytania, ryzyka, co jest nieaktualne
   breach --tables a,b  Skutki naruszenia i szkic zgłoszenia z art. 33 RODO
   breach-card          Karta decyzji o naruszeniu: fakty, oceny, decyzja człowieka
   ankieta <co>         Ankiety klientów i dostawców: dowody, luki, pakiet z sumami
