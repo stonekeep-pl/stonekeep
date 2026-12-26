@@ -340,7 +340,7 @@ const ISSUE_PL: Readonly<Record<string, (subject: string) => string>> = {
   'missing-special-category-condition': () =>
     'są dane szczególnych kategorii, a rejestr nie podaje przesłanki z art. 9 ust. 2 RODO',
   'transfer-without-safeguard': (s) =>
-    `przekazanie do ${s} nie ma w rejestrze zabezpieczenia (rozdział V RODO)`,
+    `przekazanie do ${s} na podstawie art. 49 ust. 1 akapit drugi RODO nie ma w rejestrze dokumentacji zabezpieczeń (art. 30 ust. 1 lit. e)`,
   'no-security-measures': () => 'rejestr nie opisuje środków bezpieczeństwa (art. 32 RODO)',
   'incomplete-map': () =>
     'mapa danych pochodzi z niepełnego skanu: pól może brakować. Uruchom `stonekeep scan`',

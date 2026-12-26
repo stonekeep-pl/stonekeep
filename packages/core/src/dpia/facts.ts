@@ -49,7 +49,7 @@ export interface ActivityFacts {
   fields: FactField[];
   extraCategories: string[];
   recipients: FactRecipient[];
-  transfers: { country: string; safeguard?: string | undefined }[];
+  transfers: { country: string; safeguard?: string | undefined; art49Second?: true | undefined }[];
   retention: string;
   measures: string[];
   /** Empty when no report of the code was given: see `pathsKnown`. */
@@ -89,6 +89,9 @@ export interface FactInputs {
 }
 
 /** What a report of the code leaves out on purpose and what says nothing about a way of data. */
+/** Beside a transfer whose ground the record does not name: a fact about the record, no verdict. */
+export const UNNAMED_SAFEGUARD = 'rejestr nie nazywa podstawy przekazania';
+
 const HARMLESS_GAPS = new Set(['test_file', 'library_file']);
 
 /** The places a report could not read or follow, as lines for a person. */
@@ -273,7 +276,7 @@ export function snapshotOf(facts: ActivityFacts): SnapshotContent {
     extraCategories: sorted(facts.extraCategories),
     recipients: sorted(facts.recipients.map((r) => r.name.trim())),
     transfers: sorted(
-      facts.transfers.map((t) => `${t.country}: ${t.safeguard ?? 'bez zabezpieczenia'}`),
+      facts.transfers.map((t) => `${t.country}: ${t.safeguard ?? UNNAMED_SAFEGUARD}`),
     ),
     retention: facts.retention.trim(),
     measures: sorted(facts.measures),

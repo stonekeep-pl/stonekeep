@@ -16,8 +16,16 @@ application. A new Art. 30(5) was signed on 16 December 2026 (procedure 2025/013
 Art. 37(1)(b) or (c) requires a DPO.
 
 Stonekeep also lists open points: PII tables that no activity covers, entity names that don't
-match the datamap, special-category or health data without an Art. 9(2) condition, transfers
-without a safeguard, and activities without security measures.
+match the datamap, special-category or health data without an Art. 9(2) condition, and activities
+without security measures.
+
+**Transfers.** Art. 30(1)(e) asks the record for "the documentation of suitable safeguards" only "in the
+case of transfers referred to in the second subparagraph of Article 49(1)". So only a transfer marked
+`art49Second: true` without `safeguard` is an open point (and counts for `--strict`). For any other
+transfer, naming the ground in `safeguard` (an adequacy decision, Art. 45; standard contractual clauses,
+Art. 46) is advice: the command says it as "wskazówka" / "advice", the document lists it under its own
+heading, and `--strict` does not count it. The transfer itself still needs a ground of Chapter V; the
+record simply is not where the law asks for it. Read in the Polish text of OJ L 119 on 26 December 2026.
 
 > The record is a draft for the controller to review, with the help of a DPO where there is one. Data categories come from heuristic classification
 > of schema names. Stonekeep does not decide purposes or legal bases, and the record does not by

@@ -7,7 +7,7 @@
  * access, undesired modification and disappearance of data.
  */
 import { dataCategoryLabel } from '../ropa-render.js';
-import type { ActivityFacts, Need } from './facts.js';
+import { UNNAMED_SAFEGUARD, type ActivityFacts, type Need } from './facts.js';
 
 /** The scale of the document. The same four steps for likelihood and for severity. */
 export const LEVELS = [1, 2, 3, 4] as const;
@@ -254,7 +254,7 @@ const RULES: readonly RiskRule[] = [
         ? undefined
         : [
             `rejestr czynności, przekazania: ${facts.transfers
-              .map((t) => `${t.country} (${t.safeguard ?? 'bez zabezpieczenia'})`)
+              .map((t) => `${t.country} (${t.safeguard ?? UNNAMED_SAFEGUARD})`)
               .join(', ')}`,
           ],
   },

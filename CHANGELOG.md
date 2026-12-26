@@ -42,6 +42,12 @@
   risks end with "Czy są inne ryzyka dla osób?". Every residual severity of 4 is named beside the Art. 36
   question. A "does not occur" whose facts changed is answered anew. Criteria of the UODO list and of WP 248
   are counted together, equal ones once. In the guide a clean pass of the example is 69 prompts, was about 84.
+- **`stonekeep ropa`: a transfer without a named safeguard is advice, no longer an open point.**
+  Art. 30(1)(e) asks the record for documented safeguards only for transfers under the second subparagraph
+  of Art. 49(1); mark such a transfer `art49Second: true`, and only then a missing `safeguard` is an open
+  point for `--strict`, for `advise` (high) and for `dpia`. Any other transfer without `safeguard` is said
+  as "wskazówka", listed under its own heading in the document, and is a medium point of `advise`. The
+  record in JSON has a new list `advice`.
 - **`stonekeep ropa przetwarzajacy`: the record of a processor (Art. 30(2)), in Polish.** A person writes
   `stonekeep.ropa-processor.yaml` (`--init` gives a start); the command prints the record with the four parts
   of the paragraph for every controller and, with `--strict`, ends with 1 while a part is left open. Safeguards of a

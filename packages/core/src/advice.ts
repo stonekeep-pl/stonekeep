@@ -78,10 +78,10 @@ const PL: Catalog = {
       'Wskaż specialCategoryConditions w stonekeep.ropa.yaml i sprawdź, czy potrzebna jest ocena skutków (DPIA).',
   }),
   transfer: (list) => ({
-    title: 'Przekazanie danych poza EOG bez zabezpieczenia',
-    why: `Przekazania bez wskazanego mechanizmu: ${list}. Przekazanie do państwa trzeciego wymaga np. decyzji stwierdzającej odpowiedni stopień ochrony albo standardowych klauzul umownych.`,
+    title: 'Przekazanie danych poza EOG: rejestr nie nazywa podstawy',
+    why: `Przekazania, dla których rejestr nie nazywa mechanizmu: ${list}. Każde przekazanie do państwa trzeciego potrzebuje podstawy z rozdziału V RODO, np. decyzji stwierdzającej odpowiedni stopień ochrony albo standardowych klauzul umownych. Sam rejestr musi dokumentować zabezpieczenia tylko dla przekazań z art. 49 ust. 1 akapit drugi (art. 30 ust. 1 lit. e); w pozostałych przypadkach to wskazówka, nie brak rejestru.`,
     action:
-      'Uzupełnij pole safeguard (np. "EU-US Data Privacy Framework" lub "SCC 2021/914") i sprawdź umowę z dostawcą.',
+      'Sprawdź w umowie z dostawcą, na czym opiera się przekazanie, i wpisz to w polu safeguard (np. "EU-US Data Privacy Framework" lub "SCC 2021/914").',
   }),
   noSecurity: () => ({
     title: 'Brak opisu środków bezpieczeństwa',
@@ -193,10 +193,10 @@ const EN: Catalog = {
       'Set specialCategoryConditions in stonekeep.ropa.yaml and check whether a DPIA is required.',
   }),
   transfer: (list) => ({
-    title: 'Transfer outside the EEA without a safeguard',
-    why: `Transfers without a mechanism: ${list}. A third-country transfer needs e.g. an adequacy decision or standard contractual clauses.`,
+    title: 'Transfer outside the EEA: the record names no ground',
+    why: `Transfers whose mechanism the record does not name: ${list}. Every third-country transfer needs a ground of Chapter V GDPR, e.g. an adequacy decision or standard contractual clauses. The record itself must document safeguards only for transfers under the second subparagraph of Art. 49(1) (Art. 30(1)(e)); otherwise this is advice, not a gap of the record.`,
     action:
-      'Fill in safeguard (e.g. "EU-US Data Privacy Framework" or "SCC 2021/914") and check the provider contract.',
+      'Check in the provider contract what the transfer rests on and write it in safeguard (e.g. "EU-US Data Privacy Framework" or "SCC 2021/914").',
   }),
   noSecurity: () => ({
     title: 'No security measures described',
@@ -292,6 +292,7 @@ const REFS: Record<string, (lang: LegalLanguage) => string[]> = {
   ],
   specialNoCondition: (l) => [formatArticle(art(9, 2), l), formatArticle(art(35), l)],
   transfer: (l) => [
+    formatArticle(art(30, 1, 'e'), l),
     formatArticle(art(44), l),
     formatArticle(art(45), l),
     formatArticle(art(46), l),
@@ -388,10 +389,14 @@ export function adviseProject(input: AdviceInput): Advice[] {
       .filter((i) => i.code === 'missing-special-category-condition')
       .map((i) => i.activity ?? '');
     if (noCondition.length > 0) add('specialNoCondition', 'high', short(noCondition));
-    const transfers = record.issues
-      .filter((i) => i.code === 'transfer-without-safeguard')
-      .map((i) => `${i.subject ?? ''} (${i.activity ?? ''})`);
-    if (transfers.length > 0) add('transfer', 'high', short(transfers));
+    // A transfer under Art. 49(1) second subparagraph without its documentation is a gap of the
+    // record (Art. 30(1)(e)); a ground that is only not named is advice.
+    const named = (i: { subject?: string; activity?: string }): string =>
+      `${i.subject ?? ''} (${i.activity ?? ''})`;
+    const undocumented = record.issues.filter((i) => i.code === 'transfer-without-safeguard');
+    const transfers = [...undocumented, ...record.advice].map(named);
+    if (transfers.length > 0)
+      add('transfer', undocumented.length > 0 ? 'high' : 'medium', short(transfers));
     if (record.issues.some((i) => i.code === 'no-security-measures')) add('noSecurity', 'medium');
     const recipients = [...new Set(input.ropa.activities.flatMap((a) => a.recipients))].filter(
       (r) => !r.startsWith('TODO'),

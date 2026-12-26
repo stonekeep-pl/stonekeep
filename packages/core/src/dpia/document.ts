@@ -18,7 +18,7 @@ import {
   type OpenMeasure,
 } from './assess.js';
 import { measureText } from './file.js';
-import type { ProjectFacts } from './facts.js';
+import { UNNAMED_SAFEGUARD, type ProjectFacts } from './facts.js';
 import {
   LEVEL_WORD_L,
   LEVEL_WORD_S,
@@ -301,9 +301,7 @@ export function buildDocument(
           },
           {
             label: 'Przekazania poza EOG',
-            values: facts.transfers.map(
-              (t) => `${t.country}: ${t.safeguard ?? 'bez zabezpieczenia'}`,
-            ),
+            values: facts.transfers.map((t) => `${t.country}: ${t.safeguard ?? UNNAMED_SAFEGUARD}`),
             source: ROPA,
           },
           { label: 'Okres przechowywania', values: [facts.retention], source: ROPA },
