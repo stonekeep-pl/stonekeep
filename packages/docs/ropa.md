@@ -86,4 +86,5 @@ activities:
 | `--strict`      | Exit 1 when there are open points                          |
 
 Romanian and Hungarian output are planned next (see the [roadmap](roadmap.md)). Processor
-records (Art. 30(2)) and DPIA drafts are not generated yet.
+records (Art. 30(2)) are not generated yet. The risk analysis and the data protection impact assessment
+of an activity (Art. 35) are a command of their own, in Polish: [`stonekeep dpia`](dpia.md).

@@ -28,6 +28,7 @@ Engine commands work on one person's data in Postgres and the connected SaaS ser
 | `stonekeep check --base origin/main`            | Questions to the owner about new fields and recipients             |
 | `stonekeep mask [--apply]`                      | Copies production to staging with PII replaced                     |
 | `stonekeep ropa` / `stonekeep breach`           | Art. 30 record and Art. 33 breach draft for UODO, in Polish        |
+| `stonekeep dpia`                                | Is a DPIA needed, risks to people, and what a change made stale    |
 
 `discover`, `export`, `delete`, `mask` and `breach` need two packages that a scan does not:
 `npx -p @stonekeep/cli -p pg@8 -p @faker-js/faker@10 stonekeep discover`, or `npm install --save-dev pg@8

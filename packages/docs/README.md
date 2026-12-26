@@ -9,6 +9,7 @@
 - [Zmiana w pull requeście i raport wydania (PL)](zmiany.md): `stonekeep pr`, zasady klienta, wyjątki, `stonekeep wydanie`
 - [Integracje (PL)](integracje.md): co Stonekeep robi w Stripe, Auth0, PayU, Przelewy24, Mailchimp, GetResponse i Fakturowni
 - [Przechowywanie (PL)](przechowywanie.md): `stonekeep retention plan`, co zostaje i dlaczego
+- [Ocena skutków i analiza ryzyka (PL)](dpia.md): `stonekeep dpia`, czy ocena z art. 35 RODO jest potrzebna, ryzyka dla osób, dokument, która część jest nieaktualna po zmianie
 - [Informacja a mapa danych (PL)](przejrzystosc.md): `stonekeep przejrzystosc`, powiązania, wersje informacji, kolejka rozbieżności, zaległe przeglądy
 - [Podpis raportu (PL)](podpis-raportu.md): `stonekeep report keygen`, `sign`, `verify --public-key`, czego podpis nie dowodzi
 - [WooCommerce (PL)](woocommerce.md): lokalny raport ze sklepu, tylko odczyt, sprawdzony na lokalnym sklepie, nie na żywym

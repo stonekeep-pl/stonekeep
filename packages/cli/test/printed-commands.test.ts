@@ -16,6 +16,7 @@ const FILES = [
     .map((f) => `packages/docs/${f}`),
   'examples/sklep-wisla/README.md',
   'examples/sklep-wisla/przejrzystosc/README.md',
+  'examples/sklep-rumianek/README.md',
 ];
 
 /** `--role "właściciel sklepu" # why` as the shell would split it, without the comment. */

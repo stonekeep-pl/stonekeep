@@ -1,5 +1,21 @@
 # Changelog
 
+## Not released
+
+- **`stonekeep dpia`: is a data protection impact assessment needed, risks to people, the assessment
+  (GDPR Art. 35), in Polish.** The facts (fields, tables, recipients, transfers, retention) come from the data
+  map, the record of processing and the field policy, each with its source. People answer only what the
+  project does not show, with a role and a day, in `stonekeep.dpia.yaml`. The pre-check goes through
+  Art. 35(3), the list of the President of UODO (M.P. 2019 poz. 666) and WP 248 rev.01 and says "wskazuje na
+  potrzebę", "nie wskazuje" or "brak odpowiedzi"; the decision is a person's. Risks are proposed from the
+  facts; likelihood and severity are chosen by a person on a scale of four steps, and nothing is multiplied.
+  The document (Markdown or one HTML file) has the parts of Art. 35(7), lists open questions first and
+  cannot say "zakończona" while an answer is missing (`dpia zakoncz` ends with 4).
+- **`stonekeep dpia sprawdz` for CI.** After a change of the data or of the recipients it names the answers
+  that are older than the project, with the reason, and leaves the others valid: exit code 1. A renamed
+  table makes nothing older. An activity that left the record says where its fields are now.
+  See [dpia.md](packages/docs/dpia.md); the example is `examples/sklep-rumianek`.
+
 ## 0.10.0 (2026-12-25)
 
 ### In short, for a project on 0.9.0

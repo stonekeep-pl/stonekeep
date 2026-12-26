@@ -54,7 +54,8 @@ What follows from this:
 | `stonekeep porady`: project-specific advice with GDPR article references and legal sources                             | done   |
 | Polish fake data for staging masks (PESEL, NIP, addresses with valid formats)                                          | later  |
 | Polish payment connectors next to Stripe: PayU deletes card tokens, Przelewy24 is a manual step; checked on mocks only | done   |
-| DPIA draft (Art. 35)                                                                                                   | later  |
+| Pre-check, risks to people and DPIA draft (Art. 35) that says which part is out of date: `stonekeep dpia`              | done   |
+| Record of a processor (Art. 30(2))                                                                                     | later  |
 | Breach scope by time window or row subset                                                                              | later  |
 | PR comment with datamap diff, pre-commit hook, VS Code extension                                                       | later  |
 

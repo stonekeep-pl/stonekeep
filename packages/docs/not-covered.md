@@ -27,6 +27,12 @@ compliance, not a replacement for them.
   paths of personal data to logs, AI services, analytics, HTTP recipients and files. It runs nothing and
   sees no traffic. Names built at run time, unknown functions and SQL written in code are counted under
   "zakres analizy" and not followed; code in other languages is not read. See [flows](flows.md).
+- **It does not assess risk or decide that a DPIA is needed.** `dpia` takes the facts from the project, asks
+  people for every judgement and says which answer is older than the project. Its pre-check is an
+  indication, not a legal verdict; it knows no list of operations exempt under Art. 35(5), sees no change
+  in the number of people or at a supplier, and the scale of four steps is its own convention. The
+  document is a draft for a person. See [dpia](dpia.md).
+- **It does not write the record of a processor** (Art. 30(2)). `ropa` is the record of a controller.
 - **It does not delete anything without `--apply`.** Destructive commands are dry runs by default;
   take a backup before applying them.
 - **It does not phone home.** There is no telemetry.
