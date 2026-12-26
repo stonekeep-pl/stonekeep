@@ -69,7 +69,9 @@ Użycie:
                                                Punkt własny firmy (np. z umowy z klientem). Obowiązują go
                                                te same zasady; --usun zdejmuje punkt bez odpowiedzi
   stonekeep audyt zakoncz --role <rola>        Zakończenie audytu; kod 4, gdy czegoś brakuje. Zapisuje same
-                                               wyniki, żeby następny audyt powiedział, co się zmieniło
+                                               wyniki, żeby następny audyt powiedział, co się zmieniło.
+                                               Kończy rola, która decyduje w imieniu administratora
+                                               (stonekeep dpia decyduje "<rola>")
   stonekeep audyt przeglad --do <data> --role <rola>
                                                Dzień następnego audytu
   stonekeep audyt raport [--format md|html] [-o <plik>]

@@ -249,7 +249,7 @@ export function assessAudit(
   evidence: ProjectEvidence,
   today: string,
   /** The role that decides for the controller, as the record of processing names it. */
-  decisionRole?: string | undefined,
+  decisionRole?: string,
 ): AuditStatus {
   const findings = findingStatuses(file, today);
   const reviewUntil = file.review?.until;
