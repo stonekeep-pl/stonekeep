@@ -87,7 +87,12 @@ export const EN: ScanTexts = {
     'An older Stonekeep wrote this data map and dropped the types of the columns that were decided about. Run "stonekeep scan" with this version, commit the map, and update the older one everywhere.',
   passedOrder: (columns) =>
     `Columns taken as keeping the rows in order (keys, time of writing, counters): ${columns}.`,
-  moreTables: (n) => `  ... and ${n} more tables (full list: --json)`,
+  moreTables: (n) =>
+    `  ... and ${n} more tables (all of them, with the lines to paste: stonekeep scan --pytania; full list: --json)`,
+  oneLineOneTable:
+    'One pasted line settles only the columns it names. A new column in that table comes back as a question, and the line changes nothing that was found.',
+  noReason: (n) =>
+    `Columns settled as "no personal data" without a reason: ${n}. The decisions hold. In stonekeep.config.json they have an empty "reason: ". Write there why that is so and who decided it.`,
   maybe: (category) => ` (perhaps ${category})`,
   notChecked: (n) =>
     `Not checked: ${n} place${n === 1 ? '' : 's'} Stonekeep saw and could not read:`,

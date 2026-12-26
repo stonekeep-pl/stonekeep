@@ -143,7 +143,7 @@ export const decisionsLeft = (
   notAssessed: readonly TableToAssess[],
 ): number => byTable(toCheck).length + notAssessed.length;
 
-function questions(all: readonly FieldToCheck[], lang: Lang): string {
+function questions(all: readonly FieldToCheck[], lang: Lang, whole: boolean): string {
   const t = TEXT[lang];
   const hint = (f: FieldToCheck): string =>
     f.category !== undefined ? t.maybe(t.category(f.category)) : '';
@@ -156,7 +156,8 @@ function questions(all: readonly FieldToCheck[], lang: Lang): string {
   // what is more likely personal comes first, and is not cut off
   const order = ['retyped', 'unclear', 'free_text', 'unrecognised'] as const;
   const sorted = order.flatMap((why) => all.filter((f) => f.why === why));
-  const shown = sorted.slice(0, SHOWN);
+  // the line to copy names only what stands above it: nobody settles a column that was not shown
+  const shown = whole ? sorted : sorted.slice(0, SHOWN);
   const row = (why: FieldToCheck['why']): string => {
     const some = shown.filter((f) => f.why === why);
     const names = some.map((f) => printable(f.field) + hint(f)).join(', ');
@@ -165,7 +166,7 @@ function questions(all: readonly FieldToCheck[], lang: Lang): string {
   return (
     `  ${printable(tableOf(first))}  ${at(first.location)}  ${t.questions(all.length)}\n` +
     order.map(row).join('') +
-    (all.length > SHOWN ? `  ${t.more(all.length - SHOWN)}\n` : '') +
+    (all.length > shown.length ? `  ${t.more(all.length - shown.length)}\n` : '') +
     twoWays(tableOf(first), shown, t)
   );
 }
@@ -195,7 +196,25 @@ function passedLines(passedOver: readonly PassedOver[], lang: Lang): string {
   return lines.length > 0 ? `\n${lines.join('\n')}\n` : '';
 }
 
-/** "Look yourself", "not assessed" and "not checked", each only when there is something to say. */
+/** An answer that was pasted and never filled in: `"note": "powód: "`. */
+const UNFILLED = /^\s*(?:pow[oó]d|reason)\s*:?\s*$/iu;
+
+/**
+ * Decisions "no personal data" that still carry the empty reason of the line that was copied. They hold,
+ * because the person named the columns; who reads the settings later has to see why, and who said so.
+ */
+export function unreasonedLines(config: Pick<ResolvedConfig, 'overrides'>, lang: Lang): string {
+  // only how many: what a person settled is not listed again among the questions
+  const n = Object.values(config.overrides).filter(
+    (o) => o.ignore === true && o.note !== undefined && UNFILLED.test(o.note),
+  ).length;
+  return n === 0 ? '' : `\n${TEXT[lang].noReason(n)}\n`;
+}
+
+/**
+ * "Look yourself", "not assessed" and "not checked", each only when there is something to say. With `all`
+ * no table and no column is left out, so that a person can settle the whole list from one run.
+ */
 export function openLines(
   {
     toCheck,
@@ -204,31 +223,34 @@ export function openLines(
     passedOver,
   }: Pick<ScanResult, 'toCheck' | 'notChecked' | 'notAssessed' | 'passedOver'>,
   lang: Lang,
+  { all = false }: { all?: boolean } = {},
 ): string {
   const t = TEXT[lang];
+  const most = all ? Infinity : TABLES;
   let out = '';
   if (toCheck.length > 0) {
     const tables = byTable(toCheck);
     out +=
       `\n${t.toCheck(toCheck.length, tables.length)}\n` +
       tables
-        .slice(0, TABLES)
-        .map((fields) => questions(fields, lang))
+        .slice(0, most)
+        .map((fields) => questions(fields, lang, all))
         .join('') +
-      (tables.length > TABLES ? `${t.moreTables(tables.length - TABLES)}\n` : '') +
-      `${t.toCheckHow}\n`;
+      (tables.length > most ? `${t.moreTables(tables.length - most)}\n` : '') +
+      `${t.toCheckHow}\n` +
+      (tables.some((fields) => fields.length >= GROUPED) ? `${t.oneLineOneTable}\n` : '');
   }
   if (notAssessed.length > 0)
     out +=
       `\n${t.notAssessed(notAssessed.length)}\n` +
       notAssessed
-        .slice(0, TABLES)
+        .slice(0, most)
         .map(
           ({ table, columns, location }) =>
             `  ${printable(table)}  ${at(location)}  ${decision(table, columns, ignoring(t))}\n`,
         )
         .join('') +
-      (notAssessed.length > TABLES ? `${t.moreTables(notAssessed.length - TABLES)}\n` : '') +
+      (notAssessed.length > most ? `${t.moreTables(notAssessed.length - most)}\n` : '') +
       `${t.notAssessedHow}\n`;
   if (notChecked.length > 0)
     out +=

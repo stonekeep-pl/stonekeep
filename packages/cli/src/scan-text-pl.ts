@@ -45,6 +45,10 @@ export interface ScanTexts {
   unmappedField: (id: string, category: string, confidence: string) => string;
   changedField: (id: string, was: string, is: string) => string;
   moreTables: (n: number) => string;
+  /** Said under the questions: what one pasted line does, and what it never does. */
+  oneLineOneTable: string;
+  /** Decisions "no personal data" whose reason is still the empty one of the pasted line. */
+  noReason: (n: number) => string;
   why: Record<FieldToCheck['why'], string>;
   maybe: (category: string) => string;
   notChecked: (n: number) => string;
@@ -195,7 +199,12 @@ export const PL: ScanTexts = {
     'Mapę zapisała starsza wersja Stonekeep i usunęła z niej typy kolumn, o których zdecydowano. Uruchom „stonekeep scan” w tej wersji i zapisz mapę, a starszą zaktualizuj u wszystkich.',
   passedOrder: (columns) =>
     `Kolumny uznane za porządkowe (klucze, daty zapisu, liczniki): ${columns}.`,
-  moreTables: (n) => `  ... i jeszcze tabele: ${n} (pełna lista: --json)`,
+  moreTables: (n) =>
+    `  ... i jeszcze tabele: ${n} (wszystkie, z wierszami do wklejenia: stonekeep scan --pytania; pełna lista: --json)`,
+  oneLineOneTable:
+    'Jeden wklejony wiersz rozstrzyga tylko kolumny, które wymienia. Nowa kolumna w tej tabeli wróci jako pytanie, a tego, co znaleziono, wiersz nie zmienia.',
+  noReason: (n) =>
+    `Kolumny uznane za wolne od danych osobowych bez podanego powodu: ${n}. Decyzje obowiązują. W stonekeep.config.json mają puste „powód: ”. Dopisz tam, dlaczego tak jest i kto tak zdecydował.`,
   maybe: (category) => ` (może: ${category})`,
   notChecked: (n) =>
     `Nie sprawdzono: ${n}. Te miejsca Stonekeep widział, ale nie umie ich odczytać:`,
