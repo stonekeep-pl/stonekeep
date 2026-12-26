@@ -25,12 +25,29 @@
   that are older than the project, with the reason, and leaves the others valid: exit code 1. A renamed
   table makes nothing older. An activity that left the record says where its fields are now.
   See [dpia.md](packages/docs/dpia.md); the example is `examples/sklep-rumianek`.
+- **The controller assesses and decides, the officer advises.** No decision (`potrzeba`, `stanowisko`,
+  `konsultacje`, `zakoncz`) is written in the role of the data protection officer, and the role that decided
+  cannot give the officer's advice (Art. 35(1) and (2), 38(6), 39(1)(c)). `dpia stanowisko` records whether
+  the controller follows the advice, with the reason when not; the document prints it and says who assessed.
+- **A measure that does not work yet lowers nothing today.** Such a risk has two residual values, today and
+  after the measure; the summary follows today's, and the assessment can only be closed conditionally
+  ("Ocena zakończona warunkowo: ... do <day>"). A deadline needs a responsible role. The state of measures and
+  the author of an entry are part of the fingerprints: a hand edit ends `dpia sprawdz` with 1. A fingerprint
+  is no signature; git history is what shows who wrote.
+- **Personal data that no activity names.** `dpia sprawdz` lists tables with personal data outside the record
+  and ends with 1; a table joined by a foreign key to an assessed activity sends that assessment back.
+- **More asked, less typed.** A "yes" to scoring or automated decisions proposes two risks and asks which
+  exception of Art. 22(2) applies. The condition of Art. 9(2) is printed, and (h) asks who is bound by
+  secrecy (Art. 9(3)). Without a complete `flows` report a person says what was checked in the code. The
+  risks end with "Czy są inne ryzyka dla osób?". Every residual severity of 4 is named beside the Art. 36
+  question. A "does not occur" whose facts changed is answered anew. Criteria of the UODO list and of WP 248
+  are counted together, equal ones once. In the guide a clean pass of the example is 69 prompts, was about 84.
 - **`stonekeep ropa przetwarzajacy`: the record of a processor (Art. 30(2)), in Polish.** A person writes
   `stonekeep.ropa-processor.yaml` (`--init` gives a start); the command prints the record with the four parts
-  of the paragraph for every controller and, with `--strict`, ends with 1 while a part is left open.
+  of the paragraph for every controller and, with `--strict`, ends with 1 while a part is left open. Safeguards of a
+  transfer are required only for transfers under the second subparagraph of Art. 49(1) (`art49Second: true`).
 
 ## 0.10.0 (2026-12-25)
-
 
 ### In short, for a project on 0.9.0
 

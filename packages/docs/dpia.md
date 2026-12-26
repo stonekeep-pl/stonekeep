@@ -16,8 +16,10 @@ zgodności z RODO. Dokument, który drukuje, jest projektem dla człowieka. To n
   pojedynczych pól z polityki pól (`stonekeep.policy.yaml`). Każdy fakt ma źródło: plik i wiersz albo
   nazwę pliku rejestru. Faktów nie wpisuje się ręcznie do oceny.
 - **Ocenia człowiek.** Program pyta tylko o to, czego z projektu nie widać: opis i skalę, niezbędność,
-  prawdopodobieństwo i wagę, środki, zalecenia inspektora, decyzję. Każda odpowiedź ma rolę (`--role IOD`)
-  i dzień. To rola, nie nazwisko i nie adres e-mail: plik trafia do repozytorium.
+  prawdopodobieństwo i wagę, środki, zalecenia inspektora, decyzję. Każda odpowiedź ma rolę
+  (`--role "kierownik sklepu"`) i dzień. To rola, nie nazwisko i nie adres e-mail: plik trafia do
+  repozytorium.
+- **Ocenia i decyduje administrator, inspektor doradza.** Zobacz „Kto co robi” niżej.
 - **Żadnego automatycznego wyniku.** Wstępna ocena mówi „wskazuje na potrzebę", „nie wskazuje" albo „brak
   odpowiedzi". Ryzyka program proponuje z faktów, ale poziomu nie wylicza i niczego nie mnoży.
 - **Wie, kiedy jest nieaktualna.** Każda odpowiedź pamięta stan faktów, na którym ją podano. Po zmianie
@@ -32,14 +34,20 @@ zgodności z RODO. Dokument, który drukuje, jest projektem dla człowieka. To n
 Potrzebne są mapa danych (`stonekeep scan`) i rejestr czynności (`stonekeep ropa --init`).
 
 **Najprościej: samo `stonekeep dpia`.** Na terminalu polecenie pyta, o którą czynność chodzi i jaka jest
-twoja rola, a potem prowadzi po kolei: pytania wstępnej oceny, decyzja, opis, ryzyka, inspektor, art. 36,
-zakończenie i dzień następnego przeglądu. Po zmianie w projekcie pokazuje, co się zmieniło, i pyta, czy
+twoja rola, a potem prowadzi po kolei: pytania wstępnej oceny, decyzja, opis, ryzyka, pytanie o inne
+ryzyka, inspektor, stanowisko wobec jego zaleceń, art. 36, zakończenie i dzień następnego przeglądu. Po zmianie w projekcie pokazuje, co się zmieniło, i pyta, czy
 dotychczasowa odpowiedź nadal jest prawdziwa.
 
 - Każda odpowiedź jest zapisywana od razu. `k` kończy na dziś, `p` pomija pytanie, Ctrl+C niczego nie
   traci. Następne uruchomienie wraca do miejsca, w którym skończyłeś.
-- Sam Enter nigdy nie odpowiada na pytanie, które wymaga oceny: polecenie pyta jeszcze raz. Enter kończy
-  tylko listę środków albo wybór, który niczego nie ocenia.
+- Sam Enter nigdy nie odpowiada na pytanie, które wymaga oceny albo stwierdza fakt: polecenie pyta jeszcze
+  raz. Dotyczy to także pytania „Czy ten środek już działa? [tak/nie]”. Enter kończy tylko listę środków
+  albo wybór, który niczego nie ocenia.
+- Przy ryzyku najpierw wpisujesz środki, potem wartości. Prawdopodobieństwo i wagę podajesz w jednym
+  wierszu, na przykład `3 4`. Czyste przejście przykładu to 69 pytań (wcześniej około 84): 13 wstępnej
+  oceny, 9 o decyzji i opisie, 37 o sześciu ryzykach z jednym środkiem każde, reszta o inspektorze,
+  art. 36 i zakończeniu.
+- W roli inspektora polecenie pyta tylko o zalecenia. W innej roli nie prosi o ich wpisanie.
 - W potoku i w CI nie ma kogo pytać: `stonekeep dpia` drukuje stan każdej czynności i następne polecenie.
 
 ```bash
@@ -52,32 +60,60 @@ Polecenia niżej robią to samo krok po kroku i nadają się do skryptów.
 # 1. Czy ocena jest potrzebna
 stonekeep dpia wstepna
 stonekeep dpia wstepna zlecenia-nfz
-stonekeep dpia kryterium zlecenia-nfz duza-skala nie --role IOD --uwaga "około 400 zleceń rocznie"
-stonekeep dpia kryterium zlecenia-nfz pozostale nie --role IOD
+stonekeep dpia kryterium zlecenia-nfz duza-skala nie --role "kierownik sklepu" --uwaga "około 400 zleceń rocznie"
+stonekeep dpia kryterium zlecenia-nfz pozostale nie --role "kierownik sklepu"
 stonekeep dpia potrzeba zlecenia-nfz tak --role "właściciel sklepu" --reason "dane o zdrowiu pacjentów"
 
 # 2. Czego program nie wie
 stonekeep dpia pytania zlecenia-nfz
-stonekeep dpia odpowiedz zlecenia-nfz niezbednosc "PESEL i rozpoznanie są wymagane do rozliczenia refundacji." --role IOD
+stonekeep dpia odpowiedz zlecenia-nfz niezbednosc "PESEL i rozpoznanie są wymagane do rozliczenia refundacji." --role "kierownik sklepu"
 
 # 3. Ryzyko dla osób
 stonekeep dpia ryzyka zlecenia-nfz
-stonekeep dpia ryzyko zlecenia-nfz zdrowie --prawdopodobienstwo 2 --waga 4 --srodek "rozpoznanie tylko w widoku zlecenia" --po-prawdopodobienstwo 1 --po-waga 4 --role IOD
-stonekeep dpia ryzyko zlecenia-nfz dane-wrazliwe-u-odbiorcy --nie-dotyczy --reason "jedynym odbiorcą jest NFZ" --role IOD
-stonekeep dpia ryzyko zlecenia-nfz --dodaj "Pomylenie pacjentów" --skutek "Wyrób dostaje inna osoba" --prawdopodobienstwo 2 --waga 3 --po-prawdopodobienstwo 2 --po-waga 3 --role IOD
+stonekeep dpia ryzyko zlecenia-nfz zdrowie --prawdopodobienstwo <1-4> --waga <1-4> --srodek "rozpoznanie tylko w widoku zlecenia" --po-prawdopodobienstwo <1-4> --po-waga <1-4> --role "kierownik sklepu"
+stonekeep dpia ryzyko zlecenia-nfz bez-okresu --nie-dotyczy --reason "okres wynika z przepisów o refundacji" --role "kierownik sklepu"
+stonekeep dpia ryzyko zlecenia-nfz --dodaj "Pomylenie pacjentów" --skutek "Wyrób dostaje inna osoba" --prawdopodobienstwo <1-4> --waga <1-4> --role "kierownik sklepu"
+stonekeep dpia ryzyko zlecenia-nfz --innych-nie-ma --role "kierownik sklepu"
 
-# 4. Inspektor, art. 36, decyzja, dokument
-stonekeep dpia iod zlecenia-nfz "Bez zastrzeżeń." --role IOD
-stonekeep dpia konsultacje zlecenia-nfz nie --role "właściciel sklepu" --reason "po środkach nie zostaje wysokie ryzyko"
+# 4. Inspektor, stanowisko administratora, art. 36, decyzja, dokument
+stonekeep dpia iod zlecenia-nfz "Zalecam przegląd uprawnień co pół roku." --role IOD
+stonekeep dpia stanowisko zlecenia-nfz tak --role "właściciel sklepu"
+stonekeep dpia konsultacje zlecenia-nfz nie --role "właściciel sklepu" --reason "po środkach nie zostaje wysokie ryzyko, bo ..."
 stonekeep dpia zakoncz zlecenia-nfz --role "właściciel sklepu"
-stonekeep dpia przeglad zlecenia-nfz --do 2027-12-21 --role IOD
+stonekeep dpia przeglad zlecenia-nfz --do 2027-12-21 --role "właściciel sklepu"
 stonekeep dpia dokument zlecenia-nfz --format html -o ocena-zlecenia-nfz.html
 
 # 5. W CI, po każdej zmianie
 stonekeep dpia sprawdz
 ```
 
+W miejscach `<1-4>` wpisujesz własną ocenę. Program nie podaje gotowych liczb, żeby nikt ich nie przepisał
+jako odpowiedzi.
+
 Gotowy przykład z plikami: [`examples/sklep-rumianek`](../../examples/sklep-rumianek/README.md).
+
+## Kto co robi
+
+Ocenę przeprowadza administrator (art. 35 ust. 1 RODO) i przy tym „konsultuje się z inspektorem ochrony
+danych, jeżeli został on wyznaczony” (ust. 2). Inspektor udziela zaleceń co do oceny i monitoruje jej
+wykonanie (art. 39 ust. 1 lit. c), a jego inne zadania nie mogą powodować konfliktu interesów (art. 38
+ust. 6). Inspektor, który sam ocenił ryzyko i sam zdecydował, opiniowałby własną pracę. Program pilnuje
+więc dwóch rzeczy:
+
+- **Rola inspektora nie podejmuje decyzji.** `potrzeba`, `stanowisko`, `konsultacje`, `zakoncz` i ich
+  potwierdzenie w roli inspektora kończą się kodem `2`. Za rolę inspektora program uznaje rolę, która
+  wydała zalecenia (`iod`), oraz rolę o nazwie IOD, DPO, ABI albo „inspektor ochrony danych”.
+  W drugą stronę: zaleceń inspektora nie przyjmie od roli, która zapisała którąś z decyzji.
+- **Rada, której administrator nie przyjmuje, jest w dokumencie.** Po zaleceniach inspektora administrator
+  odpowiada `stonekeep dpia stanowisko <czynność> tak|nie`; „nie” wymaga uzasadnienia (`--reason`). Bez tej
+  odpowiedzi oceny nie da się zakończyć. Nowe zalecenia pytają o stanowisko od nowa.
+
+Dokument podaje, które role odpowiadały i oceniały, kto doradzał i kto zdecydował. Gdy rola inspektora
+wpisała też odpowiedź albo ocenę ryzyka, program tego nie blokuje (w małej firmie inspektor często pomaga
+pisać), ale `sprawdz` i dokument mówią to wprost i przypominają art. 38 ust. 6.
+
+Program zna tylko nazwę roli, którą ktoś wpisał. Nie wie, kim ta osoba jest, i nie sprawdza, czy inspektor
+został wyznaczony. Zobacz też „Odcisk to nie podpis” niżej.
 
 ## Czy ocena jest potrzebna
 
@@ -94,9 +130,17 @@ Wynik:
 
 | Wynik                | Kiedy                                                                                               |
 | -------------------- | --------------------------------------------------------------------------------------------------- |
-| wskazuje na potrzebę | spełniony przypadek z art. 35 ust. 3 albo co najmniej dwa kryteria z wykazu UODO albo z WP 248      |
+| wskazuje na potrzebę | spełniony przypadek z art. 35 ust. 3 albo co najmniej dwa różne kryteria z wykazu UODO i z WP 248   |
 | brak odpowiedzi      | powyższe nie zachodzi, a na któreś pytanie nikt nie odpowiedział (albo odpowiedział „nie-ustalono") |
 | nie wskazuje         | na każde pytanie jest odpowiedź i powyższe nie zachodzi                                             |
+
+**Jak program liczy kryteria.** Wykaz UODO i wytyczne WP 248 liczy razem. Kryteria, które w obu źródłach
+mówią o tym samym (na przykład ocena i profilowanie: UODO nr 1 i WP 248 nr 1), liczy raz. Jedno kryterium
+tylko z wykazu i jedno tylko z wytycznych to dwa. Źródła nie mówią tego wprost: komunikat mówi
+o „przynajmniej dwóch z niżej wymienionych kryteriów”, czyli o własnej liście, a wytyczne o dwóch ze swoich
+dziewięciu. Komunikat stwierdza jednak, że wykaz wytyczne „uzupełnia i konkretyzuje”, więc liczenie razem
+jest ostrożniejszym odczytaniem: częściej wskazuje na potrzebę oceny, nigdy rzadziej. To umowa programu,
+nie przepis.
 
 To wskazanie, a nie rozstrzygnięcie. Oba źródła mówią, że dwa kryteria wystarczają „co do zasady" („in
 most cases") i że administrator może uznać ocenę za potrzebną także przy jednym. Dlatego decyzję zapisuje
@@ -110,14 +154,33 @@ oznaczają je uwagą „przeczytaj je w źródle".
 
 ## Pytania do człowieka
 
-| Pytanie       | O co chodzi                                                         | Część dokumentu           |
-| ------------- | ------------------------------------------------------------------- | ------------------------- |
-| `opis`        | jak przebiega przetwarzanie, kto ma dostęp                          | art. 35 ust. 7 lit. a     |
-| `skala`       | ile osób, jak długo, w jakim kontekście                             | art. 35 ust. 7 lit. a     |
-| `interes`     | prawnie uzasadniony interes (tylko gdy jest podstawą w rejestrze)   | art. 35 ust. 7 lit. a     |
-| `niezbednosc` | czy każda kategoria danych jest potrzebna do celu i przez ten okres | art. 35 ust. 7 lit. b     |
-| `prawa`       | jak osoby są informowane i jak realizują swoje prawa                | art. 35 ust. 7 lit. b i d |
-| `opinie-osob` | czy zasięgnięto opinii osób albo dlaczego nie (art. 35 ust. 9)      | udział                    |
+| Pytanie       | O co chodzi                                                                  | Kiedy                                             |
+| ------------- | ---------------------------------------------------------------------------- | ------------------------------------------------- |
+| `opis`        | jak przebiega przetwarzanie, skąd są dane, kto ma dostęp                     | zawsze                                            |
+| `skala`       | ile osób, jak długo, w jakim kontekście                                      | zawsze                                            |
+| `interes`     | prawnie uzasadniony interes                                                  | gdy jest podstawą w rejestrze                     |
+| `tajemnica`   | kto przetwarza dane i z czego wynika jego tajemnica zawodowa (art. 9 ust. 3) | gdy rejestr podaje art. 9 ust. 2 lit. h           |
+| `art22`       | który wyjątek z art. 22 ust. 2 pozwala na decyzję bez człowieka              | gdy na pytanie o decyzje automatyczne padło „tak” |
+| `drogi`       | dokąd kod wysyła dane poza bazę i skąd to wiadomo                            | gdy nie ma pełnego raportu `stonekeep flows`      |
+| `niezbednosc` | czy każda kategoria danych jest potrzebna do celu i przez ten okres          | zawsze                                            |
+| `prawa`       | jak osoby są informowane i jak realizują swoje prawa                         | zawsze                                            |
+| `opinie-osob` | czy zasięgnięto opinii osób albo dlaczego nie (art. 35 ust. 9)               | zawsze                                            |
+
+`prawa` należą w dokumencie do części o niezbędności i proporcjonalności (art. 35 ust. 7 lit. b):
+załącznik 2 do WP 248 wymienia tam środki służące prawom osób.
+
+**Przesłanka z art. 9 ust. 2.** Rejestr czynności ma ją w polu `specialCategoryConditions`. Dokument
+drukuje ją w faktach obok podstawy prawnej z art. 6. Zmiana przesłanki w rejestrze odsyła `tajemnica` do
+ponownej odpowiedzi.
+
+**Art. 22.** Pytanie wymienia trzy wyjątki z ust. 2: umowę, przepis prawa i wyraźną zgodę. Prawnie
+uzasadniony interes (art. 6 ust. 1 lit. f) do nich nie należy i pytanie mówi to wprost.
+
+**Drogi danych w kodzie.** Bez raportu `stonekeep flows` (`--drogi`) program nie wie, czy kod wysyła dane
+do logów, wiadomości albo usług zewnętrznych. Raport może też być niepełny: pliku nie dało się przeczytać,
+język nie jest analizowany, zapytania nie udało się przypisać do tabeli. Program pokazuje wtedy te miejsca
+(„Czego raport dróg nie przeczytał”) i w obu przypadkach wymaga odpowiedzi człowieka: co sprawdzono i jak.
+Tylko pełny raport zdejmuje to pytanie.
 
 ## Ryzyko dla osób
 
@@ -137,30 +200,62 @@ proponuje z faktów i przy każdym pokazuje, z których:
 | `bez-okresu`                                               | brak okresu przechowywania w rejestrze                     |
 | `dane-w-logach`, `usluga-ai`, `nieznany-odbiorca-w-kodzie` | tylko z raportem `stonekeep flows` podanym przez `--drogi` |
 
-Własne ryzyko dodaje `--dodaj`. Ryzyko, które nie dotyczy czynności, zamyka `--nie-dotyczy --reason`.
+Dwa ryzyka wynikają z odpowiedzi wstępnej oceny, nie z plików:
 
-Środek, który jeszcze nie działa, dostaje termin i rolę osoby, która za niego odpowiada. Obie opcje
-dotyczą środka podanego tuż przed nimi:
+| Ryzyko                  | Kiedy program je proponuje                           |
+| ----------------------- | ---------------------------------------------------- |
+| `bledna-ocena`          | „tak” na pytanie o ocenę albo profilowanie osób      |
+| `decyzja-bez-czlowieka` | „tak” na pytanie o decyzje zautomatyzowane (art. 22) |
+
+Własne ryzyko dodaje `--dodaj`. Ryzyko, które nie dotyczy czynności, zamyka `--nie-dotyczy --reason`.
+Lista propozycji nie jest zamknięta, więc analizę kończy pytanie „Czy są inne ryzyka dla osób?”:
+odpowiedzią jest własne ryzyko albo `stonekeep dpia ryzyko <czynność> --innych-nie-ma`. Bez niej oceny nie
+da się zakończyć.
+
+### Środek, który jeszcze nie działa
+
+Środek w toku ma termin i rolę osoby, która za niego odpowiada. Obie opcje są wymagane i dotyczą środka
+podanego tuż przed nimi. Nazwa środka musi być nazwą: same cyfry program odrzuca.
 
 ```bash
-stonekeep dpia ryzyko zlecenia-nfz tozsamosc --prawdopodobienstwo 2 --waga 3 --srodek "PESEL zamaskowany w panelu" --srodek "szyfrowanie kolumny z numerem PESEL" --termin 2027-03-31 --odpowiada programista --po-prawdopodobienstwo 1 --po-waga 3 --role IOD
-stonekeep dpia ryzyko zlecenia-nfz tozsamosc --wykonano 2 --role IOD
+stonekeep dpia ryzyko zlecenia-nfz tozsamosc --prawdopodobienstwo <1-4> --waga <1-4> --srodek "PESEL zamaskowany w panelu" --srodek "szyfrowanie kolumny z numerem PESEL" --termin 2027-03-31 --odpowiada programista --dzis-prawdopodobienstwo <1-4> --dzis-waga <1-4> --po-prawdopodobienstwo <1-4> --po-waga <1-4> --role "kierownik sklepu"
+stonekeep dpia ryzyko zlecenia-nfz tozsamosc --wykonano 2 --role programista
 ```
 
-Dokument i `sprawdz` pokazują środki w toku z terminem. Gdy termin minie, `sprawdz` kończy się kodem `1`,
-a ocena przestaje być „zakończona”: ocena po środkach liczyła na środek, którego nie ma. `--wykonano <nr>`
-zapisuje, że środek działa; zalecenia inspektora i decyzja nie wymagają wtedy ponownego potwierdzenia.
+Środek, którego jeszcze nie ma, niczego dziś nie zmniejsza. Dlatego ryzyko ma wtedy dwie wartości po
+środkach: **dziś**, ze środkami, które już działają (`--dzis-…`), i **po wdrożeniu** wszystkich. Dokument
+pokazuje obie, a podsumowanie i wskazania przy art. 36 biorą dzisiejszą. Ocenę można wtedy zakończyć tylko
+warunkowo: dokument mówi „Ocena zakończona warunkowo: jeden środek ma zacząć działać do 2027-03-31”,
+nigdy samo „Ocena zakończona”.
 
-Skala ma cztery stopnie, osobno dla prawdopodobieństwa i dla wagi skutku, osobno przed środkami i po nich.
-Znaczenie stopni jest wypisane w dokumencie. Program sprawdza tylko spójność: obie wartości są wymagane,
-wartość po środkach nie może być wyższa niż przed nimi, a bez środków nie może być niższa. Jedna umowa
-dokumentu: ryzyko, które po środkach ma prawdopodobieństwo i wagę co najmniej 3, dostaje oznaczenie
-„wskazuje na wysokie ryzyko szczątkowe" obok pytania o art. 36. Odpowiedź na to pytanie i tak daje człowiek.
+Gdy termin minie, `sprawdz` kończy się kodem `1`, a ocena przestaje być zakończona. `--wykonano <nr>`
+zapisuje, że środek działa; odpowiedź o art. 36 i zakończenie wymagają wtedy potwierdzenia, bo zapadły przy
+innym stanie środków. Stan środków jest częścią odcisku tych wpisów: usunięcie terminu i roli ręcznie
+w pliku nie zamienia środka w działający, tylko daje kod `1` albo `2`.
+
+### Skala
+
+Skala ma cztery stopnie, osobno dla prawdopodobieństwa i dla wagi skutku. Znaczenie stopni jest wypisane
+w dokumencie. Program sprawdza tylko spójność: obie wartości są wymagane, wartość po środkach nie może być
+wyższa niż przed nimi, a bez działających środków nie może być niższa.
+
+Dokument wyróżnia przy pytaniu o art. 36 dwie rzeczy, żeby człowiek ich nie przeoczył: ryzyko, które dziś
+ma prawdopodobieństwo i wagę co najmniej 3, oraz **każde** ryzyko o wadze 4, także przy małym
+prawdopodobieństwie, bo skutek nieodwracalny zasługuje na namysł niezależnie od tego, jak rzadko się
+zdarza. To umowa programu, nie próg z przepisu. Lista stoi pod pytaniem, bez zdania, które podpowiadałoby
+odpowiedź; odpowiada człowiek.
+
+Ryzyko z odpowiedzią „nie występuje”, którego fakty się zmieniły (na przykład doszedł odbiorca), trzeba
+ocenić od nowa. `potwierdz` go nie przyjmie i nie zapisze wtedy niczego z całego polecenia.
 
 ## Kiedy ocena jest nieaktualna
 
-Art. 35 ust. 11 każe dokonać przeglądu „przynajmniej gdy zmienia się ryzyko". `stonekeep dpia sprawdz`
-porównuje fakty, na których podano każdą odpowiedź, z faktami z dzisiaj:
+Art. 35 ust. 11: „W razie potrzeby, przynajmniej gdy zmienia się ryzyko wynikające z operacji
+przetwarzania, administrator dokonuje przeglądu, by stwierdzić, czy przetwarzanie odbywa się zgodnie
+z oceną skutków dla ochrony danych”. Przegląd ma więc dwa pytania: czy zmieniło się ryzyko i czy
+przetwarzanie nadal wygląda tak, jak opisuje ocena. Na pierwsze program odpowiada w części, którą widać
+w plikach: `stonekeep dpia sprawdz` porównuje fakty, na których podano każdą odpowiedź, z faktami
+z dzisiaj. O drugie pyta człowieka w przeglądzie (`--odstepstwo`).
 
 | Zmiana w projekcie                            | Co trzeba przejrzeć                                                               |
 | --------------------------------------------- | --------------------------------------------------------------------------------- |
@@ -172,9 +267,37 @@ porównuje fakty, na których podano każdą odpowiedź, z faktami z dzisiaj:
 | zmienił się zestaw spełnionych kryteriów      | decyzja, czy ocena jest potrzebna                                                 |
 | tabela zmieniła nazwę, kolumny te same        | nic; polecenie odnotowuje zmianę nazwy                                            |
 | czynności nie ma już w rejestrze              | cała ocena; polecenie mówi, w których czynnościach są teraz jej pola              |
+| zmiana przesłanki z art. 9 ust. 2             | `tajemnica`                                                                       |
+| raport dróg zaczął albo przestał być pełny    | `drogi`                                                                           |
+| tabela z danymi osobowymi poza rejestrem      | patrz „Dane osobowe poza rejestrem” niżej                                         |
 
-Zalecenia inspektora, odpowiedź o art. 36 i decyzja o zakończeniu dotyczą całości. Gdy którakolwiek
-odpowiedź pod nimi się zmieni, wymagają potwierdzenia, ale dopiero po niej.
+Zalecenia inspektora, stanowisko administratora, odpowiedź o art. 36 i decyzja o zakończeniu dotyczą
+całości. Gdy którakolwiek odpowiedź pod nimi się zmieni, wymagają potwierdzenia, ale dopiero po niej.
+Zalecenia potwierdza rola, która je wydała; pozostałe trzy administrator.
+
+### Dane osobowe poza rejestrem
+
+Ocena obejmuje tabele, które rejestr przypisuje czynności. Nowa tabela z numerem PESEL, której nie ma
+w żadnej czynności, nie zmienia więc żadnej odpowiedzi. Żeby nie przeszła niezauważona:
+
+- `stonekeep dpia sprawdz` wymienia każdą tabelę z polami danych osobowych, której nie ma w żadnej
+  czynności rejestru, i kończy się kodem `1`. To samo dotyczy tabeli wyjętej z rejestru.
+- Gdy taką tabelę łączy klucz obcy z tabelą ocenionej czynności, ocena tej czynności wraca do ponownego
+  przejrzenia i nie jest „zakończona”. Tego wpisu nie da się potwierdzić: tabelę trzeba dopisać do
+  czynności w rejestrze (wtedy program pyta o odpowiedzi, których dotyczy) albo do innej czynności.
+
+Klucze obce program czyta ze schematu projektu (migracje, Prisma i inne źródła `stonekeep scan`). Powiązania,
+którego w schemacie nie ma, nie widzi.
+
+### Odcisk to nie podpis
+
+Decyzje i zalecenia mają w pliku pole `covers`: skrót treści, których dotyczą, roli i dnia. Zmiana
+odpowiedzi, stanu środka, autora (`by:`) albo słów samego wpisu ręcznie w pliku sprawia, że odcisk
+przestaje pasować: `sprawdz` kończy się kodem `1` i wpis wymaga potwierdzenia.
+
+Odcisk wykrywa pomyłkę i niedbałą poprawkę. **Nie jest podpisem** i niczego nie dowodzi: kto zna sposób
+liczenia, policzy go od nowa. Tego, kto i kiedy naprawdę zapisał odpowiedź, dowodzi historia pliku
+w git (autor i data commitu, najlepiej z podpisanymi commitami i przeglądem zmian), a nie pole `by`.
 
 Odpowiedź, która po zmianie nadal jest prawdziwa, potwierdza `stonekeep dpia potwierdz <czynność> <część>
 --role …`. Inną trzeba podać od nowa. Po podziale czynności `stonekeep dpia przenies <stara> <nowa>`
@@ -185,16 +308,17 @@ przechodzą, bo dotyczyły innej czynności.
 
 Dzień następnego przeglądu ustawia człowiek: `stonekeep dpia przeglad <czynność> --do <data> --role …`.
 Dopóki ten dzień nie nadszedł, można go przesunąć. Gdy minie, `sprawdz` kończy się kodem `1`, a przegląd
-wymaga trzech odpowiedzi o tym, czego nie pokazuje żaden plik projektu:
+wymaga czterech odpowiedzi o tym, czego nie pokazuje żaden plik projektu:
 
-| Opcja        | Pytanie                                                            | „tak” odsyła do ponownego przejrzenia |
-| ------------ | ------------------------------------------------------------------ | ------------------------------------- |
-| `--skala`    | czy zmieniła się liczba osób albo zakres danych                    | `skala`                               |
-| `--uzycie`   | czy tych samych danych używa się w nowy sposób albo do nowego celu | `opis`, `niezbednosc`                 |
-| `--dostawca` | czy doszedł dostawca albo odbiorca, którego nie ma w rejestrze     | `opis`, `prawa`                       |
+| Opcja          | Pytanie                                                            | „tak” odsyła do ponownego przejrzenia |
+| -------------- | ------------------------------------------------------------------ | ------------------------------------- |
+| `--skala`      | czy zmieniła się liczba osób albo zakres danych                    | `skala`                               |
+| `--uzycie`     | czy tych samych danych używa się w nowy sposób albo do nowego celu | `opis`, `niezbednosc`                 |
+| `--dostawca`   | czy doszedł dostawca albo odbiorca, którego nie ma w rejestrze     | `opis`, `prawa`                       |
+| `--odstepstwo` | czy przetwarzanie odbiega od tego, co opisuje ocena                | `opis`, `niezbednosc`                 |
 
 ```bash
-stonekeep dpia przeglad zlecenia-nfz --do 2028-12-21 --skala tak --uzycie nie --dostawca nie --role IOD
+stonekeep dpia przeglad zlecenia-nfz --do 2028-12-21 --skala tak --uzycie nie --dostawca nie --odstepstwo nie --role "właściciel sklepu"
 ```
 
 W czynności, dla której zdecydowano, że oceny się nie przeprowadza, „tak” odsyła do ponownego przejrzenia
@@ -208,18 +332,18 @@ trzeba, ale niczego nie ukrywa.
 
 Kody wyjścia `sprawdz`:
 
-| Kod | Znaczenie                                                                                          |
-| --- | -------------------------------------------------------------------------------------------------- |
-| `0` | każda odpowiedź dotyczy obecnego stanu projektu                                                    |
-| `1` | odpowiedź jest starsza niż projekt albo czeka na potwierdzenie; minął termin przeglądu albo środka |
-| `2` | błąd użycia: brak rejestru, uszkodzony plik odpowiedzi, nieznana czynność                          |
-| `4` | nic się nie zestarzało, ale brakuje odpowiedzi (z `--tylko-zmiany` ten przypadek daje `0`)         |
+| Kod | Znaczenie                                                                                                                       |
+| --- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `0` | każda odpowiedź dotyczy obecnego stanu projektu                                                                                 |
+| `1` | odpowiedź jest starsza niż projekt albo czeka na potwierdzenie; minął termin przeglądu albo środka; dane osobowe poza rejestrem |
+| `2` | błąd użycia: brak rejestru, uszkodzony plik odpowiedzi, nieznana czynność                                                       |
+| `4` | nic się nie zestarzało, ale brakuje odpowiedzi (z `--tylko-zmiany` ten przypadek daje `0`)                                      |
 
 ## Dokument
 
 Kolejność jest dla czytelnika, właściciela albo inspektora: stan oceny, „W skrócie” na jednym ekranie (jakie
-dane, czyje, ile ryzyk, które po środkach wskazują na wysokie, co jest otwarte, kto zdecydował i kiedy,
-następny przegląd), otwarte pytania, jedna tabela wszystkich ryzyk, a dopiero potem części z art. 35 ust. 7.
+dane, czyje, ile ryzyk, które dziś mają obie wartości co najmniej 3 albo wagę 4, środki w toku, co jest
+otwarte, kto oceniał, kto doradzał, kto zdecydował i kiedy, następny przegląd), otwarte pytania, jedna tabela wszystkich ryzyk, a dopiero potem części z art. 35 ust. 7.
 Punkt 1 pokazuje wynik wstępnej oceny, kryteria, które są spełnione, ze źródłem, i decyzję. Pełne listy
 14 pytań i 24 kryteriów są w załączniku na końcu. Strona HTML drukuje się na A4 bez przeciętych wierszy,
 a na telefonie każda wartość ma przy sobie nazwę swojej kolumny.
@@ -227,7 +351,8 @@ a na telefonie każda wartość ma przy sobie nazwę swojej kolumny.
 ## Plik `stonekeep.dpia.yaml`
 
 Jeden plik na projekt, do przeglądu w git. Dla każdej czynności: odpowiedzi wstępnej oceny, decyzja,
-odpowiedzi na pytania, ryzyka, zalecenia inspektora, odpowiedź o art. 36, decyzja o zakończeniu oraz lista
+odpowiedzi na pytania, ryzyka, zalecenia inspektora, stanowisko administratora, odpowiedź o art. 36,
+decyzja o zakończeniu oraz lista
 `facts`, czyli stany faktów, na których podano odpowiedzi. Komentarze w pliku zostają przy zapisie. Stanów
 `facts` nie poprawia się ręcznie: odpowiedź, która wskazuje stan nieobecny w pliku, jest błędem (kod `2`),
 a nie pustą oceną.
@@ -237,16 +362,24 @@ a nie pustą oceną.
 Sprawdzone 26 grudnia 2026 r. w źródłach pierwotnych. Program nie pobiera tych stron; cytuje tylko to, co
 tu opisano.
 
-| Źródło                                                                                                       | Co z niego wzięto                                                                                                                                                                                                      | Gdzie czytano                                                                                                                                                         |
-| ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| RODO, art. 35 ust. 1 do 11, art. 36 ust. 1 do 3, art. 37 ust. 1, art. 39 ust. 1 lit. c                       | części oceny z art. 35 ust. 7 lit. a do d, konsultacja z inspektorem (ust. 2), trzy przypadki z ust. 3, opinia osób (ust. 9), przegląd (ust. 11), uprzednie konsultacje i terminy organu (8 tygodni, przedłużenie o 6) | polski tekst z Dz. Urz. UE L 119 z 4.5.2016 w kopii Urzędu Publikacji UE: `publications.europa.eu/resource/cellar/3e485e15-11bd-11e6-ba9a-01aa75ed71a1.0018.03/DOC_1` |
-| Komunikat Prezesa UODO z 17 czerwca 2019 r., M.P. 2019 poz. 666, ogłoszony 8 lipca 2019 r.                   | dwanaście kryteriów (nagłówki dosłownie), zasada „co do zasady przynajmniej dwa", przykłady nie są wyczerpujące; komunikat zastąpił wykaz z 17 sierpnia 2018 r. (M.P. poz. 827)                                        | [monitorpolski.gov.pl/MP/2019/666](https://monitorpolski.gov.pl/MP/2019/666), plik PDF                                                                                |
-| Strona UODO o wykazie (z 31 marca 2025 r.)                                                                   | potwierdzenie: 12 kryteriów, zasada dwóch, wykaz uzupełnia WP 248                                                                                                                                                      | [uodo.gov.pl/en/553/1882](https://uodo.gov.pl/en/553/1882)                                                                                                            |
-| Wytyczne WP 248 rev.01 Grupy Roboczej Art. 29, przyjęte 4 kwietnia 2017 r., zmienione 4 października 2017 r. | dziewięć kryteriów (s. 9 do 11), „w większości przypadków" dwa, dokumentowanie powodów braku oceny, ocena jako proces ciągły, załącznik 2                                                                              | [ec.europa.eu/newsroom/article29/items/611236](https://ec.europa.eu/newsroom/article29/items/611236), tekst angielski                                                 |
-| Zatwierdzenie WP 248 przez EROD 25 maja 2018 r.                                                              | wytyczne nadal obowiązują jako wytyczne EROD                                                                                                                                                                           | [edpb.europa.eu](https://www.edpb.europa.eu/our-work-tools/our-documents/guidelines/data-protection-impact-assessments-high-risk-processing_en)                       |
+| Źródło                                                                                                              | Co z niego wzięto                                                                                                                                                                                                      | Gdzie czytano                                                                                                                                                         |
+| ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RODO, art. 35 ust. 1 do 11, art. 36 ust. 1 do 3, art. 37 ust. 1, art. 39 ust. 1 lit. c                              | części oceny z art. 35 ust. 7 lit. a do d, konsultacja z inspektorem (ust. 2), trzy przypadki z ust. 3, opinia osób (ust. 9), przegląd (ust. 11), uprzednie konsultacje i terminy organu (8 tygodni, przedłużenie o 6) |
+| RODO, art. 9 ust. 2 lit. h i ust. 3, art. 22 ust. 1 do 4, art. 38 ust. 3 i 6, art. 30 ust. 1 lit. e i ust. 2 lit. c | tajemnica zawodowa jako warunek lit. h; trzy wyjątki z art. 22 ust. 2 (umowa, przepis, wyraźna zgoda); inspektor bez konfliktu interesów; dokumentacja zabezpieczeń tylko dla przekazań z art. 49 ust. 1 akapit drugi  | polski tekst z Dz. Urz. UE L 119 z 4.5.2016 w kopii Urzędu Publikacji UE: `publications.europa.eu/resource/cellar/3e485e15-11bd-11e6-ba9a-01aa75ed71a1.0018.03/DOC_1` |
+| Komunikat Prezesa UODO z 17 czerwca 2019 r., M.P. 2019 poz. 666, ogłoszony 8 lipca 2019 r.                          | dwanaście kryteriów (nagłówki dosłownie), zasada „co do zasady przynajmniej dwa", przykłady nie są wyczerpujące; komunikat zastąpił wykaz z 17 sierpnia 2018 r. (M.P. poz. 827)                                        | [monitorpolski.gov.pl/MP/2019/666](https://monitorpolski.gov.pl/MP/2019/666), plik PDF                                                                                |
+| Strona UODO o wykazie (z 31 marca 2025 r.)                                                                          | potwierdzenie: 12 kryteriów, zasada dwóch, wykaz uzupełnia WP 248                                                                                                                                                      | [uodo.gov.pl/en/553/1882](https://uodo.gov.pl/en/553/1882)                                                                                                            |
+| Wytyczne WP 248 rev.01 Grupy Roboczej Art. 29, przyjęte 4 kwietnia 2017 r., zmienione 4 października 2017 r.        | dziewięć kryteriów (s. 9 do 11), „w większości przypadków" dwa, dokumentowanie powodów braku oceny, ocena jako proces ciągły, załącznik 2                                                                              | [ec.europa.eu/newsroom/article29/items/611236](https://ec.europa.eu/newsroom/article29/items/611236), tekst angielski                                                 |
+| Zatwierdzenie WP 248 przez EROD 25 maja 2018 r.                                                                     | wytyczne nadal obowiązują jako wytyczne EROD                                                                                                                                                                           | [edpb.europa.eu](https://www.edpb.europa.eu/our-work-tools/our-documents/guidelines/data-protection-impact-assessments-high-risk-processing_en)                       |
 
 Czego nie udało się sprawdzić albo co jest nasze:
 
+- **Art. 35 ust. 3 lit. b po polsku.** Tekst z Dz. Urz. UE L 119 z 4.5.2016, który czytano, mówi o danych
+  „dotyczących wyroków skazujących i naruszeń prawa”. Komunikat Prezesa UODO (M.P. 2019 poz. 666,
+  kryterium 4) mówi o „wyrokach skazujących i czynach zabronionych”, co odpowiada sprostowaniu polskiego
+  tekstu RODO z 2018 r. Samego sprostowania nie udało się otworzyć (strona EUR-Lex zwróciła pustą treść),
+  więc program używa słów komunikatu, który czytano, a zgodność ze sprostowaniem jest **niesprawdzona**.
+- **Liczenie kryteriów z dwóch źródeł razem** to nasze odczytanie; zobacz „Jak program liczy kryteria”.
+- **Wyróżnienie wagi 4** przy art. 36 i **dwie wartości ryzyka** (dziś i po wdrożeniu) to umowa programu.
 - **eur-lex.europa.eu i isap.sejm.gov.pl** nie dały się odczytać maszynowo (pusta strona, pytanie
   o człowieka). Tekst RODO czytano w kopii Urzędu Publikacji UE, komunikat w Monitorze Polskim. Sprostowań
   do polskiego tekstu RODO nie porównano.
@@ -273,7 +406,12 @@ zmienia. Program opisuje wyłącznie art. 35 w brzmieniu z Dz. Urz. UE L 119.
   użycia tych samych danych ani zmiany u dostawcy: o to pyta człowieka w przeglądzie i zapisuje, co
   usłyszał.
 - Drogi danych w kodzie (logi, usługi AI) są faktami tylko wtedy, gdy podasz raport `stonekeep flows`
-  przez `--drogi`. Bez raportu program nie zgaduje i pisze, że dróg nie porównał.
+  przez `--drogi`. Bez raportu albo z raportem niepełnym program nie zgaduje: pyta człowieka (`drogi`)
+  i zapisuje, co usłyszał. Tej odpowiedzi nie sprawdza.
+- Rozdział ról opiera się na nazwie roli, którą ktoś wpisał. Program nie wie, kim jest osoba przy
+  klawiaturze; dowodem autorstwa jest historia w git.
+- Dane poza rejestrem program widzi tylko jako pola, które skaner rozpoznał jako dane osobowe, a powiązanie
+  tylko jako klucz obcy w schemacie.
 - Ocena dotyczy jednej czynności z rejestru. Jednej oceny dla kilku podobnych czynności (art. 35 ust. 1
   zdanie drugie) nie ma.
 - Nie ma katalogu zagrożeń ani zasobów, wyceny ryzyka dla firmy ani obiegu akceptacji. O terminach

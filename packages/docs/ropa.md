@@ -120,9 +120,12 @@ controllers:
 The record has the four parts of Art. 30(2): (a) the processor, each controller, their representatives
 and data protection officers, (b) the categories of processing for each controller, (c) transfers to
 third countries with their safeguards, (d) a general description of the security measures of Art. 32(1).
-A `TODO` left in the file and a transfer without `safeguard` are open points: `--strict` ends with 1.
-A missing officer or missing measures are notes, because the paragraph asks for them "where applicable"
-and "where possible". Options: `--projekt`, `--rejestr`, `--format md|json`, `--date`, `-o`.
+A `TODO` left in the file is an open point: `--strict` ends with 1. Art. 30(2)(c) asks for "the
+documentation of suitable safeguards" only "in the case of transfers referred to in the second subparagraph
+of Article 49(1)". So a transfer marked `art49Second: true` without `safeguard` is an open point, and any
+other transfer without `safeguard` is a note: the record does not need the description, though the transfer
+still needs a ground of Chapter V. A missing officer or missing measures are notes too, because the
+paragraph asks for them "where applicable" and "where possible". Options: `--projekt`, `--rejestr`, `--format md|json`, `--date`, `-o`.
 
 The content of Art. 30(2) was read on 26 December 2026 in the Polish text of OJ L 119 (copy of the
 Publications Office); the reading tool gave points (a) to (d) in its own words, so the headings of the
