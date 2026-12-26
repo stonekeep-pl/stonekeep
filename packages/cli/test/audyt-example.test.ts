@@ -441,7 +441,9 @@ describe('the audit of the shop Rumianek', () => {
       '--role',
       'IOD',
     );
-    expect(done).toMatchObject({ code: 0, err: '' });
+    // no word on stderr but the one about a day given by --date that the clock has not reached
+    expect(done.code).toBe(0);
+    expect(done.err.replace(/^uwaga: --date [^\n]*\n/, '')).toBe('');
     expect(done.out).toContain('Wynik punktu „polityki” się nie zmienił');
     expect((await audyt(LATER, 'sprawdz')).code).toBe(0);
     // the point is assessed again and the audit is closed again: the closing of December is kept to compare
@@ -474,7 +476,9 @@ describe('the audit of the shop Rumianek', () => {
     expect(md).toContain(
       '- **Drogi danych w kodzie:** nie sprawdzono: nie podano raportu dróg danych',
     );
-    expect(md).not.toContain('Odpowiedzi wbrew faktom z projektu');
+    expect(md).toContain(
+      '- **Odpowiedzi wbrew faktom z projektu:** program nie widzi faktu, który przeczy którejś odpowiedzi',
+    );
     expect(md).toContain(
       'punkty bez odpowiedzi: 0; odpowiedzi do ponownego przejrzenia: 0; działania naprawcze w toku: 2, po terminie: 0',
     );
@@ -510,12 +514,12 @@ describe('the audit of the shop Rumianek', () => {
     expect(check.out).toContain('zakończony, ale 1 działanie naprawcze jest po terminie');
     const report = await audyt('2027-02-10', 'raport');
     expect(report.out).toContain(
-      '**Przegląd zakończony 2027-01-15, ale 1 działanie naprawcze jest po terminie.**',
+      '**Przegląd zakończony 2027-01-15, ale 1 działanie naprawcze jest po terminie, a 1 działanie w toku.**',
     );
     expect(report.out).not.toContain('działania w toku.**');
     const html = await audyt('2027-02-10', 'raport', '--format', 'html');
-    expect(html.out).toContain(
-      'Przegląd zakończony 2027-01-15, ale 1 działanie naprawcze jest po terminie</span>',
+    expect(html.out).toMatch(
+      /Przegląd zakończony [^<]*2027, ale 1 działanie naprawcze jest po terminie, a 1 działanie w toku<\/span>/,
     );
     expect(html.out).toMatch(/class="state to_complete"/);
   });
