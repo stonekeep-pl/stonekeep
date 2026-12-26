@@ -42,6 +42,33 @@
   risks end with "Czy są inne ryzyka dla osób?". Every residual severity of 4 is named beside the Art. 36
   question. A "does not occur" whose facts changed is answered anew. Criteria of the UODO list and of WP 248
   are counted together, equal ones once. In the guide a clean pass of the example is 69 prompts, was about 84.
+- **`stonekeep dpia`: one role decides, and the record of processing names it.**
+  `stonekeep dpia decyduje "<rola>"` writes `controller.decisionRole` into `stonekeep.ropa.yaml` once; only
+  this role records `potrzeba`, `stanowisko`, `konsultacje` and `zakoncz`. A record without the entry: the
+  decisions are refused with the command to add it, and the guide asks for it at the start. The role of the
+  officer is known by its letters (`I.O.D.`, `I O D`, full-width letters, `inspektor`, `Data Protection
+Officer`, `Datenschutzbeauftragter`) and never decides. "Nie wyznaczono inspektora" is refused when the
+  record has `dpo:`.
+- **`stonekeep dpia`: days of entries.** No entry is dated after the day of the command, and no decision
+  before the newest answer it covers: refused on writing (2), named by `dpia sprawdz` (1) when written by
+  hand. `--date` follows the same rule. The rules of roles and days are in `core/src/stamps.ts` (`stamps`
+  in the API), for other commands that keep entries of people.
+- **`stonekeep flows --format json` says which code it read.** A new field `sources` holds one SHA-256
+  over the hashes of the paths and contents of the analysed files, and their number; no path, no line.
+  `stonekeep dpia --drogi` compares it with the code of today: an older report sends the answer about the
+  ways in the code back, and a report without the field is of unknown age, not fresh.
+- **`stonekeep dpia`: what leaves an assessment leaves a trace.** A table taken out of the `entities` of an
+  activity is listed by `dpia sprawdz` (`rejestr:usunieta:<table>`, 1) until a person says what became of
+  it (`dpia potwierdz … --reason`). An own risk is removed with `dpia ryzyko … --usun --reason`; the reason
+  stands in the document, and a risk cut out of the file by hand after the closing is named.
+- **`stonekeep dpia`: smaller repairs.** The controller's answer to the officer's advice is `tak`,
+  `czesciowo` or `nie`, the last two with a reason. The sentence about the officer follows the entries: when
+  the officer's role also wrote an answer or a risk, the document says so, also in "W skrócie". A table
+  outside the record whose fields the scanner only suspects (below 0.80) is printed as a question and no
+  longer ends `dpia sprawdz` with 1 (`outsideQuestions` in JSON). The guide marks today's values of 3 and 3
+  and every severity of 4 before the Art. 36 question, shows the parts of the work with the number of open
+  points and takes one part at a time (the example: 65 prompts and 8 choices of a part). Criterion 9 of the
+  UODO list carries its examples (job offers, whistleblowing), and no article is printed twice.
 - **`stonekeep ropa`: a transfer without a named safeguard is advice, no longer an open point.**
   Art. 30(1)(e) asks the record for documented safeguards only for transfers under the second subparagraph
   of Art. 49(1); mark such a transfer `art49Second: true`, and only then a missing `safeguard` is an open

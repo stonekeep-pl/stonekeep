@@ -96,12 +96,17 @@ Każda ścieżka ma stały numer. Całą drogę jednej z nich pokazuje `stonekee
 | ----------------- | -------------------------------------------------------------------------- |
 | `--format text`   | programista: pliki, linie, kolejne kroki, zastrzeżenia                     |
 | `--format klient` | klient agencji: pola, odbiorcy i stan decyzji, bez plików, linii i numerów |
-| `--format json`   | narzędzia; pole `version` ma wartość `2`                                   |
+| `--format json`   | narzędzia; pole `version` ma wartość `2`; `sources` to odcisk plików kodu  |
 | `--format sarif`  | GitHub code scanning                                                       |
 
 Pole, którego nikt nie ocenił, a które dokądś trafia, stoi osobno: w dziale „Pola, których nikt nie ocenił”,
 a w JSON w `questions`. To pytanie, a nie ścieżka danych osobowych, więc `--fail-on-new` go nie liczy
 i nie da się go zaakceptować. Odpowiedź wpisujesz w `overrides`: `category` albo `ignore`.
+
+Raport JSON kończy pole `sources`: `algorithm`, liczba plików kodu, które analiza przeczytała, i jeden
+skrót SHA-256 policzony ze skrótów ich ścieżek i treści. Nie ma w nim żadnej ścieżki ani wiersza kodu.
+Po tym polu [`stonekeep dpia`](dpia.md) poznaje, czy raport podany przez `--drogi` dotyczy dzisiejszego
+kodu. Pole jest dodatkowe: kto czyta raport, nie musi go znać.
 
 Kody wyjścia:
 

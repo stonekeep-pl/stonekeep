@@ -44,9 +44,20 @@ dotychczasowa odpowiedź nadal jest prawdziwa.
   raz. Dotyczy to także pytania „Czy ten środek już działa? [tak/nie]”. Enter kończy tylko listę środków
   albo wybór, który niczego nie ocenia.
 - Przy ryzyku najpierw wpisujesz środki, potem wartości. Prawdopodobieństwo i wagę podajesz w jednym
-  wierszu, na przykład `3 4`. Czyste przejście przykładu to 69 pytań (wcześniej około 84): 13 wstępnej
-  oceny, 9 o decyzji i opisie, 37 o sześciu ryzykach z jednym środkiem każde, reszta o inspektorze,
-  art. 36 i zakończeniu.
+  wierszu, na przykład `3 4`.
+- Pytania są podzielone na części: czy ocena jest potrzebna; opis, niezbędność i prawa osób; ryzyka;
+  inspektor, stanowisko i art. 36; zakończenie. Polecenie pokazuje listę części z liczbą otwartych punktów
+  i przybliżoną liczbą pytań, a ty wybierasz jedną. Po każdej części mówi, co zostało, i pyta, którą
+  wziąć teraz; `k` kończy na dziś. Żadnej odpowiedzi nie wpisuje za ciebie i żadnej nie przenosi
+  z innej czynności.
+- Czyste przejście przykładu to 65 pytań i 8 wyborów części: 13 wstępnej oceny, 9 o decyzji i opisie,
+  36 o sześciu ryzykach z jednym środkiem każde, reszta o inspektorze, art. 36 i zakończeniu. Projekt
+  z usługą AI, decyzjami z art. 22 i jedenastoma ryzykami to około 110 pytań: tyle, ile ocen wymaga od
+  człowieka, ale w pięciu częściach, z których każdą można zrobić innego dnia.
+- Gdy rejestr nie mówi jeszcze, która rola decyduje w imieniu administratora, polecenie pyta o to raz
+  i zapisuje odpowiedź w rejestrze (zobacz „Kto co robi”).
+- Przed pytaniem o art. 36 polecenie wypisuje wartości na dziś i oznacza te, które oznaczy dokument:
+  obie wartości co najmniej 3 oraz wagę 4. Oznaczenie niczego nie rozstrzyga.
 - W roli inspektora polecenie pyta tylko o zalecenia. W innej roli nie prosi o ich wpisanie.
 - W potoku i w CI nie ma kogo pytać: `stonekeep dpia` drukuje stan każdej czynności i następne polecenie.
 
@@ -57,6 +68,9 @@ stonekeep dpia
 Polecenia niżej robią to samo krok po kroku i nadają się do skryptów.
 
 ```bash
+# 0. Raz: która rola decyduje w imieniu administratora (zapis w stonekeep.ropa.yaml)
+stonekeep dpia decyduje "właściciel sklepu"
+
 # 1. Czy ocena jest potrzebna
 stonekeep dpia wstepna
 stonekeep dpia wstepna zlecenia-nfz
@@ -77,7 +91,7 @@ stonekeep dpia ryzyko zlecenia-nfz --innych-nie-ma --role "kierownik sklepu"
 
 # 4. Inspektor, stanowisko administratora, art. 36, decyzja, dokument
 stonekeep dpia iod zlecenia-nfz "Zalecam przegląd uprawnień co pół roku." --role IOD
-stonekeep dpia stanowisko zlecenia-nfz tak --role "właściciel sklepu"
+stonekeep dpia stanowisko zlecenia-nfz czesciowo --role "właściciel sklepu" --reason "zalecenie 1 przyjmujemy, zalecenia 2 nie, bo ..."
 stonekeep dpia konsultacje zlecenia-nfz nie --role "właściciel sklepu" --reason "po środkach nie zostaje wysokie ryzyko, bo ..."
 stonekeep dpia zakoncz zlecenia-nfz --role "właściciel sklepu"
 stonekeep dpia przeglad zlecenia-nfz --do 2027-12-21 --role "właściciel sklepu"
@@ -100,17 +114,42 @@ wykonanie (art. 39 ust. 1 lit. c), a jego inne zadania nie mogą powodować konf
 ust. 6). Inspektor, który sam ocenił ryzyko i sam zdecydował, opiniowałby własną pracę. Program pilnuje
 więc dwóch rzeczy:
 
-- **Rola inspektora nie podejmuje decyzji.** `potrzeba`, `stanowisko`, `konsultacje`, `zakoncz` i ich
-  potwierdzenie w roli inspektora kończą się kodem `2`. Za rolę inspektora program uznaje rolę, która
-  wydała zalecenia (`iod`), oraz rolę o nazwie IOD, DPO, ABI albo „inspektor ochrony danych”.
-  W drugą stronę: zaleceń inspektora nie przyjmie od roli, która zapisała którąś z decyzji.
-- **Rada, której administrator nie przyjmuje, jest w dokumencie.** Po zaleceniach inspektora administrator
-  odpowiada `stonekeep dpia stanowisko <czynność> tak|nie`; „nie” wymaga uzasadnienia (`--reason`). Bez tej
+- **Decyduje jedna rola, zapisana w rejestrze.** `stonekeep dpia decyduje "<rola>"` zapisuje ją raz
+  w `stonekeep.ropa.yaml` (`controller.decisionRole`); komentarze i układ pliku zostają. `potrzeba`,
+  `stanowisko`, `konsultacje`, `zakoncz` i ich potwierdzenie w każdej innej roli kończą się kodem `2`.
+  Rejestr bez tego wpisu: polecenia decyzji odmawiają i mówią, jak go dodać, a prowadzenie
+  (`stonekeep dpia`) pyta o niego na początku. Po zmianie roli w rejestrze decyzje zapisane w poprzedniej
+  wymagają potwierdzenia.
+- **Rola inspektora nie podejmuje decyzji, jakkolwiek ją zapisano.** Role porównuje się po literach:
+  bez kropek, spacji, wielkości liter i znaków diakrytycznych, ze znakami pełnej szerokości sprowadzonymi
+  do zwykłych (NFKD). `I.O.D.`, `I O D` i `ＩＯＤ` to ta sama rola co `IOD`. Za inspektora program uznaje:
+  rolę, która wydała zalecenia (`iod`); skróty IOD, DPO, ABI, DSB i DPD, także jako jedno ze słów roli
+  („IOD spółki”); każde słowo zaczynające się od „inspektor”, „inspector” albo „Datenschutzbeauftragt”;
+  pełne nazwy po polsku, angielsku i niemiecku. Reguła jest celowo szeroka: rola wzięta za inspektora
+  przez pomyłkę (na przykład „inspektor BHP”) nadal może doradzać, a inspektor wzięty za kogoś innego
+  mógłby decydować. Roli inspektora nie da się też zapisać w rejestrze jako decydującej.
+  W drugą stronę: zaleceń inspektora program nie przyjmie od roli, która decyduje.
+- **„Nie wyznaczono inspektora” tylko wtedy, gdy rejestr go nie wymienia.** Gdy rejestr ma wpis `dpo:`,
+  `stonekeep dpia iod <czynność> --brak-iod` kończy się kodem `2`, prowadzenie o to nie pyta, a taki wpis
+  dopisany ręcznie do pliku `sprawdz` oznacza jako nieaktualny.
+- **Rada, której administrator nie przyjmuje w całości, jest w dokumencie.** Po zaleceniach inspektora
+  administrator odpowiada `stonekeep dpia stanowisko <czynność> tak|czesciowo|nie`; „czesciowo” i „nie”
+  wymagają uzasadnienia (`--reason`): które zalecenia przyjmuje, których nie i dlaczego. Bez tej
   odpowiedzi oceny nie da się zakończyć. Nowe zalecenia pytają o stanowisko od nowa.
+- **Daty wpisów.** Żaden wpis nie może mieć dnia późniejszego niż dzień polecenia, a decyzja dnia
+  wcześniejszego niż najnowsza odpowiedź, której dotyczy (zalecenia inspektora: niż odpowiedzi i oceny
+  ryzyka; stanowisko: niż zalecenia; zakończenie: niż wszystko pod nim). Polecenie odmawia zapisu
+  z kodem `2`, a taki dzień wpisany ręcznie `sprawdz` oznacza z kodem `1`. `--date` ustawia dzień
+  polecenia w przykładach i testach i podlega tej samej regule: gdy podany dzień jeszcze nie nadszedł,
+  polecenie mówi to na stderr, a wpis z takim dniem każde późniejsze `sprawdz` bez `--date` oznaczy.
+
+Reguły ról i dat są w jednym pliku, `packages/core/src/stamps.ts` (w API: `stamps`), żeby inne polecenia,
+które zapisują wpisy ludzi (`audyt`), odpowiadały tak samo.
 
 Dokument podaje, które role odpowiadały i oceniały, kto doradzał i kto zdecydował. Gdy rola inspektora
 wpisała też odpowiedź albo ocenę ryzyka, program tego nie blokuje (w małej firmie inspektor często pomaga
-pisać), ale `sprawdz` i dokument mówią to wprost i przypominają art. 38 ust. 6.
+pisać), ale `sprawdz` i dokument mówią to wprost i przypominają art. 38 ust. 6: uwaga stoi w części
+„W skrócie”, a zdanie o inspektorze w punkcie 6 mówi wtedy, co wpisał, zamiast „nie oceniał ryzyka”.
 
 Program zna tylko nazwę roli, którą ktoś wpisał. Nie wie, kim ta osoba jest, i nie sprawdza, czy inspektor
 został wyznaczony. Zobacz też „Odcisk to nie podpis” niżej.
@@ -269,11 +308,39 @@ z dzisiaj. O drugie pyta człowieka w przeglądzie (`--odstepstwo`).
 | czynności nie ma już w rejestrze              | cała ocena; polecenie mówi, w których czynnościach są teraz jej pola              |
 | zmiana przesłanki z art. 9 ust. 2             | `tajemnica`                                                                       |
 | raport dróg zaczął albo przestał być pełny    | `drogi`                                                                           |
+| raport dróg jest starszy niż kod              | `drogi`; patrz „Raport dróg i stan kodu” niżej                                    |
+| tabela wyjęta z `entities` czynności          | wpis `rejestr:usunieta:<tabela>`; patrz „Co wyszło z oceny” niżej                 |
 | tabela z danymi osobowymi poza rejestrem      | patrz „Dane osobowe poza rejestrem” niżej                                         |
 
 Zalecenia inspektora, stanowisko administratora, odpowiedź o art. 36 i decyzja o zakończeniu dotyczą
 całości. Gdy którakolwiek odpowiedź pod nimi się zmieni, wymagają potwierdzenia, ale dopiero po niej.
 Zalecenia potwierdza rola, która je wydała; pozostałe trzy administrator.
+
+### Raport dróg i stan kodu
+
+`stonekeep flows --format json` dopisuje do raportu pole `sources`: jeden skrót SHA-256 policzony ze
+skrótów ścieżek i treści plików kodu, które analiza czyta, oraz ich liczbę. W polu nie ma żadnej ścieżki
+ani wiersza kodu. `stonekeep dpia … --drogi raport.json` liczy ten sam skrót dla dzisiejszego kodu:
+
+- skrót się zgadza: raport jest faktem, jak dotąd;
+- skrót się różni: raport powstał dla innego stanu kodu. Program mówi to w faktach, a odpowiedź `drogi`
+  wraca do ponownego przejrzenia. Wystarczy utworzyć raport od nowa;
+- raport nie ma pola `sources` (starsza wersja, raport napisany ręcznie): jego wiek jest nieznany, co
+  program traktuje jak brak pewności, nie jak świeży raport.
+
+Pole jest dodatkowe: programy, które czytają raport JSON, nie muszą go znać.
+
+### Co wyszło z oceny
+
+- **Tabela.** Każda odpowiedź pamięta tabele czynności: te z `entities` w rejestrze i te, z których
+  pochodzą pola. Gdy tabela zniknie z czynności, a mapa danych nie ma jej pól (więc żadna zmiana pól tego
+  nie pokaże), `sprawdz` wypisuje `rejestr:usunieta:<tabela>` i kończy się kodem `1`, dopóki człowiek nie
+  zapisze, co się z nią stało: `stonekeep dpia potwierdz <czynność> rejestr:usunieta:<tabela> --reason "…"
+--role …`. Powód stoi potem w dokumencie.
+- **Własne ryzyko.** Usuwa je `stonekeep dpia ryzyko <czynność> <ryzyko> --usun --reason "…" --role …`.
+  Nazwa ryzyka, powód, rola i dzień zostają w pliku i w dokumencie („Co usunięto z oceny”). Ryzyka, które
+  proponuje program, nie da się usunąć; odpowiada się na nie `--nie-dotyczy`. Zakończenie zapamiętuje
+  listę ryzyk: ryzyko wycięte potem ręcznie z pliku `sprawdz` wymienia z nazwy.
 
 ### Dane osobowe poza rejestrem
 
@@ -282,6 +349,11 @@ w żadnej czynności, nie zmienia więc żadnej odpowiedzi. Żeby nie przeszła 
 
 - `stonekeep dpia sprawdz` wymienia każdą tabelę z polami danych osobowych, której nie ma w żadnej
   czynności rejestru, i kończy się kodem `1`. To samo dotyczy tabeli wyjętej z rejestru.
+- Stwierdzeniem jest to tylko wtedy, gdy choć jedno pole tabeli skaner rozpoznał wyraźnie (pewność co
+  najmniej 0,80) albo kategorię ustawił człowiek. Tabela, w której są wyłącznie pola rozpoznane słabiej
+  (na przykład `oferty.stanowisko`: słowo pasuje do danych o zatrudnieniu, ale w tabeli ofert pracy
+  nie opisuje żadnej osoby), jest pytaniem do człowieka: `sprawdz` wypisuje ją osobno, ze znakiem `?`
+  i z pewnością rozpoznania, i **nie zmienia kodu wyjścia**. W JSON są to `outsideQuestions`.
 - Gdy taką tabelę łączy klucz obcy z tabelą ocenionej czynności, ocena tej czynności wraca do ponownego
   przejrzenia i nie jest „zakończona”. Tego wpisu nie da się potwierdzić: tabelę trzeba dopisać do
   czynności w rejestrze (wtedy program pyta o odpowiedzi, których dotyczy) albo do innej czynności.
@@ -409,7 +481,12 @@ zmienia. Program opisuje wyłącznie art. 35 w brzmieniu z Dz. Urz. UE L 119.
   przez `--drogi`. Bez raportu albo z raportem niepełnym program nie zgaduje: pyta człowieka (`drogi`)
   i zapisuje, co usłyszał. Tej odpowiedzi nie sprawdza.
 - Rozdział ról opiera się na nazwie roli, którą ktoś wpisał. Program nie wie, kim jest osoba przy
-  klawiaturze; dowodem autorstwa jest historia w git.
+  klawiaturze; dowodem autorstwa jest historia w git. Rozpoznawanie roli inspektora zna polski, angielski
+  i niemiecki; innego języka albo własnej nazwy stanowiska nie rozpozna.
+- Dzień wpisu to dzień polecenia (zegar komputera albo `--date`). Program pilnuje kolejności dni
+  w pliku, a nie tego, czy zegar mówi prawdę.
+- Odcisk kodu w raporcie dróg obejmuje pliki, które czyta analiza dróg. Zmiana w pliku, którego analiza
+  nie czyta (szablon, konfiguracja), go nie zmienia.
 - Dane poza rejestrem program widzi tylko jako pola, które skaner rozpoznał jako dane osobowe, a powiązanie
   tylko jako klucz obcy w schemacie.
 - Ocena dotyczy jednej czynności z rejestru. Jednej oceny dla kilku podobnych czynności (art. 35 ust. 1

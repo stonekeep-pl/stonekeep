@@ -54,6 +54,7 @@ controller:
   name: 'Sklep Przykład sp. z o.o.'
   address: 'ul. Prosta 1, 00-001 Warszawa'
   contact: 'kontakt@przyklad.pl'
+  # decisionRole: 'zarząd'   # the role that decides for the controller; read by `stonekeep dpia`
   # representative: { name: ..., contact: ... }   # Art. 27, controllers outside the EU
   # jointControllers: [{ name: ..., contact: ... }]
 dpo: { name: 'Jan Kowalski', contact: 'iod@przyklad.pl' }
