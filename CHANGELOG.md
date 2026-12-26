@@ -60,10 +60,15 @@ change (exit code 1) in which the code sends a number of the state (PESEL, NIP, 
 special category, financial data or a credential to a new recipient. In earlier builds of 0.10.0 this was a question,
 and committing the data map turned a stopped change into one that only asked. It stops until the recipient is
 written at the field in `stonekeep.policy.yaml` (`recipients`, with purpose and owner; the recipient alone, also with
-`nie ustalono`, is no decision) or an exception with
+`nie ustalono`, a sign or `TODO`, is no decision) or an exception with
 `rule: new-recipient` is in the rules of the base. A project that has its own decision for `new-recipient` or
 `new-ai-transfer` in `stonekeep.change-policy.yaml` keeps it, milder or not. Contact data still only ask, and so does
 a way that the code does not show whole, a table guessed from a name, and a service of the company itself.
+
+The purpose and the owner that let such a change pass are printed, with a note when the same change wrote them. An
+address in a constant or in a parameter of an own function counts as the recipient that it is. A category or an
+`ignore` for the field written in the same change does not lift the stop. A host that `flows.targets` starts to call a
+service of the company is named as a change of the rules. An exception without a real owner and reason is refused.
 
 ### Flows read more
 

@@ -6,6 +6,7 @@
  * announced format version 2. The rules never see the analysis itself.
  */
 import { QUERY_RESULT } from '../flows/paths/values.js';
+import { isOwnHost } from '../flows/paths/address.js';
 import type { FlowFinding } from '../flows/types.js';
 import type { ReviewSnapshot } from '../review-types.js';
 import { compareStrings } from '../text.js';
@@ -121,6 +122,9 @@ export function transfersFromPaths(
     else byName.set(plain(f.field), [f]);
   }
   const sinkOf = ({ kind, recipient }: PathFindingV2['sink']): Sink => {
+    // `const ADRES = 'https://api.firma.example'`: the code says who that is, the constant hides nothing
+    if (recipient.kind === 'unnamed' && recipient.host !== undefined && !isOwnHost(recipient.host))
+      return kind === 'http' || kind === 'ai' ? 'external' : kind;
     // a constant or a computed address: nobody has said who that is, so an exception cannot either
     if (recipient.kind === 'unnamed' || recipient.kind === 'unknown') return 'unknown';
     if (recipient.kind === 'own_service') return 'own';
@@ -249,6 +253,7 @@ export function transfersFromSchema(snapshot: ReviewSnapshot, scope: Scope): Tra
             ...(fields.get(id)?.location ?? { file: '', line: 0 }),
             protection: 'none' as const,
             certain: true,
+            isDeclared: true as const,
           },
         })),
     ),
@@ -294,8 +299,14 @@ export const unmerge = (
 ): (Omit<Transfer, 'id' | 'places'> & { place: Place })[] =>
   list.flatMap(({ places, ...t }) => places.map((place) => ({ ...t, place })));
 
+/** The places in the code; for a recipient that is only written down, where that is. */
+export const placesInCode = (t: Transfer): readonly Place[] => {
+  const found = t.places.filter((p) => p.isDeclared !== true);
+  return found.length > 0 ? found : t.places;
+};
+
 export const weakest = (t: Transfer): Place =>
-  t.places.reduce((a, b) =>
+  placesInCode(t).reduce((a, b) =>
     PROTECTIONS.indexOf(b.protection) < PROTECTIONS.indexOf(a.protection) ||
     (b.protection === a.protection && b.certain && !a.certain)
       ? b

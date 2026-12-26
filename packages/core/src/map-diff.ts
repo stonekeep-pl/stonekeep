@@ -21,7 +21,7 @@ import { normalizeName } from './normalize.js';
 import { expiredExceptions, isExcepted, policyGaps } from './policy.js';
 import {
   REVIEW_RULES,
-  isUndetermined,
+  saysNothing,
   type DataPolicy,
   type FieldPolicy,
   type PolicyException,
@@ -384,9 +384,9 @@ function flat(text: string | undefined): string {
   return (text ?? '').replace(/\s+/g, ' ').trim();
 }
 
-/** An answer that settles something: neither empty nor `nie ustalono`. */
+/** An answer that settles something: neither empty nor `nie ustalono` nor a sign in its place. */
 function settled(text: string | undefined): string {
-  return isUndetermined(text) ? '' : flat(text);
+  return saysNothing(text) ? '' : flat(text);
 }
 
 function isDecided(policy: FieldPolicy | undefined): boolean {

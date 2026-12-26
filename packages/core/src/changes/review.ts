@@ -13,7 +13,7 @@
  */
 import type { ReviewFinding, ReviewResult, ReviewSnapshot } from '../review-types.js';
 import { holdsMore, isList, openness, staysShort } from '../normalize.js';
-import { isUndetermined } from '../review-types.js';
+import { saysNothing } from '../review-types.js';
 import { fieldFinder, type FieldIdentity } from '../identity.js';
 import { fieldsNamed, withNamesOf, renamesSince } from '../map-diff.js';
 import { compareStrings } from '../text.js';
@@ -21,9 +21,10 @@ import type { DataMapField, Location } from '../types.js';
 import { fileSubject } from './policy-file.js';
 import type { NetworkCall } from './network.js';
 import { unreadGaps, type UnreadFile } from './unread.js';
-import { merge, recipientKey, transferId, unmerge, weakest } from './transfers.js';
+import { merge, placesInCode, recipientKey, transferId, unmerge, weakest } from './transfers.js';
 import {
   DECISIONS,
+  GRAVE_CATEGORIES,
   stricter,
   type ChangeItem,
   type ChangeKind,
@@ -109,6 +110,7 @@ type Raw = Subject &
     | 'before'
     | 'after'
     | 'answer'
+    | 'isNewAnswer'
     | 'elsewhere'
     | 'unread'
     | 'via'
@@ -236,22 +238,13 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
     const members = membersOf(raw.fieldId);
     const categories = raw.categories ?? (members && [...new Set(members.map((f) => f.category))]);
     // the person who answers for the field has named this recipient in `stonekeep.policy.yaml`
-    const said = head.snapshot.policy;
-    const answer =
-      said && Object.hasOwn(said.fields, raw.fieldId) ? said.fields[raw.fieldId] : undefined;
-    const isSaid = (x: string | undefined): boolean =>
-      (x ?? '').trim() !== '' && !isUndetermined(x);
-    const answered =
-      raw.recipient !== undefined &&
-      isSaid(answer?.purpose) &&
-      isSaid(answer?.owner) &&
-      (answer?.recipients ?? []).some((r) => recipientKey(r) === recipientKey(raw.recipient));
+    const answered = answersFor(head.snapshot, raw.fieldId, raw.recipient);
     const subject: Subject = {
       ...raw,
       ...(categories && { categories }),
       members: members?.map((f) => f.id),
       meantBy,
-      ...(answered && { answered: true as const }),
+      ...(answered !== undefined && { answered: true as const }),
     };
     const one = (policy: ChangePolicy | undefined): Verdict => {
       if (raw.fixed !== undefined) return { decision: raw.fixed, because: raw.kind };
@@ -263,6 +256,11 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
     const was = one(accepted?.policy);
     const will = one(proposed?.policy);
     const worse = stricter(was.decision, will.decision) === was.decision ? was : will;
+    const letIn =
+      answered !== undefined &&
+      raw.origin === 'code' &&
+      (raw.kind === 'new-recipient' || raw.kind === 'new-ai-transfer') &&
+      GRAVE_CATEGORIES.has(raw.category ?? '');
     return {
       kind: raw.kind,
       origin: raw.origin,
@@ -279,7 +277,11 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       location: raw.location,
       before: raw.before,
       after: raw.after,
-      answer: raw.answer,
+      answer: raw.answer ?? (letIn ? answered : undefined),
+      isNewAnswer:
+        letIn && answersFor(base.snapshot, raw.fieldId, raw.recipient) !== answered
+          ? true
+          : undefined,
       certain: raw.certain,
       unread: raw.unread,
       via: raw.via,
@@ -417,7 +419,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
     const said = [
       ['cel', a?.purpose],
       ['odpowiada', a?.owner],
-    ].flatMap(([name, v]) => (flat(v) === '' || isUndetermined(v) ? [] : [`${name}: ${flat(v)}`]));
+    ].flatMap(([name, v]) => (saysNothing(v) ? [] : [`${name}: ${flat(v)}`]));
     const setting = `overrides.${id}`;
     const [c, d] = [base.snapshot, head.snapshot].map(
       (s) => own(s.settings ?? {}, setting)?.digest,
@@ -521,8 +523,15 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
    * Did the earlier version have this path? A question is none: when a change makes a followed path of
    * it, the change has brought that path.
    */
-  const isSure = (t: Transfer): boolean => t.places.some((p) => p.certain);
-  const hadIt = (b: Transfer, t: Transfer): boolean => isSure(b) || !isSure(t);
+  const isSure = (t: Transfer): boolean => placesInCode(t).some((p) => p.certain);
+  /** A name that somebody only wrote down, without a purpose and an owner, is no history of grave data. */
+  const isBareName = (b: Transfer, t: Transfer): boolean =>
+    b.origin === 'schema' &&
+    t.origin === 'code' &&
+    GRAVE_CATEGORIES.has(t.category ?? fieldsNow.get(t.fieldId)?.category ?? '') &&
+    answersFor(base.snapshot, t.fieldId, t.recipient) === undefined;
+  const hadIt = (b: Transfer, t: Transfer): boolean =>
+    (isSure(b) || !isSure(t)) && !isBareName(b, t);
   const agreed = (t: Transfer): boolean =>
     t.recipient !== undefined &&
     [...before.values()].some(
@@ -556,7 +565,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       isName: t.isName,
       inCode: t.inCode,
       ...(isAi(t) && { ai: true as const }),
-      certain: t.places.some((p) => p.certain),
+      certain: placesInCode(t).some((p) => p.certain),
       ...(place.file !== '' && { location: at(place) }),
     };
   };
@@ -879,6 +888,25 @@ function unsettledGaps(items: readonly ChangeItem[]): string[] {
     );
   }
   return [...out];
+}
+
+/** Purpose and owner of the field, when somebody wrote both and named this recipient with them. */
+function answersFor(
+  snapshot: ReviewSnapshot,
+  id: string,
+  recipient: string | undefined,
+): string | undefined {
+  const a =
+    snapshot.policy && Object.hasOwn(snapshot.policy.fields, id)
+      ? snapshot.policy.fields[id]
+      : undefined;
+  if (recipient === undefined || saysNothing(a?.purpose) || saysNothing(a?.owner)) return undefined;
+  if (!a?.recipients?.some((r) => recipientKey(r) === recipientKey(recipient))) return undefined;
+  const short = (x = ''): string => {
+    const flat = x.replace(/\s+/g, ' ').trim();
+    return flat.length > 50 ? `${flat.slice(0, 49)}…` : flat;
+  };
+  return `cel: ${short(a.purpose)}, odpowiada: ${short(a.owner)}`;
 }
 
 const at = ({ file, line }: Location): Location => ({ file, line });

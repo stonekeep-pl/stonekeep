@@ -37,6 +37,19 @@ export function isUndetermined(answer: string | undefined): boolean {
   return flat === UNDETERMINED || flat === `${UNDETERMINED}.`;
 }
 
+/** What people write into a field only to get past the question, letters and digits alone. */
+const EMPTY_WORDS =
+  /^(?:(.)\1*|to ?do(?: .*)?|fixme(?: .*)?|tb[ad]|n a|none|null|unknown|test|brak(?: danych)?|nie (?:wiem|wiadomo|dotyczy)|nie ?ustal\S*(?: .*)?|do (?:ustalenia|uzupełnienia|uzupelnienia|wpisania|zrobienia)(?: .*)?)$/;
+
+/** No purpose and no owner: empty, `nie ustalono`, a sign, characters that nobody sees, or `TODO`. */
+export function saysNothing(answer: string | undefined): boolean {
+  const words = (answer ?? '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+  return words === '' || EMPTY_WORDS.test(words);
+}
+
 export const REVIEW_RULES = [
   /** A personal-data field that the base version did not have. */
   'field-added',
@@ -116,6 +129,11 @@ export interface ReviewSnapshot {
   settings?: Readonly<Record<string, ScanSetting>> | undefined;
   /** Base only, once its names are those of today: which earlier name became which field. */
   renames?: ReadonlyMap<string, DataMapField> | undefined;
+  /**
+   * Head only: fields of a grave category by the settings of the base, which the settings of this version
+   * leave out or give another category. The change does not decide by itself what is grave in it.
+   */
+  graveBefore?: readonly DataMapField[] | undefined;
   /** Head only: what the change of settings or a marker keeps out of the map. */
   hidden?: readonly HiddenField[] | undefined;
   /**

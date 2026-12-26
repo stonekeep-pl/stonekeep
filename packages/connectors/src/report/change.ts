@@ -12,6 +12,7 @@ import {
   StonekeepError,
   dataCategoryLabel,
   isUndetermined,
+  saysNothing,
   looksPersonal,
   type DataMapField,
   type FieldPolicy,
@@ -80,7 +81,7 @@ export function buildChangeReport(input: ChangeReportInput): ChangeReport {
     const p = policyOf(id);
     const purpose = flat(p?.purpose);
     const owner = flat(p?.owner);
-    if ([purpose, owner].some((x) => x === '' || isUndetermined(x))) return null;
+    if (saysNothing(purpose) || saysNothing(owner)) return null;
     const recipients = p?.recipients?.map(flat) ?? null;
     // refuses with the name of the field, never with the text
     checkText(`Cel pola ${shownName(id)}`, purpose);

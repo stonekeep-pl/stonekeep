@@ -457,6 +457,10 @@ const EXPECTED_PL: readonly (readonly [RegExp, string])[] = [
   [/^unknown key\. Known keys here: (.+)$/, 'nieznana nazwa wpisu. Tu można wpisać: $1'],
   [/^must not be empty$/, 'nie może być puste'],
   [/^must have at most (\d+) characters$/, 'najwięcej $1 znaków'],
+  [
+    /^must say who or why, not a sign or "nie ustalono"$/,
+    'wpisz, kto odpowiada albo dlaczego; znak, „TODO” ani „nie ustalono” nie wystarczy',
+  ],
   [/^must be one line without control characters$/, 'to ma być jeden wiersz zwykłego tekstu'],
   [/^must not contain control characters$/, 'to ma być zwykły tekst, bez znaków sterujących'],
   [

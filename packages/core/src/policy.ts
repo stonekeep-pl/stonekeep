@@ -19,7 +19,7 @@ import { OWN_FILE_LIMITS, megabytes } from './json-text.js';
 import {
   NOTICE_REVIEW,
   REVIEW_RULES,
-  isUndetermined,
+  saysNothing,
   printable,
   printableText,
 } from './review-types.js';
@@ -575,9 +575,7 @@ export function policyGaps(snapshot: ReviewSnapshot): PolicyGaps {
   const undecided: PolicyGaps['undecided'] = [];
   for (const fieldId of unique([...ids])) {
     const decision = decisions.get(fieldId);
-    const missing = (['purpose', 'owner'] as const).filter(
-      (k) => !decision?.[k]?.trim() || isUndetermined(decision[k]),
-    );
+    const missing = (['purpose', 'owner'] as const).filter((k) => saysNothing(decision?.[k]));
     if (missing.length > 0) undecided.push({ fieldId, missing });
   }
 
