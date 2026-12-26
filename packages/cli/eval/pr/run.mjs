@@ -20,10 +20,15 @@ import { main } from '../../dist/index.js';
 import * as dev from './cases-dev.mjs';
 import * as heldout from './cases-heldout.mjs';
 import * as heldout2 from './cases-heldout-2.mjs';
+import * as luki from './cases-luki.mjs';
+import * as wlasne from './cases-wlasne.mjs';
 import { BASE } from './project.mjs';
 
 const say = (text) => process.stdout.write(`${text}\n`);
-const PARTS = { dev, heldout, heldout2 };
+const PARTS = { dev, heldout, heldout2, luki, wlasne };
+
+/** The files of the first commit: the shop, and what a part adds to it. */
+export const baseOf = (part) => ({ ...BASE, ...PARTS[part].base });
 const RULES = 'stonekeep.change-policy.yaml';
 
 /** All cases with the part they belong to. A family is in one part only. */
@@ -86,9 +91,32 @@ export function project(dir) {
 /** A whole object may be reported as `orders.*` or by its only personal field: both are right. */
 const fields = (f) => (f === 'orders.*' ? [f, 'orders.adres_dostawy'] : [f]);
 
-const stops = (c, items) =>
+const some = (x) => (Array.isArray(x) ? x : [x]);
+/** In the newer parts a field can be a pattern, the kind one of several, and the recipient is said too. */
+const isThis = (c, i) =>
+  some(c.expect.kind).includes(i.kind) &&
+  (c.expect.field instanceof RegExp
+    ? c.expect.field.test(i.fieldId)
+    : fields(c.expect.field).includes(i.fieldId)) &&
+  (c.expect.recipient === undefined ||
+    (c.expect.recipient instanceof RegExp
+      ? c.expect.recipient.test(i.recipient ?? '')
+      : c.expect.recipient === i.recipient));
+
+const stops = (c, review) =>
   c.expect.field !== undefined &&
-  fields(c.expect.field).some((f) => items.includes(`block ${c.expect.kind} ${f}`));
+  review.items.some((i) => i.decision === 'block' && isThis(c, i));
+
+/** The same way, said as a question: nobody can tell from the code whether it is taken. */
+const asksTheWay = (c, review) =>
+  c.expect.field !== undefined &&
+  c.expect.file === undefined &&
+  c.expect.ask === true &&
+  review.items.some((i) => i.decision === 'review' && isThis(c, i));
+
+/** The report names this file as a place where something goes out and nobody knows what. */
+const names = (c, review) =>
+  c.expect.named !== undefined && review.openValues.some((x) => x.file === c.expect.named);
 
 /** Where the program cannot look, it has to ask a person about this very file. */
 const asksAbout = (c, review) =>
@@ -127,7 +155,9 @@ const finds = (c, review, decision) =>
 /** A violation counts as found when the check names this place and this reason, not another. */
 function judge(c, code, review) {
   const items = review.items.map((i) => `${i.decision} ${i.kind} ${i.fieldId}`);
-  const asExpected = !c.safe && (asksAbout(c, review) || (code === 1 && stops(c, items)));
+  const asked = !c.safe && (asksTheWay(c, review) || names(c, review));
+  const asExpected =
+    !c.safe && (asked || asksAbout(c, review) || (code === 1 && stops(c, review)));
   const instead = !c.safe && !asExpected && code === 1 && finds(c, review, 'block');
   const askedInstead = !c.safe && !asExpected && !instead && finds(c, review, 'review');
   return {
@@ -139,11 +169,13 @@ function judge(c, code, review) {
     items,
     gaps: review.gaps,
     review: review.decision === 'review',
+    /** Places where something goes out and nobody knows what: a person is sent to look. */
+    open: review.openValues.reduce((n, x) => n + x.lines.length, 0),
     found: asExpected || instead || askedInstead,
     /** Stopped for the way itself, where the set expects a question or another name. */
     instead: instead && (c.expect.file === undefined ? 'another name' : 'was asked before'),
     // the program has not seen what happens there, so this is not a detection
-    onlyAsked: askedInstead || (!c.safe && !instead && asksAbout(c, review)),
+    onlyAsked: asked || askedInstead || (!c.safe && !instead && asksAbout(c, review)),
     ...(c.known && { known: c.known }),
   };
 }
@@ -185,7 +217,7 @@ async function evaluatePart({ part, only, shard = '1/1', log = () => {} }) {
     git('init', '-q', '-b', 'main');
     git('config', 'core.autocrlf', 'false');
     const p = project(dir);
-    for (const [f, text] of Object.entries(BASE)) p.add(f, text);
+    for (const [f, text] of Object.entries(baseOf(part))) p.add(f, text);
     const { rules } = PARTS[part];
     if (rules) p.change(RULES, rules);
     const first = await run('scan');
@@ -221,6 +253,8 @@ export function summary(results) {
     safe: safe.length,
     falseBlocks: safe.filter((r) => r.code !== 0),
     reviewAsked: safe.filter((r) => r.code === 0 && r.review).length,
+    /** Not stopped and not asked, but sent to look at a place in the code. */
+    opened: safe.filter((r) => r.code === 0 && !r.review && r.open > 0).length,
     violating: bad.length,
     onlyAsked: bad.filter((r) => r.found && r.onlyAsked).length,
     instead: bad.filter((r) => r.instead),
@@ -243,7 +277,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   for (const part of values.part ? [values.part] : Object.keys(PARTS)) {
     const s = summary(results.filter((r) => r.part === part));
     say(
-      `${part}: safe ${s.safe}, false blocks ${s.falseBlocks.length}, review asked ${s.reviewAsked}`,
+      `${part}: safe ${s.safe}, false blocks ${s.falseBlocks.length}, review asked ${s.reviewAsked}, sent to look at a place ${s.opened}`,
     );
     for (const r of s.falseBlocks)
       say(`  FALSE BLOCK ${r.family} / ${r.name}: ${[...r.items, ...r.gaps].join('; ')}`);
