@@ -155,6 +155,26 @@ CREATE TABLE wizyta (id INT PRIMARY KEY, pacjent_id INT, kod_opiekuna VARCHAR(20
   });
 });
 
+describe('a project read from Drizzle alone', () => {
+  const schema = `import { pgTable, serial, varchar } from 'drizzle-orm/pg-core';
+export const pacjenci = pgTable('pacjenci', {
+  id: serial('id').primaryKey(),
+  pesel: varchar('pesel', { length: 11 }),
+  kodOpiekuna: varchar('kod_opiekuna', { length: 20 }),
+});
+`;
+  const catalog = catalogOf({ pacjenci: ['id', 'pesel', 'kod_opiekuna'] }, []);
+
+  it('the engine does not take its fields from the map: the plan is the plan of the rules', () => {
+    const drizzle = seen({ 'src/db/schema.ts': schema }, catalog, 'pacjenci');
+    expect(drizzle.mapIds).toContain('pacjenci.pesel');
+    expect(drizzle.anonymize.filter((c) => c.endsWith(' datamap'))).toEqual([]);
+    expect(drizzle.anonymize).toEqual(seen({}, catalog, 'pacjenci').anonymize);
+    expect(drizzle.mask).toEqual(seen({}, catalog, 'pacjenci').mask);
+    expect(drizzle.unmatched).toEqual([]);
+  });
+});
+
 describe('a Laravel project gets a map from its migrations for the first time', () => {
   const migration = `<?php
 return new class extends Migration {

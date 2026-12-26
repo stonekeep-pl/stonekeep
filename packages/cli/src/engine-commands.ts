@@ -303,18 +303,20 @@ export function printDiscovery(r: DiscoveryResult, io: Io): void {
 }
 
 /**
- * Fields the map knows from entities of Doctrine alone. The commands that work on the database do not
+ * Fields the map knows from entities of Doctrine or tables of Drizzle alone. The commands that work on the database do not
  * take them from the map (an entity says a class and a property, not the table and the column of the
  * database for sure), so the person who runs the command is told.
  */
 export function knownFromEntitiesOnly(
   fields: readonly { id: string; source: string }[],
 ): string | undefined {
-  const ids = fields.filter((f) => f.source === 'doctrine').map((f) => f.id);
+  const ids = fields
+    .filter((f) => f.source === 'doctrine' || f.source === 'drizzle')
+    .map((f) => f.id);
   if (ids.length === 0) return undefined;
   const shown = ids.slice(0, 5).join(', ') + (ids.length > 5 ? ` i ${ids.length - 5} innych` : '');
   return (
-    `ostrzeżenie: mapa danych zna ${ids.length === 1 ? 'jedno pole' : `pola (${ids.length})`} tylko z encji Doctrine: ${shown}. ` +
+    `ostrzeżenie: mapa danych zna ${ids.length === 1 ? 'jedno pole' : `pola (${ids.length})`} tylko ze schematu w kodzie (encje Doctrine, tabele Drizzle): ${shown}. ` +
     'Polecenia działające na bazie nie biorą takich pól z mapy. Kolumny tych tabel rozpoznaję tylko regułami, po nazwach w bazie, ' +
     'więc kolumna opisana tylko komentarzem albo decyzją w mapie może zostać pominięta. ' +
     'Dodaj do projektu migracje albo zrzut schematu SQL i uruchom `stonekeep scan`, a mapa pozna kolumny bazy.\n'

@@ -53,6 +53,7 @@ import {
   withoutEntityDoubles,
 } from './parsers/doctrine.js';
 import { isDoctrineXmlPath, looksLikeDoctrineXml } from './parsers/doctrine-xml.js';
+import { looksLikeDrizzle, parseDrizzle } from './parsers/drizzle.js';
 import { parsePrisma } from './parsers/prisma.js';
 import { mayBeSchema, parseSchemaDocument } from './parsers/schema.js';
 import { parseSql, type SourceFile } from './parsers/sql.js';
@@ -162,7 +163,7 @@ export interface ScanLimits {
 
 const nothingRead = (files: number): string =>
   `No schema was read: ${files === 0 ? 'no file of a known kind was found' : `${files} file${files === 1 ? '' : 's'} looked at, none defines a table or a model`}. ` +
-  'Stonekeep reads SQL migrations (.sql), Prisma (.prisma), TypeORM entities (.ts), Laravel migrations and Doctrine entities (.php), JSON Schema and OpenAPI (.json, .yaml). ' +
+  'Stonekeep reads SQL migrations (.sql), Prisma (.prisma), TypeORM entities (.ts), Drizzle (.ts), Laravel migrations and Doctrine entities (.php), JSON Schema and OpenAPI (.json, .yaml). ' +
   'It does not read Django, Rails or Hibernate models or Liquibase XML. Check the path and "exclude" in the config, ' +
   'or export the schema to SQL, commit it and run again, e.g. `pg_dump --schema-only`, `manage.py sqlmigrate` or `liquibase update-sql`';
 
@@ -292,6 +293,8 @@ export function collectSchemaFields(
   const schemaDocs: SourceFile[] = [];
   /** Migrations written in PHP (Laravel, Doctrine): replayed with the SQL files. */
   const php: SourceFile[] = [];
+  /** Files that import the column builders of Drizzle: tables, and objects of shared columns. */
+  const drizzle: SourceFile[] = [];
   /** Classes mapped with Doctrine ORM, and the classes of the other PHP files with what they extend. */
   const doctrine: SourceFile[] = [];
   const plainPhpClasses = new Map<string, string | undefined>();
@@ -418,6 +421,19 @@ export function collectSchemaFields(
       const isPhp = lower.endsWith('.php');
       const text = mayBeUnsupported(rel) || isPhp || isDoctrineXmlPath(rel) ? peek(rel) : undefined;
       const migration = isPhp && text !== undefined && looksLikePhpMigration(text, rel);
+      // a schema of Drizzle in JavaScript or in a .tsx, in the folders where schemas lie
+      const scripted =
+        text !== undefined && /\.(?:[cm]?js|[jt]sx)$/.test(lower) && looksLikeDrizzle(text);
+      if (scripted) {
+        if (left() === 0) tooLate.push(rel);
+        else if (taken + text.length > bytes) tooMuch.push(rel);
+        else {
+          taken += text.length;
+          drizzle.push({ path: rel, content: text });
+          filesScanned++;
+        }
+        continue;
+      }
       const mapped =
         text !== undefined &&
         (isPhp ? looksLikeDoctrine(text) : isDoctrineXmlPath(rel) && looksLikeDoctrineXml(text));
@@ -453,6 +469,15 @@ export function collectSchemaFields(
     const content = read(rel, bucket === sql || bucket === prisma);
     if (content === undefined) continue;
     if (bucket === typeorm && !looksLikeTypeOrm(content)) {
+      if (looksLikeDrizzle(content)) {
+        if (taken + content.length > bytes) tooMuch.push(rel);
+        else {
+          taken += content.length;
+          drizzle.push({ path: rel, content });
+          filesScanned++;
+        }
+        continue;
+      }
       noteUnsupported(rel, content);
       for (const [name, base] of classHeads(content)) plainClasses.set(name, base);
       continue;
@@ -532,6 +557,7 @@ export function collectSchemaFields(
   safely('Prisma schema', () => parsePrisma(prisma, report, skipped));
   safely('TypeORM entities', () => parseTypeOrm(typeorm, report, skipped, plainClasses));
   safely('Doctrine entities', () => parseDoctrine(doctrine, report, skipped, plainPhpClasses));
+  safely('Drizzle tables', () => parseDrizzle(drizzle, report, skipped));
   // a file of the project names it, so it may be a link that leads out of the project
   const load = (path: string): string | undefined =>
     insideProject([config.root], path) === undefined ? undefined : peek(path);

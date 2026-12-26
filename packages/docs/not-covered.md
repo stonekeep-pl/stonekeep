@@ -16,7 +16,7 @@ compliance, not a replacement for them.
   it does on real projects is not measured. See
   [`packages/core/eval/README.md`](../core/eval/README.md).
 - **It does not read every kind of schema.** Django, SQLAlchemy, Rails, Hibernate,
-  Liquibase, Entity Framework, Drizzle, Mongoose, Sequelize, Knex, MikroORM, GraphQL and Protocol
+  Liquibase, Entity Framework, Mongoose, Sequelize, Knex, MikroORM, GraphQL and Protocol
   Buffers are named as "not checked" and not read. SQL inside functions is named as well.
 - **It does not run a migration to see what it does.** Laravel migrations are read as text. A table or
   column whose name is made at run time (a prefix from the configuration, a loop over names), a macro
@@ -37,6 +37,16 @@ compliance, not a replacement for them.
   default. The join table of a many-to-many relation is not listed. With single table inheritance the
   columns of a child class are listed under the child. Whether a column may be empty is not recorded,
   for no kind of schema.
+- **It reads Drizzle from the text of the schema files.** Only files that import `drizzle-orm/*-core`
+  themselves are read; a table made with a `pgTable` that comes from another module is named under "not
+  checked". So are a table whose name is made at run time, a table whose columns come from a variable or
+  a function no read file defines, columns spread from a package, a column given by a variable (it is
+  listed under its key) and views. A table made by `pgTableCreator` is listed under the name as written
+  and the place is named, because the function changes the real name. The option `casing` of the
+  Drizzle configuration is not read: a column without a name is listed under its key. Relations
+  (`relations()`) and indexes are not columns and are not listed.
+- **The commands of the database do not use a field known from a Doctrine entity or a Drizzle table
+  alone.** The same holds for Drizzle as for Doctrine below.
 - **The commands of the database do not use a field known from a Doctrine entity alone.** `delete`,
   `anonymize`, `export` and `mask` match the fields of SQL, Prisma and TypeORM to the columns of the
   database. A field that only an entity gives (a project without migrations and without a dump, or a

@@ -33,6 +33,18 @@
   go on by the fields of the SQL, by the rules and by the columns of the database itself. When the map has such fields,
   these commands say so and name them.
 - A project without PHP gets the same result as before.
+
+### Drizzle
+
+- Schemas of Drizzle ORM are read: `pgTable`, `mysqlTable`, `sqliteTable`, `singlestoreTable` and
+  `pgSchema().table`, in the object form and in the callback form, with column types, lengths, primary keys,
+  references and columns spread from a shared object, each with its file and line. Nothing is run.
+- Named under "not checked" and not guessed: a table name made at run time, a name changed by `pgTableCreator`,
+  columns from a variable or a package, a column given by a variable, views, and a `pgTable` that the file does not
+  import from `drizzle-orm` itself.
+- Where the SQL migrations of the same project have a column, the field of the SQL stays and the table of Drizzle
+  is not listed beside it. Fields with the new source `drizzle` are not taken from the map by `delete`, `anonymize`,
+  `export` and `mask`; these commands say so and name them.
 - An SQL file with a megabyte inside one column definition (a very long comment, a long run of blanks) is read in
   about a second. It took minutes before, because the cut of the column type tried every blank as a start.
 

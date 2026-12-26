@@ -694,18 +694,30 @@ export function parseDoctrine(
   return fields;
 }
 
+const PHP_MARKS = new Set(['src', 'config', 'Entity', 'Entities']);
+const SCRIPT_MARKS = new Set([
+  'src',
+  'db',
+  'database',
+  'drizzle',
+  'schema',
+  'app',
+  'lib',
+  'server',
+]);
+
 /** The folder of the project a mapped class belongs to: what stands above `src/` or `config/`, or above the class. */
 function projectOf(file: string): string {
   const parts = file.split('/');
-  // `config/doctrine/Klient.orm.xml`, `src/Resources/config/doctrine/Klient.orm.xml`
-  const marks = new Set(['src', 'config', 'Entity', 'Entities']);
+  // `config/doctrine/Klient.orm.xml`, `src/Resources/config/doctrine/Klient.orm.xml`; `db/schema.ts`
+  const marks = /\.php$|\.xml$/i.test(file) ? PHP_MARKS : SCRIPT_MARKS;
   const found = parts.findIndex((p) => marks.has(p));
   return parts.slice(0, found !== -1 ? found : parts.length - 1).join('/');
 }
 
 /**
- * A project of Doctrine has its tables twice: as entities, and in the SQL that made them (its migrations,
- * a dump). The SQL says what the database has, so its fields stay exactly as they are, and a property
+ * A project of Doctrine or of Drizzle has its tables twice: in the code, and in the SQL that made them
+ * (its migrations, a dump). The SQL says what the database has, so its fields stay exactly as they are, and a property
  * that maps a column the SQL of the same project has is left out. The entities add what the SQL does not
  * know: a column no migration made yet, a project without any SQL. So a project that was read from its
  * SQL before keeps every field it had, under the same name, and the commands that work on the database
@@ -713,7 +725,8 @@ function projectOf(file: string): string {
  * `data_urodzenia`).
  */
 export function withoutEntityDoubles(fields: readonly SchemaField[]): SchemaField[] {
-  if (!fields.some((f) => f.source === 'doctrine')) return [...fields];
+  const inCode = (f: SchemaField): boolean => f.source === 'doctrine' || f.source === 'drizzle';
+  if (!fields.some(inCode)) return [...fields];
   const inSql = new Map<string, string[]>();
   for (const f of fields) {
     if (f.source !== 'sql') continue;
@@ -723,7 +736,7 @@ export function withoutEntityDoubles(fields: readonly SchemaField[]): SchemaFiel
     else inSql.set(key, [f.location.file]);
   }
   return fields.filter((f) => {
-    if (f.source !== 'doctrine') return true;
+    if (!inCode(f)) return true;
     const leaf = f.field.split('.').pop() ?? f.field;
     const files = inSql.get(
       `${normalizeName(f.tableName ?? f.entity)}\n${normalizeName(f.columnName ?? leaf)}`,

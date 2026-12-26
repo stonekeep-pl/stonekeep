@@ -1,0 +1,26 @@
+import { obce, kolumnyZgod } from '@szkola/wspolne';
+import { char, pgTable, pgTableCreator, pgView, serial, text, varchar } from 'drizzle-orm/pg-core';
+import { uczniowie } from './uczniowie';
+
+const ROK = process.env.ROK_SZKOLNY ?? '2024';
+const tworz = pgTableCreator((nazwa) => `szkola_${nazwa}`);
+
+export const sale = tworz('sale', {
+  id: serial('id').primaryKey(),
+  numer: varchar('numer', { length: 10 }),
+});
+
+export const archiwum = pgTable(`archiwum_${ROK}`, {
+  id: serial('id').primaryKey(),
+  pesel: char('pesel', { length: 11 }),
+});
+
+export const wycieczki = pgTable('wycieczki', {
+  id: serial('id').primaryKey(),
+  ...obce,
+  cel: text('cel'),
+});
+
+export const zgody = pgTable('zgody', kolumnyZgod);
+
+export const widokUczniow = pgView('widok_uczniow').as((qb) => qb.select().from(uczniowie));

@@ -14,7 +14,7 @@ What's included:
 
 | Stage | Capability                                                                                                                                                                                                                                   | Docs                                         |
 | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| 1     | **Scanner and CI check.** Find PII fields in SQL, Prisma, TypeORM, Laravel migrations, Doctrine entities and JSON/OpenAPI schemas, and block unmapped PII in pull requests                                                                   | below                                        |
+| 1     | **Scanner and CI check.** Find PII fields in SQL, Prisma, TypeORM, Laravel migrations, Doctrine entities, Drizzle and JSON/OpenAPI schemas, and block unmapped PII in pull requests                                                          | below                                        |
 | 2     | **Data engine.** Export, delete or anonymize one person's data in Postgres, honouring retention rules; mask production into staging                                                                                                          | [engine.md](packages/docs/engine.md)         |
 | 3     | **SaaS connectors.** Stripe, Auth0, PayU, Przelewy24, Mailchimp, GetResponse and Fakturownia plugins with secret references and 429 retries. `stonekeep delete` runs the database and every SaaS connector in parallel and prints one report | [connectors.md](packages/docs/connectors.md) |
 | 4     | **Consent.** A tamper-evident SQLite consent ledger, verifiable evidence exports and an erasure hook, plus a React SDK (`useConsent`, `<ConsentBanner>`)                                                                                     | [consent.md](packages/docs/consent.md)       |
@@ -58,6 +58,7 @@ not part of this repository (see [stonekeep.pl](https://stonekeep.pl)).
 | TypeORM            | `**/*.ts` containing `@Entity(`               | `@Column` family decorators, `name` and `type` options                                                                                                               |
 | Laravel migrations | `**/*.php` with `Schema::` calls              | Replays `up()`: `Schema::create/table/rename/drop`, Blueprint columns, keys, `DB::statement` SQL                                                                     |
 | Doctrine ORM       | `**/*.php` mapped with `Doctrine\ORM\Mapping` | Entities with attributes, annotations or XML mappings (`*.orm.xml`): `Column`, `Table`, `ManyToOne`, `Embedded`, mapped parents and traits; migrations with `addSql` |
+| Drizzle            | `**/*.ts` that import `drizzle-orm/*-core`    | `pgTable`, `mysqlTable`, `sqliteTable`, `singlestoreTable`, `pgSchema().table`: columns with types, keys, references, shared columns spread into tables              |
 | JSON Schema        | `**/*.json`, `**/*.y{a,}ml`                   | `properties`, `$defs`/`definitions`, nested objects and arrays, `format`                                                                                             |
 | OpenAPI / Swagger  | `**/*.json`, `**/*.y{a,}ml`                   | `components.schemas` (v3) and `definitions` (v2)                                                                                                                     |
 
@@ -76,6 +77,11 @@ and relations, with the columns of mapped parents, traits and embedded classes. 
 that a property maps, the field of the SQL stays and the property is not listed beside it; the entities
 add what the SQL does not know, and are the whole schema of a project without SQL. A parent, a trait or an embedded class from a package, a mapping in YAML or
 PHP code, an XML mapping with a DOCTYPE, and documents of MongoDB ODM are listed under "not checked".
+
+Tables of Drizzle are read from the text of the schema files, under the names of the tables and columns as
+the database has them. Where the SQL migrations Drizzle wrote lie in the same project, the fields of the SQL
+stay and the schema adds what they lack. A table name made at run time, a name changed by `pgTableCreator`,
+columns from a variable or a package, and views are listed under "not checked".
 
 ## Quick start
 

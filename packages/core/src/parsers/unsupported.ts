@@ -4,7 +4,8 @@
  *
  * Read, and so not listed here: SQL, Prisma, TypeORM, JSON Schema, OpenAPI, the migrations of Laravel
  * and of Doctrine (`php-migrations.ts`) and entities of Doctrine mapped with attributes or annotations
- * (`doctrine.ts`) or in XML (`doctrine-xml.ts`). A mapping of Doctrine in YAML is not read.
+ * (`doctrine.ts`) or in XML (`doctrine-xml.ts`), and tables of Drizzle in files that import
+ * `drizzle-orm` themselves (`drizzle.ts`; the form below names the others). A mapping of Doctrine in YAML is not read.
  *
  * Paths decide which files are opened at all, so ordinary code costs nothing.
  */

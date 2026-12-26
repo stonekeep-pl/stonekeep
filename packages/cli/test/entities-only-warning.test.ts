@@ -17,7 +17,7 @@ it('names the fields, says what the commands do with them and what to do', () =>
     field('Pacjent.kodOpiekuna', 'doctrine'),
   ]);
   expect(text).toMatch(
-    /^ostrzeżenie: mapa danych zna jedno pole tylko z encji Doctrine: Pacjent\.kodOpiekuna\. /,
+    /^ostrzeżenie: mapa danych zna jedno pole tylko ze schematu w kodzie \(encje Doctrine, tabele Drizzle\): Pacjent\.kodOpiekuna\. /,
   );
   expect(text).toContain('nie biorą takich pól z mapy');
   expect(text).toContain('stonekeep scan');
@@ -25,10 +25,14 @@ it('names the fields, says what the commands do with them and what to do', () =>
   expect(text).not.toContain('—');
 });
 
+it('counts tables of Drizzle as well', () => {
+  expect(knownFromEntitiesOnly([field('uczniowie.pesel', 'drizzle')])).toContain('uczniowie.pesel');
+});
+
 it('shows five of many and counts the rest', () => {
   const many = Array.from({ length: 12 }, (_, i) => field(`Pacjent.p${i}`, 'doctrine'));
   const text = knownFromEntitiesOnly(many) ?? '';
   expect(text).toContain(
-    'pola (12) tylko z encji Doctrine: Pacjent.p0, Pacjent.p1, Pacjent.p2, Pacjent.p3, Pacjent.p4 i 7 innych.',
+    'pola (12) tylko ze schematu w kodzie (encje Doctrine, tabele Drizzle): Pacjent.p0, Pacjent.p1, Pacjent.p2, Pacjent.p3, Pacjent.p4 i 7 innych.',
   );
 });

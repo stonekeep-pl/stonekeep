@@ -1,0 +1,10 @@
+import { integer, pgTable as tabela, serial, text, varchar } from 'drizzle-orm/pg-core';
+import { uczniowie } from './uczniowie';
+
+export const kartyZdrowia = tabela('karty_zdrowia', {
+  id: serial('id').primaryKey(),
+  uczenId: integer('uczen_id').references(() => uczniowie.id),
+  alergie: text('alergie'),
+  lekiStale: text('leki_stale'),
+  grupaKrwi: varchar('grupa_krwi', { length: 3 }),
+});
