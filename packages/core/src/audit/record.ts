@@ -5,10 +5,11 @@
  */
 import { checkProse as checkDpiaProse } from '../dpia/index.js';
 import { StonekeepError } from '../errors.js';
-import { dayProblemPl, newestDay } from '../stamps.js';
+import { dayProblemPl, isOfficerRole, newestDay, sameRole } from '../stamps.js';
 import { CONTROLS, OWN_PREFIX, type Control } from './controls.js';
 import { UNKNOWN_STATE, stateId, stateOf, type ProjectEvidence } from './evidence.js';
 import {
+  MAILBOX_NAME,
   RESULTS,
   RESULT_PL,
   SEVERITIES,
@@ -20,7 +21,8 @@ import {
   type Result,
   type StoredAnswer,
 } from './file.js';
-import { closingHolds, coveredDays, coversOf, resultsOf, type AuditStatus } from './assess.js';
+import { closingHolds, coveredDays, resultsOf, type AuditStatus } from './assess.js';
+import { coversOf } from './covers.js';
 
 export interface Who {
   by: string;
@@ -41,7 +43,7 @@ export const SHORTEST_TEXT = 10;
 export function checkProse(value: string | undefined, what: string): string {
   const text = (value ?? '').trim();
   // "@" that no domain follows names a mailbox, not a person
-  checkDpiaProse(text.replace(/@(?![\p{L}\p{N}])/gu, ' '), what);
+  checkDpiaProse(text.replace(MAILBOX_NAME, ' '), what);
   if (text.length < SHORTEST_TEXT)
     refuse(
       `${what}: „${text}” to za mało, żeby ktoś inny wiedział, o co chodzi. Napisz pełnym zdaniem, co najmniej ${SHORTEST_TEXT} znaków.`,
@@ -294,7 +296,25 @@ export function postponeFinding(
 /** The audit cannot be closed: the message lists what is missing. */
 export class NotClosable extends Error {}
 
-export function closeAudit(file: AuditFile, status: AuditStatus, who: Who): AuditFile {
+/**
+ * `decides`: the role that decides for the controller, from the record of processing (the entry that
+ * `stonekeep dpia decyduje` writes). `null`: there is no record to name it. Closing is a decision of the
+ * controller, so it is taken in that role and in no other.
+ */
+export function closeAudit(
+  file: AuditFile,
+  status: AuditStatus,
+  who: Who,
+  decides?: string | null,
+): AuditFile {
+  if (decides === undefined)
+    refuse(
+      'Rejestr czynności nie mówi jeszcze, która rola decyduje w imieniu administratora, a zakończenie audytu to decyzja administratora. Zapisz to raz: stonekeep dpia decyduje "<rola>"',
+    );
+  else if (decides !== null && !sameRole(decides, who.by))
+    refuse(
+      `Audyt zamyka rola, która decyduje w imieniu administratora: „${decides}” (stonekeep.ropa.yaml, controller.decisionRole), a nie „${who.by}”.${isOfficerRole(who.by) ? ' Inspektor ochrony danych doradza i monitoruje (art. 39 ust. 1 lit. b RODO); o zakończeniu decyduje administrator.' : ''}`,
+    );
   if (status.blockers.length > 0)
     throw new NotClosable(
       `Audytu nie można zakończyć. Zostało:\n${status.blockers.map((b) => `  - ${b}`).join('\n')}`,

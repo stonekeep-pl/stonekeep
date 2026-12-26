@@ -12,7 +12,7 @@
  *
  * In a pipe or in CI there is nobody to ask: the state and the next command are printed.
  */
-import { audit as a, errorMessage, transparency as t } from '@stonekeep/core';
+import { audit as a, errorMessage, stamps, transparency as t } from '@stonekeep/core';
 import { factLines, type Loaded } from './audyt-command.js';
 import { Interrupted, interrupted } from './hint.js';
 import type { Io } from './index.js';
@@ -454,11 +454,23 @@ async function guide(host: AuditGuideHost, draft: string[]): Promise<number> {
     // the closing and the day of the next audit
     try {
       if (loaded.status.blockers.length === 0 && loaded.status.state !== 'zakonczony') {
-        const answer = await choose(
-          'Każdy punkt ma aktualną odpowiedź. Zakończyć audyt? [tak/nie]',
-          YES_NO,
-        );
-        if (answer === 'tak') save(a.closeAudit(loaded.file, loaded.status, who));
+        const { decides } = loaded;
+        // closing is a decision of the controller: the guide asks only the role that takes it
+        if (decides === undefined)
+          say(
+            'Każdy punkt ma aktualną odpowiedź. Zakończyć może rola, która decyduje w imieniu administratora, a rejestr czynności jej jeszcze nie podaje: stonekeep dpia decyduje "<rola>", potem stonekeep audyt zakoncz --role <rola>',
+          );
+        else if (decides !== null && !stamps.sameRole(decides, who.by))
+          say(
+            `Każdy punkt ma aktualną odpowiedź. Audyt zamyka rola, która decyduje w imieniu administratora („${decides}”): stonekeep audyt zakoncz --role "${decides}"`,
+          );
+        else {
+          const answer = await choose(
+            'Każdy punkt ma aktualną odpowiedź. Zakończyć audyt? [tak/nie]',
+            YES_NO,
+          );
+          if (answer === 'tak') save(a.closeAudit(loaded.file, loaded.status, who, decides));
+        }
       }
       if (loaded.status.state === 'zakonczony' && loaded.status.reviewUntil === undefined)
         save(

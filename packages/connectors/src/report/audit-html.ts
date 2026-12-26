@@ -20,7 +20,6 @@ export interface AuditPageTexts {
   marks: Readonly<Record<Report['outdated'][number]['state'], string>>;
 }
 
-
 /** A day that does not break between its parts. */
 const nb = (iso: string | undefined): string => dayPl(iso).replace(/ /g, '&nbsp;');
 

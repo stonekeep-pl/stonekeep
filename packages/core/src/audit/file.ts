@@ -53,10 +53,20 @@ const oneLine = (max: number) =>
     (v) => !UNSAFE_TEXT.test(v),
     'must be one line without control characters',
   );
-const prose = checkedText(4000).refine(
-  (v) => !UNSAFE_TEXT.test(v.replace(/[\r\n\t]/g, ' ')),
-  'must not contain control characters',
-);
+/** "@" that no letter or digit follows names a mailbox ("rodo@"), not a person: the commands let it pass. */
+export const MAILBOX_NAME = /@(?![\p{L}\p{N}])/gu;
+const proseRules = checkedText(4000);
+const prose = z
+  .string()
+  .trim()
+  .superRefine((v, ctx) => {
+    const checked = proseRules.safeParse(v.replace(MAILBOX_NAME, ' '));
+    if (!checked.success)
+      for (const issue of checked.error.issues)
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: issue.message });
+    else if (UNSAFE_TEXT.test(v.replace(/[\r\n\t]/g, ' ')))
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'must not contain control characters' });
+  });
 const role = oneLine(80);
 
 /** How much a finding weighs, said by a person in a word. There is no number and no default. */
@@ -234,7 +244,9 @@ function fromV1(old: Parsed): { file: AuditFile; notes: string[] } {
       .map(findingNo);
     const moved = `${target}-${Math.max(0, ...taken) + 1}`;
     findings[moved] = { ...finding, control: target };
-    notes.push(`ustalenie „${id}” ma teraz nazwę „${moved}”: punkt „${finding.control}” połączono z „${target}”`);
+    notes.push(
+      `ustalenie „${id}” ma teraz nazwę „${moved}”: punkt „${finding.control}” połączono z „${target}”`,
+    );
   }
   const file: AuditFile = { ...old, version: AUDIT_VERSION, controls, findings };
   if (old.closed !== undefined) {

@@ -10,7 +10,13 @@
  * with the entries of today says which answers have to be looked at again, and why.
  */
 import { createHash } from 'node:crypto';
-import { assess as assessDpia, gapsOf, gatherFacts, type DpiaFile } from '../dpia/index.js';
+import {
+  CLEARLY_PERSONAL,
+  assess as assessDpia,
+  gapsOf,
+  gatherFacts,
+  type DpiaFile,
+} from '../dpia/index.js';
 import type { PathReport } from '../flows/paths/report.js';
 import { tableId } from '../identity.js';
 import { openness } from '../normalize.js';
@@ -142,8 +148,7 @@ const escapeRe = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g,
 const at = (name: string, line: number | undefined): string =>
   line === undefined ? name : `${name}:${line}`;
 
-/** From this confidence on the scanner calls a field clearly recognised; below it the field is a question. */
-const CLEARLY_PERSONAL = 0.8;
+/** A field the scanner recognised clearly or a person set; any other is a question. */
 const certain = (f: DataMapField): boolean =>
   f.confidence >= CLEARLY_PERSONAL || f.rule === 'override';
 /** The last name of a table, as a foreign key writes it. */
@@ -199,6 +204,8 @@ export function gatherEvidence(input: EvidenceInputs): ProjectEvidence {
     for (const f of a.fields)
       activityOfTable.set(f.table, [...new Set([...(activityOfTable.get(f.table) ?? []), a.id])]);
 
+  /** Tables in which every field is a guess of the scanner. */
+  const doubtful = new Set<string>();
   const noSchema =
     'nie odczytano schematów projektu (plików SQL, Prisma i podobnych), więc program nie wie, które tabele mapa danych pomija';
   if (mapValue === undefined) {
@@ -241,6 +248,7 @@ export function gatherEvidence(input: EvidenceInputs): ProjectEvidence {
       if (certain(f)) found.certain = true;
       tables.set(tableId(f), found);
     }
+    for (const [table, t] of tables) if (!t.certain) doubtful.add(table);
     put(
       'tabele',
       map.name,
@@ -251,7 +259,10 @@ export function gatherEvidence(input: EvidenceInputs): ProjectEvidence {
             ? ''
             : 'czy to dane osoby? Program nie rozpoznał pewnie żadnego pola tej tabeli; ';
           if (ropa.value === undefined)
-            return { text: `${table}${doubt === '' ? '' : `: ${doubt.slice(0, -2)}`}`, where: t.where };
+            return {
+              text: `${table}${doubt === '' ? '' : `: ${doubt.slice(0, -2)}`}`,
+              where: t.where,
+            };
           if (activityOfTable.has(table))
             return {
               text: `${table}: czynność ${(activityOfTable.get(table) ?? []).join(', ')}`,
@@ -278,7 +289,7 @@ export function gatherEvidence(input: EvidenceInputs): ProjectEvidence {
         if (f.references !== undefined) links.push({ from: table, to: bare(f.references), at: f });
       }
       const reached = new Map<string, { other: string; at: SchemaField }>();
-      for (let grew = true; grew; ) {
+      for (let grew = true; grew;) {
         grew = false;
         for (const link of links)
           for (const [mine, other] of [
@@ -467,11 +478,19 @@ export function gatherEvidence(input: EvidenceInputs): ProjectEvidence {
     put(
       'luki',
       ropa.name,
-      built.issues.map((issue) => ({
-        text: ropaIssueText(issue, 'pl').replace(/`/g, ''),
-        where: issue.activity !== undefined ? ropaLine(issue.activity) : ropa.name,
-        gap: 'rejestr',
-      })),
+      built.issues.map((issue): EvidenceEntry =>
+        issue.code === 'uncovered-entity' && doubtful.has(issue.subject ?? '')
+          ? {
+              // the record's own check calls it personal data; the scanner only guessed
+              text: `czy to dane osoby? Program nie rozpoznał pewnie żadnego pola tabeli ${issue.subject ?? ''}; jeśli to dane osoby, żadna czynność w rejestrze jej nie obejmuje`,
+              where: ropa.name,
+            }
+          : {
+              text: ropaIssueText(issue, 'pl').replace(/`/g, ''),
+              where: issue.activity !== undefined ? ropaLine(issue.activity) : ropa.name,
+              gap: 'rejestr',
+            },
+      ),
     );
     const dpiaFile = input.dpia.value;
     if (input.dpia.unreadable !== undefined || dpiaFile === undefined)
@@ -582,13 +601,11 @@ export function gatherEvidence(input: EvidenceInputs): ProjectEvidence {
     }
     // what the report did not read or could not follow is said with the ways it found: "no way found"
     // in a file nobody read says nothing
-    const limits = (input.pathGaps ?? gapsOf(input.paths.value)).map(
-      (gap): EvidenceEntry => ({
-        text: `raport nie objął: ${gap}`,
-        where: input.paths?.name,
-        gap: 'pokrycie',
-      }),
-    );
+    const limits = (input.pathGaps ?? gapsOf(input.paths.value)).map((gap): EvidenceEntry => ({
+      text: `raport nie objął: ${gap}`,
+      where: input.paths?.name,
+      gap: 'pokrycie',
+    }));
     put(
       'drogi',
       input.paths.name,

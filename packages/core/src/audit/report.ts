@@ -227,7 +227,11 @@ function rolesSentence(status: AuditStatus): string {
   const self = status.findings.filter((f) => f.selfAccepted).map((f) => f.id);
   if (self.length > 0)
     parts.push(`Wykonanie przyjęła ta sama rola, która działanie wykonywała: ${self.join(', ')}.`);
-  if (closing !== undefined && answers.length === 1 && roleKey(answers[0] ?? '') === roleKey(closing))
+  if (
+    closing !== undefined &&
+    answers.length === 1 &&
+    roleKey(answers[0] ?? '') === roleKey(closing)
+  )
     parts.push('Audyt zakończyła rola, która sama oceniła wszystkie punkty.');
   return parts.join(' ');
 }
@@ -340,7 +344,9 @@ export function buildAuditReport(status: AuditStatus, controller: string | undef
     bare.length > 0 ? `punkty bez ustalenia i działania: ${bare.length}` : '',
     `działania naprawcze w toku: ${open.length - late.length}, po terminie: ${late.length}`,
     status.closedOutdated ? 'zakończenie do potwierdzenia' : '',
-    status.dateProblems.length > 0 ? `daty wpisów do poprawienia: ${status.dateProblems.length}` : '',
+    status.dateProblems.length > 0
+      ? `daty wpisów do poprawienia: ${status.dateProblems.length}`
+      : '',
   ].filter(Boolean);
   const own = status.controls.filter((c) => c.control.kind === 'wlasny').length;
   const officer = officerSentence(status);
@@ -383,7 +389,9 @@ export function buildAuditReport(status: AuditStatus, controller: string | undef
         ? 'Projekt zmienił się po odpowiedziach, minął dzień następnego audytu albo odpowiedź ma datę z przyszłości. Wymienione niżej odpowiedzi trzeba przejrzeć jeszcze raz; do tego czasu przegląd nie jest zakończony.'
         : status.dateProblems.length > 0
           ? `W pliku są daty, które nie mogą być prawdziwe: ${status.dateProblems.join('; ')}. Do ich poprawienia przegląd nie jest zakończony.`
-          : 'Po zakończeniu zmieniono odpowiedzi, ustalenia, samo zakończenie albo dzień następnego audytu. Zakończenie wymaga potwierdzenia; do tego czasu przegląd nie jest zakończony.',
+          : status.closedWhy.length > 0
+            ? `Zakończenie zapisane w pliku nie może zostać: ${status.closedWhy.join('; ')}. Wymaga potwierdzenia; do tego czasu przegląd nie jest zakończony.`
+            : 'Po zakończeniu zmieniono odpowiedzi, ustalenia, samo zakończenie albo dzień następnego audytu. Zakończenie wymaga potwierdzenia; do tego czasu przegląd nie jest zakończony.',
     zakonczony:
       `Każdy punkt ma odpowiedź, która dotyczy obecnego stanu projektu. Zakończenie: ${status.closed?.by ?? ''}, ${status.closed?.on ?? ''}.` +
       (late.length > 0

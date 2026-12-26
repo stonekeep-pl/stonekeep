@@ -143,8 +143,6 @@ interface Ctx {
   root: string;
   path: string;
   today: string;
-  /** The day of the clock, when `--date` names a later one: said once before an entry is written. */
-  clock: string | undefined;
   /** Notes about how the file was read (an older format), still to be said. */
   said: boolean;
   values: ReturnType<typeof parse>['values'];
@@ -219,6 +217,11 @@ function load(c: Ctx) {
       );
     paths = { name: name(path), value: report as PathReport };
   }
+  // the report says which state of the code it read; compared with the code of today, as `dpia` does
+  const pathGaps =
+    paths === undefined
+      ? undefined
+      : d.gapsOf(paths.value, d.codePrint(config.root, config.exclude));
   let rules: a.EvidenceInputs['rules'];
   if (v.reguly !== undefined) {
     const path = resolve(c.io.cwd, v.reguly);
@@ -260,6 +263,7 @@ function load(c: Ctx) {
         }
       : { name: name(processorFile.path) },
     paths,
+    pathGaps,
     rules,
     today: c.today,
   });
@@ -271,24 +275,17 @@ function load(c: Ctx) {
   return {
     evidence,
     file,
-    status: a.assessAudit(file, evidence, c.today),
+    status: a.assessAudit(file, evidence, c.today, ropa?.controller.decisionRole),
     controller: ropa?.controller.name,
+    /** The role that closes: from the record; `null` when there is no record to name it. */
+    decides: ropa === undefined ? null : ropa.controller.decisionRole,
   };
 }
 
 export type Loaded = ReturnType<typeof load>;
 
 const save = (c: Ctx, file: a.AuditFile): void => writeFileAtomic(c.path, a.renderAudit(file));
-function who(c: Ctx): a.Who {
-  const by = t.checkRole(c.values.role);
-  if (c.clock !== undefined) {
-    c.io.stderr(
-      `uwaga: --date ${c.today} to dzień późniejszy niż dzisiejszy według zegara (${c.clock}). Wpis dostanie tę datę, a każde uruchomienie bez --date pokaże go jako błąd, dopóki ten dzień nie nadejdzie.\n`,
-    );
-    c.clock = undefined;
-  }
-  return { by, on: c.today };
-}
+const who = (c: Ctx): a.Who => ({ by: t.checkRole(c.values.role), on: c.today });
 const shown = (c: Ctx, p: string): string => (relative(c.io.cwd, p) || p).replace(/\\/g, '/');
 
 const MARK: Readonly<Record<a.ItemState, string>> = {
@@ -448,7 +445,7 @@ function cmdAnswer(c: Ctx, args: readonly string[]): number {
     );
   // a fact answers nothing, but one that speaks against the answer is said to the person who gave it
   const after = a
-    .assessAudit(next, loaded.evidence, c.today)
+    .assessAudit(next, loaded.evidence, c.today, loaded.decides ?? undefined)
     .controls.filter((x) => x.control.area === s.control.area);
   for (const text of after.find((x) => x.control.id === s.control.id)?.against ?? [])
     c.io.stderr(
@@ -601,15 +598,13 @@ function cmdClose(c: Ctx, args: readonly string[]): number {
   const loaded = load(c);
   const stamp = who(c);
   try {
-    save(c, a.closeAudit(loaded.file, loaded.status, stamp));
+    save(c, a.closeAudit(loaded.file, loaded.status, stamp, loaded.decides));
   } catch (error) {
     if (!(error instanceof a.NotClosable)) throw error;
     c.io.stderr(`${error.message}\n`);
     return 4;
   }
-  c.io.stdout(
-    `Przegląd zakończony (${stamp.by}, ${stamp.on}). ${a.OWN_REVIEW_NOTE}\n`,
-  );
+  c.io.stdout(`Przegląd zakończony (${stamp.by}, ${stamp.on}). ${a.OWN_REVIEW_NOTE}\n`);
   const against = loaded.status.controls.filter((s) => s.against.length > 0);
   if (against.length > 0)
     c.io.stderr(
@@ -705,6 +700,7 @@ function cmdCheck(c: Ctx, args: readonly string[]): number {
           closed: status.closed ?? null,
           closedOutdated: status.closedOutdated,
           dateProblems: status.dateProblems,
+          closedWhy: status.closedWhy,
           reviewUntil: status.reviewUntil ?? null,
           reviewPassed: status.reviewPassed,
           controls: status.controls.map((s) => ({
@@ -790,11 +786,9 @@ function cmdCheck(c: Ctx, args: readonly string[]): number {
   if (status.dateProblems.length > 0) {
     out.push(`Daty wpisów, które nie mogą być prawdziwe (${status.dateProblems.length}):`);
     for (const problem of status.dateProblems) out.push(`  ! ${problem}`);
-    out.push(
-      '  Co dalej: zakończenie z błędną datą potwierdza się poleceniem stonekeep audyt zakoncz; inne wpisy popraw w pliku albo przywróć plik z repozytorium.',
-      '',
-    );
+    out.push('  Co dalej: popraw wpis w pliku albo przywróć plik z repozytorium.', '');
   }
+  for (const why of status.closedWhy) out.push(`  ! ${why}`);
   if (status.closedOutdated)
     out.push(
       'Po zakończeniu zmieniono odpowiedzi, ustalenia, samo zakończenie albo dzień następnego audytu. Zakończenie wymaga potwierdzenia: stonekeep audyt zakoncz --role <rola>',
@@ -873,13 +867,22 @@ export async function runAuditCommand(
       (values.date !== undefined
         ? new Date(`${t.checkDate(values.date, '--date')}T12:00:00Z`)
         : new Date());
+    // a day given by hand that the clock has not reached: allowed for an example, and said aloud,
+    // in the words of `stonekeep dpia`
+    if (
+      values.date !== undefined &&
+      nowOverride === undefined &&
+      !values.json &&
+      values.date > t.todayOf(new Date())
+    )
+      io.stderr(
+        `uwaga: --date ${values.date} to dzień, który jeszcze nie nadszedł. Wpis z tą datą polecenie bez --date oznaczy jako późniejszy niż dzień polecenia.\n`,
+      );
     const root = resolve(io.cwd, values.projekt ?? '.');
-    const clock = t.todayOf(new Date());
     const c: Ctx = {
       io,
       root,
       today: t.todayOf(now),
-      clock: nowOverride === undefined && t.todayOf(now) > clock ? clock : undefined,
       said: false,
       values,
       path:

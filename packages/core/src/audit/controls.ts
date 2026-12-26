@@ -19,7 +19,8 @@ export const AREAS = [
   { id: 'rejestr', title: 'Rejestr czynności przetwarzania (art. 30)' },
   {
     id: 'powierzenie',
-    title: 'Dostawcy jako podmioty przetwarzające, współadministratorzy i upoważnienia (art. 26, 28 i 29)',
+    title:
+      'Dostawcy jako podmioty przetwarzające, współadministratorzy i upoważnienia (art. 26, 28 i 29)',
   },
   {
     id: 'przetwarzajacy',

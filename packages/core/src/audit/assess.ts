@@ -85,6 +85,8 @@ export interface AuditStatus {
   closedOutdated: boolean;
   /** Days of entries that cannot be: after the day of the command, or an acceptance before its finding. */
   dateProblems: string[];
+  /** Why the closing itself cannot stand: its day, or a role that does not decide for the controller. */
+  closedWhy: string[];
   reviewUntil: string | undefined;
   reviewPassed: boolean;
   /** Kinds of facts the program could not look at, for want of a file. Not the same as "nothing found". */
@@ -93,8 +95,6 @@ export interface AuditStatus {
   blockers: string[];
   comparison: Comparison | undefined;
 }
-
-export { coversOf } from './covers.js';
 
 /** The days a closing rests on: of every answer, finding and point of the firm. */
 export const coveredDays = (file: AuditFile): string[] => [
@@ -169,11 +169,7 @@ const quoted = (values: readonly string[], limit = 3): string =>
  * Facts that speak against the answer. A fact answers no point, so nothing is changed and nothing is
  * refused: the person who answers is told, and so is the reader of the report.
  */
-function factsAgainst(
-  control: Control,
-  result: Result,
-  evidence: ProjectEvidence,
-): string[] {
+function factsAgainst(control: Control, result: Result, evidence: ProjectEvidence): string[] {
   const out: string[] = [];
   if (result === 'spelnione' || result === 'czesciowo')
     for (const spec of control.against ?? []) {
@@ -252,6 +248,8 @@ export function assessAudit(
   file: AuditFile,
   evidence: ProjectEvidence,
   today: string,
+  /** The role that decides for the controller, as the record of processing names it. */
+  decisionRole?: string | undefined,
 ): AuditStatus {
   const findings = findingStatuses(file, today);
   const reviewUntil = file.review?.until;
@@ -266,7 +264,9 @@ export function assessAudit(
     const own = findings.filter((f) => f.finding.control === control.id);
     if (answer === undefined) {
       const gate =
-        control.gate === true ? undefined : all.find((c) => c.gate === true && c.area === control.area);
+        control.gate === true
+          ? undefined
+          : all.find((c) => c.gate === true && c.area === control.area);
       const scope = gate === undefined ? undefined : answerOf(gate.id);
       const empty = {
         control,
@@ -336,10 +336,16 @@ export function assessAudit(
     };
   });
   const days = dateProblems(file, today);
-  const closingDay = closingDayProblem(file, today);
+  // a closing that no longer fits its answers says so already; its day matters while it still fits
+  const closingDay = closingHolds(file) ? closingDayProblem(file, today) : undefined;
 
   const missing = controls.filter((c) => c.state === 'brak').map((c) => c.control.id);
-  const old = controls.filter((c) => c.state === 'nieaktualne').map((c) => c.control.id);
+  const ahead = controls
+    .filter((c) => c.answer !== undefined && dayProblem(c.answer.on, today) !== undefined)
+    .map((c) => c.control.id);
+  const old = controls
+    .filter((c) => c.state === 'nieaktualne' && !ahead.includes(c.control.id))
+    .map((c) => c.control.id);
   const again = controls.filter((c) => c.state === 'do-potwierdzenia').map((c) => c.control.id);
   const bare = controls.filter((c) => c.needsFinding).map((c) => c.control.id);
   const blockers: string[] = [];
@@ -348,6 +354,10 @@ export function assessAudit(
   if (old.length > 0)
     blockers.push(
       `odpowiedzi starsze niż projekt (${old.length}): ${several(old)}; szczegóły: stonekeep audyt sprawdz`,
+    );
+  if (ahead.length > 0)
+    blockers.push(
+      `odpowiedzi z datą późniejszą niż dzień polecenia (${ahead.length}): ${several(ahead)}; taką odpowiedź potwierdza się dzisiejszą datą: stonekeep audyt potwierdz <punkt> --role <rola>`,
     );
   if (again.length > 0)
     blockers.push(
@@ -363,9 +373,16 @@ export function assessAudit(
       `daty wpisów, które nie mogą być prawdziwe (${days.length}): ${days.slice(0, 3).join('; ')}${days.length > 3 ? ` i jeszcze ${days.length - 3}` : ''}. Takich wpisów polecenia nie zapisują: popraw plik albo przywróć go z repozytorium`,
     );
 
-  const closedOutdated =
-    file.closed !== undefined && (!closingHolds(file) || closingDay !== undefined);
-  if (closingDay !== undefined) days.push(closingDay);
+  const closedWhy = closingDay === undefined ? [] : [closingDay];
+  if (
+    file.closed !== undefined &&
+    decisionRole !== undefined &&
+    !sameRole(file.closed.by, decisionRole)
+  )
+    closedWhy.push(
+      `zakończenie zapisała rola „${file.closed.by}”, a w imieniu administratora decyduje „${decisionRole}” (stonekeep.ropa.yaml, controller.decisionRole)`,
+    );
+  const closedOutdated = file.closed !== undefined && (!closingHolds(file) || closedWhy.length > 0);
   const started = Object.keys(file.controls).length > 0 || findings.length > 0;
   const state: AuditState = !started
     ? 'nierozpoczety'
@@ -392,6 +409,7 @@ export function assessAudit(
     closed: file.closed === undefined ? undefined : { by: file.closed.by, on: file.closed.on },
     closedOutdated,
     dateProblems: days,
+    closedWhy,
     reviewUntil,
     reviewPassed,
     unchecked,
