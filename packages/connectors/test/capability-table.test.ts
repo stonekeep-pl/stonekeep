@@ -237,9 +237,10 @@ describe('declarations of the built-in plugins', () => {
     const p24 = rows.find((r) => r.type === 'przelewy24');
     expect(p24).toMatchObject({ finds: [], exports: [], erases: [] });
     expect(p24?.manual.length).toBeGreaterThan(0);
-    // its API pages could not be read on the last day, and the table does not hide that
-    expect(p24?.checkedPl).toContain('2026-12-15 do 2026-12-26');
-    expect(p24?.checkedPl).toMatch(/nieodczytanych [1-9]/);
+    expect(p24?.checkedPl).toContain('nieodczytanych 0');
+    // a part of these API pages could not be read, and the table does not hide that
+    const getresponse = rows.find((r) => r.type === 'getresponse');
+    expect(getresponse?.checkedPl).toMatch(/nieodczytanych [1-9]/);
     // an undeclared plugin gets no guess
     expect(renderStateMarkdown([{ type: 'x' }])).toContain('Nie wiadomo: brak deklaracji');
     expect(howCheckedPl('x', undefined)).toBe('Nie wiadomo: brak deklaracji');

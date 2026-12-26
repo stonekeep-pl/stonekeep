@@ -117,7 +117,7 @@ do korespondencji i rachunek. Jak długo zostaje reszta i na jakiej podstawie, z
 | GetResponse | Kontakt na wybranych listach; Inne kontakty z tym samym adresem na listach z konfiguracji | Kontakt na wybranych listach | Kontakt na wybranych listach (Usuwa kontakt z wybranych list. Kopia zostaje na liście nieaktywnych do 60 dni.) | Ten sam adres na listach spoza konfiguracji; Ślad po usuniętych kontaktach (lista nieaktywnych) | dokumentacja dostawcy: czytana 2026-12-26 (założenia programu: potwierdzonych 10, sprzecznych i poprawionych 2, nieopisanych 5, nieodczytanych 2); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
 | Mailchimp | Subskrybent w wybranych odbiorcach (audience); Inne listy odbiorców | Nic | Subskrybent w wybranych odbiorcach (audience) (Trwałe usunięcie (delete-permanent): kasuje dane osobowe i blokuje ponowny import. Archiwizacja to co innego.) | Nic | dokumentacja dostawcy: czytana 2026-12-15 do 2026-12-26 (założenia programu: potwierdzonych 14, sprzecznych i poprawionych 1, nieopisanych 4, nieodczytanych 0); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
 | PayU | Zapisane karty (tokeny kartowe); Zapisane tokeny BLIK | Nic | Zapisane karty (tokeny kartowe) (Usuwa token karty. Odpowiedź 404 nie jest uznawana za potwierdzenie.) | Zapisane tokeny BLIK | dokumentacja dostawcy: czytana 2026-12-26 (założenia programu: potwierdzonych 10, sprzecznych i poprawionych 1, nieopisanych 4, nieodczytanych 1); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
-| Przelewy24 | Nic | Nic | Nic | Transakcje; Aliasy BLIK | dokumentacja dostawcy: czytana 2026-12-15 do 2026-12-26 (założenia programu: potwierdzonych 2, sprzecznych i poprawionych 0, nieopisanych 0, nieodczytanych 7); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
+| Przelewy24 | Nic | Nic | Nic | Transakcje; Aliasy BLIK | dokumentacja dostawcy: czytana 2026-12-26 (założenia programu: potwierdzonych 8, sprzecznych i poprawionych 0, nieopisanych 1, nieodczytanych 0); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
 | Stripe | Klient (obiekt Customer); Inni klienci z tym samym adresem e-mail; Zapisane metody płatności; Numery podatkowe klienta; Faktury; Subskrypcje; Płatności i obciążenia przypisane do klienta | Nic | Klient (obiekt Customer) (Stonekeep nie usuwa klienta: czyści imię i nazwę, e-mail, telefon, opis, adresy i metadane. Obiekt klienta zostaje w Stripe.); Numery podatkowe klienta | Płatności gości (bez obiektu Customer) | dokumentacja dostawcy: czytana 2026-12-15 do 2026-12-26 (założenia programu: potwierdzonych 22, sprzecznych i poprawionych 1, nieopisanych 3, nieodczytanych 0); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
 <!-- generated:integration-state:end -->
 
@@ -390,7 +390,7 @@ Tego Stonekeep nie sprawdza: Zarchiwizowane kontakty, Raporty kampanii, Klienci 
 
 **Dokumentacja dostawcy**
 
-- <https://developers.przelewy24.pl/index.php?pl>, sprawdzona 2026-12-15
+- <https://developers.przelewy24.pl/index.php?en>, sprawdzona 2026-12-26
 - <https://www.przelewy24.pl/obowiazek-informacyjny-rodo-akceptanci>, sprawdzona 2026-12-26
 
 **Ograniczenia**

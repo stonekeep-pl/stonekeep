@@ -420,7 +420,7 @@ const przelewy24: Check = {
   provider: 'przelewy24',
   env: [`${PREFIX}P24_POS_ID`, `${PREFIX}P24_REPORT_KEY`],
   accountPl:
-    'Konto w sandboksie Przelewy24, sandbox.przelewy24.pl: numer punktu (posId) i klucz do raportów. Innego adresu sprawdzenie nie wywoła. Sprawdza tylko logowanie, bo łącznik niczego więcej nie wysyła.',
+    'Konto w sandboksie Przelewy24, sandbox.przelewy24.pl: numer punktu (posId) i klucz do raportów. Według dokumentacji sandbox włącza się w panelu dopiero po przyznaniu dostępu do konta produkcyjnego. Innego adresu sprawdzenie nie wywoła. Sprawdza tylko logowanie, bo łącznik niczego więcej nie wysyła.',
   async run(run, env) {
     const v = need(env, this.env);
     if (!/^\d+$/.test(v.P24_POS_ID ?? '')) throw new Refused('posId Przelewy24 to liczba');

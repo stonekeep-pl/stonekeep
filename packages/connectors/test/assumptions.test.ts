@@ -35,7 +35,8 @@ describe('assumptions against the documentation', () => {
       expect(n.confirmed + n.contradicted + n.not_documented + n.not_readable).toBe(list.length);
     }
     expect(countAssumptions('nobody')).toBeUndefined();
-    // Przelewy24: its API pages were not readable, and nothing pretends otherwise.
-    expect(countAssumptions('przelewy24')).toMatchObject({ not_readable: 7, contradicted: 0 });
+    // Przelewy24 was read in a browser; GetResponse only in part, and nothing pretends otherwise.
+    expect(countAssumptions('przelewy24')).toMatchObject({ confirmed: 8, not_documented: 1 });
+    expect(countAssumptions('getresponse')?.not_readable).toBe(2);
   });
 });

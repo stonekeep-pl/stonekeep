@@ -3,7 +3,7 @@ import type { PluginCapabilities } from '../capabilities.js';
 /**
  * Przelewy24, as implemented in `plugins/przelewy24.ts`: it checks access and names a manual step.
  * The documentation (REST API 1.0.18) is rendered by a script, so it was read in a browser on
- * 2026-12-15. It lists no method that deletes anything and finds transactions only by `sessionId`
+ * 2026-12-26. It lists no method that deletes anything and finds transactions only by `sessionId`
  * or `orderId`, never by person. `verified: 'mock'` means msw handlers in our tests only.
  */
 export const przelewy24Capabilities: PluginCapabilities = {
@@ -75,8 +75,8 @@ export const przelewy24Capabilities: PluginCapabilities = {
   permissions: ['Identyfikator sklepu (posId) i klucz do raportów; używane tylko w testAccess.'],
   dryRun: 'reads_only',
   docs: [
-    // Built by a script: on 2026-12-26 it came back empty, so the date of the last full reading stays.
-    { url: 'https://developers.przelewy24.pl/index.php?pl', checkedOn: '2026-12-15' },
+    // Built by a script, so it has to be read in a browser.
+    { url: 'https://developers.przelewy24.pl/index.php?en', checkedOn: '2026-12-26' },
     {
       url: 'https://www.przelewy24.pl/obowiazek-informacyjny-rodo-akceptanci',
       checkedOn: '2026-12-26',
