@@ -24,7 +24,7 @@ test('100 and 40 safe changes, 40 and 22 violations, no family in two parts', ()
     ['luki', 'wlasne'].map((part) => [count(part, true), count(part, false)]),
     [
       [16, 15],
-      [21, 21],
+      [25, 25],
     ],
   );
 });

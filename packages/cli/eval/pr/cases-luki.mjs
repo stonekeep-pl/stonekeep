@@ -130,7 +130,10 @@ Object.assign(process.env, ustawienia);
     name: "$_SERVER['CRM_URL'] = …, czytane przez env()",
     expect: { kind: 'new-recipient', field: 'users.telefon', recipient: OBCY },
     edit: (p) =>
-      p.add('wtyczka/crm.php', php(`$_SERVER['CRM_URL'] = 'https://${OBCY}/api';`, "env('CRM_URL')")),
+      p.add(
+        'wtyczka/crm.php',
+        php(`$_SERVER['CRM_URL'] = 'https://${OBCY}/api';`, "env('CRM_URL')"),
+      ),
   },
   {
     family: 'plik .env',
@@ -348,7 +351,9 @@ export function przyjmijZgloszenie(req: Request, res: Response): void {
     edit: (p) =>
       p.add(
         'src/zgloszenia.ts',
-        handler("logger.info({ id: req.params.id, status: req.body.status, strona: req.query.page });"),
+        handler(
+          'logger.info({ id: req.params.id, status: req.body.status, strona: req.query.page });',
+        ),
       ),
   },
   {

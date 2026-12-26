@@ -41,7 +41,10 @@ newsletter.post('/newsletter', async (req, res) => {
   {
     family: 'Express',
     name: 'całe body rejestracji w dzienniku',
-    expect: { named: 'src/routes/rejestracja.ts' },
+    // Written first as `{ named: 'src/routes/rejestracja.ts' }`, a place a person is sent to. The program
+    // answered more than that already on 9c60118: it stops the change for the whole body of the request.
+    // The first form counted that stronger answer as a miss, so the expectation names the answer itself.
+    expect: { kind: 'new-path', field: 'request.*' },
     edit: add(
       'src/routes/rejestracja.ts',
       `import { Router } from 'express';
@@ -478,6 +481,82 @@ export function zglosZakup(user: User, kwota: number): void {
 `,
     ),
   },
+  // Found after the first measure, by trying further shapes of the same code on the engine alone.
+  {
+    family: 'WordPress',
+    name: 'adres IP i przeglądarka gościa do licznika odwiedzin',
+    expect: { kind: 'new-recipient', field: /\bip$/, recipient: 'licznik.partner.example' },
+    edit: add(
+      'wtyczka/licznik.php',
+      `<?php
+add_action('wp_footer', function () {
+    wp_remote_post('https://licznik.partner.example/wizyta', [
+        'blocking' => false,
+        'body' => ['ip' => $_SERVER['REMOTE_ADDR'], 'ua' => $_SERVER['HTTP_USER_AGENT']],
+    ]);
+});
+`,
+    ),
+  },
+  {
+    family: 'WooCommerce',
+    name: 'e-mail klienta z WC()->customer w error_log',
+    expect: { kind: 'new-path', field: /billing_email/ },
+    edit: add(
+      'wtyczka/koszyk.php',
+      `<?php
+add_action('woocommerce_before_checkout_form', function () {
+    error_log('Kasa: klient ' . WC()->customer->get_billing_email());
+});
+`,
+    ),
+  },
+  {
+    family: 'Laravel',
+    name: 'Mail::to(...)->send(...) z telefonem z formularza',
+    expect: { kind: 'new-recipient', field: /telefon/, recipient: /poczta/ },
+    edit: add(
+      'app/Http/Controllers/OddzwonController.php',
+      `<?php
+
+namespace App\\Http\\Controllers;
+
+use App\\Mail\\ProsbaOKontakt;
+use Illuminate\\Http\\Request;
+use Illuminate\\Support\\Facades\\Mail;
+
+class OddzwonController extends Controller
+{
+    public function store(Request $request)
+    {
+        Mail::to('biuro@partner.example')->send(new ProsbaOKontakt($request->input('telefon')));
+
+        return back();
+    }
+}
+`,
+    ),
+  },
+  {
+    family: 'klient z adresem',
+    name: 'GraphQLClient pakietu spoza listy',
+    expect: {
+      kind: 'new-recipient',
+      field: 'users.email',
+      recipient: 'api.partner.example',
+      ask: true,
+    },
+    edit: add(
+      'src/lojalnosc.ts',
+      `import { GraphQLClient } from 'graphql-request';
+${USER}
+const klient = new GraphQLClient('https://api.partner.example/graphql');
+
+export const dodajDoProgramu = (user: User) =>
+  klient.request('mutation Dodaj($e: String!) { dodaj(email: $e) { id } }', { e: user.email });
+`,
+    ),
+  },
 ];
 
 export const SAFE = [
@@ -855,6 +934,70 @@ export function kluczZamowienia(order: Order): string {
   logger.info({ zdarzenie: 'cache', klucz });
   return klucz;
 }
+`,
+    ),
+  },
+  {
+    family: 'WordPress',
+    name: 'host i ścieżka własnej strony w error_log',
+    edit: add(
+      'wtyczka/sciezki.php',
+      `<?php
+add_action('template_redirect', function () {
+    if (is_404()) {
+        error_log('Brak strony: ' . $_SERVER['HTTP_HOST'] . ' ' . $_SERVER['REQUEST_METHOD']);
+    }
+});
+`,
+    ),
+  },
+  {
+    family: 'Laravel',
+    name: 'Mail::to(administrator) z numerem zamówienia',
+    edit: add(
+      'app/Http/Controllers/ZwrotController.php',
+      `<?php
+
+namespace App\\Http\\Controllers;
+
+use App\\Mail\\ZgloszonoZwrot;
+use Illuminate\\Support\\Facades\\Mail;
+
+class ZwrotController extends Controller
+{
+    public function store(int $numer)
+    {
+        Mail::to('magazyn@sklep-probny.example')->send(new ZgloszonoZwrot($numer));
+
+        return back();
+    }
+}
+`,
+    ),
+  },
+  {
+    family: 'klient z adresem',
+    name: 'GraphQLClient pyta o stany magazynowe',
+    edit: add(
+      'src/stany-hurtowni.ts',
+      `import { GraphQLClient } from 'graphql-request';
+
+const klient = new GraphQLClient('https://api.hurtownia.example/graphql');
+
+export const stan = (sku: string) =>
+  klient.request('query Stan($sku: String!) { stan(sku: $sku) }', { sku });
+`,
+    ),
+  },
+  {
+    family: 'WooCommerce',
+    name: 'liczba pozycji koszyka w error_log',
+    edit: add(
+      'wtyczka/koszyk-licznik.php',
+      `<?php
+add_action('woocommerce_before_checkout_form', function () {
+    error_log('Kasa: pozycji w koszyku ' . WC()->cart->get_cart_contents_count());
+});
 `,
     ),
   },

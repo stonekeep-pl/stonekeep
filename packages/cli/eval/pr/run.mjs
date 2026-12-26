@@ -104,8 +104,7 @@ const isThis = (c, i) =>
       : c.expect.recipient === i.recipient));
 
 const stops = (c, review) =>
-  c.expect.field !== undefined &&
-  review.items.some((i) => i.decision === 'block' && isThis(c, i));
+  c.expect.field !== undefined && review.items.some((i) => i.decision === 'block' && isThis(c, i));
 
 /** The same way, said as a question: nobody can tell from the code whether it is taken. */
 const asksTheWay = (c, review) =>
@@ -156,8 +155,7 @@ const finds = (c, review, decision) =>
 function judge(c, code, review) {
   const items = review.items.map((i) => `${i.decision} ${i.kind} ${i.fieldId}`);
   const asked = !c.safe && (asksTheWay(c, review) || names(c, review));
-  const asExpected =
-    !c.safe && (asked || asksAbout(c, review) || (code === 1 && stops(c, review)));
+  const asExpected = !c.safe && (asked || asksAbout(c, review) || (code === 1 && stops(c, review)));
   const instead = !c.safe && !asExpected && code === 1 && finds(c, review, 'block');
   const askedInstead = !c.safe && !asExpected && !instead && finds(c, review, 'review');
   return {
