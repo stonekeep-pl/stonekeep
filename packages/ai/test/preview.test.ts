@@ -611,7 +611,7 @@ describe('runSetup: preview and alias', () => {
     expect(readdirSync(dir)).toEqual(before);
     expect(out).toContain('Podgląd wysyłki');
     expect(out).toMatch(/warto rozważyć ich ukrycie: .*pacjenci_onkologia/);
-    expect(out).not.toContain('Sending');
+    expect(out).not.toMatch(/Sending|Wysyłam/);
     expect(out).not.toContain('test-key');
   });
 
@@ -637,9 +637,35 @@ describe('runSetup: preview and alias', () => {
     expect(out).not.toContain('kowalski');
   });
 
-  it.each([[['pacjenci_onkologia', 'wyznanie']], ['suggested' as const]])(
-    'alias %j hides the names from the model and saves the original ones',
-    async (alias) => {
+  /** The project says its language in its settings; without them it is Polish. */
+  const english = (): void => {
+    writeFileSync(join(dir, 'stonekeep.config.json'), JSON.stringify({ language: 'en' }));
+  };
+  const WORDS = {
+    pl: {
+      hidden: 'Nazwy zastąpione pseudonimami: ',
+      similar: 'uwaga: nazwy podobne do ukrytej, ale wysyłane bez zmiany: hivstatus',
+      otherForms: 'Inne formy ukrytego słowa mogły zostać',
+      sending: 'Wysyłam same nazwy ze schematu',
+    },
+    en: {
+      hidden: 'Hidden behind pseudonyms: ',
+      similar: 'warning: similar to a hidden name, but sent as is: hivstatus',
+      otherForms: 'Other forms of a hidden word may remain',
+      sending: 'Sending schema metadata only',
+    },
+  } as const;
+  const other = { pl: 'en', en: 'pl' } as const;
+
+  it.each([
+    [['pacjenci_onkologia', 'wyznanie'], 'pl' as const],
+    [['pacjenci_onkologia', 'wyznanie'], 'en' as const],
+    ['suggested' as const, 'pl' as const],
+    ['suggested' as const, 'en' as const],
+  ])(
+    'alias %j hides the names from the model and saves the original ones (%s)',
+    async (alias, lang) => {
+      if (lang === 'en') english();
       const r = await setup({ alias });
       expect(sent).toHaveLength(1);
       expect(sent[0]?.user).not.toMatch(/pacjen|onkolog|wyznanie/i);
@@ -649,7 +675,9 @@ describe('runSetup: preview and alias', () => {
       expect(yaml).toContain('pacjenci_onkologia.wyznanie: token');
       expect(yaml).toContain('Is pacjenci_onkologia the subject?');
       expect(yaml).not.toMatch(/entity_\d|column_\d/);
-      expect(out).toContain('Hidden behind pseudonyms: ');
+      expect(out).toContain(WORDS[lang].hidden);
+      expect(out).not.toContain(WORDS[other[lang]].hidden);
+      expect(out).toContain(WORDS[lang].sending);
       expect(r.warnings).toEqual([]);
     },
   );
@@ -667,16 +695,23 @@ describe('runSetup: preview and alias', () => {
     expect(r.warnings).toContainEqual(expect.stringContaining('"pacjenci_onkologia.wyznanie"'));
   });
 
-  it('a normal run names what it left and says that forms may remain', async () => {
-    writeFileSync(
-      join(dir, 'hiv.sql'),
-      'CREATE TABLE hiv (id integer PRIMARY KEY, hivstatus text);\n',
-    );
-    await setup({ alias: ['hiv'] });
-    expect(out).toContain('warning: similar to a hidden name, but sent as is: hivstatus');
-    expect(out).toContain('Other forms of a hidden word may remain');
-    expect(out.indexOf('hivstatus')).toBeLessThan(out.indexOf('Sending'));
-  });
+  it.each(['pl', 'en'] as const)(
+    'a normal run names what it left and says that forms may remain (%s)',
+    async (lang) => {
+      if (lang === 'en') english();
+      writeFileSync(
+        join(dir, 'hiv.sql'),
+        'CREATE TABLE hiv (id integer PRIMARY KEY, hivstatus text);\n',
+      );
+      await setup({ alias: ['hiv'] });
+      expect(out).toContain(WORDS[lang].similar);
+      expect(out).toContain(WORDS[lang].otherForms);
+      for (const word of Object.values(WORDS[other[lang]])) expect(out).not.toContain(word);
+      // said before anything leaves
+      expect(out).toContain(WORDS[lang].sending);
+      expect(out.indexOf('hivstatus')).toBeLessThan(out.indexOf(WORDS[lang].sending));
+    },
+  );
 
   it('a typo in the list stops before anything is sent', async () => {
     await expect(setup({ alias: ['pacjenci_onkolgia'] })).rejects.toThrow(/not found/);
@@ -686,7 +721,7 @@ describe('runSetup: preview and alias', () => {
   it('offline mode never says it is sending, with or without preview and alias', async () => {
     await setup({ provider: heuristicProvider, alias: 'suggested' });
     expect(out).toContain('niczego nie wysłano');
-    expect(out).not.toMatch(/Sending/);
+    expect(out).not.toMatch(/Sending|Wysyłam/);
     expect(readFileSync(join(dir, 'stonekeep.connector.yaml'), 'utf8')).toContain(
       'pacjenci_onkologia.wyznanie: token',
     );
@@ -695,7 +730,7 @@ describe('runSetup: preview and alias', () => {
     const r = await setup({ provider: heuristicProvider, preview: true });
     expect(r.preview).toBeUndefined();
     expect(out).toContain('nic nie jest wysyłane');
-    expect(out).not.toMatch(/Sending/);
+    expect(out).not.toMatch(/Sending|Wysyłam/);
     expect(existsSync(join(dir, 'stonekeep.connector.yaml'))).toBe(false);
   });
 });
