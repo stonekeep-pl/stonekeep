@@ -1,15 +1,12 @@
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, relative, resolve } from 'node:path';
-import { StonekeepError, questionnaire as qn, writeFileAtomic } from '@stonekeep/core';
+import {
+  StonekeepError,
+  makeTemporary,
+  questionnaire as qn,
+  removeTemporary,
+  writeFileAtomic,
+} from '@stonekeep/core';
 import { SIGNATURE_FILES } from '@stonekeep/core/signing';
 import type { Io } from './index.js';
 import { checkSigningKey, signReport, verifySigned } from './signing-commands.js';
@@ -309,8 +306,7 @@ export function runQuestionnaireCommand(
       const zipOnly = /\.zip$/i.test(out);
       const signing = flags.key !== undefined;
       // a signed ZIP is made from a signed folder, so the folder is built in a temporary place
-      const temp =
-        zipOnly && signing ? mkdtempSync(join(tmpdir(), 'stonekeep-pakiet-')) : undefined;
+      const temp = zipOnly && signing ? makeTemporary('stonekeep-pakiet-') : undefined;
       const folder = temp !== undefined ? join(temp, 'pakiet') : out;
       try {
         if (signing) checkSigningKey(folder, flags, io);
@@ -339,7 +335,7 @@ export function runQuestionnaireCommand(
           io.stdout(`Zapisano ${shown(io, zipPath)}.\n`);
         }
       } finally {
-        if (temp !== undefined) rmSync(temp, { recursive: true, force: true });
+        if (temp !== undefined) removeTemporary(temp);
       }
       io.stdout(
         `Pakiet: ${built.files.length + 1} plików${zipOnly ? '' : ` w ${shown(io, out)}`}; luk: ${built.gaps.length}.\n`,
@@ -394,7 +390,7 @@ export function runQuestionnaireCommand(
       }
       let signature: number;
       if (isZip) {
-        const temp = mkdtempSync(join(tmpdir(), 'stonekeep-weryfikacja-'));
+        const temp = makeTemporary('stonekeep-weryfikacja-');
         try {
           for (const f of qn.readPackageZip(target)) {
             const path = join(temp, ...f.path.split('/'));
@@ -403,7 +399,7 @@ export function runQuestionnaireCommand(
           }
           signature = verifySigned(temp, flags, io);
         } finally {
-          rmSync(temp, { recursive: true, force: true });
+          removeTemporary(temp);
         }
       } else signature = verifySigned(target, flags, io);
       return signature !== 0 ? signature : r.ok ? 0 : 1;

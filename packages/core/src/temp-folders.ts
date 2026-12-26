@@ -4,7 +4,8 @@
  * signal of a supervisor) ends at once, as without this program: its work is synchronous, so a handler of
  * the signal would only run at its end and the stop would not be obeyed. Its folders carry the place of
  * the process and its id, and the next run in the same place removes them as soon as that process is gone;
- * any of ours older than a day too.
+ * any of ours older than a day too. Nothing else is ever removed: not a file, not a link, not a folder of
+ * another user, and under the newer prefixes no folder whose name has not the whole form this file writes.
  */
 import { createHash } from 'node:crypto';
 import { lstatSync, mkdtempSync, readdirSync, readlinkSync, rmSync } from 'node:fs';
@@ -12,8 +13,27 @@ import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { StonekeepError } from './errors.js';
 
-const PREFIXES = ['stonekeep-git-', 'stonekeep-base-', 'stonekeep-schema-'] as const;
+const PREFIXES = [
+  'stonekeep-git-',
+  'stonekeep-base-',
+  'stonekeep-schema-',
+  // a package or the files of a panel on their way to a signature: names and answers of a customer
+  'stonekeep-pakiet-',
+  'stonekeep-weryfikacja-',
+  'stonekeep-panel-',
+] as const;
 type Prefix = (typeof PREFIXES)[number];
+/**
+ * Prefixes under which every folder of ours has the whole form `<place>-<pid>-<six characters>`. Earlier
+ * versions wrote other names there, and so does anybody else (a test of a panel, a person): a folder that
+ * has not exactly our form is not ours and is never removed, however old it is.
+ */
+const WHOLE_FORM_ONLY: ReadonlySet<string> = new Set([
+  'stonekeep-pakiet-',
+  'stonekeep-weryfikacja-',
+  'stonekeep-panel-',
+]);
+const WHOLE_FORM = /^[0-9a-f]{8}-\d+-[A-Za-z0-9]{6}$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const living = new Set<string>();
@@ -68,6 +88,7 @@ export function sweepTemporary(here: string = placeOfProcess()): void {
   for (const name of names) {
     const prefix = PREFIXES.find((p) => name.startsWith(p));
     if (prefix === undefined) continue;
+    if (WHOLE_FORM_ONLY.has(prefix) && !WHOLE_FORM.test(name.slice(prefix.length))) continue;
     const path = join(tmpdir(), name);
     if (living.has(path)) continue;
     try {
@@ -96,9 +117,12 @@ export function makeTemporary(prefix: Prefix): string {
     folder = mkdtempSync(join(tmpdir(), `${prefix}${placeOfProcess()}-${process.pid}-`));
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code ?? String(error);
+    const what = WHOLE_FORM_ONLY.has(prefix)
+      ? 'Nie udało się przygotować plików do podpisu ani do sprawdzenia'
+      : 'Nie udało się zapisać wcześniejszej wersji ani kopii repozytorium';
     throw new StonekeepError(
       'IO',
-      `Nie udało się zapisać wcześniejszej wersji ani kopii repozytorium: folder tymczasowy ${tmpdir()} nie przyjmuje plików (${code}). Ustaw zmienną TEMP (Windows) albo TMPDIR na istniejący folder z wolnym miejscem.`,
+      `${what}: folder tymczasowy ${tmpdir()} nie przyjmuje plików (${code}). Ustaw zmienną TEMP (Windows) albo TMPDIR na istniejący folder z wolnym miejscem.`,
     );
   }
   living.add(folder);
