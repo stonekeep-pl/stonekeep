@@ -33,6 +33,10 @@ import type {
   Stmt,
 } from './ir.js';
 
+/** Names of calls that hand a query to a database: only there a query kept under a name is looked up. */
+const ASKS_DATABASE =
+  /quer|sql|exec|select|fetch|raw|prepare|^(run|all|get|one|many|any|oneOrNone|manyOrNone|none|unsafe|db)$/i;
+
 export interface SourceText {
   file: string;
   text: string;
@@ -1632,7 +1636,7 @@ class FileLowering {
         callee: this.expr(node.tag),
         args: spans.map((s) => ({ e: this.expr(s.expression), pos: this.pos(s.expression) })),
       };
-      return this.queryResult(this.withSql(call, node.template), node);
+      return this.queryResult(this.withSql(call, node.template, node.tag), node);
     }
     if (ts.isYieldExpression(node))
       return node.expression
@@ -1735,32 +1739,45 @@ class FileLowering {
       return { k: 'call', pos, callee: { k: 'super', pos, cls: cls?.id ?? '' }, args };
     }
     return this.queryResult(
-      this.withSql({ k: 'call', pos, callee: this.expr(callee), args }, node.arguments[0]),
+      this.withSql({ k: 'call', pos, callee: this.expr(callee), args }, node.arguments[0], callee),
       node,
     );
   }
 
   /** `pool.query('SELECT imie FROM klienci')`: the text says which columns of which table come back. */
-  private withSql(call: Extract<Expr, { k: 'call' }>, text: ts.Node | undefined): Expr {
-    const sql = text === undefined ? undefined : this.sqlText(text, 0);
+  private withSql(
+    call: Extract<Expr, { k: 'call' }>,
+    text: ts.Node | undefined,
+    callee: ts.Node,
+  ): Expr {
+    if (text === undefined) return call;
+    const { ts } = this;
+    // A text written at the call costs nothing to look at. A name is looked up only where the call
+    // is one that asks a database: the lookup of every first argument of every call is not free.
+    const name = ts.isPropertyAccessExpression(callee)
+      ? callee.name.text
+      : ts.isIdentifier(callee)
+        ? callee.text
+        : '';
+    const sql = this.sqlText(text, 0, ASKS_DATABASE.test(name));
     if (sql !== undefined && isSelect(sql)) call.sql = readSql(sql) ?? 'unread';
     return call;
   }
 
   /** The text of a query as far as the code writes it; a value put into it is a hole. */
-  private sqlText(node: ts.Node, depth: number): string | undefined {
+  private sqlText(node: ts.Node, depth: number, byName: boolean): string | undefined {
     const { ts } = this;
     if (depth > 6) return undefined;
     if (ts.isStringLiteralLike(node)) return node.text;
     if (ts.isTemplateExpression(node))
       return node.head.text + node.templateSpans.map((s) => SQL_HOLE + s.literal.text).join('');
     if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node))
-      return this.sqlText(node.expression, depth + 1);
+      return this.sqlText(node.expression, depth + 1, byName);
     if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
-      const left = this.sqlText(node.left, depth + 1);
+      const left = this.sqlText(node.left, depth + 1, byName);
       // the text has to begin with what is written, or nobody knows whether it is a query
       if (left === undefined) return undefined;
-      return left + (this.sqlText(node.right, depth + 1) ?? SQL_HOLE);
+      return left + (this.sqlText(node.right, depth + 1, byName) ?? SQL_HOLE);
     }
     // `{ text: 'SELECT …', values: [...] }` of pg
     if (ts.isObjectLiteralExpression(node)) {
@@ -1770,16 +1787,18 @@ class FileLowering {
           ts.isIdentifier(p.name) &&
           (p.name.text === 'text' || p.name.text === 'sql'),
       );
-      return text ? this.sqlText(text.initializer, depth + 1) : undefined;
+      return text ? this.sqlText(text.initializer, depth + 1, byName) : undefined;
     }
-    if (ts.isIdentifier(node)) {
+    if (byName && ts.isIdentifier(node)) {
       const decl = this.checker.getSymbolAtLocation(node)?.declarations?.[0];
       const isConst =
         decl !== undefined &&
         ts.isVariableDeclaration(decl) &&
         ts.isVariableDeclarationList(decl.parent) &&
         (decl.parent.flags & ts.NodeFlags.Const) !== 0;
-      return isConst && decl.initializer ? this.sqlText(decl.initializer, depth + 1) : undefined;
+      return isConst && decl.initializer
+        ? this.sqlText(decl.initializer, depth + 1, byName)
+        : undefined;
     }
     return undefined;
   }
