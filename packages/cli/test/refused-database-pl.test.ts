@@ -1,6 +1,7 @@
 /** The refusal of a database in a Polish run: Polish, short sentences, the catch first, each way out on its own line. */
 import { describe, expect, it } from 'vitest';
 import { refusedDatabase } from '../../core/src/engine/mysql.js';
+import { requireEnv } from '../../core/src/engine/context.js';
 import { sanitizeDbError } from '../../core/src/engine/sql.js';
 import { mapProblemPl, noTableRightPl } from '../src/parser-pl.js';
 
@@ -171,5 +172,40 @@ describe('any other answer of a server, in Polish', () => {
     expect(mapProblemPl('Database error 55P03 (lock_not_available) during delete')).toMatch(
       /^Tabela, której potrzebuje ta operacja, jest zablokowana/,
     );
+  });
+});
+
+describe('a variable of the environment that is not set', () => {
+  const refusal = (name: string, purpose: string): string => {
+    try {
+      requireEnv({}, name, purpose);
+    } catch (error) {
+      return mapProblemPl((error as Error).message);
+    }
+    throw new Error('the engine accepted a variable that is not set');
+  };
+
+  it('the address of the database: what is missing and how to give it in both shells', () => {
+    const text = refusal('STONEKEEP_DATABASE_URL', 'database URL');
+    expect(text.split('\n')).toEqual([
+      'Zmienna środowiskowa STONEKEEP_DATABASE_URL (adres bazy) nie jest ustawiona. Ustaw ją w tym terminalu i uruchom polecenie ponownie:',
+      "  bash, zsh:   export STONEKEEP_DATABASE_URL='postgresql://login:hasło@serwer:5432/baza'",
+      "  PowerShell:  $env:STONEKEEP_DATABASE_URL = 'postgresql://login:hasło@serwer:5432/baza'",
+      'Adres bazy MySQL albo MariaDB zaczyna się od mysql://. Nie wpisuj adresu z hasłem do plików projektu.',
+    ]);
+    expect(text).not.toMatch(/Environment variable|is not set/);
+  });
+
+  it('a secret gets no example of an address, and a purpose nobody listed stays as it was said', () => {
+    const secret = refusal('MASKA', 'mask secret');
+    expect(secret).toContain('Zmienna środowiskowa MASKA (sekret maskowania) nie jest ustawiona.');
+    expect(secret).not.toMatch(/postgresql|mysql/);
+    expect(secret).toContain('Nie wpisuj sekretu do plików projektu.');
+    expect(refusal('X', 'something new')).toContain('Zmienna środowiskowa X (something new)');
+  });
+
+  it('a variable that is set stops nothing, and another sentence is left alone', () => {
+    expect(requireEnv({ A: 'x' }, 'A', 'database URL')).toBe('x');
+    expect(mapProblemPl('Environment variable is a word')).toBe('Environment variable is a word');
   });
 });

@@ -307,8 +307,72 @@ function databaseErrorPl(message: string): string | undefined {
   return `Baza zgłosiła błąd ${code}${name === undefined ? '' : ` (${name})`} ${stepPl(context)}.${names}${meaning === '' ? '' : ` ${meaning}`}`;
 }
 
+/** How to get the whole history, where a clone has only its end. */
+const FULL_HISTORY_PL =
+  'W GitHub Actions ustaw „fetch-depth: 0” przy actions/checkout. W innych miejscach uruchom `git fetch --unshallow`.';
+
+/** Why a comparison with an earlier version (`--base`) could not start: git and its names, in Polish. */
+function gitProblemPl(message: string): string | undefined {
+  const ref =
+    /^Git ref "(.*)" (was not found in this repository|is not in this shallow clone)/.exec(message);
+  if (ref)
+    return ref[2]?.startsWith('was') === true
+      ? `W tym repozytorium nie ma wersji „${ref[1] ?? ''}”: ani gałęzi, ani znacznika, ani commitu o tej nazwie.\nSprawdź nazwę (gałęzie pokaże \`git branch -a\`) albo najpierw uruchom \`git fetch\`. Stonekeep sam niczego nie pobiera.`
+      : `Wersji „${ref[1] ?? ''}” nie ma w tej płytkiej kopii repozytorium, więc nie ma z czym porównać.\n${FULL_HISTORY_PL}`;
+  const none = /^Not a git repository: ([\s\S]+?)\n/.exec(message);
+  if (none)
+    return `To nie jest repozytorium Git: ${none[1] ?? ''}\nPorównanie z wcześniejszą wersją czyta ją z historii Git. Uruchom polecenie w folderze sklonowanego repozytorium (tam, gdzie jest .git).`;
+  const invalid = /^Invalid git ref (.+)\. Give one branch, tag or commit/.exec(message);
+  if (invalid)
+    return `Błędna nazwa wersji ${invalid[1] ?? ''}. Podaj jedną gałąź, znacznik albo commit, np. origin/main.`;
+  const apart =
+    /^(This shallow clone does not reach the common history of HEAD and|HEAD and) "(.*)"/.exec(
+      message,
+    );
+  if (apart)
+    return apart[1] === 'HEAD and'
+      ? `Bieżąca wersja i „${apart[2] ?? ''}” nie mają wspólnej historii, więc nie ma wersji, z którą można porównać. Podaj w --base commit, od którego zaczyna się ta zmiana.`
+      : `Ta płytka kopia repozytorium nie sięga wspólnej historii bieżącej wersji i „${apart[2] ?? ''}”.\n${FULL_HISTORY_PL}`;
+  const foreign = /^git refuses to read ([\s\S]+?): the directory belongs to another user\./.exec(
+    message,
+  );
+  if (foreign)
+    return `git nie chce czytać ${foreign[1] ?? ''}: folder należy do innego użytkownika.\nW CI dopisz go do „safe.directory” w ustawieniach git tego użytkownika.`;
+  return undefined;
+}
+
+/** What a variable of the environment is for (`purpose` of `requireEnv` in the engine). */
+const PURPOSE_PL: Readonly<Record<string, string>> = {
+  'database URL': 'adres bazy',
+  'source database URL': 'adres bazy źródłowej',
+  'target database URL': 'adres bazy docelowej',
+  'mask secret': 'sekret maskowania',
+  'consent ledger secret': 'sekret rejestru zgód',
+};
+
+/** The first stop after `setup`: the address of the database is nowhere. Says how to give it, in both shells. */
+function missingVariablePl(message: string): string | undefined {
+  const m = /^Environment variable (\S+) \((.+)\) is not set$/.exec(message);
+  if (!m) return undefined;
+  const [, name = '', purpose = ''] = m;
+  const address = /URL$/.test(purpose);
+  const value = address ? 'postgresql://login:hasło@serwer:5432/baza' : '…';
+  return (
+    `Zmienna środowiskowa ${name} (${PURPOSE_PL[purpose] ?? purpose}) nie jest ustawiona. Ustaw ją w tym terminalu i uruchom polecenie ponownie:\n` +
+    `  bash, zsh:   export ${name}='${value}'\n` +
+    `  PowerShell:  $env:${name} = '${value}'\n` +
+    (address ? 'Adres bazy MySQL albo MariaDB zaczyna się od mysql://. ' : '') +
+    `Nie wpisuj ${address ? 'adresu z hasłem' : 'sekretu'} do plików projektu.`
+  );
+}
+
 export function mapProblemPl(message: string): string {
-  const refused = refusedDatabasePl(message) ?? lockedPl(message) ?? pushdownPl(message);
+  const refused =
+    refusedDatabasePl(message) ??
+    lockedPl(message) ??
+    pushdownPl(message) ??
+    gitProblemPl(message) ??
+    missingVariablePl(message);
   if (refused !== undefined) return refused;
   if (/^The data map would have /.test(message)) return mapTooLargePl(message);
   const policy = /^Policy (.+?) is too large: more than ([\d.]+) MB/.exec(message);
@@ -319,7 +383,7 @@ export function mapProblemPl(message: string): string {
     return `Nie ma mapy danych: ${gone[1] ?? ''}\nNajpierw uruchom \`stonekeep scan\` i dodaj do repozytorium plik, który powstanie. Jeśli scan odpowiedział, że mapa byłaby za duża, podaj tu też każdej części projektu jej własne --config i --datamap.`;
   const connector = /^Cannot read connector config (.+?): ENOENT\b/.exec(message);
   if (connector)
-    return `Nie ma pliku ${connector[1] ?? ''}. Ten plik mówi programowi, która tabela opisuje osobę i co wolno usunąć. Propozycję przygotuje \`stonekeep setup --offline\` (niczego nie wysyła, pyta przed zapisem); można go też napisać ręcznie według packages/docs/engine.md.`;
+    return `Nie ma pliku ${connector[1] ?? ''}. Ten plik mówi programowi, która tabela opisuje osobę i co wolno usunąć. Propozycję przygotuje \`stonekeep setup --offline\` (niczego nie wysyła, pyta przed zapisem); można go też napisać ręcznie według https://github.com/stonekeep-pl/stonekeep/blob/main/packages/docs/engine.md`;
   const kind = /^Cannot read datamap (.+?): (not a file|larger than ([\d.]+) MB)/.exec(message);
   if (kind)
     return `Nie da się odczytać mapy danych ${kind[1] ?? ''}: ${kind[3] === undefined ? 'to nie jest zwykły plik.' : `plik jest większy niż ${kind[3]} MB, a tyle wynosi granica dla pliku JSON projektu. ${RIGHT_FILE_PL}`}`;
