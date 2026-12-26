@@ -1,0 +1,1555 @@
+{
+  "version": 1,
+  "kind": "stonekeep-statistics",
+  "program": "0.10.0",
+  "asOf": "2026-12-22",
+  "windowMonths": 12,
+  "limits": {
+    "changes": 60,
+    "seconds": 900
+  },
+  "projects": [
+    {
+      "id": "p1",
+      "name": "Sklep Wisła",
+      "today": {
+        "fields": 15,
+        "inMap": 15,
+        "outsideMap": 0,
+        "byCategory": {
+          "contact": 4,
+          "demographic": 1,
+          "government_id": 2,
+          "health": 1,
+          "identity": 2,
+          "location": 2,
+          "other": 3
+        },
+        "special": 1,
+        "tables": 4,
+        "tablesRead": 5,
+        "columnsRead": 31,
+        "questions": 1,
+        "tablesNotAssessed": 1,
+        "withPurpose": 11,
+        "withOwner": 11,
+        "withRetention": 3,
+        "decided": 11,
+        "unreadSchemaFiles": 0
+      },
+      "history": {
+        "commits": 21,
+        "from": "2026-06-08",
+        "to": "2026-12-16",
+        "replayed": 20,
+        "changesInWindow": 20,
+        "failed": 0,
+        "shallow": false,
+        "cut": "none",
+        "dirty": false
+      },
+      "points": [
+        {
+          "date": "2026-06-15",
+          "commit": "1a5d71414b",
+          "tags": [],
+          "state": {
+            "fields": 11,
+            "inMap": 11,
+            "outsideMap": 0,
+            "byCategory": {
+              "contact": 3,
+              "government_id": 1,
+              "identity": 2,
+              "location": 2,
+              "other": 3
+            },
+            "special": 0,
+            "tables": 4,
+            "tablesRead": 5,
+            "columnsRead": 25,
+            "questions": 0,
+            "tablesNotAssessed": 0,
+            "withPurpose": 8,
+            "withOwner": 8,
+            "withRetention": 0,
+            "decided": 8,
+            "unreadSchemaFiles": 0
+          }
+        },
+        {
+          "date": "2026-06-24",
+          "commit": "2d30d16914",
+          "tags": [],
+          "state": {
+            "fields": 12,
+            "inMap": 12,
+            "outsideMap": 0,
+            "byCategory": {
+              "contact": 3,
+              "demographic": 1,
+              "government_id": 1,
+              "identity": 2,
+              "location": 2,
+              "other": 3
+            },
+            "special": 0,
+            "tables": 4,
+            "tablesRead": 5,
+            "columnsRead": 26,
+            "questions": 0,
+            "tablesNotAssessed": 0,
+            "withPurpose": 8,
+            "withOwner": 8,
+            "withRetention": 0,
+            "decided": 8,
+            "unreadSchemaFiles": 0
+          }
+        },
+        {
+          "date": "2026-07-02",
+          "commit": "736847931d",
+          "tags": [],
+          "state": {
+            "fields": 12,
+            "inMap": 12,
+            "outsideMap": 0,
+            "byCategory": {
+              "contact": 3,
+              "demographic": 1,
+              "government_id": 1,
+              "identity": 2,
+              "location": 2,
+              "other": 3
+            },
+            "special": 0,
+            "tables": 4,
+            "tablesRead": 5,
+            "columnsRead": 26,
+            "questions": 0,
+            "tablesNotAssessed": 0,
+            "withPurpose": 9,
+            "withOwner": 9,
+            "withRetention": 1,
+            "decided": 9,
+            "unreadSchemaFiles": 0
+          }
+        },
+        {
+          "date": "2026-07-13",
+          "commit": "b0efe2ea5f",
+          "tags": [],
+          "state": {
+            "fields": 12,
+            "inMap": 12,
+            "outsideMap": 0,
+            "byCategory": {
+              "contact": 3,
+              "demographic": 1,
+              "government_id": 1,
+              "identity": 2,
+              "location": 2,
+              "other": 3
+            },
+            "special": 0,
+            "tables": 4,
+            "tablesRead": 5,
+            "columnsRead": 26,
+            "questions": 0,
+            "tablesNotAssessed": 0,
+            "withPurpose": 9,
+            "withOwner": 9,
+            "withRetention": 1,
+            "decided": 9,
+            "unreadSchemaFiles": 0
+          }
+        },
+        {
+          "date": "2026-07-22",
+          "commit": "fc715de7eb",
+          "tags": [],
+          "state": {
+            "fields": 12,
+            "inMap": 12,
+            "outsideMap": 0,
+            "byCategory": {
+              "contact": 3,
+              "demographic": 1,
+              "government_id": 1,
+              "identity": 2,
+              "location": 2,
+              "other": 3
+            },
+            "special": 0,
+            "tables": 4,
+            "tablesRead": 5,
+            "columnsRead": 26,
+            "questions": 0,
+            "tablesNotAssessed": 0,
+            "withPurpose": 9,
+            "withOwner": 9,
+            "withRetention": 1,
+            "decided": 9,
+            "unreadSchemaFiles": 0
+          }
+        },
+        {
+          "date": "2026-07-24",
+          "commit": "93cb5c25ed",
+          "tags": [
+            "v1.1"
+          ],
+          "state": {
+            "fields": 12,
+            "inMap": 12,
+            "outsideMap": 0,
+            "byCategory": {
+              "contact": 3,
+              "demographic": 1,
+              "government_id": 1,
+              "identity": 2,
+              "location": 2,
+              "other": 3
+            },
+            "special": 0,
+            "tables": 4,
+            "tablesRead": 5,
+            "columnsRead": 26,
+            "questions": 0,
+            "tablesNotAssessed": 0,
+            "withPurpose": 9,
+            "withOwner": 9,
+            "withRetention": 1,
+            "decided": 9,
+            "unreadSchemaFiles": 0
+          }
+        },
+        {
+          "date": "2026-08-05",
+          "commit": "5e0e7ba8b4",
+          "tags": [],
+          "state": {
+            "fields": 12,
+            "inMap": 12,
+            "outsideMap": 0,
+            "byCategory": {
+              "contact": 3,
+              "demographic": 1,
+              "government_id": 1,
+              "identity": 2,
+              "location": 2,
+              "other": 3
+            },
+            "special": 0,
+            "tables": 4,
+            "tablesRead": 5,
+            "columnsRead": 26,
+            "questions": 0,
+            "tablesNotAssessed": 0,
+            "withPurpose": 9,
+            "withOwner": 9,
+            "withRetention": 1,
+            "decided": 9,
+            "unreadSchemaFiles": 0
+          }
+        },
+        {
+          "date": "2026-08-12",
+          "commit": "98b19acc90",
+          "tags": [],
+          "state": {
+            "fields": 12,
+            "inMap": 12,
+            "outsideMap": 0,
+            "byCategory": {
+              "contact": 3,
+              "demographic": 1,
+              "government_id": 1,
+              "identity": 2,
+              "location": 2,
+              "other": 3
+            },
+            "special": 0,
+            "tables": 4,
+            "tablesRead": 5,
+            "columnsRead": 26,
+            "questions": 0,
+            "tablesNotAssessed": 0,
+            "withPurpose": 9,
+            "withOwner": 9,
+            "withRetention": 1,
+            "decided": 9,
+            "unreadSchemaFiles": 0
+          }
+        },
+        {
+          "date": "2026-08-26",
+          "commit": "876a820082",
+          "tags": [],
+          "state": {
+            "fields": 13,
+            "inMap": 12,
+            "outsideMap": 1,
+            "byCategory": {
+              "contact": 4,
+              "demographic": 1,
+              "government_id": 1,
+              "identity": 2,
+              "location": 2,
+              "other": 3
+            },
+            "special": 0,
+            "tables": 4,
+            "tablesRead": 5,
+            "columnsRead": 28,
+            "questions": 1,
+            "tablesNotAssessed": 0,
+            "withPurpose": 9,
+            "withOwner": 9,
+            "withRetention": 1,
+            "decided": 9,
+            "unreadSchemaFiles": 0
+          }
+        },
+        {
+          "date": "2026-09-03",
+          "commit": "053f84b77f",
+          "tags": [],
+          "state": {
+            "fields": 13,
+            "inMap": 13,
+            "outsideMap": 0,
+            "byCategory": {
+              "contact": 4,
+              "demographic": 1,
+              "government_id": 1,
+              "identity": 2,
+              "location": 2,
+              "other": 3
+            },
+            "special": 0,
+            "tables": 4,
+            "tablesRead": 5,
+            "columnsRead": 28,
+            "questions": 1,
+            "tablesNotAssessed": 0,
+            "withPurpose": 10,
+            "withOwner": 10,
+            "withRetention": 2,
+            "decided": 10,
+            "unreadSchemaFiles": 0
+          }
+        },
+        {
+          "date": "2026-09-16",
+          "commit": "174fdb4c74",
+          "tags": [],
+          "state": {
+            "fields": 14,
+            "inMap": 14,
+            "outsideMap": 0,
+            "byCategory": {
+              "contact": 4,
+              "demographic": 1,
+              "government_id": 2,
+              "identity": 2,
+              "location": 2,
+              "other": 3
+            },
+            "special": 0,
+            "tables": 4,
+            "tablesRead": 5,
+            "columnsRead": 29,
+            "questions": 1,
+            "tablesNotAssessed": 0,
+            "withPurpose": 10,
+            "withOwner": 10,
+            "withRetention": 2,
+            "decided": 10,
+            "unreadSchemaFiles": 0
+          }
+        },
+        {
+          "date": "2026-09-18",
+          "commit": "24d5ab4ca2",
+          "tags": [
+            "v1.2"
+          ],
+          "state": {
+            "fields": 14,
+            "inMap": 14,
+            "outsideMap": 0,
+            "byCategory": {
+              "contact": 4,
+              "demographic": 1,
+              "government_id": 2,
+              "identity": 2,
+              "location": 2,
+              "other": 3
+            },
+            "special": 0,
+            "tables": 4,
+            "tablesRead": 5,
+            "columnsRead": 29,
+            "questions": 1,
+            "tablesNotAssessed": 0,
+            "withPurpose": 11,
+            "withOwner": 11,
+            "withRetention": 3,
+            "decided": 11,
+            "unreadSchemaFiles": 0
+          }
+        },
+        {
+          "date": "2026-10-01",
+          "commit": "9113ee1fe1",
+          "tags": [],
+          "state": {
+            "fields": 14,
+            "inMap": 14,
+            "outsideMap": 0,
+            "byCategory": {
+              "contact": 4,
+              "demographic": 1,
+              "government_id": 2,
+              "identity": 2,
+              "location": 2,
+              "other": 3
+            },
+            "special": 0,
+            "tables": 4,
+            "tablesRead": 5,
+            "columnsRead": 29,
+            "questions": 1,
+            "tablesNotAssessed": 0,
+            "withPurpose": 11,
+            "withOwner": 11,
+            "withRetention": 3,
+            "decided": 11,
+            "unreadSchemaFiles": 0
+          }
+        },
+        {
+          "date": "2026-10-07",
+          "commit": "b592ec36f4",
+          "tags": [],
+          "state": {
+            "fields": 14,
+            "inMap": 14,
+            "outsideMap": 0,
+            "byCategory": {
+              "contact": 4,
+              "demographic": 1,
+              "government_id": 2,
+              "identity": 2,
+              "location": 2,
+              "other": 3
+            },
+            "special": 0,
+            "tables": 4,
+            "tablesRead": 5,
+            "columnsRead": 30,
+            "questions": 1,
+            "tablesNotAssessed": 1,
+            "withPurpose": 11,
+            "withOwner": 11,
+            "withRetention": 3,
+            "decided": 11,
+            "unreadSchemaFiles": 0
+          }
+        },
+        {
+          "date": "2026-10-20",
+          "commit": "6335c9790f",
+          "tags": [],
+          "state": {
+            "fields": 14,
+            "inMap": 14,
+            "outsideMap": 0,
+            "byCategory": {
+              "contact": 4,
+              "demographic": 1,
+              "government_id": 2,
+              "identity": 2,
+              "location": 2,
+              "other": 3
+            },
+            "special": 0,
+            "tables": 4,
+            "tablesRead": 5,
+            "columnsRead": 30,
+            "questions": 1,
+            "tablesNotAssessed": 1,
+            "withPurpose": 11,
+            "withOwner": 11,
+            "withRetention": 3,
+            "decided": 11,
+            "unreadSchemaFiles": 0
+          }
+        },
+        {
+          "date": "2026-10-22",
+          "commit": "a12b56b6cf",
+          "tags": [],
+          "state": {
+            "fields": 14,
+            "inMap": 14,
+            "outsideMap": 0,
+            "byCategory": {
+              "contact": 4,
+              "demographic": 1,
+              "government_id": 2,
+              "identity": 2,
+              "location": 2,
+              "other": 3
+            },
+            "special": 0,
+            "tables": 4,
+            "tablesRead": 5,
+            "columnsRead": 30,
+            "questions": 1,
+            "tablesNotAssessed": 1,
+            "withPurpose": 11,
+            "withOwner": 11,
+            "withRetention": 3,
+            "decided": 11,
+            "unreadSchemaFiles": 0
+          }
+        },
+        {
+          "date": "2026-11-09",
+          "commit": "dbb92eb931",
+          "tags": [],
+          "state": {
+            "fields": 15,
+            "inMap": 15,
+            "outsideMap": 0,
+            "byCategory": {
+              "contact": 4,
+              "demographic": 1,
+              "government_id": 2,
+              "health": 1,
+              "identity": 2,
+              "location": 2,
+              "other": 3
+            },
+            "special": 1,
+            "tables": 4,
+            "tablesRead": 5,
+            "columnsRead": 31,
+            "questions": 1,
+            "tablesNotAssessed": 1,
+            "withPurpose": 11,
+            "withOwner": 11,
+            "withRetention": 3,
+            "decided": 11,
+            "unreadSchemaFiles": 0
+          }
+        },
+        {
+          "date": "2026-11-25",
+          "commit": "667478def9",
+          "tags": [
+            "v1.3"
+          ],
+          "state": {
+            "fields": 15,
+            "inMap": 15,
+            "outsideMap": 0,
+            "byCategory": {
+              "contact": 4,
+              "demographic": 1,
+              "government_id": 2,
+              "health": 1,
+              "identity": 2,
+              "location": 2,
+              "other": 3
+            },
+            "special": 1,
+            "tables": 4,
+            "tablesRead": 5,
+            "columnsRead": 31,
+            "questions": 1,
+            "tablesNotAssessed": 1,
+            "withPurpose": 11,
+            "withOwner": 11,
+            "withRetention": 3,
+            "decided": 11,
+            "unreadSchemaFiles": 0
+          }
+        },
+        {
+          "date": "2026-12-09",
+          "commit": "b66634d008",
+          "tags": [],
+          "state": {
+            "fields": 15,
+            "inMap": 15,
+            "outsideMap": 0,
+            "byCategory": {
+              "contact": 4,
+              "demographic": 1,
+              "government_id": 2,
+              "health": 1,
+              "identity": 2,
+              "location": 2,
+              "other": 3
+            },
+            "special": 1,
+            "tables": 4,
+            "tablesRead": 5,
+            "columnsRead": 31,
+            "questions": 1,
+            "tablesNotAssessed": 1,
+            "withPurpose": 11,
+            "withOwner": 11,
+            "withRetention": 3,
+            "decided": 11,
+            "unreadSchemaFiles": 0
+          }
+        },
+        {
+          "date": "2026-12-16",
+          "commit": "00538ebf70",
+          "tags": [],
+          "state": {
+            "fields": 15,
+            "inMap": 15,
+            "outsideMap": 0,
+            "byCategory": {
+              "contact": 4,
+              "demographic": 1,
+              "government_id": 2,
+              "health": 1,
+              "identity": 2,
+              "location": 2,
+              "other": 3
+            },
+            "special": 1,
+            "tables": 4,
+            "tablesRead": 5,
+            "columnsRead": 31,
+            "questions": 1,
+            "tablesNotAssessed": 1,
+            "withPurpose": 11,
+            "withOwner": 11,
+            "withRetention": 3,
+            "decided": 11,
+            "unreadSchemaFiles": 0
+          }
+        }
+      ],
+      "replayed": [
+        {
+          "commit": "1a5d71414b",
+          "date": "2026-06-15",
+          "tags": [],
+          "outcome": "clean",
+          "items": [],
+          "shown": 0,
+          "newQuestions": 0
+        },
+        {
+          "commit": "2d30d16914",
+          "date": "2026-06-24",
+          "tags": [],
+          "outcome": "asked",
+          "items": [
+            {
+              "decision": "review",
+              "kind": "new-field",
+              "title": "Nowe pole z danymi osobowymi",
+              "subject": "„users.data_urodzenia” (Dane demograficzne (data urodzenia, płeć, obywatelstwo))",
+              "fieldId": "users.data_urodzenia",
+              "category": "demographic",
+              "target": "none",
+              "rule": "zasada dla: nowe pole z danymi osobowymi",
+              "fate": "accepted",
+              "fateOn": "2026-07-02"
+            }
+          ],
+          "shown": 0,
+          "newQuestions": 0
+        },
+        {
+          "commit": "736847931d",
+          "date": "2026-07-02",
+          "tags": [],
+          "outcome": "clean",
+          "items": [],
+          "shown": 0,
+          "newQuestions": 0
+        },
+        {
+          "commit": "b0efe2ea5f",
+          "date": "2026-07-13",
+          "tags": [],
+          "outcome": "clean",
+          "items": [],
+          "shown": 0,
+          "newQuestions": 0
+        },
+        {
+          "commit": "fc715de7eb",
+          "date": "2026-07-22",
+          "tags": [],
+          "outcome": "stopped",
+          "items": [
+            {
+              "decision": "block",
+              "kind": "new-ai-transfer",
+              "title": "Dane mogą trafić do usługi AI",
+              "subject": "„users.telefon” (Dane kontaktowe (e-mail, telefon)) → AI: „Asystent Fala”",
+              "fieldId": "users.telefon",
+              "category": "contact",
+              "target": "ai",
+              "recipient": "Asystent Fala",
+              "rule": "zakaz klienta „kontakt-nie-do-ai”",
+              "fate": "removed",
+              "fateOn": "2026-07-24"
+            }
+          ],
+          "shown": 0,
+          "newQuestions": 0
+        },
+        {
+          "commit": "93cb5c25ed",
+          "date": "2026-07-24",
+          "tags": [
+            "v1.1"
+          ],
+          "outcome": "clean",
+          "items": [],
+          "shown": 1,
+          "newQuestions": 0
+        },
+        {
+          "commit": "5e0e7ba8b4",
+          "date": "2026-08-05",
+          "tags": [],
+          "outcome": "asked",
+          "items": [
+            {
+              "decision": "review",
+              "kind": "new-recipient",
+              "title": "Nowy odbiorca danych",
+              "subject": "„users.email” (Dane kontaktowe (e-mail, telefon)) → „Statystyki Sowa”",
+              "fieldId": "users.email",
+              "category": "contact",
+              "target": "external",
+              "recipient": "Statystyki Sowa",
+              "rule": "zasada dla: nowy odbiorca danych",
+              "fate": "removed",
+              "fateOn": "2026-08-12"
+            }
+          ],
+          "shown": 0,
+          "newQuestions": 0
+        },
+        {
+          "commit": "98b19acc90",
+          "date": "2026-08-12",
+          "tags": [],
+          "outcome": "clean",
+          "items": [],
+          "shown": 1,
+          "newQuestions": 0
+        },
+        {
+          "commit": "876a820082",
+          "date": "2026-08-26",
+          "tags": [],
+          "outcome": "stopped",
+          "items": [
+            {
+              "decision": "block",
+              "kind": "unmapped-field",
+              "title": "Pole z danymi osobowymi, którego nie ma w mapie danych",
+              "subject": "„orders.telefon_odbiorcy” (Dane kontaktowe (e-mail, telefon))",
+              "fieldId": "orders.telefon_odbiorcy",
+              "category": "contact",
+              "target": "none",
+              "rule": "pole poza mapą danych",
+              "fate": "mapped",
+              "fateOn": "2026-09-03"
+            }
+          ],
+          "shown": 0,
+          "newQuestions": 1
+        },
+        {
+          "commit": "053f84b77f",
+          "date": "2026-09-03",
+          "tags": [],
+          "outcome": "asked",
+          "items": [
+            {
+              "decision": "review",
+              "kind": "new-recipient",
+              "title": "Nowy odbiorca danych",
+              "subject": "„orders.telefon_odbiorcy” (Dane kontaktowe (e-mail, telefon)) → „Kurier Bałtyk”",
+              "fieldId": "orders.telefon_odbiorcy",
+              "category": "contact",
+              "target": "external",
+              "recipient": "Kurier Bałtyk",
+              "rule": "zasada dla: nowy odbiorca danych",
+              "fate": "accepted"
+            }
+          ],
+          "shown": 1,
+          "newQuestions": 0
+        },
+        {
+          "commit": "174fdb4c74",
+          "date": "2026-09-16",
+          "tags": [],
+          "outcome": "stopped",
+          "items": [
+            {
+              "decision": "block",
+              "kind": "new-recipient",
+              "title": "Nowy odbiorca danych",
+              "subject": "„users.pesel” (Numery identyfikacyjne i dokumentów (PESEL, NIP, dowód osobisty)) → „Raty Odra”",
+              "fieldId": "users.pesel",
+              "category": "government_id",
+              "target": "external",
+              "recipient": "Raty Odra",
+              "rule": "dane tej wagi nie idą do nowego odbiorcy bez zapisanej decyzji",
+              "fate": "accepted",
+              "acceptedBy": {
+                "owner": "właścicielka sklepu",
+                "until": "2027-03-31"
+              }
+            },
+            {
+              "decision": "review",
+              "kind": "new-field",
+              "title": "Nowe pole z danymi osobowymi",
+              "subject": "„users.pesel” (Numery identyfikacyjne i dokumentów (PESEL, NIP, dowód osobisty))",
+              "fieldId": "users.pesel",
+              "category": "government_id",
+              "target": "none",
+              "rule": "zasada dla: nowe pole z danymi osobowymi",
+              "fate": "accepted",
+              "fateOn": "2026-09-18"
+            }
+          ],
+          "shown": 0,
+          "newQuestions": 0
+        },
+        {
+          "commit": "24d5ab4ca2",
+          "date": "2026-09-18",
+          "tags": [
+            "v1.2"
+          ],
+          "outcome": "asked",
+          "items": [
+            {
+              "decision": "review",
+              "kind": "control-changed",
+              "title": "Zmieniono zasady kontroli",
+              "subject": "„wyjątek new-recipient:users.pesel:raty odra”",
+              "fieldId": "exception:new-recipient:users.pesel:raty odra",
+              "target": "none",
+              "rule": "zasada dla: zmieniono zasady kontroli",
+              "fate": "untracked"
+            }
+          ],
+          "shown": 1,
+          "newQuestions": 0
+        },
+        {
+          "commit": "9113ee1fe1",
+          "date": "2026-10-01",
+          "tags": [],
+          "outcome": "asked",
+          "items": [
+            {
+              "decision": "review",
+              "kind": "control-changed",
+              "title": "Zmieniono zasady kontroli",
+              "subject": "„zakaz kontakt-nie-do-dziennika”",
+              "fieldId": "prohibition:kontakt-nie-do-dziennika",
+              "target": "none",
+              "rule": "zasada dla: zmieniono zasady kontroli",
+              "fate": "untracked"
+            }
+          ],
+          "shown": 0,
+          "newQuestions": 0
+        },
+        {
+          "commit": "b592ec36f4",
+          "date": "2026-10-07",
+          "tags": [],
+          "outcome": "clean",
+          "items": [],
+          "shown": 0,
+          "newQuestions": 1
+        },
+        {
+          "commit": "6335c9790f",
+          "date": "2026-10-20",
+          "tags": [],
+          "outcome": "stopped",
+          "items": [
+            {
+              "decision": "block",
+              "kind": "new-path",
+              "title": "Nowe miejsce, do którego kod przekazuje dane",
+              "subject": "„users.email” (Dane kontaktowe (e-mail, telefon)) → dziennik aplikacji",
+              "fieldId": "users.email",
+              "category": "contact",
+              "target": "log",
+              "rule": "zakaz klienta „kontakt-nie-do-dziennika”",
+              "fate": "removed",
+              "fateOn": "2026-10-22"
+            }
+          ],
+          "shown": 0,
+          "newQuestions": 0
+        },
+        {
+          "commit": "a12b56b6cf",
+          "date": "2026-10-22",
+          "tags": [],
+          "outcome": "clean",
+          "items": [],
+          "shown": 1,
+          "newQuestions": 0
+        },
+        {
+          "commit": "dbb92eb931",
+          "date": "2026-11-09",
+          "tags": [],
+          "outcome": "asked",
+          "items": [
+            {
+              "decision": "review",
+              "kind": "new-field",
+              "title": "Nowe pole z danymi osobowymi",
+              "subject": "„orders.alergie_klienta” (Dane dotyczące zdrowia (art. 9 RODO))",
+              "fieldId": "orders.alergie_klienta",
+              "category": "health",
+              "target": "none",
+              "rule": "zasada dla: nowe pole z danymi osobowymi",
+              "fate": "open"
+            }
+          ],
+          "shown": 0,
+          "newQuestions": 0
+        },
+        {
+          "commit": "667478def9",
+          "date": "2026-11-25",
+          "tags": [
+            "v1.3"
+          ],
+          "outcome": "asked",
+          "items": [
+            {
+              "decision": "review",
+              "kind": "retention-changed",
+              "title": "Zmienił się okres przechowywania",
+              "subject": "reguła „ZAM-ROZLICZENIE”, np. „orders.adres_dostawy”",
+              "fieldId": "orders.adres_dostawy",
+              "target": "none",
+              "rule": "zasada dla: zmienił się okres przechowywania",
+              "fate": "untracked"
+            }
+          ],
+          "shown": 0,
+          "newQuestions": 0
+        },
+        {
+          "commit": "b66634d008",
+          "date": "2026-12-09",
+          "tags": [],
+          "outcome": "stopped",
+          "items": [
+            {
+              "decision": "block",
+              "kind": "new-ai-transfer",
+              "title": "Dane mogą trafić do usługi AI",
+              "subject": "„users.telefon” (Dane kontaktowe (e-mail, telefon)) → AI: „Asystent Fala”",
+              "fieldId": "users.telefon",
+              "category": "contact",
+              "target": "ai",
+              "recipient": "Asystent Fala",
+              "rule": "zakaz klienta „kontakt-nie-do-ai”",
+              "fate": "open"
+            },
+            {
+              "decision": "review",
+              "kind": "new-ai-transfer",
+              "title": "Dane mogą trafić do usługi AI",
+              "subject": "„orders.adres_dostawy” (Dane adresowe i lokalizacyjne) → AI: „Asystent Fala”",
+              "fieldId": "orders.adres_dostawy",
+              "category": "location",
+              "target": "ai",
+              "recipient": "Asystent Fala",
+              "rule": "zasada dla: dane mogą trafić do usługi ai",
+              "fate": "untracked"
+            }
+          ],
+          "shown": 0,
+          "newQuestions": 0
+        },
+        {
+          "commit": "00538ebf70",
+          "date": "2026-12-16",
+          "tags": [],
+          "outcome": "clean",
+          "items": [],
+          "shown": 0,
+          "newQuestions": 0
+        }
+      ],
+      "collected": {
+        "missing": true,
+        "why": "projekt nie zapisuje wyników stonekeep pr, więc nie wiadomo, co program powiedział wtedy, gdy zmiany powstawały",
+        "command": "stonekeep pr --base origin/main --zapisz json=stonekeep-przeglady/<data>-<wersja>.json"
+      },
+      "waiting": [
+        {
+          "kind": "stopped-open",
+          "level": "now",
+          "title": "Zatrzymane przez program i nadal w kodzie, bez zapisanej decyzji",
+          "items": [
+            {
+              "text": "„users.telefon” (Dane kontaktowe (e-mail, telefon)) → AI: „Asystent Fala”: zakaz klienta „kontakt-nie-do-ai”",
+              "since": "2026-12-09"
+            }
+          ],
+          "next": "Usuń pole z tego miejsca w kodzie albo zapisz decyzję klienta jako wyjątek w stonekeep.change-policy.yaml (pole, odbiorca, osoba odpowiedzialna, powód i termin).",
+          "command": "stonekeep pr --base HEAD~1"
+        },
+        {
+          "kind": "review-overdue",
+          "level": "now",
+          "title": "Decyzje po terminie przeglądu",
+          "items": [
+            {
+              "text": "newsletter.email",
+              "owner": "zespół marketingu",
+              "due": "2026-11-30"
+            }
+          ],
+          "next": "Osoba odpowiedzialna czyta decyzję jeszcze raz i wpisuje nowy termin (reviewBy) w stonekeep.policy.yaml.",
+          "command": "stonekeep check"
+        },
+        {
+          "kind": "undecided",
+          "level": "now",
+          "title": "Pola bez zapisanego celu albo osoby odpowiedzialnej",
+          "items": [
+            {
+              "text": "invoices.numer: brak celu i osoby odpowiedzialnej"
+            },
+            {
+              "text": "invoices.wystawiona: brak celu i osoby odpowiedzialnej"
+            },
+            {
+              "text": "orders.alergie_klienta: brak celu i osoby odpowiedzialnej",
+              "since": "2026-11-09"
+            },
+            {
+              "text": "orders.kwota: brak celu i osoby odpowiedzialnej"
+            }
+          ],
+          "next": "Osoba odpowiedzialna za dane wpisuje cel i właściciela każdego pola w stonekeep.policy.yaml."
+        },
+        {
+          "kind": "question",
+          "level": "now",
+          "title": "Kolumny i tabele, których nazwa nie mówi, czy są o ludziach",
+          "items": [
+            {
+              "text": "pole orders.uwagi"
+            },
+            {
+              "text": "tabela produkty"
+            }
+          ],
+          "next": "Programista rozstrzyga je tabelami: polecenie pokazuje gotowy wpis do ustawień.",
+          "command": "stonekeep scan --dry-run --pytania"
+        },
+        {
+          "kind": "review-soon",
+          "level": "soon",
+          "title": "Decyzje do przeglądu w ciągu 30 dni",
+          "items": [
+            {
+              "text": "users.imie_nazwisko",
+              "owner": "zespół sklepu",
+              "due": "2027-01-15"
+            }
+          ],
+          "next": "Termin (reviewBy) jest w stonekeep.policy.yaml."
+        }
+      ],
+      "recipients": [
+        {
+          "name": "Asystent Fala",
+          "fields": 2,
+          "since": "2026-07-22"
+        },
+        {
+          "name": "Kurier Bałtyk",
+          "fields": 3
+        },
+        {
+          "name": "Raty Odra",
+          "fields": 1,
+          "since": "2026-09-16"
+        }
+      ],
+      "periods": [
+        {
+          "key": "30",
+          "label": "ostatnie 30 dni",
+          "from": "2026-11-23",
+          "to": "2026-12-22",
+          "changes": {
+            "checked": 3,
+            "clean": 1,
+            "asked": 1,
+            "stopped": 1,
+            "incomplete": 0,
+            "previous": {
+              "checked": 1,
+              "clean": 0,
+              "asked": 1,
+              "stopped": 0,
+              "incomplete": 0,
+              "from": "2026-10-24",
+              "to": "2026-11-22"
+            },
+            "stoppedThings": 1,
+            "askedThings": 2,
+            "fates": {
+              "removed": 0,
+              "accepted": 0,
+              "mapped": 0,
+              "open": 1,
+              "untracked": 0
+            },
+            "byCategory": {
+              "contact": 1
+            },
+            "byTarget": {
+              "ai": 1
+            },
+            "byRule": {
+              "zakaz klienta „kontakt-nie-do-ai”": 1
+            }
+          },
+          "dataBefore": {
+            "date": "2026-11-09",
+            "fields": 15,
+            "decided": 11,
+            "special": 1
+          },
+          "answers": {
+            "written": 0
+          }
+        },
+        {
+          "key": "90",
+          "label": "ostatnie 90 dni",
+          "from": "2026-09-24",
+          "to": "2026-12-22",
+          "changes": {
+            "checked": 8,
+            "clean": 3,
+            "asked": 3,
+            "stopped": 2,
+            "incomplete": 0,
+            "previous": {
+              "checked": 10,
+              "clean": 4,
+              "asked": 3,
+              "stopped": 3,
+              "incomplete": 0,
+              "from": "2026-06-26",
+              "to": "2026-09-23"
+            },
+            "stoppedThings": 2,
+            "askedThings": 4,
+            "fates": {
+              "removed": 1,
+              "accepted": 0,
+              "mapped": 0,
+              "open": 1,
+              "untracked": 0
+            },
+            "byCategory": {
+              "contact": 2
+            },
+            "byTarget": {
+              "log": 1,
+              "ai": 1
+            },
+            "byRule": {
+              "zakaz klienta „kontakt-nie-do-dziennika”": 1,
+              "zakaz klienta „kontakt-nie-do-ai”": 1
+            }
+          },
+          "dataBefore": {
+            "date": "2026-09-18",
+            "fields": 14,
+            "decided": 11,
+            "special": 0
+          },
+          "answers": {
+            "written": 0
+          }
+        },
+        {
+          "key": "all",
+          "label": "cały policzony okres",
+          "from": "2026-06-08",
+          "to": "2026-12-22",
+          "changes": {
+            "checked": 20,
+            "clean": 8,
+            "asked": 7,
+            "stopped": 5,
+            "incomplete": 0,
+            "stoppedThings": 5,
+            "askedThings": 9,
+            "fates": {
+              "removed": 2,
+              "accepted": 1,
+              "mapped": 1,
+              "open": 1,
+              "untracked": 0
+            },
+            "byCategory": {
+              "contact": 4,
+              "government_id": 1
+            },
+            "byTarget": {
+              "ai": 2,
+              "none": 1,
+              "external": 1,
+              "log": 1
+            },
+            "byRule": {
+              "zakaz klienta „kontakt-nie-do-ai”": 2,
+              "pole poza mapą danych": 1,
+              "dane tej wagi nie idą do nowego odbiorcy bez zapisanej decyzji": 1,
+              "zakaz klienta „kontakt-nie-do-dziennika”": 1
+            }
+          },
+          "answers": {
+            "written": 11
+          }
+        }
+      ],
+      "notes": []
+    },
+    {
+      "id": "p2",
+      "name": "Sklep Rumianek",
+      "today": {
+        "fields": 13,
+        "inMap": 13,
+        "outsideMap": 0,
+        "byCategory": {
+          "contact": 4,
+          "credential": 1,
+          "financial": 1,
+          "government_id": 1,
+          "health": 2,
+          "identity": 3,
+          "location": 1
+        },
+        "special": 2,
+        "tables": 4,
+        "tablesRead": 4,
+        "columnsRead": 22,
+        "questions": 0,
+        "tablesNotAssessed": 0,
+        "withPurpose": 0,
+        "withOwner": 0,
+        "withRetention": 0,
+        "decided": 0,
+        "unreadSchemaFiles": 0
+      },
+      "history": {
+        "commits": 2,
+        "from": "2026-10-12",
+        "to": "2026-12-03",
+        "replayed": 1,
+        "changesInWindow": 1,
+        "failed": 0,
+        "shallow": false,
+        "cut": "none",
+        "dirty": false
+      },
+      "points": [
+        {
+          "date": "2026-10-12",
+          "commit": "80b0eb4756",
+          "tags": [],
+          "state": {
+            "fields": 11,
+            "inMap": 11,
+            "outsideMap": 0,
+            "byCategory": {
+              "contact": 4,
+              "credential": 1,
+              "government_id": 1,
+              "health": 1,
+              "identity": 3,
+              "location": 1
+            },
+            "special": 1,
+            "tables": 4,
+            "tablesRead": 4,
+            "columnsRead": 20,
+            "questions": 0,
+            "tablesNotAssessed": 0,
+            "withPurpose": 0,
+            "withOwner": 0,
+            "withRetention": 0,
+            "decided": 0,
+            "unreadSchemaFiles": 0
+          }
+        },
+        {
+          "date": "2026-12-03",
+          "commit": "d6289e0e8c",
+          "tags": [],
+          "state": {
+            "fields": 13,
+            "inMap": 13,
+            "outsideMap": 0,
+            "byCategory": {
+              "contact": 4,
+              "credential": 1,
+              "financial": 1,
+              "government_id": 1,
+              "health": 2,
+              "identity": 3,
+              "location": 1
+            },
+            "special": 2,
+            "tables": 4,
+            "tablesRead": 4,
+            "columnsRead": 22,
+            "questions": 0,
+            "tablesNotAssessed": 0,
+            "withPurpose": 0,
+            "withOwner": 0,
+            "withRetention": 0,
+            "decided": 0,
+            "unreadSchemaFiles": 0
+          }
+        }
+      ],
+      "replayed": [
+        {
+          "commit": "d6289e0e8c",
+          "date": "2026-12-03",
+          "tags": [],
+          "outcome": "asked",
+          "items": [
+            {
+              "decision": "review",
+              "kind": "new-field",
+              "title": "Nowe pole z danymi osobowymi",
+              "subject": "„zlecenia_nfz.numer_rachunku_bankowego” (Dane finansowe (rachunek bankowy, karta, dochody))",
+              "fieldId": "zlecenia_nfz.numer_rachunku_bankowego",
+              "category": "financial",
+              "target": "none",
+              "rule": "zasada dla: nowe pole z danymi osobowymi",
+              "fate": "open"
+            },
+            {
+              "decision": "review",
+              "kind": "new-field",
+              "title": "Nowe pole z danymi osobowymi",
+              "subject": "„zlecenia_nfz.stopien_niepelnosprawnosci” (Dane dotyczące zdrowia (art. 9 RODO))",
+              "fieldId": "zlecenia_nfz.stopien_niepelnosprawnosci",
+              "category": "health",
+              "target": "none",
+              "rule": "zasada dla: nowe pole z danymi osobowymi",
+              "fate": "open"
+            }
+          ],
+          "shown": 0,
+          "newQuestions": 0
+        }
+      ],
+      "collected": {
+        "missing": true,
+        "why": "projekt nie zapisuje wyników stonekeep pr, więc nie wiadomo, co program powiedział wtedy, gdy zmiany powstawały",
+        "command": "stonekeep pr --base origin/main --zapisz json=stonekeep-przeglady/<data>-<wersja>.json"
+      },
+      "waiting": [
+        {
+          "kind": "undecided",
+          "level": "now",
+          "title": "Pola bez zapisanego celu albo osoby odpowiedzialnej",
+          "items": [
+            {
+              "text": "klienci.email: brak celu i osoby odpowiedzialnej"
+            },
+            {
+              "text": "klienci.haslo_hash: brak celu i osoby odpowiedzialnej"
+            },
+            {
+              "text": "klienci.imie: brak celu i osoby odpowiedzialnej"
+            },
+            {
+              "text": "klienci.nazwisko: brak celu i osoby odpowiedzialnej"
+            },
+            {
+              "text": "klienci.telefon: brak celu i osoby odpowiedzialnej"
+            },
+            {
+              "text": "newsletter.email: brak celu i osoby odpowiedzialnej"
+            },
+            {
+              "text": "zamowienia.adres_dostawy: brak celu i osoby odpowiedzialnej"
+            },
+            {
+              "text": "zamowienia.telefon_kontaktowy: brak celu i osoby odpowiedzialnej"
+            },
+            {
+              "text": "zlecenia_nfz.imie_nazwisko_pacjenta: brak celu i osoby odpowiedzialnej"
+            },
+            {
+              "text": "zlecenia_nfz.numer_rachunku_bankowego: brak celu i osoby odpowiedzialnej",
+              "since": "2026-12-03"
+            },
+            {
+              "text": "zlecenia_nfz.pesel_pacjenta: brak celu i osoby odpowiedzialnej"
+            },
+            {
+              "text": "zlecenia_nfz.rozpoznanie_choroby: brak celu i osoby odpowiedzialnej"
+            },
+            {
+              "text": "zlecenia_nfz.stopien_niepelnosprawnosci: brak celu i osoby odpowiedzialnej",
+              "since": "2026-12-03"
+            }
+          ],
+          "next": "Osoba odpowiedzialna za dane wpisuje cel i właściciela każdego pola w stonekeep.policy.yaml.",
+          "command": "stonekeep policy --init"
+        }
+      ],
+      "recipients": [],
+      "periods": [
+        {
+          "key": "30",
+          "label": "ostatnie 30 dni",
+          "from": "2026-11-23",
+          "to": "2026-12-22",
+          "changes": {
+            "checked": 1,
+            "clean": 0,
+            "asked": 1,
+            "stopped": 0,
+            "incomplete": 0,
+            "previous": {
+              "checked": 0,
+              "clean": 0,
+              "asked": 0,
+              "stopped": 0,
+              "incomplete": 0,
+              "from": "2026-10-24",
+              "to": "2026-11-22"
+            },
+            "stoppedThings": 0,
+            "askedThings": 2,
+            "fates": {
+              "removed": 0,
+              "accepted": 0,
+              "mapped": 0,
+              "open": 0,
+              "untracked": 0
+            },
+            "byCategory": {},
+            "byTarget": {},
+            "byRule": {}
+          },
+          "dataBefore": {
+            "date": "2026-10-12",
+            "fields": 11,
+            "decided": 0,
+            "special": 1
+          },
+          "answers": {
+            "missing": true,
+            "why": "projekt nie ma pliku stonekeep.policy.yaml",
+            "command": "stonekeep policy --init"
+          }
+        },
+        {
+          "key": "90",
+          "label": "ostatnie 90 dni",
+          "from": "2026-09-24",
+          "to": "2026-12-22",
+          "changes": {
+            "checked": 1,
+            "clean": 0,
+            "asked": 1,
+            "stopped": 0,
+            "incomplete": 0,
+            "stoppedThings": 0,
+            "askedThings": 2,
+            "fates": {
+              "removed": 0,
+              "accepted": 0,
+              "mapped": 0,
+              "open": 0,
+              "untracked": 0
+            },
+            "byCategory": {},
+            "byTarget": {},
+            "byRule": {}
+          },
+          "answers": {
+            "missing": true,
+            "why": "projekt nie ma pliku stonekeep.policy.yaml",
+            "command": "stonekeep policy --init"
+          }
+        },
+        {
+          "key": "all",
+          "label": "cały policzony okres",
+          "from": "2026-10-12",
+          "to": "2026-12-22",
+          "changes": {
+            "checked": 1,
+            "clean": 0,
+            "asked": 1,
+            "stopped": 0,
+            "incomplete": 0,
+            "stoppedThings": 0,
+            "askedThings": 2,
+            "fates": {
+              "removed": 0,
+              "accepted": 0,
+              "mapped": 0,
+              "open": 0,
+              "untracked": 0
+            },
+            "byCategory": {},
+            "byTarget": {},
+            "byRule": {}
+          },
+          "answers": {
+            "missing": true,
+            "why": "projekt nie ma pliku stonekeep.policy.yaml",
+            "command": "stonekeep policy --init"
+          }
+        }
+      ],
+      "notes": []
+    }
+  ]
+}

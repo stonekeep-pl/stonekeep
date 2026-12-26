@@ -118,7 +118,15 @@ export {
   type SnapshotPaths,
   mapWithName,
 } from './review-base.js';
-export { failed as gitFailed, git, openGitRun, pathInRepository, type GitFailure } from './git.js';
+export {
+  failed as gitFailed,
+  git,
+  openGitRun,
+  openPastTree,
+  pathInRepository,
+  type GitFailure,
+  type PastTree,
+} from './git.js';
 export { makeTemporary, removeTemporary } from './temp-folders.js';
 export { renderReviewMarkdown, reviewMessage, type ReviewRenderOptions } from './review-render.js';
 export {

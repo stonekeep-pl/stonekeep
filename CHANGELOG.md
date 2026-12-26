@@ -2,6 +2,21 @@
 
 ## Not released yet (after 0.10.0)
 
+### Statistics of the work
+
+- **`stonekeep statystyki [folders]`: one page with what needs somebody now, what the program stopped and
+  what is known about the data.** Nothing is collected while people work: the numbers come from the files
+  of the project and from its local git history, so they exist on the first day. Past changes of the main
+  line are judged again by the present version, by the rules of each version and its date, and the page
+  says so ("policzone wstecz obecną wersją programu"); results that `stonekeep pr` wrote then are read
+  from a folder and shown apart, never summed with them. For a stopped thing the later versions say
+  whether it was removed, accepted by a written exception, put into the map or is still in the code.
+  A missing source is "brak danych" with the command that gives it, never a zero. Several folders give
+  one page with a filter of project and period that works without a script. No score, no percent of
+  compliance, no text that a person typed. `--json` gives the same numbers. See
+  [statystyki.md](packages/docs/statystyki.md); the example is `examples/statystyki`. First part:
+  requests of persons, DPIA, audit and survey packages are not counted yet.
+
 ### Risk analysis and impact assessment (Art. 35), the record of a processor (Art. 30(2))
 
 - **`stonekeep dpia`: is a data protection impact assessment needed, risks to people, the assessment

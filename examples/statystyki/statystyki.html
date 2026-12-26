@@ -1,0 +1,601 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="generator" content="stonekeep statystyki">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>Statystyki pracy: wszystkie projekty</title>
+<style>
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+body{margin:0;background:#f5f2ea;color:#111517;font:16px/1.5 "Segoe UI","Helvetica Neue",Arial,"Noto Sans","DejaVu Sans",sans-serif;overflow-wrap:break-word}
+.f{position:absolute;width:1px;height:1px;opacity:0;margin:0;pointer-events:none}
+.top,main,footer{max-width:1120px;margin:0 auto;padding:0 28px}
+.top{padding-top:34px}
+.marka{font:600 12px/1 Consolas,"Liberation Mono",Menlo,monospace;letter-spacing:.16em;text-transform:uppercase;margin:0 0 18px;display:flex;gap:10px;align-items:center}
+.marka::before{content:"";width:10px;height:10px;background:#111517;display:inline-block}
+h1{font:700 44px/1.04 Georgia,"Times New Roman","Noto Serif","DejaVu Serif",serif;letter-spacing:-.02em;margin:0 0 14px;max-width:18ch}
+.meta{margin:0 0 26px;color:#4b4e46;max-width:70ch}
+.filtry{display:flex;flex-wrap:wrap;gap:10px 34px;padding:14px 0;border-top:2px solid #111517;border-bottom:1px solid #1115173d}
+.grupa{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.grupa>span{font:600 12px/1 Consolas,"Liberation Mono",Menlo,monospace;letter-spacing:.12em;text-transform:uppercase;color:#4b4e46;margin-right:6px}
+.grupa label{display:inline-block;padding:5px 12px;border:1px solid #111517;cursor:pointer;font-size:15px;line-height:1.3;background:transparent;user-select:none}
+.grupa label:hover{background:#ece8df}
+.pv,.ov{display:none}
+section{display:grid;grid-template-columns:230px minmax(0,1fr);gap:0 44px;padding:34px 0 30px;border-bottom:1px solid #1115173d}
+.bok{position:relative}
+.nr{font:600 12px/1 Consolas,"Liberation Mono",Menlo,monospace;letter-spacing:.12em;color:#4b4e46;display:block;margin:6px 0 10px}
+h2{font:700 25px/1.12 Georgia,"Times New Roman","Noto Serif",serif;letter-spacing:-.01em;margin:0 0 8px}
+.bok p{margin:0;color:#4b4e46;font-size:14.5px}
+h3{font:700 18px/1.25 Georgia,"Times New Roman","Noto Serif",serif;margin:0 0 6px}
+h3.pod{margin:30px 0 10px;padding-top:12px;border-top:1px solid #1115173d}
+h4{font:600 12px/1.2 Consolas,"Liberation Mono",Menlo,monospace;letter-spacing:.1em;text-transform:uppercase;color:#4b4e46;margin:0 0 6px}
+p{margin:0 0 10px}
+.lead{font:400 27px/1.22 Georgia,"Times New Roman","Noto Serif",serif;letter-spacing:-.01em;margin:0 0 18px;max-width:30ch}
+.lead b{font-weight:700}
+code,.cmd{font:14px/1.4 Consolas,"Liberation Mono",Menlo,monospace;overflow-wrap:anywhere}
+.cmd{background:#111517;color:#f5f2ea;padding:2px 7px;white-space:pre-wrap}
+.zrodlo{font-size:13.5px;line-height:1.5;color:#4b4e46;max-width:78ch;margin-top:10px}
+.zrodlo b{color:#111517;font-weight:600}
+.brak{border:1px dashed #111517;padding:12px 14px;max-width:78ch;background:repeating-linear-gradient(135deg,transparent 0 7px,#1115170f 7px 8px)}
+.spokoj{font-size:17px;display:flex;gap:10px;align-items:baseline;max-width:60ch}
+.sh{display:inline-block;flex:none;margin-right:6px;vertical-align:-1px}
+.sh.ok{width:12px;height:12px;background:#c8f560;border:1.5px solid #111517;border-radius:50%}
+.sh.tri{width:12px;height:11px;background:#9c2b1a;clip-path:polygon(50% 0,100% 100%,0 100%)}
+.sh.circ{width:11px;height:11px;border:1.5px solid #111517;border-radius:50%}
+.sh.sq{width:10px;height:10px;border:1.5px solid #111517;background:linear-gradient(#111517,#111517) center/45% 45% no-repeat}
+.sh.dash{width:12px;height:0;border-top:1.5px dashed #111517;vertical-align:4px}
+table{border-collapse:collapse}
+caption{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.ksiega{width:100%;max-width:640px;margin:0 0 6px}
+.ksiega td,.ksiega th{padding:7px 0;border-bottom:1px solid #1115173d;vertical-align:baseline;text-align:left;font-weight:400}
+.ksiega tr:first-child td,.ksiega tr:first-child th{border-top:2px solid #111517}
+.ksiega .n{font:700 25px/1 Georgia,"Times New Roman","Noto Serif",serif;width:1%;white-space:nowrap;padding-right:18px;font-variant-numeric:tabular-nums}
+.ksiega .more{text-align:right;color:#4b4e46;font-size:13.5px;white-space:nowrap;padding-left:12px}
+.ksiega tr.stop th::before,.ksiega tr.ask th::before,.ksiega tr.ok th::before{content:"";display:inline-block;width:11px;height:11px;margin-right:8px;vertical-align:-1px}
+.ksiega tr.stop th::before{background:#9c2b1a}
+.ksiega tr.ask th::before{background:repeating-linear-gradient(135deg,#2a6fb3 0 2px,#f5f2ea 2px 4px);outline:1px solid #2a6fb3;outline-offset:-1px}
+.ksiega tr.ok th::before{background:radial-gradient(#f5f2ea 1.2px,#6a8f1f 1.4px) 0 0/4px 4px}
+.sprawa{border-left:2px solid #111517;padding:2px 0 2px 16px;margin:0 0 22px;max-width:80ch}
+.sprawa.teraz{border-left-width:6px}
+.sprawa.stopped-open{border-left-color:#9c2b1a}
+.sprawa h3{margin-bottom:6px}
+.sprawa .ile{display:inline-block;min-width:1.5em;font-size:24px;line-height:1}
+.sprawa ul{list-style:none;margin:0 0 8px;padding:0}
+.sprawa li{padding:3px 0;border-bottom:1px solid #11151724}
+.co{font-family:Consolas,"Liberation Mono",Menlo,monospace;font-size:14px}
+.rzecz .co{font-family:inherit;font-size:16px;margin:0 0 3px}
+.kiedy,.kto{color:#4b4e46;font-size:13.5px;white-space:nowrap;margin-left:6px}
+.kto{white-space:normal}
+.proj{font:600 11.5px/1 Consolas,"Liberation Mono",Menlo,monospace;letter-spacing:.06em;text-transform:uppercase;border:1px solid #111517;padding:2px 5px;margin-right:4px;white-space:nowrap}
+.krok{font-size:14.5px;margin:0}
+.reszta{color:#4b4e46;font-style:italic}
+.trzy{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:16px 26px;margin:0 0 18px}
+.podzial{list-style:none;margin:0;padding:0;font-size:14.5px}
+.podzial li{padding:3px 0;border-bottom:1px solid #11151724;display:flex;gap:8px;align-items:baseline}
+.podzial .n{font:700 16px/1 Georgia,serif;min-width:1.4em}
+.rzeczy{list-style:none;margin:0;padding:0;max-width:80ch}
+.rzecz{padding:12px 0 10px 16px;border-left:2px solid #111517;margin:0 0 12px}
+.rzecz.open{border-left:6px solid #9c2b1a}
+.rzecz.accepted{border-left:4px double #111517}
+.rzecz p{margin:0}
+.gdzie{font-size:13.5px;color:#4b4e46;margin-bottom:4px !important;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+.wersja{font-family:Consolas,"Liberation Mono",Menlo,monospace;font-size:12.5px}
+.czemu{font-size:14.5px;color:#2b2f2c}
+.los{display:inline-flex;align-items:center;border:1px solid #111517;padding:1px 8px 1px 6px;font-size:13px;line-height:1.35;color:#111517;white-space:nowrap}
+.los.open{background:#111517;color:#f5f2ea;border-color:#111517}
+.los.open .sh.tri{background:#f5f2ea}
+.los.accepted{border-style:double;border-width:3px}
+.los.untracked{border-style:dashed}
+details.pytania{margin:22px 0 0;max-width:80ch}
+summary{cursor:pointer;font:700 17px/1.3 Georgia,serif;padding:8px 0;border-top:1px solid #1115173d;border-bottom:1px solid #1115173d}
+details[open] summary{margin-bottom:10px}
+.kat{width:100%;max-width:640px}
+.kat th{font-weight:400;text-align:left;padding:5px 12px 5px 0;width:46%;border-bottom:1px solid #11151724;font-size:14.5px}
+.kat td{padding:5px 0;border-bottom:1px solid #11151724}
+.kat .n{text-align:right;font:700 16px/1 Georgia,serif;width:2.2em}
+.pasek span{display:block;height:10px;background:#111517;min-width:2px}
+.lista{width:100%;max-width:760px;margin:6px 0 8px;font-size:14.5px}
+.lista th,.lista td{text-align:left;padding:6px 14px 6px 0;border-bottom:1px solid #11151724;font-weight:400;vertical-align:top}
+.lista thead th{font:600 11.5px/1.25 Consolas,"Liberation Mono",Menlo,monospace;letter-spacing:.08em;text-transform:uppercase;color:#4b4e46;border-bottom:1px solid #111517;vertical-align:bottom}
+.lista td.n{font:700 16px/1.2 Georgia,serif}
+.nil{color:#4b4e46;font-style:italic}
+.zapisane{margin-top:8px}
+.uwagi{font-size:14px;color:#4b4e46}
+footer{padding-top:22px;padding-bottom:60px;font-size:13.5px;color:#4b4e46}
+footer p{max-width:86ch}
+a{color:inherit}
+:focus-visible{outline:3px solid #2a6fb3;outline-offset:2px}
+@media (max-width:820px){
+.top,main,footer{padding-left:18px;padding-right:18px}
+h1{font-size:32px}
+section{display:block;padding:26px 0 22px}
+.bok{margin-bottom:14px}
+.lead{font-size:22px}
+.ksiega .n{font-size:21px}
+.ksiega .more{white-space:normal;font-size:12.5px}
+.lista{font-size:13.5px;display:block;overflow-x:auto}.lista th,.lista td{padding-right:8px}
+.kat th{width:52%}
+}
+@media print{
+@page{size:A4;margin:14mm 13mm}
+body{background:#fff;font-size:10pt}
+.top,main,footer{max-width:none;padding:0}
+.top{padding-top:0}
+h1{font-size:22pt}.lead{font-size:14pt}h2{font-size:14pt}
+section{grid-template-columns:42mm minmax(0,1fr);gap:0 8mm;padding:6mm 0 5mm}
+.grupa label{display:none;border:0;padding:0}
+.sprawa,.rzecz,.ksiega tr,.wykres{break-inside:avoid}
+h2,h3{break-after:avoid}
+details.pytania>*{display:block}
+.cmd{background:#fff;color:#111517;border:1px solid #111517}
+}
+
+.wykres{margin:26px 0 0;max-width:640px}
+.wykres figcaption{font:700 18px/1.25 Georgia,"Times New Roman","Noto Serif",serif;margin:0 0 4px;padding-top:12px;border-top:1px solid #1115173d}
+.wykres svg{display:block;max-width:100%;height:auto;margin:8px 0 4px}
+.wykres text{font:12px "Segoe UI","Helvetica Neue",Arial,"Noto Sans",sans-serif}
+.legenda{list-style:none;display:flex;flex-wrap:wrap;gap:4px 18px;margin:0;padding:0;font-size:13.5px;color:#111517}
+.legenda svg{display:inline-block;margin:0 6px 0 0;vertical-align:-1px}
+.wykres details{margin-top:4px}
+.wykres summary{font:600 12px/1.2 Consolas,"Liberation Mono",Menlo,monospace;letter-spacing:.1em;text-transform:uppercase;color:#4b4e46;border:0;padding:6px 0}
+.wykres table{font-size:13.5px;width:100%;margin:4px 0 0}
+.wykres th,.wykres td{padding:4px 12px 4px 0;border-bottom:1px solid #11151724;text-align:right;font-weight:400}
+.wykres th:first-child,.wykres td:first-child{text-align:left}
+.wykres thead th{font-weight:600}
+@media print{.wykres details>*{display:block}.wykres summary{display:none}}
+#f-all:checked~main .pv[data-p="all"]{display:block}#f-p1:checked~main .pv[data-p="p1"]{display:block}#f-p2:checked~main .pv[data-p="p2"]{display:block}#f-o30:checked~main .ov[data-o="30"]{display:block}#f-o90:checked~main .ov[data-o="90"]{display:block}#f-oall:checked~main .ov[data-o="all"]{display:block}#f-all:checked~.top label[for="f-all"],#f-p1:checked~.top label[for="f-p1"],#f-p2:checked~.top label[for="f-p2"],#f-o30:checked~.top label[for="f-o30"],#f-o90:checked~.top label[for="f-o90"],#f-oall:checked~.top label[for="f-oall"]{background:#111517;color:#f5f2ea}#f-all:focus-visible~.top label[for="f-all"],#f-p1:focus-visible~.top label[for="f-p1"],#f-p2:focus-visible~.top label[for="f-p2"],#f-o30:focus-visible~.top label[for="f-o30"],#f-o90:focus-visible~.top label[for="f-o90"],#f-oall:focus-visible~.top label[for="f-oall"]{outline:3px solid #2a6fb3;outline-offset:2px}@media print{#f-all:checked~.top label[for="f-all"],#f-p1:checked~.top label[for="f-p1"],#f-p2:checked~.top label[for="f-p2"],#f-o30:checked~.top label[for="f-o30"],#f-o90:checked~.top label[for="f-o90"],#f-oall:checked~.top label[for="f-oall"]{display:inline-block;background:none;color:#111517;font-weight:600}}</style>
+</head>
+<body>
+<input class="f" type="radio" name="projekt" id="f-all" aria-label="Projekt: Wszystkie" checked><input class="f" type="radio" name="projekt" id="f-p1" aria-label="Projekt: Sklep Wisła"><input class="f" type="radio" name="projekt" id="f-p2" aria-label="Projekt: Sklep Rumianek">
+<input class="f" type="radio" name="okres" id="f-o30" aria-label="Okres: ostatnie 30 dni"><input class="f" type="radio" name="okres" id="f-o90" aria-label="Okres: ostatnie 90 dni" checked><input class="f" type="radio" name="okres" id="f-oall" aria-label="Okres: cały policzony okres">
+<header class="top">
+<p class="marka">Stonekeep · statystyki pracy</p>
+<h1>Co program zatrzymał i co czeka na ludzi</h1>
+<p class="meta">Stan na 22&nbsp;grudnia&nbsp;2026. Liczby pochodzą z plików projektów i z lokalnej historii git z ostatnich 12 miesięcy. Program niczego nie zbierał w trakcie pracy i niczego nie wysłał.</p>
+<div class="filtry">
+<div class="grupa"><span>Projekt</span><label for="f-all">Wszystkie</label><label for="f-p1">Sklep Wisła</label><label for="f-p2">Sklep Rumianek</label></div>
+<div class="grupa"><span>Okres</span><label for="f-o30">ostatnie 30 dni</label><label for="f-o90">ostatnie 90 dni</label><label for="f-oall">cały policzony okres</label></div>
+</div>
+</header>
+<main>
+<article class="pv" data-p="all" aria-label="Wszystkie"><section aria-labelledby="s1"><div class="bok"><span class="nr" aria-hidden="true">01</span><h2 id="s1">Co wymaga reakcji teraz</h2><p>Wszystkie projekty, stan plików na dziś.</p></div><div class="tresc"><table class="lista"><caption>Sprawy na dziś, według projektu</caption><thead><tr><th scope="col">Projekt</th><th scope="col">Zatrzymane, nadal w kodzie</th><th scope="col">Po terminie</th><th scope="col">Bez decyzji</th><th scope="col">Do rozstrzygnięcia</th></tr></thead><tbody><tr><th scope="row">Sklep Wisła</th><td class="n">1</td><td class="n">1</td><td class="n">4</td><td class="n">2</td></tr><tr><th scope="row">Sklep Rumianek</th><td class="n">0</td><td class="n">0</td><td class="n">13</td><td class="n">0</td></tr></tbody></table><div class="sprawa stopped-open teraz">
+<h3><span class="ile">1</span> Zatrzymane przez program i nadal w kodzie, bez zapisanej decyzji</h3>
+<ul><li><span class="proj">Sklep Wisła</span> <span class="co">„users.telefon” (Dane kontaktowe (e-mail, telefon)) → AI: „Asystent Fala”: zakaz klienta „kontakt-nie-do-ai”</span> <span class="kiedy">od 9&nbsp;grudnia&nbsp;2026</span></li></ul>
+<p class="krok"><b>Następny krok:</b> Usuń pole z tego miejsca w kodzie albo zapisz decyzję klienta jako wyjątek w stonekeep.change-policy.yaml (pole, odbiorca, osoba odpowiedzialna, powód i termin). <code class="cmd">stonekeep pr --base HEAD~1</code></p>
+</div><div class="sprawa review-overdue teraz">
+<h3><span class="ile">1</span> Decyzje po terminie przeglądu</h3>
+<ul><li><span class="proj">Sklep Wisła</span> <span class="co">newsletter.email</span> <span class="kiedy">termin: 30&nbsp;listopada&nbsp;2026</span> <span class="kto">odpowiada: zespół marketingu</span></li></ul>
+<p class="krok"><b>Następny krok:</b> Osoba odpowiedzialna czyta decyzję jeszcze raz i wpisuje nowy termin (reviewBy) w stonekeep.policy.yaml. <code class="cmd">stonekeep check</code></p>
+</div><div class="sprawa undecided teraz">
+<h3><span class="ile">17</span> Pola bez zapisanego celu albo osoby odpowiedzialnej</h3>
+<ul><li><span class="proj">Sklep Wisła</span> <span class="co">invoices.numer: brak celu i osoby odpowiedzialnej</span></li><li><span class="proj">Sklep Wisła</span> <span class="co">invoices.wystawiona: brak celu i osoby odpowiedzialnej</span></li><li><span class="proj">Sklep Wisła</span> <span class="co">orders.alergie_klienta: brak celu i osoby odpowiedzialnej</span> <span class="kiedy">od 9&nbsp;listopada&nbsp;2026</span></li><li><span class="proj">Sklep Wisła</span> <span class="co">orders.kwota: brak celu i osoby odpowiedzialnej</span></li><li><span class="proj">Sklep Rumianek</span> <span class="co">klienci.email: brak celu i osoby odpowiedzialnej</span></li><li><span class="proj">Sklep Rumianek</span> <span class="co">klienci.haslo_hash: brak celu i osoby odpowiedzialnej</span></li><li><span class="proj">Sklep Rumianek</span> <span class="co">klienci.imie: brak celu i osoby odpowiedzialnej</span></li><li><span class="proj">Sklep Rumianek</span> <span class="co">klienci.nazwisko: brak celu i osoby odpowiedzialnej</span></li><li class="reszta">i jeszcze 9</li></ul>
+<p class="krok"><b>Następny krok:</b> Osoba odpowiedzialna za dane wpisuje cel i właściciela każdego pola w stonekeep.policy.yaml. </p>
+</div><div class="sprawa question teraz">
+<h3><span class="ile">2</span> Kolumny i tabele, których nazwa nie mówi, czy są o ludziach</h3>
+<ul><li><span class="proj">Sklep Wisła</span> <span class="co">pole orders.uwagi</span></li><li><span class="proj">Sklep Wisła</span> <span class="co">tabela produkty</span></li></ul>
+<p class="krok"><b>Następny krok:</b> Programista rozstrzyga je tabelami: polecenie pokazuje gotowy wpis do ustawień. <code class="cmd">stonekeep scan --dry-run --pytania</code></p>
+</div><h3 class="pod">Wkrótce</h3><div class="sprawa review-soon">
+<h3><span class="ile">1</span> Decyzje do przeglądu w ciągu 30 dni</h3>
+<ul><li><span class="proj">Sklep Wisła</span> <span class="co">users.imie_nazwisko</span> <span class="kiedy">termin: 15&nbsp;stycznia&nbsp;2027</span> <span class="kto">odpowiada: zespół sklepu</span></li></ul>
+<p class="krok"><b>Następny krok:</b> Termin (reviewBy) jest w stonekeep.policy.yaml. </p>
+</div></div></section>
+<section aria-labelledby="s2"><div class="bok"><span class="nr" aria-hidden="true">02</span><h2 id="s2">Co program zatrzymał</h2><p>Zmiany w kodzie i w schemacie, ocenione według zasad każdego klienta.</p></div><div class="tresc"><div class="ov" data-o="30"><p class="lead">Program zatrzymał <b>1</b> z 4 sprawdzonych zmian.</p>
+<table class="ksiega"><caption>Zmiany w okresie 23 listopada 2026 – 22 grudnia 2026</caption><tbody><tr><td class="n">4</td><th scope="row">zmiany sprawdzone</th><td class="more">poprzednio: 1</td></tr><tr class="stop"><td class="n">1</td><th scope="row">zatrzymana</th><td class="more">poprzednio: 0</td></tr><tr class="ask"><td class="n">2</td><th scope="row">z pytaniem do człowieka</th><td class="more">poprzednio: 1</td></tr><tr class="ok"><td class="n">1</td><th scope="row">bez uwag</th><td class="more">poprzednio: 0</td></tr></tbody></table>
+<p class="zrodlo">„Poprzednio” to okres tej samej długości tuż przed tym: 24&nbsp;października&nbsp;2026 – 22&nbsp;listopada&nbsp;2026.</p>
+<h3 class="pod">Co zostało zatrzymane (1 rzecz)</h3>
+<div class="trzy"><div><h4>Jakie dane</h4><ul class="podzial"><li><span class="n">1</span> Dane kontaktowe (e-mail, telefon)</li></ul></div><div><h4>Dokąd miały trafić</h4><ul class="podzial"><li><span class="n">1</span> usługa AI</li></ul></div><div><h4>Która zasada</h4><ul class="podzial"><li><span class="n">1</span> zakaz klienta „kontakt-nie-do-ai”</li></ul></div><div><h4>Co stało się potem</h4><ul class="podzial"><li><span class="n">1</span> <span class="los open"><span class="sh tri" aria-hidden="true"></span>nadal w kodzie</span></li></ul></div></div>
+<ol class="rzeczy"><li class="rzecz open">
+<p class="gdzie"><span class="proj">Sklep Wisła</span> 9&nbsp;grudnia&nbsp;2026 <span class="wersja">wersja b66634d008</span> <span class="los open"><span class="sh tri" aria-hidden="true"></span>nadal w kodzie</span></p>
+<p class="co"><b>Dane mogą trafić do usługi AI:</b> „users.telefon” (Dane kontaktowe (e-mail, telefon)) → AI: „Asystent Fala”</p>
+<p class="czemu">Powód: zakaz klienta „kontakt-nie-do-ai”. Nadal w kodzie, bez zapisanej decyzji.</p>
+</li></ol>
+<details class="pytania"><summary>Pytania do człowieka w tym okresie (4)</summary><p class="zrodlo">Program pyta i niczego nie rozstrzyga. Czy ktoś przejrzał zmianę, widać tylko wtedy, gdy odpowiedź trafiła do plików projektu.</p><ol class="rzeczy"><li class="rzecz untracked">
+<p class="gdzie"><span class="proj">Sklep Wisła</span> 9&nbsp;grudnia&nbsp;2026 <span class="wersja">wersja b66634d008</span> <span class="los untracked"><span class="sh dash" aria-hidden="true"></span>bez dalszego śladu</span></p>
+<p class="co"><b>Dane mogą trafić do usługi AI:</b> „orders.adres_dostawy” (Dane adresowe i lokalizacyjne) → AI: „Asystent Fala”</p>
+<p class="czemu">Powód: zasada dla: dane mogą trafić do usługi ai. Program nie umie odczytać z plików, co stało się potem z taką zmianą.</p>
+</li><li class="rzecz open">
+<p class="gdzie"><span class="proj">Sklep Rumianek</span> 3&nbsp;grudnia&nbsp;2026 <span class="wersja">wersja d6289e0e8c</span> <span class="los open"><span class="sh tri" aria-hidden="true"></span>nadal w kodzie</span></p>
+<p class="co"><b>Nowe pole z danymi osobowymi:</b> „zlecenia_nfz.stopien_niepelnosprawnosci” (Dane dotyczące zdrowia (art. 9 RODO))</p>
+<p class="czemu">Powód: zasada dla: nowe pole z danymi osobowymi. Nadal w kodzie, bez zapisanej decyzji.</p>
+</li><li class="rzecz open">
+<p class="gdzie"><span class="proj">Sklep Rumianek</span> 3&nbsp;grudnia&nbsp;2026 <span class="wersja">wersja d6289e0e8c</span> <span class="los open"><span class="sh tri" aria-hidden="true"></span>nadal w kodzie</span></p>
+<p class="co"><b>Nowe pole z danymi osobowymi:</b> „zlecenia_nfz.numer_rachunku_bankowego” (Dane finansowe (rachunek bankowy, karta, dochody))</p>
+<p class="czemu">Powód: zasada dla: nowe pole z danymi osobowymi. Nadal w kodzie, bez zapisanej decyzji.</p>
+</li><li class="rzecz untracked">
+<p class="gdzie"><span class="proj">Sklep Wisła</span> 25&nbsp;listopada&nbsp;2026 <span class="wersja">wersja 667478def9</span> <span class="los untracked"><span class="sh dash" aria-hidden="true"></span>bez dalszego śladu</span></p>
+<p class="co"><b>Zmienił się okres przechowywania:</b> reguła „ZAM-ROZLICZENIE”, np. „orders.adres_dostawy”</p>
+<p class="czemu">Powód: zasada dla: zmienił się okres przechowywania. Program nie umie odczytać z plików, co stało się potem z taką zmianą.</p>
+</li></ol></details><table class="lista"><caption>Projekty w tym okresie</caption><thead><tr><th scope="col">Projekt</th><th scope="col">Sprawdzone</th><th scope="col">Zatrzymane</th><th scope="col">Z pytaniem</th><th scope="col">Bez uwag</th></tr></thead><tbody><tr><th scope="row">Sklep Wisła</th><td class="n">3</td><td class="n">1</td><td class="n">1</td><td class="n">1</td></tr><tr><th scope="row">Sklep Rumianek</th><td class="n">1</td><td class="n">0</td><td class="n">1</td><td class="n">0</td></tr></tbody></table></div><div class="ov" data-o="90"><p class="lead">Program zatrzymał <b>2</b> z 9 sprawdzonych zmian.</p>
+<table class="ksiega"><caption>Zmiany w okresie 24 września 2026 – 22 grudnia 2026</caption><tbody><tr><td class="n">9</td><th scope="row">zmian sprawdzonych</th><td class="more"></td></tr><tr class="stop"><td class="n">2</td><th scope="row">zatrzymane</th><td class="more"></td></tr><tr class="ask"><td class="n">4</td><th scope="row">z pytaniem do człowieka</th><td class="more"></td></tr><tr class="ok"><td class="n">3</td><th scope="row">bez uwag</th><td class="more"></td></tr></tbody></table>
+<p class="zrodlo">Bez porównania z poprzednim okresem: policzona historia tak daleko nie sięga.</p>
+<h3 class="pod">Co zostało zatrzymane (2 rzeczy)</h3>
+<div class="trzy"><div><h4>Jakie dane</h4><ul class="podzial"><li><span class="n">2</span> Dane kontaktowe (e-mail, telefon)</li></ul></div><div><h4>Dokąd miały trafić</h4><ul class="podzial"><li><span class="n">1</span> dziennik aplikacji</li><li><span class="n">1</span> usługa AI</li></ul></div><div><h4>Która zasada</h4><ul class="podzial"><li><span class="n">1</span> zakaz klienta „kontakt-nie-do-dziennika”</li><li><span class="n">1</span> zakaz klienta „kontakt-nie-do-ai”</li></ul></div><div><h4>Co stało się potem</h4><ul class="podzial"><li><span class="n">1</span> <span class="los open"><span class="sh tri" aria-hidden="true"></span>nadal w kodzie</span></li><li><span class="n">1</span> <span class="los removed"><span class="sh circ" aria-hidden="true"></span>usunięte</span></li></ul></div></div>
+<ol class="rzeczy"><li class="rzecz open">
+<p class="gdzie"><span class="proj">Sklep Wisła</span> 9&nbsp;grudnia&nbsp;2026 <span class="wersja">wersja b66634d008</span> <span class="los open"><span class="sh tri" aria-hidden="true"></span>nadal w kodzie</span></p>
+<p class="co"><b>Dane mogą trafić do usługi AI:</b> „users.telefon” (Dane kontaktowe (e-mail, telefon)) → AI: „Asystent Fala”</p>
+<p class="czemu">Powód: zakaz klienta „kontakt-nie-do-ai”. Nadal w kodzie, bez zapisanej decyzji.</p>
+</li><li class="rzecz removed">
+<p class="gdzie"><span class="proj">Sklep Wisła</span> 20&nbsp;października&nbsp;2026 <span class="wersja">wersja 6335c9790f</span> <span class="los removed"><span class="sh circ" aria-hidden="true"></span>usunięte</span></p>
+<p class="co"><b>Nowe miejsce, do którego kod przekazuje dane:</b> „users.email” (Dane kontaktowe (e-mail, telefon)) → dziennik aplikacji</p>
+<p class="czemu">Powód: zakaz klienta „kontakt-nie-do-dziennika”. Usunięte z kodu albo ze schematu. Widać to od wersji z dnia 22&nbsp;października&nbsp;2026.</p>
+</li></ol>
+<details class="pytania"><summary>Pytania do człowieka w tym okresie (6)</summary><p class="zrodlo">Program pyta i niczego nie rozstrzyga. Czy ktoś przejrzał zmianę, widać tylko wtedy, gdy odpowiedź trafiła do plików projektu.</p><ol class="rzeczy"><li class="rzecz untracked">
+<p class="gdzie"><span class="proj">Sklep Wisła</span> 9&nbsp;grudnia&nbsp;2026 <span class="wersja">wersja b66634d008</span> <span class="los untracked"><span class="sh dash" aria-hidden="true"></span>bez dalszego śladu</span></p>
+<p class="co"><b>Dane mogą trafić do usługi AI:</b> „orders.adres_dostawy” (Dane adresowe i lokalizacyjne) → AI: „Asystent Fala”</p>
+<p class="czemu">Powód: zasada dla: dane mogą trafić do usługi ai. Program nie umie odczytać z plików, co stało się potem z taką zmianą.</p>
+</li><li class="rzecz open">
+<p class="gdzie"><span class="proj">Sklep Rumianek</span> 3&nbsp;grudnia&nbsp;2026 <span class="wersja">wersja d6289e0e8c</span> <span class="los open"><span class="sh tri" aria-hidden="true"></span>nadal w kodzie</span></p>
+<p class="co"><b>Nowe pole z danymi osobowymi:</b> „zlecenia_nfz.stopien_niepelnosprawnosci” (Dane dotyczące zdrowia (art. 9 RODO))</p>
+<p class="czemu">Powód: zasada dla: nowe pole z danymi osobowymi. Nadal w kodzie, bez zapisanej decyzji.</p>
+</li><li class="rzecz open">
+<p class="gdzie"><span class="proj">Sklep Rumianek</span> 3&nbsp;grudnia&nbsp;2026 <span class="wersja">wersja d6289e0e8c</span> <span class="los open"><span class="sh tri" aria-hidden="true"></span>nadal w kodzie</span></p>
+<p class="co"><b>Nowe pole z danymi osobowymi:</b> „zlecenia_nfz.numer_rachunku_bankowego” (Dane finansowe (rachunek bankowy, karta, dochody))</p>
+<p class="czemu">Powód: zasada dla: nowe pole z danymi osobowymi. Nadal w kodzie, bez zapisanej decyzji.</p>
+</li><li class="rzecz untracked">
+<p class="gdzie"><span class="proj">Sklep Wisła</span> 25&nbsp;listopada&nbsp;2026 <span class="wersja">wersja 667478def9</span> <span class="los untracked"><span class="sh dash" aria-hidden="true"></span>bez dalszego śladu</span></p>
+<p class="co"><b>Zmienił się okres przechowywania:</b> reguła „ZAM-ROZLICZENIE”, np. „orders.adres_dostawy”</p>
+<p class="czemu">Powód: zasada dla: zmienił się okres przechowywania. Program nie umie odczytać z plików, co stało się potem z taką zmianą.</p>
+</li><li class="rzecz open">
+<p class="gdzie"><span class="proj">Sklep Wisła</span> 9&nbsp;listopada&nbsp;2026 <span class="wersja">wersja dbb92eb931</span> <span class="los open"><span class="sh tri" aria-hidden="true"></span>nadal w kodzie</span></p>
+<p class="co"><b>Nowe pole z danymi osobowymi:</b> „orders.alergie_klienta” (Dane dotyczące zdrowia (art. 9 RODO))</p>
+<p class="czemu">Powód: zasada dla: nowe pole z danymi osobowymi. Nadal w kodzie, bez zapisanej decyzji.</p>
+</li><li class="rzecz untracked">
+<p class="gdzie"><span class="proj">Sklep Wisła</span> 1&nbsp;października&nbsp;2026 <span class="wersja">wersja 9113ee1fe1</span> <span class="los untracked"><span class="sh dash" aria-hidden="true"></span>bez dalszego śladu</span></p>
+<p class="co"><b>Zmieniono zasady kontroli:</b> „zakaz kontakt-nie-do-dziennika”</p>
+<p class="czemu">Powód: zasada dla: zmieniono zasady kontroli. Program nie umie odczytać z plików, co stało się potem z taką zmianą.</p>
+</li></ol></details><table class="lista"><caption>Projekty w tym okresie</caption><thead><tr><th scope="col">Projekt</th><th scope="col">Sprawdzone</th><th scope="col">Zatrzymane</th><th scope="col">Z pytaniem</th><th scope="col">Bez uwag</th></tr></thead><tbody><tr><th scope="row">Sklep Wisła</th><td class="n">8</td><td class="n">2</td><td class="n">3</td><td class="n">3</td></tr><tr><th scope="row">Sklep Rumianek</th><td class="n">1</td><td class="n">0</td><td class="n">1</td><td class="n">0</td></tr></tbody></table></div><div class="ov" data-o="all"><p class="lead">Program zatrzymał <b>5</b> z 21 sprawdzonych zmian.</p>
+<table class="ksiega"><caption>Zmiany w okresie 8 czerwca 2026 – 22 grudnia 2026</caption><tbody><tr><td class="n">21</td><th scope="row">zmian sprawdzonych</th><td class="more"></td></tr><tr class="stop"><td class="n">5</td><th scope="row">zatrzymanych</th><td class="more"></td></tr><tr class="ask"><td class="n">8</td><th scope="row">z pytaniem do człowieka</th><td class="more"></td></tr><tr class="ok"><td class="n">8</td><th scope="row">bez uwag</th><td class="more"></td></tr></tbody></table>
+
+<h3 class="pod">Co zostało zatrzymane (5 rzeczy)</h3>
+<div class="trzy"><div><h4>Jakie dane</h4><ul class="podzial"><li><span class="n">4</span> Dane kontaktowe (e-mail, telefon)</li><li><span class="n">1</span> Numery identyfikacyjne i dokumentów (PESEL, NIP, dowód osobisty)</li></ul></div><div><h4>Dokąd miały trafić</h4><ul class="podzial"><li><span class="n">2</span> usługa AI</li><li><span class="n">1</span> samo pole, bez odbiorcy</li><li><span class="n">1</span> inna firma</li><li><span class="n">1</span> dziennik aplikacji</li></ul></div><div><h4>Która zasada</h4><ul class="podzial"><li><span class="n">2</span> zakaz klienta „kontakt-nie-do-ai”</li><li><span class="n">1</span> pole poza mapą danych</li><li><span class="n">1</span> dane tej wagi nie idą do nowego odbiorcy bez zapisanej decyzji</li><li><span class="n">1</span> zakaz klienta „kontakt-nie-do-dziennika”</li></ul></div><div><h4>Co stało się potem</h4><ul class="podzial"><li><span class="n">1</span> <span class="los open"><span class="sh tri" aria-hidden="true"></span>nadal w kodzie</span></li><li><span class="n">1</span> <span class="los accepted"><span class="sh sq" aria-hidden="true"></span>przyjęte decyzją</span></li><li><span class="n">1</span> <span class="los mapped"><span class="sh circ" aria-hidden="true"></span>dopisane do mapy</span></li><li><span class="n">2</span> <span class="los removed"><span class="sh circ" aria-hidden="true"></span>usunięte</span></li></ul></div></div>
+<ol class="rzeczy"><li class="rzecz open">
+<p class="gdzie"><span class="proj">Sklep Wisła</span> 9&nbsp;grudnia&nbsp;2026 <span class="wersja">wersja b66634d008</span> <span class="los open"><span class="sh tri" aria-hidden="true"></span>nadal w kodzie</span></p>
+<p class="co"><b>Dane mogą trafić do usługi AI:</b> „users.telefon” (Dane kontaktowe (e-mail, telefon)) → AI: „Asystent Fala”</p>
+<p class="czemu">Powód: zakaz klienta „kontakt-nie-do-ai”. Nadal w kodzie, bez zapisanej decyzji.</p>
+</li><li class="rzecz removed">
+<p class="gdzie"><span class="proj">Sklep Wisła</span> 20&nbsp;października&nbsp;2026 <span class="wersja">wersja 6335c9790f</span> <span class="los removed"><span class="sh circ" aria-hidden="true"></span>usunięte</span></p>
+<p class="co"><b>Nowe miejsce, do którego kod przekazuje dane:</b> „users.email” (Dane kontaktowe (e-mail, telefon)) → dziennik aplikacji</p>
+<p class="czemu">Powód: zakaz klienta „kontakt-nie-do-dziennika”. Usunięte z kodu albo ze schematu. Widać to od wersji z dnia 22&nbsp;października&nbsp;2026.</p>
+</li><li class="rzecz accepted">
+<p class="gdzie"><span class="proj">Sklep Wisła</span> 16&nbsp;września&nbsp;2026 <span class="wersja">wersja 174fdb4c74</span> <span class="los accepted"><span class="sh sq" aria-hidden="true"></span>przyjęte decyzją</span></p>
+<p class="co"><b>Nowy odbiorca danych:</b> „users.pesel” (Numery identyfikacyjne i dokumentów (PESEL, NIP, dowód osobisty)) → „Raty Odra”</p>
+<p class="czemu">Powód: dane tej wagi nie idą do nowego odbiorcy bez zapisanej decyzji. Przyjęte pisemną decyzją: wyjątek do 31&nbsp;marca&nbsp;2027, odpowiada właścicielka sklepu.</p>
+</li><li class="rzecz mapped">
+<p class="gdzie"><span class="proj">Sklep Wisła</span> 26&nbsp;sierpnia&nbsp;2026 <span class="wersja">wersja 876a820082</span> <span class="los mapped"><span class="sh circ" aria-hidden="true"></span>dopisane do mapy</span></p>
+<p class="co"><b>Pole z danymi osobowymi, którego nie ma w mapie danych:</b> „orders.telefon_odbiorcy” (Dane kontaktowe (e-mail, telefon))</p>
+<p class="czemu">Powód: pole poza mapą danych. Pole jest już w mapie danych. Widać to od wersji z dnia 3&nbsp;września&nbsp;2026.</p>
+</li><li class="rzecz removed">
+<p class="gdzie"><span class="proj">Sklep Wisła</span> 22&nbsp;lipca&nbsp;2026 <span class="wersja">wersja fc715de7eb</span> <span class="los removed"><span class="sh circ" aria-hidden="true"></span>usunięte</span></p>
+<p class="co"><b>Dane mogą trafić do usługi AI:</b> „users.telefon” (Dane kontaktowe (e-mail, telefon)) → AI: „Asystent Fala”</p>
+<p class="czemu">Powód: zakaz klienta „kontakt-nie-do-ai”. Usunięte z kodu albo ze schematu. Widać to od wersji z dnia 24&nbsp;lipca&nbsp;2026.</p>
+</li></ol>
+<details class="pytania"><summary>Pytania do człowieka w tym okresie (11)</summary><p class="zrodlo">Program pyta i niczego nie rozstrzyga. Czy ktoś przejrzał zmianę, widać tylko wtedy, gdy odpowiedź trafiła do plików projektu.</p><ol class="rzeczy"><li class="rzecz untracked">
+<p class="gdzie"><span class="proj">Sklep Wisła</span> 9&nbsp;grudnia&nbsp;2026 <span class="wersja">wersja b66634d008</span> <span class="los untracked"><span class="sh dash" aria-hidden="true"></span>bez dalszego śladu</span></p>
+<p class="co"><b>Dane mogą trafić do usługi AI:</b> „orders.adres_dostawy” (Dane adresowe i lokalizacyjne) → AI: „Asystent Fala”</p>
+<p class="czemu">Powód: zasada dla: dane mogą trafić do usługi ai. Program nie umie odczytać z plików, co stało się potem z taką zmianą.</p>
+</li><li class="rzecz open">
+<p class="gdzie"><span class="proj">Sklep Rumianek</span> 3&nbsp;grudnia&nbsp;2026 <span class="wersja">wersja d6289e0e8c</span> <span class="los open"><span class="sh tri" aria-hidden="true"></span>nadal w kodzie</span></p>
+<p class="co"><b>Nowe pole z danymi osobowymi:</b> „zlecenia_nfz.stopien_niepelnosprawnosci” (Dane dotyczące zdrowia (art. 9 RODO))</p>
+<p class="czemu">Powód: zasada dla: nowe pole z danymi osobowymi. Nadal w kodzie, bez zapisanej decyzji.</p>
+</li><li class="rzecz open">
+<p class="gdzie"><span class="proj">Sklep Rumianek</span> 3&nbsp;grudnia&nbsp;2026 <span class="wersja">wersja d6289e0e8c</span> <span class="los open"><span class="sh tri" aria-hidden="true"></span>nadal w kodzie</span></p>
+<p class="co"><b>Nowe pole z danymi osobowymi:</b> „zlecenia_nfz.numer_rachunku_bankowego” (Dane finansowe (rachunek bankowy, karta, dochody))</p>
+<p class="czemu">Powód: zasada dla: nowe pole z danymi osobowymi. Nadal w kodzie, bez zapisanej decyzji.</p>
+</li><li class="rzecz untracked">
+<p class="gdzie"><span class="proj">Sklep Wisła</span> 25&nbsp;listopada&nbsp;2026 <span class="wersja">wersja 667478def9</span> <span class="los untracked"><span class="sh dash" aria-hidden="true"></span>bez dalszego śladu</span></p>
+<p class="co"><b>Zmienił się okres przechowywania:</b> reguła „ZAM-ROZLICZENIE”, np. „orders.adres_dostawy”</p>
+<p class="czemu">Powód: zasada dla: zmienił się okres przechowywania. Program nie umie odczytać z plików, co stało się potem z taką zmianą.</p>
+</li><li class="rzecz open">
+<p class="gdzie"><span class="proj">Sklep Wisła</span> 9&nbsp;listopada&nbsp;2026 <span class="wersja">wersja dbb92eb931</span> <span class="los open"><span class="sh tri" aria-hidden="true"></span>nadal w kodzie</span></p>
+<p class="co"><b>Nowe pole z danymi osobowymi:</b> „orders.alergie_klienta” (Dane dotyczące zdrowia (art. 9 RODO))</p>
+<p class="czemu">Powód: zasada dla: nowe pole z danymi osobowymi. Nadal w kodzie, bez zapisanej decyzji.</p>
+</li><li class="rzecz untracked">
+<p class="gdzie"><span class="proj">Sklep Wisła</span> 1&nbsp;października&nbsp;2026 <span class="wersja">wersja 9113ee1fe1</span> <span class="los untracked"><span class="sh dash" aria-hidden="true"></span>bez dalszego śladu</span></p>
+<p class="co"><b>Zmieniono zasady kontroli:</b> „zakaz kontakt-nie-do-dziennika”</p>
+<p class="czemu">Powód: zasada dla: zmieniono zasady kontroli. Program nie umie odczytać z plików, co stało się potem z taką zmianą.</p>
+</li><li class="rzecz untracked">
+<p class="gdzie"><span class="proj">Sklep Wisła</span> 18&nbsp;września&nbsp;2026 <span class="wersja">wersja 24d5ab4ca2</span> <span class="los untracked"><span class="sh dash" aria-hidden="true"></span>bez dalszego śladu</span></p>
+<p class="co"><b>Zmieniono zasady kontroli:</b> „wyjątek new-recipient:users.pesel:raty odra”</p>
+<p class="czemu">Powód: zasada dla: zmieniono zasady kontroli. Program nie umie odczytać z plików, co stało się potem z taką zmianą.</p>
+</li><li class="rzecz accepted">
+<p class="gdzie"><span class="proj">Sklep Wisła</span> 16&nbsp;września&nbsp;2026 <span class="wersja">wersja 174fdb4c74</span> <span class="los accepted"><span class="sh sq" aria-hidden="true"></span>przyjęte decyzją</span></p>
+<p class="co"><b>Nowe pole z danymi osobowymi:</b> „users.pesel” (Numery identyfikacyjne i dokumentów (PESEL, NIP, dowód osobisty))</p>
+<p class="czemu">Powód: zasada dla: nowe pole z danymi osobowymi. Przyjęte: w plikach projektu jest zapisana decyzja. Widać to od wersji z dnia 18&nbsp;września&nbsp;2026.</p>
+</li><li class="rzecz accepted">
+<p class="gdzie"><span class="proj">Sklep Wisła</span> 3&nbsp;września&nbsp;2026 <span class="wersja">wersja 053f84b77f</span> <span class="los accepted"><span class="sh sq" aria-hidden="true"></span>przyjęte decyzją</span></p>
+<p class="co"><b>Nowy odbiorca danych:</b> „orders.telefon_odbiorcy” (Dane kontaktowe (e-mail, telefon)) → „Kurier Bałtyk”</p>
+<p class="czemu">Powód: zasada dla: nowy odbiorca danych. Przyjęte: w plikach projektu jest zapisana decyzja.</p>
+</li><li class="rzecz removed">
+<p class="gdzie"><span class="proj">Sklep Wisła</span> 5&nbsp;sierpnia&nbsp;2026 <span class="wersja">wersja 5e0e7ba8b4</span> <span class="los removed"><span class="sh circ" aria-hidden="true"></span>usunięte</span></p>
+<p class="co"><b>Nowy odbiorca danych:</b> „users.email” (Dane kontaktowe (e-mail, telefon)) → „Statystyki Sowa”</p>
+<p class="czemu">Powód: zasada dla: nowy odbiorca danych. Usunięte z kodu albo ze schematu. Widać to od wersji z dnia 12&nbsp;sierpnia&nbsp;2026.</p>
+</li><li class="rzecz accepted">
+<p class="gdzie"><span class="proj">Sklep Wisła</span> 24&nbsp;czerwca&nbsp;2026 <span class="wersja">wersja 2d30d16914</span> <span class="los accepted"><span class="sh sq" aria-hidden="true"></span>przyjęte decyzją</span></p>
+<p class="co"><b>Nowe pole z danymi osobowymi:</b> „users.data_urodzenia” (Dane demograficzne (data urodzenia, płeć, obywatelstwo))</p>
+<p class="czemu">Powód: zasada dla: nowe pole z danymi osobowymi. Przyjęte: w plikach projektu jest zapisana decyzja. Widać to od wersji z dnia 2&nbsp;lipca&nbsp;2026.</p>
+</li></ol></details><table class="lista"><caption>Projekty w tym okresie</caption><thead><tr><th scope="col">Projekt</th><th scope="col">Sprawdzone</th><th scope="col">Zatrzymane</th><th scope="col">Z pytaniem</th><th scope="col">Bez uwag</th></tr></thead><tbody><tr><th scope="row">Sklep Wisła</th><td class="n">20</td><td class="n">5</td><td class="n">7</td><td class="n">8</td></tr><tr><th scope="row">Sklep Rumianek</th><td class="n">1</td><td class="n">0</td><td class="n">1</td><td class="n">0</td></tr></tbody></table></div><p class="zrodlo"><b>Skąd te liczby:</b> lokalna historia git każdego projektu. <b>Policzone wstecz obecną wersją programu (0.10.0)</b>, a nie zapisane wtedy; zakres i ograniczenia każdej historii są w widoku projektu.</p></div></section>
+<section aria-labelledby="s3"><div class="bok"><span class="nr" aria-hidden="true">03</span><h2 id="s3">Co wiemy o danych</h2><p>Pola z danymi osobowymi, mapa i decyzje.</p></div><div class="tresc"><p class="lead">W 2 projektach jest razem <b>28 pól</b> z danymi osobowymi.</p><table class="lista"><caption>Pola z danymi osobowymi dziś, według projektu</caption><thead><tr><th scope="col">Projekt</th><th scope="col">Pola</th><th scope="col">Poza mapą</th><th scope="col">Art. 9</th><th scope="col">Z celem i osobą</th><th scope="col">Do rozstrzygnięcia</th></tr></thead><tbody><tr><th scope="row">Sklep Wisła</th><td class="n">15</td><td class="n">0</td><td class="n">1</td><td class="n">11 z 15</td><td class="n">2</td></tr><tr><th scope="row">Sklep Rumianek</th><td class="n">13</td><td class="n">0</td><td class="n">2</td><td class="n">0 z 13</td><td class="n">0</td></tr></tbody></table><p class="zrodlo"><b>Skąd te liczby:</b> pliki schematu, mapa danych i decyzje w folderze każdego projektu, tak jak są dziś na dysku. Trend i kategorie są w widoku projektu.</p></div></section></article>
+<article class="pv" data-p="p1" aria-label="Sklep Wisła"><section aria-labelledby="s1"><div class="bok"><span class="nr" aria-hidden="true">01</span><h2 id="s1">Co wymaga reakcji teraz</h2><p>Stan plików projektu na dziś.</p></div><div class="tresc"><div class="sprawa stopped-open teraz">
+<h3><span class="ile">1</span> Zatrzymane przez program i nadal w kodzie, bez zapisanej decyzji</h3>
+<ul><li><span class="co">„users.telefon” (Dane kontaktowe (e-mail, telefon)) → AI: „Asystent Fala”: zakaz klienta „kontakt-nie-do-ai”</span> <span class="kiedy">od 9&nbsp;grudnia&nbsp;2026</span></li></ul>
+<p class="krok"><b>Następny krok:</b> Usuń pole z tego miejsca w kodzie albo zapisz decyzję klienta jako wyjątek w stonekeep.change-policy.yaml (pole, odbiorca, osoba odpowiedzialna, powód i termin). <code class="cmd">stonekeep pr --base HEAD~1</code></p>
+</div><div class="sprawa review-overdue teraz">
+<h3><span class="ile">1</span> Decyzje po terminie przeglądu</h3>
+<ul><li><span class="co">newsletter.email</span> <span class="kiedy">termin: 30&nbsp;listopada&nbsp;2026</span> <span class="kto">odpowiada: zespół marketingu</span></li></ul>
+<p class="krok"><b>Następny krok:</b> Osoba odpowiedzialna czyta decyzję jeszcze raz i wpisuje nowy termin (reviewBy) w stonekeep.policy.yaml. <code class="cmd">stonekeep check</code></p>
+</div><div class="sprawa undecided teraz">
+<h3><span class="ile">4</span> Pola bez zapisanego celu albo osoby odpowiedzialnej</h3>
+<ul><li><span class="co">invoices.numer: brak celu i osoby odpowiedzialnej</span></li><li><span class="co">invoices.wystawiona: brak celu i osoby odpowiedzialnej</span></li><li><span class="co">orders.alergie_klienta: brak celu i osoby odpowiedzialnej</span> <span class="kiedy">od 9&nbsp;listopada&nbsp;2026</span></li><li><span class="co">orders.kwota: brak celu i osoby odpowiedzialnej</span></li></ul>
+<p class="krok"><b>Następny krok:</b> Osoba odpowiedzialna za dane wpisuje cel i właściciela każdego pola w stonekeep.policy.yaml. </p>
+</div><div class="sprawa question teraz">
+<h3><span class="ile">2</span> Kolumny i tabele, których nazwa nie mówi, czy są o ludziach</h3>
+<ul><li><span class="co">pole orders.uwagi</span></li><li><span class="co">tabela produkty</span></li></ul>
+<p class="krok"><b>Następny krok:</b> Programista rozstrzyga je tabelami: polecenie pokazuje gotowy wpis do ustawień. <code class="cmd">stonekeep scan --dry-run --pytania</code></p>
+</div><h3 class="pod">Wkrótce</h3><div class="sprawa review-soon">
+<h3><span class="ile">1</span> Decyzje do przeglądu w ciągu 30 dni</h3>
+<ul><li><span class="co">users.imie_nazwisko</span> <span class="kiedy">termin: 15&nbsp;stycznia&nbsp;2027</span> <span class="kto">odpowiada: zespół sklepu</span></li></ul>
+<p class="krok"><b>Następny krok:</b> Termin (reviewBy) jest w stonekeep.policy.yaml. </p>
+</div></div></section>
+<section aria-labelledby="s2"><div class="bok"><span class="nr" aria-hidden="true">02</span><h2 id="s2">Co program zatrzymał</h2><p>Zmiany w kodzie i w schemacie, ocenione według zasad klienta.</p></div><div class="tresc"><div class="ov" data-o="30"><p class="lead">Program zatrzymał <b>1</b> z 3 sprawdzonych zmian.</p>
+<table class="ksiega"><caption>Zmiany w okresie 23 listopada 2026 – 22 grudnia 2026</caption><tbody><tr><td class="n">3</td><th scope="row">zmiany sprawdzone</th><td class="more">poprzednio: 1</td></tr><tr class="stop"><td class="n">1</td><th scope="row">zatrzymana</th><td class="more">poprzednio: 0</td></tr><tr class="ask"><td class="n">1</td><th scope="row">z pytaniem do człowieka</th><td class="more">poprzednio: 1</td></tr><tr class="ok"><td class="n">1</td><th scope="row">bez uwag</th><td class="more">poprzednio: 0</td></tr></tbody></table>
+<p class="zrodlo">„Poprzednio” to okres tej samej długości tuż przed tym: 24&nbsp;października&nbsp;2026 – 22&nbsp;listopada&nbsp;2026.</p>
+<h3 class="pod">Co zostało zatrzymane (1 rzecz)</h3>
+<div class="trzy"><div><h4>Jakie dane</h4><ul class="podzial"><li><span class="n">1</span> Dane kontaktowe (e-mail, telefon)</li></ul></div><div><h4>Dokąd miały trafić</h4><ul class="podzial"><li><span class="n">1</span> usługa AI</li></ul></div><div><h4>Która zasada</h4><ul class="podzial"><li><span class="n">1</span> zakaz klienta „kontakt-nie-do-ai”</li></ul></div><div><h4>Co stało się potem</h4><ul class="podzial"><li><span class="n">1</span> <span class="los open"><span class="sh tri" aria-hidden="true"></span>nadal w kodzie</span></li></ul></div></div>
+<ol class="rzeczy"><li class="rzecz open">
+<p class="gdzie">9&nbsp;grudnia&nbsp;2026 <span class="wersja">wersja b66634d008</span> <span class="los open"><span class="sh tri" aria-hidden="true"></span>nadal w kodzie</span></p>
+<p class="co"><b>Dane mogą trafić do usługi AI:</b> „users.telefon” (Dane kontaktowe (e-mail, telefon)) → AI: „Asystent Fala”</p>
+<p class="czemu">Powód: zakaz klienta „kontakt-nie-do-ai”. Nadal w kodzie, bez zapisanej decyzji.</p>
+</li></ol>
+<details class="pytania"><summary>Pytania do człowieka w tym okresie (2)</summary><p class="zrodlo">Program pyta i niczego nie rozstrzyga. Czy ktoś przejrzał zmianę, widać tylko wtedy, gdy odpowiedź trafiła do plików projektu.</p><ol class="rzeczy"><li class="rzecz untracked">
+<p class="gdzie">9&nbsp;grudnia&nbsp;2026 <span class="wersja">wersja b66634d008</span> <span class="los untracked"><span class="sh dash" aria-hidden="true"></span>bez dalszego śladu</span></p>
+<p class="co"><b>Dane mogą trafić do usługi AI:</b> „orders.adres_dostawy” (Dane adresowe i lokalizacyjne) → AI: „Asystent Fala”</p>
+<p class="czemu">Powód: zasada dla: dane mogą trafić do usługi ai. Program nie umie odczytać z plików, co stało się potem z taką zmianą.</p>
+</li><li class="rzecz untracked">
+<p class="gdzie">25&nbsp;listopada&nbsp;2026 <span class="wersja">wersja 667478def9</span> <span class="los untracked"><span class="sh dash" aria-hidden="true"></span>bez dalszego śladu</span></p>
+<p class="co"><b>Zmienił się okres przechowywania:</b> reguła „ZAM-ROZLICZENIE”, np. „orders.adres_dostawy”</p>
+<p class="czemu">Powód: zasada dla: zmienił się okres przechowywania. Program nie umie odczytać z plików, co stało się potem z taką zmianą.</p>
+</li></ol></details></div><div class="ov" data-o="90"><p class="lead">Program zatrzymał <b>2</b> z 8 sprawdzonych zmian.</p>
+<table class="ksiega"><caption>Zmiany w okresie 24 września 2026 – 22 grudnia 2026</caption><tbody><tr><td class="n">8</td><th scope="row">zmian sprawdzonych</th><td class="more">poprzednio: 10</td></tr><tr class="stop"><td class="n">2</td><th scope="row">zatrzymane</th><td class="more">poprzednio: 3</td></tr><tr class="ask"><td class="n">3</td><th scope="row">z pytaniem do człowieka</th><td class="more">poprzednio: 3</td></tr><tr class="ok"><td class="n">3</td><th scope="row">bez uwag</th><td class="more">poprzednio: 4</td></tr></tbody></table>
+<p class="zrodlo">„Poprzednio” to okres tej samej długości tuż przed tym: 26&nbsp;czerwca&nbsp;2026 – 23&nbsp;września&nbsp;2026.</p>
+<h3 class="pod">Co zostało zatrzymane (2 rzeczy)</h3>
+<div class="trzy"><div><h4>Jakie dane</h4><ul class="podzial"><li><span class="n">2</span> Dane kontaktowe (e-mail, telefon)</li></ul></div><div><h4>Dokąd miały trafić</h4><ul class="podzial"><li><span class="n">1</span> dziennik aplikacji</li><li><span class="n">1</span> usługa AI</li></ul></div><div><h4>Która zasada</h4><ul class="podzial"><li><span class="n">1</span> zakaz klienta „kontakt-nie-do-dziennika”</li><li><span class="n">1</span> zakaz klienta „kontakt-nie-do-ai”</li></ul></div><div><h4>Co stało się potem</h4><ul class="podzial"><li><span class="n">1</span> <span class="los open"><span class="sh tri" aria-hidden="true"></span>nadal w kodzie</span></li><li><span class="n">1</span> <span class="los removed"><span class="sh circ" aria-hidden="true"></span>usunięte</span></li></ul></div></div>
+<ol class="rzeczy"><li class="rzecz open">
+<p class="gdzie">9&nbsp;grudnia&nbsp;2026 <span class="wersja">wersja b66634d008</span> <span class="los open"><span class="sh tri" aria-hidden="true"></span>nadal w kodzie</span></p>
+<p class="co"><b>Dane mogą trafić do usługi AI:</b> „users.telefon” (Dane kontaktowe (e-mail, telefon)) → AI: „Asystent Fala”</p>
+<p class="czemu">Powód: zakaz klienta „kontakt-nie-do-ai”. Nadal w kodzie, bez zapisanej decyzji.</p>
+</li><li class="rzecz removed">
+<p class="gdzie">20&nbsp;października&nbsp;2026 <span class="wersja">wersja 6335c9790f</span> <span class="los removed"><span class="sh circ" aria-hidden="true"></span>usunięte</span></p>
+<p class="co"><b>Nowe miejsce, do którego kod przekazuje dane:</b> „users.email” (Dane kontaktowe (e-mail, telefon)) → dziennik aplikacji</p>
+<p class="czemu">Powód: zakaz klienta „kontakt-nie-do-dziennika”. Usunięte z kodu albo ze schematu. Widać to od wersji z dnia 22&nbsp;października&nbsp;2026.</p>
+</li></ol>
+<details class="pytania"><summary>Pytania do człowieka w tym okresie (4)</summary><p class="zrodlo">Program pyta i niczego nie rozstrzyga. Czy ktoś przejrzał zmianę, widać tylko wtedy, gdy odpowiedź trafiła do plików projektu.</p><ol class="rzeczy"><li class="rzecz untracked">
+<p class="gdzie">9&nbsp;grudnia&nbsp;2026 <span class="wersja">wersja b66634d008</span> <span class="los untracked"><span class="sh dash" aria-hidden="true"></span>bez dalszego śladu</span></p>
+<p class="co"><b>Dane mogą trafić do usługi AI:</b> „orders.adres_dostawy” (Dane adresowe i lokalizacyjne) → AI: „Asystent Fala”</p>
+<p class="czemu">Powód: zasada dla: dane mogą trafić do usługi ai. Program nie umie odczytać z plików, co stało się potem z taką zmianą.</p>
+</li><li class="rzecz untracked">
+<p class="gdzie">25&nbsp;listopada&nbsp;2026 <span class="wersja">wersja 667478def9</span> <span class="los untracked"><span class="sh dash" aria-hidden="true"></span>bez dalszego śladu</span></p>
+<p class="co"><b>Zmienił się okres przechowywania:</b> reguła „ZAM-ROZLICZENIE”, np. „orders.adres_dostawy”</p>
+<p class="czemu">Powód: zasada dla: zmienił się okres przechowywania. Program nie umie odczytać z plików, co stało się potem z taką zmianą.</p>
+</li><li class="rzecz open">
+<p class="gdzie">9&nbsp;listopada&nbsp;2026 <span class="wersja">wersja dbb92eb931</span> <span class="los open"><span class="sh tri" aria-hidden="true"></span>nadal w kodzie</span></p>
+<p class="co"><b>Nowe pole z danymi osobowymi:</b> „orders.alergie_klienta” (Dane dotyczące zdrowia (art. 9 RODO))</p>
+<p class="czemu">Powód: zasada dla: nowe pole z danymi osobowymi. Nadal w kodzie, bez zapisanej decyzji.</p>
+</li><li class="rzecz untracked">
+<p class="gdzie">1&nbsp;października&nbsp;2026 <span class="wersja">wersja 9113ee1fe1</span> <span class="los untracked"><span class="sh dash" aria-hidden="true"></span>bez dalszego śladu</span></p>
+<p class="co"><b>Zmieniono zasady kontroli:</b> „zakaz kontakt-nie-do-dziennika”</p>
+<p class="czemu">Powód: zasada dla: zmieniono zasady kontroli. Program nie umie odczytać z plików, co stało się potem z taką zmianą.</p>
+</li></ol></details></div><div class="ov" data-o="all"><p class="lead">Program zatrzymał <b>5</b> z 20 sprawdzonych zmian.</p>
+<table class="ksiega"><caption>Zmiany w okresie 8 czerwca 2026 – 22 grudnia 2026</caption><tbody><tr><td class="n">20</td><th scope="row">zmian sprawdzonych</th><td class="more"></td></tr><tr class="stop"><td class="n">5</td><th scope="row">zatrzymanych</th><td class="more"></td></tr><tr class="ask"><td class="n">7</td><th scope="row">z pytaniem do człowieka</th><td class="more"></td></tr><tr class="ok"><td class="n">8</td><th scope="row">bez uwag</th><td class="more"></td></tr></tbody></table>
+
+<h3 class="pod">Co zostało zatrzymane (5 rzeczy)</h3>
+<div class="trzy"><div><h4>Jakie dane</h4><ul class="podzial"><li><span class="n">4</span> Dane kontaktowe (e-mail, telefon)</li><li><span class="n">1</span> Numery identyfikacyjne i dokumentów (PESEL, NIP, dowód osobisty)</li></ul></div><div><h4>Dokąd miały trafić</h4><ul class="podzial"><li><span class="n">2</span> usługa AI</li><li><span class="n">1</span> samo pole, bez odbiorcy</li><li><span class="n">1</span> inna firma</li><li><span class="n">1</span> dziennik aplikacji</li></ul></div><div><h4>Która zasada</h4><ul class="podzial"><li><span class="n">2</span> zakaz klienta „kontakt-nie-do-ai”</li><li><span class="n">1</span> pole poza mapą danych</li><li><span class="n">1</span> dane tej wagi nie idą do nowego odbiorcy bez zapisanej decyzji</li><li><span class="n">1</span> zakaz klienta „kontakt-nie-do-dziennika”</li></ul></div><div><h4>Co stało się potem</h4><ul class="podzial"><li><span class="n">1</span> <span class="los open"><span class="sh tri" aria-hidden="true"></span>nadal w kodzie</span></li><li><span class="n">1</span> <span class="los accepted"><span class="sh sq" aria-hidden="true"></span>przyjęte decyzją</span></li><li><span class="n">1</span> <span class="los mapped"><span class="sh circ" aria-hidden="true"></span>dopisane do mapy</span></li><li><span class="n">2</span> <span class="los removed"><span class="sh circ" aria-hidden="true"></span>usunięte</span></li></ul></div></div>
+<ol class="rzeczy"><li class="rzecz open">
+<p class="gdzie">9&nbsp;grudnia&nbsp;2026 <span class="wersja">wersja b66634d008</span> <span class="los open"><span class="sh tri" aria-hidden="true"></span>nadal w kodzie</span></p>
+<p class="co"><b>Dane mogą trafić do usługi AI:</b> „users.telefon” (Dane kontaktowe (e-mail, telefon)) → AI: „Asystent Fala”</p>
+<p class="czemu">Powód: zakaz klienta „kontakt-nie-do-ai”. Nadal w kodzie, bez zapisanej decyzji.</p>
+</li><li class="rzecz removed">
+<p class="gdzie">20&nbsp;października&nbsp;2026 <span class="wersja">wersja 6335c9790f</span> <span class="los removed"><span class="sh circ" aria-hidden="true"></span>usunięte</span></p>
+<p class="co"><b>Nowe miejsce, do którego kod przekazuje dane:</b> „users.email” (Dane kontaktowe (e-mail, telefon)) → dziennik aplikacji</p>
+<p class="czemu">Powód: zakaz klienta „kontakt-nie-do-dziennika”. Usunięte z kodu albo ze schematu. Widać to od wersji z dnia 22&nbsp;października&nbsp;2026.</p>
+</li><li class="rzecz accepted">
+<p class="gdzie">16&nbsp;września&nbsp;2026 <span class="wersja">wersja 174fdb4c74</span> <span class="los accepted"><span class="sh sq" aria-hidden="true"></span>przyjęte decyzją</span></p>
+<p class="co"><b>Nowy odbiorca danych:</b> „users.pesel” (Numery identyfikacyjne i dokumentów (PESEL, NIP, dowód osobisty)) → „Raty Odra”</p>
+<p class="czemu">Powód: dane tej wagi nie idą do nowego odbiorcy bez zapisanej decyzji. Przyjęte pisemną decyzją: wyjątek do 31&nbsp;marca&nbsp;2027, odpowiada właścicielka sklepu.</p>
+</li><li class="rzecz mapped">
+<p class="gdzie">26&nbsp;sierpnia&nbsp;2026 <span class="wersja">wersja 876a820082</span> <span class="los mapped"><span class="sh circ" aria-hidden="true"></span>dopisane do mapy</span></p>
+<p class="co"><b>Pole z danymi osobowymi, którego nie ma w mapie danych:</b> „orders.telefon_odbiorcy” (Dane kontaktowe (e-mail, telefon))</p>
+<p class="czemu">Powód: pole poza mapą danych. Pole jest już w mapie danych. Widać to od wersji z dnia 3&nbsp;września&nbsp;2026.</p>
+</li><li class="rzecz removed">
+<p class="gdzie">22&nbsp;lipca&nbsp;2026 <span class="wersja">wersja fc715de7eb</span> <span class="los removed"><span class="sh circ" aria-hidden="true"></span>usunięte</span></p>
+<p class="co"><b>Dane mogą trafić do usługi AI:</b> „users.telefon” (Dane kontaktowe (e-mail, telefon)) → AI: „Asystent Fala”</p>
+<p class="czemu">Powód: zakaz klienta „kontakt-nie-do-ai”. Usunięte z kodu albo ze schematu. Widać to od wersji z dnia 24&nbsp;lipca&nbsp;2026.</p>
+</li></ol>
+<details class="pytania"><summary>Pytania do człowieka w tym okresie (9)</summary><p class="zrodlo">Program pyta i niczego nie rozstrzyga. Czy ktoś przejrzał zmianę, widać tylko wtedy, gdy odpowiedź trafiła do plików projektu.</p><ol class="rzeczy"><li class="rzecz untracked">
+<p class="gdzie">9&nbsp;grudnia&nbsp;2026 <span class="wersja">wersja b66634d008</span> <span class="los untracked"><span class="sh dash" aria-hidden="true"></span>bez dalszego śladu</span></p>
+<p class="co"><b>Dane mogą trafić do usługi AI:</b> „orders.adres_dostawy” (Dane adresowe i lokalizacyjne) → AI: „Asystent Fala”</p>
+<p class="czemu">Powód: zasada dla: dane mogą trafić do usługi ai. Program nie umie odczytać z plików, co stało się potem z taką zmianą.</p>
+</li><li class="rzecz untracked">
+<p class="gdzie">25&nbsp;listopada&nbsp;2026 <span class="wersja">wersja 667478def9</span> <span class="los untracked"><span class="sh dash" aria-hidden="true"></span>bez dalszego śladu</span></p>
+<p class="co"><b>Zmienił się okres przechowywania:</b> reguła „ZAM-ROZLICZENIE”, np. „orders.adres_dostawy”</p>
+<p class="czemu">Powód: zasada dla: zmienił się okres przechowywania. Program nie umie odczytać z plików, co stało się potem z taką zmianą.</p>
+</li><li class="rzecz open">
+<p class="gdzie">9&nbsp;listopada&nbsp;2026 <span class="wersja">wersja dbb92eb931</span> <span class="los open"><span class="sh tri" aria-hidden="true"></span>nadal w kodzie</span></p>
+<p class="co"><b>Nowe pole z danymi osobowymi:</b> „orders.alergie_klienta” (Dane dotyczące zdrowia (art. 9 RODO))</p>
+<p class="czemu">Powód: zasada dla: nowe pole z danymi osobowymi. Nadal w kodzie, bez zapisanej decyzji.</p>
+</li><li class="rzecz untracked">
+<p class="gdzie">1&nbsp;października&nbsp;2026 <span class="wersja">wersja 9113ee1fe1</span> <span class="los untracked"><span class="sh dash" aria-hidden="true"></span>bez dalszego śladu</span></p>
+<p class="co"><b>Zmieniono zasady kontroli:</b> „zakaz kontakt-nie-do-dziennika”</p>
+<p class="czemu">Powód: zasada dla: zmieniono zasady kontroli. Program nie umie odczytać z plików, co stało się potem z taką zmianą.</p>
+</li><li class="rzecz untracked">
+<p class="gdzie">18&nbsp;września&nbsp;2026 <span class="wersja">wersja 24d5ab4ca2</span> <span class="los untracked"><span class="sh dash" aria-hidden="true"></span>bez dalszego śladu</span></p>
+<p class="co"><b>Zmieniono zasady kontroli:</b> „wyjątek new-recipient:users.pesel:raty odra”</p>
+<p class="czemu">Powód: zasada dla: zmieniono zasady kontroli. Program nie umie odczytać z plików, co stało się potem z taką zmianą.</p>
+</li><li class="rzecz accepted">
+<p class="gdzie">16&nbsp;września&nbsp;2026 <span class="wersja">wersja 174fdb4c74</span> <span class="los accepted"><span class="sh sq" aria-hidden="true"></span>przyjęte decyzją</span></p>
+<p class="co"><b>Nowe pole z danymi osobowymi:</b> „users.pesel” (Numery identyfikacyjne i dokumentów (PESEL, NIP, dowód osobisty))</p>
+<p class="czemu">Powód: zasada dla: nowe pole z danymi osobowymi. Przyjęte: w plikach projektu jest zapisana decyzja. Widać to od wersji z dnia 18&nbsp;września&nbsp;2026.</p>
+</li><li class="rzecz accepted">
+<p class="gdzie">3&nbsp;września&nbsp;2026 <span class="wersja">wersja 053f84b77f</span> <span class="los accepted"><span class="sh sq" aria-hidden="true"></span>przyjęte decyzją</span></p>
+<p class="co"><b>Nowy odbiorca danych:</b> „orders.telefon_odbiorcy” (Dane kontaktowe (e-mail, telefon)) → „Kurier Bałtyk”</p>
+<p class="czemu">Powód: zasada dla: nowy odbiorca danych. Przyjęte: w plikach projektu jest zapisana decyzja.</p>
+</li><li class="rzecz removed">
+<p class="gdzie">5&nbsp;sierpnia&nbsp;2026 <span class="wersja">wersja 5e0e7ba8b4</span> <span class="los removed"><span class="sh circ" aria-hidden="true"></span>usunięte</span></p>
+<p class="co"><b>Nowy odbiorca danych:</b> „users.email” (Dane kontaktowe (e-mail, telefon)) → „Statystyki Sowa”</p>
+<p class="czemu">Powód: zasada dla: nowy odbiorca danych. Usunięte z kodu albo ze schematu. Widać to od wersji z dnia 12&nbsp;sierpnia&nbsp;2026.</p>
+</li><li class="rzecz accepted">
+<p class="gdzie">24&nbsp;czerwca&nbsp;2026 <span class="wersja">wersja 2d30d16914</span> <span class="los accepted"><span class="sh sq" aria-hidden="true"></span>przyjęte decyzją</span></p>
+<p class="co"><b>Nowe pole z danymi osobowymi:</b> „users.data_urodzenia” (Dane demograficzne (data urodzenia, płeć, obywatelstwo))</p>
+<p class="czemu">Powód: zasada dla: nowe pole z danymi osobowymi. Przyjęte: w plikach projektu jest zapisana decyzja. Widać to od wersji z dnia 2&nbsp;lipca&nbsp;2026.</p>
+</li></ol></details></div>
+<figure class="wykres"><figcaption>Zmiany według miesięcy, cały policzony okres</figcaption>
+<ul class="legenda"><li><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><defs>
+<pattern id="w-pyt" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#2a6fb3"/><rect width="1.6" height="5" fill="#f5f2ea"/></pattern>
+<pattern id="w-ok" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="#6a8f1f"/><circle cx="2.5" cy="2.5" r="1" fill="#f5f2ea"/></pattern>
+<pattern id="w-np" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="4" fill="#f5f2ea"/><rect width="4" height="1.3" fill="#4b4e46"/></pattern>
+</defs><rect width="12" height="12" fill="#9c2b1a"/></svg>zatrzymane</li><li><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><defs>
+<pattern id="w-pyt" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#2a6fb3"/><rect width="1.6" height="5" fill="#f5f2ea"/></pattern>
+<pattern id="w-ok" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="#6a8f1f"/><circle cx="2.5" cy="2.5" r="1" fill="#f5f2ea"/></pattern>
+<pattern id="w-np" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="4" fill="#f5f2ea"/><rect width="4" height="1.3" fill="#4b4e46"/></pattern>
+</defs><rect width="12" height="12" fill="url(#w-pyt)"/></svg>z pytaniem do człowieka</li><li><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><defs>
+<pattern id="w-pyt" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#2a6fb3"/><rect width="1.6" height="5" fill="#f5f2ea"/></pattern>
+<pattern id="w-ok" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="#6a8f1f"/><circle cx="2.5" cy="2.5" r="1" fill="#f5f2ea"/></pattern>
+<pattern id="w-np" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="4" fill="#f5f2ea"/><rect width="4" height="1.3" fill="#4b4e46"/></pattern>
+</defs><rect width="12" height="12" fill="url(#w-ok)"/></svg>bez uwag</li></ul>
+<svg viewBox="0 0 342 194" width="342" height="194" role="img" aria-label="Wykres słupkowy: 20 zmian w 7 miesiącach, według wyniku. Liczby są w tabeli pod wykresem."><defs>
+<pattern id="w-pyt" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#2a6fb3"/><rect width="1.6" height="5" fill="#f5f2ea"/></pattern>
+<pattern id="w-ok" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="#6a8f1f"/><circle cx="2.5" cy="2.5" r="1" fill="#f5f2ea"/></pattern>
+<pattern id="w-np" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="4" fill="#f5f2ea"/><rect width="4" height="1.3" fill="#4b4e46"/></pattern>
+</defs><line x1="28" x2="342" y1="170" y2="170" stroke="#111517" stroke-opacity="1" stroke-width="1"/><text x="21" y="174" text-anchor="end" fill="#4b4e46">0</text><line x1="28" x2="342" y1="132.5" y2="132.5" stroke="#111517" stroke-opacity="0.16" stroke-width="1"/><text x="21" y="136.5" text-anchor="end" fill="#4b4e46">1</text><line x1="28" x2="342" y1="95" y2="95" stroke="#111517" stroke-opacity="0.16" stroke-width="1"/><text x="21" y="99" text-anchor="end" fill="#4b4e46">2</text><line x1="28" x2="342" y1="57.5" y2="57.5" stroke="#111517" stroke-opacity="0.16" stroke-width="1"/><text x="21" y="61.5" text-anchor="end" fill="#4b4e46">3</text><line x1="28" x2="342" y1="20" y2="20" stroke="#111517" stroke-opacity="0.16" stroke-width="1"/><text x="21" y="24" text-anchor="end" fill="#4b4e46">4</text><rect x="41" y="132.5" width="18" height="37.5" fill="url(#w-pyt)"/><rect x="41" y="95" width="18" height="35.5" fill="url(#w-ok)"/><text x="50" y="90" text-anchor="middle" fill="#111517" font-weight="600">2</text><text x="50" y="188" text-anchor="middle" fill="#4b4e46">cze</text><rect x="85" y="132.5" width="18" height="37.5" fill="#9c2b1a"/><rect x="85" y="20" width="18" height="110.5" fill="url(#w-ok)"/><text x="94" y="15" text-anchor="middle" fill="#111517" font-weight="600">4</text><text x="94" y="188" text-anchor="middle" fill="#4b4e46">lip</text><rect x="129" y="132.5" width="18" height="37.5" fill="#9c2b1a"/><rect x="129" y="95" width="18" height="35.5" fill="url(#w-pyt)"/><rect x="129" y="57.5" width="18" height="35.5" fill="url(#w-ok)"/><text x="138" y="52.5" text-anchor="middle" fill="#111517" font-weight="600">3</text><text x="138" y="188" text-anchor="middle" fill="#4b4e46">sie</text><rect x="173" y="132.5" width="18" height="37.5" fill="#9c2b1a"/><rect x="173" y="57.5" width="18" height="73" fill="url(#w-pyt)"/><text x="182" y="52.5" text-anchor="middle" fill="#111517" font-weight="600">3</text><text x="182" y="188" text-anchor="middle" fill="#4b4e46">wrz</text><rect x="217" y="132.5" width="18" height="37.5" fill="#9c2b1a"/><rect x="217" y="95" width="18" height="35.5" fill="url(#w-pyt)"/><rect x="217" y="20" width="18" height="73" fill="url(#w-ok)"/><text x="226" y="15" text-anchor="middle" fill="#111517" font-weight="600">4</text><text x="226" y="188" text-anchor="middle" fill="#4b4e46">paź</text><rect x="261" y="95" width="18" height="75" fill="url(#w-pyt)"/><text x="270" y="90" text-anchor="middle" fill="#111517" font-weight="600">2</text><text x="270" y="188" text-anchor="middle" fill="#4b4e46">lis</text><rect x="305" y="132.5" width="18" height="37.5" fill="#9c2b1a"/><rect x="305" y="95" width="18" height="35.5" fill="url(#w-ok)"/><text x="314" y="90" text-anchor="middle" fill="#111517" font-weight="600">2</text><text x="314" y="188" text-anchor="middle" fill="#4b4e46">gru</text></svg>
+<details><summary>Tabela</summary><table><thead><tr><th scope="col">Miesiąc</th><th scope="col">zatrzymane</th><th scope="col">z pytaniem do człowieka</th><th scope="col">bez uwag</th><th scope="col">razem</th></tr></thead><tbody><tr><td>2026-06</td><td>0</td><td>1</td><td>1</td><td>2</td></tr><tr><td>2026-07</td><td>1</td><td>0</td><td>3</td><td>4</td></tr><tr><td>2026-08</td><td>1</td><td>1</td><td>1</td><td>3</td></tr><tr><td>2026-09</td><td>1</td><td>2</td><td>0</td><td>3</td></tr><tr><td>2026-10</td><td>1</td><td>1</td><td>2</td><td>4</td></tr><tr><td>2026-11</td><td>0</td><td>2</td><td>0</td><td>2</td></tr><tr><td>2026-12</td><td>1</td><td>0</td><td>1</td><td>2</td></tr></tbody></table></details></figure>
+<p class="zrodlo"><b>Skąd te liczby:</b> lokalna historia git, główna linia, 8&nbsp;czerwca&nbsp;2026 – 16&nbsp;grudnia&nbsp;2026; zmian: 20. <b>Policzone wstecz obecną wersją programu (0.10.0)</b>, według zasad zapisanych w każdej wersji i jej daty. To nie jest zapis tego, co program powiedział wtedy. Zmiana zatrzymana i poprawiona przed scaleniem nie zostawia w historii śladu.</p>
+<div class="zapisane"><h3 class="pod">Wyniki zapisane wtedy, gdy zmiany powstawały</h3><p class="brak"><b>Brak danych.</b> Projekt nie zapisuje wyników stonekeep pr, więc nie wiadomo, co program powiedział wtedy, gdy zmiany powstawały. Dane da: <code class="cmd">stonekeep pr --base origin/main --zapisz json=stonekeep-przeglady/&lt;data&gt;-&lt;wersja&gt;.json</code></p></div></div></section>
+<section aria-labelledby="s3"><div class="bok"><span class="nr" aria-hidden="true">03</span><h2 id="s3">Co wiemy o danych</h2><p>Pola z danymi osobowymi, mapa i decyzje.</p></div><div class="tresc"><div class="ov" data-o="30"><p class="lead">W schemacie jest <b>15 pól</b> z danymi osobowymi w 4 tabelach.</p>
+<table class="ksiega"><caption>Pola z danymi osobowymi dziś</caption><tbody><tr><td class="n">15</td><th scope="row">pól z danymi osobowymi</th><td class="more">9&nbsp;listopada&nbsp;2026: 15</td></tr><tr><td class="n">15</td><th scope="row">w mapie danych</th><td class="more"></td></tr><tr><td class="n">0</td><th scope="row">poza mapą danych</th><td class="more"></td></tr><tr><td class="n">1</td><th scope="row">szczególnych kategorii (art. 9 RODO)</th><td class="more">9&nbsp;listopada&nbsp;2026: 1</td></tr><tr><td class="n">11 z 15</td><th scope="row">z celem i osobą odpowiedzialną</th><td class="more">9&nbsp;listopada&nbsp;2026: 11</td></tr><tr><td class="n">3 z 15</td><th scope="row">z okresem przechowywania w stonekeep.policy.yaml</th><td class="more"></td></tr><tr><td class="n">2</td><th scope="row">kolumn i tabel, których nazwa nie rozstrzyga</th><td class="more"></td></tr></tbody></table>
+<p class="zrodlo"><b>Skąd te liczby:</b> pliki schematu, stonekeep-datamap.json i stonekeep.policy.yaml w folderze projektu, tak jak są dziś na dysku. Przeczytano kolumn: 31, tabel: 5. Program rozpoznaje pola po nazwach i typach. Nie czyta zawartości bazy.</p>
+<p class="zrodlo">Decyzje zapisane albo zmienione w tym okresie: 0 (z historii pliku stonekeep.policy.yaml).</p>
+<h3 class="pod">Kategorie danych</h3>
+<table class="kat"><caption>Pola według kategorii, dziś</caption><tbody><tr><th scope="row">Dane kontaktowe (e-mail, telefon)</th><td class="pasek"><span style="width:100.0%"></span></td><td class="n">4</td></tr><tr><th scope="row">Inne dane o osobie</th><td class="pasek"><span style="width:75.0%"></span></td><td class="n">3</td></tr><tr><th scope="row">Numery identyfikacyjne i dokumentów (PESEL, NIP, dowód osobisty)</th><td class="pasek"><span style="width:50.0%"></span></td><td class="n">2</td></tr><tr><th scope="row">Dane identyfikacyjne (imię, nazwisko, login)</th><td class="pasek"><span style="width:50.0%"></span></td><td class="n">2</td></tr><tr><th scope="row">Dane adresowe i lokalizacyjne</th><td class="pasek"><span style="width:50.0%"></span></td><td class="n">2</td></tr><tr><th scope="row">Dane demograficzne (data urodzenia, płeć, obywatelstwo)</th><td class="pasek"><span style="width:25.0%"></span></td><td class="n">1</td></tr><tr><th scope="row">Dane dotyczące zdrowia (art. 9 RODO)</th><td class="pasek"><span style="width:25.0%"></span></td><td class="n">1</td></tr></tbody></table>
+</div><div class="ov" data-o="90"><p class="lead">W schemacie jest <b>15 pól</b> z danymi osobowymi w 4 tabelach.</p>
+<table class="ksiega"><caption>Pola z danymi osobowymi dziś</caption><tbody><tr><td class="n">15</td><th scope="row">pól z danymi osobowymi</th><td class="more">18&nbsp;września&nbsp;2026: 14</td></tr><tr><td class="n">15</td><th scope="row">w mapie danych</th><td class="more"></td></tr><tr><td class="n">0</td><th scope="row">poza mapą danych</th><td class="more"></td></tr><tr><td class="n">1</td><th scope="row">szczególnych kategorii (art. 9 RODO)</th><td class="more">18&nbsp;września&nbsp;2026: 0</td></tr><tr><td class="n">11 z 15</td><th scope="row">z celem i osobą odpowiedzialną</th><td class="more">18&nbsp;września&nbsp;2026: 11</td></tr><tr><td class="n">3 z 15</td><th scope="row">z okresem przechowywania w stonekeep.policy.yaml</th><td class="more"></td></tr><tr><td class="n">2</td><th scope="row">kolumn i tabel, których nazwa nie rozstrzyga</th><td class="more"></td></tr></tbody></table>
+<p class="zrodlo"><b>Skąd te liczby:</b> pliki schematu, stonekeep-datamap.json i stonekeep.policy.yaml w folderze projektu, tak jak są dziś na dysku. Przeczytano kolumn: 31, tabel: 5. Program rozpoznaje pola po nazwach i typach. Nie czyta zawartości bazy.</p>
+<p class="zrodlo">Decyzje zapisane albo zmienione w tym okresie: 0 (z historii pliku stonekeep.policy.yaml).</p>
+<h3 class="pod">Kategorie danych</h3>
+<table class="kat"><caption>Pola według kategorii, dziś</caption><tbody><tr><th scope="row">Dane kontaktowe (e-mail, telefon)</th><td class="pasek"><span style="width:100.0%"></span></td><td class="n">4</td></tr><tr><th scope="row">Inne dane o osobie</th><td class="pasek"><span style="width:75.0%"></span></td><td class="n">3</td></tr><tr><th scope="row">Numery identyfikacyjne i dokumentów (PESEL, NIP, dowód osobisty)</th><td class="pasek"><span style="width:50.0%"></span></td><td class="n">2</td></tr><tr><th scope="row">Dane identyfikacyjne (imię, nazwisko, login)</th><td class="pasek"><span style="width:50.0%"></span></td><td class="n">2</td></tr><tr><th scope="row">Dane adresowe i lokalizacyjne</th><td class="pasek"><span style="width:50.0%"></span></td><td class="n">2</td></tr><tr><th scope="row">Dane demograficzne (data urodzenia, płeć, obywatelstwo)</th><td class="pasek"><span style="width:25.0%"></span></td><td class="n">1</td></tr><tr><th scope="row">Dane dotyczące zdrowia (art. 9 RODO)</th><td class="pasek"><span style="width:25.0%"></span></td><td class="n">1</td></tr></tbody></table>
+</div><div class="ov" data-o="all"><p class="lead">W schemacie jest <b>15 pól</b> z danymi osobowymi w 4 tabelach.</p>
+<table class="ksiega"><caption>Pola z danymi osobowymi dziś</caption><tbody><tr><td class="n">15</td><th scope="row">pól z danymi osobowymi</th><td class="more"></td></tr><tr><td class="n">15</td><th scope="row">w mapie danych</th><td class="more"></td></tr><tr><td class="n">0</td><th scope="row">poza mapą danych</th><td class="more"></td></tr><tr><td class="n">1</td><th scope="row">szczególnych kategorii (art. 9 RODO)</th><td class="more"></td></tr><tr><td class="n">11 z 15</td><th scope="row">z celem i osobą odpowiedzialną</th><td class="more"></td></tr><tr><td class="n">3 z 15</td><th scope="row">z okresem przechowywania w stonekeep.policy.yaml</th><td class="more"></td></tr><tr><td class="n">2</td><th scope="row">kolumn i tabel, których nazwa nie rozstrzyga</th><td class="more"></td></tr></tbody></table>
+<p class="zrodlo"><b>Skąd te liczby:</b> pliki schematu, stonekeep-datamap.json i stonekeep.policy.yaml w folderze projektu, tak jak są dziś na dysku. Przeczytano kolumn: 31, tabel: 5. Program rozpoznaje pola po nazwach i typach. Nie czyta zawartości bazy.</p>
+<p class="zrodlo">Decyzje zapisane albo zmienione w tym okresie: 11 (z historii pliku stonekeep.policy.yaml).</p>
+<h3 class="pod">Kategorie danych</h3>
+<table class="kat"><caption>Pola według kategorii, dziś</caption><tbody><tr><th scope="row">Dane kontaktowe (e-mail, telefon)</th><td class="pasek"><span style="width:100.0%"></span></td><td class="n">4</td></tr><tr><th scope="row">Inne dane o osobie</th><td class="pasek"><span style="width:75.0%"></span></td><td class="n">3</td></tr><tr><th scope="row">Numery identyfikacyjne i dokumentów (PESEL, NIP, dowód osobisty)</th><td class="pasek"><span style="width:50.0%"></span></td><td class="n">2</td></tr><tr><th scope="row">Dane identyfikacyjne (imię, nazwisko, login)</th><td class="pasek"><span style="width:50.0%"></span></td><td class="n">2</td></tr><tr><th scope="row">Dane adresowe i lokalizacyjne</th><td class="pasek"><span style="width:50.0%"></span></td><td class="n">2</td></tr><tr><th scope="row">Dane demograficzne (data urodzenia, płeć, obywatelstwo)</th><td class="pasek"><span style="width:25.0%"></span></td><td class="n">1</td></tr><tr><th scope="row">Dane dotyczące zdrowia (art. 9 RODO)</th><td class="pasek"><span style="width:25.0%"></span></td><td class="n">1</td></tr></tbody></table>
+</div><figure class="wykres"><figcaption>Pola z danymi osobowymi w czasie</figcaption>
+<ul class="legenda"><li><svg width="22" height="12" viewBox="0 0 22 12" aria-hidden="true" focusable="false"><line x1="0" x2="22" y1="6" y2="6" stroke="#2a6fb3" stroke-width="2.5"/></svg>pola z danymi osobowymi</li><li><svg width="22" height="12" viewBox="0 0 22 12" aria-hidden="true" focusable="false"><line x1="0" x2="22" y1="6" y2="6" stroke="#6a8f1f" stroke-width="2.5" stroke-dasharray="5 3"/></svg>z celem i osobą odpowiedzialną</li></ul>
+<svg viewBox="0 0 462 188" width="462" height="188" role="img" aria-label="Wykres liniowy: pola z danymi osobowymi od 15 czerwca 2026 do 22 grudnia 2026. Na końcu 15 pól, z celem i osobą odpowiedzialną 11. Liczby są w tabeli pod wykresem."><line x1="28" x2="358" y1="164" y2="164" stroke="#111517" stroke-opacity="1" stroke-width="1"/><text x="21" y="168" text-anchor="end" fill="#4b4e46">0</text><line x1="28" x2="358" y1="114" y2="114" stroke="#111517" stroke-opacity="0.16" stroke-width="1"/><text x="21" y="118" text-anchor="end" fill="#4b4e46">5</text><line x1="28" x2="358" y1="64" y2="64" stroke="#111517" stroke-opacity="0.16" stroke-width="1"/><text x="21" y="68" text-anchor="end" fill="#4b4e46">10</text><line x1="28" x2="358" y1="14" y2="14" stroke="#111517" stroke-opacity="0.16" stroke-width="1"/><text x="21" y="18" text-anchor="end" fill="#4b4e46">15</text><line x1="55.8" x2="55.8" y1="164" y2="168" stroke="#111517" stroke-width="1"/><text x="55.8" y="182" text-anchor="middle" fill="#4b4e46">lip</text><line x1="109.6" x2="109.6" y1="164" y2="168" stroke="#111517" stroke-width="1"/><text x="109.6" y="182" text-anchor="middle" fill="#4b4e46">sie</text><line x1="163.5" x2="163.5" y1="164" y2="168" stroke="#111517" stroke-width="1"/><text x="163.5" y="182" text-anchor="middle" fill="#4b4e46">wrz</text><line x1="215.6" x2="215.6" y1="164" y2="168" stroke="#111517" stroke-width="1"/><text x="215.6" y="182" text-anchor="middle" fill="#4b4e46">paź</text><line x1="269.4" x2="269.4" y1="164" y2="168" stroke="#111517" stroke-width="1"/><text x="269.4" y="182" text-anchor="middle" fill="#4b4e46">lis</text><line x1="321.5" x2="321.5" y1="164" y2="168" stroke="#111517" stroke-width="1"/><text x="321.5" y="182" text-anchor="middle" fill="#4b4e46">gru</text>
+<path d="M28 54H43.6V44H57.5V44H76.6V44H92.3V44H95.7V44H116.6V44H128.7V44H153.1V34H166.9V34H189.5V24H193V24H215.6V24H226V24H248.6V24H252.1V24H283.3V14H311.1V14H335.4V14H347.6V14H358" fill="none" stroke="#2a6fb3" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M28 84H43.6V84H57.5V74H76.6V74H92.3V74H95.7V74H116.6V74H128.7V74H153.1V74H166.9V64H189.5V64H193V54H215.6V54H226V54H248.6V54H252.1V54H283.3V54H311.1V54H335.4V54H347.6V54H358" fill="none" stroke="#6a8f1f" stroke-width="2.5" stroke-dasharray="5 3" stroke-linejoin="round"/>
+<circle cx="358" cy="14" r="3.5" fill="#2a6fb3" stroke="#f5f2ea" stroke-width="1.5"/>
+<circle cx="358" cy="54" r="3.5" fill="#6a8f1f" stroke="#f5f2ea" stroke-width="1.5"/>
+<text x="367" y="18" fill="#111517"><tspan font-weight="600">15</tspan> pól</text>
+<text x="367" y="58" fill="#111517"><tspan font-weight="600">11</tspan> z celem i osobą</text>
+</svg>
+<p class="zrodlo"><b>Skąd te liczby:</b> wersje z lokalnej historii git: ostatnia wersja każdego miesiąca i każda policzona zmiana, razem 20. Każdą przeczytano obecną wersją programu.</p>
+<details><summary>Tabela</summary><table><thead><tr><th scope="col">Wersja z dnia</th><th scope="col">pola</th><th scope="col">z celem i osobą</th><th scope="col">art. 9</th><th scope="col">poza mapą</th></tr></thead><tbody><tr><td>15 czerwca 2026</td><td>11</td><td>8</td><td>0</td><td>0</td></tr><tr><td>24 czerwca 2026</td><td>12</td><td>8</td><td>0</td><td>0</td></tr><tr><td>2 lipca 2026</td><td>12</td><td>9</td><td>0</td><td>0</td></tr><tr><td>13 lipca 2026</td><td>12</td><td>9</td><td>0</td><td>0</td></tr><tr><td>22 lipca 2026</td><td>12</td><td>9</td><td>0</td><td>0</td></tr><tr><td>24 lipca 2026 (v1.1)</td><td>12</td><td>9</td><td>0</td><td>0</td></tr><tr><td>5 sierpnia 2026</td><td>12</td><td>9</td><td>0</td><td>0</td></tr><tr><td>12 sierpnia 2026</td><td>12</td><td>9</td><td>0</td><td>0</td></tr><tr><td>26 sierpnia 2026</td><td>13</td><td>9</td><td>0</td><td>1</td></tr><tr><td>3 września 2026</td><td>13</td><td>10</td><td>0</td><td>0</td></tr><tr><td>16 września 2026</td><td>14</td><td>10</td><td>0</td><td>0</td></tr><tr><td>18 września 2026 (v1.2)</td><td>14</td><td>11</td><td>0</td><td>0</td></tr><tr><td>1 października 2026</td><td>14</td><td>11</td><td>0</td><td>0</td></tr><tr><td>7 października 2026</td><td>14</td><td>11</td><td>0</td><td>0</td></tr><tr><td>20 października 2026</td><td>14</td><td>11</td><td>0</td><td>0</td></tr><tr><td>22 października 2026</td><td>14</td><td>11</td><td>0</td><td>0</td></tr><tr><td>9 listopada 2026</td><td>15</td><td>11</td><td>1</td><td>0</td></tr><tr><td>25 listopada 2026 (v1.3)</td><td>15</td><td>11</td><td>1</td><td>0</td></tr><tr><td>9 grudnia 2026</td><td>15</td><td>11</td><td>1</td><td>0</td></tr><tr><td>16 grudnia 2026</td><td>15</td><td>11</td><td>1</td><td>0</td></tr></tbody></table></details></figure></div></section>
+<section aria-labelledby="s4"><div class="bok"><span class="nr" aria-hidden="true">04</span><h2 id="s4">Odbiorcy</h2><p>Dokąd dane mogą wychodzić z aplikacji.</p></div><div class="tresc"><table class="lista"><caption>Kto może dostać dane w najnowszej wersji</caption><thead><tr><th scope="col">Odbiorca</th><th scope="col">Pól</th><th scope="col">Pierwszy raz w policzonej historii</th></tr></thead><tbody><tr><th scope="row">Asystent Fala</th><td class="n">2</td><td>22&nbsp;lipca&nbsp;2026</td></tr><tr><th scope="row">Kurier Bałtyk</th><td class="n">3</td><td>przed pierwszą policzoną zmianą</td></tr><tr><th scope="row">Raty Odra</th><td class="n">1</td><td>16&nbsp;września&nbsp;2026</td></tr></tbody></table><p class="zrodlo"><b>Skąd te liczby:</b> drogi w kodzie i odbiorcy wpisani w decyzjach, w najnowszej wersji z historii git. Droga w kodzie nie dowodzi, że dane wysłano.</p></div></section>
+</article>
+<article class="pv" data-p="p2" aria-label="Sklep Rumianek"><section aria-labelledby="s1"><div class="bok"><span class="nr" aria-hidden="true">01</span><h2 id="s1">Co wymaga reakcji teraz</h2><p>Stan plików projektu na dziś.</p></div><div class="tresc"><div class="sprawa undecided teraz">
+<h3><span class="ile">13</span> Pola bez zapisanego celu albo osoby odpowiedzialnej</h3>
+<ul><li><span class="co">klienci.email: brak celu i osoby odpowiedzialnej</span></li><li><span class="co">klienci.haslo_hash: brak celu i osoby odpowiedzialnej</span></li><li><span class="co">klienci.imie: brak celu i osoby odpowiedzialnej</span></li><li><span class="co">klienci.nazwisko: brak celu i osoby odpowiedzialnej</span></li><li><span class="co">klienci.telefon: brak celu i osoby odpowiedzialnej</span></li><li><span class="co">newsletter.email: brak celu i osoby odpowiedzialnej</span></li><li><span class="co">zamowienia.adres_dostawy: brak celu i osoby odpowiedzialnej</span></li><li><span class="co">zamowienia.telefon_kontaktowy: brak celu i osoby odpowiedzialnej</span></li><li class="reszta">i jeszcze 5</li></ul>
+<p class="krok"><b>Następny krok:</b> Osoba odpowiedzialna za dane wpisuje cel i właściciela każdego pola w stonekeep.policy.yaml. <code class="cmd">stonekeep policy --init</code></p>
+</div></div></section>
+<section aria-labelledby="s2"><div class="bok"><span class="nr" aria-hidden="true">02</span><h2 id="s2">Co program zatrzymał</h2><p>Zmiany w kodzie i w schemacie, ocenione według zasad klienta.</p></div><div class="tresc"><div class="ov" data-o="30"><p class="lead">Program nie zatrzymał żadnej z 1 sprawdzonej zmiany.</p>
+<table class="ksiega"><caption>Zmiany w okresie 23 listopada 2026 – 22 grudnia 2026</caption><tbody><tr><td class="n">1</td><th scope="row">zmiana sprawdzona</th><td class="more">poprzednio: 0</td></tr><tr class="stop"><td class="n">0</td><th scope="row">zatrzymanych</th><td class="more">poprzednio: 0</td></tr><tr class="ask"><td class="n">1</td><th scope="row">z pytaniem do człowieka</th><td class="more">poprzednio: 0</td></tr><tr class="ok"><td class="n">0</td><th scope="row">bez uwag</th><td class="more">poprzednio: 0</td></tr></tbody></table>
+<p class="zrodlo">„Poprzednio” to okres tej samej długości tuż przed tym: 24&nbsp;października&nbsp;2026 – 22&nbsp;listopada&nbsp;2026.</p>
+
+<details class="pytania"><summary>Pytania do człowieka w tym okresie (2)</summary><p class="zrodlo">Program pyta i niczego nie rozstrzyga. Czy ktoś przejrzał zmianę, widać tylko wtedy, gdy odpowiedź trafiła do plików projektu.</p><ol class="rzeczy"><li class="rzecz open">
+<p class="gdzie">3&nbsp;grudnia&nbsp;2026 <span class="wersja">wersja d6289e0e8c</span> <span class="los open"><span class="sh tri" aria-hidden="true"></span>nadal w kodzie</span></p>
+<p class="co"><b>Nowe pole z danymi osobowymi:</b> „zlecenia_nfz.stopien_niepelnosprawnosci” (Dane dotyczące zdrowia (art. 9 RODO))</p>
+<p class="czemu">Powód: zasada dla: nowe pole z danymi osobowymi. Nadal w kodzie, bez zapisanej decyzji.</p>
+</li><li class="rzecz open">
+<p class="gdzie">3&nbsp;grudnia&nbsp;2026 <span class="wersja">wersja d6289e0e8c</span> <span class="los open"><span class="sh tri" aria-hidden="true"></span>nadal w kodzie</span></p>
+<p class="co"><b>Nowe pole z danymi osobowymi:</b> „zlecenia_nfz.numer_rachunku_bankowego” (Dane finansowe (rachunek bankowy, karta, dochody))</p>
+<p class="czemu">Powód: zasada dla: nowe pole z danymi osobowymi. Nadal w kodzie, bez zapisanej decyzji.</p>
+</li></ol></details></div><div class="ov" data-o="90"><p class="lead">Program nie zatrzymał żadnej z 1 sprawdzonej zmiany.</p>
+<table class="ksiega"><caption>Zmiany w okresie 24 września 2026 – 22 grudnia 2026</caption><tbody><tr><td class="n">1</td><th scope="row">zmiana sprawdzona</th><td class="more"></td></tr><tr class="stop"><td class="n">0</td><th scope="row">zatrzymanych</th><td class="more"></td></tr><tr class="ask"><td class="n">1</td><th scope="row">z pytaniem do człowieka</th><td class="more"></td></tr><tr class="ok"><td class="n">0</td><th scope="row">bez uwag</th><td class="more"></td></tr></tbody></table>
+<p class="zrodlo">Bez porównania z poprzednim okresem: policzona historia tak daleko nie sięga.</p>
+
+<details class="pytania"><summary>Pytania do człowieka w tym okresie (2)</summary><p class="zrodlo">Program pyta i niczego nie rozstrzyga. Czy ktoś przejrzał zmianę, widać tylko wtedy, gdy odpowiedź trafiła do plików projektu.</p><ol class="rzeczy"><li class="rzecz open">
+<p class="gdzie">3&nbsp;grudnia&nbsp;2026 <span class="wersja">wersja d6289e0e8c</span> <span class="los open"><span class="sh tri" aria-hidden="true"></span>nadal w kodzie</span></p>
+<p class="co"><b>Nowe pole z danymi osobowymi:</b> „zlecenia_nfz.stopien_niepelnosprawnosci” (Dane dotyczące zdrowia (art. 9 RODO))</p>
+<p class="czemu">Powód: zasada dla: nowe pole z danymi osobowymi. Nadal w kodzie, bez zapisanej decyzji.</p>
+</li><li class="rzecz open">
+<p class="gdzie">3&nbsp;grudnia&nbsp;2026 <span class="wersja">wersja d6289e0e8c</span> <span class="los open"><span class="sh tri" aria-hidden="true"></span>nadal w kodzie</span></p>
+<p class="co"><b>Nowe pole z danymi osobowymi:</b> „zlecenia_nfz.numer_rachunku_bankowego” (Dane finansowe (rachunek bankowy, karta, dochody))</p>
+<p class="czemu">Powód: zasada dla: nowe pole z danymi osobowymi. Nadal w kodzie, bez zapisanej decyzji.</p>
+</li></ol></details></div><div class="ov" data-o="all"><p class="lead">Program nie zatrzymał żadnej z 1 sprawdzonej zmiany.</p>
+<table class="ksiega"><caption>Zmiany w okresie 12 października 2026 – 22 grudnia 2026</caption><tbody><tr><td class="n">1</td><th scope="row">zmiana sprawdzona</th><td class="more"></td></tr><tr class="stop"><td class="n">0</td><th scope="row">zatrzymanych</th><td class="more"></td></tr><tr class="ask"><td class="n">1</td><th scope="row">z pytaniem do człowieka</th><td class="more"></td></tr><tr class="ok"><td class="n">0</td><th scope="row">bez uwag</th><td class="more"></td></tr></tbody></table>
+
+
+<details class="pytania"><summary>Pytania do człowieka w tym okresie (2)</summary><p class="zrodlo">Program pyta i niczego nie rozstrzyga. Czy ktoś przejrzał zmianę, widać tylko wtedy, gdy odpowiedź trafiła do plików projektu.</p><ol class="rzeczy"><li class="rzecz open">
+<p class="gdzie">3&nbsp;grudnia&nbsp;2026 <span class="wersja">wersja d6289e0e8c</span> <span class="los open"><span class="sh tri" aria-hidden="true"></span>nadal w kodzie</span></p>
+<p class="co"><b>Nowe pole z danymi osobowymi:</b> „zlecenia_nfz.stopien_niepelnosprawnosci” (Dane dotyczące zdrowia (art. 9 RODO))</p>
+<p class="czemu">Powód: zasada dla: nowe pole z danymi osobowymi. Nadal w kodzie, bez zapisanej decyzji.</p>
+</li><li class="rzecz open">
+<p class="gdzie">3&nbsp;grudnia&nbsp;2026 <span class="wersja">wersja d6289e0e8c</span> <span class="los open"><span class="sh tri" aria-hidden="true"></span>nadal w kodzie</span></p>
+<p class="co"><b>Nowe pole z danymi osobowymi:</b> „zlecenia_nfz.numer_rachunku_bankowego” (Dane finansowe (rachunek bankowy, karta, dochody))</p>
+<p class="czemu">Powód: zasada dla: nowe pole z danymi osobowymi. Nadal w kodzie, bez zapisanej decyzji.</p>
+</li></ol></details></div>
+<figure class="wykres"><figcaption>Zmiany według miesięcy, cały policzony okres</figcaption>
+<ul class="legenda"><li><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><defs>
+<pattern id="w-pyt" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#2a6fb3"/><rect width="1.6" height="5" fill="#f5f2ea"/></pattern>
+<pattern id="w-ok" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="#6a8f1f"/><circle cx="2.5" cy="2.5" r="1" fill="#f5f2ea"/></pattern>
+<pattern id="w-np" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="4" fill="#f5f2ea"/><rect width="4" height="1.3" fill="#4b4e46"/></pattern>
+</defs><rect width="12" height="12" fill="url(#w-pyt)"/></svg>z pytaniem do człowieka</li></ul>
+<svg viewBox="0 0 166 194" width="166" height="194" role="img" aria-label="Wykres słupkowy: 1 zmian w 3 miesiącach, według wyniku. Liczby są w tabeli pod wykresem."><defs>
+<pattern id="w-pyt" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#2a6fb3"/><rect width="1.6" height="5" fill="#f5f2ea"/></pattern>
+<pattern id="w-ok" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="#6a8f1f"/><circle cx="2.5" cy="2.5" r="1" fill="#f5f2ea"/></pattern>
+<pattern id="w-np" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="4" fill="#f5f2ea"/><rect width="4" height="1.3" fill="#4b4e46"/></pattern>
+</defs><line x1="28" x2="166" y1="170" y2="170" stroke="#111517" stroke-opacity="1" stroke-width="1"/><text x="21" y="174" text-anchor="end" fill="#4b4e46">0</text><line x1="28" x2="166" y1="20" y2="20" stroke="#111517" stroke-opacity="0.16" stroke-width="1"/><text x="21" y="24" text-anchor="end" fill="#4b4e46">1</text><text x="50" y="188" text-anchor="middle" fill="#4b4e46">paź</text><text x="94" y="188" text-anchor="middle" fill="#4b4e46">lis</text><rect x="129" y="20" width="18" height="150" fill="url(#w-pyt)"/><text x="138" y="15" text-anchor="middle" fill="#111517" font-weight="600">1</text><text x="138" y="188" text-anchor="middle" fill="#4b4e46">gru</text></svg>
+<details><summary>Tabela</summary><table><thead><tr><th scope="col">Miesiąc</th><th scope="col">z pytaniem do człowieka</th><th scope="col">razem</th></tr></thead><tbody><tr><td>2026-10</td><td>0</td><td>0</td></tr><tr><td>2026-11</td><td>0</td><td>0</td></tr><tr><td>2026-12</td><td>1</td><td>1</td></tr></tbody></table></details></figure>
+<p class="zrodlo"><b>Skąd te liczby:</b> lokalna historia git, główna linia, 12&nbsp;października&nbsp;2026 – 3&nbsp;grudnia&nbsp;2026; zmian: 1. <b>Policzone wstecz obecną wersją programu (0.10.0)</b>, według zasad zapisanych w każdej wersji i jej daty. To nie jest zapis tego, co program powiedział wtedy. Zmiana zatrzymana i poprawiona przed scaleniem nie zostawia w historii śladu.</p>
+<div class="zapisane"><h3 class="pod">Wyniki zapisane wtedy, gdy zmiany powstawały</h3><p class="brak"><b>Brak danych.</b> Projekt nie zapisuje wyników stonekeep pr, więc nie wiadomo, co program powiedział wtedy, gdy zmiany powstawały. Dane da: <code class="cmd">stonekeep pr --base origin/main --zapisz json=stonekeep-przeglady/&lt;data&gt;-&lt;wersja&gt;.json</code></p></div></div></section>
+<section aria-labelledby="s3"><div class="bok"><span class="nr" aria-hidden="true">03</span><h2 id="s3">Co wiemy o danych</h2><p>Pola z danymi osobowymi, mapa i decyzje.</p></div><div class="tresc"><div class="ov" data-o="30"><p class="lead">W schemacie jest <b>13 pól</b> z danymi osobowymi w 4 tabelach.</p>
+<table class="ksiega"><caption>Pola z danymi osobowymi dziś</caption><tbody><tr><td class="n">13</td><th scope="row">pól z danymi osobowymi</th><td class="more">12&nbsp;października&nbsp;2026: 11</td></tr><tr><td class="n">13</td><th scope="row">w mapie danych</th><td class="more"></td></tr><tr><td class="n">0</td><th scope="row">poza mapą danych</th><td class="more"></td></tr><tr><td class="n">2</td><th scope="row">szczególnych kategorii (art. 9 RODO)</th><td class="more">12&nbsp;października&nbsp;2026: 1</td></tr><tr><td class="n">0 z 13</td><th scope="row">z celem i osobą odpowiedzialną</th><td class="more">12&nbsp;października&nbsp;2026: 0</td></tr><tr><td class="n">0 z 13</td><th scope="row">z okresem przechowywania w stonekeep.policy.yaml</th><td class="more"></td></tr><tr><td class="n">0</td><th scope="row">kolumn i tabel, których nazwa nie rozstrzyga</th><td class="more"></td></tr></tbody></table>
+<p class="zrodlo"><b>Skąd te liczby:</b> pliki schematu, stonekeep-datamap.json i stonekeep.policy.yaml w folderze projektu, tak jak są dziś na dysku. Przeczytano kolumn: 22, tabel: 4. Program rozpoznaje pola po nazwach i typach. Nie czyta zawartości bazy.</p>
+
+<h3 class="pod">Kategorie danych</h3>
+<table class="kat"><caption>Pola według kategorii, dziś</caption><tbody><tr><th scope="row">Dane kontaktowe (e-mail, telefon)</th><td class="pasek"><span style="width:100.0%"></span></td><td class="n">4</td></tr><tr><th scope="row">Dane identyfikacyjne (imię, nazwisko, login)</th><td class="pasek"><span style="width:75.0%"></span></td><td class="n">3</td></tr><tr><th scope="row">Dane dotyczące zdrowia (art. 9 RODO)</th><td class="pasek"><span style="width:50.0%"></span></td><td class="n">2</td></tr><tr><th scope="row">Dane uwierzytelniające (hasła, kody zabezpieczające)</th><td class="pasek"><span style="width:25.0%"></span></td><td class="n">1</td></tr><tr><th scope="row">Dane finansowe (rachunek bankowy, karta, dochody)</th><td class="pasek"><span style="width:25.0%"></span></td><td class="n">1</td></tr><tr><th scope="row">Numery identyfikacyjne i dokumentów (PESEL, NIP, dowód osobisty)</th><td class="pasek"><span style="width:25.0%"></span></td><td class="n">1</td></tr><tr><th scope="row">Dane adresowe i lokalizacyjne</th><td class="pasek"><span style="width:25.0%"></span></td><td class="n">1</td></tr></tbody></table>
+</div><div class="ov" data-o="90"><p class="lead">W schemacie jest <b>13 pól</b> z danymi osobowymi w 4 tabelach.</p>
+<table class="ksiega"><caption>Pola z danymi osobowymi dziś</caption><tbody><tr><td class="n">13</td><th scope="row">pól z danymi osobowymi</th><td class="more"></td></tr><tr><td class="n">13</td><th scope="row">w mapie danych</th><td class="more"></td></tr><tr><td class="n">0</td><th scope="row">poza mapą danych</th><td class="more"></td></tr><tr><td class="n">2</td><th scope="row">szczególnych kategorii (art. 9 RODO)</th><td class="more"></td></tr><tr><td class="n">0 z 13</td><th scope="row">z celem i osobą odpowiedzialną</th><td class="more"></td></tr><tr><td class="n">0 z 13</td><th scope="row">z okresem przechowywania w stonekeep.policy.yaml</th><td class="more"></td></tr><tr><td class="n">0</td><th scope="row">kolumn i tabel, których nazwa nie rozstrzyga</th><td class="more"></td></tr></tbody></table>
+<p class="zrodlo"><b>Skąd te liczby:</b> pliki schematu, stonekeep-datamap.json i stonekeep.policy.yaml w folderze projektu, tak jak są dziś na dysku. Przeczytano kolumn: 22, tabel: 4. Program rozpoznaje pola po nazwach i typach. Nie czyta zawartości bazy.</p>
+
+<h3 class="pod">Kategorie danych</h3>
+<table class="kat"><caption>Pola według kategorii, dziś</caption><tbody><tr><th scope="row">Dane kontaktowe (e-mail, telefon)</th><td class="pasek"><span style="width:100.0%"></span></td><td class="n">4</td></tr><tr><th scope="row">Dane identyfikacyjne (imię, nazwisko, login)</th><td class="pasek"><span style="width:75.0%"></span></td><td class="n">3</td></tr><tr><th scope="row">Dane dotyczące zdrowia (art. 9 RODO)</th><td class="pasek"><span style="width:50.0%"></span></td><td class="n">2</td></tr><tr><th scope="row">Dane uwierzytelniające (hasła, kody zabezpieczające)</th><td class="pasek"><span style="width:25.0%"></span></td><td class="n">1</td></tr><tr><th scope="row">Dane finansowe (rachunek bankowy, karta, dochody)</th><td class="pasek"><span style="width:25.0%"></span></td><td class="n">1</td></tr><tr><th scope="row">Numery identyfikacyjne i dokumentów (PESEL, NIP, dowód osobisty)</th><td class="pasek"><span style="width:25.0%"></span></td><td class="n">1</td></tr><tr><th scope="row">Dane adresowe i lokalizacyjne</th><td class="pasek"><span style="width:25.0%"></span></td><td class="n">1</td></tr></tbody></table>
+</div><div class="ov" data-o="all"><p class="lead">W schemacie jest <b>13 pól</b> z danymi osobowymi w 4 tabelach.</p>
+<table class="ksiega"><caption>Pola z danymi osobowymi dziś</caption><tbody><tr><td class="n">13</td><th scope="row">pól z danymi osobowymi</th><td class="more"></td></tr><tr><td class="n">13</td><th scope="row">w mapie danych</th><td class="more"></td></tr><tr><td class="n">0</td><th scope="row">poza mapą danych</th><td class="more"></td></tr><tr><td class="n">2</td><th scope="row">szczególnych kategorii (art. 9 RODO)</th><td class="more"></td></tr><tr><td class="n">0 z 13</td><th scope="row">z celem i osobą odpowiedzialną</th><td class="more"></td></tr><tr><td class="n">0 z 13</td><th scope="row">z okresem przechowywania w stonekeep.policy.yaml</th><td class="more"></td></tr><tr><td class="n">0</td><th scope="row">kolumn i tabel, których nazwa nie rozstrzyga</th><td class="more"></td></tr></tbody></table>
+<p class="zrodlo"><b>Skąd te liczby:</b> pliki schematu, stonekeep-datamap.json i stonekeep.policy.yaml w folderze projektu, tak jak są dziś na dysku. Przeczytano kolumn: 22, tabel: 4. Program rozpoznaje pola po nazwach i typach. Nie czyta zawartości bazy.</p>
+
+<h3 class="pod">Kategorie danych</h3>
+<table class="kat"><caption>Pola według kategorii, dziś</caption><tbody><tr><th scope="row">Dane kontaktowe (e-mail, telefon)</th><td class="pasek"><span style="width:100.0%"></span></td><td class="n">4</td></tr><tr><th scope="row">Dane identyfikacyjne (imię, nazwisko, login)</th><td class="pasek"><span style="width:75.0%"></span></td><td class="n">3</td></tr><tr><th scope="row">Dane dotyczące zdrowia (art. 9 RODO)</th><td class="pasek"><span style="width:50.0%"></span></td><td class="n">2</td></tr><tr><th scope="row">Dane uwierzytelniające (hasła, kody zabezpieczające)</th><td class="pasek"><span style="width:25.0%"></span></td><td class="n">1</td></tr><tr><th scope="row">Dane finansowe (rachunek bankowy, karta, dochody)</th><td class="pasek"><span style="width:25.0%"></span></td><td class="n">1</td></tr><tr><th scope="row">Numery identyfikacyjne i dokumentów (PESEL, NIP, dowód osobisty)</th><td class="pasek"><span style="width:25.0%"></span></td><td class="n">1</td></tr><tr><th scope="row">Dane adresowe i lokalizacyjne</th><td class="pasek"><span style="width:25.0%"></span></td><td class="n">1</td></tr></tbody></table>
+</div><figure class="wykres"><figcaption>Pola z danymi osobowymi w czasie</figcaption>
+<ul class="legenda"><li><svg width="22" height="12" viewBox="0 0 22 12" aria-hidden="true" focusable="false"><line x1="0" x2="22" y1="6" y2="6" stroke="#2a6fb3" stroke-width="2.5"/></svg>pola z danymi osobowymi</li><li><svg width="22" height="12" viewBox="0 0 22 12" aria-hidden="true" focusable="false"><line x1="0" x2="22" y1="6" y2="6" stroke="#6a8f1f" stroke-width="2.5" stroke-dasharray="5 3"/></svg>z celem i osobą odpowiedzialną</li></ul>
+<svg viewBox="0 0 462 188" width="462" height="188" role="img" aria-label="Wykres liniowy: pola z danymi osobowymi od 12 października 2026 do 22 grudnia 2026. Na końcu 13 pól, z celem i osobą odpowiedzialną 0. Liczby są w tabeli pod wykresem."><line x1="28" x2="358" y1="164" y2="164" stroke="#111517" stroke-opacity="1" stroke-width="1"/><text x="21" y="168" text-anchor="end" fill="#4b4e46">0</text><line x1="28" x2="358" y1="114" y2="114" stroke="#111517" stroke-opacity="0.16" stroke-width="1"/><text x="21" y="118" text-anchor="end" fill="#4b4e46">5</text><line x1="28" x2="358" y1="64" y2="64" stroke="#111517" stroke-opacity="0.16" stroke-width="1"/><text x="21" y="68" text-anchor="end" fill="#4b4e46">10</text><line x1="28" x2="358" y1="14" y2="14" stroke="#111517" stroke-opacity="0.16" stroke-width="1"/><text x="21" y="18" text-anchor="end" fill="#4b4e46">15</text><line x1="121" x2="121" y1="164" y2="168" stroke="#111517" stroke-width="1"/><text x="121" y="182" text-anchor="middle" fill="#4b4e46">lis</text><line x1="260.4" x2="260.4" y1="164" y2="168" stroke="#111517" stroke-width="1"/><text x="260.4" y="182" text-anchor="middle" fill="#4b4e46">gru</text>
+<path d="M28 54H269.7V34H358" fill="none" stroke="#2a6fb3" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M28 164H269.7V164H358" fill="none" stroke="#6a8f1f" stroke-width="2.5" stroke-dasharray="5 3" stroke-linejoin="round"/>
+<circle cx="358" cy="34" r="3.5" fill="#2a6fb3" stroke="#f5f2ea" stroke-width="1.5"/>
+<circle cx="358" cy="164" r="3.5" fill="#6a8f1f" stroke="#f5f2ea" stroke-width="1.5"/>
+<text x="367" y="38" fill="#111517"><tspan font-weight="600">13</tspan> pól</text>
+<text x="367" y="168" fill="#111517"><tspan font-weight="600">0</tspan> z celem i osobą</text>
+</svg>
+<p class="zrodlo"><b>Skąd te liczby:</b> wersje z lokalnej historii git: ostatnia wersja każdego miesiąca i każda policzona zmiana, razem 2. Każdą przeczytano obecną wersją programu.</p>
+<details><summary>Tabela</summary><table><thead><tr><th scope="col">Wersja z dnia</th><th scope="col">pola</th><th scope="col">z celem i osobą</th><th scope="col">art. 9</th><th scope="col">poza mapą</th></tr></thead><tbody><tr><td>12 października 2026</td><td>11</td><td>0</td><td>1</td><td>0</td></tr><tr><td>3 grudnia 2026</td><td>13</td><td>0</td><td>2</td><td>0</td></tr></tbody></table></details></figure></div></section>
+<section aria-labelledby="s4"><div class="bok"><span class="nr" aria-hidden="true">04</span><h2 id="s4">Odbiorcy</h2><p>Dokąd dane mogą wychodzić z aplikacji.</p></div><div class="tresc"><p>W najnowszej wersji kod nie przekazuje nikomu pól z danymi osobowymi, które program umie prześledzić.</p></div></section>
+</article>
+</main>
+<footer>
+<p>Strona powstała z polecenia stonekeep statystyki, wersja 0.10.0. Pokazuje, co program odczytał z plików, i niczego nie ocenia: nie mówi, czy przetwarzanie jest zgodne z prawem, i nie zastępuje przeglądu przez człowieka. Nowe pole w schemacie nie dowodzi, że dane są zbierane, a droga w kodzie nie dowodzi, że dane wysłano.</p>
+<p>Na stronie są nazwy tabel i pól, nazwy odbiorców z ustawień i role osób odpowiedzialnych. Nie ma na niej celów, uzasadnień, opisów zmian, nazw plików projektu ani żadnych wartości z bazy. Przeczytaj ją, zanim ją komuś wyślesz.</p>
+</footer>
+</body>
+</html>

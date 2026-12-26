@@ -1,0 +1,719 @@
+/**
+ * The page of `stonekeep statystyki`: one file that opens without a network. Inline CSS, no script, no
+ * request; the two filters are radio buttons that CSS reads. Every value is escaped, and the model has no
+ * field for text that a person typed.
+ *
+ * The order is the reader's: what needs somebody now, what the program stopped, what is known about the
+ * data. A number stands with what it counts and where it comes from; a missing source is said to be
+ * missing and never drawn as a zero.
+ */
+import { dataCategoryLabel } from '@stonekeep/core';
+import {
+  isMissing,
+  type ChangeRecord,
+  type DataState,
+  type Fate,
+  type ItemRecord,
+  type Missing,
+  type PeriodStats,
+  type ProjectStats,
+  type Statistics,
+  type Tally,
+  type Target,
+  type WaitingGroup,
+} from './model.js';
+import { barsChart, trendChart, CHART_CSS } from './chart.js';
+import { counted, dayPl, fieldsPl, form, inTablesPl, ofCheckedPl } from './words.js';
+
+/** In the head of every page of this command: only such a file is ever replaced. */
+export const GENERATOR = 'stonekeep statystyki';
+
+/* eslint-disable no-control-regex */
+const INVISIBLE =
+  /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]/g;
+/* eslint-enable no-control-regex */
+export function esc(value: unknown): string {
+  const s = typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '';
+  return s
+    .replace(/[\t\n\r]+/g, ' ')
+    .replace(INVISIBLE, '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/`/g, '&#96;');
+}
+const nb = (iso: string): string => esc(dayPl(iso)).replace(/ /g, '&nbsp;');
+const cmd = (command: string | undefined): string =>
+  command === undefined ? '' : `<code class="cmd">${esc(command)}</code>`;
+
+const TARGET_PL: Readonly<Record<Target, string>> = {
+  ai: 'usługa AI',
+  log: 'dziennik aplikacji',
+  analytics: 'analityka',
+  external: 'inna firma',
+  own: 'własny system',
+  storage: 'pliki i magazyn danych',
+  export: 'eksport',
+  unknown: 'odbiorca nieustalony',
+  none: 'samo pole, bez odbiorcy',
+};
+const FATE_PL: Readonly<Record<Fate, { word: string; shape: string; text: string }>> = {
+  open: {
+    word: 'nadal w kodzie',
+    shape: 'tri',
+    text: 'Nadal w kodzie, bez zapisanej decyzji.',
+  },
+  removed: {
+    word: 'usunięte',
+    shape: 'circ',
+    text: 'Usunięte z kodu albo ze schematu.',
+  },
+  accepted: {
+    word: 'przyjęte decyzją',
+    shape: 'sq',
+    text: 'Przyjęte: w plikach projektu jest zapisana decyzja.',
+  },
+  mapped: {
+    word: 'dopisane do mapy',
+    shape: 'circ',
+    text: 'Pole jest już w mapie danych.',
+  },
+  untracked: {
+    word: 'bez dalszego śladu',
+    shape: 'dash',
+    text: 'Program nie umie odczytać z plików, co stało się potem z taką zmianą.',
+  },
+};
+
+function missing(m: Missing): string {
+  return `<p class="brak"><b>Brak danych.</b> ${esc(m.why.charAt(0).toUpperCase() + m.why.slice(1))}.${
+    m.command === undefined ? '' : ` Dane da: ${cmd(m.command)}`
+  }</p>`;
+}
+
+/** A row of the ledger: the number, what it counts, and what it was before. */
+function row(n: number | string, label: string, more = '', cls = ''): string {
+  return `<tr${cls ? ` class="${cls}"` : ''}><td class="n">${esc(n)}</td><th scope="row">${label}</th><td class="more">${more}</td></tr>`;
+}
+const ledger = (rows: string, caption: string): string =>
+  `<table class="ksiega"><caption>${esc(caption)}</caption><tbody>${rows}</tbody></table>`;
+
+function chip(fate: Fate): string {
+  const f = FATE_PL[fate];
+  return `<span class="los ${fate}"><span class="sh ${f.shape}" aria-hidden="true"></span>${esc(f.word)}</span>`;
+}
+
+// --- 1. what needs somebody now -----------------------------------------------------------------------
+
+function waitingSection(
+  w: Missing | WaitingGroup[],
+  project?: (g: WaitingGroup, i: number) => string,
+): string {
+  if (isMissing(w)) return missing(w);
+  const now = w.filter((g) => g.level === 'now');
+  const soon = w.filter((g) => g.level === 'soon');
+  const group = (g: WaitingGroup): string => {
+    const shown = g.items.slice(0, 8);
+    const rest = g.items.length - shown.length;
+    const item = (i: WaitingGroup['items'][number], n: number): string =>
+      `<li>${project ? `<span class="proj">${esc(project(g, n))}</span> ` : ''}<span class="co">${esc(i.text)}</span>${
+        i.due !== undefined ? ` <span class="kiedy">termin: ${nb(i.due)}</span>` : ''
+      }${i.since !== undefined ? ` <span class="kiedy">od ${nb(i.since)}</span>` : ''}${
+        i.owner !== undefined ? ` <span class="kto">odpowiada: ${esc(i.owner)}</span>` : ''
+      }</li>`;
+    return `<div class="sprawa ${g.kind}${g.level === 'now' ? ' teraz' : ''}">
+<h3><span class="ile">${g.items.length}</span> ${esc(g.title)}</h3>
+<ul>${shown.map(item).join('')}${rest > 0 ? `<li class="reszta">i jeszcze ${rest}</li>` : ''}</ul>
+<p class="krok"><b>Następny krok:</b> ${esc(g.next)} ${cmd(g.command)}</p>
+</div>`;
+  };
+  if (w.length === 0)
+    return '<p class="spokoj"><span class="sh ok" aria-hidden="true"></span>W plikach projektu nic nie czeka dziś na człowieka: każde pole ma cel i osobę odpowiedzialną, żaden termin nie minął.</p>';
+  return `${
+    now.length === 0
+      ? '<p class="spokoj"><span class="sh ok" aria-hidden="true"></span>Nic nie jest po terminie i nic nie czeka na decyzję.</p>'
+      : now.map(group).join('')
+  }${soon.length > 0 ? `<h3 class="pod">Wkrótce</h3>${soon.map(group).join('')}` : ''}`;
+}
+
+// --- 2. what the program stopped ----------------------------------------------------------------------
+
+const delta = (now: number, before: number | undefined): string =>
+  before === undefined ? '' : `poprzednio: ${before}`;
+
+function tallyRows(t: Tally, previous: Tally | undefined): string {
+  return [
+    row(
+      t.checked,
+      form(t.checked, 'zmiana sprawdzona', 'zmiany sprawdzone', 'zmian sprawdzonych'),
+      delta(t.checked, previous?.checked),
+    ),
+    row(
+      t.stopped,
+      form(t.stopped, 'zatrzymana', 'zatrzymane', 'zatrzymanych'),
+      delta(t.stopped, previous?.stopped),
+      'stop',
+    ),
+    row(t.asked, 'z pytaniem do człowieka', delta(t.asked, previous?.asked), 'ask'),
+    row(t.clean, 'bez uwag', delta(t.clean, previous?.clean), 'ok'),
+    ...(t.incomplete > 0 || (previous?.incomplete ?? 0) > 0
+      ? [
+          row(
+            t.incomplete,
+            form(t.incomplete, 'porównanie niepełne', 'porównania niepełne', 'porównań niepełnych'),
+            delta(t.incomplete, previous?.incomplete),
+          ),
+        ]
+      : []),
+  ].join('');
+}
+
+function thing(i: ItemRecord, r: ChangeRecord, project?: string): string {
+  const by =
+    i.fate === 'accepted' && i.acceptedBy !== undefined
+      ? `Przyjęte pisemną decyzją: wyjątek do ${nb(i.acceptedBy.until)}, odpowiada ${esc(i.acceptedBy.owner)}.`
+      : esc(FATE_PL[i.fate].text) +
+        (i.fateOn !== undefined ? ` Widać to od wersji z dnia ${nb(i.fateOn)}.` : '');
+  return `<li class="rzecz ${i.fate}">
+<p class="gdzie">${project ? `<span class="proj">${esc(project)}</span> ` : ''}${nb(r.date)} <span class="wersja">wersja ${esc(r.commit)}</span> ${chip(i.fate)}</p>
+<p class="co"><b>${esc(i.title)}:</b> ${esc(i.subject)}</p>
+<p class="czemu">Powód: ${esc(i.rule)}. ${by}</p>
+</li>`;
+}
+
+interface Scope {
+  records: { r: ChangeRecord; project?: string }[];
+  period: PeriodStats;
+  program: string;
+}
+
+function stoppedSection(s: Scope): string {
+  const { period: p } = s;
+  if (isMissing(p.changes)) return missing(p.changes);
+  const c = p.changes;
+  const inside = s.records.filter((x) => x.r.date >= p.from && x.r.date <= p.to);
+  const of = (d: ItemRecord['decision']) =>
+    inside.flatMap((x) =>
+      x.r.items.filter((i) => i.decision === d).map((i) => thing(i, x.r, x.project)),
+    );
+  const blocked = of('block').reverse();
+  const asked = of('review').reverse();
+  const lead =
+    c.checked === 0
+      ? 'W tym okresie w historii nie ma żadnej zmiany.'
+      : c.stopped === 0
+        ? `Program nie zatrzymał żadnej ${ofCheckedPl(c.checked)}.`
+        : `Program zatrzymał <b>${c.stopped}</b> ${ofCheckedPl(c.checked)}.`;
+  const split = (
+    title: string,
+    counts: Partial<Record<string, number>>,
+    label: (k: string) => string,
+  ) => {
+    const rows = Object.entries(counts).sort(([, a], [, b]) => (b ?? 0) - (a ?? 0));
+    return rows.length === 0
+      ? ''
+      : `<div><h4>${esc(title)}</h4><ul class="podzial">${rows.map(([k, n]) => `<li><span class="n">${n}</span> ${esc(label(k))}</li>`).join('')}</ul></div>`;
+  };
+  const fates = (['open', 'accepted', 'mapped', 'removed', 'untracked'] as const)
+    .filter((f) => c.fates[f] > 0)
+    .map((f) => `<li><span class="n">${c.fates[f]}</span> ${chip(f)}</li>`)
+    .join('');
+  return `<p class="lead">${lead}</p>
+${ledger(tallyRows(c, c.previous), `Zmiany w okresie ${dayPl(p.from)} – ${dayPl(p.to)}`)}
+${
+  c.previous !== undefined
+    ? `<p class="zrodlo">„Poprzednio” to okres tej samej długości tuż przed tym: ${nb(c.previous.from)} – ${nb(c.previous.to)}.</p>`
+    : p.key === 'all'
+      ? ''
+      : '<p class="zrodlo">Bez porównania z poprzednim okresem: policzona historia tak daleko nie sięga.</p>'
+}
+${
+  blocked.length === 0
+    ? ''
+    : `<h3 class="pod">Co zostało zatrzymane (${counted(c.stoppedThings, 'rzecz', 'rzeczy', 'rzeczy')})</h3>
+<div class="trzy">${split('Jakie dane', c.byCategory, (k) => dataCategoryLabel('pl', k))}${split('Dokąd miały trafić', c.byTarget, (k) => TARGET_PL[k as Target])}${split('Która zasada', c.byRule, (k) => k)}<div><h4>Co stało się potem</h4><ul class="podzial">${fates}</ul></div></div>
+<ol class="rzeczy">${blocked.join('')}</ol>`
+}
+${
+  asked.length === 0
+    ? ''
+    : `<details class="pytania"><summary>Pytania do człowieka w tym okresie (${c.askedThings})</summary><p class="zrodlo">Program pyta i niczego nie rozstrzyga. Czy ktoś przejrzał zmianę, widać tylko wtedy, gdy odpowiedź trafiła do plików projektu.</p><ol class="rzeczy">${asked.join('')}</ol></details>`
+}`;
+}
+
+function replayNote(p: ProjectStats, program: string): string {
+  const h = p.history;
+  if (isMissing(h)) return '';
+  const cut =
+    h.cut === 'time'
+      ? ` Zabrakło czasu: policzono ${h.replayed} z ${h.changesInWindow} zmian, od najnowszej. Dłuższy czas: --limit-czasu.`
+      : h.cut === 'count'
+        ? ` Policzono ${h.replayed} najnowszych zmian z ${h.changesInWindow}. Więcej: --zmiany.`
+        : '';
+  return `<p class="zrodlo"><b>Skąd te liczby:</b> lokalna historia git, główna linia, ${nb(h.from)} – ${nb(h.to)}; zmian: ${h.replayed}.${cut} <b>Policzone wstecz obecną wersją programu (${esc(program)})</b>, według zasad zapisanych w każdej wersji i jej daty. To nie jest zapis tego, co program powiedział wtedy. Zmiana zatrzymana i poprawiona przed scaleniem nie zostawia w historii śladu.${
+    h.failed > 0
+      ? ` Wersji, których nie udało się odczytać: ${h.failed}; pominięto je i nie zgadywano wyniku.`
+      : ''
+  }${h.shallow ? ' Repozytorium jest płytką kopią (git clone --depth), więc starszych zmian tu nie ma.' : ''}${
+    h.ms !== undefined ? ` Czas liczenia: ${(h.ms / 1000).toFixed(1)} s.` : ''
+  }</p>`;
+}
+
+function collectedNote(p: ProjectStats): string {
+  const c = p.collected;
+  if (isMissing(c))
+    return `<div class="zapisane"><h3 class="pod">Wyniki zapisane wtedy, gdy zmiany powstawały</h3>${missing(c)}</div>`;
+  return `<div class="zapisane"><h3 class="pod">Wyniki zapisane wtedy, gdy zmiany powstawały</h3>
+${ledger(tallyRows(c.tally, undefined), 'Zapisane wyniki stonekeep pr')}
+<p class="zrodlo"><b>Skąd te liczby:</b> pliki z wynikami stonekeep pr w folderze projektu, razem ${c.files}${
+    c.from !== undefined && c.to !== undefined ? `, ${nb(c.from)} – ${nb(c.to)}` : ''
+  }. To osobne liczenie: nie sumuje się z policzonym wstecz.${c.undated > 0 ? ` Plików bez daty w nazwie: ${c.undated}.` : ''}${
+    c.leftOut > 0
+      ? ` Pominięto ${counted(c.leftOut, 'plik', 'pliki', 'plików')}, których ten program nie umie odczytać; ich nazwy wypisano w terminalu.`
+      : ''
+  }</p></div>`;
+}
+
+// --- 3. what is known about the data ------------------------------------------------------------------
+
+function dataSection(
+  today: Missing | DataState,
+  period: PeriodStats | undefined,
+  chart: string,
+): string {
+  if (isMissing(today)) return missing(today);
+  const t = today;
+  const b = period?.dataBefore;
+  const was = (n: number | undefined): string =>
+    b === undefined || n === undefined ? '' : `${nb(b.date)}: ${n}`;
+  const lead = `W schemacie ${form(t.fields, 'jest', 'są', 'jest')} <b>${fieldsPl(t.fields)}</b> z danymi osobowymi ${inTablesPl(t.tables)}.`;
+  const max = Math.max(1, ...Object.values(t.byCategory));
+  const categories = Object.entries(t.byCategory)
+    .sort(([, a], [, b2]) => b2 - a)
+    .map(
+      ([k, n]) =>
+        `<tr><th scope="row">${esc(dataCategoryLabel('pl', k))}</th><td class="pasek"><span style="width:${((n / max) * 100).toFixed(1)}%"></span></td><td class="n">${n}</td></tr>`,
+    )
+    .join('');
+  const answers =
+    period === undefined || isMissing(period.answers)
+      ? ''
+      : `<p class="zrodlo">Decyzje zapisane albo zmienione w tym okresie: ${period.answers.written} (z historii pliku stonekeep.policy.yaml).</p>`;
+  return `<p class="lead">${lead}</p>
+${ledger(
+  [
+    row(
+      t.fields,
+      form(
+        t.fields,
+        'pole z danymi osobowymi',
+        'pola z danymi osobowymi',
+        'pól z danymi osobowymi',
+      ),
+      was(b?.fields),
+    ),
+    row(t.inMap, 'w mapie danych'),
+    row(t.outsideMap, 'poza mapą danych', '', t.outsideMap > 0 ? 'stop' : ''),
+    row(t.special, 'szczególnych kategorii (art. 9 RODO)', was(b?.special)),
+    row(
+      `${t.decided} z ${t.inMap}`,
+      'z celem i osobą odpowiedzialną',
+      b === undefined ? '' : `${nb(b.date)}: ${b.decided}`,
+    ),
+    row(`${t.withRetention} z ${t.inMap}`, 'z okresem przechowywania w stonekeep.policy.yaml'),
+    row(t.questions + t.tablesNotAssessed, 'kolumn i tabel, których nazwa nie rozstrzyga'),
+  ].join(''),
+  'Pola z danymi osobowymi dziś',
+)}
+<p class="zrodlo"><b>Skąd te liczby:</b> pliki schematu, stonekeep-datamap.json i stonekeep.policy.yaml w folderze projektu, tak jak są dziś na dysku. Przeczytano kolumn: ${t.columnsRead}, tabel: ${t.tablesRead}.${
+    t.unreadSchemaFiles > 0
+      ? ` <b>Plików schematu, których nie odczytano: ${t.unreadSchemaFiles}; liczby mogą być za małe.</b>`
+      : ''
+  } Program rozpoznaje pola po nazwach i typach. Nie czyta zawartości bazy.</p>
+${answers}
+<h3 class="pod">Kategorie danych</h3>
+<table class="kat"><caption>Pola według kategorii, dziś</caption><tbody>${categories}</tbody></table>
+${chart}`;
+}
+
+// --- the page -----------------------------------------------------------------------------------------
+
+function projectView(p: ProjectStats, program: string, asOf: string): string {
+  const periodViews = (make: (period: PeriodStats) => string): string =>
+    p.periods
+      .map((period) => `<div class="ov" data-o="${period.key}">${make(period)}</div>`)
+      .join('');
+  const months = !isMissing(p.history) ? barsChart(p.replayed, p.history.from, asOf) : '';
+  const trend = trendChart(p.points, asOf);
+  const recipients = isMissing(p.recipients)
+    ? missing(p.recipients)
+    : p.recipients.length === 0
+      ? '<p>W najnowszej wersji kod nie przekazuje nikomu pól z danymi osobowymi, które program umie prześledzić.</p>'
+      : `<table class="lista"><caption>Kto może dostać dane w najnowszej wersji</caption><thead><tr><th scope="col">Odbiorca</th><th scope="col">Pól</th><th scope="col">Pierwszy raz w policzonej historii</th></tr></thead><tbody>${p.recipients
+          .map(
+            (r) =>
+              `<tr><th scope="row">${esc(r.name)}</th><td class="n">${r.fields}</td><td>${r.since === undefined ? 'przed pierwszą policzoną zmianą' : nb(r.since)}</td></tr>`,
+          )
+          .join(
+            '',
+          )}</tbody></table><p class="zrodlo"><b>Skąd te liczby:</b> drogi w kodzie i odbiorcy wpisani w decyzjach, w najnowszej wersji z historii git. Droga w kodzie nie dowodzi, że dane wysłano.</p>`;
+  return `${section('1', 'Co wymaga reakcji teraz', 'Stan plików projektu na dziś.', waitingSection(p.waiting))}
+${section(
+  '2',
+  'Co program zatrzymał',
+  'Zmiany w kodzie i w schemacie, ocenione według zasad klienta.',
+  `${periodViews((period) => stoppedSection({ records: p.replayed.map((r) => ({ r })), period, program }))}
+${months}
+${replayNote(p, program)}
+${collectedNote(p)}`,
+)}
+${section(
+  '3',
+  'Co wiemy o danych',
+  'Pola z danymi osobowymi, mapa i decyzje.',
+  `${periodViews((period) => dataSection(p.today, period, ''))}${trend}`,
+)}
+${section('4', 'Odbiorcy', 'Dokąd dane mogą wychodzić z aplikacji.', recipients)}
+${p.notes.length > 0 ? `<ul class="uwagi">${p.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}`;
+}
+
+function section(no: string, title: string, sub: string, body: string): string {
+  return `<section aria-labelledby="s${no}"><div class="bok"><span class="nr" aria-hidden="true">${no.padStart(2, '0')}</span><h2 id="s${no}">${esc(title)}</h2><p>${esc(sub)}</p></div><div class="tresc">${body}</div></section>`;
+}
+
+const sumTally = (a: Tally, b: Tally): Tally => ({
+  checked: a.checked + b.checked,
+  clean: a.clean + b.clean,
+  asked: a.asked + b.asked,
+  stopped: a.stopped + b.stopped,
+  incomplete: a.incomplete + b.incomplete,
+});
+const mergeCounts = <K extends string>(
+  a: Partial<Record<K, number>>,
+  b: Partial<Record<K, number>>,
+) => {
+  const out = { ...a } as Record<string, number>;
+  for (const [k, n] of Object.entries(b)) out[k] = (out[k] ?? 0) + (n as number);
+  return out as Record<K, number>;
+};
+
+/** All projects on one view: sums of what each project has, and the name of each project that has none. */
+function allView(s: Statistics): string {
+  const ps = s.projects;
+  const without = (has: (p: ProjectStats) => boolean, what: string): string => {
+    const names = ps.filter((p) => !has(p)).map((p) => p.name);
+    return names.length === 0
+      ? ''
+      : `<p class="brak"><b>Brak danych</b> ${esc(what)} w: ${names.map(esc).join(', ')}. Te projekty nie wchodzą do sum; powód jest w widoku projektu.</p>`;
+  };
+  // 1
+  const groups = new Map<string, { g: WaitingGroup; owners: string[] }>();
+  for (const p of ps)
+    if (!isMissing(p.waiting))
+      for (const g of p.waiting) {
+        const key = g.kind;
+        const known = groups.get(key);
+        if (known === undefined)
+          groups.set(key, { g: { ...g, items: [...g.items] }, owners: g.items.map(() => p.name) });
+        else {
+          known.g.items.push(...g.items);
+          known.owners.push(...g.items.map(() => p.name));
+        }
+      }
+  const owners = new Map([...groups.values()].map((x) => [x.g, x.owners]));
+  const waiting =
+    waitingByProject(ps) +
+    (ps.some((p) => !isMissing(p.waiting))
+      ? waitingSection([...owners.keys()], (g, i) => owners.get(g)?.[i] ?? '')
+      : '') +
+    without((p) => !isMissing(p.waiting), 'o sprawach do załatwienia');
+
+  // 2
+  const stopped = ps[0]?.periods
+    .map((first, k) => {
+      let total: PeriodStats['changes'] | undefined;
+      for (const p of ps) {
+        const c = p.periods[k]?.changes;
+        if (c === undefined || isMissing(c)) continue;
+        if (total === undefined || isMissing(total)) {
+          total = { ...c, previous: c.previous };
+          continue;
+        }
+        const previous =
+          total.previous !== undefined && c.previous !== undefined
+            ? { ...sumTally(total.previous, c.previous), from: c.previous.from, to: c.previous.to }
+            : undefined;
+        total = {
+          ...sumTally(total, c),
+          previous,
+          stoppedThings: total.stoppedThings + c.stoppedThings,
+          askedThings: total.askedThings + c.askedThings,
+          fates: mergeCounts(total.fates, c.fates),
+          byCategory: mergeCounts(total.byCategory, c.byCategory),
+          byTarget: mergeCounts(total.byTarget, c.byTarget),
+          byRule: mergeCounts(total.byRule, c.byRule),
+        };
+      }
+      const from = ps.map((p) => p.periods[k]?.from ?? first.from).sort()[0];
+      const period: PeriodStats = {
+        ...first,
+        from: from ?? first.from,
+        changes: total ?? { missing: true, why: 'żaden projekt nie ma historii git' },
+      };
+      const perProject = `<table class="lista"><caption>Projekty w tym okresie</caption><thead><tr><th scope="col">Projekt</th><th scope="col">Sprawdzone</th><th scope="col">Zatrzymane</th><th scope="col">Z pytaniem</th><th scope="col">Bez uwag</th></tr></thead><tbody>${ps
+        .map((p) => {
+          const c = p.periods[k]?.changes;
+          return c === undefined || isMissing(c)
+            ? `<tr><th scope="row">${esc(p.name)}</th><td colspan="4" class="nil">brak danych</td></tr>`
+            : `<tr><th scope="row">${esc(p.name)}</th><td class="n">${c.checked}</td><td class="n">${c.stopped}</td><td class="n">${c.asked}</td><td class="n">${c.clean}</td></tr>`;
+        })
+        .join('')}</tbody></table>`;
+      return `<div class="ov" data-o="${first.key}">${stoppedSection({
+        records: ps
+          .flatMap((p) => p.replayed.map((r) => ({ r, project: p.name })))
+          .sort((a, b) => (a.r.date < b.r.date ? -1 : 1)),
+        period,
+        program: s.program,
+      })}${perProject}</div>`;
+    })
+    .join('');
+
+  // 3
+  const data = `<table class="lista"><caption>Pola z danymi osobowymi dziś, według projektu</caption><thead><tr><th scope="col">Projekt</th><th scope="col">Pola</th><th scope="col">Poza mapą</th><th scope="col">Art. 9</th><th scope="col">Z celem i osobą</th><th scope="col">Do rozstrzygnięcia</th></tr></thead><tbody>${ps
+    .map((p) =>
+      isMissing(p.today)
+        ? `<tr><th scope="row">${esc(p.name)}</th><td colspan="5" class="nil">brak danych</td></tr>`
+        : `<tr><th scope="row">${esc(p.name)}</th><td class="n">${p.today.fields}</td><td class="n">${p.today.outsideMap}</td><td class="n">${p.today.special}</td><td class="n">${p.today.decided} z ${p.today.inMap}</td><td class="n">${p.today.questions + p.today.tablesNotAssessed}</td></tr>`,
+    )
+    .join('')}</tbody></table>`;
+  const known = ps.flatMap((p) => (isMissing(p.today) ? [] : [p.today]));
+  const fields = known.reduce((n, t) => n + t.fields, 0);
+  return `${section('1', 'Co wymaga reakcji teraz', 'Wszystkie projekty, stan plików na dziś.', waiting)}
+${section(
+  '2',
+  'Co program zatrzymał',
+  'Zmiany w kodzie i w schemacie, ocenione według zasad każdego klienta.',
+  `${stopped ?? ''}<p class="zrodlo"><b>Skąd te liczby:</b> lokalna historia git każdego projektu. <b>Policzone wstecz obecną wersją programu (${esc(s.program)})</b>, a nie zapisane wtedy; zakres i ograniczenia każdej historii są w widoku projektu.</p>${without((p) => !isMissing(p.history), 'o historii zmian')}`,
+)}
+${section(
+  '3',
+  'Co wiemy o danych',
+  'Pola z danymi osobowymi, mapa i decyzje.',
+  `<p class="lead">W ${counted(known.length, 'projekcie', 'projektach', 'projektach')} ${form(fields, 'jest', 'są', 'jest')} razem <b>${fieldsPl(fields)}</b> z danymi osobowymi.</p>${data}<p class="zrodlo"><b>Skąd te liczby:</b> pliki schematu, mapa danych i decyzje w folderze każdego projektu, tak jak są dziś na dysku. Trend i kategorie są w widoku projektu.</p>`,
+)}`;
+}
+
+function waitingByProject(ps: readonly ProjectStats[]): string {
+  const count = (p: ProjectStats, kinds: readonly WaitingGroup['kind'][]): string =>
+    isMissing(p.waiting)
+      ? '<td class="nil">brak danych</td>'
+      : `<td class="n">${p.waiting.filter((g) => kinds.includes(g.kind)).reduce((n, g) => n + g.items.length, 0)}</td>`;
+  return `<table class="lista"><caption>Sprawy na dziś, według projektu</caption><thead><tr><th scope="col">Projekt</th><th scope="col">Zatrzymane, nadal w kodzie</th><th scope="col">Po terminie</th><th scope="col">Bez decyzji</th><th scope="col">Do rozstrzygnięcia</th></tr></thead><tbody>${ps
+    .map(
+      (p) =>
+        `<tr><th scope="row">${esc(p.name)}</th>${count(p, ['stopped-open'])}${count(p, ['review-overdue', 'exception-ended'])}${count(p, ['undecided', 'unmapped'])}${count(p, ['question', 'unread-schema'])}</tr>`,
+    )
+    .join('')}</tbody></table>`;
+}
+
+const CSS = `
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+body{margin:0;background:#f5f2ea;color:#111517;font:16px/1.5 "Segoe UI","Helvetica Neue",Arial,"Noto Sans","DejaVu Sans",sans-serif;overflow-wrap:break-word}
+.f{position:absolute;width:1px;height:1px;opacity:0;margin:0;pointer-events:none}
+.top,main,footer{max-width:1120px;margin:0 auto;padding:0 28px}
+.top{padding-top:34px}
+.marka{font:600 12px/1 Consolas,"Liberation Mono",Menlo,monospace;letter-spacing:.16em;text-transform:uppercase;margin:0 0 18px;display:flex;gap:10px;align-items:center}
+.marka::before{content:"";width:10px;height:10px;background:#111517;display:inline-block}
+h1{font:700 44px/1.04 Georgia,"Times New Roman","Noto Serif","DejaVu Serif",serif;letter-spacing:-.02em;margin:0 0 14px;max-width:18ch}
+.meta{margin:0 0 26px;color:#4b4e46;max-width:70ch}
+.filtry{display:flex;flex-wrap:wrap;gap:10px 34px;padding:14px 0;border-top:2px solid #111517;border-bottom:1px solid #1115173d}
+.grupa{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.grupa>span{font:600 12px/1 Consolas,"Liberation Mono",Menlo,monospace;letter-spacing:.12em;text-transform:uppercase;color:#4b4e46;margin-right:6px}
+.grupa label{display:inline-block;padding:5px 12px;border:1px solid #111517;cursor:pointer;font-size:15px;line-height:1.3;background:transparent;user-select:none}
+.grupa label:hover{background:#ece8df}
+.pv,.ov{display:none}
+section{display:grid;grid-template-columns:230px minmax(0,1fr);gap:0 44px;padding:34px 0 30px;border-bottom:1px solid #1115173d}
+.bok{position:relative}
+.nr{font:600 12px/1 Consolas,"Liberation Mono",Menlo,monospace;letter-spacing:.12em;color:#4b4e46;display:block;margin:6px 0 10px}
+h2{font:700 25px/1.12 Georgia,"Times New Roman","Noto Serif",serif;letter-spacing:-.01em;margin:0 0 8px}
+.bok p{margin:0;color:#4b4e46;font-size:14.5px}
+h3{font:700 18px/1.25 Georgia,"Times New Roman","Noto Serif",serif;margin:0 0 6px}
+h3.pod{margin:30px 0 10px;padding-top:12px;border-top:1px solid #1115173d}
+h4{font:600 12px/1.2 Consolas,"Liberation Mono",Menlo,monospace;letter-spacing:.1em;text-transform:uppercase;color:#4b4e46;margin:0 0 6px}
+p{margin:0 0 10px}
+.lead{font:400 27px/1.22 Georgia,"Times New Roman","Noto Serif",serif;letter-spacing:-.01em;margin:0 0 18px;max-width:30ch}
+.lead b{font-weight:700}
+code,.cmd{font:14px/1.4 Consolas,"Liberation Mono",Menlo,monospace;overflow-wrap:anywhere}
+.cmd{background:#111517;color:#f5f2ea;padding:2px 7px;white-space:pre-wrap}
+.zrodlo{font-size:13.5px;line-height:1.5;color:#4b4e46;max-width:78ch;margin-top:10px}
+.zrodlo b{color:#111517;font-weight:600}
+.brak{border:1px dashed #111517;padding:12px 14px;max-width:78ch;background:repeating-linear-gradient(135deg,transparent 0 7px,#1115170f 7px 8px)}
+.spokoj{font-size:17px;display:flex;gap:10px;align-items:baseline;max-width:60ch}
+.sh{display:inline-block;flex:none;margin-right:6px;vertical-align:-1px}
+.sh.ok{width:12px;height:12px;background:#c8f560;border:1.5px solid #111517;border-radius:50%}
+.sh.tri{width:12px;height:11px;background:#9c2b1a;clip-path:polygon(50% 0,100% 100%,0 100%)}
+.sh.circ{width:11px;height:11px;border:1.5px solid #111517;border-radius:50%}
+.sh.sq{width:10px;height:10px;border:1.5px solid #111517;background:linear-gradient(#111517,#111517) center/45% 45% no-repeat}
+.sh.dash{width:12px;height:0;border-top:1.5px dashed #111517;vertical-align:4px}
+table{border-collapse:collapse}
+caption{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.ksiega{width:100%;max-width:640px;margin:0 0 6px}
+.ksiega td,.ksiega th{padding:7px 0;border-bottom:1px solid #1115173d;vertical-align:baseline;text-align:left;font-weight:400}
+.ksiega tr:first-child td,.ksiega tr:first-child th{border-top:2px solid #111517}
+.ksiega .n{font:700 25px/1 Georgia,"Times New Roman","Noto Serif",serif;width:1%;white-space:nowrap;padding-right:18px;font-variant-numeric:tabular-nums}
+.ksiega .more{text-align:right;color:#4b4e46;font-size:13.5px;white-space:nowrap;padding-left:12px}
+.ksiega tr.stop th::before,.ksiega tr.ask th::before,.ksiega tr.ok th::before{content:"";display:inline-block;width:11px;height:11px;margin-right:8px;vertical-align:-1px}
+.ksiega tr.stop th::before{background:#9c2b1a}
+.ksiega tr.ask th::before{background:repeating-linear-gradient(135deg,#2a6fb3 0 2px,#f5f2ea 2px 4px);outline:1px solid #2a6fb3;outline-offset:-1px}
+.ksiega tr.ok th::before{background:radial-gradient(#f5f2ea 1.2px,#6a8f1f 1.4px) 0 0/4px 4px}
+.sprawa{border-left:2px solid #111517;padding:2px 0 2px 16px;margin:0 0 22px;max-width:80ch}
+.sprawa.teraz{border-left-width:6px}
+.sprawa.stopped-open{border-left-color:#9c2b1a}
+.sprawa h3{margin-bottom:6px}
+.sprawa .ile{display:inline-block;min-width:1.5em;font-size:24px;line-height:1}
+.sprawa ul{list-style:none;margin:0 0 8px;padding:0}
+.sprawa li{padding:3px 0;border-bottom:1px solid #11151724}
+.co{font-family:Consolas,"Liberation Mono",Menlo,monospace;font-size:14px}
+.rzecz .co{font-family:inherit;font-size:16px;margin:0 0 3px}
+.kiedy,.kto{color:#4b4e46;font-size:13.5px;white-space:nowrap;margin-left:6px}
+.kto{white-space:normal}
+.proj{font:600 11.5px/1 Consolas,"Liberation Mono",Menlo,monospace;letter-spacing:.06em;text-transform:uppercase;border:1px solid #111517;padding:2px 5px;margin-right:4px;white-space:nowrap}
+.krok{font-size:14.5px;margin:0}
+.reszta{color:#4b4e46;font-style:italic}
+.trzy{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:16px 26px;margin:0 0 18px}
+.podzial{list-style:none;margin:0;padding:0;font-size:14.5px}
+.podzial li{padding:3px 0;border-bottom:1px solid #11151724;display:flex;gap:8px;align-items:baseline}
+.podzial .n{font:700 16px/1 Georgia,serif;min-width:1.4em}
+.rzeczy{list-style:none;margin:0;padding:0;max-width:80ch}
+.rzecz{padding:12px 0 10px 16px;border-left:2px solid #111517;margin:0 0 12px}
+.rzecz.open{border-left:6px solid #9c2b1a}
+.rzecz.accepted{border-left:4px double #111517}
+.rzecz p{margin:0}
+.gdzie{font-size:13.5px;color:#4b4e46;margin-bottom:4px !important;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+.wersja{font-family:Consolas,"Liberation Mono",Menlo,monospace;font-size:12.5px}
+.czemu{font-size:14.5px;color:#2b2f2c}
+.los{display:inline-flex;align-items:center;border:1px solid #111517;padding:1px 8px 1px 6px;font-size:13px;line-height:1.35;color:#111517;white-space:nowrap}
+.los.open{background:#111517;color:#f5f2ea;border-color:#111517}
+.los.open .sh.tri{background:#f5f2ea}
+.los.accepted{border-style:double;border-width:3px}
+.los.untracked{border-style:dashed}
+details.pytania{margin:22px 0 0;max-width:80ch}
+summary{cursor:pointer;font:700 17px/1.3 Georgia,serif;padding:8px 0;border-top:1px solid #1115173d;border-bottom:1px solid #1115173d}
+details[open] summary{margin-bottom:10px}
+.kat{width:100%;max-width:640px}
+.kat th{font-weight:400;text-align:left;padding:5px 12px 5px 0;width:46%;border-bottom:1px solid #11151724;font-size:14.5px}
+.kat td{padding:5px 0;border-bottom:1px solid #11151724}
+.kat .n{text-align:right;font:700 16px/1 Georgia,serif;width:2.2em}
+.pasek span{display:block;height:10px;background:#111517;min-width:2px}
+.lista{width:100%;max-width:760px;margin:6px 0 8px;font-size:14.5px}
+.lista th,.lista td{text-align:left;padding:6px 14px 6px 0;border-bottom:1px solid #11151724;font-weight:400;vertical-align:top}
+.lista thead th{font:600 11.5px/1.25 Consolas,"Liberation Mono",Menlo,monospace;letter-spacing:.08em;text-transform:uppercase;color:#4b4e46;border-bottom:1px solid #111517;vertical-align:bottom}
+.lista td.n{font:700 16px/1.2 Georgia,serif}
+.nil{color:#4b4e46;font-style:italic}
+.zapisane{margin-top:8px}
+.uwagi{font-size:14px;color:#4b4e46}
+footer{padding-top:22px;padding-bottom:60px;font-size:13.5px;color:#4b4e46}
+footer p{max-width:86ch}
+a{color:inherit}
+:focus-visible{outline:3px solid #2a6fb3;outline-offset:2px}
+@media (max-width:820px){
+.top,main,footer{padding-left:18px;padding-right:18px}
+h1{font-size:32px}
+section{display:block;padding:26px 0 22px}
+.bok{margin-bottom:14px}
+.lead{font-size:22px}
+.ksiega .n{font-size:21px}
+.ksiega .more{white-space:normal;font-size:12.5px}
+.lista{font-size:13.5px;display:block;overflow-x:auto}.lista th,.lista td{padding-right:8px}
+.kat th{width:52%}
+}
+@media print{
+@page{size:A4;margin:14mm 13mm}
+body{background:#fff;font-size:10pt}
+.top,main,footer{max-width:none;padding:0}
+.top{padding-top:0}
+h1{font-size:22pt}.lead{font-size:14pt}h2{font-size:14pt}
+section{grid-template-columns:42mm minmax(0,1fr);gap:0 8mm;padding:6mm 0 5mm}
+.grupa label{display:none;border:0;padding:0}
+.sprawa,.rzecz,.ksiega tr,.wykres{break-inside:avoid}
+h2,h3{break-after:avoid}
+details.pytania>*{display:block}
+.cmd{background:#fff;color:#111517;border:1px solid #111517}
+}
+${CHART_CSS}`;
+
+/** The rules of the two filters: a checked radio button shows its view and marks its label. */
+function filterCss(projects: readonly string[], periods: readonly string[]): string {
+  const rules: string[] = [];
+  for (const p of projects) {
+    rules.push(`#f-${p}:checked~main .pv[data-p="${p}"]{display:block}`);
+    rules.push(`#f-${p}:checked~.top label[for="f-${p}"]`);
+  }
+  for (const o of periods) {
+    rules.push(`#f-o${o}:checked~main .ov[data-o="${o}"]{display:block}`);
+    rules.push(`#f-o${o}:checked~.top label[for="f-o${o}"]`);
+  }
+  const marks = rules.filter((r) => !r.endsWith('}'));
+  const focus = [...projects.map((p) => `f-${p}`), ...periods.map((o) => `f-o${o}`)]
+    .map((i) => `#${i}:focus-visible~.top label[for="${i}"]`)
+    .join(',');
+  return `${rules.filter((r) => r.endsWith('}')).join('')}${marks.join(',')}{background:#111517;color:#f5f2ea}${focus}{outline:3px solid #2a6fb3;outline-offset:2px}@media print{${marks.join(',')}{display:inline-block;background:none;color:#111517;font-weight:600}}`;
+}
+
+export function renderStatisticsHtml(s: Statistics): string {
+  const many = s.projects.length > 1;
+  const views = [
+    ...(many ? [{ id: 'all', name: 'Wszystkie', body: allView(s) }] : []),
+    ...s.projects.map((p) => ({ id: p.id, name: p.name, body: projectView(p, s.program, s.asOf) })),
+  ];
+  const periods = s.projects[0]?.periods ?? [];
+  const startAt = periods.some((p) => p.key === '90') ? '90' : periods[0]?.key;
+  const radio = (name: string, id: string, label: string, checked: boolean): string =>
+    `<input class="f" type="radio" name="${name}" id="f-${id}" aria-label="${esc(label)}"${checked ? ' checked' : ''}>`;
+  const title = many
+    ? 'Statystyki pracy: wszystkie projekty'
+    : `Statystyki pracy: ${views[0]?.name ?? ''}`;
+  return `<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="generator" content="${GENERATOR}">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>${esc(title)}</title>
+<style>${CSS}${filterCss(
+    views.map((v) => v.id),
+    periods.map((p) => p.key),
+  )}</style>
+</head>
+<body>
+${views.map((v, i) => radio('projekt', v.id, `Projekt: ${v.name}`, i === 0)).join('')}
+${periods.map((p) => radio('okres', `o${p.key}`, `Okres: ${p.label}`, p.key === startAt)).join('')}
+<header class="top">
+<p class="marka">Stonekeep · statystyki pracy</p>
+<h1>Co program zatrzymał i co czeka na ludzi</h1>
+<p class="meta">Stan na ${nb(s.asOf)}. Liczby pochodzą z plików ${many ? 'projektów' : 'projektu'} i z lokalnej historii git z ostatnich ${counted(s.windowMonths, 'miesiąca', 'miesięcy', 'miesięcy')}. Program niczego nie zbierał w trakcie pracy i niczego nie wysłał.</p>
+<div class="filtry">
+${
+  many
+    ? `<div class="grupa"><span>Projekt</span>${views.map((v) => `<label for="f-${v.id}">${esc(v.name)}</label>`).join('')}</div>`
+    : ''
+}
+<div class="grupa"><span>Okres</span>${periods.map((p) => `<label for="f-o${p.key}">${esc(p.label)}</label>`).join('')}</div>
+</div>
+</header>
+<main>
+${views.map((v) => `<article class="pv" data-p="${v.id}"${many ? ` aria-label="${esc(v.name)}"` : ''}>${v.body}</article>`).join('\n')}
+</main>
+<footer>
+<p>Strona powstała z polecenia stonekeep statystyki, wersja ${esc(s.program)}. Pokazuje, co program odczytał z plików, i niczego nie ocenia: nie mówi, czy przetwarzanie jest zgodne z prawem, i nie zastępuje przeglądu przez człowieka. Nowe pole w schemacie nie dowodzi, że dane są zbierane, a droga w kodzie nie dowodzi, że dane wysłano.</p>
+<p>Na stronie są nazwy tabel i pól, nazwy odbiorców z ustawień i role osób odpowiedzialnych. Nie ma na niej celów, uzasadnień, opisów zmian, nazw plików projektu ani żadnych wartości z bazy. Przeczytaj ją, zanim ją komuś wyślesz.</p>
+</footer>
+</body>
+</html>
+`;
+}

@@ -1,6 +1,6 @@
 /**
  * What `--help` prints. The general text names every command in one line; `stonekeep <command> --help`
- * has the options of that command. `pr`, `wydanie`, `panel`, `przejrzystosc`, `dpia` and `audyt` parse their own
+ * has the options of that command. `pr`, `wydanie`, `panel`, `statystyki`, `przejrzystosc`, `dpia` and `audyt` parse their own
  * arguments and keep their own text.
  */
 import { VERSION } from '@stonekeep/core/scan';
@@ -424,6 +424,7 @@ Zmiany i raporty dla klienta
   report create|verify|sign|keygen   Raport dla klienta, jego podpis i sprawdzenie
   przejrzystosc        Informacja o przetwarzaniu a mapa danych: powiązania, różnice, przeglądy
   panel plik|odpowiedzi  Pliki dla panelu agencji i z panelu; nic nie jest wysyłane
+  statystyki [foldery] Strona z liczbami: co zatrzymano, co czeka na ludzi, ile pól; z plików i historii git
 
 Dokumenty
   porady [folder]      Porady RODO dla tego projektu, z numerami artykułów

@@ -1,0 +1,506 @@
+/**
+ * `stonekeep statystyki`: every number against a project small enough to count by hand, and what the page
+ * must never do: draw a missing source as a zero, mix what was judged now with what was written then, or
+ * let a word that a person typed come out.
+ */
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { main, type Io } from '../src/index.js';
+import { isMissing, roleShown, type Statistics } from '../src/stats/model.js';
+import { changesPl, fieldsPl, form, inTablesPl, ofCheckedPl } from '../src/stats/words.js';
+
+const TODAY = '2026-12-22';
+const EPOCH = String(Date.parse(`${TODAY}T11:00:00Z`) / 1000);
+let work: string;
+
+beforeEach(() => {
+  work = mkdtempSync(join(tmpdir(), 'stonekeep-staty-'));
+});
+afterEach(() => rmSync(work, { recursive: true, force: true, maxRetries: 3 }));
+
+async function run(argv: string[], cwd = work) {
+  let out = '';
+  let err = '';
+  const io: Io = {
+    stdout: (t) => (out += t),
+    stderr: (t) => (err += t),
+    cwd,
+    env: { SOURCE_DATE_EPOCH: EPOCH },
+  };
+  const code = await main(argv, io);
+  return { code, out, err };
+}
+
+function project(name: string) {
+  const dir = join(work, name);
+  mkdirSync(dir, { recursive: true });
+  const git = (args: string[], day = '2026-10-01') =>
+    execFileSync(
+      'git',
+      [
+        '-c',
+        'user.name=T',
+        '-c',
+        'user.email=t@example.test',
+        '-c',
+        'commit.gpgsign=false',
+        '-c',
+        'core.autocrlf=false',
+        ...args,
+      ],
+      {
+        cwd: dir,
+        stdio: 'pipe',
+        env: {
+          ...process.env,
+          GIT_AUTHOR_DATE: `${day}T12:00:00+01:00`,
+          GIT_COMMITTER_DATE: `${day}T12:00:00+01:00`,
+        },
+      },
+    );
+  const write = (file: string, text: string) => {
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    writeFileSync(join(dir, file), text);
+  };
+  const commit = (day: string, message = 'zmiana') => {
+    git(['add', '-A'], day);
+    git(['commit', '-q', '-m', message], day);
+  };
+  return { dir, git, write, commit, scan: () => run(['scan', dir]) };
+}
+
+const SCHEMA =
+  'CREATE TABLE users (\n  id integer PRIMARY KEY,\n  email text NOT NULL,\n  imie text\n);\n';
+const POLICY = (owner = 'zespół sklepu') =>
+  `version: 1\nblocking: []\nfields:\n  users.email:\n    purpose: kontakt w sprawie zamówienia\n    owner: ${owner}\n    reviewBy: 2026-11-30\nexceptions: []\n`;
+
+/** Three versions: a start, a column that nobody put into the map, and the map brought up to date. */
+async function small(name = 'maly', owner?: string) {
+  const p = project(name);
+  p.git(['init', '-q', '-b', 'main']);
+  p.write(
+    'stonekeep.config.json',
+    `{\n  "project": "${name}",\n  "datamap": "stonekeep-datamap.json"\n}\n`,
+  );
+  p.write('db/001.sql', SCHEMA);
+  p.write('stonekeep.policy.yaml', POLICY(owner));
+  await p.scan();
+  p.commit('2026-10-05', 'start');
+  p.write('db/002.sql', 'ALTER TABLE users ADD COLUMN telefon varchar(32);\n');
+  p.commit('2026-11-10', 'telefon');
+  await p.scan();
+  p.commit('2026-12-01', 'mapa');
+  return p;
+}
+
+async function stats(dirs: string[], more: string[] = []) {
+  const html = join(work, 'strona.html');
+  const r = await run([
+    'statystyki',
+    ...dirs,
+    '-o',
+    html,
+    '--zapisz',
+    `json=${join(work, 'liczby.json')}`,
+    '--limit-czasu',
+    '600',
+    ...more,
+  ]);
+  expect(r.err.replace(/^uwaga:.*\n/gm, '')).toBe('');
+  expect(r.code).toBe(0);
+  return {
+    ...r,
+    page: readFileSync(html, 'utf8'),
+    json: readFileSync(join(work, 'liczby.json'), 'utf8'),
+    data: JSON.parse(readFileSync(join(work, 'liczby.json'), 'utf8')) as Statistics,
+  };
+}
+
+describe('counts in Polish', () => {
+  it('has the form of 1, 2, 5, 12 and 22', () => {
+    expect([1, 2, 5, 12, 22].map(changesPl)).toEqual([
+      '1 zmiana',
+      '2 zmiany',
+      '5 zmian',
+      '12 zmian',
+      '22 zmiany',
+    ]);
+    expect([1, 2, 5, 12, 22].map(fieldsPl)).toEqual([
+      '1 pole',
+      '2 pola',
+      '5 pól',
+      '12 pól',
+      '22 pola',
+    ]);
+    expect([0, 1, 3, 13, 23, 112].map((n) => form(n, 'a', 'b', 'c'))).toEqual([
+      'c',
+      'a',
+      'b',
+      'c',
+      'b',
+      'c',
+    ]);
+    expect([1, 2].map(inTablesPl)).toEqual(['w 1 tabeli', 'w 2 tabelach']);
+    expect([1, 9].map(ofCheckedPl)).toEqual(['z 1 sprawdzonej zmiany', 'z 9 sprawdzonych zmian']);
+  });
+});
+
+describe('a project counted by hand', () => {
+  it('gives the fields, the judged changes and what waits', async () => {
+    const p = await small();
+    const { data, page } = await stats([p.dir]);
+    const [s] = data.projects;
+    if (s === undefined || isMissing(s.today) || isMissing(s.history) || isMissing(s.waiting))
+      throw new Error('a source is missing');
+    // email, imie and telefon; one decision (email)
+    expect(s.today).toMatchObject({
+      fields: 3,
+      inMap: 3,
+      outsideMap: 0,
+      special: 0,
+      tables: 1,
+      tablesRead: 1,
+      columnsRead: 4,
+      decided: 1,
+      withPurpose: 1,
+      withOwner: 1,
+      withRetention: 0,
+    });
+    expect(s.today.byCategory).toEqual({ contact: 2, identity: 1 });
+    expect(s.history).toMatchObject({
+      commits: 3,
+      replayed: 2,
+      changesInWindow: 2,
+      failed: 0,
+      shallow: false,
+      cut: 'none',
+      from: '2026-10-05',
+      to: '2026-12-01',
+    });
+    expect(s.history.ms).toBeUndefined();
+    // the column outside of the map stops; the version with the map asks about the new field
+    expect(s.replayed.map((r) => [r.date, r.outcome])).toEqual([
+      ['2026-11-10', 'stopped'],
+      ['2026-12-01', 'asked'],
+    ]);
+    expect(s.replayed[0]?.items).toMatchObject([
+      {
+        decision: 'block',
+        kind: 'unmapped-field',
+        fieldId: 'users.telefon',
+        fate: 'mapped',
+        fateOn: '2026-12-01',
+        rule: 'pole poza mapą danych',
+      },
+    ]);
+    expect(
+      s.points.map((x) => [x.date, x.state.fields, x.state.outsideMap, x.state.decided]),
+    ).toEqual([
+      ['2026-10-05', 2, 0, 1],
+      ['2026-11-10', 3, 1, 1],
+      ['2026-12-01', 3, 0, 1],
+    ]);
+    const all = s.periods.find((x) => x.key === 'all');
+    const month = s.periods.find((x) => x.key === '30');
+    expect(all?.changes).toMatchObject({
+      checked: 2,
+      stopped: 1,
+      asked: 1,
+      clean: 0,
+      incomplete: 0,
+      stoppedThings: 1,
+    });
+    // 23 November to 22 December holds the last change only; the 30 days before hold the other
+    expect(month?.changes).toMatchObject({
+      checked: 1,
+      stopped: 0,
+      asked: 1,
+      previous: { checked: 1, stopped: 1, from: '2026-10-24', to: '2026-11-22' },
+    });
+    expect(month?.dataBefore).toEqual({ date: '2026-11-10', fields: 3, decided: 1, special: 0 });
+    expect(s.waiting.map((g) => [g.kind, g.items.length])).toEqual([
+      ['review-overdue', 1],
+      ['undecided', 2],
+    ]);
+    expect(s.waiting[0]?.items[0]).toEqual({
+      text: 'users.email',
+      owner: 'zespół sklepu',
+      due: '2026-11-30',
+    });
+    expect(isMissing(s.collected)).toBe(true);
+    expect(page).toContain('Policzone wstecz obecną wersją programu');
+    expect(page).toContain('Program zatrzymał <b>1</b> z 2 sprawdzonych zmian.');
+    expect(page).toContain('W schemacie są <b>3 pola</b> z danymi osobowymi w 1 tabeli.');
+  });
+
+  it('is a page without a script and without an address, and the same twice', async () => {
+    const p = await small();
+    const first = await stats([p.dir]);
+    const again = await stats([p.dir]);
+    expect(again.page).toBe(first.page);
+    expect(again.json).toBe(first.json);
+    expect(first.page).toContain(`content="default-src 'none'; style-src 'unsafe-inline'"`);
+    expect(first.page).not.toMatch(
+      /<script|https?:\/\/|javascript:|<link|<img|@import|url\((?!#)/i,
+    );
+    // the repository itself was only read
+    expect(execFileSync('git', ['status', '--porcelain'], { cwd: p.dir }).toString()).toBe('');
+    expect(
+      execFileSync('git', ['worktree', 'list'], { cwd: p.dir }).toString().trim().split('\n'),
+    ).toHaveLength(1);
+  });
+
+  it('keeps results written then apart from what is judged now', async () => {
+    const p = await small();
+    const review = {
+      version: 1,
+      kind: 'change-review',
+      ok: false,
+      decision: 'block',
+      complete: true,
+      items: [{ decision: 'block' }, { decision: 'show' }],
+    };
+    p.write('stonekeep-przeglady/2026-11-10-abc.json', JSON.stringify(review));
+    p.write(
+      'stonekeep-przeglady/2026-11-12-def.json',
+      JSON.stringify({ ...review, decision: 'show', ok: true, items: [] }),
+    );
+    p.write(
+      'stonekeep-przeglady/bez-daty.json',
+      JSON.stringify({ ...review, decision: 'review', items: [] }),
+    );
+    p.write(
+      'stonekeep-przeglady/jan-kowalski-stary.json',
+      JSON.stringify({ ...review, version: 7 }),
+    );
+    p.write('stonekeep-przeglady/zepsuty.json', '{ "kind": ');
+    const { data, page, err, json } = await stats([p.dir]);
+    const c = data.projects[0]?.collected;
+    expect(c).toEqual({
+      files: 3,
+      leftOut: 2,
+      undated: 1,
+      tally: { checked: 3, clean: 1, asked: 1, stopped: 1, incomplete: 0 },
+      from: '2026-11-10',
+      to: '2026-11-12',
+      stoppedThings: 1,
+    });
+    // named for the person at the terminal, and nowhere in what may be passed on
+    expect(err).toContain('pominięto jan-kowalski-stary.json');
+    expect(err).toContain('pominięto zepsuty.json');
+    expect(page + json).not.toMatch(/kowalski|zepsuty/);
+    expect(page).toContain('To osobne liczenie: nie sumuje się z policzonym wstecz.');
+    expect(page).toContain('Pominięto 2 pliki');
+  });
+});
+
+describe('a source that is missing', () => {
+  it('is said to be missing for an empty folder, never a zero', async () => {
+    const dir = join(work, 'pusty');
+    mkdirSync(dir);
+    const { data, page } = await stats([dir]);
+    const [s] = data.projects;
+    expect(s?.today).toMatchObject({ missing: true, command: 'stonekeep scan' });
+    expect(s?.history).toMatchObject({ missing: true });
+    expect(s?.waiting).toMatchObject({ missing: true });
+    expect(s?.replayed).toEqual([]);
+    expect(page.match(/Brak danych/g)?.length).toBeGreaterThanOrEqual(4);
+    expect(page).not.toMatch(/Program (?:nie )?zatrzymał|W schemacie/);
+    expect(page).not.toContain('class="ksiega"');
+  });
+
+  it('counts the files of today where there is no git', async () => {
+    const p = project('bez-git');
+    p.write('db/001.sql', SCHEMA);
+    await p.scan();
+    const { data, page } = await stats([p.dir]);
+    const [s] = data.projects;
+    expect(s?.today).toMatchObject({ fields: 2, decided: 0 });
+    expect(s?.history).toMatchObject({
+      missing: true,
+      why: expect.stringContaining('nie jest repozytorium git') as string,
+    });
+    expect(page).toContain('W schemacie są <b>2 pola</b>');
+    expect(page).toContain('nie jest repozytorium git');
+  });
+
+  it('says that a shallow clone holds no older changes', async () => {
+    const p = await small();
+    const clone = join(work, 'plytka');
+    execFileSync('git', ['clone', '-q', '--depth', '1', pathToFileURL(p.dir).href, clone], {
+      stdio: 'pipe',
+    });
+    const { data, page } = await stats([clone]);
+    const [s] = data.projects;
+    expect(s?.history).toMatchObject({
+      commits: 1,
+      replayed: 0,
+      changesInWindow: 0,
+      shallow: true,
+    });
+    expect(s?.replayed).toEqual([]);
+    expect(s?.today).toMatchObject({ fields: 3 });
+    expect(page).toContain('płytką kopią');
+    expect(page).toContain('W tym okresie w historii nie ma żadnej zmiany.');
+  });
+
+  it('names a broken file and leaves it out', async () => {
+    const p = await small();
+    p.write('stonekeep-datamap.json', '{ "version": 1, "fields": [');
+    const { data, err, page } = await stats([p.dir]);
+    const [s] = data.projects;
+    expect(s?.today).toMatchObject({ missing: true, command: 'stonekeep check' });
+    expect(err).toContain('uwaga: pliki projektu:');
+    // the history is that of the commits, which still read
+    expect(s?.replayed).toHaveLength(2);
+    expect(page).toContain('nie dały się odczytać');
+  });
+
+  it('stops at the time limit and says how far it came', async () => {
+    const p = await small();
+    const html = join(work, 'czas.html');
+    const json = join(work, 'czas.json');
+    const r = await run([
+      'statystyki',
+      p.dir,
+      '-o',
+      html,
+      '--zapisz',
+      `json=${json}`,
+      '--limit-czasu',
+      '1',
+      '--zmiany',
+      '1',
+    ]);
+    expect(r.code).toBe(0);
+    const s = (JSON.parse(readFileSync(json, 'utf8')) as Statistics).projects[0];
+    if (s === undefined || isMissing(s.history)) throw new Error('no history');
+    // one change of two was asked for, or the second ran out: either way the page says it is not all
+    expect(s.history.cut).not.toBe('none');
+    expect(s.replayed.length).toBeLessThanOrEqual(1);
+    expect(readFileSync(html, 'utf8')).toMatch(
+      /Policzono \d+ najnowszych zmian z 2|Zabrakło czasu/,
+    );
+  });
+});
+
+describe('several projects', () => {
+  it('stand on one page with a filter, and the sums are those of the projects', async () => {
+    const a = await small('pierwszy');
+    const b = await small('drugi');
+    const { data, page } = await stats([a.dir, b.dir]);
+    expect(data.projects.map((p) => [p.id, p.name])).toEqual([
+      ['p1', 'pierwszy'],
+      ['p2', 'drugi'],
+    ]);
+    for (const id of ['all', 'p1', 'p2', 'o30', 'o90', 'oall'])
+      expect(page).toContain(`id="f-${id}"`);
+    expect(page).toContain('Program zatrzymał <b>2</b> z 4 sprawdzonych zmian.');
+    expect(page).toContain('W 2 projektach jest razem <b>6 pól</b> z danymi osobowymi.');
+  });
+
+  it('do not let a project without data into a sum', async () => {
+    const a = await small('pierwszy');
+    const dir = join(work, 'pusty');
+    mkdirSync(dir);
+    const { page } = await stats([a.dir, dir]);
+    expect(page).toContain('W 1 projekcie są razem <b>3 pola</b> z danymi osobowymi.');
+    expect(page).toMatch(/<b>Brak danych<\/b> o historii zmian w: pusty/);
+  });
+});
+
+describe('words that people typed', () => {
+  it('keeps a role and hides what looks like a person', () => {
+    expect(roleShown('zespół sklepu')).toBe('zespół sklepu');
+    expect(roleShown('IOD')).toBe('IOD');
+    expect(roleShown(undefined)).toBeUndefined();
+    for (const typed of [
+      'Jan Kowalski',
+      'jan.kowalski@example.test',
+      'tel. 600100200',
+      'Anna Nowak-Zielińska (IOD)',
+    ])
+      expect(roleShown(typed)).toBe('osoba wpisana w zasadach (nie pokazano)');
+  });
+
+  it('lets no name, address or number of a person out', async () => {
+    const p = project('osoby');
+    p.git(['init', '-q', '-b', 'main']);
+    p.write('db/001.sql', SCHEMA);
+    p.write(
+      'stonekeep.policy.yaml',
+      'version: 1\nblocking: []\nfields:\n  users.email:\n    purpose: prosiła o to Zofia Wiśniewska, PESEL 44051401359\n    owner: Jan Kowalski\n    reviewBy: 2026-11-30\n  users.imie:\n    purpose: kontakt\n    owner: Anna Nowak\n    retention: do odwołania przez p. Malinowskiego, tel. 600100200\nexceptions: []\n',
+    );
+    p.write(
+      'stonekeep.change-policy.yaml',
+      'version: 1\nrevision: "1"\naiRecipients: []\ndecisions: {}\nprohibitions: []\nexceptions:\n  - rule: new-field\n    field: users.email\n    owner: Piotr Zieliński\n    reason: zgodził się mecenas Lewandowski\n    expiresOn: 2026-12-01\n',
+    );
+    await p.scan();
+    p.commit('2026-10-05', 'start dla Zofii Wiśniewskiej');
+    p.git(['tag', 'dla-jana-kowalskiego']);
+    p.write('db/eksport-Jan-Kowalski.sql', 'ALTER TABLE users ADD COLUMN telefon varchar(32);\n');
+    p.commit('2026-11-10', 'telefon Kowalskiego 600100200, jan.kowalski@example.test');
+    p.write('stonekeep-przeglady/2026-11-10-jan-kowalski.json', '{}');
+    const { page, json, data } = await stats([p.dir]);
+    const both = page + json;
+    for (const secret of [
+      'Kowalski',
+      'kowalski',
+      'Wiśniewsk',
+      'Nowak',
+      'nowak',
+      'Zieliński',
+      'Lewandowski',
+      'Malinowski',
+      '44051401359',
+      '600100200',
+      'example.test',
+      'mecenas',
+      'prosiła',
+    ])
+      expect(both).not.toContain(secret);
+    // the things themselves are counted all the same
+    const waiting = data.projects[0]?.waiting;
+    if (waiting === undefined || isMissing(waiting)) throw new Error('nothing waits');
+    expect(waiting.find((g) => g.kind === 'review-overdue')?.items[0]).toMatchObject({
+      text: 'users.email',
+      owner: 'osoba wpisana w zasadach (nie pokazano)',
+    });
+    expect(waiting.find((g) => g.kind === 'exception-ended')?.items).toHaveLength(1);
+    expect(data.projects[0]?.replayed).toHaveLength(1);
+  });
+});
+
+describe('the command', () => {
+  it('replaces only a page of its own', async () => {
+    const p = await small();
+    const other = join(work, 'cudzy.html');
+    writeFileSync(other, '<!doctype html><title>notatki</title>');
+    const refused = await run(['statystyki', p.dir, '-o', other]);
+    expect(refused.code).toBe(2);
+    expect(refused.err).toContain('nie jest stroną tego polecenia');
+    expect(readFileSync(other, 'utf8')).toContain('notatki');
+  });
+
+  it('prints the numbers with --json and writes no page', async () => {
+    const p = await small();
+    const r = await run(['statystyki', p.dir, '--json', '--limit-czasu', '600'], p.dir);
+    expect(r.code).toBe(0);
+    const s = JSON.parse(r.out) as Statistics;
+    expect(s).toMatchObject({ version: 1, kind: 'stonekeep-statistics', asOf: TODAY });
+    expect(execFileSync('git', ['status', '--porcelain'], { cwd: p.dir }).toString()).toBe('');
+  });
+
+  it('refuses a folder that is not there and a wrong number', async () => {
+    expect((await run(['statystyki', join(work, 'nie-ma')])).code).toBe(2);
+    const p = project('x');
+    expect((await run(['statystyki', p.dir, '--miesiace', '0'])).code).toBe(2);
+    expect((await run(['statystyki', p.dir, '--przeglady', '../inny'])).code).toBe(2);
+    const help = await run(['statystyki', '--help']);
+    expect(help.out).toContain('statystyki: strona z liczbami');
+  });
+});

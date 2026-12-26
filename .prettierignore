@@ -44,3 +44,7 @@ packages/core/eval/flows/control-*
 
 # Files that the agency panel wrote, byte for byte: the test is about the format of the other side
 packages/cli/test/most/z-panelu
+
+# Written by `stonekeep statystyki`; a test compares these bytes with what the command writes
+examples/statystyki/statystyki.html
+examples/statystyki/statystyki.json

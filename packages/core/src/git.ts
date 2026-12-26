@@ -198,12 +198,17 @@ function linkedGitDir(dotGit: string, folder: string): string | undefined {
   return undefined;
 }
 
+/** Folders of ours that hold the files of an earlier commit, see `openPastTree`. No `.git` lies in them. */
+const pastTrees = new Map<string, Repository>();
+
 /**
  * The repository of a folder, found without asking git: only a `.git` folder or file counts, never a folder
  * laid out as a repository by itself. Undefined outside of any.
  */
 function repositoryOf(root: string): Repository | undefined {
   for (let folder = resolve(root); ; folder = dirname(folder)) {
+    const past = pastTrees.get(folder);
+    if (past !== undefined) return past;
     const dotGit = join(folder, '.git');
     const found = lstatSync(dotGit, { throwIfNoEntry: false });
     if (found?.isDirectory()) {
@@ -649,4 +654,65 @@ function run(args: readonly string[], options: RunOptions): Buffer | GitFailure 
     }
     return { stderr: e.stderr?.toString('utf8').trim() ?? '' };
   }
+}
+
+/** The files of earlier commits of a repository, one commit at a time, in a folder of the program. */
+export interface PastTree {
+  /** The top of the working tree with the files. The repository itself is never written to. */
+  top: string;
+  /** Puts the files of this commit there, in place of those of the commit before. */
+  show(commit: string, limitMs?: number): GitFailure | undefined;
+  close(): void;
+}
+
+/**
+ * A working tree of our own for commands that read a project as it was at an earlier commit and need git
+ * to answer there too (what changed since the parent, the rules of the base). The folder and a git folder
+ * with HEAD and an index are temporary; the objects, the refs and the config are those of the repository,
+ * read as in every other run and never written. Moving to the next commit rewrites only the changed files.
+ */
+export function openPastTree(root: string): PastTree | GitFailure {
+  const place = repositoryOf(resolve(root));
+  if (place === undefined)
+    return { stderr: 'fatal: not a git repository (or any of the parent directories): .git' };
+  const top = resolve(makeTemporary('stonekeep-base-'));
+  const stand = makeTemporary('stonekeep-git-');
+  const repo: Repository = { top, gitDir: stand, common: place.common };
+  const key = `${repo.gitDir}\0${repo.top}`;
+  const forget = (): void => {
+    const known = held.current?.get(key);
+    if (known === undefined) return;
+    removeTemporary(known.folder);
+    held.current?.delete(key);
+  };
+  writeFileSync(join(stand, 'HEAD'), `${'0'.repeat(40)}\n`);
+  pastTrees.set(top, repo);
+  return {
+    top,
+    show(commit, limitMs = GIT_LIMIT_MS) {
+      if (!/^[0-9a-f]{40,64}$/.test(commit)) return { stderr: 'not a full commit id' };
+      forget();
+      const made = prepare(repo);
+      if (broken(made)) return made;
+      try {
+        const out = run([...made.args, '--no-pager', 'read-tree', '-u', '--reset', commit], {
+          env: made.env,
+          cwd: made.folder,
+          limitMs,
+        });
+        if (failed(out)) return out;
+        copyFileSync(join(made.folder, 'index'), join(stand, 'index'));
+        writeFileSync(join(stand, 'HEAD'), `${commit}\n`);
+        return undefined;
+      } finally {
+        removeTemporary(made.folder);
+      }
+    },
+    close() {
+      forget();
+      pastTrees.delete(top);
+      removeTemporary(top);
+      removeTemporary(stand);
+    },
+  };
 }
