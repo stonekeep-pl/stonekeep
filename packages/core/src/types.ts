@@ -4,7 +4,7 @@ export interface Location {
   line: number;
 }
 
-export type SourceKind = 'sql' | 'prisma' | 'typeorm' | 'json-schema' | 'openapi';
+export type SourceKind = 'sql' | 'prisma' | 'typeorm' | 'doctrine' | 'json-schema' | 'openapi';
 
 /** Coarse storage type used by classification heuristics. */
 export const COARSE_TYPES = [

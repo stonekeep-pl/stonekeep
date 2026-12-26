@@ -15,7 +15,7 @@ compliance, not a replacement for them.
   that need their context, money, health in everyday words and device identifiers are the weakest. How
   it does on real projects is not measured. See
   [`packages/core/eval/README.md`](../core/eval/README.md).
-- **It does not read every kind of schema.** Django, SQLAlchemy, Rails, Doctrine, Hibernate,
+- **It does not read every kind of schema.** Django, SQLAlchemy, Rails, Hibernate,
   Liquibase, Entity Framework, Drizzle, Mongoose, Sequelize, Knex, MikroORM, GraphQL and Protocol
   Buffers are named as "not checked" and not read. SQL inside functions is named as well.
 - **It does not run a migration to see what it does.** Laravel migrations are read as text. A table or
@@ -26,6 +26,15 @@ compliance, not a replacement for them.
   (`Schema::connection`) and a table prefix are not told apart. `constrained()` without a table gets the
   English plural that Laravel would take, and `foreignIdFor` without a column the name Laravel would
   take; the model is not read, and the second is said.
+- **It reads Doctrine entities from attributes and annotations only.** A mapping in XML or YAML (the
+  usual form in Sylius), a mapping written as PHP code (`loadMetadata`) and documents of MongoDB ODM are
+  named under "not checked" and not read. So are a parent class, a trait and an embedded class that
+  come from a package: their columns are missing from the entity, and appear only if a migration of the
+  project creates them. The naming strategy is not read: a column whose name the mapping does not say
+  is listed by its property, and the column of an embedded class gets the prefix Doctrine takes by
+  default. The join table of a many-to-many relation is not listed. With single table inheritance the
+  columns of a child class are listed under the child. Whether a column may be empty is not recorded,
+  for no kind of schema.
 - **It does not tell apart tables of the same name.** The data map has one entry per table and field. Two
   projects in one repository, or two schemas of one database (`auth.users`, `app.users`), share the
   entry `users.email`: accepting the field for one accepts it for the other. No field is lost, and a

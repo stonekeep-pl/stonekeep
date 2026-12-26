@@ -2,8 +2,9 @@
  * Schema definitions in a form Stonekeep does not read. Finding them matters as much as reading the
  * others: a project with one `.sql` file and forty Django migrations would otherwise look checked.
  *
- * Read, and so not listed here: SQL, Prisma, TypeORM, JSON Schema, OpenAPI, and the migrations of
- * Laravel and of Doctrine (`php-migrations.ts`).
+ * Read, and so not listed here: SQL, Prisma, TypeORM, JSON Schema, OpenAPI, the migrations of Laravel
+ * and of Doctrine (`php-migrations.ts`) and entities of Doctrine mapped with attributes or annotations
+ * (`doctrine.ts`). A mapping of Doctrine in XML or YAML is not read.
  *
  * Paths decide which files are opened at all, so ordinary code costs nothing.
  */
@@ -29,7 +30,12 @@ const FORMS: readonly Form[] = [
     path: /(?:^|\/)(?:db\/schema|db\/migrate\/[^/]+)\.rb$/,
     text: /\b(?:create_table|add_column|change_table)\b/,
   },
-  { name: 'Doctrine', path: /\.php$/, text: /#\[ORM\\(?:Entity|Column)|@ORM\\(?:Entity|Column)/ },
+  { name: 'Doctrine MongoDB ODM', path: /\.php$/, text: /\bDoctrine\\ODM\\\w+\\Mapping\b/ },
+  {
+    name: 'Doctrine XML or YAML mapping',
+    path: /\.(?:orm|dcm)\.(?:xml|ya?ml)$/,
+    text: /<doctrine-mapping\b|^\s+type:\s*(?:entity|mappedSuperclass|embeddable)\b/m,
+  },
   {
     name: 'Hibernate (JPA)',
     path: /\.(?:java|kt)$/,

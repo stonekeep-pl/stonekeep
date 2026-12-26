@@ -45,6 +45,13 @@ import {
   looksLikePhpMigration,
   readPhpMigrations,
 } from './parsers/php-migrations.js';
+import {
+  isEntityPath,
+  looksLikeDoctrine,
+  parseDoctrine,
+  phpClassHeads,
+  withoutMigrationDoubles,
+} from './parsers/doctrine.js';
 import { parsePrisma } from './parsers/prisma.js';
 import { mayBeSchema, parseSchemaDocument } from './parsers/schema.js';
 import { parseSql, type SourceFile } from './parsers/sql.js';
@@ -154,7 +161,7 @@ export interface ScanLimits {
 
 const nothingRead = (files: number): string =>
   `No schema was read: ${files === 0 ? 'no file of a known kind was found' : `${files} file${files === 1 ? '' : 's'} looked at, none defines a table or a model`}. ` +
-  'Stonekeep reads SQL migrations (.sql), Prisma (.prisma), TypeORM entities (.ts), Laravel migrations (.php), JSON Schema and OpenAPI (.json, .yaml). ' +
+  'Stonekeep reads SQL migrations (.sql), Prisma (.prisma), TypeORM entities (.ts), Laravel migrations and Doctrine entities (.php), JSON Schema and OpenAPI (.json, .yaml). ' +
   'It does not read Django, Rails or Hibernate models or Liquibase XML. Check the path and "exclude" in the config, ' +
   'or export the schema to SQL, commit it and run again, e.g. `pg_dump --schema-only`, `manage.py sqlmigrate` or `liquibase update-sql`';
 
@@ -284,6 +291,9 @@ export function collectSchemaFields(
   const schemaDocs: SourceFile[] = [];
   /** Migrations written in PHP (Laravel, Doctrine): replayed with the SQL files. */
   const php: SourceFile[] = [];
+  /** Classes mapped with Doctrine ORM, and the classes of the other PHP files with what they extend. */
+  const doctrine: SourceFile[] = [];
+  const plainPhpClasses = new Map<string, string | undefined>();
   /** Classes of files without columns: one of them may stand between an entity and its base. */
   const plainClasses = new Map<string, string | undefined>();
 
@@ -404,21 +414,28 @@ export function collectSchemaFields(
             ? schemaDocs
             : undefined;
     if (!bucket) {
-      const text = mayBeUnsupported(rel) || lower.endsWith('.php') ? peek(rel) : undefined;
-      if (lower.endsWith('.php') && text !== undefined && looksLikePhpMigration(text, rel)) {
+      const isPhp = lower.endsWith('.php');
+      const text = mayBeUnsupported(rel) || isPhp ? peek(rel) : undefined;
+      const migration = isPhp && text !== undefined && looksLikePhpMigration(text, rel);
+      const mapped = isPhp && text !== undefined && looksLikeDoctrine(text);
+      if (text !== undefined && (migration || mapped)) {
         if (left() === 0) tooLate.push(rel);
         else if (taken + text.length > bytes) tooMuch.push(rel);
         else {
           taken += text.length;
-          php.push({ path: rel, content: text });
+          if (migration) php.push({ path: rel, content: text });
+          if (mapped) doctrine.push({ path: rel, content: text });
           filesScanned++;
         }
-      } else if (lower.endsWith('.php') && text === undefined && isPhpMigrationPath(rel))
+      } else if (isPhp && text !== undefined) {
+        if (!noteUnsupported(rel, text))
+          for (const [name, base] of phpClassHeads(text)) plainPhpClasses.set(name, base);
+      } else if (isPhp && (isPhpMigrationPath(rel) || isEntityPath(rel)))
         skipped({
           file: rel,
           kind: 'form',
           name: 'PHP',
-          what: `a PHP migration that is larger than ${MAX_FILE_BYTES} bytes or no text; it was not read`,
+          what: `a PHP ${isPhpMigrationPath(rel) ? 'migration' : 'entity'} that is larger than ${MAX_FILE_BYTES} bytes or no text; it was not read`,
         });
       else if (mayBeUnsupported(rel)) noteUnsupported(rel, text);
       continue;
@@ -508,13 +525,16 @@ export function collectSchemaFields(
     );
   safely('Prisma schema', () => parsePrisma(prisma, report, skipped));
   safely('TypeORM entities', () => parseTypeOrm(typeorm, report, skipped, plainClasses));
+  safely('Doctrine entities', () => parseDoctrine(doctrine, report, skipped, plainPhpClasses));
   // a file of the project names it, so it may be a link that leads out of the project
   const load = (path: string): string | undefined =>
     insideProject([config.root], path) === undefined ? undefined : peek(path);
   for (const f of schemaDocs)
     safely(f.path, () => parseSchemaDocument(f, report, { load, skipped }));
-  for (const f of fields) f.dataSource = sourceOf(f.location.file);
-  return { fields, filesScanned, warnings, incomplete, notChecked, unreadable };
+  // an entity of Doctrine and the migration that made its table are one column
+  const kept = withoutMigrationDoubles(fields);
+  for (const f of kept) f.dataSource = sourceOf(f.location.file);
+  return { fields: kept, filesScanned, warnings, incomplete, notChecked, unreadable };
 }
 
 /** Categories that only a person can have, so one such column says whom the table describes. */
