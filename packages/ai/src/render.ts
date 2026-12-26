@@ -1,6 +1,7 @@
 import { printable } from '@stonekeep/core';
 import { connectorConfigSchema } from '@stonekeep/core/connector-config';
 import { stringify } from 'yaml';
+import { OFFLINE_NOTE } from './heuristic.js';
 import type { SchemaMetadata } from './metadata.js';
 import type { Proposal } from './proposal.js';
 
@@ -12,9 +13,34 @@ export interface RenderedProposal {
   warnings: string[];
 }
 
-const HEADER = `# stonekeep.connector.yaml — proposed by \`stonekeep setup\` from schema metadata only.
+type FileLang = 'pl' | 'en';
+
+/** The comments of the file, in the language of the project. Names of keys stay as the program reads them. */
+const WORDS = {
+  en: {
+    header: `# stonekeep.connector.yaml — proposed by \`stonekeep setup\` from schema metadata only.
 # Review every entry: the proposal is a starting point, not legal advice.
-`;
+`,
+    more: (n: number) => `[${n} more notes left out]`,
+    review: '# Review notes:',
+    reasons: (model: string) =>
+      `# The reasons under "retain" were written by the model ${model}. Check each one.`,
+    byModel: (model: string) =>
+      `# Notes written by the model ${model}, not by Stonekeep. They can be wrong:`,
+    offline: OFFLINE_NOTE,
+  },
+  pl: {
+    header: `# stonekeep.connector.yaml: propozycja polecenia \`stonekeep setup\`, tylko z nazw tabel i kolumn.
+# Sprawdź każdy wpis: to punkt wyjścia, a nie porada prawna.
+`,
+    more: (n: number) => `[pominięto kolejne uwagi: ${n}]`,
+    review: '# Uwagi do sprawdzenia:',
+    reasons: (model: string) => `# Powody pod "retain" napisał model ${model}. Sprawdź każdy.`,
+    byModel: (model: string) =>
+      `# Te uwagi napisał model ${model}, a nie Stonekeep. Mogą być błędne:`,
+    offline: 'Propozycja z reguł programu, bez sieci: sprawdź każdy wpis przed użyciem.',
+  },
+} as const;
 
 const MAX_NOTES = 20;
 const MAX_TEXT = 300;
@@ -30,18 +56,18 @@ function renderNotes(
   notes: readonly string[],
   model: string | undefined,
   reasons: boolean,
+  lang: FileLang,
 ): string {
-  const lines = notes.slice(0, MAX_NOTES).map((n) => `#  - ${modelText(n)}\n`);
-  if (notes.length > MAX_NOTES)
-    lines.push(`#  - [${notes.length - MAX_NOTES} more notes left out]\n`);
-  if (model === undefined) return lines.length > 0 ? `# Review notes:\n${lines.join('')}` : '';
+  const w = WORDS[lang];
+  // the note of the local rules is a sentence of this program; a note of a model stays as it wrote it
+  const lines = notes
+    .slice(0, MAX_NOTES)
+    .map((n) => `#  - ${model === undefined && n === OFFLINE_NOTE ? w.offline : modelText(n)}\n`);
+  if (notes.length > MAX_NOTES) lines.push(`#  - ${w.more(notes.length - MAX_NOTES)}\n`);
+  if (model === undefined) return lines.length > 0 ? `${w.review}\n${lines.join('')}` : '';
   return (
-    (reasons
-      ? `# The reasons under "retain" were written by the model ${modelText(model)}. Check each one.\n`
-      : '') +
-    (lines.length > 0
-      ? `# Notes written by the model ${modelText(model)}, not by Stonekeep. They can be wrong:\n${lines.join('')}`
-      : '')
+    (reasons ? `${w.reasons(modelText(model))}\n` : '') +
+    (lines.length > 0 ? `${w.byModel(modelText(model))}\n${lines.join('')}` : '')
   );
 }
 
@@ -55,7 +81,7 @@ export function renderProposal(
   proposal: Proposal,
   metadata: SchemaMetadata,
   existing?: Record<string, unknown>,
-  options: { model?: string } = {},
+  options: { model?: string; lang?: FileLang } = {},
 ): RenderedProposal {
   const warnings: string[] = [];
   const cols = new Map(
@@ -137,6 +163,11 @@ export function renderProposal(
     for (const i of valid.error.issues) warnings.push(`invalid: ${i.path.join('.')}: ${i.message}`);
   }
   const reasons = Object.values(tables).some((t) => t.retain !== undefined);
-  const notes = renderNotes(proposal.notes, options.model, reasons);
-  return { config, yaml: `${HEADER}${notes}${stringify(config, { lineWidth: 0 })}`, warnings };
+  const lang = options.lang ?? 'en';
+  const notes = renderNotes(proposal.notes, options.model, reasons, lang);
+  return {
+    config,
+    yaml: `${WORDS[lang].header}${notes}${stringify(config, { lineWidth: 0 })}`,
+    warnings,
+  };
 }
