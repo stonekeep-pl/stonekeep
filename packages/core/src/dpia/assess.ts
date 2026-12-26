@@ -10,6 +10,7 @@
 import { createHash } from 'node:crypto';
 import { StonekeepError } from '../errors.js';
 import { UNSAFE_TEXT } from '../policy.js';
+import { dataCategoryLabel } from '../ropa-render.js';
 import { compareStrings } from '../text.js';
 import { screen, type ScreeningResult } from './criteria.js';
 import {
@@ -24,13 +25,20 @@ import {
   type SnapshotContent,
 } from './facts.js';
 import {
+  measurePlanned,
   measureText,
   type Assessment,
   type DpiaFile,
   type ReviewTopic,
   type StoredRisk,
 } from './file.js';
-import { OWN_RISK_NEED, riskRule, suggestRisks, type RiskSuggestion } from './risks.js';
+import {
+  OWN_RISK_NEED,
+  riskRule,
+  suggestRisks,
+  type RiskSuggestion,
+  type Screened,
+} from './risks.js';
 
 export interface Question {
   id: string;
@@ -40,8 +48,12 @@ export interface Question {
   legal: string;
   need: Need;
   /** Asked only when this holds. */
-  when?: (facts: ActivityFacts) => boolean;
+  when?: (facts: ActivityFacts, screened: Screened) => boolean;
 }
+
+/** The report of the code is missing or says itself that it left places out. */
+export const pathsIncomplete = (facts: ActivityFacts): boolean =>
+  !facts.pathsKnown || facts.pathGaps.length > 0;
 
 export const QUESTIONS: readonly Question[] = [
   {
@@ -71,6 +83,30 @@ export const QUESTIONS: readonly Question[] = [
     when: (facts) => facts.legalBasis.includes('legitimate_interests'),
   },
   {
+    id: 'tajemnica',
+    title: 'Tajemnica zawodowa (art. 9 ust. 3 RODO)',
+    ask: 'Rejestr podaje przesłankę z art. 9 ust. 2 lit. h. Kto przetwarza te dane albo na czyją odpowiedzialność i z jakiego przepisu wynika jego obowiązek zachowania tajemnicy?',
+    legal: 'art. 9 ust. 2 lit. h i ust. 3 RODO',
+    need: { fields: ['health', 'special_category'], parts: ['specialConditions', 'recipient'] },
+    when: (facts) => facts.specialConditions.includes('health_care'),
+  },
+  {
+    id: 'art22',
+    title: 'Decyzje zautomatyzowane (art. 22 RODO)',
+    ask: 'Który wyjątek z art. 22 ust. 2 RODO pozwala na decyzję bez udziału człowieka: umowa (lit. a), przepis prawa (lit. b) czy wyraźna zgoda (lit. c)? Prawnie uzasadniony interes takim wyjątkiem nie jest. Jak osoba może uzyskać interwencję człowieka, przedstawić swoje stanowisko i zakwestionować decyzję (art. 22 ust. 3)?',
+    legal: 'art. 22 ust. 1 do 4 RODO',
+    need: { fields: 'categories', parts: ['legalBasis', 'purposes'] },
+    when: (_facts, screened) => Object.hasOwn(screened.yes, 'decyzje-automatyczne'),
+  },
+  {
+    id: 'drogi',
+    title: 'Drogi danych w kodzie, których program nie sprawdził',
+    ask: 'Program nie ma pełnego raportu dróg danych w kodzie. Dokąd kod wysyła te dane poza bazę (logi, e-mail, usługi zewnętrzne, AI) i skąd to wiadomo: kto to sprawdził i jak?',
+    legal: 'art. 35 ust. 7 lit. a RODO',
+    need: { fields: 'categories', tables: true, parts: ['path', 'pathGaps', 'recipient'] },
+    when: (facts) => pathsIncomplete(facts),
+  },
+  {
     id: 'niezbednosc',
     title: 'Niezbędność i proporcjonalność',
     ask: 'Czy każda z tych danych jest potrzebna do celu? Czego nie dałoby się osiągnąć mniejszą ilością danych, krótszym przechowywaniem albo bez przekazywania ich dalej?',
@@ -81,7 +117,8 @@ export const QUESTIONS: readonly Question[] = [
     id: 'prawa',
     title: 'Prawa osób',
     ask: 'Jak osoby dowiadują się o przetwarzaniu i jak realizujecie ich prawa: dostęp, sprostowanie, usunięcie, sprzeciw?',
-    legal: 'art. 35 ust. 7 lit. d RODO, art. 12 do 22 RODO',
+    legal:
+      'art. 35 ust. 7 lit. b RODO; WP 248 rev.01, załącznik 2: środki służące prawom osób; art. 12 do 22 RODO',
     need: { tables: true, parts: ['recipient', 'legalBasis'] },
   },
   {
@@ -125,6 +162,12 @@ export const REVIEW_QUESTIONS: readonly {
     said: 'doszedł dostawca albo odbiorca, którego nie ma w rejestrze; dopisz go do stonekeep.ropa.yaml',
     keys: ['opis', 'prawa'],
   },
+  {
+    id: 'odstepstwo',
+    ask: 'Czy przetwarzanie odbiega od tego, co opisuje ocena (np. środek nie działa, dane trafiają gdzie indziej, są przechowywane dłużej)?',
+    said: 'przetwarzanie odbiega od tego, co opisuje ocena (art. 35 ust. 11 RODO)',
+    keys: ['opis', 'niezbednosc'],
+  },
 ];
 
 /** A planned measure: not in place yet. */
@@ -134,8 +177,8 @@ export interface OpenMeasure {
   /** Its number in the list of the risk, from 1. */
   no: number;
   text: string;
-  owner?: string | undefined;
-  due?: string | undefined;
+  owner: string;
+  due: string;
   overdue: boolean;
 }
 
@@ -183,8 +226,14 @@ export interface ActivityStatus {
   risks: RiskStatus[];
   /** Changes that make no answer older but that the reader should know: a renamed table. */
   notes: string[];
-  /** Measures that carry a deadline or an owner: planned, not in place yet. */
+  /** Measures that carry a deadline and an owner: planned, not in place yet. */
   openMeasures: OpenMeasure[];
+  /** Tables with personal data that no activity names and no foreign key joins to an assessed one. */
+  outside: string[];
+  /** Roles that wrote answers or assessed risks, oldest first. */
+  assessors: string[];
+  /** The role that gave the advice of the officer also wrote these parts. */
+  dpoAlsoWrote: string[];
   /** The day of the next review a person set, when one is set. */
   reviewUntil: string | undefined;
   /** For an activity that left the record: where its fields are today. */
@@ -198,16 +247,90 @@ const hash12 = (value: unknown): string =>
 const sortedEntries = <T>(record: Readonly<Record<string, T>>): [string, T][] =>
   Object.entries(record).sort(([a], [b]) => compareStrings(a, b));
 
-/** What the opinion of the officer and the question of Art. 36 were given on. */
-export const coversAnswers = (a: Assessment): string =>
+/**
+ * Fingerprints. Each entry of a person that rests on other entries carries the fingerprint of what it
+ * was given on and of itself: the role, the day and the words. A change by hand of any of them shows up
+ * as "to confirm again". A fingerprint is no signature: whoever edits the file can compute it anew. Who
+ * wrote an entry and when is proven by the history of the repository and by nothing in this file.
+ */
+const stateless = (r: StoredRisk): unknown => {
+  const { nowLikelihood: _l, nowSeverity: _s, ...rest } = r;
+  return { ...rest, measures: r.measures.map(measureText) };
+};
+/** What the advice of the officer is about: the answers and the risks, without who carries a measure out. */
+export const coversContent = (a: Assessment): string =>
   hash12([
     sortedEntries(a.answers),
-    // who carries out a measure and until when is not what the officer gave an opinion on
-    sortedEntries(a.risks).map(([id, r]) => [id, { ...r, measures: r.measures.map(measureText) }]),
+    sortedEntries(a.risks).map(([id, r]) => [id, stateless(r)]),
+    a.otherRisks ?? null,
   ]);
-/** What the closing decision was taken on. */
-export const coversAll = (a: Assessment): string =>
-  hash12([coversAnswers(a), a.dpo ?? null, a.priorConsultation ?? null]);
+/** The same with the state of every measure: in place, or planned by whom and until when. */
+export const coversState = (a: Assessment): string =>
+  hash12([sortedEntries(a.answers), sortedEntries(a.risks), a.otherRisks ?? null]);
+
+type Stamp = { by: string; on: string };
+export const sealNeed = (d: {
+  answer: string;
+  reason: string;
+  by: string;
+  on: string;
+  indicated: readonly string[];
+}): string => hash12(['need', d.answer, d.reason, d.by, d.on, [...d.indicated].sort()]);
+export const sealDpo = (
+  a: Assessment,
+  d: Stamp & { opinion?: string | undefined; none?: true | undefined },
+): string => hash12(['dpo', coversContent(a), d.opinion ?? null, d.none ?? null, d.by, d.on]);
+export const sealResponse = (
+  dpo: Stamp & { opinion?: string | undefined },
+  r: Stamp & { answer: string; reason?: string | undefined },
+): string =>
+  hash12(['response', dpo.opinion ?? null, dpo.by, dpo.on, r.answer, r.reason ?? null, r.by, r.on]);
+export const sealConsultation = (
+  a: Assessment,
+  d: Stamp & { answer: string; reason: string },
+): string => hash12(['art36', coversState(a), d.answer, d.reason, d.by, d.on]);
+export const sealDecision = (a: Assessment, d: Stamp): string =>
+  hash12(['decision', coversState(a), a.dpo ?? null, a.priorConsultation ?? null, d.by, d.on]);
+
+/**
+ * A role that says "data protection officer". The officer advises on the assessment and monitors it
+ * (Art. 39(1)(c)); the controller carries it out and decides (Art. 35(1) and (2)), and the other duties
+ * of the officer must not lead to a conflict of interests (Art. 38(6)).
+ */
+const DPO_ROLE = /^(iod|dpo|abi)$|\binspektor(ka|a|em|ką)?\s+ochrony\s+danych\b|\biod\b/i;
+const sameRole = (a: string, b: string): boolean =>
+  a.trim().toLowerCase() === b.trim().toLowerCase();
+/** The role of the officer in this assessment: the one that gave the advice, or any that is named so. */
+export const actsAsDpo = (a: Assessment, role: string): boolean =>
+  DPO_ROLE.test(role.trim()) || (a.dpo?.opinion !== undefined && sameRole(a.dpo.by, role));
+export const DPO_DECIDES =
+  'inspektor ochrony danych doradza i monitoruje (art. 39 ust. 1 lit. c RODO), a ocenę przeprowadza i decyzje podejmuje administrator (art. 35 ust. 1 i 2); zadania inspektora nie mogą powodować konfliktu interesów (art. 38 ust. 6)';
+
+/** Today's values of a risk: with the measures that work. */
+export const valuesToday = (
+  r: StoredRisk,
+): { likelihood: 1 | 2 | 3 | 4; severity: 1 | 2 | 3 | 4 } | undefined => {
+  const likelihood = r.nowLikelihood ?? r.residualLikelihood;
+  const severity = r.nowSeverity ?? r.residualSeverity;
+  return likelihood === undefined || severity === undefined ? undefined : { likelihood, severity };
+};
+
+/** The questions of the pre-check answered "yes", each with where the answer comes from. */
+export function screenedOf(screening: ScreeningResult, assessment: Assessment): Screened {
+  return {
+    yes: Object.fromEntries(
+      screening.questions
+        .filter((q) => q.state === 'tak')
+        .map((q) => {
+          const given = assessment.screening.answers[q.question.id];
+          return [
+            q.question.id,
+            q.fromFacts || given === undefined ? 'z projektu' : `${given.by}, ${given.on}`,
+          ];
+        }),
+    ),
+  };
+}
 
 const ISSUE_PL: Readonly<Record<string, (subject: string) => string>> = {
   todo: (s) => `w rejestrze czynności zostało TODO: ${s}`,
@@ -234,6 +357,7 @@ function statusOf(
   project: ProjectFacts,
   holders: (field: string) => string[],
   today: string | undefined,
+  inFile: boolean,
 ): Omit<ActivityStatus, 'id' | 'name' | 'facts' | 'assessment'> {
   const review = assessment.review;
   /** What a person reported in the last review about this answer. */
@@ -284,6 +408,11 @@ function statusOf(
     });
 
   const screening = screen(facts, assessment.screening.answers);
+  const screened = screenedOf(screening, assessment);
+  const dpoDecides = (by: string | undefined): string[] =>
+    by !== undefined && actsAsDpo(assessment, by)
+      ? [`wpisała to rola „${by}”: ${DPO_DECIDES}. Zapisz to w roli administratora`]
+      : [];
   const need = assessment.screening.decision;
   if (need === undefined)
     items.push({
@@ -298,12 +427,23 @@ function statusOf(
   else {
     const came = screening.indicated.filter((c) => !need.indicated.includes(c));
     const went = need.indicated.filter((c) => !screening.indicated.includes(c));
+    const edited =
+      need.covers !== undefined && need.covers !== sealNeed(need)
+        ? [
+            'wpis zmieniono w pliku po zapisaniu (odcisk się nie zgadza); zapisz decyzję jeszcze raz',
+          ]
+        : [];
+    const whyNeed = [...edited, ...dpoDecides(need.by)];
     items.push({
       key: 'potrzeba',
       group: 'wstepna',
       label: `Decyzja, czy przeprowadzić ocenę skutków: ${need.answer}`,
-      state: came.length + went.length + reported('potrzeba').length > 0 ? 'nieaktualne' : 'ok',
+      state:
+        came.length + went.length + reported('potrzeba').length + whyNeed.length > 0
+          ? 'nieaktualne'
+          : 'ok',
       why: [
+        ...whyNeed,
         ...(came.length > 0
           ? [`od dnia decyzji doszły spełnione kryteria: ${came.join(', ')}`]
           : []),
@@ -322,7 +462,7 @@ function statusOf(
   if (started) {
     for (const q of QUESTIONS) {
       const stored = Object.hasOwn(assessment.answers, q.id) ? assessment.answers[q.id] : undefined;
-      if (q.when !== undefined && !q.when(facts) && stored === undefined) continue;
+      if (q.when !== undefined && !q.when(facts, screened) && stored === undefined) continue;
       if (stored === undefined) {
         items.push({ key: q.id, group: 'opis', label: q.title, state: 'brak', why: [q.ask] });
         continue;
@@ -339,7 +479,7 @@ function statusOf(
       });
     }
 
-    const suggested = suggestRisks(facts);
+    const suggested = suggestRisks(facts, screened);
     const ids = [
       ...suggested.map((s) => s.id),
       ...Object.keys(assessment.risks).filter((id) => !suggested.some((s) => s.id === id)),
@@ -370,6 +510,11 @@ function statusOf(
             stored.severity !== undefined &&
             stored.residualLikelihood !== undefined &&
             stored.residualSeverity !== undefined);
+        // "it does not occur here" was said of these facts: of other facts it has to be said anew
+        if (stored.notApplicable !== undefined && why.length > 0)
+          why.push(
+            'odpowiedź „nie występuje” dotyczyła poprzedniego stanu: tej nie można potwierdzić, trzeba odpowiedzieć na nowo',
+          );
         item = {
           key: `ryzyko:${id}`,
           group: 'ryzyko',
@@ -384,6 +529,25 @@ function statusOf(
       risks.push({ id, suggestion, stored, title, harm, item });
     }
 
+    {
+      const other = assessment.otherRisks;
+      const why = other === undefined ? [] : older(other.facts, OWN_RISK_NEED);
+      items.push({
+        key: 'inne-ryzyka',
+        group: 'ryzyko',
+        label: 'Czy są inne ryzyka dla osób, których program nie zaproponował',
+        state: other === undefined ? 'brak' : why.length > 0 ? 'nieaktualne' : 'ok',
+        why:
+          other === undefined
+            ? [
+                `dodaj własne ryzyko (stonekeep dpia ryzyko ${facts.id} --dodaj "…") albo zapisz, że innych nie ma: stonekeep dpia ryzyko ${facts.id} --innych-nie-ma --role <rola>`,
+              ]
+            : why,
+        by: other?.by,
+        on: other?.on,
+      });
+    }
+
     const base = items.filter((i) => i.group === 'opis' || i.group === 'ryzyko');
     const unsettled = base.filter((i) => i.state !== 'ok').map((i) => i.label);
     const dependent = (
@@ -394,6 +558,7 @@ function statusOf(
       covers: string,
       extra: string[],
       missing: string,
+      decides = true,
     ): void => {
       if (stored === undefined) {
         items.push({ key, group, label, state: 'brak', why: [missing] });
@@ -404,8 +569,11 @@ function statusOf(
           ? [`zależy od części, które nie są gotowe: ${[...unsettled, ...extra].join('; ')}`]
           : []),
         ...(stored.covers !== covers
-          ? ['od tego dnia zmieniły się odpowiedzi albo oceny ryzyka, których to dotyczy']
+          ? [
+              'od tego dnia zmieniły się odpowiedzi, oceny ryzyka albo stan środków, których to dotyczy, albo sam wpis zmieniono w pliku',
+            ]
           : []),
+        ...(decides ? dpoDecides(stored.by) : []),
       ];
       items.push({
         key,
@@ -422,12 +590,28 @@ function statusOf(
       'udzial',
       'Konsultacja z inspektorem ochrony danych (art. 35 ust. 2 RODO)',
       assessment.dpo,
-      coversAnswers(assessment),
+      assessment.dpo === undefined ? '' : sealDpo(assessment, assessment.dpo),
       [],
       project.dpo !== undefined && !project.dpo.name.trim().startsWith('TODO')
         ? `rejestr wymienia inspektora: zapisz jego zalecenia, stonekeep dpia iod ${facts.id} "…" --role IOD`
         : `zapisz zalecenia inspektora albo to, że go nie wyznaczono: stonekeep dpia iod ${facts.id} --brak-iod --role <rola>`,
+      false,
     );
+    if (assessment.dpo?.opinion !== undefined)
+      dependent(
+        'stanowisko',
+        'udzial',
+        'Czy administrator przyjmuje zalecenia inspektora',
+        assessment.dpo.response,
+        assessment.dpo.response === undefined
+          ? ''
+          : sealResponse(assessment.dpo, assessment.dpo.response),
+        // an answer to advice that itself waits for the officer answers nothing yet
+        items.some((i) => i.key === 'iod' && i.state !== 'ok')
+          ? ['zalecenia inspektora czekają na potwierdzenie']
+          : [],
+        `odpowiada administrator, nie inspektor: stonekeep dpia stanowisko ${facts.id} tak|nie --role <rola> [--reason "dlaczego nie"]`,
+      );
     dependent(
       'konsultacje',
       'udzial',
@@ -435,7 +619,9 @@ function statusOf(
       assessment.priorConsultation?.answer === 'nie-ustalono'
         ? undefined
         : assessment.priorConsultation,
-      coversAnswers(assessment),
+      assessment.priorConsultation === undefined
+        ? ''
+        : sealConsultation(assessment, assessment.priorConsultation),
       [],
       assessment.priorConsultation?.answer === 'nie-ustalono'
         ? 'odpowiedź „nie ustalono” zostawia pytanie otwarte'
@@ -450,7 +636,7 @@ function statusOf(
       'decyzja',
       'Decyzja administratora o zakończeniu oceny',
       assessment.decision,
-      coversAll(assessment),
+      assessment.decision === undefined ? '' : sealDecision(assessment, assessment.decision),
       before,
       `gdy wszystko wyżej jest gotowe: stonekeep dpia zakoncz ${facts.id} --role <rola>`,
     );
@@ -458,7 +644,7 @@ function statusOf(
 
   const openMeasures: OpenMeasure[] = risks.flatMap((r) =>
     (r.stored?.measures ?? []).flatMap((m, i): OpenMeasure[] =>
-      typeof m === 'string' || (m.due === undefined && m.owner === undefined)
+      !measurePlanned(m)
         ? []
         : [
             {
@@ -468,7 +654,7 @@ function statusOf(
               text: m.text,
               owner: m.owner,
               due: m.due,
-              overdue: today !== undefined && m.due !== undefined && m.due < today,
+              overdue: today !== undefined && m.due < today,
             },
           ],
     ),
@@ -480,7 +666,7 @@ function statusOf(
       label: `Środek „${m.text}” (ryzyko: ${m.riskTitle})`,
       state: 'nieaktualne',
       why: [
-        `termin ${m.due ?? ''} minął${m.owner !== undefined ? `, odpowiada: ${m.owner}` : ''}. Gdy środek działa: stonekeep dpia ryzyko ${facts.id} ${m.risk} --wykonano ${m.no} --role <rola>. Gdy nie: oceń ryzyko ponownie z nowym terminem`,
+        `termin ${m.due} minął, odpowiada: ${m.owner}. Gdy środek działa: stonekeep dpia ryzyko ${facts.id} ${m.risk} --wykonano ${m.no} --role <rola>. Gdy nie: oceń ryzyko ponownie z nowym terminem`,
       ],
     });
   if (review !== undefined) {
@@ -492,13 +678,48 @@ function statusOf(
       state: passed ? 'nieaktualne' : 'ok',
       why: passed
         ? [
-            `termin przeglądu minął ${review.until}. Po przeglądzie: stonekeep dpia przeglad ${facts.id} --do <data> --skala tak|nie --uzycie tak|nie --dostawca tak|nie --role <rola>`,
+            `termin przeglądu minął ${review.until}. Po przeglądzie: stonekeep dpia przeglad ${facts.id} --do <data> --skala tak|nie --uzycie tak|nie --dostawca tak|nie --odstepstwo tak|nie --role <rola>`,
           ]
         : [],
       by: review.by,
       on: review.on,
     });
   }
+
+  // personal data beside the tables of this activity that the record does not name
+  if (inFile)
+    for (const out of project.outside.filter((o) => o.joined.some((j) => j.activity === facts.id)))
+      items.push({
+        key: `rejestr:poza:${out.table}`,
+        group: 'rejestr',
+        label: `Tabela ${out.table} z danymi osobowymi jest poza rejestrem`,
+        state: 'nieaktualne',
+        why: [
+          `klucz obcy łączy ją z tabelą tej czynności (${out.joined
+            .filter((j) => j.activity === facts.id)
+            .map((j) => j.table)
+            .join(', ')}), a żadna czynność jej nie wymienia: ${out.fields
+            .slice(0, 6)
+            .map((f) => `${f.id} („${dataCategoryLabel('pl', f.category)}”, ${f.where})`)
+            .join(
+              ', ',
+            )}${out.fields.length > 6 ? ` i jeszcze ${out.fields.length - 6}` : ''}. Ocena tych danych nie obejmuje. Dopisz tabelę do czynności w stonekeep.ropa.yaml albo popraw mapę danych`,
+        ],
+      });
+
+  const wrote = [
+    ...Object.values(assessment.screening.answers).map(
+      (x) => [x.on, x.by, 'wstępna ocena'] as const,
+    ),
+    ...sortedEntries(assessment.answers).map(([id, x]) => [x.on, x.by, id] as const),
+    ...sortedEntries(assessment.risks).map(([id, x]) => [x.on, x.by, `ryzyko:${id}`] as const),
+  ].sort(([a], [b]) => compareStrings(a, b));
+  const assessors = [...new Set(wrote.map(([, by]) => by))];
+  const dpo = assessment.dpo;
+  const dpoAlsoWrote =
+    dpo?.opinion === undefined
+      ? []
+      : [...new Set(wrote.filter(([, by]) => sameRole(by, dpo.by)).map(([, , what]) => what))];
 
   const decided = items.find((i) => i.key === 'potrzeba');
   const state: AssessmentState =
@@ -520,6 +741,9 @@ function statusOf(
     risks,
     notes: [...notes],
     openMeasures,
+    outside: project.outside.filter((o) => o.joined.length === 0).map((o) => o.table),
+    assessors,
+    dpoAlsoWrote,
     reviewUntil: review?.until,
     movedTo: [],
     fieldsNowhere: 0,
@@ -548,6 +772,7 @@ export function assess(project: ProjectFacts, file: DpiaFile, today?: string): A
         project,
         holders,
         today,
+        assessment !== undefined,
       ),
     };
   });
@@ -585,6 +810,9 @@ export function assess(project: ProjectFacts, file: DpiaFile, today?: string): A
       risks: [],
       notes: [],
       openMeasures: [],
+      outside: [],
+      assessors: [],
+      dpoAlsoWrote: [],
       reviewUntil: undefined,
       movedTo,
       fieldsNowhere: nowhere,

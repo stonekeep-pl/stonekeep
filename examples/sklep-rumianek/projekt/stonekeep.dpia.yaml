@@ -5,6 +5,8 @@
 # on     dzień odpowiedzi
 # facts  numer stanu faktów z listy „facts” tej czynności: co program widział w projekcie tego dnia
 # review until  dzień, do którego człowiek przegląda ocenę ponownie (art. 35 ust. 11 RODO)
+# covers odcisk tego, na czym oparto wpis. Zmiana wpisu ręką zmienia odcisk i program prosi o ponowne
+#        potwierdzenie. Odcisk to nie podpis: kto i kiedy wpisał, dowodzi historia repozytorium
 
 # Faktów (pola, odbiorcy, okresy) tu nie poprawiajcie: pochodzą z mapy danych i z rejestru czynności.
 # Po zmianie w projekcie `stonekeep dpia sprawdz` powie, które odpowiedzi trzeba przejrzeć jeszcze raz.
@@ -16,82 +18,93 @@ assessments:
       answers:
         duza-skala:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
           note: około 400 zleceń rocznie, jeden sklep
         osoby-wymagajace-ochrony:
           answer: tak
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
           note: pacjenci, w tym osoby starsze
         ocena:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         decyzje-automatyczne:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         monitorowanie:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         monitorowanie-miejsc-publicznych:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         biometria:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         genetyka:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         laczenie-zbiorow:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         zaleznosc-od-oceniajacego:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         nowe-rozwiazania:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         blokada-prawa-lub-uslugi:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         lokalizacja:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
       decision:
         answer: tak
-        reason: "Dane o zdrowiu pacjentów, czyli osób wymagających szczególnej opieki: dwa kryteria z wytycznych WP 248."
+        reason: "Dane o zdrowiu i osoby wymagające szczególnej opieki: dwa różne kryteria. Oceny nie robi za nas inspektor; przeprowadza ją kierownik sklepu, decyduję ja."
         by: właściciel sklepu
         on: 2026-12-21
         indicated:
           - uodo-4
           - wp248-4
           - wp248-7
+        covers: a1593a19b33f
     dpo:
-      opinion: Bez zastrzeżeń. Zalecam przegląd uprawnień do zleceń co pół roku.
+      opinion: "Zalecam: 1) potwierdzić u prawnika przesłankę z art. 9 ust. 2, bo sklep nie jest podmiotem leczniczym; 2) przegląd uprawnień do zleceń co pół roku; 3) pseudonimizację rozpoznań w bazie."
       by: IOD
       on: 2026-12-21
-      covers: bf8356cba35c
+      covers: 43b2dcef6a2a
+      response:
+        answer: nie
+        reason: "Zalecenia 1 i 2 przyjmujemy: opinia prawna do 31 stycznia 2027 r., przegląd uprawnień w czerwcu i grudniu. Zalecenia 3 nie przyjmujemy teraz: platforma sklepu nie pozwala trzymać rozpoznań osobno; wrócimy do tego przy przeglądzie oceny."
+        by: właściciel sklepu
+        on: 2026-12-21
+        covers: 04f567d93b3b
     priorConsultation:
       answer: nie
-      reason: Po zastosowaniu środków żadne ryzyko nie ma jednocześnie istotnego prawdopodobieństwa i istotnej wagi.
+      reason: Ujawnienie rozpoznania miałoby skutek nieodwracalny (waga 4), ale rozpoznanie widzą dwie osoby i tylko w widoku zlecenia. Do 31 marca 2027 r. PESEL nie jest szyfrowany w bazie; uwzględnia to wartość na dziś. Żadne ryzyko nie ma dziś obu wartości co najmniej 3.
       by: właściciel sklepu
       on: 2026-12-21
-      covers: bf8356cba35c
+      covers: 49229d286878
     decision:
       by: właściciel sklepu
       on: 2026-12-21
-      covers: 1a706016cbd4
+      covers: 3874609d3c2c
+    otherRisks:
+      by: kierownik sklepu
+      on: 2026-12-21
+      facts: 1
     facts:
       - id: 1
         on: 2026-12-21
@@ -108,21 +121,25 @@ assessments:
           zlecenia_nfz.rozpoznanie_choroby: health
         extraCategories: []
         recipients:
+          - Dostawca hostingu (podmiot przetwarzający, przykład)
+          - Dostawca platformy sklepu (podmiot przetwarzający, przykład)
           - Narodowy Fundusz Zdrowia
         transfers: []
         retention: 5 lat od końca roku, w którym zrealizowano zlecenie (przykład)
         measures:
           - Dostęp do panelu sklepu po zalogowaniu dwuetapowym
           - Szyfrowanie bazy danych i kopii zapasowych
+        specialConditions:
+          - health_care
     review:
       until: 2027-12-21
-      by: IOD
+      by: właściciel sklepu
       on: 2026-12-21
       changes: {}
       open: []
     answers:
       opis:
-        text: Pacjent albo osoba przez niego upoważniona podaje numer zlecenia i PESEL. Sklep pobiera zlecenie z systemu NFZ, wydaje wyrób i rozlicza refundację. Dostęp mają dwie osoby z obsługi zleceń.
+        text: "Dane pochodzą z dwóch źródeł: numer zlecenia i PESEL podaje pacjent albo osoba, którą upoważnił, a treść zlecenia (w tym rozpoznanie) sklep pobiera z systemu NFZ. Zlecenie wystawia osoba uprawniona, np. lekarz; NFZ je potwierdza i rozlicza refundację. Sklep wydaje wyrób i przekazuje NFZ dane o realizacji. Baza działa u dostawcy hostingu, panel zleceń jest częścią platformy sklepu; obaj dostawcy przetwarzają dane na podstawie umów powierzenia. Dostęp do zleceń mają dwie osoby z obsługi. Dane są usuwane po 5 latach od końca roku realizacji."
         by: kierownik sklepu
         on: 2026-12-21
         facts: 1
@@ -131,19 +148,29 @@ assessments:
         by: kierownik sklepu
         on: 2026-12-21
         facts: 1
+      tajemnica:
+        text: "Zlecenia obsługują dwie osoby, które podpisały zobowiązanie do zachowania poufności. Przepisu, z którego wynikałaby ich tajemnica zawodowa, nie umiem wskazać. Pytanie do inspektora: czy lit. h jest tu właściwą przesłanką."
+        by: kierownik sklepu
+        on: 2026-12-21
+        facts: 1
+      drogi:
+        text: "Raportu stonekeep flows jeszcze nie ma. Programista przejrzał kod 14 grudnia 2026 r.: dane zlecenia nie trafiają do logów ani do wiadomości e-mail; wiadomość do pacjenta zawiera tylko numer zamówienia. Poza bazą dane idą wyłącznie do systemu NFZ."
+        by: kierownik sklepu
+        on: 2026-12-21
+        facts: 1
       niezbednosc:
-        text: PESEL, rozpoznanie i numer zlecenia są wymagane do rozliczenia refundacji. Nie zbieramy niczego poza treścią zlecenia.
-        by: IOD
+        text: PESEL, rozpoznanie i numer zlecenia są wymagane do rozliczenia refundacji. Nie zbieramy niczego poza treścią zlecenia, a okres 5 lat wynika z rozliczeń z NFZ.
+        by: kierownik sklepu
         on: 2026-12-21
         facts: 1
       prawa:
         text: Klauzula informacyjna jest przy formularzu zlecenia. Wnioski osób obsługuje kierownik sklepu; usunięcie przed upływem 5 lat nie jest możliwe z powodu obowiązku rozliczeniowego.
-        by: IOD
+        by: kierownik sklepu
         on: 2026-12-21
         facts: 1
       opinie-osob:
         text: "Nie pytano pacjentów: zakres danych wynika z przepisów o refundacji i sklep nie może go zmienić."
-        by: IOD
+        by: kierownik sklepu
         on: 2026-12-21
         facts: 1
     risks:
@@ -155,27 +182,27 @@ assessments:
           - dostęp do zleceń tylko dla dwóch osób
         residualLikelihood: 2
         residualSeverity: 3
-        by: IOD
+        by: kierownik sklepu
         on: 2026-12-21
         facts: 1
       niepozadana-zmiana:
         likelihood: 2
         severity: 2
         measures:
-          - historia zmian zlecenia
-        residualLikelihood: 1
-        residualSeverity: 2
-        by: IOD
+          - "historia zmian zlecenia: błąd widać i można go cofnąć"
+        residualLikelihood: 2
+        residualSeverity: 1
+        by: kierownik sklepu
         on: 2026-12-21
         facts: 1
       utrata-danych:
         likelihood: 2
-        severity: 2
+        severity: 3
         measures:
-          - codzienna szyfrowana kopia zapasowa
-        residualLikelihood: 1
-        residualSeverity: 2
-        by: IOD
+          - codzienna szyfrowana kopia zapasowa, odtwarzana próbnie co kwartał
+        residualLikelihood: 2
+        residualSeverity: 1
+        by: kierownik sklepu
         on: 2026-12-21
         facts: 1
       zdrowie:
@@ -185,11 +212,11 @@ assessments:
           - rozpoznanie widoczne tylko w widoku zlecenia, nie na liście
         residualLikelihood: 1
         residualSeverity: 4
-        by: IOD
+        by: kierownik sklepu
         on: 2026-12-21
         facts: 1
       tozsamosc:
-        likelihood: 2
+        likelihood: 3
         severity: 3
         measures:
           - PESEL zamaskowany w panelu poza chwilą rozliczenia
@@ -198,13 +225,32 @@ assessments:
             due: 2027-03-31
         residualLikelihood: 1
         residualSeverity: 3
-        by: IOD
+        nowLikelihood: 2
+        nowSeverity: 3
+        by: kierownik sklepu
         on: 2026-12-21
         facts: 1
       dane-wrazliwe-u-odbiorcy:
-        measures: []
-        notApplicable: Jedynym odbiorcą jest NFZ, który i tak wystawił zlecenie i ma te dane.
-        by: IOD
+        likelihood: 2
+        severity: 3
+        measures:
+          - umowy powierzenia z dostawcą hostingu i z dostawcą platformy
+          - NFZ dostaje tylko dane wymagane do rozliczenia
+        residualLikelihood: 1
+        residualSeverity: 3
+        by: kierownik sklepu
+        on: 2026-12-21
+        facts: 1
+      wlasne-1:
+        title: Osoba odbierająca wyrób dowiaduje się o rozpoznaniu pacjenta
+        harm: Ktoś z rodziny albo sąsiad poznaje chorobę pacjenta wbrew jego woli.
+        likelihood: 2
+        severity: 3
+        measures:
+          - na dokumencie wydania nie ma rozpoznania ani numeru PESEL
+        residualLikelihood: 1
+        residualSeverity: 3
+        by: kierownik sklepu
         on: 2026-12-21
         facts: 1
   zamowienia:
@@ -212,59 +258,59 @@ assessments:
       answers:
         ocena:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         decyzje-automatyczne:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         monitorowanie:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         monitorowanie-miejsc-publicznych:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         dane-wrazliwe:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         biometria:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         genetyka:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         duza-skala:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         laczenie-zbiorow:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         osoby-wymagajace-ochrony:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         zaleznosc-od-oceniajacego:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         nowe-rozwiazania:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         blokada-prawa-lub-uslugi:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         lokalizacja:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
       decision:
         answer: nie
@@ -272,9 +318,10 @@ assessments:
         by: właściciel sklepu
         on: 2026-12-21
         indicated: []
+        covers: c38799b420a1
     review:
       until: 2027-12-21
-      by: IOD
+      by: właściciel sklepu
       on: 2026-12-21
       changes: {}
       open: []
@@ -283,59 +330,59 @@ assessments:
       answers:
         ocena:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         decyzje-automatyczne:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         monitorowanie:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         monitorowanie-miejsc-publicznych:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         dane-wrazliwe:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         biometria:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         genetyka:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         duza-skala:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         laczenie-zbiorow:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         osoby-wymagajace-ochrony:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         zaleznosc-od-oceniajacego:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         nowe-rozwiazania:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         blokada-prawa-lub-uslugi:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
         lokalizacja:
           answer: nie
-          by: IOD
+          by: kierownik sklepu
           on: 2026-12-21
       decision:
         answer: nie
@@ -343,9 +390,10 @@ assessments:
         by: właściciel sklepu
         on: 2026-12-21
         indicated: []
+        covers: 914a108060a6
     review:
       until: 2027-12-21
-      by: IOD
+      by: właściciel sklepu
       on: 2026-12-21
       changes: {}
       open: []

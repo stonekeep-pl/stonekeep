@@ -48,6 +48,18 @@ export const LEVEL_WORD_S: Readonly<Record<Level, string>> = {
 export const pointsToHighResidual = (likelihood: Level, severity: Level): boolean =>
   likelihood >= 3 && severity >= 3;
 
+/**
+ * A harm that cannot be undone stays one however seldom it happens: every risk whose severity after the
+ * measures is 4 is named beside the question about Art. 36 as well, also at likelihood 1 or 2.
+ */
+export const severeResidual = (severity: Level): boolean => severity === 4;
+
+/** What a person said in the pre-check, for the risks that follow from an answer and from no file. */
+export interface Screened {
+  /** The questions answered "yes", each with where the answer comes from. */
+  yes: Readonly<Record<string, string>>;
+}
+
 export interface RiskSuggestion {
   id: string;
   title: string;
@@ -64,7 +76,7 @@ interface RiskRule {
   harm: string;
   need: Need;
   /** The evidence, or undefined when the facts do not suggest it. */
-  when: (facts: ActivityFacts) => string[] | undefined;
+  when: (facts: ActivityFacts, screened: Screened) => string[] | undefined;
 }
 
 const shown = (ids: readonly string[], more = 5): string =>
@@ -107,6 +119,11 @@ function pathsOf(facts: ActivityFacts, kinds: readonly string[]): string[] | und
     )}`,
   ];
 }
+
+const answered = (question: string, screened: Screened): string[] | undefined =>
+  Object.hasOwn(screened.yes, question)
+    ? [`wstępna ocena, pytanie „${question}”: tak (${screened.yes[question] ?? ''})`]
+    : undefined;
 
 const UNSET = /^\s*(todo\b|nie ustalono|brak\b|bezterminowo|nie dotyczy)/i;
 
@@ -214,6 +231,20 @@ const RULES: readonly RiskRule[] = [
     when: (facts) => pathsOf(facts, ['analytics', 'external_service', 'unnamed', 'unknown']),
   },
   {
+    id: 'bledna-ocena',
+    title: 'Błędna albo dyskryminująca ocena osoby',
+    harm: 'Osoba zostaje oceniona gorzej, niż na to zasługuje, albo gorzej z powodu cechy, która nie powinna mieć znaczenia (wiek, płeć, zdrowie, pochodzenie), i nie wie dlaczego.',
+    need: { fields: 'categories', parts: ['purposes'] },
+    when: (_facts, screened) => answered('ocena', screened),
+  },
+  {
+    id: 'decyzja-bez-czlowieka',
+    title: 'Decyzja wobec osoby zapada bez udziału człowieka (art. 22 RODO)',
+    harm: 'Osoba traci umowę, usługę albo szansę przez decyzję, której nikt nie sprawdził, i nie ma komu przedstawić swojego stanowiska.',
+    need: { fields: 'categories', parts: ['purposes', 'legalBasis'] },
+    when: (_facts, screened) => answered('decyzje-automatyczne', screened),
+  },
+  {
     id: 'poza-eog',
     title: 'Dane w państwie spoza Europejskiego Obszaru Gospodarczego',
     harm: 'Osobie trudniej dochodzić swoich praw, a do danych mogą sięgać tamtejsze organy.',
@@ -240,9 +271,12 @@ const RULES: readonly RiskRule[] = [
 ];
 
 /** The risks the facts of today suggest, the general three first. */
-export function suggestRisks(facts: ActivityFacts): RiskSuggestion[] {
+export function suggestRisks(
+  facts: ActivityFacts,
+  screened: Screened = { yes: {} },
+): RiskSuggestion[] {
   return RULES.flatMap((rule) => {
-    const evidence = rule.when(facts);
+    const evidence = rule.when(facts, screened);
     return evidence === undefined
       ? []
       : [{ id: rule.id, title: rule.title, harm: rule.harm, evidence, need: rule.need }];

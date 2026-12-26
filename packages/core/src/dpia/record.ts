@@ -8,6 +8,7 @@ import { snapshotOf, type ActivityFacts } from './facts.js';
 import {
   REVIEW_TOPICS,
   factsRefFor,
+  measurePlanned,
   measureText,
   type Assessment,
   type ReviewTopic,
@@ -18,12 +19,17 @@ import {
 import {
   QUESTIONS,
   REVIEW_QUESTIONS,
+  DPO_DECIDES,
+  actsAsDpo,
   checkProse,
-  coversAll,
-  coversAnswers,
+  sealConsultation,
+  sealDecision,
+  sealDpo,
+  sealNeed,
+  sealResponse,
   type ActivityStatus,
 } from './assess.js';
-import { riskRule, suggestRisks } from './risks.js';
+import { riskRule } from './risks.js';
 
 export interface Who {
   by: string;
@@ -33,6 +39,14 @@ export interface Who {
 const refuse = (message: string): never => {
   throw new StonekeepError('CONFIG', message);
 };
+
+/** A decision is the controller's: the role of the officer, or the one that gave the advice, is refused. */
+function controllerOnly(a: Assessment, who: Who, what: string): void {
+  if (actsAsDpo(a, who.by))
+    refuse(
+      `${what} zapisuje administrator, a rola „${who.by}” to w tej ocenie inspektor ochrony danych: ${DPO_DECIDES}. Podaj rolę osoby, która decyduje w imieniu administratora.`,
+    );
+}
 
 /** An answer given or confirmed after a review no longer waits for the look that review asked for. */
 function settled(a: Assessment, key: string): Assessment {
@@ -79,18 +93,17 @@ export function decideNeed(
   reason: string | undefined,
   who: Who,
 ): Assessment {
+  controllerOnly(a, who, 'Decyzję, czy przeprowadzić ocenę,');
   const result = screen(facts, a.screening.answers);
+  const decision = {
+    answer,
+    reason: checkProse(reason, 'uzasadnienie decyzji (--reason)'),
+    ...who,
+    indicated: result.indicated,
+  };
   return {
     ...settled(a, 'potrzeba'),
-    screening: {
-      ...a.screening,
-      decision: {
-        answer,
-        reason: checkProse(reason, 'uzasadnienie decyzji (--reason)'),
-        ...who,
-        indicated: result.indicated,
-      },
-    },
+    screening: { ...a.screening, decision: { ...decision, covers: sealNeed(decision) } },
   };
 }
 
@@ -129,7 +142,20 @@ export interface RiskInput {
   measures?: StoredMeasure[] | undefined;
   residualLikelihood?: RiskLevel | undefined;
   residualSeverity?: RiskLevel | undefined;
+  /** Today, while a measure is not in place yet. */
+  nowLikelihood?: RiskLevel | undefined;
+  nowSeverity?: RiskLevel | undefined;
   notApplicable?: string | undefined;
+}
+
+/** A measure is a sentence a reader can check: a number alone names nothing. */
+function measureName(value: string): string {
+  const text = checkProse(value, 'środek (--srodek)', 400).replace(/\s+/g, ' ');
+  if (!/\p{L}{3}/u.test(text))
+    return refuse(
+      `„${text}” nie nazywa środka. Opisz go słowami, np. „szyfrowanie kopii zapasowych”.`,
+    );
+  return text;
 }
 
 /** A new id for a risk a person adds: `wlasne-1`. */
@@ -145,8 +171,7 @@ export function assessRisk(
   who: Who,
 ): Assessment {
   const before = Object.hasOwn(a.risks, id) ? a.risks[id] : undefined;
-  const suggested = suggestRisks(facts).some((s) => s.id === id) || riskRule(id) !== undefined;
-  const own = !suggested;
+  const own = riskRule(id) === undefined;
   if (own && before === undefined && input.title === undefined)
     return refuse(
       `Nie ma ryzyka „${id}”. Lista: stonekeep dpia ryzyka ${facts.id}. Własne ryzyko dodaje --dodaj "nazwa".`,
@@ -168,26 +193,24 @@ export function assessRisk(
     const severity = input.severity ?? before?.severity;
     if (likelihood === undefined || severity === undefined)
       return refuse(
-        'Podaj prawdopodobieństwo i wagę przed zastosowaniem środków: --prawdopodobienstwo 1-4 --waga 1-4. Skalę pokazuje: stonekeep dpia ryzyka.',
+        'Podaj prawdopodobieństwo i wagę przed zastosowaniem środków: --prawdopodobienstwo <1-4> --waga <1-4>. Skalę pokazuje: stonekeep dpia ryzyka.',
       );
     const measures = (input.measures ?? before?.measures ?? []).map((m): StoredMeasure => {
-      const text = checkProse(measureText(m), 'środek (--srodek)', 400).replace(/\s+/g, ' ');
-      if (typeof m === 'string' || (m.owner === undefined && m.due === undefined)) return text;
-      if (m.due !== undefined && m.due < who.on)
+      const text = measureName(measureText(m));
+      if (!measurePlanned(m)) return text;
+      if (m.due < who.on)
         return refuse(
           `Termin środka „${text}” (${m.due}) już minął. Podaj dzień, który nadejdzie.`,
         );
-      return {
-        text,
-        ...(m.owner !== undefined ? { owner: m.owner } : {}),
-        ...(m.due !== undefined ? { due: m.due } : {}),
-      };
+      return { text, owner: m.owner, due: m.due };
     });
+    const planned = measures.some(measurePlanned);
+    const working = measures.some((m) => !measurePlanned(m));
     const residualLikelihood = input.residualLikelihood ?? before?.residualLikelihood;
     const residualSeverity = input.residualSeverity ?? before?.residualSeverity;
     if (residualLikelihood === undefined || residualSeverity === undefined)
       return refuse(
-        'Podaj ocenę po zastosowaniu środków: --po-prawdopodobienstwo 1-4 --po-waga 1-4. Bez środków jest taka sama jak przed.',
+        'Podaj ocenę po zastosowaniu środków: --po-prawdopodobienstwo <1-4> --po-waga <1-4>. Bez środków jest taka sama jak przed.',
       );
     if (
       measures.length === 0 &&
@@ -198,6 +221,30 @@ export function assessRisk(
       );
     if (residualLikelihood > likelihood || residualSeverity > severity)
       return refuse('Po zastosowaniu środków ryzyko nie może być wyższe niż przed nimi.');
+    // a measure that does not work yet lowers nothing today: the two states are said apart
+    let now: { nowLikelihood: RiskLevel; nowSeverity: RiskLevel } | undefined;
+    if (planned) {
+      const nowLikelihood = input.nowLikelihood ?? (working ? undefined : likelihood);
+      const nowSeverity = input.nowSeverity ?? (working ? undefined : severity);
+      if (nowLikelihood === undefined || nowSeverity === undefined)
+        return refuse(
+          'Jeden ze środków jeszcze nie działa (--termin). Podaj też ocenę na dziś, ze środkami, które już działają: --dzis-prawdopodobienstwo <1-4> --dzis-waga <1-4>.',
+        );
+      if (!working && (nowLikelihood !== likelihood || nowSeverity !== severity))
+        return refuse(
+          'Żaden środek jeszcze nie działa, więc ocena na dziś jest taka sama jak przed środkami.',
+        );
+      if (nowLikelihood > likelihood || nowSeverity > severity)
+        return refuse('Ocena na dziś nie może być wyższa niż przed środkami.');
+      if (nowLikelihood < residualLikelihood || nowSeverity < residualSeverity)
+        return refuse(
+          'Ocena na dziś nie może być niższa niż ocena po wdrożeniu wszystkich środków.',
+        );
+      now = { nowLikelihood, nowSeverity };
+    } else if (input.nowLikelihood !== undefined || input.nowSeverity !== undefined)
+      return refuse(
+        'Ocenę na dziś (--dzis-…) podaje się tylko wtedy, gdy któryś środek jeszcze nie działa (--termin).',
+      );
     risk = {
       ...(title !== undefined ? { title: checkProse(title, 'nazwa ryzyka', 200) } : {}),
       ...(harm !== undefined ? { harm: checkProse(harm, 'skutek dla osoby (--skutek)') } : {}),
@@ -206,11 +253,18 @@ export function assessRisk(
       measures,
       residualLikelihood,
       residualSeverity,
+      ...now,
       ...who,
       facts: ref,
     };
   }
   return { ...a, facts: snapshots, risks: { ...a.risks, [id]: risk } };
+}
+
+/** "There are no other risks to people here": said by a person, on the facts of that day. */
+export function noOtherRisks(a: Assessment, facts: ActivityFacts, who: Who): Assessment {
+  const { ref, facts: snapshots } = onFacts(a, facts, who.on);
+  return { ...a, facts: snapshots, otherRisks: { ...who, facts: ref } };
 }
 
 export function setDpo(
@@ -220,16 +274,51 @@ export function setDpo(
 ): Assessment {
   if ((input.opinion !== undefined) === (input.none === true))
     return refuse('Podaj zalecenia inspektora jako tekst albo --brak-iod, jedno z dwóch.');
-  return {
-    ...a,
-    dpo: {
-      ...(input.none === true
-        ? { none: true as const }
-        : { opinion: checkProse(input.opinion, 'zalecenia inspektora') }),
-      ...who,
-      covers: coversAnswers(a),
-    },
+  if (input.none !== true) {
+    const decided = [
+      a.screening.decision !== undefined
+        ? ['decyzję, czy przeprowadzić ocenę', a.screening.decision.by]
+        : [],
+      a.priorConsultation !== undefined ? ['odpowiedź o art. 36', a.priorConsultation.by] : [],
+      a.decision !== undefined ? ['decyzję o zakończeniu', a.decision.by] : [],
+    ].filter(
+      ([, by]) => by !== undefined && by.trim().toLowerCase() === who.by.trim().toLowerCase(),
+    );
+    if (decided.length > 0)
+      return refuse(
+        `Rola „${who.by}” zapisała w tej ocenie ${decided.map(([what]) => what).join(' i ')}, więc nie może wydać zaleceń inspektora: ${DPO_DECIDES}.`,
+      );
+  }
+  const entry =
+    input.none === true
+      ? { none: true as const, ...who }
+      : { opinion: checkProse(input.opinion, 'zalecenia inspektora'), ...who };
+  return { ...a, dpo: { ...entry, covers: sealDpo(a, entry) } };
+}
+
+/** Does the controller follow the advice of the officer? A "no" needs the reason (WP 248 rev.01). */
+export function respondToDpo(
+  a: Assessment,
+  answer: 'tak' | 'nie',
+  reason: string | undefined,
+  who: Who,
+): Assessment {
+  const dpo = a.dpo;
+  if (dpo?.opinion === undefined)
+    return refuse(
+      'Nie ma jeszcze zaleceń inspektora: stonekeep dpia iod <czynność> "…" --role IOD.',
+    );
+  controllerOnly(a, who, 'Stanowisko wobec zaleceń inspektora');
+  if (answer === 'nie' && (reason ?? '').trim() === '')
+    return refuse('Gdy administrator nie przyjmuje zaleceń, zapisuje dlaczego: --reason "…".');
+  const response = {
+    answer,
+    ...(reason !== undefined && reason.trim() !== ''
+      ? { reason: checkProse(reason, 'uzasadnienie (--reason)') }
+      : {}),
+    ...who,
   };
+  return { ...a, dpo: { ...dpo, response: { ...response, covers: sealResponse(dpo, response) } } };
 }
 
 export function setPriorConsultation(
@@ -238,27 +327,52 @@ export function setPriorConsultation(
   reason: string | undefined,
   who: Who,
 ): Assessment {
-  return {
-    ...a,
-    priorConsultation: {
-      answer,
-      reason: checkProse(reason, 'uzasadnienie (--reason)'),
-      ...who,
-      covers: coversAnswers(a),
-    },
-  };
+  controllerOnly(a, who, 'Odpowiedź, czy pozostaje wysokie ryzyko (art. 36),');
+  const entry = { answer, reason: checkProse(reason, 'uzasadnienie (--reason)'), ...who };
+  return { ...a, priorConsultation: { ...entry, covers: sealConsultation(a, entry) } };
 }
 
-/** A planned measure is in place: its deadline and owner leave, the sentence and the assessment stay. */
-export function measureDone(a: Assessment, riskId: string, no: number): Assessment {
+/**
+ * A planned measure is in place: its deadline and owner leave, the sentence stays. While another one is
+ * still planned, the person says what the risk is today; with the last one, today is "after the measures".
+ */
+export function measureDone(
+  a: Assessment,
+  riskId: string,
+  no: number,
+  now?: { likelihood: RiskLevel; severity: RiskLevel },
+): Assessment {
   const risk = Object.hasOwn(a.risks, riskId) ? a.risks[riskId] : undefined;
   const measure = risk?.measures[no - 1];
   if (risk === undefined || measure === undefined)
     return refuse(`Ryzyko „${riskId}” nie ma środka numer ${no}.`);
-  if (typeof measure === 'string')
+  if (!measurePlanned(measure))
     return refuse(`Środek numer ${no} nie ma terminu ani osoby: jest zapisany jako działający.`);
   const measures = risk.measures.map((m, i) => (i === no - 1 ? measureText(m) : m));
-  return { ...a, risks: { ...a.risks, [riskId]: { ...risk, measures } } };
+  const { nowLikelihood: _l, nowSeverity: _s, ...rest } = risk;
+  if (!measures.some(measurePlanned)) {
+    if (now !== undefined)
+      return refuse('To był ostatni środek w toku: oceną na dziś jest odtąd ocena po środkach.');
+    return { ...a, risks: { ...a.risks, [riskId]: { ...rest, measures } } };
+  }
+  if (now === undefined)
+    return refuse(
+      'Inny środek tego ryzyka nadal nie działa. Podaj ocenę na dziś: --dzis-prawdopodobienstwo <1-4> --dzis-waga <1-4>.',
+    );
+  if (
+    now.likelihood > (risk.likelihood ?? 4) ||
+    now.severity > (risk.severity ?? 4) ||
+    now.likelihood < (risk.residualLikelihood ?? 1) ||
+    now.severity < (risk.residualSeverity ?? 1)
+  )
+    return refuse('Ocena na dziś leży między oceną przed środkami a oceną po wszystkich środkach.');
+  return {
+    ...a,
+    risks: {
+      ...a.risks,
+      [riskId]: { ...rest, measures, nowLikelihood: now.likelihood, nowSeverity: now.severity },
+    },
+  };
 }
 
 /**
@@ -320,7 +434,8 @@ export function close(a: Assessment, status: ActivityStatus, who: Who): Assessme
     throw new NotClosable(
       `Oceny nie można zakończyć. Zostało:\n${open.map((o) => `  - ${o}`).join('\n')}`,
     );
-  return { ...a, decision: { ...who, covers: coversAll(a) } };
+  controllerOnly(a, who, 'Decyzję o zakończeniu oceny');
+  return { ...a, decision: { ...who, covers: sealDecision(a, who) } };
 }
 
 /**
@@ -341,18 +456,41 @@ export function confirm(a: Assessment, facts: ActivityFacts, key: string, who: W
         : `Środka się nie potwierdza: stonekeep dpia ryzyko ${facts.id} <ryzyko> --wykonano <nr> --role <rola>`,
     );
   }
+  if (key.startsWith('rejestr:'))
+    return refuse('Tego nie potwierdza się tutaj: uzupełnij stonekeep.ropa.yaml albo mapę danych.');
+  if (key === 'inne-ryzyka') {
+    if (a.otherRisks === undefined) missing();
+    return noOtherRisks(a, facts, who);
+  }
   if (key === 'iod') {
     const d = a.dpo ?? missing();
-    return { ...a, dpo: { ...d, ...who, covers: coversAnswers(a) } };
+    if (d.opinion !== undefined && d.by.trim().toLowerCase() !== who.by.trim().toLowerCase())
+      return refuse(
+        `Zalecenia wydała rola „${d.by}” i tylko ona może potwierdzić, że nadal obowiązują. Nowe zalecenia: stonekeep dpia iod ${facts.id} "…" --role <rola>`,
+      );
+    const { covers: _c, response, ...rest } = d;
+    const entry = { ...rest, ...who };
+    return {
+      ...a,
+      dpo: { ...entry, covers: sealDpo(a, entry), ...(response !== undefined ? { response } : {}) },
+    };
+  }
+  if (key === 'stanowisko') {
+    const r = a.dpo?.response ?? missing();
+    return respondToDpo(a, r.answer, r.reason, who);
   }
   if (key === 'konsultacje') {
     const d = a.priorConsultation ?? missing();
-    return { ...a, priorConsultation: { ...d, ...who, covers: coversAnswers(a) } };
+    return setPriorConsultation(a, d.answer, d.reason, who);
   }
   const { ref, facts: snapshots } = onFacts(a, facts, who.on);
   if (key.startsWith('ryzyko:')) {
     const id = key.slice('ryzyko:'.length);
     const risk = (Object.hasOwn(a.risks, id) ? a.risks[id] : undefined) ?? missing();
+    if (risk.notApplicable !== undefined)
+      return refuse(
+        `Ryzyko „${id}” ma odpowiedź „nie występuje”, a ta dotyczyła poprzedniego stanu projektu. Tego się nie potwierdza: odpowiedz na nowo, stonekeep dpia ryzyko ${facts.id} ${id} … --role <rola>`,
+      );
     return { ...a, facts: snapshots, risks: { ...a.risks, [id]: { ...risk, ...who, facts: ref } } };
   }
   const answer = (Object.hasOwn(a.answers, key) ? a.answers[key] : undefined) ?? missing();

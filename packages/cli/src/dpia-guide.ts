@@ -5,13 +5,17 @@
  * `stonekeep.dpia.yaml` the moment it is given, so stopping (`k`, Ctrl+C) loses nothing and the next
  * start goes on where the last one ended.
  *
- * Enter alone never answers a question of judgement: it asks again. It only ends a list or leaves a
- * choice that judges nothing (which activity, one more measure).
+ * Enter alone never answers a question of judgement and never states a fact: it asks again. It only ends
+ * a list or leaves a choice that judges nothing (which activity, one more measure). Whether a measure
+ * works already is asked in so many words.
+ *
+ * The role of the officer is asked for the advice and for nothing else: the controller assesses and
+ * decides (Art. 35(1) and (2), 39(1)(c) GDPR).
  *
  * In a pipe or in CI there is nobody to ask: the state of every activity and the next command are
  * printed.
  */
-import { dpia as d, errorMessage, transparency as t } from '@stonekeep/core';
+import { StonekeepError, dpia as d, errorMessage, transparency as t } from '@stonekeep/core';
 import { Interrupted, interrupted } from './hint.js';
 import type { Io } from './index.js';
 
@@ -34,6 +38,11 @@ const STATE_LINE: Readonly<Record<d.AssessmentState, string>> = {
   'bez-czynnosci': 'czynności nie ma już w rejestrze',
 };
 
+const stateLine = (s: d.ActivityStatus): string =>
+  s.state === 'zakonczona' && s.openMeasures.length > 0
+    ? 'zakończona warunkowo: środki w toku jeszcze nie działają'
+    : STATE_LINE[s.state];
+
 /** The next command for an activity, for a reader who cannot be asked. */
 export function nextStep(s: d.ActivityStatus): string | undefined {
   if (s.state === 'bez-czynnosci')
@@ -53,15 +62,22 @@ export function nextStep(s: d.ActivityStatus): string | undefined {
       : `stonekeep dpia potrzeba ${s.id} tak|nie --role <rola> --reason "…"`;
   if (item.key.startsWith('rejestr:')) return `uzupełnij stonekeep.ropa.yaml: ${item.label}`;
   if (item.key === 'przeglad')
-    return `stonekeep dpia przeglad ${s.id} --do <data> --skala tak|nie --uzycie tak|nie --dostawca tak|nie --role <rola>`;
+    return `stonekeep dpia przeglad ${s.id} --do <data> --skala tak|nie --uzycie tak|nie --dostawca tak|nie --odstepstwo tak|nie --role <rola>`;
   if (item.key.startsWith('srodek:')) {
     const [, risk = '', no = ''] = item.key.split(':');
     return `stonekeep dpia ryzyko ${s.id} ${risk} --wykonano ${no} --role <rola>`;
   }
-  if (again && item.key !== 'decyzja')
+  const notApplicable =
+    item.key.startsWith('ryzyko:') &&
+    s.assessment?.risks[item.key.slice(7)]?.notApplicable !== undefined;
+  if (again && item.key !== 'decyzja' && !notApplicable)
     return `stonekeep dpia potwierdz ${s.id} ${item.key} --role <rola>   albo nowa odpowiedź`;
+  if (item.key === 'inne-ryzyka')
+    return `stonekeep dpia ryzyko ${s.id} --dodaj "<nazwa>" …   albo   stonekeep dpia ryzyko ${s.id} --innych-nie-ma --role <rola>`;
+  if (item.key === 'stanowisko')
+    return `stonekeep dpia stanowisko ${s.id} tak|nie --role <rola> [--reason "…"]`;
   if (item.key.startsWith('ryzyko:'))
-    return `stonekeep dpia ryzyko ${s.id} ${item.key.slice(7)} --prawdopodobienstwo 1-4 --waga 1-4 [--srodek "…"] --po-prawdopodobienstwo 1-4 --po-waga 1-4 --role <rola>`;
+    return `stonekeep dpia ryzyko ${s.id} ${item.key.slice(7)} --prawdopodobienstwo <1-4> --waga <1-4> [--srodek "…"] --po-prawdopodobienstwo <1-4> --po-waga <1-4> --role <rola>${notApplicable ? '   (odpowiedź „nie występuje” trzeba dać na nowo)' : ''}`;
   if (item.key === 'iod') return `stonekeep dpia iod ${s.id} "<zalecenia>" --role <rola>`;
   if (item.key === 'konsultacje')
     return `stonekeep dpia konsultacje ${s.id} tak|nie --role <rola> --reason "…"`;
@@ -77,13 +93,19 @@ export function overview(statuses: readonly d.ActivityStatus[], today: string): 
     const old = s.items.filter((i) => i.state !== 'ok' && i.state !== 'brak').length;
     out.push(
       `${s.id}: ${s.name}`,
-      `  ${STATE_LINE[s.state]}${open + old > 0 ? ` (bez odpowiedzi: ${open}, do przejrzenia: ${old})` : ''}`,
+      `  ${stateLine(s)}${open + old > 0 ? ` (bez odpowiedzi: ${open}, do przejrzenia: ${old})` : ''}`,
     );
     if (s.reviewUntil !== undefined) out.push(`  następny przegląd: do ${s.reviewUntil}`);
     const next = nextStep(s);
     if (next !== undefined) out.push(`  następny krok: ${next}`);
     out.push('');
   }
+  const outside = [...new Set(statuses.flatMap((s) => s.outside))];
+  if (outside.length > 0)
+    out.push(
+      `Dane osobowe poza rejestrem czynności (żadna ocena ich nie obejmuje): ${outside.join(', ')}. Szczegóły: stonekeep dpia sprawdz`,
+      '',
+    );
   out.push(
     'Na terminalu `stonekeep dpia` prowadzi przez pytania po kolei. Wszystkie polecenia: stonekeep dpia --help',
   );
@@ -153,10 +175,17 @@ async function guide(host: GuideHost): Promise<number> {
       }
     }
   };
-  const level = async (prompt: string): Promise<d.RiskLevel> =>
-    Number(
-      await choose(`${prompt} [1-4]:`, { '1': '1', '2': '2', '3': '3', '4': '4' }),
-    ) as d.RiskLevel;
+  /** Likelihood and severity in one line: "3 4". Enter asks again. */
+  const pair = async (prompt: string): Promise<[d.RiskLevel, d.RiskLevel]> => {
+    for (;;) {
+      const answer = await line(`${prompt} [dwie liczby 1-4, np. <p> <w>]: `);
+      const found = /^([1-4])[\s,;/]+([1-4])$/.exec(answer);
+      if (found !== null) return [Number(found[1]) as d.RiskLevel, Number(found[2]) as d.RiskLevel];
+      say(
+        '  Wpisz dwie liczby od 1 do 4 oddzielone spacją: najpierw prawdopodobieństwo, potem wagę. p = pomiń, k = koniec.',
+      );
+    }
+  };
   const day = async (prompt: string): Promise<string | undefined> => {
     for (;;) {
       const answer = await line(prompt);
@@ -180,7 +209,7 @@ async function guide(host: GuideHost): Promise<number> {
     'Każda odpowiedź jest zapisywana od razu. W każdej chwili: k = koniec na dziś, p = pomiń pytanie.',
     '',
   );
-  known.forEach((s, i) => say(`  ${i + 1}. ${s.id}: ${s.name} (${STATE_LINE[s.state]})`));
+  known.forEach((s, i) => say(`  ${i + 1}. ${s.id}: ${s.name} (${stateLine(s)})`));
   for (const s of statuses.filter((x) => x.facts === undefined))
     say(`  -  ${s.id}: ${STATE_LINE[s.state]}. ${nextStep(s) ?? ''}`);
   if (known.length === 0) {
@@ -209,6 +238,17 @@ async function guide(host: GuideHost): Promise<number> {
     }
   }
   const who: d.Who = { by: role, on: host.today };
+  const asDpo = d.actsAsDpo(
+    statuses.find((s) => s.id === activity)?.assessment ?? d.emptyAssessment(),
+    role,
+  );
+  if (asDpo)
+    say(
+      '',
+      'W roli inspektora program pyta tylko o zalecenia (art. 35 ust. 2, art. 39 ust. 1 lit. c RODO).',
+      'Pytania, ryzyka i decyzje należą do administratora: odpowiada na nie osoba w jego roli.',
+      '',
+    );
 
   const current = (): { status: d.ActivityStatus; facts: d.ActivityFacts; a: d.Assessment } => {
     ({ statuses } = host.load());
@@ -222,79 +262,99 @@ async function guide(host: GuideHost): Promise<number> {
   };
 
   // --- the steps -------------------------------------------------------------------------------
-  const askRisk = async (riskId: string): Promise<void> => {
+  let scaleShown = false;
+  const askRisk = async (riskId: string, own?: { title: string; harm: string }): Promise<void> => {
     const { status, facts, a } = current();
     const r = status.risks.find((x) => x.id === riskId);
-    if (r === undefined) return;
-    say(`Ryzyko: ${r.title}`, `  Co może spotkać osobę: ${r.harm}`);
-    for (const e of r.suggestion?.evidence ?? []) say(`  Fakt: ${e}`);
-    const applies = await choose('Czy to ryzyko występuje w tej czynności? [tak/nie]', YES_NO);
-    if (applies === 'nie') {
-      const reason = await prose('Dlaczego nie występuje?', 'powód');
-      save(d.assessRisk(a, facts, riskId, { notApplicable: reason }, who));
-      return;
-    }
+    if (r === undefined && own === undefined) return;
     say(
-      '  Skala od 1 do 4. Prawdopodobieństwo:',
-      ...d.LEVELS.map((n) => `    ${n}  ${d.LIKELIHOOD_PL[n]}`),
-      '  Waga skutku dla osoby:',
-      ...d.LEVELS.map((n) => `    ${n}  ${d.SEVERITY_PL[n]}`),
+      `Ryzyko: ${own?.title ?? r?.title ?? ''}`,
+      `  Co może spotkać osobę: ${own?.harm ?? r?.harm ?? ''}`,
     );
-    const likelihood = await level('Prawdopodobieństwo przed zastosowaniem środków');
-    const severity = await level('Waga skutku przed zastosowaniem środków');
+    for (const e of r?.suggestion?.evidence ?? []) say(`  Fakt: ${e}`);
+    if (own === undefined && r?.stored?.title === undefined) {
+      const applies = await choose('Czy to ryzyko występuje w tej czynności? [tak/nie]', YES_NO);
+      if (applies === 'nie') {
+        const reason = await prose('Dlaczego nie występuje?', 'powód');
+        save(d.assessRisk(a, facts, riskId, { notApplicable: reason }, who));
+        return;
+      }
+    }
+    // measures first: the values before and after them are then given side by side
     const measures: d.StoredMeasure[] = [];
     say('  Środki, które zmniejszają to ryzyko: jeden w wierszu. Pusty wiersz kończy listę.');
     for (;;) {
       const text = await line(`  Środek ${measures.length + 1}: `, true);
       if (text === '') break;
+      if (!/\p{L}{3}/u.test(text)) {
+        say('  To nie nazywa środka. Opisz go słowami, np. „szyfrowanie kopii zapasowych”.');
+        continue;
+      }
       try {
         d.checkProse(text, 'środek', 400);
       } catch (error) {
         say(`  ${errorMessage(error)}`);
         continue;
       }
-      const due = await day(
-        '    Jeszcze nie działa? Termin RRRR-MM-DD (Enter = środek już działa): ',
-      );
+      const works = await choose('    Czy ten środek już działa? [tak/nie]', YES_NO);
+      if (works === 'tak') {
+        measures.push(text);
+        continue;
+      }
+      let due: string | undefined;
+      while (due === undefined) due = await day('    Do kiedy ma zacząć działać (RRRR-MM-DD): ');
       let owner: string | undefined;
-      if (due !== undefined) {
-        const answer = await line('    Kto odpowiada, rola (Enter = nie wskazuję): ', true);
-        if (answer !== '')
-          try {
-            owner = t.checkRole(answer);
-          } catch (error) {
-            say(`  ${errorMessage(error)} Zapisuję bez roli.`);
-          }
-      }
-      measures.push(
-        due === undefined ? text : { text, due, ...(owner !== undefined ? { owner } : {}) },
-      );
+      while (owner === undefined)
+        try {
+          owner = t.checkRole(await line('    Kto za niego odpowiada (rola, nie nazwisko): '));
+        } catch (error) {
+          say(`  ${errorMessage(error)}`);
+        }
+      measures.push({ text, due, owner });
     }
-    let residualLikelihood = likelihood;
-    let residualSeverity = severity;
-    if (measures.length === 0)
-      say('  Bez środków ocena po środkach jest taka sama jak przed nimi.');
-    else
-      for (;;) {
-        residualLikelihood = await level('Prawdopodobieństwo po zastosowaniu środków');
-        residualSeverity = await level('Waga skutku po zastosowaniu środków');
-        if (residualLikelihood <= likelihood && residualSeverity <= severity) break;
-        say('  Po zastosowaniu środków ryzyko nie może być wyższe niż przed nimi.');
-      }
-    save(
-      d.assessRisk(
-        a,
-        facts,
-        riskId,
-        { likelihood, severity, measures, residualLikelihood, residualSeverity },
-        who,
-      ),
-    );
-    if (d.pointsToHighResidual(residualLikelihood, residualSeverity))
+    if (!scaleShown) {
       say(
-        '  Po środkach obie wartości są co najmniej 3: dokument pokaże to przy pytaniu o art. 36.',
-        '',
+        '  Skala od 1 do 4. Prawdopodobieństwo:',
+        ...d.LEVELS.map((n) => `    ${n}  ${d.LIKELIHOOD_PL[n]}`),
+        '  Waga skutku dla osoby:',
+        ...d.LEVELS.map((n) => `    ${n}  ${d.SEVERITY_PL[n]}`),
       );
+      scaleShown = true;
+    } else say('  Skala jak wyżej: prawdopodobieństwo i waga, każde od 1 (znikome) do 4.');
+    const planned = measures.some(d.measurePlanned);
+    const working = measures.some((m) => !d.measurePlanned(m));
+    for (;;) {
+      const [likelihood, severity] = await pair('Przed środkami');
+      let now: [d.RiskLevel, d.RiskLevel] | undefined;
+      if (planned && working) now = await pair('Dziś, ze środkami, które już działają');
+      const [residualLikelihood, residualSeverity] =
+        measures.length === 0
+          ? [likelihood, severity]
+          : await pair(planned ? 'Po wdrożeniu wszystkich środków' : 'Po środkach');
+      try {
+        save(
+          d.assessRisk(
+            a,
+            facts,
+            riskId,
+            {
+              ...own,
+              likelihood,
+              severity,
+              measures,
+              residualLikelihood,
+              residualSeverity,
+              ...(now !== undefined ? { nowLikelihood: now[0], nowSeverity: now[1] } : {}),
+            },
+            who,
+          ),
+        );
+        break;
+      } catch (error) {
+        if (!(error instanceof StonekeepError)) throw error;
+        say(`  ${error.message}`, '  Podaj wartości jeszcze raz.');
+      }
+    }
   };
 
   const askQuestion = async (key: string): Promise<void> => {
@@ -324,7 +384,7 @@ async function guide(host: GuideHost): Promise<number> {
       return;
     }
     if (key === 'przeglad') {
-      say(item.label, '  Termin minął. Trzy pytania o to, czego program nie widzi:');
+      say(item.label, '  Termin minął. Pytania o to, czego program nie widzi:');
       const changes: Partial<Record<d.ReviewTopic, 'tak' | 'nie'>> = {};
       for (const q of d.REVIEW_QUESTIONS)
         changes[q.id] = await choose(`${q.ask} [tak/nie]`, YES_NO);
@@ -333,7 +393,41 @@ async function guide(host: GuideHost): Promise<number> {
       save(d.setReview(a, status, until, changes, who));
       return;
     }
-    if (item.state !== 'brak' && key !== 'decyzja') {
+    if (key === 'inne-ryzyka') {
+      for (;;) {
+        const more = await choose('Czy są inne ryzyka dla osób? [tak/nie]', YES_NO);
+        if (more === 'nie') {
+          const now = current();
+          save(d.noOtherRisks(now.a, now.facts, who));
+          return;
+        }
+        const title = await prose('Nazwa ryzyka:', 'nazwa ryzyka');
+        const harm = await prose('Co może spotkać osobę?', 'skutek dla osoby');
+        await askRisk(d.ownRiskId(current().a), { title, harm });
+      }
+    }
+    const answeredNo =
+      key.startsWith('ryzyko:') && a.risks[key.slice(7)]?.notApplicable !== undefined;
+    if (item.state !== 'brak' && key !== 'decyzja' && answeredNo) {
+      say(
+        `Do ponownej odpowiedzi: ${item.label} (${item.by ?? ''}, ${item.on ?? ''})`,
+        ...item.why.map((w) => `  - ${w}`),
+        `  Dotychczas: nie występuje. ${a.risks[key.slice(7)]?.notApplicable ?? ''}`,
+      );
+    } else if (item.state !== 'brak' && key === 'iod' && !asDpo && a.dpo?.opinion !== undefined) {
+      say(
+        `Zalecenia inspektora (${a.dpo.by}, ${a.dpo.on}) dotyczyły poprzedniego stanu oceny.`,
+        `  Potwierdza je albo zmienia inspektor: stonekeep dpia potwierdz ${activity} iod --role <rola inspektora>`,
+        '',
+      );
+      throw new Skip();
+    } else if (
+      key === 'stanowisko' &&
+      status.items.some((i) => i.key === 'iod' && i.state !== 'ok')
+    ) {
+      say('Stanowisko wobec zaleceń inspektora: najpierw inspektor potwierdza zalecenia.', '');
+      throw new Skip();
+    } else if (item.state !== 'brak' && key !== 'decyzja') {
       say(
         `Do ponownego przejrzenia: ${item.label}${item.by !== undefined ? ` (${item.by}, ${item.on ?? ''})` : ''}`,
         ...item.why.map((w) => `  - ${w}`),
@@ -344,10 +438,10 @@ async function guide(host: GuideHost): Promise<number> {
           say(
             `  Dotychczas: przed ${stored.likelihood} / ${stored.severity ?? '?'}, po ${stored.residualLikelihood ?? '?'} / ${stored.residualSeverity ?? '?'}; środki: ${stored.measures.map(d.measureText).join('; ') || 'żadnych'}`,
           );
-        else if (stored?.notApplicable !== undefined)
-          say(`  Dotychczas: nie występuje. ${stored.notApplicable}`);
       } else if (Object.hasOwn(a.answers, key)) say(`  Dotychczas: ${a.answers[key]?.text ?? ''}`);
       else if (key === 'iod') say(`  Dotychczas: ${a.dpo?.opinion ?? 'nie wyznaczono inspektora'}`);
+      else if (key === 'stanowisko')
+        say(`  Dotychczas: ${a.dpo?.response?.answer ?? ''}. ${a.dpo?.response?.reason ?? ''}`);
       else if (key === 'konsultacje')
         say(
           `  Dotychczas: ${a.priorConsultation?.answer ?? ''}. ${a.priorConsultation?.reason ?? ''}`,
@@ -373,25 +467,40 @@ async function guide(host: GuideHost): Promise<number> {
     if (key.startsWith('ryzyko:')) return askRisk(key.slice(7));
     if (key === 'iod') {
       say('Konsultacja z inspektorem ochrony danych (art. 35 ust. 2 RODO).');
-      const text = await prose(
-        'Zalecenia inspektora. Gdy inspektora nie wyznaczono, wpisz: brak',
-        'zalecenia inspektora',
-      );
-      save(d.setDpo(a, /^brak$/i.test(text) ? { none: true } : { opinion: text }, who));
+      if (!asDpo) {
+        const named = await choose('Czy wyznaczono inspektora ochrony danych? [tak/nie]', YES_NO);
+        if (named === 'nie') {
+          save(d.setDpo(a, { none: true }, who));
+          return;
+        }
+        say(
+          '  Zalecenia wpisuje inspektor w swojej roli, nie osoba, która ocenia i decyduje:',
+          `  stonekeep dpia --role IOD   albo   stonekeep dpia iod ${activity} "<zalecenia>" --role IOD`,
+          '',
+        );
+        throw new Skip();
+      }
+      const text = await prose('Zalecenia inspektora:', 'zalecenia inspektora');
+      save(d.setDpo(a, { opinion: text }, who));
+      return;
+    }
+    if (key === 'stanowisko') {
+      say(`Zalecenia inspektora (${a.dpo?.by ?? ''}, ${a.dpo?.on ?? ''}): ${a.dpo?.opinion ?? ''}`);
+      const answer = await choose('Czy administrator przyjmuje te zalecenia? [tak/nie]', YES_NO);
+      const reason = answer === 'nie' ? await prose('Dlaczego nie?', 'uzasadnienie') : undefined;
+      save(d.respondToDpo(a, answer, reason, who));
       return;
     }
     if (key === 'konsultacje') {
-      const high = status.risks.filter(
-        (r) =>
-          r.stored?.residualLikelihood !== undefined &&
-          r.stored.residualSeverity !== undefined &&
-          d.pointsToHighResidual(r.stored.residualLikelihood, r.stored.residualSeverity),
-      );
       say(
         'Uprzednie konsultacje z Prezesem UODO (art. 36 ust. 1 RODO).',
-        high.length > 0
-          ? `  Po środkach obie wartości co najmniej 3 mają: ${high.map((r) => r.title).join('; ')}.`
-          : '  Żadne ocenione ryzyko nie ma po środkach obu wartości co najmniej 3.',
+        '  Oceny na dziś (prawdopodobieństwo / waga):',
+        ...status.risks.flatMap((r) => {
+          const v = r.stored === undefined ? undefined : d.valuesToday(r.stored);
+          return v === undefined || r.stored?.notApplicable !== undefined
+            ? []
+            : [`    ${v.likelihood} / ${v.severity}  ${r.title}`];
+        }),
       );
       const answer = await choose(
         'Czy po zastosowaniu środków pozostaje wysokie ryzyko? [tak/nie/? = nie ustalono]',
@@ -432,7 +541,7 @@ async function guide(host: GuideHost): Promise<number> {
       const { status, facts, a } = current();
       // 1. the pre-check, one question at a time, until a person has decided
       const question =
-        a.screening.decision === undefined
+        a.screening.decision === undefined && !asDpo
           ? status.screening?.questions.find(
               (q) => q.state === 'brak' && !skipped.has(`pytanie:${q.question.id}`),
             )
@@ -448,10 +557,19 @@ async function guide(host: GuideHost): Promise<number> {
           if (answer !== 'nie-ustalono') skipped.delete(`pytanie:${question.question.id}`);
           continue;
         }
-        const item = status.items.find((i) => i.state !== 'ok' && !skipped.has(i.key));
+        const item = status.items.find(
+          (i) => i.state !== 'ok' && !skipped.has(i.key) && (!asDpo || i.key === 'iod'),
+        );
         if (item === undefined) break;
         skipped.add(item.key);
-        await askItem(item);
+        try {
+          await askItem(item);
+        } catch (error) {
+          // a refusal of the record (e.g. a decision in the role of the officer) is said and passed over
+          if (!(error instanceof StonekeepError)) throw error;
+          say(`  ${error.message}`, '');
+          throw new Skip();
+        }
         // answered: when it comes back, e.g. as "to confirm", it is asked again
         if (current().status.items.find((i) => i.key === item.key)?.state === 'ok')
           skipped.delete(item.key);
@@ -469,7 +587,7 @@ async function guide(host: GuideHost): Promise<number> {
   const left = status.items.filter((i) => i.state !== 'ok');
   say(
     '',
-    `${activity}: ${STATE_LINE[status.state]}.`,
+    `${activity}: ${stateLine(status)}.`,
     ...(left.length > 0
       ? ['Zostało:', ...left.map((i) => `  - ${i.label} (${d.STATE_PL[i.state]})`)]
       : []),

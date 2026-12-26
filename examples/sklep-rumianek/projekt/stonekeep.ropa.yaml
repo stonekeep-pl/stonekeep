@@ -27,7 +27,10 @@ activities:
     specialCategoryConditions: [health_care]
     dataSubjects: [pacjenci, osoby odbierające wyrób w imieniu pacjenta]
     entities: [zlecenia_nfz]
-    recipients: [Narodowy Fundusz Zdrowia]
+    recipients:
+      - Narodowy Fundusz Zdrowia
+      - Dostawca hostingu (podmiot przetwarzający, przykład)
+      - Dostawca platformy sklepu (podmiot przetwarzający, przykład)
     retention: 5 lat od końca roku, w którym zrealizowano zlecenie (przykład)
   - id: newsletter
     name: Newsletter

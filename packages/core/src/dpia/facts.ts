@@ -55,14 +55,26 @@ export interface ActivityFacts {
   /** Empty when no report of the code was given: see `pathsKnown`. */
   paths: FactPath[];
   pathsKnown: boolean;
+  /** Places of the code the report says it could not read or follow. Empty for a complete report. */
+  pathGaps: string[];
   /** Open points of the record for this activity: a TODO, a missing safeguard. */
   issues: RopaIssue[];
+}
+
+/** A table with personal data that no activity of the record names. */
+export interface OutsideTable {
+  table: string;
+  fields: { id: string; category: string; where: string }[];
+  /** Activities whose tables it is joined to by a foreign key, in either direction. */
+  joined: { activity: string; table: string }[];
 }
 
 export interface ProjectFacts {
   controller: RopaConfig['controller'];
   dpo: RopaConfig['dpo'];
   activities: ActivityFacts[];
+  /** Personal data the record does not cover: no assessment says anything about it. */
+  outside: OutsideTable[];
   /** Old field id to its id of today, where a person said in the data map that it is the same field. */
   renamed: Readonly<Record<string, string>>;
 }
@@ -72,12 +84,38 @@ export interface FactInputs {
   ropa: RopaConfig;
   policy?: DataPolicy | undefined;
   paths?: PathReport | undefined;
+  /** Foreign keys of the schemas: the table that holds the key and the table it leads to. */
+  links?: readonly { from: string; to: string }[] | undefined;
+}
+
+/** What a report of the code leaves out on purpose and what says nothing about a way of data. */
+const HARMLESS_GAPS = new Set(['test_file', 'library_file']);
+
+/** The places a report could not read or follow, as lines for a person. */
+export function gapsOf(paths: PathReport | undefined): string[] {
+  if (paths === undefined) return [];
+  const place = (at: { file: string; line: number } | undefined): string =>
+    at === undefined ? '' : `, np. ${at.file}:${at.line}`;
+  // a report written by hand or by an older version may lack the part about its own limits
+  const coverage = (paths as Partial<PathReport>).coverage;
+  if (coverage === undefined)
+    return ['raport nie mówi, czego nie przeczytał (brak części coverage)'];
+  return [
+    ...(coverage.unread ?? []).map((u) => `nie przeczytano pliku ${u.file} (${u.reason})`),
+    ...(coverage.unsupported ?? []).map(
+      (u) => `język bez analizy: ${u.files} plików ${u.extension}`,
+    ),
+    ...(coverage.gaps ?? [])
+      .filter((g) => !HARMLESS_GAPS.has(g.code))
+      .map((g) => `${g.code}: ${g.count} miejsc${place(g.at[0])}`),
+  ];
 }
 
 /** Sinks inside one's own system say nothing about who else gets the data. */
 const OWN = new Set(['own_service', 'own_storage']);
 
-export function gatherFacts({ map, ropa, policy, paths }: FactInputs): ProjectFacts {
+export function gatherFacts({ map, ropa, policy, paths, links }: FactInputs): ProjectFacts {
+  const gaps = gapsOf(paths);
   const built = buildRopa(ropa, map, { asOf: '2000-01-01' });
   const byId = new Map(map.fields.map((f) => [f.id, f]));
   const activities = built.activities.map((a): ActivityFacts => {
@@ -141,6 +179,7 @@ export function gatherFacts({ map, ropa, policy, paths }: FactInputs): ProjectFa
         (x, y) => compareStrings(x.field, y.field) || compareStrings(x.name, y.name),
       ),
       pathsKnown: paths !== undefined,
+      pathGaps: gaps,
       issues: built.issues.filter(
         (i) => i.activity === a.id || (i.activity === undefined && i.code === 'incomplete-map'),
       ),
@@ -148,8 +187,47 @@ export function gatherFacts({ map, ropa, policy, paths }: FactInputs): ProjectFa
   });
   const renamed: Record<string, string> = {};
   for (const [now, was] of Object.entries(map.renamed ?? {})) renamed[was.from] = now;
-  return { controller: ropa.controller, dpo: ropa.dpo, activities, renamed };
+  const held = new Set(activities.flatMap((a) => a.fields.map((f) => f.id)));
+  const tablesOf = new Map<string, string[]>();
+  for (const a of activities)
+    for (const table of new Set(a.fields.map((f) => f.table)))
+      tablesOf.set(key(table), [...(tablesOf.get(key(table)) ?? []), a.id]);
+  const byTable = new Map<string, OutsideTable>();
+  for (const f of map.fields) {
+    if (held.has(f.id)) continue;
+    const table = tableId(f);
+    const found = byTable.get(table) ?? { table, fields: [], joined: [] };
+    found.fields.push({
+      id: f.id,
+      category: f.category,
+      where: `${f.location.file}:${f.location.line}`,
+    });
+    byTable.set(table, found);
+  }
+  for (const out of byTable.values()) {
+    const seen = new Set<string>();
+    for (const link of links ?? []) {
+      const other =
+        key(link.from) === key(out.table)
+          ? link.to
+          : key(link.to) === key(out.table)
+            ? link.from
+            : undefined;
+      if (other === undefined) continue;
+      for (const activity of tablesOf.get(key(other)) ?? [])
+        if (!seen.has(`${activity} ${key(other)}`)) {
+          seen.add(`${activity} ${key(other)}`);
+          out.joined.push({ activity, table: other });
+        }
+    }
+  }
+  const outside = [...byTable.values()].sort((x, y) => compareStrings(x.table, y.table));
+  return { controller: ropa.controller, dpo: ropa.dpo, activities, outside, renamed };
 }
+
+/** A table by its last name, whatever schema stands before it and however it is written. */
+const key = (table: string): string =>
+  (table.split('.').pop() ?? table).replace(/["`[\]]/g, '').toLowerCase();
 
 const same = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -172,6 +250,10 @@ export interface FactsSnapshot {
   measures: string[];
   /** `orders.recepta -> application_log: logger`. Absent when the code was not read. */
   paths?: string[] | undefined;
+  /** What the report of the code could not read. Absent when the code was not read at all. */
+  pathGaps?: string[] | undefined;
+  /** The conditions of Art. 9(2) the record names. Absent in a file written before they were kept. */
+  specialConditions?: string[] | undefined;
 }
 
 export type SnapshotContent = Omit<FactsSnapshot, 'id' | 'on'>;
@@ -195,7 +277,10 @@ export function snapshotOf(facts: ActivityFacts): SnapshotContent {
     ),
     retention: facts.retention.trim(),
     measures: sorted(facts.measures),
-    ...(facts.pathsKnown ? { paths: sorted(facts.paths.map(pathText)) } : {}),
+    ...(facts.pathsKnown
+      ? { paths: sorted(facts.paths.map(pathText)), pathGaps: sorted(facts.pathGaps) }
+      : {}),
+    specialConditions: sorted(facts.specialConditions),
   };
 }
 
@@ -214,6 +299,8 @@ function ordered(s: SnapshotContent): unknown {
     s.retention,
     s.measures,
     s.paths ?? null,
+    s.pathGaps ?? null,
+    s.specialConditions ?? null,
   ];
 }
 
@@ -221,7 +308,14 @@ function ordered(s: SnapshotContent): unknown {
 // Changes
 
 export type TextPart =
-  'purposes' | 'legalBasis' | 'subjects' | 'retention' | 'measures' | 'extraCategories';
+  | 'purposes'
+  | 'legalBasis'
+  | 'subjects'
+  | 'retention'
+  | 'measures'
+  | 'extraCategories'
+  | 'specialConditions'
+  | 'pathGaps';
 export type ListPart = 'recipient' | 'transfer' | 'path';
 
 export type FactChange =
@@ -387,6 +481,11 @@ export function diffFacts(
     ['measures', before.measures, after.measures],
     ['extraCategories', before.extraCategories, after.extraCategories],
   ];
+  // a file written before these were kept says nothing about them: no change is claimed
+  if (before.specialConditions !== undefined && after.specialConditions !== undefined)
+    texts.push(['specialConditions', before.specialConditions, after.specialConditions]);
+  if (before.pathGaps !== undefined && after.pathGaps !== undefined)
+    texts.push(['pathGaps', before.pathGaps, after.pathGaps]);
   for (const [topic, old, now] of texts)
     if (JSON.stringify(old) !== JSON.stringify(now))
       changes.push({ topic, before: old, after: now });
@@ -424,6 +523,8 @@ const TEXT_PART_PL: Readonly<Record<TextPart, string>> = {
   retention: 'okres przechowywania',
   measures: 'środki bezpieczeństwa w rejestrze',
   extraCategories: 'kategorie danych spoza schematów',
+  specialConditions: 'przesłanka z art. 9 ust. 2 RODO',
+  pathGaps: 'miejsca w kodzie, których raport dróg danych nie przeczytał',
 };
 
 const cat = (category: string): string => dataCategoryLabel('pl', category);
@@ -463,6 +564,8 @@ export function describeChange(change: FactChange): string {
         : `drogi danych ${change.name} nie ma już w kodzie`;
     case 'paths-unknown':
       return 'wcześniej odpowiedzi uwzględniały drogi danych w kodzie, a teraz nie podano raportu `stonekeep flows`; dróg nie porównano';
+    case 'pathGaps':
+      return `zmieniło się to, czego raport dróg danych nie przeczytał. Było: ${quoted(change.before)}; jest: ${quoted(change.after)}`;
     default:
       return `zmieniono w rejestrze: ${TEXT_PART_PL[change.topic]}. Było: ${quoted(change.before)}; jest: ${quoted(change.after)}`;
   }

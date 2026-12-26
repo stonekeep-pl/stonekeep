@@ -6,30 +6,38 @@ zamowienia: Realizacja zamówień
 
 zlecenia-nfz: Realizacja zleceń na wyroby medyczne z refundacją
   DO PONOWNEGO PRZEJRZENIA
-  Do ponownego przejrzenia (8):
+  Do ponownego przejrzenia (12):
     ! Opis przetwarzania (kierownik sklepu, 2026-12-21)  [opis]
         nowa kolumna zlecenia_nfz.numer_rachunku_bankowego wnosi kategorię danych, której ta czynność nie miała: „Dane finansowe (rachunek bankowy, karta, dochody)”
     ! Skala i kontekst (kierownik sklepu, 2026-12-21)  [skala]
         nowa kolumna zlecenia_nfz.numer_rachunku_bankowego wnosi kategorię danych, której ta czynność nie miała: „Dane finansowe (rachunek bankowy, karta, dochody)”
-    ! Niezbędność i proporcjonalność (IOD, 2026-12-21)  [niezbednosc]
+    ! Tajemnica zawodowa (art. 9 ust. 3 RODO) (kierownik sklepu, 2026-12-21)  [tajemnica]
+        nowa kolumna zlecenia_nfz.stopien_niepelnosprawnosci w kategorii, która już tu była: „Dane dotyczące zdrowia (art. 9 RODO)”
+    ! Drogi danych w kodzie, których program nie sprawdził (kierownik sklepu, 2026-12-21)  [drogi]
+        nowa kolumna zlecenia_nfz.numer_rachunku_bankowego wnosi kategorię danych, której ta czynność nie miała: „Dane finansowe (rachunek bankowy, karta, dochody)”
+    ! Niezbędność i proporcjonalność (kierownik sklepu, 2026-12-21)  [niezbednosc]
         nowa kolumna zlecenia_nfz.numer_rachunku_bankowego wnosi kategorię danych, której ta czynność nie miała: „Dane finansowe (rachunek bankowy, karta, dochody)”
         nowa kolumna zlecenia_nfz.stopien_niepelnosprawnosci w kategorii, która już tu była: „Dane dotyczące zdrowia (art. 9 RODO)”
-    ! Dane zobaczy albo dostanie ktoś nieuprawniony (IOD, 2026-12-21)  [ryzyko:nieuprawniony-dostep]
+    ! Dane zobaczy albo dostanie ktoś nieuprawniony (kierownik sklepu, 2026-12-21)  [ryzyko:nieuprawniony-dostep]
         nowa kolumna zlecenia_nfz.numer_rachunku_bankowego wnosi kategorię danych, której ta czynność nie miała: „Dane finansowe (rachunek bankowy, karta, dochody)”
-    ! Dane zostaną zmienione bez uprawnienia albo przez pomyłkę (IOD, 2026-12-21)  [ryzyko:niepozadana-zmiana]
+    ! Dane zostaną zmienione bez uprawnienia albo przez pomyłkę (kierownik sklepu, 2026-12-21)  [ryzyko:niepozadana-zmiana]
         nowa kolumna zlecenia_nfz.numer_rachunku_bankowego wnosi kategorię danych, której ta czynność nie miała: „Dane finansowe (rachunek bankowy, karta, dochody)”
-    ! Dane zostaną utracone albo nie będzie do nich dostępu (IOD, 2026-12-21)  [ryzyko:utrata-danych]
+    ! Dane zostaną utracone albo nie będzie do nich dostępu (kierownik sklepu, 2026-12-21)  [ryzyko:utrata-danych]
         nowa kolumna zlecenia_nfz.numer_rachunku_bankowego wnosi kategorię danych, której ta czynność nie miała: „Dane finansowe (rachunek bankowy, karta, dochody)”
-    ! Ujawnienie informacji o zdrowiu albo innych danych szczególnych kategorii (IOD, 2026-12-21)  [ryzyko:zdrowie]
+    ! Ujawnienie informacji o zdrowiu albo innych danych szczególnych kategorii (kierownik sklepu, 2026-12-21)  [ryzyko:zdrowie]
         nowa kolumna zlecenia_nfz.stopien_niepelnosprawnosci w kategorii, która już tu była: „Dane dotyczące zdrowia (art. 9 RODO)”
-    ! Dane wrażliwe poza kontrolą administratora, u odbiorcy (IOD, 2026-12-21)  [ryzyko:dane-wrazliwe-u-odbiorcy]
+    ! Dane wrażliwe poza kontrolą administratora, u odbiorcy (kierownik sklepu, 2026-12-21)  [ryzyko:dane-wrazliwe-u-odbiorcy]
         nowa kolumna zlecenia_nfz.numer_rachunku_bankowego wnosi kategorię danych, której ta czynność nie miała: „Dane finansowe (rachunek bankowy, karta, dochody)”
         nowa kolumna zlecenia_nfz.stopien_niepelnosprawnosci w kategorii, która już tu była: „Dane dotyczące zdrowia (art. 9 RODO)”
-  Do potwierdzenia, gdy powyższe będzie gotowe (3): iod, konsultacje, decyzja
+    ! Osoba odbierająca wyrób dowiaduje się o rozpoznaniu pacjenta (kierownik sklepu, 2026-12-21)  [ryzyko:wlasne-1]
+        nowa kolumna zlecenia_nfz.numer_rachunku_bankowego wnosi kategorię danych, której ta czynność nie miała: „Dane finansowe (rachunek bankowy, karta, dochody)”
+    ! Czy są inne ryzyka dla osób, których program nie zaproponował (kierownik sklepu, 2026-12-21)  [inne-ryzyka]
+        nowa kolumna zlecenia_nfz.numer_rachunku_bankowego wnosi kategorię danych, której ta czynność nie miała: „Dane finansowe (rachunek bankowy, karta, dochody)”
+  Do potwierdzenia, gdy powyższe będzie gotowe (4): iod, stanowisko, konsultacje, decyzja
   Brak odpowiedzi (1):
     ? Użycie danych finansowych przez kogoś nieuprawnionego  [ryzyko:finanse]
   Bez zmian, nadal aktualne (5): potrzeba, prawa, opinie-osob, ryzyko:tozsamosc, przeglad
-  Środki w toku (1): szyfrowanie kolumny z numerem PESEL, do 2027-03-31, programista
+  Środki w toku, jeszcze nie działają (1): szyfrowanie kolumny z numerem PESEL, do 2027-03-31, programista
   Następny przegląd: do 2027-12-21
   Co dalej: nowa odpowiedź (stonekeep dpia odpowiedz|ryzyko zlecenia-nfz …) albo, jeśli nadal aktualna: stonekeep dpia potwierdz zlecenia-nfz <część> --role <rola>
 
