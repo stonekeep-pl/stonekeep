@@ -2,7 +2,7 @@
  * How often does `stonekeep pr` stop a change that is fine, and how often does it miss one that is
  * not? Runs the built command on real git commits of an invented project:
  *
- *   pnpm build && node packages/cli/eval/pr/run.mjs [--part dev|heldout|heldout2] [--only <text>] [--shard 1/2] [--json <file>]
+ *   pnpm build && node packages/cli/eval/pr/run.mjs [--part dev|heldout|heldout2|luki|wlasne] [--only <text>] [--shard 1/2] [--json <file>]
  *
  * `dev` and `heldout` are known by now and guard against regressions. `heldout2` asks another question:
  * see `cases-heldout-2.mjs`.
