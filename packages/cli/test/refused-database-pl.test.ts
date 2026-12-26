@@ -1,6 +1,7 @@
 /** The refusal of a database in a Polish run: Polish, short sentences, the catch first, each way out on its own line. */
 import { describe, expect, it } from 'vitest';
 import { refusedDatabase } from '../../core/src/engine/mysql.js';
+import { sanitizeDbError } from '../../core/src/engine/sql.js';
 import { mapProblemPl, noTableRightPl } from '../src/parser-pl.js';
 
 describe('a database the server refuses, in Polish', () => {
@@ -86,6 +87,89 @@ describe('a right that MySQL or MariaDB says is missing', () => {
     // PostgreSQL keeps its own sentences.
     expect(noTableRightPl('Database error 42501 during copying, table "opinie"')).toContain(
       'GRANT SELECT ON opinie TO rola',
+    );
+  });
+});
+
+describe('any other answer of a server, in Polish', () => {
+  /** An answer as the driver gives it: the engine knows it by these fields. */
+  const answer = (code: string, more: Record<string, string> = {}): Error =>
+    Object.assign(new Error('Key (email)=(ola@sklep.test) is not present'), {
+      code,
+      severity: 'ERROR',
+      ...more,
+    });
+  const said = (code: string, context: string, more?: Record<string, string>): string =>
+    mapProblemPl(sanitizeDbError(answer(code, more), context).message);
+
+  it('an e-mail where the key is a number: the step, the code, and what to give', () => {
+    const text = said('22P02', 'subject lock');
+    expect(text).toBe(
+      'Baza zgłosiła błąd 22P02 (invalid_text_representation) przy blokowaniu wiersza osoby. Wartość nie pasuje do typu kolumny. Najczęściej to klucz osoby podany w innej postaci niż kolumna subject.key z stonekeep.connector.yaml, np. e-mail zamiast numeru. Podaj wartość z tej kolumny.',
+    );
+    // the same code in a step that takes no key of a person says nothing about the key
+    expect(said('22P02', 'copying "opinie"')).toBe(
+      'Baza zgłosiła błąd 22P02 (invalid_text_representation) przy kopiowaniu tabeli opinie. Wartość nie pasuje do typu kolumny.',
+    );
+  });
+
+  it('42883 during a deletion names the table and where to look', () => {
+    const text = said('42883', 'delete on "zamowienia"');
+    expect(text).toMatch(/^Baza zgłosiła błąd 42883 przy usuwaniu z tabeli zamowienia\. /);
+    expect(text).toContain('foreignKeys tej tabeli w stonekeep.connector.yaml');
+  });
+
+  it('the names the engine kept are said, and nothing else of the answer', () => {
+    const text = said('23503', 'delete on "klienci"', {
+      table: 'zamowienia',
+      constraint: 'zamowienia_klient_fk',
+    });
+    expect(text).toBe(
+      'Baza zgłosiła błąd 23503 (foreign_key_violation) przy usuwaniu z tabeli klienci. Tabela: zamowienia. Ograniczenie: zamowienia_klient_fk. Wiersza nie da się usunąć ani zmienić, bo wskazuje go inna tabela (klucz obcy).',
+    );
+    expect(text).not.toContain('ola@sklep.test');
+  });
+
+  it.each([
+    ['delete', 'przy usuwaniu'],
+    ['anonymize', 'przy czyszczeniu danych'],
+    ['export', 'przy kopii danych'],
+    ['discover', 'przy czytaniu listy tabel'],
+    ['detach on "opinie"', 'przy odłączaniu wierszy w tabeli opinie'],
+    ['anonymize on "opinie"', 'przy czyszczeniu danych w tabeli opinie'],
+    ['a step of tomorrow', 'w kroku „a step of tomorrow”'],
+  ])('the step "%s"', (context, step) => {
+    // a code nobody listed: said as it came, without a guess about its meaning
+    expect(said('XX000', context)).toBe(`Baza zgłosiła błąd XX000 ${step}.`);
+  });
+
+  it('a connection that was lost or never made', () => {
+    const refused = Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:5432'), {
+      code: 'ECONNREFUSED',
+    });
+    const text = mapProblemPl(sanitizeDbError(refused, 'discover').message);
+    expect(text).toBe(
+      'Nie udało się połączyć z bazą albo połączenie zostało przerwane przy czytaniu listy tabel (ECONNREFUSED). Sprawdź adres bazy w zmiennej środowiskowej, którą nazywa connection.urlEnv, i to, czy serwer działa.',
+    );
+    expect(text).not.toContain('127.0.0.1');
+  });
+
+  it('no sentence of the engine about a server stays in English', () => {
+    for (const code of ['22P02', '23505', '23502', '23514', '22001', '40P01', '57014', '42P01'])
+      for (const context of ['subject lock', 'delete on "t"', 'mask', 'breach assessment'])
+        expect(said(code, context)).not.toMatch(/Database|during|\b(?:the|was|on)\b/);
+  });
+
+  it('a sentence that is no answer of a server is left as it is', () => {
+    for (const other of [
+      'Database errors are rare',
+      'A note that mentions Database error 23503 during delete in its middle',
+      'Database error during delete',
+    ])
+      expect(mapProblemPl(other)).toBe(other);
+    // the sentences with words of their own keep them
+    expect(mapProblemPl('Database error 55P03 (lock_not_available) during delete')).toMatch(
+      /^Tabela, której potrzebuje ta operacja, jest zablokowana/,
     );
   });
 });

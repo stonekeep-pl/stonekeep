@@ -81,7 +81,9 @@ describe('a role with rights to single columns of a table', () => {
       const all = (role: string): string =>
         `GRANT USAGE ON SCHEMA public TO ${role}; GRANT SELECT, INSERT, UPDATE, DELETE ON zamowienia TO ${role}; GRANT ${rest} ON klienci TO ${role};`;
       const r = await run('', all, ['delete', '--subject-env', 'KTO'], 'apply');
-      expect(r.out).toMatch(/42501 \(insufficient_privilege\) during subject lock/);
+      expect(r.out).toMatch(
+        /Baza zgłosiła błąd 42501 \(insufficient_privilege\) przy blokowaniu wiersza osoby\./,
+      );
       expect(r.code).toBe(2);
       expect(r.left).toEqual([{ k: 2, z: 2 }]);
       expect(r.out).toMatch(/wymaga praw SELECT i UPDATE do tabeli klienci/);

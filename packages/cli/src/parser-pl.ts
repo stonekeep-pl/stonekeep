@@ -202,6 +202,111 @@ function pushdownPl(message: string): string | undefined {
   return `Serwer ${m[1] ?? ''} nie zachował dla tego połączenia ustawienia derived_condition_pushdown=off. Gdy ta optymalizacja jest włączona, MySQL pomijał w wyszukiwaniu wiersz, który był w tabeli (zmierzone na ${(m[2] ?? '').replace(' and ', ' i ')}). Ustawienia sesji gubi zwykle pośrednik albo pula połączeń (proxy, pooler): połącz się z serwerem bezpośrednio. Niczego nie odczytano ani nie zmieniono.`;
 }
 
+/** What the run was doing when the server answered with an error (`context` of `sanitizeDbError`). */
+const STEP_PL: Readonly<Record<string, string>> = {
+  'subject lock': 'przy blokowaniu wiersza osoby',
+  'subject key': 'przy sprawdzaniu klucza osoby',
+  'subject lookup': 'przy szukaniu osoby',
+  'erasure check': 'przy sprawdzaniu wcześniejszego usunięcia',
+  'unrelated tables': 'przy sprawdzaniu tabel bez powiązania z osobą',
+  'breach assessment': 'przy liczeniu skutków naruszenia',
+  discover: 'przy czytaniu listy tabel',
+  export: 'przy kopii danych',
+  delete: 'przy usuwaniu',
+  anonymize: 'przy czyszczeniu danych',
+  mask: 'przy tworzeniu kopii do testów',
+};
+const TABLE_STEP_PL: Readonly<Record<string, (table: string) => string>> = {
+  'delete on': (t) => `przy usuwaniu z tabeli ${t}`,
+  'detach on': (t) => `przy odłączaniu wierszy w tabeli ${t}`,
+  'anonymize on': (t) => `przy czyszczeniu danych w tabeli ${t}`,
+  copying: (t) => `przy kopiowaniu tabeli ${t}`,
+};
+function stepPl(context: string): string {
+  const known = STEP_PL[context];
+  if (known !== undefined) return known;
+  const at = /^(delete on|detach on|anonymize on|copying) "(.+)"$/.exec(context);
+  const say = at === null ? undefined : TABLE_STEP_PL[at[1] ?? ''];
+  return say !== undefined ? say(at?.[2] ?? '') : `w kroku „${context}”`;
+}
+
+/** Steps in which the first value the server reads is the key of the person. */
+const TAKES_SUBJECT = /^(?:subject (?:lock|key|lookup)|export|delete|anonymize)$/;
+const CONNECTOR_FILE = 'stonekeep.connector.yaml';
+
+/** What a code of the server means for the person who has to do something about it. Short, no promise. */
+function meaningPl(code: string, context: string): string {
+  switch (code) {
+    case '22P02':
+    case '22007':
+      return TAKES_SUBJECT.test(context)
+        ? `Wartość nie pasuje do typu kolumny. Najczęściej to klucz osoby podany w innej postaci niż kolumna subject.key z ${CONNECTOR_FILE}, np. e-mail zamiast numeru. Podaj wartość z tej kolumny.`
+        : 'Wartość nie pasuje do typu kolumny.';
+    case '42883':
+      return `Baza nie ma funkcji albo operatora dla tych typów. Zwykle znaczy to, że połączone kolumny mają różne typy, np. tekst i liczbę: sprawdź foreignKeys tej tabeli w ${CONNECTOR_FILE}.`;
+    case '23503':
+      return 'Wiersza nie da się usunąć ani zmienić, bo wskazuje go inna tabela (klucz obcy).';
+    case '23505':
+      return 'Wartość powtórzyłaby się w kolumnie, która wymaga unikalnych wartości.';
+    case '23502':
+      return 'Kolumna nie przyjmuje pustej wartości (NOT NULL).';
+    case '23514':
+      return 'Wartość nie spełnia warunku CHECK tej tabeli.';
+    case '22001':
+      return 'Wartość jest dłuższa, niż pozwala kolumna.';
+    case '40001':
+    case '40P01':
+      return 'Inna sesja zmieniała te same wiersze w tym samym czasie. Uruchom polecenie ponownie.';
+    case '57014':
+      return 'Baza przerwała zapytanie przed końcem.';
+    case '42P01':
+      return `Takiej tabeli nie ma w bazie. Sprawdź nazwy tabel i schemat (connection.schema) w ${CONNECTOR_FILE}.`;
+    case '42703':
+      return `Takiej kolumny nie ma w bazie. Sprawdź nazwy kolumn w ${CONNECTOR_FILE}.`;
+    case '42501':
+      return 'Ta rola nie ma potrzebnego prawa.';
+    case '25006':
+      return 'To połączenie pozwala tylko czytać, a ten krok zmienia dane.';
+    case '28P01':
+      return 'Baza odrzuciła hasło. Sprawdź adres bazy w zmiennej środowiskowej, którą nazywa connection.urlEnv.';
+    case '3D000':
+      return 'Na serwerze nie ma bazy o tej nazwie. Sprawdź adres bazy w zmiennej środowiskowej, którą nazywa connection.urlEnv.';
+    default:
+      return '';
+  }
+}
+
+/**
+ * Any other answer of a server (`sanitizeDbError` of the engine), in Polish: the code as the server gave it,
+ * the step, the names the engine kept, and what the code usually means. Nothing here says what was or was
+ * not changed: the run says that itself, beside this sentence.
+ */
+function databaseErrorPl(message: string): string | undefined {
+  const lost = /^Database connection or driver error during (.+?)(?: \(([A-Z_0-9]+)\))?$/.exec(
+    message,
+  );
+  if (lost)
+    return `Nie udało się połączyć z bazą albo połączenie zostało przerwane ${stepPl(lost[1] ?? '')}${lost[2] === undefined ? '' : ` (${lost[2]})`}. Sprawdź adres bazy w zmiennej środowiskowej, którą nazywa connection.urlEnv, i to, czy serwer działa.`;
+  const m =
+    /^Database error (\S+?)(?: \(([a-z_]+)\))? during (.+?)((?:, (?:table|column|command|constraint) "[^"]*")*)$/.exec(
+      message,
+    );
+  if (!m) return undefined;
+  const [, code = '', name, context = '', rest = ''] = m;
+  const part = (what: string): string | undefined =>
+    new RegExp(`, ${what} "([^"]*)"`).exec(rest)?.[1];
+  const names = [
+    ['Tabela', part('table')],
+    ['Kolumna', part('column')],
+    ['Ograniczenie', part('constraint')],
+  ]
+    .filter(([, value]) => value !== undefined)
+    .map(([label, value]) => ` ${label ?? ''}: ${value ?? ''}.`)
+    .join('');
+  const meaning = meaningPl(code, context);
+  return `Baza zgłosiła błąd ${code}${name === undefined ? '' : ` (${name})`} ${stepPl(context)}.${names}${meaning === '' ? '' : ` ${meaning}`}`;
+}
+
 export function mapProblemPl(message: string): string {
   const refused = refusedDatabasePl(message) ?? lockedPl(message) ?? pushdownPl(message);
   if (refused !== undefined) return refused;
@@ -231,7 +336,7 @@ export function mapProblemPl(message: string): string {
   const broken = /^Cannot parse datamap (.+?): ([\s\S]+)$/.exec(message);
   if (broken)
     return `Nie da się odczytać mapy danych ${broken[1] ?? ''}, bo to nie jest poprawny JSON (${broken[2] ?? ''}). Przywróć ją z historii repozytorium albo utwórz na nowo: \`stonekeep scan\`.`;
-  return message;
+  return databaseErrorPl(message) ?? message;
 }
 
 export function parserProblemPl(sentence: string): string {
