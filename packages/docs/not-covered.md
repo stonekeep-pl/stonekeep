@@ -26,10 +26,12 @@ compliance, not a replacement for them.
   (`Schema::connection`) and a table prefix are not told apart. `constrained()` without a table gets the
   English plural that Laravel would take, and `foreignIdFor` without a column the name Laravel would
   take; the model is not read, and the second is said.
-- **It reads Doctrine entities from attributes and annotations only.** A mapping in XML or YAML (the
-  usual form in Sylius), a mapping written as PHP code (`loadMetadata`) and documents of MongoDB ODM are
-  named under "not checked" and not read. So are a parent class, a trait and an embedded class that
-  come from a package: their columns are missing from the entity, and appear only if a migration of the
+- **It reads Doctrine entities from attributes, annotations and XML mappings.** A mapping in YAML, a
+  mapping written as PHP code (`loadMetadata`), an XML mapping with a DOCTYPE or an entity of its own,
+  overrides of the columns of a parent (`attribute-overrides`) and documents of MongoDB ODM are named
+  under "not checked" and not read. So are a parent class, a trait and an embedded class that
+  come from a package, which is the usual case in Sylius (`class Customer extends BaseCustomer`):
+  their columns are missing from the entity, and appear only if a migration of the
   project creates them. The naming strategy is not read: a column whose name the mapping does not say
   is listed by its property, and the column of an embedded class gets the prefix Doctrine takes by
   default. The join table of a many-to-many relation is not listed. With single table inheritance the

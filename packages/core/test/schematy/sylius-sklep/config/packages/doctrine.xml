@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Not a mapping: the settings of the bundle. The word field appears: <field name="pesel"/> -->
+<container xmlns="http://symfony.com/schema/dic/services">
+    <parameters>
+        <parameter key="app.field">pesel</parameter>
+    </parameters>
+</container>

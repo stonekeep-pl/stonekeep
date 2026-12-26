@@ -4,6 +4,8 @@
  * parser ran on the example for the first time. The cases under "single constructs", "several kinds"
  * and "hostile" were written after it. The rule for a column that both an entity and the SQL have was
  * turned round later (the field of the SQL stays), and the list of the tables below was written then.
+ * When the XML mapping became readable, the class `Zgoda` got its PHP file and its three columns
+ * moved from the unread places to the list.
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -46,6 +48,8 @@ const ENTITIES: Record<string, string[]> = {
   Gabinet: ['id', 'numer', 'pietro', 'nazwa'],
   Lek: ['id', 'nazwaHandlowa', 'substancjaCzynna', 'kodEan'],
   Ubezpieczyciel: ['id', 'nazwa', 'nip'],
+  // mapped in config/doctrine/Zgoda.orm.xml
+  Zgoda: ['id', 'email', 'udzielono'],
 };
 /** The tables the two migrations leave behind. 16 of the columns no read entity maps. */
 const TABLES: Record<string, string[]> = {
@@ -110,7 +114,6 @@ function clinicWithout(folder: string): Record<string, string> {
 }
 /** The places of the clinic that cannot be read, as `file:line`. */
 const UNREAD = [
-  'config/doctrine/Zgoda.orm.xml:0',
   'src/Entity/Recepta.php:10',
   'src/Entity/Recepta.php:12',
   'src/Entity/Skierowanie.php:12',
@@ -124,8 +127,8 @@ describe('the clinic: its entities of Doctrine alone', () => {
     const m = measure(got, { columns: ids(ENTITIES), unread: UNREAD });
     expect(m.missed).toEqual([]);
     expect(m.wrong).toEqual([]);
-    expect(`${m.found} of ${m.all}`).toBe('44 of 44');
-    expect(`${m.named} of ${m.unread}`).toBe('5 of 5');
+    expect(`${m.found} of ${m.all}`).toBe('47 of 47');
+    expect(`${m.named} of ${m.unread}`).toBe('4 of 4');
     expect(got.named).toEqual(UNREAD);
     expect(new Set(got.ids).size).toBe(got.ids.length);
     expect(got.fields.every((f) => f.source === 'doctrine')).toBe(true);
@@ -214,7 +217,6 @@ describe('the clinic: its entities of Doctrine alone', () => {
     expect(named['src/Entity/Recepta.php:12']?.name).toBe('SoftDeleteableEntity');
     expect(named['src/Entity/Ubezpieczyciel.php:20']?.name).toBe('Money');
     expect(named['src/Entity/Skierowanie.php:12']?.what).toContain('loadMetadata');
-    expect(named['config/doctrine/Zgoda.orm.xml:0']?.kind).toBe('form');
   });
 });
 
@@ -226,9 +228,9 @@ describe('the clinic: entities of Doctrine with their migrations', () => {
     expect(m.missed).toEqual([]);
     expect(m.wrong).toEqual([]);
     expect(`${m.found} of ${m.all}`).toBe('60 of 60');
-    expect(`${m.named} of ${m.unread}`).toBe('5 of 5');
+    expect(`${m.named} of ${m.unread}`).toBe('4 of 4');
     expect(got.named).toEqual(UNREAD);
-    // each of the 44 mapped properties is a column the migrations have: the field of the SQL stays
+    // each of the 47 mapped properties is a column the migrations have: the field of the SQL stays
     expect(got.fields.filter((f) => f.source === 'doctrine')).toEqual([]);
   });
 
@@ -421,7 +423,7 @@ class A {
     });
     expect(got.ids).toEqual([]);
     expect(got.notChecked.map((n) => `${n.file} ${n.name ?? ''}`).sort()).toEqual([
-      'config/doctrine/Osoba.orm.yml Doctrine XML or YAML mapping',
+      'config/doctrine/Osoba.orm.yml Doctrine YAML mapping',
       'src/Document/Osoba.php Doctrine MongoDB ODM',
     ]);
   });

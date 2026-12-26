@@ -21,8 +21,13 @@
 - Where the SQL of the same project (migrations, a dump) has a column that a property maps, the field of the SQL
   stays as it was and the property is not listed beside it. The entities add what the SQL does not know. A project
   that was read from its SQL keeps every field under the same name.
+- XML mappings of Doctrine (`*.orm.xml`, the form Sylius uses) are read too: `entity`, `mapped-superclass`,
+  `embeddable`, `id`, `field` with its comment, `many-to-one`, `one-to-one`, `embedded`. The parent of a class comes from
+  its PHP file. The reader of XML is our own and strict: a file with a DOCTYPE or an entity of its own is named and not
+  read, nothing is expanded, and no other file is opened.
 - Named under "not checked" and not guessed: a parent, a trait or an embedded class that no file of the project
-  defines, an attribute that cannot be read, a mapping in XML, YAML or PHP code, documents of MongoDB ODM.
+  defines (the base classes of Sylius lie in its packages), an attribute that cannot be read, a mapping in YAML or PHP
+  code, an XML mapping with a DOCTYPE, overrides of the columns of a parent, documents of MongoDB ODM.
 - The data map may now hold fields with the source `doctrine`. A map written by this version with such fields is not
   read by an older version. `delete`, `anonymize`, `export` and `mask` do not take these fields from the map: they
   go on by the fields of the SQL, by the rules and by the columns of the database itself. When the map has such fields,

@@ -4,7 +4,7 @@
  *
  * Read, and so not listed here: SQL, Prisma, TypeORM, JSON Schema, OpenAPI, the migrations of Laravel
  * and of Doctrine (`php-migrations.ts`) and entities of Doctrine mapped with attributes or annotations
- * (`doctrine.ts`). A mapping of Doctrine in XML or YAML is not read.
+ * (`doctrine.ts`) or in XML (`doctrine-xml.ts`). A mapping of Doctrine in YAML is not read.
  *
  * Paths decide which files are opened at all, so ordinary code costs nothing.
  */
@@ -31,10 +31,11 @@ const FORMS: readonly Form[] = [
     text: /\b(?:create_table|add_column|change_table)\b/,
   },
   { name: 'Doctrine MongoDB ODM', path: /\.php$/, text: /\bDoctrine\\ODM\\\w+\\Mapping\b/ },
+  { name: 'Doctrine MongoDB ODM', path: /\.xml$/, text: /<doctrine-mongo-mapping[\s>]/ },
   {
-    name: 'Doctrine XML or YAML mapping',
-    path: /\.(?:orm|dcm)\.(?:xml|ya?ml)$/,
-    text: /<doctrine-mapping\b|^\s+type:\s*(?:entity|mappedSuperclass|embeddable)\b/m,
+    name: 'Doctrine YAML mapping',
+    path: /\.(?:orm|dcm)\.ya?ml$/,
+    text: /^\s+type:\s*(?:entity|mappedSuperclass|embeddable)\b/m,
   },
   {
     name: 'Hibernate (JPA)',

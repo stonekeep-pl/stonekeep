@@ -10,8 +10,8 @@
  *
  * An entity gets the columns of its mapped parents, of its traits and of its embedded classes. A parent,
  * a trait or an embedded class that no file of the project defines (it lies in a package) is passed to
- * `skipped`, and so is a mapping written as PHP code (`loadMetadata`). Mappings in XML and YAML are named
- * by `unsupported.ts`.
+ * `skipped`, and so is a mapping written as PHP code (`loadMetadata`). A mapping in XML is read by
+ * `doctrine-xml.ts` and joins the same classes; a mapping in YAML is named by `unsupported.ts`.
  */
 import type { PhpClass, PhpExpr, PhpStmt } from '../flows/paths/php/ast.js';
 import { parsePhp } from '../flows/paths/php/parser.js';
@@ -19,6 +19,7 @@ import { normalizeName } from '../normalize.js';
 import { LineIndex } from '../text.js';
 import { TimeUp, tick } from '../time-limit.js';
 import { withComment, type NotChecked, type SchemaField } from '../types.js';
+import { XmlRefused, isDoctrineXmlPath, readDoctrineXml } from './doctrine-xml.js';
 import { classesOf, textOf, type Env } from './php-read.js';
 import type { SourceFile } from './sql.js';
 
@@ -324,7 +325,7 @@ function leading(src: string, from: number, to: number, names: Names): Lead {
   return lead;
 }
 
-interface Column {
+export interface Column {
   field: string;
   columnName?: string;
   rawType?: string;
@@ -341,7 +342,7 @@ interface Embed {
   prefix: string | false | undefined;
   line: number;
 }
-interface ClassInfo {
+export interface ClassInfo {
   name: string;
   kind: 'entity' | 'part';
   table: string | undefined;
@@ -549,9 +550,29 @@ export function parseDoctrine(
     tick();
     let classes: ClassInfo[];
     try {
-      classes = readFile(file, skipped);
+      classes = isDoctrineXmlPath(file.path)
+        ? readDoctrineXml(file, skipped, plain)
+        : readFile(file, skipped);
     } catch (error) {
       if (error instanceof TimeUp) throw error;
+      if (error instanceof XmlRefused) {
+        if (error.why === 'broken')
+          report(
+            `Could not parse ${file.path}: the XML is not well formed (line ${error.line}), so its mapping was not read`,
+          );
+        else
+          skipped({
+            file: file.path,
+            line: error.line,
+            kind: 'form',
+            name: 'Doctrine XML mapping',
+            what:
+              error.why === 'doctype'
+                ? 'a Doctrine XML mapping with a DOCTYPE or an entity of its own, which Stonekeep does not expand; the file was not read'
+                : 'a Doctrine XML mapping nested too deep; the file was not read',
+          });
+        continue;
+      }
       report(`Could not parse ${file.path}: the PHP is broken, so its entities were not read`);
       continue;
     }
@@ -622,12 +643,16 @@ export function parseDoctrine(
     const passed = new Set<string>();
     while (base !== undefined && !passed.has(base)) {
       passed.add(base);
-      const parent = nearest(byName.get(base), cls.at.file);
+      // a parent may have the name of its child: `class Customer extends \Sylius\...\Customer`
+      const parent = nearest(
+        (byName.get(base) ?? []).filter((c) => c !== cls),
+        cls.at.file,
+      );
       if (parent) {
         take(columnsOf(parent, root, seen));
         break;
       }
-      if (!plain.has(base)) {
+      if (base === cls.name || !plain.has(base)) {
         missing(
           cls,
           cls.at.line,
@@ -669,13 +694,13 @@ export function parseDoctrine(
   return fields;
 }
 
-/** The folder of the project a mapped class belongs to: what stands above `src/`, or above the class. */
+/** The folder of the project a mapped class belongs to: what stands above `src/` or `config/`, or above the class. */
 function projectOf(file: string): string {
   const parts = file.split('/');
-  const src = parts.lastIndexOf('src');
-  const entity = parts.findIndex((p) => p === 'Entity' || p === 'Entities');
-  const cut = src !== -1 ? src : entity !== -1 ? entity : parts.length - 1;
-  return parts.slice(0, cut).join('/');
+  // `config/doctrine/Klient.orm.xml`, `src/Resources/config/doctrine/Klient.orm.xml`
+  const marks = new Set(['src', 'config', 'Entity', 'Entities']);
+  const found = parts.findIndex((p) => marks.has(p));
+  return parts.slice(0, found !== -1 ? found : parts.length - 1).join('/');
 }
 
 /**

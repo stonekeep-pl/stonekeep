@@ -52,6 +52,7 @@ import {
   phpClassHeads,
   withoutEntityDoubles,
 } from './parsers/doctrine.js';
+import { isDoctrineXmlPath, looksLikeDoctrineXml } from './parsers/doctrine-xml.js';
 import { parsePrisma } from './parsers/prisma.js';
 import { mayBeSchema, parseSchemaDocument } from './parsers/schema.js';
 import { parseSql, type SourceFile } from './parsers/sql.js';
@@ -415,9 +416,11 @@ export function collectSchemaFields(
             : undefined;
     if (!bucket) {
       const isPhp = lower.endsWith('.php');
-      const text = mayBeUnsupported(rel) || isPhp ? peek(rel) : undefined;
+      const text = mayBeUnsupported(rel) || isPhp || isDoctrineXmlPath(rel) ? peek(rel) : undefined;
       const migration = isPhp && text !== undefined && looksLikePhpMigration(text, rel);
-      const mapped = isPhp && text !== undefined && looksLikeDoctrine(text);
+      const mapped =
+        text !== undefined &&
+        (isPhp ? looksLikeDoctrine(text) : isDoctrineXmlPath(rel) && looksLikeDoctrineXml(text));
       if (text !== undefined && (migration || mapped)) {
         if (left() === 0) tooLate.push(rel);
         else if (taken + text.length > bytes) tooMuch.push(rel);
@@ -430,12 +433,15 @@ export function collectSchemaFields(
       } else if (isPhp && text !== undefined) {
         if (!noteUnsupported(rel, text))
           for (const [name, base] of phpClassHeads(text)) plainPhpClasses.set(name, base);
-      } else if (isPhp && (isPhpMigrationPath(rel) || isEntityPath(rel)))
+      } else if (
+        text === undefined &&
+        (isDoctrineXmlPath(rel) || (isPhp && (isPhpMigrationPath(rel) || isEntityPath(rel))))
+      )
         skipped({
           file: rel,
           kind: 'form',
-          name: 'PHP',
-          what: `a PHP ${isPhpMigrationPath(rel) ? 'migration' : 'entity'} that is larger than ${MAX_FILE_BYTES} bytes or no text; it was not read`,
+          name: isPhp ? 'PHP' : 'Doctrine XML mapping',
+          what: `${isPhp ? (isPhpMigrationPath(rel) ? 'a PHP migration' : 'a PHP entity') : 'a Doctrine XML mapping'} that is larger than ${MAX_FILE_BYTES} bytes or no text; it was not read`,
         });
       else if (mayBeUnsupported(rel)) noteUnsupported(rel, text);
       continue;
