@@ -154,7 +154,7 @@ export const PL: ScanTexts = {
   confirmed: (n) =>
     `Potwierdzone przez człowieka: ${n} (kategoria wpisana w stonekeep.config.json).`,
   toCheck: (n, tables) =>
-    `Sprawdź sam: ${n} ${plFields(n)}, których nazwa nie rozstrzyga (tabele: ${tables}). Nie liczą się jako znalezione i nie blokują sprawdzenia:`,
+    `Sprawdź sam: ${n} ${plFields(n)}, ${n === 1 ? 'którego' : 'których'} nazwa nie rozstrzyga (tabele: ${tables}). Nie liczą się jako znalezione i nie blokują sprawdzenia:`,
   toCheckHow:
     'To dane osobowe? Wpisz „category” w „overrides” w stonekeep.config.json. To nie są dane osobowe? Wpisz „ignore”: true.',
   questions: (n) => `${n} ${plFields(n)} do sprawdzenia:`,
