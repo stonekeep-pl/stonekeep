@@ -596,3 +596,6 @@ export function policyGaps(snapshot: ReviewSnapshot): PolicyGaps {
   }
   return { undecided, dangling: unique(named.filter((id) => !ids.has(id))), unknownActivities };
 }
+
+/** The same hygiene for other files that people and the program write together (`stonekeep.dpia.yaml`). */
+export { checked as checkedText, date as calendarDate, UNSAFE as UNSAFE_TEXT };
