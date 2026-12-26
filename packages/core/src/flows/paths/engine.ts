@@ -41,6 +41,7 @@ import {
   isEmpty,
   BUILT_IN_MODULE,
   isForeign,
+  QUERY_RESULT,
   isKnown,
   isOpen,
   mapTaints,
@@ -823,6 +824,8 @@ export class Engine {
     if (s.removed?.has(name) === true || s.removed?.has(rawName) === true) return EMPTY;
     if (s.only !== undefined && !s.only.has(name) && !s.only.has(rawName)) return EMPTY;
     if (/^\d+$/.test(name)) return { src: [{ ...s, list: undefined }] };
+    // `{ rows }`, `[rows]`, `rows[0]`: still the answer of the query
+    if (s.queried === true && /^(?:rows|recordset|recordsets)$/.test(name)) return { src: [s] };
     if (s.kind === 'presta_params') {
       const cls = name === 'object' ? prestaObjectClass(s.entity) : own(PRESTA_PARAM_CLASSES, name);
       return cls === undefined ? EMPTY : { src: [this.record(cls, 'prestashop', pos)] };
@@ -1530,7 +1533,7 @@ export class Engine {
       case 'prop':
         return this.property(e, frame);
       case 'call': {
-        const v = this.call(e, frame);
+        const v = this.queried(e, this.call(e, frame));
         if (!this.options.askIn || !isOpen(v)) return v;
         // `LIST.join(', ')` of written texts is a written text
         const isOwn = e.callee.k === 'prop' && isKnown(this.eval(e.callee.obj, frame));
@@ -2260,6 +2263,98 @@ export class Engine {
   }
 
   // ---------------------------------------------------------------- calls
+
+  /**
+   * `pool.query('SELECT imie, telefon FROM klienci')`: the text of the query says what the answer holds,
+   * so the answer is rows of that table and no value that nobody knows. A query that could not be read is
+   * said as such, also where a function of the project stands between the text and the database.
+   */
+  private queried(e: CallExpr, given: Val): Val {
+    const { sql } = e;
+    if (sql === undefined) return given;
+    // the code already said what comes back, or the call is no query at all
+    if (given.t?.length || given.fns?.length || given.cls?.length) return given;
+    if (given.src?.some((s) => !isUnknown(s)) === true) return given;
+    if (sql === 'unread') {
+      this.gap('raw_query', e.pos);
+      return given.src?.length ? given : this.unreadRows(e.pos);
+    }
+    const tables = sql.tables.map((t) => ({
+      alias: t.alias,
+      rec: this.record(
+        this.options.entityOf(t.name, 'sql') ?? t.name.split('.').pop() ?? t.name,
+        'sql',
+        e.pos,
+        true,
+      ),
+    }));
+    // a column that two of the tables have, or that stands under an alias nobody declared: no table is said
+    const [open] = this.unreadRows(e.pos).src ?? [];
+    const unsaid = open ? [open] : [];
+    const of = (alias: string | undefined, column?: string): SrcObj[] => {
+      const all = tables.map((t) => t.rec);
+      if (alias !== undefined) {
+        const named = tables.filter((t) => t.alias === alias).map((t) => t.rec);
+        return named.length > 0 ? named : unsaid;
+      }
+      if (column === undefined || all.length === 1) return all;
+      const having = all.filter((s) => this.namesOf(s).includes(column));
+      return having.length === 1 ? having : unsaid;
+    };
+    const props = new Map<string, Val>();
+    for (const c of sql.columns)
+      props.set(
+        c.as,
+        mergeAll(
+          c.from.flatMap((f) =>
+            of(f.table, f.column).map((s) =>
+              this.readSrc({ ...s, list: undefined }, f.column, e.pos),
+            ),
+          ),
+        ),
+      );
+    const src = sql.stars.flatMap((alias) => of(alias));
+    const row: Val = {
+      ...(props.size > 0 && { props }),
+      ...(src.length > 0 && { src }),
+    };
+    // pg gives `{ rows }`, mysql2 `[rows, fields]`, others the rows themselves: each of them reads rows
+    const rows: Val = { ...row, elem: row };
+    return {
+      ...rows,
+      elem: rows,
+      props: new Map([...props, ['rows', rows], ['recordset', rows]]),
+    };
+  }
+
+  /**
+   * The answer of a query that nobody could read. A field read from it by a name that speaks (`pesel`) is a
+   * question; the whole of it is a value that no code gives.
+   */
+  unreadRows(pos: Pos): Val {
+    return {
+      src: [
+        {
+          kind: 'nested',
+          open: 'object',
+          entity: QUERY_RESULT,
+          unnamed: true,
+          queried: true,
+          origin: 'parameter',
+          basis: 'name_rule',
+          review: true,
+          pos,
+        },
+      ],
+    };
+  }
+
+  /** A raw query: its rows when the text was read (see `queried`), otherwise an answer nobody knows. */
+  rawQuery(e: CallExpr): Val {
+    if (typeof e.sql === 'object') return EMPTY;
+    this.gap('raw_query', e.pos);
+    return this.unreadRows(e.pos);
+  }
 
   private call(e: CallExpr, frame: Frame): Val {
     const { callee } = e;

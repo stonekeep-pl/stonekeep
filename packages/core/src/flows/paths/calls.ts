@@ -438,9 +438,16 @@ export function callLib(
   }
   const builtin = php ? undefined : valueMethod(eng, receiver, method, e, args, frame);
   if (builtin) return builtin;
-  if (php && /^(?:get|fetch)_?(?:row|results|var|col|All|Assoc|assoc|array|object)$/.test(method)) {
-    eng.gap('raw_query', e.pos);
-    return EMPTY;
+  // `$stmt->fetch()` on the answer of a query that was read: still its rows
+  if (php && receiver.props?.has('recordset') === true && /^(?:fetch|get|execute)/i.test(method))
+    return { ...receiver, lib: undefined };
+  if (
+    php &&
+    /^(?:(?:get|fetch)_?(?:row|results|var|col|All|Assoc|assoc|array|object)|fetch|fetchObject|fetchColumn)$/.test(
+      method,
+    )
+  ) {
+    return eng.rawQuery(e);
   }
   return eng.unknownCall(method, e.pos, receiver, args, frame);
 }
@@ -596,8 +603,8 @@ function libCall(
     return first;
   }
   if (/^\$?(?:queryRaw|executeRaw|queryRawUnsafe|executeRawUnsafe|query)$/.test(last)) {
-    eng.gap('raw_query', e.pos);
-    return EMPTY;
+    // a SELECT whose text was read: the engine makes its rows
+    return /^\$?execute/.test(last) ? (eng.gap('raw_query', e.pos), EMPTY) : eng.rawQuery(e);
   }
 
   const service = serviceOfPackage(pkg);
@@ -1754,8 +1761,7 @@ function phpMethod(
       eng.sink(what, payload(e.args, args), pos, frame);
       return EMPTY;
     }
-    if (method.startsWith('get_')) eng.gap('raw_query', pos);
-    return EMPTY;
+    return method.startsWith('get_') ? eng.rawQuery(e) : EMPTY;
   }
   if (cls === 'db') {
     if (method === 'getInstance') return { lib: [next] };
@@ -1776,8 +1782,7 @@ function phpMethod(
       );
       return EMPTY;
     }
-    eng.gap('raw_query', pos);
-    return EMPTY;
+    return eng.rawQuery(e);
   }
   if (cls === 'tools') {
     if (method === 'getValue' || method === 'getValueRaw') {

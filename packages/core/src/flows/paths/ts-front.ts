@@ -10,6 +10,7 @@ import { isComponentFile } from '../../changes/component.js';
 import { holdsCode } from '../analyse.js';
 import { foreignForms, addresses, addressPieces, hostOf } from './address.js';
 import { serviceOfPackage } from './services.js';
+import { isSelect, readSql, SQL_HOLE } from './sql-read.js';
 import { DECLARATIONS } from './files.js';
 import { ADDRESS_PROPS, OPENED } from './exits.js';
 import { own } from './own.js';
@@ -1631,7 +1632,7 @@ class FileLowering {
         callee: this.expr(node.tag),
         args: spans.map((s) => ({ e: this.expr(s.expression), pos: this.pos(s.expression) })),
       };
-      return this.queryResult(call, node);
+      return this.queryResult(this.withSql(call, node.template), node);
     }
     if (ts.isYieldExpression(node))
       return node.expression
@@ -1733,7 +1734,54 @@ class FileLowering {
       const cls = this.options.program.classes.get(this.classes[this.classes.length - 1] ?? '');
       return { k: 'call', pos, callee: { k: 'super', pos, cls: cls?.id ?? '' }, args };
     }
-    return this.queryResult({ k: 'call', pos, callee: this.expr(callee), args }, node);
+    return this.queryResult(
+      this.withSql({ k: 'call', pos, callee: this.expr(callee), args }, node.arguments[0]),
+      node,
+    );
+  }
+
+  /** `pool.query('SELECT imie FROM klienci')`: the text says which columns of which table come back. */
+  private withSql(call: Extract<Expr, { k: 'call' }>, text: ts.Node | undefined): Expr {
+    const sql = text === undefined ? undefined : this.sqlText(text, 0);
+    if (sql !== undefined && isSelect(sql)) call.sql = readSql(sql) ?? 'unread';
+    return call;
+  }
+
+  /** The text of a query as far as the code writes it; a value put into it is a hole. */
+  private sqlText(node: ts.Node, depth: number): string | undefined {
+    const { ts } = this;
+    if (depth > 6) return undefined;
+    if (ts.isStringLiteralLike(node)) return node.text;
+    if (ts.isTemplateExpression(node))
+      return node.head.text + node.templateSpans.map((s) => SQL_HOLE + s.literal.text).join('');
+    if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node))
+      return this.sqlText(node.expression, depth + 1);
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+      const left = this.sqlText(node.left, depth + 1);
+      // the text has to begin with what is written, or nobody knows whether it is a query
+      if (left === undefined) return undefined;
+      return left + (this.sqlText(node.right, depth + 1) ?? SQL_HOLE);
+    }
+    // `{ text: 'SELECT …', values: [...] }` of pg
+    if (ts.isObjectLiteralExpression(node)) {
+      const text = node.properties.find(
+        (p): p is ts.PropertyAssignment =>
+          ts.isPropertyAssignment(p) &&
+          ts.isIdentifier(p.name) &&
+          (p.name.text === 'text' || p.name.text === 'sql'),
+      );
+      return text ? this.sqlText(text.initializer, depth + 1) : undefined;
+    }
+    if (ts.isIdentifier(node)) {
+      const decl = this.checker.getSymbolAtLocation(node)?.declarations?.[0];
+      const isConst =
+        decl !== undefined &&
+        ts.isVariableDeclaration(decl) &&
+        ts.isVariableDeclarationList(decl.parent) &&
+        (decl.parent.flags & ts.NodeFlags.Const) !== 0;
+      return isConst && decl.initializer ? this.sqlText(decl.initializer, depth + 1) : undefined;
+    }
+    return undefined;
   }
 
   /** `db.$queryRaw<Order[]>`…``: the SQL is not read, but the code says what comes back. */

@@ -133,8 +133,13 @@ export interface SrcObj {
    * stands in it, and nothing else is known of it. It counts like a value that no code gives.
    */
   written?: 'form' | 'type' | undefined;
+  /** The answer of a query whose text was not read: its rows and their fields are all that is known. */
+  queried?: true | undefined;
   pos: Pos;
 }
+
+/** The entity of a field read from the answer of a query that was not read: no table is known. */
+export const QUERY_RESULT = 'wynik zapytania';
 
 /**
  * A value that no code gives can be data of a person when it is a whole `object` (`dane`, `body`) or a text
