@@ -642,6 +642,7 @@
       "replayed": [
         {
           "commit": "1a5d71414b",
+          "base": "dee99afbab",
           "date": "2026-06-15",
           "tags": [],
           "outcome": "clean",
@@ -651,6 +652,7 @@
         },
         {
           "commit": "2d30d16914",
+          "base": "1a5d71414b",
           "date": "2026-06-24",
           "tags": [],
           "outcome": "asked",
@@ -659,7 +661,7 @@
               "decision": "review",
               "kind": "new-field",
               "title": "Nowe pole z danymi osobowymi",
-              "subject": "„users.data_urodzenia” (Dane demograficzne (data urodzenia, płeć, obywatelstwo))",
+              "subject": "„users.data_urodzenia” (dane demograficzne)",
               "fieldId": "users.data_urodzenia",
               "category": "demographic",
               "target": "none",
@@ -673,6 +675,7 @@
         },
         {
           "commit": "736847931d",
+          "base": "2d30d16914",
           "date": "2026-07-02",
           "tags": [],
           "outcome": "clean",
@@ -682,6 +685,7 @@
         },
         {
           "commit": "b0efe2ea5f",
+          "base": "736847931d",
           "date": "2026-07-13",
           "tags": [],
           "outcome": "clean",
@@ -691,6 +695,7 @@
         },
         {
           "commit": "fc715de7eb",
+          "base": "b0efe2ea5f",
           "date": "2026-07-22",
           "tags": [],
           "outcome": "stopped",
@@ -699,7 +704,7 @@
               "decision": "block",
               "kind": "new-ai-transfer",
               "title": "Dane mogą trafić do usługi AI",
-              "subject": "„users.telefon” (Dane kontaktowe (e-mail, telefon)) → AI: „Asystent Fala”",
+              "subject": "„users.telefon” (dane kontaktowe) → AI: „Asystent Fala”",
               "fieldId": "users.telefon",
               "category": "contact",
               "target": "ai",
@@ -714,6 +719,7 @@
         },
         {
           "commit": "93cb5c25ed",
+          "base": "fc715de7eb",
           "date": "2026-07-24",
           "tags": [
             "v1.1"
@@ -725,6 +731,7 @@
         },
         {
           "commit": "5e0e7ba8b4",
+          "base": "93cb5c25ed",
           "date": "2026-08-05",
           "tags": [],
           "outcome": "asked",
@@ -733,7 +740,7 @@
               "decision": "review",
               "kind": "new-recipient",
               "title": "Nowy odbiorca danych",
-              "subject": "„users.email” (Dane kontaktowe (e-mail, telefon)) → „Statystyki Sowa”",
+              "subject": "„users.email” (dane kontaktowe) → „Statystyki Sowa”",
               "fieldId": "users.email",
               "category": "contact",
               "target": "external",
@@ -748,6 +755,7 @@
         },
         {
           "commit": "98b19acc90",
+          "base": "5e0e7ba8b4",
           "date": "2026-08-12",
           "tags": [],
           "outcome": "clean",
@@ -757,6 +765,7 @@
         },
         {
           "commit": "876a820082",
+          "base": "98b19acc90",
           "date": "2026-08-26",
           "tags": [],
           "outcome": "stopped",
@@ -765,7 +774,7 @@
               "decision": "block",
               "kind": "unmapped-field",
               "title": "Pole z danymi osobowymi, którego nie ma w mapie danych",
-              "subject": "„orders.telefon_odbiorcy” (Dane kontaktowe (e-mail, telefon))",
+              "subject": "„orders.telefon_odbiorcy” (dane kontaktowe)",
               "fieldId": "orders.telefon_odbiorcy",
               "category": "contact",
               "target": "none",
@@ -779,6 +788,7 @@
         },
         {
           "commit": "053f84b77f",
+          "base": "876a820082",
           "date": "2026-09-03",
           "tags": [],
           "outcome": "asked",
@@ -787,7 +797,7 @@
               "decision": "review",
               "kind": "new-recipient",
               "title": "Nowy odbiorca danych",
-              "subject": "„orders.telefon_odbiorcy” (Dane kontaktowe (e-mail, telefon)) → „Kurier Bałtyk”",
+              "subject": "„orders.telefon_odbiorcy” (dane kontaktowe) → „Kurier Bałtyk”",
               "fieldId": "orders.telefon_odbiorcy",
               "category": "contact",
               "target": "external",
@@ -801,6 +811,7 @@
         },
         {
           "commit": "174fdb4c74",
+          "base": "053f84b77f",
           "date": "2026-09-16",
           "tags": [],
           "outcome": "stopped",
@@ -809,7 +820,7 @@
               "decision": "block",
               "kind": "new-recipient",
               "title": "Nowy odbiorca danych",
-              "subject": "„users.pesel” (Numery identyfikacyjne i dokumentów (PESEL, NIP, dowód osobisty)) → „Raty Odra”",
+              "subject": "„users.pesel” (numery i dokumenty) → „Raty Odra”",
               "fieldId": "users.pesel",
               "category": "government_id",
               "target": "external",
@@ -825,7 +836,7 @@
               "decision": "review",
               "kind": "new-field",
               "title": "Nowe pole z danymi osobowymi",
-              "subject": "„users.pesel” (Numery identyfikacyjne i dokumentów (PESEL, NIP, dowód osobisty))",
+              "subject": "„users.pesel” (numery i dokumenty)",
               "fieldId": "users.pesel",
               "category": "government_id",
               "target": "none",
@@ -839,6 +850,7 @@
         },
         {
           "commit": "24d5ab4ca2",
+          "base": "174fdb4c74",
           "date": "2026-09-18",
           "tags": [
             "v1.2"
@@ -861,6 +873,7 @@
         },
         {
           "commit": "9113ee1fe1",
+          "base": "24d5ab4ca2",
           "date": "2026-10-01",
           "tags": [],
           "outcome": "asked",
@@ -881,6 +894,7 @@
         },
         {
           "commit": "b592ec36f4",
+          "base": "9113ee1fe1",
           "date": "2026-10-07",
           "tags": [],
           "outcome": "clean",
@@ -890,6 +904,7 @@
         },
         {
           "commit": "6335c9790f",
+          "base": "b592ec36f4",
           "date": "2026-10-20",
           "tags": [],
           "outcome": "stopped",
@@ -898,7 +913,7 @@
               "decision": "block",
               "kind": "new-path",
               "title": "Nowe miejsce, do którego kod przekazuje dane",
-              "subject": "„users.email” (Dane kontaktowe (e-mail, telefon)) → dziennik aplikacji",
+              "subject": "„users.email” (dane kontaktowe) → dziennik aplikacji",
               "fieldId": "users.email",
               "category": "contact",
               "target": "log",
@@ -912,6 +927,7 @@
         },
         {
           "commit": "a12b56b6cf",
+          "base": "6335c9790f",
           "date": "2026-10-22",
           "tags": [],
           "outcome": "clean",
@@ -921,6 +937,7 @@
         },
         {
           "commit": "dbb92eb931",
+          "base": "a12b56b6cf",
           "date": "2026-11-09",
           "tags": [],
           "outcome": "asked",
@@ -929,7 +946,7 @@
               "decision": "review",
               "kind": "new-field",
               "title": "Nowe pole z danymi osobowymi",
-              "subject": "„orders.alergie_klienta” (Dane dotyczące zdrowia (art. 9 RODO))",
+              "subject": "„orders.alergie_klienta” (dane o zdrowiu)",
               "fieldId": "orders.alergie_klienta",
               "category": "health",
               "target": "none",
@@ -942,6 +959,7 @@
         },
         {
           "commit": "667478def9",
+          "base": "dbb92eb931",
           "date": "2026-11-25",
           "tags": [
             "v1.3"
@@ -964,6 +982,7 @@
         },
         {
           "commit": "b66634d008",
+          "base": "667478def9",
           "date": "2026-12-09",
           "tags": [],
           "outcome": "stopped",
@@ -972,7 +991,7 @@
               "decision": "block",
               "kind": "new-ai-transfer",
               "title": "Dane mogą trafić do usługi AI",
-              "subject": "„users.telefon” (Dane kontaktowe (e-mail, telefon)) → AI: „Asystent Fala”",
+              "subject": "„users.telefon” (dane kontaktowe) → AI: „Asystent Fala”",
               "fieldId": "users.telefon",
               "category": "contact",
               "target": "ai",
@@ -984,7 +1003,7 @@
               "decision": "review",
               "kind": "new-ai-transfer",
               "title": "Dane mogą trafić do usługi AI",
-              "subject": "„orders.adres_dostawy” (Dane adresowe i lokalizacyjne) → AI: „Asystent Fala”",
+              "subject": "„orders.adres_dostawy” (dane adresowe) → AI: „Asystent Fala”",
               "fieldId": "orders.adres_dostawy",
               "category": "location",
               "target": "ai",
@@ -998,6 +1017,7 @@
         },
         {
           "commit": "00538ebf70",
+          "base": "b66634d008",
           "date": "2026-12-16",
           "tags": [],
           "outcome": "clean",
@@ -1018,12 +1038,12 @@
           "title": "Zatrzymane przez program i nadal w kodzie, bez zapisanej decyzji",
           "items": [
             {
-              "text": "„users.telefon” (Dane kontaktowe (e-mail, telefon)) → AI: „Asystent Fala”: zakaz klienta „kontakt-nie-do-ai”",
+              "text": "„users.telefon” (dane kontaktowe) → AI: „Asystent Fala”: zakaz klienta „kontakt-nie-do-ai”",
               "since": "2026-12-09"
             }
           ],
-          "next": "Usuń pole z tego miejsca w kodzie albo zapisz decyzję klienta jako wyjątek w stonekeep.change-policy.yaml (pole, odbiorca, osoba odpowiedzialna, powód i termin).",
-          "command": "stonekeep pr --base HEAD~1"
+          "next": "Usuń pole z tego miejsca w kodzie albo zapisz decyzję klienta jako wyjątek w stonekeep.change-policy.yaml (pole, odbiorca, osoba odpowiedzialna, powód i termin). Polecenie porównuje dzisiejszy kod z wersją sprzed najstarszej z tych zmian, więc pokazuje każdą z nich.",
+          "command": "stonekeep pr --base 667478def9"
         },
         {
           "kind": "review-overdue",
@@ -1353,6 +1373,7 @@
       "replayed": [
         {
           "commit": "d6289e0e8c",
+          "base": "80b0eb4756",
           "date": "2026-12-03",
           "tags": [],
           "outcome": "asked",
@@ -1361,7 +1382,7 @@
               "decision": "review",
               "kind": "new-field",
               "title": "Nowe pole z danymi osobowymi",
-              "subject": "„zlecenia_nfz.numer_rachunku_bankowego” (Dane finansowe (rachunek bankowy, karta, dochody))",
+              "subject": "„zlecenia_nfz.numer_rachunku_bankowego” (dane finansowe)",
               "fieldId": "zlecenia_nfz.numer_rachunku_bankowego",
               "category": "financial",
               "target": "none",
@@ -1372,7 +1393,7 @@
               "decision": "review",
               "kind": "new-field",
               "title": "Nowe pole z danymi osobowymi",
-              "subject": "„zlecenia_nfz.stopien_niepelnosprawnosci” (Dane dotyczące zdrowia (art. 9 RODO))",
+              "subject": "„zlecenia_nfz.stopien_niepelnosprawnosci” (dane o zdrowiu)",
               "fieldId": "zlecenia_nfz.stopien_niepelnosprawnosci",
               "category": "health",
               "target": "none",

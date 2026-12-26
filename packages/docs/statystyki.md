@@ -31,6 +31,27 @@ stonekeep statystyki --json               # te same liczby jako JSON, bez strony
 Filtr projektu i okresu (30 dni, 90 dni, cały policzony okres) działa bez skryptów i z klawiatury.
 Strona drukuje się na A4 w tym widoku, który jest wybrany.
 
+## Pierwszy ekran
+
+Strona zaczyna się od panelu, który mieści się na jednym ekranie komputera i na dwóch ekranach
+telefonu. Każde pole panelu prowadzi do swojej części niżej:
+
+- **Do zrobienia teraz**: ile spraw czeka na człowieka i trzy najpilniejsze rodzaje.
+- **Co program zatrzymał**: ile zmian zatrzymał z ilu sprawdzonych, ile było z pytaniem i ile bez uwag,
+  ze słupkami według miesięcy.
+- **Co wiemy o danych**: ile jest pól z danymi osobowymi, ile z nich to szczególne kategorie (art. 9),
+  ile jest poza mapą danych, ile nie ma celu albo osoby odpowiedzialnej.
+- **Odbiorcy**: ilu ich jest i ilu przybyło w wybranym okresie.
+- **Wnioski osób**, **Ryzyko i audyt**: ta wersja programu jeszcze ich nie liczy i strona mówi to
+  wprost ("jeszcze nie liczone"). To nie jest zero.
+
+Panel nie ma własnych liczb. Każda stoi jeszcze raz w swojej części, z tym, co liczy i skąd pochodzi.
+Porównanie z poprzednim okresem jest zapisane słowami i znakiem ("o 2 więcej niż w poprzednich
+90 dniach"), bez koloru, bo więcej zatrzymanych zmian nie znaczy ani lepiej, ani gorzej.
+
+Długie listy pokazują pięć pierwszych pozycji. Resztę otwiera "Pokaż pozostałe". W listach kategoria
+danych ma krótką nazwę ("dane kontaktowe"), a pełna nazwa z przykładami stoi raz, w tabeli kategorii.
+
 ## Skąd są liczby
 
 | Część strony            | Źródło                                                                                  |

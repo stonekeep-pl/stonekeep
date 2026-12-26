@@ -19,6 +19,7 @@ import {
   changeSubject,
   changeTitle,
   check,
+  dataCategoryLabel,
   dateInZone,
   daysUntil,
   decisionDates,
@@ -115,6 +116,8 @@ export interface ItemRecord {
 
 export interface ChangeRecord {
   commit: string;
+  /** The version it was compared with: `stonekeep pr --base <this>` shows what came since. */
+  base: string;
   date: string;
   tags: string[];
   outcome: Outcome;
@@ -351,10 +354,38 @@ function ruleWords(i: ChangeItem): string {
   return `zakaz klienta „${id(i.because)}”`;
 }
 
+const SHORT_CATEGORY: Readonly<Record<string, string>> = {
+  contact: 'dane kontaktowe',
+  identity: 'dane identyfikacyjne',
+  location: 'dane adresowe',
+  government_id: 'numery i dokumenty',
+  health: 'dane o zdrowiu',
+  financial: 'dane finansowe',
+  credential: 'dane logowania',
+  demographic: 'dane demograficzne',
+  special_category: 'szczególne kategorie',
+  other: 'inne dane o osobie',
+};
+/** A category in two words, for lists. Its full name with examples stands once, in the table of categories. */
+export const categoryShort = (category: string): string =>
+  SHORT_CATEGORY[category] ??
+  dataCategoryLabel('pl', category)
+    .replace(/\s*\(.*$/, '')
+    .toLowerCase();
+
+/** The words of `stonekeep pr` for a thing, with the short name of its category. */
+function shortSubject(i: ChangeItem): string {
+  const words = changeSubject(i);
+  return i.category === undefined
+    ? words
+    : words.replace(` (${dataCategoryLabel('pl', i.category)})`, ` (${categoryShort(i.category)})`);
+}
+
 function recordOf(commit: Commit, review: ChangeReview): ChangeRecord {
   const judged = review.items.filter((i) => i.decision !== 'show');
   return {
     commit: commit.id.slice(0, 10),
+    base: (commit.parent ?? '').slice(0, 10),
     date: commit.date,
     tags: commit.tags,
     outcome:
@@ -369,7 +400,7 @@ function recordOf(commit: Commit, review: ChangeReview): ChangeRecord {
       decision: i.decision === 'block' ? 'block' : 'review',
       kind: i.kind,
       title: changeTitle(i.kind),
-      subject: changeSubject(i),
+      subject: shortSubject(i),
       fieldId: id(i.fieldId),
       ...(i.category !== undefined && !i.unassessed && { category: i.category }),
       target: TARGET_OF(i),
@@ -679,8 +710,9 @@ function waitingOf(
       level: 'now',
       title: 'Zatrzymane przez program i nadal w kodzie, bez zapisanej decyzji',
       items: open.map(({ r, i }) => ({ text: `${i.subject}: ${i.rule}`, since: r.date })),
-      next: `Usuń pole z tego miejsca w kodzie albo zapisz decyzję klienta jako wyjątek w ${CHANGE_POLICY_FILENAME} (pole, odbiorca, osoba odpowiedzialna, powód i termin).`,
-      command: 'stonekeep pr --base HEAD~1',
+      next: `Usuń pole z tego miejsca w kodzie albo zapisz decyzję klienta jako wyjątek w ${CHANGE_POLICY_FILENAME} (pole, odbiorca, osoba odpowiedzialna, powód i termin). Polecenie porównuje dzisiejszy kod z wersją sprzed najstarszej z tych zmian, więc pokazuje każdą z nich.`,
+      // the version before the oldest of them: compared with it, each is still new
+      command: `stonekeep pr --base ${open[0]?.r.base ?? 'HEAD~1'}`,
     });
 
   const overdue = Object.entries(policy?.fields ?? {})
@@ -1085,7 +1117,8 @@ export async function collect(
   const projects: ProjectStats[] = [];
   for (const [i, root] of roots.entries()) {
     // each project gets its share of the time that is left, so the first cannot use it all
-    const deadline = Date.now() + Math.max(0, end - Date.now()) / (roots.length - i);
+    // whole milliseconds: git takes no half of one as its limit
+    const deadline = Math.floor(Date.now() + Math.max(0, end - Date.now()) / (roots.length - i));
     projects.push(await collectProject(root, i, { ...o, deadline }));
   }
   return {

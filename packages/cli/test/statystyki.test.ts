@@ -11,6 +11,8 @@ import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { main, type Io } from '../src/index.js';
 import { isMissing, roleShown, type Statistics } from '../src/stats/model.js';
+import { cmd } from '../src/stats/html.js';
+import { compared } from '../src/stats/overview.js';
 import { changesPl, fieldsPl, form, inTablesPl, ofCheckedPl } from '../src/stats/words.js';
 
 const TODAY = '2026-12-22';
@@ -235,6 +237,45 @@ describe('a project counted by hand', () => {
     expect(page).toContain('Policzone wstecz obecną wersją programu');
     expect(page).toContain('Program zatrzymał <b>1</b> z 2 sprawdzonych zmian.');
     expect(page).toContain('W schemacie są <b>3 pola</b> z danymi osobowymi w 1 tabeli.');
+
+    // the panel of the first screen says the same numbers, and each cell leads to a section that is there
+    expect(page).toContain(
+      '<p class="wielka">1</p><p class="kpod">zmiana zatrzymana z 2 sprawdzonych zmian, 5&nbsp;października&nbsp;2026',
+    );
+    expect(page).toContain(
+      '<p class="wielka">0</p><p class="kpod">zmian zatrzymanych z 1 sprawdzonej zmiany, 23&nbsp;listopada&nbsp;2026',
+    );
+    expect(page).toContain(
+      'Zatrzymanych: <span class="znak" aria-hidden="true">\u22121</span> o 1 mniej niż w poprzednich 30 dniach.',
+    );
+    expect(page).toContain(
+      '<p class="wielka">3</p><p class="kpod">pola z danymi osobowymi w 1 tabeli</p>',
+    );
+    expect(page).toContain('<p class="wielka">3</p><p class="kpod">sprawy czekają na człowieka');
+    expect(page).toContain('<li><b>2</b><span>bez celu albo osoby odpowiedzialnej</span></li>');
+    const ids = new Set([...page.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]));
+    const links = [...page.matchAll(/ href="#([^"]+)"/g)].map((m) => m[1]);
+    expect(links).toHaveLength(6);
+    expect(links.filter((l) => !ids.has(l))).toEqual([]);
+    expect(ids.size).toBe([...page.matchAll(/ id="/g)].length);
+    // the version a stopped change was compared with: the base for `stonekeep pr`
+    expect(s.replayed[0]?.base).toMatch(/^[0-9a-f]{10}$/);
+    expect(s.replayed[1]?.base).toBe(s.replayed[0]?.commit);
+  });
+
+  it('says a comparison in words with its sign, and keeps a command whole', () => {
+    expect(compared(5, 3, 'w poprzednich 90 dniach')).toBe(
+      '<span class="znak" aria-hidden="true">+2</span> o 2 więcej niż w poprzednich 90 dniach',
+    );
+    expect(compared(3, 3, 'w poprzednich 30 dniach')).toContain('tyle samo co w poprzednich');
+    expect(compared(0, 4, 'x')).toContain('o 4 mniej niż x');
+    // an option stays with its value; the text is what a person types
+    expect(cmd('stonekeep pr --base 1a2b3c --json')).toBe(
+      '<code class="cmd"><span>stonekeep</span> <span>pr</span> <span>--base 1a2b3c</span> <span>--json</span></code>',
+    );
+    expect(cmd('stonekeep pr --base 1a2b3c').replace(/<[^>]+>/g, '')).toBe(
+      'stonekeep pr --base 1a2b3c',
+    );
   });
 
   it('is a page without a script and without an address, and the same twice', async () => {
@@ -326,6 +367,9 @@ describe('a source that is missing', () => {
     });
     expect(page).toContain('W schemacie są <b>2 pola</b>');
     expect(page).toContain('nie jest repozytorium git');
+    // one project and no history: nothing to choose between, so no filter
+    expect(page).not.toContain('<div class="filtry">');
+    expect(page).not.toContain('<label for=');
   });
 
   it('says that a shallow clone holds no older changes', async () => {

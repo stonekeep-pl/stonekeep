@@ -9,6 +9,7 @@
  */
 import { dataCategoryLabel } from '@stonekeep/core';
 import {
+  categoryShort,
   isMissing,
   type ChangeRecord,
   type DataState,
@@ -22,31 +23,15 @@ import {
   type Target,
   type WaitingGroup,
 } from './model.js';
-import { barsChart, trendChart, CHART_CSS } from './chart.js';
+import { barsChart, trendChart, CHART_CSS, CHART_DEFS } from './chart.js';
+import { cmd, esc, nb } from './html.js';
+import { overview, PANEL_CSS, type PanelData } from './overview.js';
 import { counted, dayPl, fieldsPl, form, inTablesPl, ofCheckedPl } from './words.js';
 
 /** In the head of every page of this command: only such a file is ever replaced. */
 export const GENERATOR = 'stonekeep statystyki';
 
-/* eslint-disable no-control-regex */
-const INVISIBLE =
-  /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]/g;
-/* eslint-enable no-control-regex */
-export function esc(value: unknown): string {
-  const s = typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '';
-  return s
-    .replace(/[\t\n\r]+/g, ' ')
-    .replace(INVISIBLE, '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-    .replace(/`/g, '&#96;');
-}
-const nb = (iso: string): string => esc(dayPl(iso)).replace(/ /g, '&nbsp;');
-const cmd = (command: string | undefined): string =>
-  command === undefined ? '' : `<code class="cmd">${esc(command)}</code>`;
+export { esc };
 
 const TARGET_PL: Readonly<Record<Target, string>> = {
   ai: 'usługa AI',
@@ -105,6 +90,14 @@ function chip(fate: Fate): string {
   return `<span class="los ${fate}"><span class="sh ${f.shape}" aria-hidden="true"></span>${esc(f.word)}</span>`;
 }
 
+/** A long list shows its first five; the rest is one click away and is printed whole. */
+function folded(items: readonly string[], tag: 'ol' | 'ul', cls: string, shown = 5): string {
+  const open = `<${tag}${cls ? ` class="${cls}"` : ''}>`;
+  if (items.length <= shown + 1) return `${open}${items.join('')}</${tag}>`;
+  const rest = items.slice(shown);
+  return `${open}${items.slice(0, shown).join('')}</${tag}><details class="wiecej"><summary>Pokaż ${form(rest.length, 'pozostałą', 'pozostałe', 'pozostałych')} ${rest.length}</summary>${open}${rest.join('')}</${tag}></details>`;
+}
+
 // --- 1. what needs somebody now -----------------------------------------------------------------------
 
 function waitingSection(
@@ -115,8 +108,6 @@ function waitingSection(
   const now = w.filter((g) => g.level === 'now');
   const soon = w.filter((g) => g.level === 'soon');
   const group = (g: WaitingGroup): string => {
-    const shown = g.items.slice(0, 8);
-    const rest = g.items.length - shown.length;
     const item = (i: WaitingGroup['items'][number], n: number): string =>
       `<li>${project ? `<span class="proj">${esc(project(g, n))}</span> ` : ''}<span class="co">${esc(i.text)}</span>${
         i.due !== undefined ? ` <span class="kiedy">termin: ${nb(i.due)}</span>` : ''
@@ -125,7 +116,7 @@ function waitingSection(
       }</li>`;
     return `<div class="sprawa ${g.kind}${g.level === 'now' ? ' teraz' : ''}">
 <h3><span class="ile">${g.items.length}</span> ${esc(g.title)}</h3>
-<ul>${shown.map(item).join('')}${rest > 0 ? `<li class="reszta">i jeszcze ${rest}</li>` : ''}</ul>
+${folded(g.items.map(item), 'ul', '')}
 <p class="krok"><b>Następny krok:</b> ${esc(g.next)} ${cmd(g.command)}</p>
 </div>`;
   };
@@ -233,13 +224,13 @@ ${
   blocked.length === 0
     ? ''
     : `<h3 class="pod">Co zostało zatrzymane (${counted(c.stoppedThings, 'rzecz', 'rzeczy', 'rzeczy')})</h3>
-<div class="trzy">${split('Jakie dane', c.byCategory, (k) => dataCategoryLabel('pl', k))}${split('Dokąd miały trafić', c.byTarget, (k) => TARGET_PL[k as Target])}${split('Która zasada', c.byRule, (k) => k)}<div><h4>Co stało się potem</h4><ul class="podzial">${fates}</ul></div></div>
-<ol class="rzeczy">${blocked.join('')}</ol>`
+<div class="trzy">${split('Jakie dane', c.byCategory, categoryShort)}${split('Dokąd miały trafić', c.byTarget, (k) => TARGET_PL[k as Target])}${split('Która zasada', c.byRule, (k) => k)}<div><h4>Co stało się potem</h4><ul class="podzial">${fates}</ul></div></div>
+${folded(blocked, 'ol', 'rzeczy')}`
 }
 ${
   asked.length === 0
     ? ''
-    : `<details class="pytania"><summary>Pytania do człowieka w tym okresie (${c.askedThings})</summary><p class="zrodlo">Program pyta i niczego nie rozstrzyga. Czy ktoś przejrzał zmianę, widać tylko wtedy, gdy odpowiedź trafiła do plików projektu.</p><ol class="rzeczy">${asked.join('')}</ol></details>`
+    : `<details class="pytania"><summary>Pytania do człowieka w tym okresie (${c.askedThings})</summary><p class="zrodlo">Program pyta i niczego nie rozstrzyga. Czy ktoś przejrzał zmianę, widać tylko wtedy, gdy odpowiedź trafiła do plików projektu.</p>${folded(asked, 'ol', 'rzeczy')}</details>`
 }`;
 }
 
@@ -359,29 +350,55 @@ function projectView(p: ProjectStats, program: string, asOf: string): string {
           .join(
             '',
           )}</tbody></table><p class="zrodlo"><b>Skąd te liczby:</b> drogi w kodzie i odbiorcy wpisani w decyzjach, w najnowszej wersji z historii git. Droga w kodzie nie dowodzi, że dane wysłano.</p>`;
-  return `${section('1', 'Co wymaga reakcji teraz', 'Stan plików projektu na dziś.', waitingSection(p.waiting))}
-${section(
-  '2',
-  'Co program zatrzymał',
-  'Zmiany w kodzie i w schemacie, ocenione według zasad klienta.',
-  `${periodViews((period) => stoppedSection({ records: p.replayed.map((r) => ({ r })), period, program }))}
+  const panel: PanelData = {
+    view: p.id,
+    asOf,
+    waiting: p.waiting,
+    today: p.today,
+    periods: p.periods,
+    records: p.replayed,
+    from: isMissing(p.history) ? undefined : p.history.from,
+    points: p.points,
+    recipients: p.recipients,
+    left: { waiting: [], changes: [], data: [], recipients: [] },
+  };
+  return `${overview(panel)}
+${sections(p.id, [
+  ['Co wymaga reakcji teraz', 'Stan plików projektu na dziś.', waitingSection(p.waiting)],
+  [
+    'Co program zatrzymał',
+    'Zmiany w kodzie i w schemacie, ocenione według zasad klienta.',
+    `${periodViews((period) => stoppedSection({ records: p.replayed.map((r) => ({ r })), period, program }))}
 ${months}
 ${replayNote(p, program)}
 ${collectedNote(p)}`,
-)}
-${section(
-  '3',
-  'Co wiemy o danych',
-  'Pola z danymi osobowymi, mapa i decyzje.',
-  `${periodViews((period) => dataSection(p.today, period, ''))}${trend}`,
-)}
-${section('4', 'Odbiorcy', 'Dokąd dane mogą wychodzić z aplikacji.', recipients)}
+  ],
+  [
+    'Co wiemy o danych',
+    'Pola z danymi osobowymi, mapa i decyzje.',
+    `${periodViews((period) => dataSection(p.today, period, ''))}${trend}`,
+  ],
+  ['Wnioski osób', 'Usunięcie, eksport i stan spraw.', REQUESTS_LATER],
+  ['Odbiorcy', 'Dokąd dane mogą wychodzić z aplikacji.', recipients],
+  ['Ryzyko i audyt', 'Oceny skutków, audyty i ankiety.', RISK_LATER],
+])}
 ${p.notes.length > 0 ? `<ul class="uwagi">${p.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}`;
 }
 
-function section(no: string, title: string, sub: string, body: string): string {
-  return `<section aria-labelledby="s${no}"><div class="bok"><span class="nr" aria-hidden="true">${no.padStart(2, '0')}</span><h2 id="s${no}">${esc(title)}</h2><p>${esc(sub)}</p></div><div class="tresc">${body}</div></section>`;
+/** The six sections of a view, in the order of the reader's questions; a cell of the panel leads to each. */
+function sections(view: string, parts: readonly (readonly [string, string, string])[]): string {
+  return parts
+    .map(([title, sub, body], i) => {
+      const id = `${view}-s${i + 1}`;
+      return `<section id="${id}" aria-labelledby="${id}-h"><div class="bok"><span class="nr" aria-hidden="true">${String(i + 1).padStart(2, '0')}</span><h2 id="${id}-h">${esc(title)}</h2><p>${esc(sub)}</p></div><div class="tresc">${body}</div></section>`;
+    })
+    .join('\n');
 }
+
+const LATER = (what: string): string =>
+  `<p class="brak"><b>Jeszcze nie liczone.</b> Ta wersja programu nie czyta jeszcze ${esc(what)}. To nie jest zero i nie jest to brak plików w projekcie.</p>`;
+const REQUESTS_LATER = LATER('raportów z wniosków osób (usunięcie, eksport, stan sprawy)');
+const RISK_LATER = LATER('plików DPIA, audytu i ankiet');
 
 const sumTally = (a: Tally, b: Tally): Tally => ({
   checked: a.checked + b.checked,
@@ -398,6 +415,8 @@ const mergeCounts = <K extends string>(
   for (const [k, n] of Object.entries(b)) out[k] = (out[k] ?? 0) + (n as number);
   return out as Record<K, number>;
 };
+
+const SEE_PROJECT = ' Polecenie dla każdego projektu jest w jego widoku.';
 
 /** All projects on one view: sums of what each project has, and the name of each project that has none. */
 function allView(s: Statistics): string {
@@ -419,6 +438,11 @@ function allView(s: Statistics): string {
           groups.set(key, { g: { ...g, items: [...g.items] }, owners: g.items.map(() => p.name) });
         else {
           known.g.items.push(...g.items);
+          // a command with a version of one project is no command for the other
+          if (known.g.command !== g.command) {
+            known.g.command = undefined;
+            if (!known.g.next.endsWith(SEE_PROJECT)) known.g.next += SEE_PROJECT;
+          }
           known.owners.push(...g.items.map(() => p.name));
         }
       }
@@ -431,37 +455,58 @@ function allView(s: Statistics): string {
     without((p) => !isMissing(p.waiting), 'o sprawach do załatwienia');
 
   // 2
-  const stopped = ps[0]?.periods
-    .map((first, k) => {
-      let total: PeriodStats['changes'] | undefined;
-      for (const p of ps) {
-        const c = p.periods[k]?.changes;
-        if (c === undefined || isMissing(c)) continue;
-        if (total === undefined || isMissing(total)) {
-          total = { ...c, previous: c.previous };
-          continue;
-        }
-        const previous =
-          total.previous !== undefined && c.previous !== undefined
-            ? { ...sumTally(total.previous, c.previous), from: c.previous.from, to: c.previous.to }
-            : undefined;
-        total = {
-          ...sumTally(total, c),
-          previous,
-          stoppedThings: total.stoppedThings + c.stoppedThings,
-          askedThings: total.askedThings + c.askedThings,
-          fates: mergeCounts(total.fates, c.fates),
-          byCategory: mergeCounts(total.byCategory, c.byCategory),
-          byTarget: mergeCounts(total.byTarget, c.byTarget),
-          byRule: mergeCounts(total.byRule, c.byRule),
-        };
+  const summed: PeriodStats[] = (ps[0]?.periods ?? []).map((first, k) => {
+    let total: PeriodStats['changes'] | undefined;
+    for (const p of ps) {
+      const c = p.periods[k]?.changes;
+      if (c === undefined || isMissing(c)) continue;
+      if (total === undefined || isMissing(total)) {
+        total = { ...c, previous: c.previous };
+        continue;
       }
-      const from = ps.map((p) => p.periods[k]?.from ?? first.from).sort()[0];
-      const period: PeriodStats = {
-        ...first,
-        from: from ?? first.from,
-        changes: total ?? { missing: true, why: 'żaden projekt nie ma historii git' },
+      const previous =
+        total.previous !== undefined && c.previous !== undefined
+          ? { ...sumTally(total.previous, c.previous), from: c.previous.from, to: c.previous.to }
+          : undefined;
+      total = {
+        ...sumTally(total, c),
+        previous,
+        stoppedThings: total.stoppedThings + c.stoppedThings,
+        askedThings: total.askedThings + c.askedThings,
+        fates: mergeCounts(total.fates, c.fates),
+        byCategory: mergeCounts(total.byCategory, c.byCategory),
+        byTarget: mergeCounts(total.byTarget, c.byTarget),
+        byRule: mergeCounts(total.byRule, c.byRule),
       };
+    }
+    const from = ps.map((p) => p.periods[k]?.from ?? first.from).sort()[0];
+    const before = ps.map((p) => (isMissing(p.today) ? null : p.periods[k]?.dataBefore));
+    const dataBefore = before.every((b) => b !== undefined)
+      ? before.reduce<PeriodStats['dataBefore']>(
+          (sum, b) =>
+            b === null
+              ? sum
+              : sum === undefined
+                ? { ...b }
+                : {
+                    date: b.date < sum.date ? b.date : sum.date,
+                    fields: sum.fields + b.fields,
+                    decided: sum.decided + b.decided,
+                    special: sum.special + b.special,
+                  },
+          undefined,
+        )
+      : undefined;
+    return {
+      ...first,
+      from: from ?? first.from,
+      changes: total ?? { missing: true, why: 'żaden projekt nie ma historii git' },
+      dataBefore,
+    };
+  });
+  const stopped = summed
+    .map((period, k) => {
+      const first = period;
       const perProject = `<table class="lista"><caption>Projekty w tym okresie</caption><thead><tr><th scope="col">Projekt</th><th scope="col">Sprawdzone</th><th scope="col">Zatrzymane</th><th scope="col">Z pytaniem</th><th scope="col">Bez uwag</th></tr></thead><tbody>${ps
         .map((p) => {
           const c = p.periods[k]?.changes;
@@ -490,19 +535,72 @@ function allView(s: Statistics): string {
     .join('')}</tbody></table>`;
   const known = ps.flatMap((p) => (isMissing(p.today) ? [] : [p.today]));
   const fields = known.reduce((n, t) => n + t.fields, 0);
-  return `${section('1', 'Co wymaga reakcji teraz', 'Wszystkie projekty, stan plików na dziś.', waiting)}
-${section(
-  '2',
-  'Co program zatrzymał',
-  'Zmiany w kodzie i w schemacie, ocenione według zasad każdego klienta.',
-  `${stopped ?? ''}<p class="zrodlo"><b>Skąd te liczby:</b> lokalna historia git każdego projektu. <b>Policzone wstecz obecną wersją programu (${esc(s.program)})</b>, a nie zapisane wtedy; zakres i ograniczenia każdej historii są w widoku projektu.</p>${without((p) => !isMissing(p.history), 'o historii zmian')}`,
-)}
-${section(
-  '3',
-  'Co wiemy o danych',
-  'Pola z danymi osobowymi, mapa i decyzje.',
-  `<p class="lead">W ${counted(known.length, 'projekcie', 'projektach', 'projektach')} ${form(fields, 'jest', 'są', 'jest')} razem <b>${fieldsPl(fields)}</b> z danymi osobowymi.</p>${data}<p class="zrodlo"><b>Skąd te liczby:</b> pliki schematu, mapa danych i decyzje w folderze każdego projektu, tak jak są dziś na dysku. Trend i kategorie są w widoku projektu.</p>`,
-)}`;
+  const sumState = known.reduce<DataState | undefined>((sum, t) => {
+    if (sum === undefined) return { ...t, byCategory: { ...t.byCategory } };
+    const out = { ...sum } as unknown as Record<string, unknown>;
+    for (const [key, value] of Object.entries(t))
+      if (typeof value === 'number') out[key] = ((out[key] as number | undefined) ?? 0) + value;
+    out.byCategory = mergeCounts(sum.byCategory, t.byCategory);
+    return out as unknown as DataState;
+  }, undefined);
+  const names = (lacks: (p: ProjectStats) => boolean): string[] =>
+    ps.filter(lacks).map((p) => p.name);
+  const everyone = ps.flatMap((p) =>
+    isMissing(p.recipients)
+      ? []
+      : p.recipients.map((r) => ({ ...r, name: `${r.name} (${p.name})` })),
+  );
+  const recipients = `<table class="lista"><caption>Odbiorcy według projektu</caption><thead><tr><th scope="col">Projekt</th><th scope="col">Odbiorców</th><th scope="col">Kto</th></tr></thead><tbody>${ps
+    .map((p) =>
+      isMissing(p.recipients)
+        ? `<tr><th scope="row">${esc(p.name)}</th><td colspan="2" class="nil">brak danych</td></tr>`
+        : `<tr><th scope="row">${esc(p.name)}</th><td class="n">${p.recipients.length}</td><td>${p.recipients.map((r) => esc(r.name)).join(', ')}</td></tr>`,
+    )
+    .join(
+      '',
+    )}</tbody></table><p class="zrodlo"><b>Skąd te liczby:</b> drogi w kodzie i odbiorcy wpisani w decyzjach, w najnowszej wersji każdego projektu. Ten sam dostawca w dwóch projektach jest liczony dwa razy: to dwa przekazania. Droga w kodzie nie dowodzi, że dane wysłano.</p>`;
+  const starts = ps.flatMap((p) => (isMissing(p.history) ? [] : [p.history.from])).sort();
+  const panel: PanelData = {
+    view: 'all',
+    asOf: s.asOf,
+    waiting: ps.some((p) => !isMissing(p.waiting))
+      ? [...owners.keys()]
+      : { missing: true, why: 'żaden projekt nie ma plików, z których da się to odczytać' },
+    today: sumState ?? {
+      missing: true,
+      why: 'żaden projekt nie ma schematu, który program umie odczytać',
+    },
+    periods: summed,
+    records: ps.flatMap((p) => p.replayed),
+    from: starts[0],
+    points: [],
+    recipients: ps.some((p) => !isMissing(p.recipients))
+      ? everyone
+      : { missing: true, why: 'żaden projekt nie ma historii git' },
+    left: {
+      waiting: names((p) => isMissing(p.waiting)),
+      changes: names((p) => isMissing(p.history)),
+      data: names((p) => isMissing(p.today)),
+      recipients: names((p) => isMissing(p.recipients)),
+    },
+  };
+  return `${overview(panel)}
+${sections('all', [
+  ['Co wymaga reakcji teraz', 'Wszystkie projekty, stan plików na dziś.', waiting],
+  [
+    'Co program zatrzymał',
+    'Zmiany w kodzie i w schemacie, ocenione według zasad każdego klienta.',
+    `${stopped}<p class="zrodlo"><b>Skąd te liczby:</b> lokalna historia git każdego projektu. <b>Policzone wstecz obecną wersją programu (${esc(s.program)})</b>, a nie zapisane wtedy; zakres i ograniczenia każdej historii są w widoku projektu.</p>${without((p) => !isMissing(p.history), 'o historii zmian')}`,
+  ],
+  [
+    'Co wiemy o danych',
+    'Pola z danymi osobowymi, mapa i decyzje.',
+    `<p class="lead">W ${counted(known.length, 'projekcie', 'projektach', 'projektach')} ${form(fields, 'jest', 'są', 'jest')} razem <b>${fieldsPl(fields)}</b> z danymi osobowymi.</p>${data}<p class="zrodlo"><b>Skąd te liczby:</b> pliki schematu, mapa danych i decyzje w folderze każdego projektu, tak jak są dziś na dysku. Trend i kategorie są w widoku projektu.</p>`,
+  ],
+  ['Wnioski osób', 'Usunięcie, eksport i stan spraw.', REQUESTS_LATER],
+  ['Odbiorcy', 'Dokąd dane mogą wychodzić z aplikacji.', recipients],
+  ['Ryzyko i audyt', 'Oceny skutków, audyty i ankiety.', RISK_LATER],
+])}`;
 }
 
 function waitingByProject(ps: readonly ProjectStats[]): string {
@@ -523,16 +621,18 @@ const CSS = `
 html{-webkit-text-size-adjust:100%;print-color-adjust:exact;-webkit-print-color-adjust:exact}
 body{margin:0;background:#f5f2ea;color:#111517;font:16px/1.5 "Segoe UI","Helvetica Neue",Arial,"Noto Sans","DejaVu Sans",sans-serif;overflow-wrap:break-word}
 .f{position:absolute;width:1px;height:1px;opacity:0;margin:0;pointer-events:none}
-.top,main,footer{max-width:1120px;margin:0 auto;padding:0 28px}
-.top{padding-top:34px}
-.marka{font:600 12px/1 Consolas,"Liberation Mono",Menlo,monospace;letter-spacing:.16em;text-transform:uppercase;margin:0 0 18px;display:flex;gap:10px;align-items:center}
+.top,main,footer{max-width:1384px;margin:0 auto;padding:0 28px}
+.top{padding-top:22px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:0 40px;align-items:end}
+.marka,.filtry{grid-column:1/-1}
+section,.uwagi{max-width:1120px}
+.marka{font:600 12px/1 Consolas,"Liberation Mono",Menlo,monospace;letter-spacing:.16em;text-transform:uppercase;margin:0 0 12px;display:flex;gap:10px;align-items:center}
 .marka::before{content:"";width:10px;height:10px;background:#111517;display:inline-block}
-h1{font:700 44px/1.04 Georgia,"Times New Roman","Noto Serif","DejaVu Serif",serif;letter-spacing:-.02em;margin:0 0 14px;max-width:18ch}
-.meta{margin:0 0 26px;color:#4b4e46;max-width:70ch}
-.filtry{display:flex;flex-wrap:wrap;gap:10px 34px;padding:14px 0;border-top:2px solid #111517;border-bottom:1px solid #1115173d}
+h1{font:700 30px/1.08 Georgia,"Times New Roman","Noto Serif","DejaVu Serif",serif;letter-spacing:-.02em;margin:0 0 14px}
+.meta{margin:0 0 14px;color:#4b4e46;max-width:70ch;font-size:14px}
+.filtry{display:flex;flex-wrap:wrap;gap:8px 34px;padding:10px 0;border-top:1px solid #1115173d}
 .grupa{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .grupa>span{font:600 12px/1 Consolas,"Liberation Mono",Menlo,monospace;letter-spacing:.12em;text-transform:uppercase;color:#4b4e46;margin-right:6px}
-.grupa label{display:inline-block;padding:5px 12px;border:1px solid #111517;cursor:pointer;font-size:15px;line-height:1.3;background:transparent;user-select:none}
+.grupa label{display:inline-block;padding:4px 11px;border:1px solid #111517;cursor:pointer;font-size:15px;line-height:1.3;background:transparent;user-select:none}
 .grupa label:hover{background:#ece8df}
 .pv,.ov{display:none}
 section{display:grid;grid-template-columns:230px minmax(0,1fr);gap:0 44px;padding:34px 0 30px;border-bottom:1px solid #1115173d}
@@ -547,7 +647,12 @@ p{margin:0 0 10px}
 .lead{font:400 27px/1.22 Georgia,"Times New Roman","Noto Serif",serif;letter-spacing:-.01em;margin:0 0 18px;max-width:30ch}
 .lead b{font-weight:700}
 code,.cmd{font:14px/1.4 Consolas,"Liberation Mono",Menlo,monospace;overflow-wrap:anywhere}
-.cmd{background:#111517;color:#f5f2ea;padding:2px 7px;white-space:pre-wrap}
+.cmd{background:#111517;color:#f5f2ea;padding:2px 7px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.cmd span{white-space:nowrap}
+@media (max-width:520px){.cmd span{white-space:normal}}
+details.wiecej{margin:0 0 12px;max-width:80ch}
+details.wiecej summary{font:600 14px/1.3 "Segoe UI",Arial,sans-serif;border-top:0}
+section{scroll-margin-top:8px}
 .zrodlo{font-size:13.5px;line-height:1.5;color:#4b4e46;max-width:78ch;margin-top:10px}
 .zrodlo b{color:#111517;font-weight:600}
 .brak{border:1px dashed #111517;padding:12px 14px;max-width:78ch;background:repeating-linear-gradient(135deg,transparent 0 7px,#1115170f 7px 8px)}
@@ -617,11 +722,14 @@ details[open] summary{margin-bottom:10px}
 .uwagi{font-size:14px;color:#4b4e46}
 footer{padding-top:22px;padding-bottom:60px;font-size:13.5px;color:#4b4e46}
 footer p{max-width:86ch}
+.tylko-m{display:none}
 a{color:inherit}
 :focus-visible{outline:3px solid #2a6fb3;outline-offset:2px}
 @media (max-width:820px){
-.top,main,footer{padding-left:18px;padding-right:18px}
-h1{font-size:32px}
+.top,main,footer{padding-left:14px;padding-right:14px}
+.top{display:block;padding-top:16px}
+h1{font-size:25px;margin-bottom:8px}.meta{font-size:13px;margin-bottom:10px}.meta2{display:none}.tylko-m{display:block !important}
+.grupa label{font-size:14px;padding:3px 9px}
 section{display:block;padding:26px 0 22px}
 .bok{margin-bottom:14px}
 .lead{font-size:22px}
@@ -643,7 +751,7 @@ h2,h3{break-after:avoid}
 details.pytania>*{display:block}
 .cmd{background:#fff;color:#111517;border:1px solid #111517}
 }
-${CHART_CSS}`;
+${CHART_CSS}${PANEL_CSS}`;
 
 /** The rules of the two filters: a checked radio button shows its view and marks its label. */
 function filterCss(projects: readonly string[], periods: readonly string[]): string {
@@ -665,6 +773,8 @@ function filterCss(projects: readonly string[], periods: readonly string[]): str
 
 export function renderStatisticsHtml(s: Statistics): string {
   const many = s.projects.length > 1;
+  // without any history every period says the same: a filter of periods would choose between equal pages
+  const timed = s.projects.some((p) => !isMissing(p.history));
   const views = [
     ...(many ? [{ id: 'all', name: 'Wszystkie', body: allView(s) }] : []),
     ...s.projects.map((p) => ({ id: p.id, name: p.name, body: projectView(p, s.program, s.asOf) })),
@@ -691,25 +801,32 @@ export function renderStatisticsHtml(s: Statistics): string {
   )}</style>
 </head>
 <body>
+${CHART_DEFS}
 ${views.map((v, i) => radio('projekt', v.id, `Projekt: ${v.name}`, i === 0)).join('')}
 ${periods.map((p) => radio('okres', `o${p.key}`, `Okres: ${p.label}`, p.key === startAt)).join('')}
 <header class="top">
 <p class="marka">Stonekeep · statystyki pracy</p>
 <h1>Co program zatrzymał i co czeka na ludzi</h1>
-<p class="meta">Stan na ${nb(s.asOf)}. Liczby pochodzą z plików ${many ? 'projektów' : 'projektu'} i z lokalnej historii git z ostatnich ${counted(s.windowMonths, 'miesiąca', 'miesięcy', 'miesięcy')}. Program niczego nie zbierał w trakcie pracy i niczego nie wysłał.</p>
-<div class="filtry">
+<p class="meta">Stan na ${nb(s.asOf)}.<span class="meta2"> Liczby pochodzą z plików ${many ? 'projektów' : 'projektu'} i z lokalnej historii git z ostatnich ${counted(s.windowMonths, 'miesiąca', 'miesięcy', 'miesięcy')}. Program niczego nie zbierał w trakcie pracy i niczego nie wysłał.</span></p>
 ${
-  many
-    ? `<div class="grupa"><span>Projekt</span>${views.map((v) => `<label for="f-${v.id}">${esc(v.name)}</label>`).join('')}</div>`
+  many || timed
+    ? `<div class="filtry">${
+        many
+          ? `<div class="grupa"><span>Projekt</span>${views.map((v) => `<label for="f-${v.id}">${esc(v.name)}</label>`).join('')}</div>`
+          : ''
+      }${
+        timed
+          ? `<div class="grupa"><span>Okres</span>${periods.map((p) => `<label for="f-o${p.key}">${esc(p.label)}</label>`).join('')}</div>`
+          : ''
+      }</div>`
     : ''
 }
-<div class="grupa"><span>Okres</span>${periods.map((p) => `<label for="f-o${p.key}">${esc(p.label)}</label>`).join('')}</div>
-</div>
 </header>
 <main>
 ${views.map((v) => `<article class="pv" data-p="${v.id}"${many ? ` aria-label="${esc(v.name)}"` : ''}>${v.body}</article>`).join('\n')}
 </main>
 <footer>
+<p class="tylko-m">Liczby pochodzą z plików ${many ? 'projektów' : 'projektu'} i z lokalnej historii git z ostatnich ${counted(s.windowMonths, 'miesiąca', 'miesięcy', 'miesięcy')}. Program niczego nie zbierał w trakcie pracy i niczego nie wysłał.</p>
 <p>Strona powstała z polecenia stonekeep statystyki, wersja ${esc(s.program)}. Pokazuje, co program odczytał z plików, i niczego nie ocenia: nie mówi, czy przetwarzanie jest zgodne z prawem, i nie zastępuje przeglądu przez człowieka. Nowe pole w schemacie nie dowodzi, że dane są zbierane, a droga w kodzie nie dowodzi, że dane wysłano.</p>
 <p>Na stronie są nazwy tabel i pól, nazwy odbiorców z ustawień i role osób odpowiedzialnych. Nie ma na niej celów, uzasadnień, opisów zmian, nazw plików projektu ani żadnych wartości z bazy. Przeczytaj ją, zanim ją komuś wyślesz.</p>
 </footer>

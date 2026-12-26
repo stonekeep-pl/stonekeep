@@ -14,8 +14,14 @@
   A missing source is "brak danych" with the command that gives it, never a zero. Several folders give
   one page with a filter of project and period that works without a script. No score, no percent of
   compliance, no text that a person typed. `--json` gives the same numbers. See
-  [statystyki.md](packages/docs/statystyki.md); the example is `examples/statystyki`. First part:
-  requests of persons, DPIA, audit and survey packages are not counted yet.
+  [statystyki.md](packages/docs/statystyki.md); the example is `examples/statystyki`. The first
+  screen is a panel: what waits now with the three most urgent kinds, changes stopped of those checked
+  with the months, fields with personal data and those of the special categories, outside the map and
+  without a purpose or an owner, recipients and new ones; each cell leads to its section, and a
+  comparison with the period before is said in words with its sign, never as a colour. Long lists show
+  five things and fold the rest. The command beside a stopped thing names the version before it, so it
+  shows that thing. First part: requests of persons, DPIA, audit and survey packages are not counted
+  yet, and the page says "jeszcze nie liczone" there.
 
 ### Risk analysis and impact assessment (Art. 35), the record of a processor (Art. 30(2))
 

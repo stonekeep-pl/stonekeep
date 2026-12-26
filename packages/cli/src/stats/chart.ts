@@ -17,17 +17,23 @@ const SERIES: readonly { key: Outcome; label: string; fill: string }[] = [
   { key: 'clean', label: 'bez uwag', fill: 'url(#w-ok)' },
   { key: 'incomplete', label: 'porównanie niepełne', fill: 'url(#w-np)' },
 ];
-const DEFS = `<defs>
+/**
+ * The patterns of the series, once in the page and outside every view: a pattern that stands in a hidden
+ * view is not drawn, so a chart of the view on the screen would lose its fills.
+ */
+export const CHART_DEFS = `<svg class="wzory" width="0" height="0" aria-hidden="true" focusable="false"><defs>
 <pattern id="w-pyt" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#2a6fb3"/><rect width="1.6" height="5" fill="#f5f2ea"/></pattern>
 <pattern id="w-ok" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="#6a8f1f"/><circle cx="2.5" cy="2.5" r="1" fill="#f5f2ea"/></pattern>
 <pattern id="w-np" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="4" fill="#f5f2ea"/><rect width="4" height="1.3" fill="#4b4e46"/></pattern>
-</defs>`;
+</defs></svg>`;
 
 export const CHART_CSS = `
 .wykres{margin:26px 0 0;max-width:640px}
 .wykres figcaption{font:700 18px/1.25 Georgia,"Times New Roman","Noto Serif",serif;margin:0 0 4px;padding-top:12px;border-top:1px solid #1115173d}
 .wykres svg{display:block;max-width:100%;height:auto;margin:8px 0 4px}
-.wykres text{font:12px "Segoe UI","Helvetica Neue",Arial,"Noto Sans",sans-serif}
+svg.wzory{position:absolute}
+svg.mini{display:block;max-width:100%;height:auto}
+svg.mini text,.wykres text{font:12px "Segoe UI","Helvetica Neue",Arial,"Noto Sans",sans-serif}
 .legenda{list-style:none;display:flex;flex-wrap:wrap;gap:4px 18px;margin:0;padding:0;font-size:13.5px;color:#111517}
 .legenda svg{display:inline-block;margin:0 6px 0 0;vertical-align:-1px}
 .wykres details{margin-top:4px}
@@ -66,10 +72,19 @@ function monthsBetween(from: string, to: string): string[] {
 }
 
 const swatch = (fill: string): string =>
-  `<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false">${DEFS}<rect width="12" height="12" fill="${fill}"/></svg>`;
+  `<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><rect width="12" height="12" fill="${fill}"/></svg>`;
 
 /** Changes of each month by their result, as stacked thin bars. */
 export function barsChart(records: readonly ChangeRecord[], from: string, to: string): string {
+  return bars(records, from, to, false);
+}
+
+/** The same bars without axis and table, for the overview; the whole chart with its table stands below. */
+export function miniBars(records: readonly ChangeRecord[], from: string, to: string): string {
+  return bars(records, from, to, true);
+}
+
+function bars(records: readonly ChangeRecord[], from: string, to: string, mini: boolean): string {
   if (records.length === 0) return '';
   const months = monthsBetween(from, to);
   const counts = months.map((month) => {
@@ -82,21 +97,21 @@ export function barsChart(records: readonly ChangeRecord[], from: string, to: st
     c.stopped + c.asked + c.clean + c.incomplete;
   const used = SERIES.filter((s) => counts.some((c) => c[s.key] > 0));
   const { top, ticks } = axis(Math.max(1, ...counts.map(total)));
-  const pitch = months.length <= 8 ? 44 : 32;
-  const bar = months.length <= 8 ? 18 : 14;
-  const left = 28;
-  const plot = 150;
+  const pitch = mini ? (months.length <= 8 ? 34 : 24) : months.length <= 8 ? 44 : 32;
+  const bar = mini ? 12 : months.length <= 8 ? 18 : 14;
+  const left = mini ? 2 : 28;
+  const plot = mini ? 64 : 150;
   const up = 20;
   const width = left + months.length * pitch + 6;
   const height = up + plot + 24;
   const y = (v: number): number => up + plot - (v / top) * plot;
-  const grid = ticks
+  const grid = (mini ? [0] : ticks)
     .map(
       (t) =>
-        `<line x1="${left}" x2="${width}" y1="${num(y(t))}" y2="${num(y(t))}" stroke="${INK}" stroke-opacity="${t === 0 ? 1 : 0.16}" stroke-width="1"/><text x="${left - 7}" y="${num(y(t) + 4)}" text-anchor="end" fill="${MUTED}">${t}</text>`,
+        `<line x1="${left}" x2="${width}" y1="${num(y(t))}" y2="${num(y(t))}" stroke="${INK}" stroke-opacity="${t === 0 ? 1 : 0.16}" stroke-width="1"/>${mini ? '' : `<text x="${left - 7}" y="${num(y(t) + 4)}" text-anchor="end" fill="${MUTED}">${t}</text>`}`,
     )
     .join('');
-  const bars = counts
+  const marks = counts
     .map((c, i) => {
       const x = left + i * pitch + (pitch - bar) / 2;
       let at = 0;
@@ -114,6 +129,8 @@ export function barsChart(records: readonly ChangeRecord[], from: string, to: st
     })
     .join('');
   const all = counts.reduce((n, c) => n + total(c), 0);
+  if (mini)
+    return `<svg class="mini" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="Zmiany według miesięcy: ${all} w ${months.length} miesiącach. Wykres z tabelą jest niżej.">${grid}${marks}</svg>`;
   const table = `<details><summary>Tabela</summary><table><thead><tr><th scope="col">Miesiąc</th>${used.map((s) => `<th scope="col">${s.label}</th>`).join('')}<th scope="col">razem</th></tr></thead><tbody>${months
     .map(
       (m, i) =>
@@ -122,7 +139,7 @@ export function barsChart(records: readonly ChangeRecord[], from: string, to: st
     .join('')}</tbody></table></details>`;
   return `<figure class="wykres"><figcaption>Zmiany według miesięcy, cały policzony okres</figcaption>
 <ul class="legenda">${used.map((s) => `<li>${swatch(s.fill)}${s.label}</li>`).join('')}</ul>
-<svg viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="Wykres słupkowy: ${all} zmian w ${months.length} miesiącach, według wyniku. Liczby są w tabeli pod wykresem.">${DEFS}${grid}${bars}</svg>
+<svg viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="Wykres słupkowy: ${all} zmian w ${months.length} miesiącach, według wyniku. Liczby są w tabeli pod wykresem.">${grid}${marks}</svg>
 ${table}</figure>`;
 }
 
@@ -203,4 +220,26 @@ export function trendChart(points: readonly Point[], to: string): string {
 </svg>
 <p class="zrodlo"><b>Skąd te liczby:</b> wersje z lokalnej historii git: ostatnia wersja każdego miesiąca i każda policzona zmiana, razem ${points.length}. Każdą przeczytano obecną wersją programu.</p>
 ${table}</figure>`;
+}
+
+/** The fields over the history as one small line with its last value; the chart with its table stands below. */
+export function sparkLine(points: readonly Point[], to: string): string {
+  if (points.length < 2) return '';
+  const first = points[0]?.date ?? to;
+  const span = Math.max(1, days(first, to));
+  const values = points.map((p) => p.state.fields);
+  const [low, high] = [Math.min(...values), Math.max(...values)];
+  const w = 170;
+  const h = 46;
+  const x = (date: string): number => 2 + (days(first, date) / span) * w;
+  const y = (v: number): number => 6 + (high === low ? h / 2 : (1 - (v - low) / (high - low)) * h);
+  let d = '';
+  points.forEach((p, i) => {
+    d +=
+      i === 0
+        ? `M${num(x(p.date))} ${num(y(p.state.fields))}`
+        : `H${num(x(p.date))}V${num(y(p.state.fields))}`;
+  });
+  const last = values.at(-1) ?? 0;
+  return `<svg class="mini" viewBox="0 0 ${w + 40} ${h + 26}" width="${w + 40}" height="${h + 26}" role="img" aria-label="Pola z danymi osobowymi od ${dayPl(first)}: z ${values[0] ?? 0} do ${last}. Wykres z tabelą jest niżej."><path d="${d}H${w + 2}" fill="none" stroke="#2a6fb3" stroke-width="2.5" stroke-linejoin="round"/><circle cx="${w + 2}" cy="${num(y(last))}" r="3.5" fill="#2a6fb3" stroke="#f5f2ea" stroke-width="1.5"/><text x="${w + 10}" y="${num(y(last) + 4)}" fill="${INK}" font-weight="600">${last}</text><text x="2" y="${h + 22}" fill="${MUTED}">${monthShort(first)}</text><text x="${w + 2}" y="${h + 22}" text-anchor="end" fill="${MUTED}">${monthShort(to)}</text></svg>`;
 }
