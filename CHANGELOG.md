@@ -51,6 +51,30 @@ The way was there: one pasted line in `overrides` settles the open columns of on
 
 ## 0.10.0 (2026-12-25)
 
+### Data protection audit
+
+- **`stonekeep audyt`: 39 control points, facts of the project next to the answer of a person, findings with
+  a deadline.** Twelve areas of the GDPR for a small shop or software house; two points are marked as good
+  practice, not as a duty. At each point the program shows what it sees in the data map, the register, the
+  DPIA file and the record of a processor, with file and line, and says "nie sprawdzono" where a file is
+  missing instead of "nothing found". A fact never answers a point: the result (spełnione, częściowo,
+  niespełnione, nie dotyczy with a reason) comes from a person with a role and a day, in
+  `stonekeep.audyt.yaml`. A result below "spełnione" needs a finding with a corrective action, a
+  responsible role and a deadline; an action that is not accepted as done does not let the point be
+  "spełnione".
+- **An answer goes out of date with the project.** `audyt sprawdz` names the answers whose facts changed
+  (a new recipient, a new health field, a changed retention period), actions past their deadline and a
+  passed day of the next audit, and ends with 1; 4 means nothing is old but the audit is not finished.
+  "Nie dotyczy" cannot be confirmed after a change, only given again.
+- **A report without a score.** `audyt raport` (Markdown, or one HTML file with `-o`) opens with one screen:
+  what is open, what is late, who audited and when, whether one role did everything, tables with personal
+  data outside the register, what the program did not check. No percentage and no verdict; it says that
+  Stonekeep certifies nothing. It says "Audyt zakończony" only while every answer is current and the
+  closing fits the file; a closing written by hand, or an answer changed after it, is shown.
+- **`stonekeep audyt` without a subcommand leads a person through**, one area at a time if wanted. It says
+  how many questions wait, saves every answer at once, and Enter answers no question of judgement.
+  See [audyt.md](packages/docs/audyt.md); the example is `examples/sklep-rumianek`.
+
 ### In short, for a project on 0.9.0
 
 **What is dangerous in 0.9.0.** `stonekeep delete --apply` and `stonekeep export` of 0.9.0 and earlier can reach rows of

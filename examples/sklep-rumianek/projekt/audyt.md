@@ -169,7 +169,7 @@ Działanie przyjęte jako wykonane nie zmienia wyniku punktu: punkt ocenia się 
 
 **`sprostowanie-usuniecie`** Czy umiecie sprostować, usunąć albo ograniczyć przetwarzanie danych jednej osoby i wiecie, których danych usunąć jeszcze nie wolno?
 
-- Źródło: art. 16, art. 17 ust. 1 i art. 18 ust. 1 RODO (obowiązek z RODO)
+- Źródło: art. 16, art. 17 ust. 1 i 3 oraz art. 18 ust. 1 RODO (obowiązek z RODO)
 - Wynik: **spełnione** *(IOD, 2026-12-22)*
 - Dowód wskazany przez człowieka: Procedura usunięcia konta z listą danych, które zostają do końca okresu z rejestru; próba na koncie testowym z listopada 2026 r.
 - Fakty z projektu: Tabele z danymi osobowymi: 4; Okresy przechowywania w rejestrze: 3

@@ -32,6 +32,10 @@ compliance, not a replacement for them.
   indication, not a legal verdict; it knows no list of operations exempt under Art. 35(5), sees no change
   in the number of people or at a supplier, and the scale of four steps is its own convention. The
   document is a draft for a person. See [dpia](dpia.md).
+- **It does not audit a firm and certifies nothing.** `audyt` holds a list of 39 control points of its own
+  choosing, shows the facts of the project next to each and records what a person answered. It gives no
+  score, opens no contract, policy or breach register, does not check that the named evidence exists and
+  knows only the GDPR, not the Polish acts. See [audyt](audyt.md).
 - **It does not fill in the record of a processor** (Art. 30(2)). `ropa przetwarzajacy` prints it from a
   file a person writes and names the parts left open; clients and contracts are not in a schema.
 - **It does not delete anything without `--apply`.** Destructive commands are dry runs by default;

@@ -1,6 +1,6 @@
 /**
  * What `--help` prints. The general text names every command in one line; `stonekeep <command> --help`
- * has the options of that command. `pr`, `wydanie`, `panel`, `przejrzystosc` and `dpia` parse their own
+ * has the options of that command. `pr`, `wydanie`, `panel`, `przejrzystosc`, `dpia` and `audyt` parse their own
  * arguments and keep their own text.
  */
 import { VERSION } from '@stonekeep/core/scan';

@@ -166,7 +166,7 @@ export const CONTROLS: readonly Control[] = [
     legal: 'art. 21 ust. 2 do 4 RODO',
     question:
       'Czy osoba dowiaduje się najpóźniej przy pierwszym kontakcie, że może sprzeciwić się marketingowi bezpośredniemu, i czy po sprzeciwie marketing ustaje?',
-    why: 'Po sprzeciwie wobec marketingu bezpośredniego danych nie wolno już przetwarzać do takich celów. O prawie do sprzeciwu informuje się wyraźnie i odrębnie od innych informacji.',
+    why: 'Po sprzeciwie wobec marketingu bezpośredniego danych nie wolno już przetwarzać do takich celów. O prawie do sprzeciwu informuje się najpóźniej przy okazji pierwszej komunikacji, jasno i odrębnie od wszelkich innych informacji.',
     evidence:
       'Treść pierwszej wiadomości marketingowej z informacją o sprzeciwie; opis tego, jak sprzeciw trafia na listę wykluczeń i kto to sprawdza.',
     facts: ['podstawy'],
@@ -295,10 +295,10 @@ export const CONTROLS: readonly Control[] = [
     id: 'sprostowanie-usuniecie',
     area: 'zadania',
     kind: 'obowiazek',
-    legal: 'art. 16, art. 17 ust. 1 i art. 18 ust. 1 RODO',
+    legal: 'art. 16, art. 17 ust. 1 i 3 oraz art. 18 ust. 1 RODO',
     question:
       'Czy umiecie sprostować, usunąć albo ograniczyć przetwarzanie danych jednej osoby i wiecie, których danych usunąć jeszcze nie wolno?',
-    why: 'Osoba ma prawo do niezwłocznego sprostowania i, w przypadkach z art. 17 ust. 1, usunięcia danych oraz do ograniczenia przetwarzania. Część danych trzeba zachować z powodu obowiązku prawnego; odpowiedź musi to rozróżniać.',
+    why: 'Osoba ma prawo do niezwłocznego sprostowania i, w przypadkach z art. 17 ust. 1, usunięcia danych oraz do ograniczenia przetwarzania. Prawo do usunięcia nie ma zastosowania między innymi w zakresie, w jakim przetwarzanie jest niezbędne do wywiązania się z prawnego obowiązku albo do ustalenia, dochodzenia lub obrony roszczeń (art. 17 ust. 3); odpowiedź musi to rozróżniać.',
     evidence:
       'Opis procedury usunięcia z listą danych, które zostają, i podstawą ich zachowania; próba na koncie testowym; sposób oznaczenia danych o ograniczonym przetwarzaniu.',
     facts: ['tabele', 'okresy'],

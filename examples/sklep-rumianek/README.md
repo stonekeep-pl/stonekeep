@@ -16,6 +16,9 @@ Sklep internetowy sprzedaje wyroby medyczne i realizuje zlecenia z refundacją N
 | `projekt/ocena-zlecenia-nfz.md`, `.html` | dokument oceny                                         |
 | `zmiana/002_orzeczenie.sql`              | zmiana w kodzie: dwie nowe kolumny                     |
 | `po-zmianie.txt`                         | co po tej zmianie mówi `stonekeep dpia sprawdz`        |
+| `projekt/stonekeep.audyt.yaml`           | audyt: wyniki punktów i ustalenia (krok 6)             |
+| `projekt/audyt.md`, `.html`              | raport z audytu                                        |
+| `po-zmianie-audyt.txt`                   | co po tej zmianie mówi `stonekeep audyt sprawdz`       |
 
 Pliki w repozytorium są już po krokach 1 do 4. Żeby przejść je samodzielnie, skopiuj folder `projekt`
 w inne miejsce, usuń z kopii `stonekeep.dpia.yaml` i uruchamiaj polecenia w tej kopii. Test
@@ -112,3 +115,34 @@ prawdziwa, `stonekeep dpia potwierdz zlecenia-nfz <część> --role <rola>`, pot
 `konsultacje` i `zakoncz`.
 
 Opis polecenia i źródeł prawa: [`packages/docs/dpia.md`](../../packages/docs/dpia.md).
+
+## 6. Audyt
+
+Ten sam projekt ma też audyt ochrony danych: 39 punktów kontrolnych, przy każdym fakty z projektu i wynik
+podany przez człowieka. W przykładzie ocenia inspektor (rola `IOD`), a audyt kończy właściciel sklepu.
+Odpowiedzi są zmyślone tak samo jak firma.
+
+```bash
+stonekeep audyt punkty
+stonekeep audyt punkt umowy-powierzenia
+stonekeep audyt ocen podstawa-prawna spelnione --dowod "Rejestr czynności: każda z trzech czynności ma podstawę; przegląd rejestru z grudnia 2026 r." --role IOD
+stonekeep audyt ocen umowy-powierzenia niespelnione --role IOD
+stonekeep audyt ustalenie umowy-powierzenia "Dostawca hostingu przetwarza dane sklepu, a nie ma go wśród odbiorców w rejestrze i nie ma z nim umowy powierzenia." --dzialanie "Zawrzeć umowę powierzenia z dostawcą hostingu i dopisać go do rejestru czynności." --odpowiada "właściciel sklepu" --termin 2027-01-31 --role IOD
+# ... pozostałe punkty; pełna lista kroków jest w packages/cli/test/audyt-example.test.ts
+stonekeep audyt zakoncz --role "właściciel sklepu"
+stonekeep audyt przeglad --do 2027-12-22 --role "właściciel sklepu"
+stonekeep audyt wykonano polityki-1 --dowod "Dokument zasad w wersji z 12 stycznia 2027 r. ma dzień przeglądu i wskazuje kierownika sklepu." --role IOD
+stonekeep audyt raport -o audyt.html
+```
+
+Raport ([`projekt/audyt.md`](projekt/audyt.md)) zaczyna się od jednego ekranu: co jest otwarte, które
+działania są po terminie, kto audytował i kiedy. Nie ma w nim punktacji ani procentów. Trzy punkty mają
+wynik inny niż „spełnione” i każdy ma ustalenie z terminem; trzy nie dotyczą sklepu, z uzasadnieniem.
+
+Po zmianie z kroku 5 `stonekeep audyt sprawdz` kończy się kodem `1`: wynik z 5 marca 2027 r. jest
+w [`po-zmianie-audyt.txt`](po-zmianie-audyt.txt). Dziesięć odpowiedzi opiera się na faktach, które się
+zmieniły (nowe pole o zdrowiu, nowa kategoria danych, ocena skutków do przejrzenia), 29 zostaje aktualnych,
+a działanie `umowy-powierzenia-1` jest po terminie. Raport nie mówi już „Audyt zakończony”.
+
+Test `packages/cli/test/audyt-example.test.ts` wykonuje te polecenia i porównuje wynik z plikami przykładu.
+Opis polecenia i źródeł prawa: [`packages/docs/audyt.md`](../../packages/docs/audyt.md).
