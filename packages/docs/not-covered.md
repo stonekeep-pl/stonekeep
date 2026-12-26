@@ -42,8 +42,9 @@ compliance, not a replacement for them.
   checked". So are a table whose name is made at run time, a table whose columns come from a variable or
   a function no read file defines, columns spread from a package, a column given by a variable (it is
   listed under its key) and views. A table made by `pgTableCreator` is listed under the name as written
-  and the place is named, because the function changes the real name. The option `casing` of the
-  Drizzle configuration is not read: a column without a name is listed under its key. Relations
+  and the place is named, because the function changes the real name. A column is listed under its key in the
+  code (`fullName`), with the name of the column beside it (`full_name`). The option `casing` of the
+  Drizzle configuration is not read: for a column without a name no column name is recorded. Relations
   (`relations()`) and indexes are not columns and are not listed.
 - **The commands of the database do not use a field known from a Doctrine entity or a Drizzle table
   alone.** The same holds for Drizzle as for Doctrine below.

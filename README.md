@@ -78,8 +78,8 @@ that a property maps, the field of the SQL stays and the property is not listed 
 add what the SQL does not know, and are the whole schema of a project without SQL. A parent, a trait or an embedded class from a package, a mapping in YAML or
 PHP code, an XML mapping with a DOCTYPE, and documents of MongoDB ODM are listed under "not checked".
 
-Tables of Drizzle are read from the text of the schema files, under the names of the tables and columns as
-the database has them. Where the SQL migrations Drizzle wrote lie in the same project, the fields of the SQL
+Tables of Drizzle are read from the text of the schema files: a table under the name the database has, a
+column under its key in the code, with the name of the column beside it. Where the SQL migrations Drizzle wrote lie in the same project, the fields of the SQL
 stay and the schema adds what they lack. A table name made at run time, a name changed by `pgTableCreator`,
 columns from a variable or a package, and views are listed under "not checked".
 

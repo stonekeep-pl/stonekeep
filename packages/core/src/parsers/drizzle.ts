@@ -3,7 +3,9 @@
  * same for MySQL, SQLite and SingleStore.
  *
  * Read from the text, like the entities of TypeORM; nothing is run. A table is listed under the name
- * of the table and its columns under the names of the columns, as the database has them. What the file
+ * the database has. A column is listed under its key, the name the code of the project uses for it
+ * (`driver.fullName`), with the name of the column beside it where the two differ (`full_name`): the
+ * analysis of flows follows the keys, and a column listed under another name was lost to it. What the file
  * does not fix in its own text is passed to `skipped` with its line: a table name made at run time, a
  * name changed by `pgTableCreator`, columns that come from a variable or a spread no file defines, a
  * view. A table whose name or whose columns cannot be read is not listed at all.
@@ -265,7 +267,8 @@ export function parseDrizzle(
           });
           continue;
         }
-        field.field = written;
+        // the field is the key, as the code of the project says it (`driver.fullName`); the column beside it
+        if (written !== key) field.columnName = written;
         if (type !== '') field.rawType = type;
         const length = /\blength\s*:\s*(\d{1,9})\b/.exec(
           args.find((a) => a.text.startsWith('{'))?.text ?? '',

@@ -1,6 +1,7 @@
 /**
  * Tables of Drizzle ORM. The example project (an invented Polish school) and the list of its columns
- * were written before the parser; the cases under "single constructs", "several kinds" and "hostile"
+ * were written before the parser (the columns under the names of the database; they were renamed to
+ * the keys when a measurement of flows showed that the keys are what the code follows); the cases under "single constructs", "several kinds" and "hostile"
  * after it. The files of the example end in `.ts.txt`, so that the compiler of this repository does
  * not take them for its own code; the test reads them as `.ts`.
  */
@@ -36,23 +37,23 @@ const TABLES: Record<string, string[]> = {
     'imie',
     'nazwisko',
     'pesel',
-    'data_urodzenia',
+    'dataUrodzenia',
     'plec',
-    'adres_zamieszkania',
-    'klasa_id',
-    'orzeczenie_o_niepelnosprawnosci',
+    'adresZamieszkania',
+    'klasaId',
+    'orzeczenieONiepelnosprawnosci',
     // spread from wspolne.ts
     'utworzono',
     'zmieniono',
   ],
   // the callback form; two columns without a name take the name of their key
-  opiekunowie: ['id', 'uczen_id', 'imie_i_nazwisko', 'telefon', 'email'],
-  klasy: ['id', 'nazwa', 'rok_szkolny', 'wychowawca_id'],
-  nauczyciele: ['id', 'imie', 'nazwisko', 'email_sluzbowy', 'nip', 'numer_konta'],
+  opiekunowie: ['id', 'uczenId', 'imieINazwisko', 'telefon', 'email'],
+  klasy: ['id', 'nazwa', 'rokSzkolny', 'wychowawcaId'],
+  nauczyciele: ['id', 'imie', 'nazwisko', 'emailSluzbowy', 'nip', 'numerKonta'],
   // in the schema `dziennik`
-  oceny: ['id', 'uczen_id', 'przedmiot', 'ocena', 'uwaga_nauczyciela'],
+  oceny: ['id', 'uczenId', 'przedmiot', 'ocena', 'uwagaNauczyciela'],
   // `pgTable as tabela`
-  karty_zdrowia: ['id', 'uczen_id', 'alergie', 'leki_stale', 'grupa_krwi'],
+  karty_zdrowia: ['id', 'uczenId', 'alergie', 'lekiStale', 'grupaKrwi'],
   // listed under the name as written, and said: a creator changes the name
   sale: ['id', 'numer'],
   // without the columns spread from a package, and said
@@ -92,6 +93,9 @@ describe('the school: tables of Drizzle', () => {
       },
     });
     expect(got.field('uczniowie.id')).toMatchObject({ primaryKey: true, rawType: 'serial' });
+    // the key of the code is the field; the column of the database stands beside it
+    expect(got.field('uczniowie.dataUrodzenia')?.columnName).toBe('data_urodzenia');
+    expect(got.field('uczniowie.pesel')?.columnName).toBeUndefined();
     expect(got.field('uczniowie.plec')?.rawType).toBe('plec');
     expect(got.field('opiekunowie.telefon')).toMatchObject({
       rawType: 'varchar',
@@ -101,10 +105,10 @@ describe('the school: tables of Drizzle', () => {
   });
 
   it('a reference names the table of the variable, also across files and over several lines', () => {
-    expect(got.field('uczniowie.klasa_id')?.references).toBe('klasy');
-    expect(got.field('klasy.wychowawca_id')?.references).toBe('nauczyciele');
-    expect(got.field('opiekunowie.uczen_id')?.references).toBe('uczniowie');
-    expect(got.field('karty_zdrowia.uczen_id')?.references).toBe('uczniowie');
+    expect(got.field('uczniowie.klasaId')?.references).toBe('klasy');
+    expect(got.field('klasy.wychowawcaId')?.references).toBe('nauczyciele');
+    expect(got.field('opiekunowie.uczenId')?.references).toBe('uczniowie');
+    expect(got.field('karty_zdrowia.uczenId')?.references).toBe('uczniowie');
   });
 
   it('columns spread from another file point at that file; a schema is kept', () => {
@@ -145,12 +149,12 @@ describe('the school: tables of Drizzle', () => {
     for (const id of [
       'uczniowie.pesel',
       'uczniowie.nazwisko',
-      'uczniowie.data_urodzenia',
-      'uczniowie.adres_zamieszkania',
+      'uczniowie.dataUrodzenia',
+      'uczniowie.adresZamieszkania',
       'opiekunowie.telefon',
       'opiekunowie.email',
       'nauczyciele.nip',
-      'nauczyciele.numer_konta',
+      'nauczyciele.numerKonta',
       'karty_zdrowia.alergie',
     ])
       expect(known.has(id), id).toBe(true);
@@ -169,9 +173,9 @@ describe('single constructs', () => {
       'src/db/c.ts': `import { singlestoreTable, text } from 'drizzle-orm/singlestore-core';\nexport const c = singlestoreTable('c', { pesel: text() });\n`,
       'db/d.js': `const { pgTable, text: tekst } = require('drizzle-orm/pg-core');\nmodule.exports.d = pgTable('d', { pesel: tekst('nr_pesel') });\n`,
     });
-    expect(got.ids).toEqual(['a.pesel', 'b.pesel', 'c.pesel', 'd.nr_pesel']);
+    expect(got.ids).toEqual(['a.pesel', 'b.pesel', 'c.pesel', 'd.pesel']);
     expect(got.field('a.pesel')?.fullType).toBe('varchar(11)');
-    expect(got.field('d.nr_pesel')?.rawType).toBe('tekst');
+    expect(got.field('d.pesel')).toMatchObject({ rawType: 'tekst', columnName: 'nr_pesel' });
     expect(got.named).toEqual([]);
   });
 
@@ -179,7 +183,7 @@ describe('single constructs', () => {
     const got = read({
       'src/db/a.ts': `${PG}const kolumnaEmail = varchar('adres_email', { length: 180 });\nconst id = serial('id');\nexport const a = pgTable('a', (t) => {\n  return {\n    id,\n    'nr-domu': t.text('nr_domu'),\n    email: kolumnaEmail,\n  };\n});\n`,
     });
-    expect(got.ids).toEqual(['a.email', 'a.id', 'a.nr_domu']);
+    expect(got.ids).toEqual(['a.email', 'a.id', 'a.nr-domu']);
     expect(got.named).toEqual(['src/db/a.ts:6', 'src/db/a.ts:8']);
     expect(got.notChecked[0]?.what).toContain('comes from a variable');
   });
@@ -241,7 +245,7 @@ describe('several kinds in one project', () => {
     expect(got.fields.map((f) => `${f.entity}.${f.field} ${f.source}`).sort()).toEqual([
       'klienci.id sql',
       'klienci.pesel sql',
-      'klienci.telefon_dodatkowy drizzle',
+      'klienci.telefonDodatkowy drizzle',
     ]);
     expect(got.warnings.filter((w) => /differ/i.test(w))).toEqual([]);
   });
@@ -256,7 +260,7 @@ describe('several kinds in one project', () => {
       'klienci.id sql',
       'klienci.pesel drizzle',
       'klienci.pesel sql',
-      'klienci.telefon_dodatkowy drizzle',
+      'klienci.telefonDodatkowy drizzle',
     ]);
   });
 
@@ -269,7 +273,7 @@ describe('several kinds in one project', () => {
       'User.email',
       'klienci.id',
       'klienci.pesel',
-      'klienci.telefon_dodatkowy',
+      'klienci.telefonDodatkowy',
     ]);
   });
 });
