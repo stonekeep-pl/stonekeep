@@ -29,6 +29,9 @@ compliance, not a replacement for them.
   "zakres analizy" and not followed; code in other languages is not read. See [flows](flows.md).
 - **It does not delete anything without `--apply`.** Destructive commands are dry runs by default;
   take a backup before applying them.
+- **It does not know what a name means in your project.** A column `numer_rachunku` can be the number of
+  a bill or of a bank account, so `delete` asks whether the table holds accounting records before it
+  removes anything. A needless question is cheaper than a silent deletion.
 - **It does not phone home.** There is no telemetry.
 
 ## Language coverage

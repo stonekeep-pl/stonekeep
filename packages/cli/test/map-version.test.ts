@@ -126,3 +126,32 @@ it('this program taking its own decision back is not called the work of an older
   write(MAP, JSON.stringify({ ...map, version: 1 }));
   expect((await run('check', '--lang', 'pl')).all()).toContain('Mapę zapisała starsza wersja');
 });
+
+it('init --force over a map of 0.9.0 does not make it a map created here: the copy and the way back stay', async () => {
+  // a map as 0.9.0 wrote it: version 1, and a field that the schema of today no longer has
+  const old = JSON.parse(read(MAP)) as { fields: Record<string, unknown>[] };
+  const [first] = old.fields;
+  write(
+    MAP,
+    `${JSON.stringify({ ...old, fields: [...old.fields, { ...first, id: 'klienci.stary', field: 'stary' }] }, null, 2)}\n`,
+  );
+  expect((await run('init', '--ci', 'none', '--force')).code).toBe(0);
+  expect(version()).toBe(1);
+  const listed = JSON.parse(read('stonekeep-files.json')) as { files: { path: string }[] };
+  expect(listed.files.map((f) => f.path)).not.toContain(MAP);
+  const before = read(MAP);
+  // init wrote settings of its own: the decision goes into them
+  const settings = JSON.parse(read('stonekeep.config.json')) as Record<string, unknown>;
+  write(
+    'stonekeep.config.json',
+    JSON.stringify({ ...settings, overrides: { 'wpisy_qx.miara_qz': { ignore: true } } }),
+  );
+  const first2 = await run('scan', '--lang', 'pl');
+  expect(version()).toBe(2);
+  expect(first2.all()).toContain('Stonekeep 0.9.0 nie przeczyta już tej mapy');
+  expect(first2.out).toContain(`git add ${COPY}`);
+  expect(existsSync(join(dir, COPY))).toBe(true);
+  expect((await run('migracja', '--undo')).code).toBe(0);
+  expect(read(MAP)).toBe(before);
+  expect(existsSync(join(dir, COPY))).toBe(false);
+});
