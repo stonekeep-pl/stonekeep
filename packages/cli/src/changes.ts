@@ -304,6 +304,21 @@ export async function compareRevisions(root: string, options: CompareOptions): P
     if (was.includes(true)) return { isNew: false };
     return was.includes(false) ? { isNew: true } : { isNew: true, unsure: true };
   };
+  /**
+   * The new columns of a table that the base passed over as a list of things, and that waits now: `init`
+   * and `check` said of it that nothing has to be done, and this change is what ended that.
+   */
+  let listsBefore: ReadonlySet<string> | undefined;
+  const cameToList = (table: string, columns: readonly string[]): string[] | undefined => {
+    const fresh = columns.filter((c) => since([`${table}.${c}`]).isNew);
+    if (fresh.length === 0 || since(columnsOf(table)).isNew) return undefined;
+    try {
+      listsBefore ??= listsOfThingsIn(config, base);
+    } catch {
+      listsBefore = new Set();
+    }
+    return listsBefore.has(table) ? fresh : undefined;
+  };
   const columnsOf = (table: string): string[] =>
     checked.identities.filter((f) => f.id === `${table}.${f.field}`).map((f) => f.id);
   const record =
@@ -346,16 +361,22 @@ export async function compareRevisions(root: string, options: CompareOptions): P
       line: f.location.line,
       isNew: true,
     })),
-    ...checked.notAssessed.map(({ table, location }): Unchecked => ({
-      kind: 'table',
-      text: `Tabela „${table}”: nic w niej nie wskazuje na ludzi, ale nikt jej jeszcze nie ocenił`,
-      file: location.file,
-      line: location.line,
-      ...since(columnsOf(table)),
-    })),
+    ...checked.notAssessed.map(({ table, columns, location }): Unchecked => {
+      const came = cameToList(table, columns);
+      return {
+        kind: 'table',
+        text:
+          came === undefined
+            ? `Tabela „${table}”: nic w niej nie wskazuje na ludzi, ale nikt jej jeszcze nie ocenił`
+            : `Tabela „${table}”: dotąd pominięta jako lista rzeczy, bez pytań. Ta zmiana dodaje ${came.length === 1 ? `kolumnę ${came.join('')}, której nazwa tego nie rozstrzyga` : `kolumny ${came.join(', ')}, których nazwy tego nie rozstrzygają`}, więc tabela czeka na ocenę`,
+        file: location.file,
+        line: location.line,
+        ...(came === undefined ? since(columnsOf(table)) : { isNew: true }),
+      };
+    }),
     // the table was there and has a new column: the line about the table alone would not tell
     ...checked.notAssessed.flatMap(({ table, columns, location }) =>
-      since(columnsOf(table)).isNew
+      since(columnsOf(table)).isNew || cameToList(table, columns) !== undefined
         ? []
         : columns.flatMap((column): Unchecked[] => {
             const id = `${table}.${column}`;
@@ -573,6 +594,22 @@ function readSchemaOf<T>(
   } finally {
     if (root !== undefined) removeTemporary(root);
   }
+}
+
+/** The tables that the base passed over as lists of things, as `scan` there would have said it. */
+function listsOfThingsIn(config: ResolvedConfig, base: BaseSnapshot): ReadonlySet<string> {
+  if (base.commit === undefined) return new Set();
+  return readSchemaOf(
+    config,
+    base,
+    base.scanRules,
+    (earlier) =>
+      new Set(
+        check(earlier, { version: 1, fields: [] })
+          .passedOver.filter((p) => p.as === 'things')
+          .map((p) => p.table),
+      ),
+  );
 }
 
 /**
