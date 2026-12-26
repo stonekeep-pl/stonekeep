@@ -812,7 +812,9 @@ beside each connector. Six things differed from the documentation:
   `campaignIds`, checks that the list exists and compares the addresses itself. **This changes a report:** contacts on
   lists outside `campaignIds` are no longer counted. They are a manual step (`other_list`) in every report, and the
   request stays open until a person has looked or approved it. The key is checked on the first list of `campaignIds`,
-  so a list of another account is said at the start.
+  so a list of another account is said at the start. `export --with-providers` names the same lists, so a copy with
+  GetResponse is never called whole (exit code 4). A case file for the panel judged by an older version is refused
+  until `request-status` has judged it again; the refusal now says so.
 - **GetResponse, a wrong key:** the documentation gives both 401 and 403 for it. Both end the run before any change.
 
 Where a provider documents no deletion, the manual step now says whom to ask and what to keep: payments of guests in
