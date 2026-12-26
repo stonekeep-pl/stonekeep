@@ -33,7 +33,7 @@ export const przelewy24Capabilities: PluginCapabilities = {
           notePl: 'Stonekeep zgłasza krok ręczny; liczby transakcji nie zna.',
           stepsPl: [
             'Weź numery zamówień tej osoby z kopii danych zrobionej przed usunięciem albo z wniosku i znajdź te transakcje w panelu Przelewy24.',
-            'Jeśli są, przekaż wniosek inspektorowi ochrony danych Przelewy24 (operator: PayPro S.A.). Adres jest w obowiązku informacyjnym RODO na przelewy24.pl. Podaj numery transakcji, nie cały wniosek.',
+            'Jeśli są, przekaż wniosek do Przelewy24, do inspektora ochrony danych (operator: PayPro S.A.). Adres jest w obowiązku informacyjnym RODO na przelewy24.pl. Podaj numery transakcji, nie cały wniosek.',
             'Przelewy24 może odmówić usunięcia danych, które przepisy każą przechowywać (podaje m.in. 5 lat dla danych o transakcjach). Zapisz odpowiedź: co usunięto, co zostaje i na jakiej podstawie.',
             'Wniosek zostaje otwarty, dopóki człowiek nie potwierdzi tego kroku.',
           ],
