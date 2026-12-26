@@ -145,7 +145,7 @@ const T = {
     later: 'Dokumentacja RODO, gdy będzie czas:',
     oldWorkflow: (file: string) =>
       `Plik ${file} utworzyła starsza wersja: nie podaje wersji Stonekeep albo nie ocenia zmian (pr). Nadal działa i nie zmieniono go. Nową treść wpisze: stonekeep init --ci github --force (pokaże każdy usunięty wiersz)`,
-    noRules: `Dopóki nie ma zasad klienta w pliku stonekeep.change-policy.yaml, „pr” zatrzymuje zmianę tylko wtedy, gdy są w niej dane, których nie ma w mapie danych (wtedy uruchom scan i zatwierdź mapę), gdy zatrzymuje ją reguła „blocking” z stonekeep.policy.yaml albo gdy porównanie jest niepełne. Wszystko inne tylko pokazuje.`,
+    noRules: `Dopóki nie ma zasad klienta w pliku stonekeep.change-policy.yaml, „pr” zatrzymuje zmianę tylko wtedy, gdy są w niej dane, których nie ma w mapie danych (wtedy uruchom scan i zatwierdź oba pliki, które zapisze: mapę i stonekeep-files.json), gdy zatrzymuje ją reguła „blocking” z stonekeep.policy.yaml albo gdy porównanie jest niepełne. Wszystko inne tylko pokazuje.`,
     step2: (ropa: string, path: string) =>
       `Uzupełnij ${ropa} (cele, podstawy prawne, okresy przechowywania), potem: stonekeep ropa${path} -o rejestr.md`,
     template: (rules: string, blocking: string) =>
@@ -252,7 +252,7 @@ const T = {
     later: 'GDPR documents, when there is time:',
     oldWorkflow: (file: string) =>
       `${file} was made by an older version: it names no version of Stonekeep or does not judge changes (pr). It still works and was not changed. To replace it: stonekeep init --ci github --force (shows every line it removes)`,
-    noRules: `Until the rules of the client stand in stonekeep.change-policy.yaml, "pr" stops a change only when it holds data that the data map does not have (then run scan and commit the map), when a "blocking" rule of stonekeep.policy.yaml stops it, or when the comparison is incomplete. Everything else it only shows.`,
+    noRules: `Until the rules of the client stand in stonekeep.change-policy.yaml, "pr" stops a change only when it holds data that the data map does not have (then run scan and commit both files it writes: the map and stonekeep-files.json), when a "blocking" rule of stonekeep.policy.yaml stops it, or when the comparison is incomplete. Everything else it only shows.`,
     step2: (ropa: string, path: string) =>
       `Fill in ${ropa} (purposes, legal bases, retention), then: stonekeep ropa${path} -o ropa.md`,
     template: (rules: string, blocking: string) =>
@@ -647,8 +647,9 @@ function init(path: string, flags: InitFlags, io: Io): number {
   if (repo === undefined && ci !== 'none') unguarded.push(t.noGit);
   if ((workflow !== undefined || gitlabSnippet !== undefined) && aheadOf('pr'))
     notes.push(t.waitsFor(versionFor('pr')));
+  // a job that cannot fetch the program checks nothing: no red check is promised for it
   if (kit && (gitlabSnippet !== undefined || (workflow !== undefined && 'content' in workflow)))
-    notes.push(t.kitWorkflow(CI_PACKAGE, `ci/${ci}.yml`));
+    unguarded.push(t.kitWorkflow(CI_PACKAGE, `ci/${ci}.yml`));
 
   io.stdout(`\n${t.files}\n${lines.join('\n')}\n`);
   if (template) {
