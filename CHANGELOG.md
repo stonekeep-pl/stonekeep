@@ -1,5 +1,20 @@
 # Changelog
 
+## Not released yet (after 0.10.0)
+
+### Answering the questions table by table
+
+The way was there: one pasted line in `overrides` settles the open columns of one table that it names. It was easy to miss.
+
+- `scan --pytania` and `check --pytania` show every table that waits, each with its line. Without the option the screen
+  still shows twelve, and now says how to see the rest.
+- Under the questions one sentence says what a pasted line does: only the named columns, a new column comes back, findings
+  stay.
+- A decision that still has the empty reason of the pasted line (`"note": "powód: "`) holds and is named by `scan` and
+  `check` (as a number) until somebody writes why, and who decided. Settings without any `note` are left alone.
+- The report of a change (`pr`) points to these lines when three or more new columns are open.
+- No file format changes.
+
 ## 0.10.0 (2026-12-25)
 
 ### In short, for a project on 0.9.0

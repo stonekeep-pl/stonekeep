@@ -147,6 +147,14 @@ A column that you settled with `ignore` comes back when its type lets in more th
 a text that became JSON. The map keeps the type (`settled`); a map without it asks nothing. `stonekeep scan` writes the new
 type down, and the change of the map stands in the pull request.
 
+**One line settles one table.** Under the questions of a table `scan` and `check` print the line to paste into `overrides`:
+`"wizyty.{kolor,licznik}": { "ignore": true, "note": "powód: " }`. It names the columns, so it settles only those: a column
+that comes later is asked about again, and nothing that was found changes. A column whose name or type speaks for personal
+data is never in such a line; for it the line with a `category` is offered. The screen shows twelve tables; `--pytania`
+shows all of them, each with its line, so one run is enough for the whole list. A line that was pasted with the empty reason
+holds, and `scan` and `check` count it until somebody writes into `note` why the columns are not personal and who decided so.
+No command writes a decision by itself.
+
 - `decisionsLeft` in the JSON counts tables, because one decision settles a table.
 - `module` lists first words that name a part of the program: `klub_zawodnicy` are people, not a club.
 - The telephone or the IP address of a department, a warehouse or a device is a question: it may be the number of one
