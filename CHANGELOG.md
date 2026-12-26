@@ -45,28 +45,11 @@
 - Where the SQL migrations of the same project have a column, the field of the SQL stays and the table of Drizzle
   is not listed beside it. Fields with the new source `drizzle` are not taken from the map by `delete`, `anonymize`,
   `export` and `mask`; these commands say so and name them.
+
+### SQL files
+
 - An SQL file with a megabyte inside one column definition (a very long comment, a long run of blanks) is read in
   about a second. It took minutes before, because the cut of the column type tried every blank as a start.
-
-### Answering the questions table by table
-
-The way was there: one pasted line in `overrides` settles the open columns of one table that it names. It was easy to miss.
-
-- `scan --pytania` and `check --pytania` show every table that waits, each with its line. Without the option the screen
-  still shows twelve, and now says how to see the rest.
-- Under the questions one sentence says what a pasted line does: only the named columns, a new column comes back, findings
-  stay.
-- A decision that still has the empty reason of the pasted line (`"note": "powód: "`) holds and is named by `scan` and
-  `check` (as a number) until somebody writes why, and who decided. Settings without any `note` are left alone.
-- The report of a change (`pr`) points to these lines when three or more new columns are open.
-- Every table that waits gets its entry, also one with a single question. Before, a table with one or two questions had
-  none. A column whose name or type speaks for personal data gets an entry with `"category"`, never one with `"ignore"`.
-- The codes that `"category"` takes are printed once in a run, with their Polish names.
-- `"category": "dane kontaktowe"` is refused in Polish in a Polish project: the message names the entry, the codes and the
-  nearest one (`contact`). It was an English sentence about snake_case.
-- `dokumenty`, `porady`, `ropa` and `raport` point to `scan --pytania` and say that the entry goes into
-  stonekeep.config.json.
-- No file format changes.
 
 ## 0.10.0 (2026-12-25)
 
@@ -120,6 +103,59 @@ that npm has on the disk, so name the version: `npx @stonekeep/cli@0.10.0`.
   or PrestaShop (see "MySQL and MariaDB" under "New").
 - One row is in one question of a run, and no answer about something else takes a row of another customer (see
   "Whose row it is, where a number alone does not say" below).
+
+### Grave data to a new recipient stop a change
+
+Without a decision of the client about new recipients, `pr` and `wydanie` stop a
+change (exit code 1) in which the code sends a number of the state (PESEL, NIP, a document number), health or another
+special category, financial data or a credential to a new recipient. In earlier builds of 0.10.0 this was a question,
+and committing the data map turned a stopped change into one that only asked. It stops until the recipient is
+written at the field in `stonekeep.policy.yaml` (`recipients`, with purpose and owner) or an exception with
+`rule: new-recipient` is in the rules of the base. A project that has its own decision for `new-recipient` or
+`new-ai-transfer` in `stonekeep.change-policy.yaml` keeps it, milder or not. Contact data still only ask, and so does
+a way that the code does not show whole, a table guessed from a name, and a service of the company itself.
+
+### Flows read more
+
+- A `SELECT` written in the code is read: tables, columns, `*`, aliases, joins and template strings, in TypeScript,
+  JavaScript and PHP (`pg`, `mysql2`, `$wpdb`, PDO, `Db` of PrestaShop, `DB::select`). Its columns are followed
+  through `rows`, `rows[0]`, `map` and destructuring and are fields of the table that the query names. `flows` and
+  `flows --init` said nothing about such a shop before. A query that cannot be read is said to be unread first, and
+  a field taken from its answer is named `pesel (z wyniku zapytania)`.
+- The text of a query is also read from a variable (`$sql = …`, `$sql .= …`), a PHP heredoc or nowdoc, `sprintf`,
+  `implode`, `join` of written pieces, and through `mysqli_query` and `pg_query`. The whole answer of an unread
+  query that goes to a recipient outside is a question about that recipient in `pr`.
+- A field that is masked in one file and passed whole in a new one is still judged by `masking-removed`, and no
+  longer described as a removed mask: the item says that this is a new place without the mask.
+- The host of a WebSocket (also the `ws` packages and `socket.io-client`), `Object.assign(process.env, …)`,
+  `$_SERVER['NAME'] = …`, `HttpService` of NestJS, `Mail::to(…)->send(…)`, `WC()->customer`, the address and browser
+  of a visitor in `$_SERVER`, a client of an unlisted package that is made with an address.
+- A changed `.env` or `.env.production` that puts another outside host behind a variable through which personal data
+  leave is a new recipient at the line of that file.
+- A free text that a person types (`uwagi`, `komentarz`, `tresc`, `wiadomosc`) and that goes to a log is named as a
+  place to look at.
+- 100.64.0.0/10 is an inner address. A default in that range blocked a change before.
+- `pr` places a column that a later migration adds at that migration, not at the `CREATE TABLE`.
+
+### Answering the questions table by table
+
+The way was there: one pasted line in `overrides` settles the open columns of one table that it names. It was easy to miss.
+
+- `scan --pytania` and `check --pytania` show every table that waits, each with its line. Without the option the screen
+  still shows twelve and says how to see the rest.
+- Under the questions one sentence says what a pasted line does: only the named columns, a new column comes back, findings
+  stay.
+- A decision that still has the empty reason of the pasted line (`"note": "powód: "`) holds and is named by `scan` and
+  `check` (as a number) until somebody writes why, and who decided. Settings without any `note` are left alone.
+- The report of a change (`pr`) points to these lines when three or more new columns are open.
+- Every table that waits gets its entry, also one with a single question. Before, a table with one or two questions had
+  none. A column whose name or type speaks for personal data gets an entry with `"category"`, never one with `"ignore"`.
+- The codes that `"category"` takes are printed once in a run, with their Polish names.
+- `"category": "dane kontaktowe"` is refused in Polish in a Polish project: the message names the entry, the codes and the
+  nearest one (`contact`). It was an English sentence about snake_case.
+- `dokumenty`, `porady`, `ropa` and `raport` point to `scan --pytania` and say that the entry goes into
+  stonekeep.config.json.
+- No file format changes.
 
 ### Before you update from 0.9.0
 
@@ -806,6 +842,37 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   takes the code printed by a run that erased the person but could not record it in the consent ledger.
 - Connectors no longer read every 404 as "gone", and an incomplete list stops the run before any write.
 - A dry run no longer creates or touches the consent ledger file.
+
+### Connectors compared with the providers' documentation
+
+Every assumption of the seven connectors was compared with the public documentation of the provider on 26 December 2026
+(`packages/connectors/src/assumptions.ts`: the page, the day and the verdict). No connector has been run on a real
+account so far; `packages/docs/integracje.md` says so in one table, and the technical appendix of a report says it
+beside each connector. Six things differed from the documentation:
+
+- **Stripe:** the fields `individual_name` and `business_name` of a customer are emptied with the rest, and an answer
+  that still shows one of them is not a proof of the change.
+- **Auth0:** a custom domain without `audience` is refused. The audience is always the address of the tenant, so the
+  token was asked for an API that does not exist.
+- **PayU:** the number of the customer is sent under both spellings that the documentation shows (`extCustomerId` and
+  `ext_customer_id`).
+- **Mailchimp:** a key without a data centre goes to `api.mailchimp.com`, the address in the documentation. Such a key
+  was refused before. A key with a data centre (`-us21`) keeps its address.
+- **GetResponse searches list by list.** The documentation has a search inside one list only, and no flag for an exact
+  address; the connector asked for a search over the whole account with such a flag. Now it reads each list of
+  `campaignIds`, checks that the list exists and compares the addresses itself. **This changes a report:** contacts on
+  lists outside `campaignIds` are no longer counted. They are a manual step (`other_list`) in every report, and the
+  request stays open until a person has looked or approved it. The key is checked on the first list of `campaignIds`,
+  so a list of another account is said at the start.
+- **GetResponse, a wrong key:** the documentation gives both 401 and 403 for it. Both end the run before any change.
+
+Where a provider documents no deletion, the manual step now says whom to ask and what to keep: payments of guests in
+Stripe, BLIK tokens in PayU, transactions in Przelewy24 and the other lists in GetResponse.
+
+`node packages/connectors/scripts/contract-check.mjs <provider>` checks the assumptions on a test account of yours
+(`--list` names the variables and the account). It reads keys from `STONEKEEP_CONTRACT_*` only, calls a sandbox or an
+account marked as a test one, works on a record it made itself and writes `stonekeep-contract-<provider>.json`. Without
+keys it checks nothing and ends with 2, which is not a pass. It was tested against stand-ins only.
 
 ### New
 

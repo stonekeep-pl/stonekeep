@@ -314,6 +314,10 @@ describe('client report', () => {
 
     expect(technical).toMatchObject({ runId: report.id, commit: COMMIT });
     expect(technical.connectors[1]?.checkedAgainst).toMatch(/atrapa/);
+    // and beside it: when the documentation was read, and that no real account was used
+    expect(technical.connectors[1]?.checkedAgainst).toMatch(
+      /dokumentacja dostawcy czytana 2026-12-\d\d.*na prawdziwym koncie dotąd nie sprawdzono/,
+    );
     expect(technical.resources).toContainEqual({
       connector: 'postgres',
       resource: 'invoices',

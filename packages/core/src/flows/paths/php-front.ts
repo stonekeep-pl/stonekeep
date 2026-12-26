@@ -3,6 +3,7 @@
  * classes are found by name in the whole project, as autoloading and `include` would do it, so
  * `include` itself is not followed. Nothing is executed.
  */
+import { isSelect, readSql, SQL_HOLE } from './sql-read.js';
 import { FlowBudgetError } from '../internal.js';
 import {
   isFormValue,
@@ -131,7 +132,24 @@ interface Scope {
   outer?: { scope: Scope; names: ReadonlySet<string> | undefined } | undefined;
   params: Set<string>;
   globals: Set<string>;
+  /** Texts kept under a name in this function, as far as they may be a query. See `sqlText`. */
+  texts?: Map<string, KeptText> | undefined;
 }
+
+/** What a variable was given: `first` by `=`, `more` by `.=` after it. `again`: a second `=`. */
+interface KeptText {
+  first: PhpExpr;
+  more: PhpExpr[];
+  again: PhpExpr[];
+}
+
+/** A query whose text is seen to be one and cannot be read: `readSql` gives nothing for it. */
+const UNREAD_SELECT = `SELECT ${SQL_HOLE}${SQL_HOLE}`;
+/** Functions that ask a database and take the handle first: `mysqli_query($conn, $sql)`. */
+const ASKS_BY_FUNCTION =
+  /^\\?(?:mysqli_(?:query|real_query|prepare|multi_query)|pg_(?:query|query_params|prepare|send_query)|sqlsrv_(?:query|prepare)|sqlite_query|db2_(?:exec|prepare)|oci_parse)$/i;
+/** One placeholder of `sprintf`. */
+const PLACEHOLDER = /%(?:\d+\$)?[-+ 0]*(?:'.)?\d*(?:\.\d+)?[bcdeEfFgGosuxX]/g;
 
 class FileLowering {
   private readonly program: Program;
@@ -574,6 +592,88 @@ class FileLowering {
 
   // ---------------------------------------------------------------- expressions
 
+  /** `$wpdb->get_row("SELECT email FROM {$wpdb->prefix}klienci …")`: the text says what comes back. */
+  private withSql(call: Extract<Expr, { k: 'call' }>, first: PhpExpr | undefined): Expr {
+    const sql = first === undefined ? undefined : this.sqlText(first, 0);
+    if (sql !== undefined && isSelect(sql)) call.sql = readSql(sql) ?? 'unread';
+    return call;
+  }
+
+  /** The text of a query as far as the code writes it; a value put into it is a hole. */
+  private sqlText(x: PhpExpr, depth: number): string | undefined {
+    if (depth > 6) return undefined;
+    if (x.kind === 'string' || x.kind === 'interpolated') {
+      const [start, end] = this.written(x);
+      if (x.kind === 'string') return this.text.slice(start, end);
+      let out = '';
+      let from = start;
+      x.parts.forEach((p, i) => {
+        const span = x.partSpans?.[i] ?? p;
+        out += this.text.slice(from, span.start) + SQL_HOLE;
+        from = span.end;
+      });
+      return out + this.text.slice(from, end);
+    }
+    if (x.kind === 'variable') {
+      const kept = this.scope.texts?.get(x.name);
+      if (kept === undefined) return undefined;
+      const first = this.sqlText(kept.first, depth + 1);
+      if (kept.again.length > 0) {
+        // two texts under one name: which of them is asked, the code says only when it runs
+        const all = [first, ...kept.again.map((v) => this.sqlText(v, depth + 1))];
+        return all.some((s) => s !== undefined && isSelect(s)) ? UNREAD_SELECT : undefined;
+      }
+      if (first === undefined) return undefined;
+      return first + kept.more.map((v) => this.sqlText(v, depth + 1) ?? SQL_HOLE).join('');
+    }
+    if (x.kind === 'call' && x.callee.kind === 'name') {
+      const name = x.callee.name.replace(/^\\/, '').toLowerCase();
+      const [a, b] = x.args.map((arg) => arg.value);
+      // `sprintf('SELECT … WHERE id = %d', $id)`: what is put in is a hole
+      if ((name === 'sprintf' || name === 'vsprintf') && a) {
+        const format = this.sqlText(a, depth + 1);
+        return format?.replace(/%%/g, '\u0000').replace(PLACEHOLDER, SQL_HOLE).replace(/\0/g, '%');
+      }
+      // `implode(' ', ['SELECT …', 'FROM …'])`
+      if ((name === 'implode' || name === 'join') && a?.kind === 'string' && b?.kind === 'array') {
+        const pieces = b.items.map((i) =>
+          i.spread ? undefined : this.sqlText(i.value, depth + 1),
+        );
+        if (pieces[0] === undefined) return undefined;
+        return pieces.map((s) => s ?? SQL_HOLE).join(this.sqlText(a, depth + 1) ?? ' ');
+      }
+      if (name === 'trim' && a) return this.sqlText(a, depth + 1);
+    }
+    if (x.kind === 'binary' && x.op === '.') {
+      const left = this.sqlText(x.left, depth + 1);
+      return left === undefined ? undefined : left + (this.sqlText(x.right, depth + 1) ?? SQL_HOLE);
+    }
+    // `$wpdb->prepare("SELECT …", $id)`
+    if (x.kind === 'method_call' && x.name === 'prepare' && x.args[0])
+      return this.sqlText(x.args[0].value, depth + 1);
+    return undefined;
+  }
+
+  /** Where the text of a string begins and ends: inside the quotes, or between the marks of a heredoc. */
+  private written(x: Span): [number, number] {
+    if (!this.text.startsWith('<<<', x.start)) return [x.start + 1, x.end - 1];
+    const first = this.text.indexOf('\n', x.start);
+    const last = this.text.lastIndexOf('\n', x.end);
+    return first < 0 || last <= first ? [x.end, x.end] : [first + 1, last];
+  }
+
+  /** `$sql = '…'` and `$sql .= '…'`: kept, so that the call that asks the database finds the text. */
+  private keep(x: Extract<PhpExpr, { kind: 'assign' }>): void {
+    if (x.target.kind !== 'variable') return;
+    const texts = (this.scope.texts ??= new Map<string, KeptText>());
+    const kept = texts.get(x.target.name);
+    if (x.op === '=' && kept === undefined)
+      texts.set(x.target.name, { first: x.value, more: [], again: [] });
+    else if (x.op === '.=' && kept !== undefined && kept.again.length === 0)
+      kept.more.push(x.value);
+    else if (kept !== undefined) kept.again.push(x.value);
+  }
+
   private args(args: readonly PhpArg[]): Arg[] {
     return args.map((a) => ({
       e: this.expr(a.value),
@@ -707,27 +807,33 @@ class FileLowering {
       case 'call':
         return this.call(x, pos);
       case 'method_call':
-        return {
-          k: 'call',
-          pos,
-          callee: {
-            k: 'prop',
-            pos: this.pos({ ...x.nameSpan, start: x.start }),
-            obj: this.expr(x.object),
-            name: x.name,
+        return this.withSql(
+          {
+            k: 'call',
+            pos,
+            callee: {
+              k: 'prop',
+              pos: this.pos({ ...x.nameSpan, start: x.start }),
+              obj: this.expr(x.object),
+              name: x.name,
+            },
+            args: this.args(x.args),
           },
-          args: this.args(x.args),
-        };
+          x.args[0]?.value,
+        );
       case 'static_call': {
         const cls = this.classExpr(x.class);
         if (cls.k === 'super' && x.name?.toLowerCase() === '__construct')
           return { k: 'call', pos, callee: cls, args: this.args(x.args) };
-        return {
-          k: 'call',
-          pos,
-          callee: { k: 'prop', pos, obj: cls, name: x.name },
-          args: this.args(x.args),
-        };
+        return this.withSql(
+          {
+            k: 'call',
+            pos,
+            callee: { k: 'prop', pos, obj: cls, name: x.name },
+            args: this.args(x.args),
+          },
+          x.args[0]?.value,
+        );
       }
       case 'new': {
         const args = this.args(x.args);
@@ -765,6 +871,7 @@ class FileLowering {
       }
       case 'assign': {
         const value = this.expr(x.value);
+        this.keep(x);
         if (x.target.kind === 'array')
           return { k: 'let_expr', pos, pattern: this.pattern(x.target), value };
         const text =
@@ -823,13 +930,16 @@ class FileLowering {
     if (set) return set;
     const format =
       x.callee.kind === 'name' ? this.formatOf(x.callee.name, x.args[0]?.value) : undefined;
-    return {
+    const call: Extract<Expr, { k: 'call' }> = {
       k: 'call',
       pos,
       callee: this.expr(x.callee),
       args: this.args(x.args),
       ...(format && { format }),
     };
+    return x.callee.kind === 'name' && ASKS_BY_FUNCTION.test(x.callee.name)
+      ? this.withSql(call, x.args[1]?.value ?? x.args[0]?.value)
+      : call;
   }
 
   /** `putenv('CRM_URL=https://…')` is `$_ENV['CRM_URL'] = 'https://…'`. */

@@ -146,6 +146,8 @@ export interface TableToAssess {
   /** Columns nobody has decided about, without keys and bookkeeping. */
   columns: string[];
   location: Location;
+  /** Columns that another statement added (`ALTER TABLE … ADD COLUMN` of a later migration), and where. */
+  added?: Record<string, Location> | undefined;
 }
 
 /**

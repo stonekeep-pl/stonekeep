@@ -3,8 +3,7 @@ import type { PluginCapabilities } from '../capabilities.js';
 /**
  * PayU (Poland), as implemented in `plugins/payu.ts`. `verified: 'mock'` means msw handlers in
  * `test/coverage.test.ts` only; it says nothing about how the real PayU behaves.
- * Docs read on 2026-12-15. The API reference was read only in part (first 100000 of 143560
- * characters), so `not_documented` below means "not found in what was read".
+ * Docs compared again on 2026-12-26, the API reference in full (see `assumptions.ts`).
  */
 export const payuCapabilities: PluginCapabilities = {
   version: 1,
@@ -58,9 +57,9 @@ export const payuCapabilities: PluginCapabilities = {
           implemented: true,
           verified: 'mock',
           stepsPl: [
-            'Napisz do obsługi PayU kontaktem z umowy albo z panelu.',
-            'Poproś o usunięcie zapisanych tokenów BLIK tego klienta. Podaj jego identyfikator w sklepie (extCustomerId), nie cały wniosek.',
-            'Po odpowiedzi zapisz numer zgłoszenia i datę.',
+            'Według dokumentacji PayU kupujący może sam usunąć token BLIK w aplikacji swojego banku. Napisz mu to w odpowiedzi na wniosek.',
+            'Jeśli osoba chce, żeby PayU usunęło jej dane, wskaż jej formularz prywatności PayU (poland.payu.com/privacy-form) albo wyślij prośbę kontaktem z umowy. Podaj identyfikator klienta w sklepie (extCustomerId), nie cały wniosek.',
+            'Zapisz, co i kiedy przekazano, oraz numer zgłoszenia, jeśli jest. Wniosek zostaje otwarty, dopóki człowiek tego nie potwierdzi.',
           ],
         },
       },
@@ -123,16 +122,27 @@ export const payuCapabilities: PluginCapabilities = {
   dryRun: 'reads_only',
   docs: [
     {
-      url: 'https://developers.payu.com/europe/docs/payment-solutions/cards/tokenization/retrieve-and-delete-token/',
-      checkedOn: '2026-12-15',
+      url: 'https://developers.payu.com/europe/docs/payment-flows/auth-and-order/',
+      checkedOn: '2026-12-26',
     },
-    { url: 'https://developers.payu.com/europe/api/', checkedOn: '2026-12-15' },
+    {
+      url: 'https://developers.payu.com/europe/docs/payment-solutions/blik/recurring/',
+      checkedOn: '2026-12-26',
+    },
+    { url: 'https://developers.payu.com/europe/docs/testing/sandbox/', checkedOn: '2026-12-26' },
+    { url: 'https://poland.payu.com/privacy-portal/privacy-statement/', checkedOn: '2026-12-26' },
+    {
+      url: 'https://developers.payu.com/europe/docs/payment-solutions/cards/tokenization/retrieve-and-delete-token/',
+      checkedOn: '2026-12-26',
+    },
+    { url: 'https://developers.payu.com/europe/api/', checkedOn: '2026-12-26' },
   ],
   limitsPl: [
     'Wszystkie testy działają na lokalnej atrapie PayU, nie na prawdziwym PayU.',
     'Tokeny BLIK i zamówienia pozostają; wymagają decyzji osoby odpowiedzialnej albo kontaktu z PayU.',
     'Liczba zamówień klienta nie jest dostępna przez API.',
-    'Dokumentacja referencyjna została przeczytana tylko w części.',
+    'Dokumentacja PayU zapisuje nazwę pola z numerem klienta na dwa sposoby (extCustomerId i ext_customer_id). Stonekeep wysyła oba.',
+    'Dokumentacja nie mówi, co PayU odpowiada dla numeru klienta, którego nie zna. Pusta lista kart dowodzi więc tylko tego, że pod tym numerem i adresem nie ma kart.',
   ],
   gdprRole: 'to_be_assessed',
 };

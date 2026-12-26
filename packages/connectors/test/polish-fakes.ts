@@ -1,6 +1,10 @@
 /**
- * Stand-ins for GetResponse and Fakturownia, written from the public documentation (read 2026-12-19).
+ * Stand-ins for GetResponse and Fakturownia, written from the public documentation (read 2026-12-26).
  * They show how our code reacts, not how the real services answer.
+ *
+ * GetResponse: the description of API v3 that could be read has a search of contacts only inside one
+ * list, and no word on how the address is compared. So the stand-in has no search over the account,
+ * and its search is the widest one: every contact whose address contains the text.
  */
 import { http, HttpResponse, type HttpHandler } from 'msw';
 import { LEAK_MARKER } from './contract.js';
@@ -31,6 +35,8 @@ export const contact = (
 
 export class FakeGetresponse {
   contacts: Contact[] = [contact('cAlice'), contact('cBob', 'bob@wonderland-mail.net')];
+  /** The lists of the account. A list is not gone when its last contact is. */
+  lists = new Set(['NEWS', 'PROMO', 'OLD']);
 
   handlers(): HttpHandler[] {
     const error = (httpStatus: number, code: number): Response =>
@@ -47,15 +53,19 @@ export class FakeGetresponse {
         guarded(() => json({ accountId: 'VfEy1' })),
       ),
       http.get(
-        `${GR}/contacts`,
-        guarded((request) => {
+        `${GR}/campaigns/:id`,
+        guarded((_, id) => (this.lists.has(id) ? json({ campaignId: id }) : error(404, 1013))),
+      ),
+      http.get(
+        `${GR}/campaigns/:id/contacts`,
+        guarded((request, id) => {
+          if (!this.lists.has(id)) return error(404, 1013);
           const q = new URL(request.url).searchParams;
           const email = q.get('query[email]') ?? '';
-          const exact = q.get('additionalFlags') === 'exactMatch';
           const size = Number(q.get('perPage') ?? 100);
           const from = (Number(q.get('page') ?? 1) - 1) * size;
           const fits = (c: Contact): boolean =>
-            exact ? c.email === email : c.email.includes(email);
+            c.campaign.campaignId === id && c.email.includes(email);
           return json(this.contacts.filter(fits).slice(from, from + size));
         }),
       ),

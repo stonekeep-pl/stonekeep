@@ -28,7 +28,7 @@ const MAX_MEANT = 6;
 
 export const CATEGORY_TEXT: Readonly<Record<string, string>> = {
   contact: 'dane kontaktowe',
-  identity: 'dane identyfikujące',
+  identity: 'dane identyfikacyjne',
   location: 'adres lub lokalizacja',
   government_id: 'numer urzędowy',
   financial: 'dane finansowe',
@@ -122,6 +122,8 @@ export const COVERAGE_TEXT: Readonly<Record<string, string>> = {
   not_settled:
     'zabrakło czasu, by ponownie prześledzić wartości z pól klas i zmiennych modułów; części ścieżek może brakować',
   unknown_value: 'nie ustalono, co trafia do dziennika albo odbiorcy',
+  free_text:
+    'do dziennika trafia tekst, który wpisuje człowiek, np. uwagi z formularza; może zawierać dane osobowe',
   unknown_piece:
     'do dziennika albo odbiorcy trafia wartość, której kod nie podaje; nic nie wskazuje na dane osobowe',
   component_markup: 'komponent Vue, Svelte lub Astro: przeczytano tylko skrypt, a znaczników nie',

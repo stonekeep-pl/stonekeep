@@ -1,7 +1,8 @@
 // Local stand-ins for GetResponse and Fakturownia for the "four services, one case" scenario. SIMULATION.
 //
-// Written from the public documentation as read on 2026-12-19:
+// Written from the public documentation as read on 2026-12-26:
 //   https://apireference.getresponse.com/ and https://apidocs.getresponse.com/v3/errors
+//   (contacts are searched inside one list; the documentation has no search over the whole account)
 //   https://github.com/fakturownia/API/blob/master/README.md
 // They show how STONEKEEP reacts. No real service was contacted. The README of Fakturownia describes no
 // error codes and no answer to a deletion, so those answers are guesses.
@@ -20,6 +21,8 @@ export const STUB_ENV = Object.freeze({
 const ANNA = 'teodozja.krzemieniecka@example.test';
 const OTHER = 'wiktoria.pietruszka@example.test';
 
+/** The lists of the account. */
+const LISTS = ['NEWS', 'PROMO'];
 const contact = (contactId, email, name, campaignId) => ({
   contactId,
   email,
@@ -82,15 +85,18 @@ export async function startStubs() {
   const getresponse = (method, path, q) => {
     const error = (status, code) => [status, { httpStatus: status, code, message: 'symulacja' }];
     if (method === 'GET' && path === '/v3/accounts') return [200, { accountId: 'WISLA1' }];
-    if (method === 'GET' && path === '/v3/contacts') {
+    const list = /^\/v3\/campaigns\/(\w+)(\/contacts)?$/.exec(path);
+    if (method === 'GET' && list) {
+      const [, campaignId, inside] = list;
+      if (!LISTS.includes(campaignId)) return error(404, 1013);
+      if (!inside) return [200, { campaignId, name: campaignId.toLowerCase() }];
       const email = q.get('query[email]') ?? '';
-      const exact = q.get('additionalFlags') === 'exactMatch';
       const size = Number(q.get('perPage') ?? 100);
       const from = (Number(q.get('page') ?? 1) - 1) * size;
       return [
         200,
         contacts
-          .filter((c) => (exact ? c.email === email : c.email.includes(email)))
+          .filter((c) => c.campaign.campaignId === campaignId && c.email.includes(email))
           .slice(from, from + size),
       ];
     }

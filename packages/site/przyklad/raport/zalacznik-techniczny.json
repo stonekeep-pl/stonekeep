@@ -4,13 +4,13 @@
   "simulation": true,
   "project": "sklep-wisla",
   "caseNumber": "WISLA-DEMO-1",
-  "runId": "01a90372-44c9-4f4e-9c23-9c5a0bfe03d9",
-  "deletionSha256": "9f349d7777464032d3b75bf46a4fe95f841ce86b9e6b156f976bfa56c123c91a",
+  "runId": "c6e26287-1b4e-48a3-9880-cff48c35bbb6",
+  "deletionSha256": "57a0b97f407bb8813fabf5c34e343b012cd1837ffba6a066d686ac83821f55af",
   "tool": {
     "name": "@stonekeep/core",
     "version": "0.10.0"
   },
-  "commit": "15fe8a1396b15194644236133083fa103e1d68f4",
+  "commit": "71a4897cbd739013c61e15a3e79b91453c577bb7",
   "dataMap": {
     "version": 1,
     "sha256": "6814655160c422055859c5577035f829bbe2eb8634381adacf0b1e34b295cdf6"
@@ -28,12 +28,12 @@
     {
       "name": "payu",
       "type": "payu",
-      "checkedAgainst": "lokalna atrapa (mock), nie prawdziwy dostawca"
+      "checkedAgainst": "lokalna atrapa (mock), nie prawdziwy dostawca; dokumentacja dostawcy czytana 2026-12-26; na prawdziwym koncie dotąd nie sprawdzono"
     },
     {
       "name": "przelewy24",
       "type": "przelewy24",
-      "checkedAgainst": "lokalna atrapa (mock), nie prawdziwy dostawca"
+      "checkedAgainst": "lokalna atrapa (mock), nie prawdziwy dostawca; dokumentacja dostawcy czytana 2026-12-26; na prawdziwym koncie dotąd nie sprawdzono"
     }
   ],
   "resources": [

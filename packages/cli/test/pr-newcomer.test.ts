@@ -1,0 +1,261 @@
+/**
+ * What a newcomer met with a project of their own: a shop that asks its database with SQL written in the
+ * code and has no rules of the client. Real repositories, invented data.
+ */
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { main, type Io } from '../src/index.js';
+
+const temps: string[] = [];
+afterAll(() => temps.forEach((t) => rmSync(t, { recursive: true, force: true, maxRetries: 5 })));
+
+const FILES = {
+  'package.json': JSON.stringify({ name: 'sklep-sql', dependencies: { pg: '8' } }),
+  'db/001_init.sql': `CREATE TABLE klienci (
+  id SERIAL PRIMARY KEY,
+  imie TEXT NOT NULL,
+  email TEXT NOT NULL,
+  telefon TEXT,
+  pesel TEXT
+);
+CREATE TABLE newsletter (
+  id SERIAL PRIMARY KEY,
+  email TEXT NOT NULL
+);
+CREATE TABLE produkty (
+  id SERIAL PRIMARY KEY,
+  nazwa TEXT NOT NULL,
+  cena_gr INTEGER NOT NULL
+);
+`,
+  'src/db.ts': `import { Pool } from 'pg';
+export const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+`,
+};
+const ANALYTICS = `import { pool } from './db';
+
+export async function wyslijDoAnalityki(): Promise<void> {
+  const { rows } = await pool.query('SELECT email, telefon, pesel FROM klienci');
+  await fetch('https://api.analityka-probna.example/v2/import', {
+    method: 'POST',
+    body: JSON.stringify(rows.map((k) => ({ email: k.email, tel: k.telefon, pesel: k.pesel }))),
+  });
+}
+`;
+const EXCEPTION = `version: 1
+revision: '1'
+project: sklep-sql
+exceptions:
+  - rule: new-recipient
+    field: klienci.pesel
+    recipient: api.analityka-probna.example
+    owner: IOD
+    reason: umowa powierzenia z 1 grudnia 2026
+    expiresOn: 2099-01-31
+`;
+
+function repo() {
+  const dir = mkdtempSync(join(tmpdir(), 'stonekeep-newcomer-'));
+  temps.push(dir);
+  const write = (path: string, text: string): void => {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  };
+  const git = (...args: string[]): string =>
+    execFileSync(
+      'git',
+      [
+        '-c',
+        'user.name=T',
+        '-c',
+        'user.email=t@example.test',
+        '-c',
+        'core.autocrlf=false',
+        ...args,
+      ],
+      { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+    );
+  const run = async (...argv: string[]) => {
+    let out = '';
+    let err = '';
+    const io: Io = { stdout: (t) => (out += t), stderr: (t) => (err += t), cwd: dir, env: {} };
+    return { code: await main(argv, io), out, err };
+  };
+  const commit = (message: string): void => {
+    git('add', '-A');
+    git('commit', '-q', '-m', message);
+  };
+  return { dir, write, git, run, commit };
+}
+
+/** The shop after `init` and `flows --init`, committed; then the change, with the map of a new `scan`. */
+async function shop(before: Record<string, string> = {}) {
+  const r = repo();
+  r.git('init', '-q', '-b', 'main');
+  for (const [path, text] of Object.entries({ ...FILES, ...before })) r.write(path, text);
+  await r.run('init', '--ci', 'none');
+  await r.run('flows', '--init');
+  r.commit('start');
+  r.git('tag', 'start');
+  return r;
+}
+
+describe('a number of the state to a new recipient, in a project without rules of the client', () => {
+  let first: Awaited<ReturnType<typeof shop>>;
+  beforeAll(async () => {
+    first = await shop();
+    first.write('src/analityka.ts', ANALYTICS);
+    await first.run('scan');
+    first.commit('analityka');
+  }, 120_000);
+
+  it('stops the change, also with the map committed: the map answers for fields and not for a recipient', async () => {
+    const { code, out } = await first.run('pr', '--base', 'start');
+    expect(code).toBe(1);
+    expect(out).toContain(
+      '[zablokuj] Nowy odbiorca danych: „klienci.pesel” (Numery identyfikacyjne i dokumentów (PESEL, NIP, dowód osobisty)) → „api.analityka-probna.example”',
+    );
+    expect(out).toContain('dane tej kategorii nie idą do nowego odbiorcy bez zapisanej decyzji');
+    // the advice that lifted the block before is not what is printed
+    expect(out).not.toContain('dodaj plik mapy');
+    // contact data still ask
+    expect(out).toContain('[wymagaj przeglądu] Nowy odbiorca danych: „klienci.email”');
+    expect(out).toContain('[wymagaj przeglądu] Nowy odbiorca danych: „klienci.telefon”');
+    // the table is the one that the query names
+    expect(out).not.toContain('newsletter.email');
+    expect(out).not.toContain('rows.');
+    // the last line does not say that nothing stops
+    expect(out).not.toContain('nic z tej listy samo nie zatrzymuje');
+    expect(out).toContain(
+      'a nie zasady klienta: projekt nie ma pliku stonekeep.change-policy.yaml',
+    );
+  });
+
+  it('the recipient written at the field in stonekeep.policy.yaml is the decision: a question is left', async () => {
+    first.write(
+      'stonekeep.policy.yaml',
+      `version: 1
+fields:
+  klienci.pesel:
+    purpose: weryfikacja wieku
+    owner: właścicielka sklepu
+    recipients: [api.analityka-probna.example]
+`,
+    );
+    const { code, out } = await first.run('pr', '--base', 'start');
+    expect(out).not.toContain('[zablokuj] Nowy odbiorca danych: „klienci.pesel”');
+    expect(out).toContain('„klienci.pesel”');
+    expect(code).toBe(0);
+  });
+
+  it('an exception in the rules of the base for this field and this recipient lets it through', async () => {
+    const r = await shop({ 'stonekeep.change-policy.yaml': EXCEPTION });
+    r.write('src/analityka.ts', ANALYTICS);
+    await r.run('scan');
+    r.commit('analityka');
+    const { code, out } = await r.run('pr', '--base', 'start');
+    expect(out).not.toContain('[zablokuj]');
+    expect(out).toContain('wyjątek do 2099-01-31');
+    expect(code).toBe(0);
+  }, 120_000);
+
+  it('an exception written in the same change does not: the rules of the base count as well', async () => {
+    const r = await shop();
+    r.write('src/analityka.ts', ANALYTICS);
+    r.write('stonekeep.change-policy.yaml', EXCEPTION);
+    await r.run('scan');
+    r.commit('analityka i wyjątek');
+    const { code, out } = await r.run('pr', '--base', 'start');
+    expect(code).toBe(1);
+    expect(out).toContain('[zablokuj] Nowy odbiorca danych: „klienci.pesel”');
+  }, 120_000);
+});
+
+describe('columns that a later migration adds', () => {
+  it('are placed at the statement that adds them, and not at the CREATE TABLE', async () => {
+    const r = await shop();
+    r.write(
+      'db/003_produkty.sql',
+      'ALTER TABLE produkty ADD COLUMN opis TEXT;\nALTER TABLE produkty ADD COLUMN waga_g INTEGER;\n',
+    );
+    await r.run('scan');
+    r.commit('produkty');
+    const { out } = await r.run('pr', '--base', 'start');
+    expect(out).toMatch(/Pole „produkty\.opis” [^\n]*db\/003_produkty\.sql:1/);
+    expect(out).toMatch(/Pole „produkty\.waga_g” [^\n]*db\/003_produkty\.sql:2/);
+    expect(out).toMatch(/Tabela „produkty”[^\n]*db\/001_init\.sql:13/);
+  }, 120_000);
+});
+
+describe('a field read from the answer of a query that nobody could read', () => {
+  it('is named with where it came from, and not by the name of a variable', async () => {
+    const r = await shop();
+    r.write(
+      'src/raport.ts',
+      `import { pool } from './db';
+
+export async function wyslijRaport(sql: string): Promise<void> {
+  const { rows } = await pool.query(sql);
+  await fetch('https://api.analityka-probna.example/v2/raport', {
+    method: 'POST',
+    body: JSON.stringify({ wzrost: rows[0].wzrost_cm, nr: rows[0].nr_dowodu }),
+  });
+}
+`,
+    );
+    await r.run('scan');
+    r.commit('raport');
+    const { out } = await r.run('pr', '--base', 'start');
+    expect(out).toContain('„nr_dowodu (z wyniku zapytania)”');
+    expect(out).not.toContain('rows.nr_dowodu');
+  }, 120_000);
+});
+
+describe('a field that is masked in one place and goes out whole in a new one', () => {
+  const MASKED = `import { pool } from './db';
+
+const zakryj = (t: string): string => t.slice(0, 3) + '******';
+export async function zapisz(id: number): Promise<void> {
+  const { rows } = await pool.query('SELECT telefon FROM klienci WHERE id = $1', [id]);
+  console.log('klient', zakryj(rows[0].telefon));
+}
+`;
+  const WHOLE = `import { pool } from './db';
+
+export async function raport(): Promise<void> {
+  const { rows } = await pool.query('SELECT telefon FROM klienci WHERE id > 10');
+  console.info({ wynik: rows });
+}
+`;
+  const RULES = `version: 1
+revision: '1'
+project: sklep-sql
+decisions:
+  masking-removed: zablokuj
+`;
+
+  it('is stopped, and not with the words that a mask was removed: none was', async () => {
+    const r = await shop({ 'src/zapis.ts': MASKED, 'stonekeep.change-policy.yaml': RULES });
+    r.write('src/raport.ts', WHOLE);
+    r.commit('raport');
+    const { code, out } = await r.run('pr', '--base', 'start');
+    expect(code).toBe(1);
+    expect(out).not.toContain('Zniknęło maskowanie');
+    expect(out).toContain(
+      '[zablokuj] Nowe miejsce bez maskowania, które to pole ma gdzie indziej: „klienci.telefon”',
+    );
+    expect(out).toContain('src/raport.ts:5');
+  }, 120_000);
+
+  it('a mask that is really taken away keeps its words', async () => {
+    const r = await shop({ 'src/zapis.ts': MASKED, 'stonekeep.change-policy.yaml': RULES });
+    r.write('src/zapis.ts', MASKED.replace('zakryj(rows[0].telefon)', 'rows[0].telefon'));
+    r.commit('bez maski');
+    const { code, out } = await r.run('pr', '--base', 'start');
+    expect(code).toBe(1);
+    expect(out).toContain('[zablokuj] Zniknęło maskowanie: „klienci.telefon”');
+  }, 120_000);
+});

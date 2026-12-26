@@ -866,8 +866,20 @@ function everyColumn(
       const stated = new Set(record.map((c) => c.id));
       for (const { f, id } of open) if (!stated.has(id)) state.ask(f, id);
     } else if (state.whole && things.has(shape)) pass('things', open);
-    else if (open.length > 0)
-      notAssessed.push({ table: name, columns: names(open), location: first.f.location });
+    else if (open.length > 0) {
+      const { file, line } = first.f.location;
+      const elsewhere = open.filter(
+        ({ f }) => f.location.file !== file || f.location.line !== line,
+      );
+      notAssessed.push({
+        table: name,
+        columns: names(open),
+        location: first.f.location,
+        ...(elsewhere.length > 0 && {
+          added: Object.fromEntries(elsewhere.map(({ f }) => [f.field, f.location])),
+        }),
+      });
+    }
   }
   return { notAssessed, passedOver };
 }

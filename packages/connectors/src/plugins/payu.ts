@@ -182,7 +182,11 @@ class PayuConnector implements SaasConnector {
         client_id: this.clientId,
         client_secret: this.clientSecret,
         email: identity.email ?? '',
+        // The documentation spells this field in two ways (read 2026-12-26: `extCustomerId` in the
+        // example of the token request, `ext_customer_id` on the page about stored cards). A token
+        // without the customer would show no cards, and that would look like "nothing to delete".
         ext_customer_id: identity.extCustomerId ?? '',
+        extCustomerId: identity.extCustomerId ?? '',
       },
       idempotent: true,
       noAuth: true,

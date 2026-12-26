@@ -109,6 +109,7 @@ type Raw = Subject &
     | 'before'
     | 'after'
     | 'answer'
+    | 'elsewhere'
     | 'unread'
     | 'via'
     | 'isHost'
@@ -234,11 +235,23 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
   const judge = (raw: Raw): ChangeItem => {
     const members = membersOf(raw.fieldId);
     const categories = raw.categories ?? (members && [...new Set(members.map((f) => f.category))]);
+    // the person who answers for the field has named this recipient in `stonekeep.policy.yaml`
+    const said = head.snapshot.policy;
+    const answer =
+      said && Object.hasOwn(said.fields, raw.fieldId) ? said.fields[raw.fieldId] : undefined;
+    const isSaid = (x: string | undefined): boolean =>
+      (x ?? '').trim() !== '' && !isUndetermined(x);
+    const answered =
+      raw.recipient !== undefined &&
+      isSaid(answer?.purpose) &&
+      isSaid(answer?.owner) &&
+      (answer?.recipients ?? []).some((r) => recipientKey(r) === recipientKey(raw.recipient));
     const subject: Subject = {
       ...raw,
       ...(categories && { categories }),
       members: members?.map((f) => f.id),
       meantBy,
+      ...(answered && { answered: true as const }),
     };
     const one = (policy: ChangePolicy | undefined): Verdict => {
       if (raw.fixed !== undefined) return { decision: raw.fixed, because: raw.kind };
@@ -274,6 +287,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       isName: raw.isName,
       inCode: raw.inCode,
       isPlain: raw.isPlain,
+      elsewhere: raw.elsewhere,
       recognised: EXPLAINED.has(raw.kind) ? own(input.recognised ?? {}, raw.fieldId) : undefined,
       id: itemId(raw),
       decision: worse.decision,
@@ -605,6 +619,8 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
         ...about(t),
         before: weakestHidden(was),
         after: place.protection,
+        // the words are about a new place then: nobody took a mask away
+        ...(isElsewhere && !lost && { elsewhere: true as const }),
       });
     } else if (t.places.length > was.places.length) {
       const old = new Set(was.places.map((p) => p.file));

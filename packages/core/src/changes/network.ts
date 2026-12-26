@@ -127,8 +127,8 @@ export async function changedNetworkCalls(
       if (ctx)
         walk(ts, ctx.sourceFile, (node) => {
           tick();
-          const set = setting(ctx, node);
-          if (set) found.set(set.name, [...(found.get(set.name) ?? []), { ctx, value: set.value }]);
+          for (const set of envSettings(ctx, node))
+            found.set(set.name, [...(found.get(set.name) ?? []), { ctx, value: set.value }]);
           return undefined;
         });
     }
@@ -543,7 +543,7 @@ function namesOf(ctx: FileContext, address: ts.Expression | undefined, depth = 0
 /** The part of an address that holds its host: `HOST` in `https://${HOST}/v1`. */
 function holderOf(ctx: FileContext, address: ts.Expression | undefined): ts.Expression | undefined {
   const { ts } = ctx;
-  const scheme = /^https?:\/\/$/i;
+  const scheme = /^(?:https?|wss?):\/\/$/i;
   let e = address && unwrap(ts, address);
   let next: ts.Expression | undefined;
   while (e && ts.isBinaryExpression(e)) {
@@ -828,10 +828,38 @@ function textsOf(
   return at ? next(at.value, at.ctx) : [NOT_KNOWN];
 }
 
-const SETS_ENV = /\benv\s*(?:\.\s*\w+|\[[^\]]+\])\s*(?:\?\?|\|\|)?=(?!=)/;
+const SETS_ENV =
+  /\benv\s*(?:\.\s*\w+|\[[^\]]+\])\s*(?:\?\?|\|\|)?=(?!=)|\bassign\s*\(\s*process\s*\.\s*env\b/;
 /** `CRM_URL` of `process.env.CRM_URL`. */
 const envName = (name: string | undefined): string | undefined =>
   /^process\.env\.([^.]+)$/.exec(name ?? '')?.[1];
+
+/** The same for `Object.assign(process.env, { CRM_URL: value })`, one for each name that is written there. */
+function envSettings(ctx: NetworkContext, node: ts.Node): { name: string; value: ts.Expression }[] {
+  const { ts } = ctx;
+  const one = setting(ctx, node);
+  if (one) return [one];
+  if (!ts.isCallExpression(node)) return [];
+  const [target, ...given] = node.arguments;
+  const callee = dottedName(ctx, node.expression);
+  const to = target && dottedName(ctx, target);
+  if (callee?.name !== 'Object.assign' || to?.name !== 'process.env') return [];
+  if ([callee, to].some((x) => x.root && ctx.resolve(x.root))) return [];
+  return given.flatMap((g) => {
+    let object: ts.Expression | undefined = unwrap(ts, g);
+    // `const ustawienia = { … }` in the same file
+    const named = ts.isIdentifier(object) ? ctx.resolve(object) : undefined;
+    if (named) object = constantInitializer(ctx, named);
+    object = object && unwrap(ts, object);
+    if (!object || !ts.isObjectLiteralExpression(object)) return [];
+    return object.properties.flatMap((p) => {
+      const name = ts.isPropertyAssignment(p) ? propertyKey(ctx, p.name) : undefined;
+      return name !== undefined && ts.isPropertyAssignment(p)
+        ? [{ name, value: p.initializer }]
+        : [];
+    });
+  });
+}
 
 /** `process.env.CRM_URL = value`, also with `??=` and `||=`. */
 function setting(

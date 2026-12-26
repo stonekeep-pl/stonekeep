@@ -10,13 +10,13 @@ import {
 
 describe('an inner address', () => {
   it.each(
-    '10.0.0.7 172.16.0.1 172.31.255.1 192.168.1.5 127.0.0.1 127.9.9.9 169.254.169.254 0.0.0.0 localhost app.localhost crm.local crm.internal host.docker.internal nas.lan router.home.arpa intranet.corp crm.local. [::1] ::1 [fd12:3456::1] [fc00::1] [fe80::1] [::ffff:10.0.0.7] [::ffff:a00:7]'.split(
+    '10.0.0.7 172.16.0.1 172.31.255.1 192.168.1.5 127.0.0.1 127.9.9.9 169.254.169.254 0.0.0.0 localhost app.localhost crm.local crm.internal host.docker.internal nas.lan router.home.arpa intranet.corp crm.local. [::1] ::1 [fd12:3456::1] [fc00::1] [fe80::1] [::ffff:10.0.0.7] [::ffff:a00:7] 100.64.0.1 100.100.12.7 100.127.255.254 [::ffff:100.64.0.1]'.split(
       ' ',
     ),
   )('%s', (host) => expect([isInnerAddress(host), isOwnHost(host)]).toEqual([true, true]));
 
   it.each(
-    '203.0.113.7 8.8.8.8 172.15.0.1 172.32.0.1 192.169.1.1 11.0.0.1 169.253.1.1 10.partner.example 127.example.com internal.example.com local.example lan.example.org [2001:db8::1] 2606:4700::1111 [::ffff:203.0.113.7] [::ffff:cb00:7107] fdating.example'.split(
+    '203.0.113.7 8.8.8.8 172.15.0.1 172.32.0.1 192.169.1.1 11.0.0.1 169.253.1.1 10.partner.example 127.example.com internal.example.com local.example lan.example.org [2001:db8::1] 2606:4700::1111 [::ffff:203.0.113.7] [::ffff:cb00:7107] fdating.example 100.63.255.255 100.128.0.1 100.6.4.1 100.64.partner.example'.split(
       ' ',
     ),
   )('%s is none', (host) =>
@@ -52,6 +52,15 @@ describe('the host as a value in an address', () => {
     expect(inTemplate(texts, 'api')).toBe(host);
     // a value that nobody knows leaves the host unknown, unless it is only a login
     expect(inTemplate(texts)).toBe(host === 'partner.example' ? host : undefined);
+  });
+
+  it('is read from the address of a WebSocket as well', () => {
+    const host = (...pieces: (string | undefined)[]) => hostOf(pieces)?.host;
+    expect(host('wss://czat.partner.example/kanal')).toBe('czat.partner.example');
+    expect(host('ws://', 'czat.partner.example:8080')).toBe('czat.partner.example');
+    expect(inTemplate(['wss://', '/kanal'], 'czat.partner.example')).toBe('czat.partner.example');
+    // any other scheme is still no address of a request
+    expect(host('ftp://pliki.partner.example/a')).toBeUndefined();
   });
 
   it('is the host and nothing that stands behind it', () => {
