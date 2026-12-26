@@ -472,6 +472,11 @@ describe('after a backup was restored', () => {
     expect(r.code).toBe(0);
     expect(r.out).toContain('8 pól czeka na ponowny przegląd');
     expect(r.out).toContain('wznowienie.md');
+    // an address that opens, not a path inside the sources of Stonekeep
+    expect(r.out).toContain(
+      'https://github.com/stonekeep-pl/stonekeep/blob/main/packages/docs/wznowienie.md',
+    );
+    expect(r.out).not.toMatch(/[( ]packages\/docs\/|docs\/stonekeep\//);
     expect(r.out).toContain('stonekeep retention plan');
     expect(state().reviews.filter((x) => x.reason === 'restore')).toHaveLength(8);
     const q = await pz(['rozbieznosci']);
