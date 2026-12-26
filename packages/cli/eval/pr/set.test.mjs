@@ -21,10 +21,11 @@ test('100 and 40 safe changes, 40 and 22 violations, no family in two parts', ()
   );
   // the parts written after 0.10.0: the named silences, and changes in the way shops are really written
   assert.deepEqual(
-    ['luki', 'wlasne'].map((part) => [count(part, true), count(part, false)]),
+    ['luki', 'wlasne', 'nowicjusz'].map((part) => [count(part, true), count(part, false)]),
     [
       [16, 15],
       [25, 25],
+      [4, 8],
     ],
   );
 });

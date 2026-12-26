@@ -2,7 +2,7 @@
  * How often does `stonekeep pr` stop a change that is fine, and how often does it miss one that is
  * not? Runs the built command on real git commits of an invented project:
  *
- *   pnpm build && node packages/cli/eval/pr/run.mjs [--part dev|heldout|heldout2|luki|wlasne] [--only <text>] [--shard 1/2] [--json <file>]
+ *   pnpm build && node packages/cli/eval/pr/run.mjs [--part dev|heldout|heldout2|luki|wlasne|nowicjusz] [--only <text>] [--shard 1/2] [--json <file>]
  *
  * `dev` and `heldout` are known by now and guard against regressions. `heldout2` asks another question:
  * see `cases-heldout-2.mjs`.
@@ -21,14 +21,20 @@ import * as dev from './cases-dev.mjs';
 import * as heldout from './cases-heldout.mjs';
 import * as heldout2 from './cases-heldout-2.mjs';
 import * as luki from './cases-luki.mjs';
+import * as nowicjusz from './cases-nowicjusz.mjs';
 import * as wlasne from './cases-wlasne.mjs';
 import { BASE } from './project.mjs';
 
 const say = (text) => process.stdout.write(`${text}\n`);
-const PARTS = { dev, heldout, heldout2, luki, wlasne };
+const PARTS = { dev, heldout, heldout2, luki, wlasne, nowicjusz };
 
 /** The files of the first commit: the shop, and what a part adds to it. */
-export const baseOf = (part) => ({ ...BASE, ...PARTS[part].base });
+export const baseOf = (part) =>
+  Object.fromEntries(
+    Object.entries({ ...BASE, ...PARTS[part].base }).filter(
+      ([file]) => PARTS[part].without?.includes(file) !== true,
+    ),
+  );
 const RULES = 'stonekeep.change-policy.yaml';
 
 /** All cases with the part they belong to. A family is in one part only. */
