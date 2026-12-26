@@ -5,6 +5,7 @@
  * `transfersFromFlows` is the adapter of today's `core/src/flows`, `transfersFromPaths` the one of the
  * announced format version 2. The rules never see the analysis itself.
  */
+import { QUERY_RESULT } from '../flows/paths/values.js';
 import type { FlowFinding } from '../flows/types.js';
 import type { ReviewSnapshot } from '../review-types.js';
 import { compareStrings } from '../text.js';
@@ -135,7 +136,13 @@ export function transfersFromPaths(
       const meant = source.field === '*' ? [] : (source.fieldIds ?? []);
       const guess = meant.length > 0 ? [] : (byName.get(plain(source.field)) ?? []);
       const ids = meant.length > 0 ? meant : guess.map((f) => f.id);
-      const own = source.entity === '' ? source.field : `${source.entity}.${source.field}`;
+      // the answer of a query that was not read has no table: the field is named, and where it came from
+      const own =
+        source.entity === ''
+          ? source.field
+          : source.entity === QUERY_RESULT
+            ? `${source.field} (z wyniku zapytania)`
+            : `${source.entity}.${source.field}`;
       const names = ids.length > 0 ? ids : [own];
       const constant =
         sink.recipient.host === undefined ? sink.recipient.constant : sink.recipient.name;

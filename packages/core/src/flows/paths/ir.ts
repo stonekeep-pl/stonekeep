@@ -1,3 +1,4 @@
+import type { SqlRead } from './sql-read.js';
 /**
  * A small intermediate language that both front ends (TypeScript/JavaScript and PHP) lower their
  * syntax trees into. The engine reads only this. Nothing here holds the text of a string literal,
@@ -86,6 +87,8 @@ export type Expr =
       pos: Pos;
       callee: Expr;
       args: Arg[];
+      /** The first argument is a SELECT written in the code: what it gives back, when it could be read. */
+      sql?: SqlRead | 'unread' | undefined;
       /** For `sprintf`: where its arguments are written, as `into` of a text, and whether the first begins it. */
       format?:
         | {
