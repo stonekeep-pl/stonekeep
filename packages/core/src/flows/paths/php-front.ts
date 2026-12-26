@@ -3,6 +3,7 @@
  * classes are found by name in the whole project, as autoloading and `include` would do it, so
  * `include` itself is not followed. Nothing is executed.
  */
+import { isSelect, readSql, SQL_HOLE } from './sql-read.js';
 import { FlowBudgetError } from '../internal.js';
 import {
   isFormValue,
@@ -574,6 +575,37 @@ class FileLowering {
 
   // ---------------------------------------------------------------- expressions
 
+  /** `$wpdb->get_row("SELECT email FROM {$wpdb->prefix}klienci …")`: the text says what comes back. */
+  private withSql(call: Extract<Expr, { k: 'call' }>, first: PhpExpr | undefined): Expr {
+    const sql = first === undefined ? undefined : this.sqlText(first, 0);
+    if (sql !== undefined && isSelect(sql)) call.sql = readSql(sql) ?? 'unread';
+    return call;
+  }
+
+  /** The text of a query as far as the code writes it; a value put into it is a hole. */
+  private sqlText(x: PhpExpr, depth: number): string | undefined {
+    if (depth > 6) return undefined;
+    if (x.kind === 'string') return this.text.slice(x.start + 1, x.end - 1);
+    if (x.kind === 'interpolated') {
+      let out = '';
+      let from = x.start + 1;
+      x.parts.forEach((p, i) => {
+        const span = x.partSpans?.[i] ?? p;
+        out += this.text.slice(from, span.start) + SQL_HOLE;
+        from = span.end;
+      });
+      return out + this.text.slice(from, x.end - 1);
+    }
+    if (x.kind === 'binary' && x.op === '.') {
+      const left = this.sqlText(x.left, depth + 1);
+      return left === undefined ? undefined : left + (this.sqlText(x.right, depth + 1) ?? SQL_HOLE);
+    }
+    // `$wpdb->prepare("SELECT …", $id)`
+    if (x.kind === 'method_call' && x.name === 'prepare' && x.args[0])
+      return this.sqlText(x.args[0].value, depth + 1);
+    return undefined;
+  }
+
   private args(args: readonly PhpArg[]): Arg[] {
     return args.map((a) => ({
       e: this.expr(a.value),
@@ -707,27 +739,33 @@ class FileLowering {
       case 'call':
         return this.call(x, pos);
       case 'method_call':
-        return {
-          k: 'call',
-          pos,
-          callee: {
-            k: 'prop',
-            pos: this.pos({ ...x.nameSpan, start: x.start }),
-            obj: this.expr(x.object),
-            name: x.name,
+        return this.withSql(
+          {
+            k: 'call',
+            pos,
+            callee: {
+              k: 'prop',
+              pos: this.pos({ ...x.nameSpan, start: x.start }),
+              obj: this.expr(x.object),
+              name: x.name,
+            },
+            args: this.args(x.args),
           },
-          args: this.args(x.args),
-        };
+          x.args[0]?.value,
+        );
       case 'static_call': {
         const cls = this.classExpr(x.class);
         if (cls.k === 'super' && x.name?.toLowerCase() === '__construct')
           return { k: 'call', pos, callee: cls, args: this.args(x.args) };
-        return {
-          k: 'call',
-          pos,
-          callee: { k: 'prop', pos, obj: cls, name: x.name },
-          args: this.args(x.args),
-        };
+        return this.withSql(
+          {
+            k: 'call',
+            pos,
+            callee: { k: 'prop', pos, obj: cls, name: x.name },
+            args: this.args(x.args),
+          },
+          x.args[0]?.value,
+        );
       }
       case 'new': {
         const args = this.args(x.args);

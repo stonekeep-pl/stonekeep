@@ -209,6 +209,88 @@ describe('flows --init says what the code sends', () => {
     expect((await run(dir, ['flows'])).out).toContain('api.crm-przyklad.pl');
   });
 
+  it('a shop that asks its database with SQL written in the code: what leaves is said, and who gets it', async () => {
+    const dir = shop({
+      files: {
+        'db/001.sql':
+          'CREATE TABLE klienci (id integer PRIMARY KEY, imie text, telefon text, adres text, email text);\n',
+        'package.json': JSON.stringify({
+          name: 'sklep-sql',
+          dependencies: { pg: '8', nodemailer: '6' },
+        }),
+        'src/wysylka.ts': `import nodemailer from 'nodemailer';
+import { Pool } from 'pg';
+const pool = new Pool();
+const poczta = nodemailer.createTransport({ host: process.env.SMTP_HOST });
+export async function nadaj(id: number): Promise<void> {
+  const { rows } = await pool.query('SELECT imie, telefon, adres, email FROM klienci WHERE id = $1', [id]);
+  const k = rows[0];
+  await fetch('https://api.kurier-probny.example/v1/przesylki', {
+    method: 'POST',
+    body: JSON.stringify({ odbiorca: k.imie, telefon: k.telefon, adres: k.adres }),
+  });
+  await poczta.sendMail({ to: k.email, subject: 'Paczka', text: 'Dzień dobry ' + k.imie });
+}
+`,
+      },
+    });
+    await run(dir, ['init', '--ci', 'none']);
+    const { out } = await run(dir, ['flows', '--init']);
+    expect(out).not.toContain('nie widać wysyłania');
+    expect(out).not.toContain('nie ma odbiorców');
+    expect(out).toContain(
+      'api.kurier-probny.example -> „api.kurier-probny.example”, firma zewnętrzna?',
+    );
+    expect(out).toContain('Odbiorcy rozpoznani bez wpisu: poczta e-mail.');
+    expect(out).toContain('**klienci.telefon**');
+    expect(out).toContain('**klienci.adres**');
+    expect(out).not.toContain('zapytanie SQL wpisane w kodzie');
+  });
+
+  it('only a recipient known by its package: no entry is needed, and nobody reads "there are no recipients"', async () => {
+    const dir = shop({
+      files: {
+        'db/001.sql': 'CREATE TABLE klienci (id integer PRIMARY KEY, imie text, email text);\n',
+        'src/poczta.ts': `import nodemailer from 'nodemailer';
+import { Pool } from 'pg';
+const pool = new Pool();
+const poczta = nodemailer.createTransport({ host: process.env.SMTP_HOST });
+export async function powitaj(): Promise<void> {
+  const { rows } = await pool.query('SELECT imie, email FROM klienci');
+  for (const k of rows) await poczta.sendMail({ to: 'biuro@partner.example', text: 'Nowy klient ' + k.imie });
+}
+`,
+      },
+    });
+    await run(dir, ['init', '--ci', 'none']);
+    const { out } = await run(dir, ['flows', '--init']);
+    expect(out).not.toContain('nie ma odbiorców');
+    expect(out).toContain('odbiorców, których znalazł Stonekeep, rozpoznał sam');
+    expect(out).toContain('Odbiorcy rozpoznani bez wpisu: poczta e-mail.');
+  });
+
+  it('a query that cannot be read is said first, and never "nothing is sent"', async () => {
+    const dir = shop({
+      files: {
+        'db/001.sql': 'CREATE TABLE klienci (id integer PRIMARY KEY, imie text, email text);\n',
+        'src/eksport.ts': `import { Pool } from 'pg';
+const pool = new Pool();
+export async function eksport(sql: string): Promise<void> {
+  const { rows } = await pool.query(sql);
+  await fetch('https://api.partner.example/import', { method: 'POST', body: JSON.stringify(rows) });
+}
+`,
+      },
+    });
+    await run(dir, ['init', '--ci', 'none']);
+    const { out } = await run(dir, ['flows', '--init']);
+    expect(out).not.toContain(NOTHING);
+    expect(out).not.toContain('nie widać wysyłania');
+    const first = out.indexOf('Zapytań SQL, których nie udało się odczytać: 1.');
+    expect(first).toBeGreaterThan(-1);
+    expect(first).toBeLessThan(out.indexOf('Nie udało się ustalić, czy kod wysyła dane osobowe'));
+  });
+
   it('"nothing" only when nothing stayed open either', async () => {
     const quiet = shop({
       files: { 'db/001.sql': SHOP['db/001.sql'], 'src/a.ts': 'export const a = 1;\n' },

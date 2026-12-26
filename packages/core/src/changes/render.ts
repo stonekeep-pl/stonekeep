@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
 import { isInnerAddress, isOwnHost } from '../flows/paths/address.js';
+import { isServerEnvFile } from './env-files.js';
 import { dataCategoryLabel } from '../ropa-render.js';
 import { escapeCode } from '../review-render.js';
 import { printable } from '../review-types.js';
@@ -280,6 +281,10 @@ function why(i: ChangeItem, quote: Quote): string {
       .filter((id) => id !== v.because)
       .map((id) => `nie wiadomo, czy łamie zakaz ${quote(id)}`),
   ];
+  if (v.grave === true && i.decision === 'block')
+    out.push(
+      `dane tej kategorii nie idą do nowego odbiorcy bez zapisanej decyzji; wpisz odbiorcę przy tym polu w stonekeep.policy.yaml (recipients, razem z celem i osobą odpowiedzialną) albo zapisz wyjątek w ${CHANGE_POLICY_FILENAME}: rule: ${i.kind}, to pole, ten odbiorca, osoba, powód i termin`,
+    );
   const e = i.accepted.exception ?? i.proposed.exception;
   if (e?.state === 'valid' && i.decision === 'show')
     out.push(`wyjątek do ${e.expiresOn}, odpowiada: ${quote(e.owner)}`);
@@ -289,7 +294,12 @@ function why(i: ChangeItem, quote: Quote): string {
     out.push(
       `zasady z gałęzi bazowej: ${DECISION_PL[i.accepted.decision]}, zasady z tej zmiany: ${DECISION_PL[i.proposed.decision]}; liczy się surowsza`,
     );
-  if (i.certain === false) out.push('części drogi w kodzie nie dało się odczytać');
+  if (i.certain === false)
+    out.push(
+      isServerEnvFile(i.location?.file ?? '')
+        ? 'adres jest w pliku z ustawieniami serwera, a z kodu nie widać, czy serwer czyta ten plik'
+        : 'części drogi w kodzie nie dało się odczytać',
+    );
   return out.filter((x) => x !== '').join('; ');
 }
 
@@ -388,6 +398,11 @@ const policyLine = (r: ChangeReview): string => {
         ? ['reguły blocking w stonekeep.policy.yaml']
         : []),
       ...(r.gaps.length > doubts(r) ? ['niepełne porównanie'] : []),
+      ...(blocks.some((i) => (i.accepted.grave ?? i.proposed.grave) === true)
+        ? [
+            'dane, które nie idą do nowego odbiorcy bez zapisanej decyzji (numery PESEL i dokumentów, zdrowie i inne dane szczególnych kategorii, finanse, hasła)',
+          ]
+        : []),
     ];
     return reasons.length === 0
       ? `Projekt nie ma pliku ${CHANGE_POLICY_FILENAME}, więc nic z tej listy samo nie zatrzymuje zmiany.`

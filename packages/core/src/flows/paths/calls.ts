@@ -15,9 +15,11 @@ import {
   PHP_OPENS,
   PHP_REDIRECTS,
   PHP_SENDS,
+  PACKAGE_SOCKETS,
   PHP_SOCKETS,
   SAYS_ADDRESS,
   SOCKETS,
+  SOCKET_PACKAGES,
   STREAM_WRITES,
   WINDOWS,
 } from './exits.js';
@@ -196,6 +198,33 @@ function optionNames(args: readonly Val[]): TargetName[] | undefined {
   return undefined;
 }
 
+/** The same, or the address that a client is made with: `new Client('https://…')`, `io(process.env.X_URL)`. */
+function clientNames(args: readonly Val[]): TargetName[] | undefined {
+  const first = args[0]?.names;
+  const isAddress = first?.some((n) => n.k === 'env' || (n.k === 'endpoint' && n.host !== ''));
+  return optionNames(args) ?? (isAddress === true ? first : undefined);
+}
+
+/** `new WebSocket(url)` of the package `ws`, `io(url)`: the object of `SOCKETS` that the package gives. */
+function socketOf(l: Lib): string | undefined {
+  const made = own(SOCKET_PACKAGES, l.pkg);
+  return made?.makes.test(l.path[l.path.length - 1] ?? '') === true ? made.as : undefined;
+}
+
+/** A connection is opened. What stands in its address leaves with it. */
+function openSocket(
+  eng: Engine,
+  name: string,
+  e: CallExpr | NewExpr,
+  args: readonly Val[],
+  frame: Frame,
+): Val {
+  const names = args[0]?.names ?? [];
+  if (hasData(mergeAll(args)) && !names.some((n) => n.k === 'endpoint'))
+    eng.sink(eng.exitSink(name, names), payload(e.args, args), e.pos, frame);
+  return { lib: [{ pkg: 'js', path: [name, 'new'], names }] };
+}
+
 // -------------------------------------------------------------------- JavaScript
 
 /** A direct call of something that is no function of the project: `fetch(…)`, `pino()`, `hash(x)`. */
@@ -209,12 +238,18 @@ export function callGlobal(
   const out: Val[] = [];
   for (const raw of fn.lib ?? []) {
     const l = asDefault(raw);
-    const known = libCall(eng, l, EMPTY, e, args, frame);
+    const socket = socketOf(l);
+    const known =
+      socket === undefined
+        ? libCall(eng, l, EMPTY, e, args, frame)
+        : openSocket(eng, socket, e, args, frame);
     if (known) out.push(known);
     else {
       const name = l.path[l.path.length - 1] === 'default' ? l.pkg : l.path[l.path.length - 1];
-      unlisted(eng, l.pkg, name ?? '', e, args, frame);
-      out.push({ lib: [called(l)] }, eng.unknownCall(name, e.pos, EMPTY, args, frame));
+      unlisted(eng, l, name ?? '', e, args, frame);
+      // a client that is made with an address keeps it: `createClient('https://…')`
+      const made: Lib = { ...called(l), names: l.names ?? clientNames(args) };
+      out.push({ lib: [made] }, eng.unknownCall(name, e.pos, EMPTY, args, frame));
     }
   }
   if (out.length > 0) return mergeAll(out);
@@ -284,21 +319,25 @@ function toService(
  */
 function unlisted(
   eng: Engine,
-  pkg: string,
+  { pkg, names }: Pick<Lib, 'pkg' | 'names'>,
   method: string,
   e: CallExpr,
   args: readonly Val[],
   frame: Frame,
 ): void {
   if (pkg === 'js' || pkg === 'php' || /^[.@~]\//.test(pkg) || isHelper(pkg)) return;
-  if (!eng.isForEffect(e, method)) return;
+  // a client that was made with an address sends there, whatever is done with its answer
+  if (!eng.isForEffect(e, method) && !names?.length) return;
   const asked = payload(e.args, args).flatMap(({ v, pos }) => {
     const flat = eng.scalar(v, pos);
     return flat.t?.length ? [{ v: mapTaints(flat, (t) => retaint(t, { review: true })), pos }] : [];
   });
   if (asked.length === 0) return;
   eng.said.add(`${e.pos.file}:${e.pos.start}`);
-  eng.sink(eng.packageSink(pkg), asked, e.pos, frame);
+  // the client was made with an address: that says more than the name of the package
+  const to = names?.length && !eng.isTarget(pkg) ? eng.httpSink('package', names, []) : undefined;
+  const what = to === undefined || to.recipient.kind === 'unknown' ? eng.packageSink(pkg) : to;
+  eng.sink(what, asked, e.pos, frame);
 }
 
 /** A module called or constructed as a whole is its default export. */
@@ -354,9 +393,11 @@ export function callLib(
             : /.\\/.test(root) && !isPhpHelper(root)
               ? root.replace(/^\\/, '').split('\\')[0]
               : undefined;
-        if (pkg !== undefined) unlisted(eng, pkg, method, e, args, frame);
+        if (pkg !== undefined) unlisted(eng, { pkg, names: l.names }, method, e, args, frame);
         const rest = eng.unknownCall(method, e.pos, { ...receiver, lib: undefined }, args, frame);
-        out.push({ lib: l.path.length > 12 ? undefined : [called(callee)] }, rest);
+        // no list has this method of PHP: what it gives back, no code here says
+        const made: Lib = { ...called(callee), ...(l.pkg === 'php' && { foreign: true as const }) };
+        out.push({ lib: l.path.length > 12 ? undefined : [made] }, rest);
       }
     }
     return compact(mergeAll(out));
@@ -397,9 +438,16 @@ export function callLib(
   }
   const builtin = php ? undefined : valueMethod(eng, receiver, method, e, args, frame);
   if (builtin) return builtin;
-  if (php && /^(?:get|fetch)_?(?:row|results|var|col|All|Assoc|assoc|array|object)$/.test(method)) {
-    eng.gap('raw_query', e.pos);
-    return EMPTY;
+  // `$stmt->fetch()` on the answer of a query that was read: still its rows
+  if (php && receiver.props?.has('recordset') === true && /^(?:fetch|get|execute)/i.test(method))
+    return { ...receiver, lib: undefined };
+  if (
+    php &&
+    /^(?:(?:get|fetch)_?(?:row|results|var|col|All|Assoc|assoc|array|object)|fetch|fetchObject|fetchColumn)$/.test(
+      method,
+    )
+  ) {
+    return eng.rawQuery(e);
   }
   return eng.unknownCall(method, e.pos, receiver, args, frame);
 }
@@ -555,8 +603,8 @@ function libCall(
     return first;
   }
   if (/^\$?(?:queryRaw|executeRaw|queryRawUnsafe|executeRawUnsafe|query)$/.test(last)) {
-    eng.gap('raw_query', e.pos);
-    return EMPTY;
+    // a SELECT whose text was read: the engine makes its rows
+    return /^\$?execute/.test(last) ? (eng.gap('raw_query', e.pos), EMPTY) : eng.rawQuery(e);
   }
 
   const service = serviceOfPackage(pkg);
@@ -796,7 +844,7 @@ function jsGlobal(
   const last = path[path.length - 1] ?? '';
   const first = args[0] ?? EMPTY;
   const all = (): Val => eng.scalar(mergeAll(args), e.pos);
-  const socket = own(SOCKETS, root);
+  const socket = own(SOCKETS, root) ?? own(PACKAGE_SOCKETS, root);
   if (socket && path.includes('new')) {
     if (socket.test(last)) {
       const names = [...(l.names ?? []), ...(last === 'open' ? (args[1]?.names ?? []) : [])];
@@ -875,6 +923,11 @@ function jsGlobal(
     case 'Object':
       if (last === 'assign') {
         const target = e.args[0]?.e;
+        // `Object.assign(process.env, { CRM_URL: 'https://…' })` writes each of them to the server
+        if (eng.isEnv(first)) {
+          for (const a of args.slice(1)) for (const [key, v] of a.props ?? []) eng.writeEnv(key, v);
+          return first;
+        }
         const out = args.slice(1).reduce((v, a) => eng.override(v, a), first);
         if (target?.k === 'var') eng.assignTo(target, out, frame);
         return out;
@@ -1201,13 +1254,10 @@ export function construct(
       elem: hasData(data) ? data : undefined,
     });
   }
+  const socket = socketOf(l);
+  if (socket !== undefined) return openSocket(eng, socket, e, args, frame);
   if (l.pkg === 'js') {
-    if (own(SOCKETS, name)) {
-      const names = args[0]?.names ?? [];
-      if (hasData(data) && !names.some((n) => n.k === 'endpoint'))
-        eng.sink(eng.exitSink(name, names), payload(e.args, args), e.pos, frame);
-      return { lib: [{ pkg: 'js', path: [name, 'new'], names }] };
-    }
+    if (own(SOCKETS, name)) return openSocket(eng, name, e, args, frame);
     if (/^(?:Audio|(?:Shared)?Worker)$/.test(name)) sendTo(eng, name, e, args, frame);
     if (name === 'Function') eng.gap('eval', e.pos);
     if (name === 'Promise') {
@@ -1224,7 +1274,7 @@ export function construct(
     return hasData(data) ? { elem: data } : EMPTY;
   }
   return compact({
-    lib: [{ ...l, path: [...l.path, 'new'], names: optionNames(args) }],
+    lib: [{ ...l, path: [...l.path, 'new'], names: clientNames(args) }],
     elem: hasData(data) ? data : undefined,
   });
 }
@@ -1711,8 +1761,7 @@ function phpMethod(
       eng.sink(what, payload(e.args, args), pos, frame);
       return EMPTY;
     }
-    if (method.startsWith('get_')) eng.gap('raw_query', pos);
-    return EMPTY;
+    return method.startsWith('get_') ? eng.rawQuery(e) : EMPTY;
   }
   if (cls === 'db') {
     if (method === 'getInstance') return { lib: [next] };
@@ -1733,8 +1782,7 @@ function phpMethod(
       );
       return EMPTY;
     }
-    eng.gap('raw_query', pos);
-    return EMPTY;
+    return eng.rawQuery(e);
   }
   if (cls === 'tools') {
     if (method === 'getValue' || method === 'getValueRaw') {
@@ -1767,11 +1815,12 @@ function phpMethod(
     leave(eng, 'SoapClient', l.names ?? [], payload(e.args, args), e, frame);
     return EMPTY;
   }
-  // Laravel: `Mail::raw($text, …)`
+  // Laravel: `Mail::raw($text, …)`, `Mail::to($address)->send(new Mailable(…))`
+  if (cls === 'mail' && /^(?:to|cc|bcc|mailer|locale)$/.test(method)) return { lib: [next] };
   if (
     cls === 'mail' &&
-    l.path.length === 1 &&
-    /^(?:raw|html|plain|send|queue|later)$/.test(method)
+    (l.path.length === 1 || l.path.includes('()')) &&
+    /^(?:raw|html|plain|send|queue|later|sendNow)$/.test(method)
   ) {
     const recipient = { name: 'poczta e-mail', kind: 'external_service', basis: 'api' } as const;
     eng.sink({ kind: 'http', api: 'Mail', recipient }, payload(e.args, args), pos, frame);

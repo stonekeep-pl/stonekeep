@@ -2,26 +2,6 @@
 
 ## Not released yet (after 0.10.0)
 
-### Answering the questions table by table
-
-The way was there: one pasted line in `overrides` settles the open columns of one table that it names. It was easy to miss.
-
-- `scan --pytania` and `check --pytania` show every table that waits, each with its line. Without the option the screen
-  still shows twelve, and now says how to see the rest.
-- Under the questions one sentence says what a pasted line does: only the named columns, a new column comes back, findings
-  stay.
-- A decision that still has the empty reason of the pasted line (`"note": "powód: "`) holds and is named by `scan` and
-  `check` (as a number) until somebody writes why, and who decided. Settings without any `note` are left alone.
-- The report of a change (`pr`) points to these lines when three or more new columns are open.
-- Every table that waits gets its entry, also one with a single question. Before, a table with one or two questions had
-  none. A column whose name or type speaks for personal data gets an entry with `"category"`, never one with `"ignore"`.
-- The codes that `"category"` takes are printed once in a run, with their Polish names.
-- `"category": "dane kontaktowe"` is refused in Polish in a Polish project: the message names the entry, the codes and the
-  nearest one (`contact`). It was an English sentence about snake_case.
-- `dokumenty`, `porady`, `ropa` and `raport` point to `scan --pytania` and say that the entry goes into
-  stonekeep.config.json.
-- No file format changes.
-
 ### Risk analysis and impact assessment (Art. 35), the record of a processor (Art. 30(2))
 
 - **`stonekeep dpia`: is a data protection impact assessment needed, risks to people, the assessment
@@ -50,6 +30,7 @@ The way was there: one pasted line in `overrides` settles the open columns of on
   of the paragraph for every controller and, with `--strict`, ends with 1 while a part is left open.
 
 ## 0.10.0 (2026-12-25)
+
 
 ### In short, for a project on 0.9.0
 
@@ -101,6 +82,54 @@ that npm has on the disk, so name the version: `npx @stonekeep/cli@0.10.0`.
   or PrestaShop (see "MySQL and MariaDB" under "New").
 - One row is in one question of a run, and no answer about something else takes a row of another customer (see
   "Whose row it is, where a number alone does not say" below).
+
+### Grave data to a new recipient stop a change
+
+Without a decision of the client about new recipients, `pr` and `wydanie` stop a
+change (exit code 1) in which the code sends a number of the state (PESEL, NIP, a document number), health or another
+special category, financial data or a credential to a new recipient. In earlier builds of 0.10.0 this was a question,
+and committing the data map turned a stopped change into one that only asked. It stops until the recipient is
+written at the field in `stonekeep.policy.yaml` (`recipients`, with purpose and owner) or an exception with
+`rule: new-recipient` is in the rules of the base. A project that has its own decision for `new-recipient` or
+`new-ai-transfer` in `stonekeep.change-policy.yaml` keeps it, milder or not. Contact data still only ask, and so does
+a way that the code does not show whole, a table guessed from a name, and a service of the company itself.
+
+### Flows read more
+
+- A `SELECT` written in the code is read: tables, columns, `*`, aliases, joins and template strings, in TypeScript,
+  JavaScript and PHP (`pg`, `mysql2`, `$wpdb`, PDO, `Db` of PrestaShop, `DB::select`). Its columns are followed
+  through `rows`, `rows[0]`, `map` and destructuring and are fields of the table that the query names. `flows` and
+  `flows --init` said nothing about such a shop before. A query that cannot be read is said to be unread first, and
+  a field taken from its answer is named `pesel (z wyniku zapytania)`.
+- The host of a WebSocket (also the `ws` packages and `socket.io-client`), `Object.assign(process.env, …)`,
+  `$_SERVER['NAME'] = …`, `HttpService` of NestJS, `Mail::to(…)->send(…)`, `WC()->customer`, the address and browser
+  of a visitor in `$_SERVER`, a client of an unlisted package that is made with an address.
+- A changed `.env` or `.env.production` that puts another outside host behind a variable through which personal data
+  leave is a new recipient at the line of that file.
+- A free text that a person types (`uwagi`, `komentarz`, `tresc`, `wiadomosc`) and that goes to a log is named as a
+  place to look at.
+- 100.64.0.0/10 is an inner address. A default in that range blocked a change before.
+- `pr` places a column that a later migration adds at that migration, not at the `CREATE TABLE`.
+
+### Answering the questions table by table
+
+The way was there: one pasted line in `overrides` settles the open columns of one table that it names. It was easy to miss.
+
+- `scan --pytania` and `check --pytania` show every table that waits, each with its line. Without the option the screen
+  still shows twelve and says how to see the rest.
+- Under the questions one sentence says what a pasted line does: only the named columns, a new column comes back, findings
+  stay.
+- A decision that still has the empty reason of the pasted line (`"note": "powód: "`) holds and is named by `scan` and
+  `check` (as a number) until somebody writes why, and who decided. Settings without any `note` are left alone.
+- The report of a change (`pr`) points to these lines when three or more new columns are open.
+- Every table that waits gets its entry, also one with a single question. Before, a table with one or two questions had
+  none. A column whose name or type speaks for personal data gets an entry with `"category"`, never one with `"ignore"`.
+- The codes that `"category"` takes are printed once in a run, with their Polish names.
+- `"category": "dane kontaktowe"` is refused in Polish in a Polish project: the message names the entry, the codes and the
+  nearest one (`contact`). It was an English sentence about snake_case.
+- `dokumenty`, `porady`, `ropa` and `raport` point to `scan --pytania` and say that the entry goes into
+  stonekeep.config.json.
+- No file format changes.
 
 ### Before you update from 0.9.0
 

@@ -185,17 +185,25 @@ function whatIsSent(report: PathReport): string {
     ...(names.length > 0 ? [`Odbiorcy rozpoznani bez wpisu: ${names.join(', ')}.`] : []),
     ...(unknown > 0 ? [`Ścieżki, których odbiorcy nie ustalono: ${unknown}.`] : []),
   ];
+  const queries = gaps.filter((g) => g.code === 'raw_query').reduce((n, g) => n + g.count, 0);
+  // what could not be read comes first: "nothing found" after it says little, and alone it would say too much
+  const unreadFirst =
+    queries > 0
+      ? [
+          `Zapytań SQL, których nie udało się odczytać: ${queries}. Nie wiadomo, które kolumny z nich wychodzą ani dokąd trafiają.`,
+        ]
+      : [];
   if (out.length === 0)
     said.push(
       open === 0
         ? 'Kod nie wysyła danych osobowych pod adres, który ma w nim nazwę.'
-        : 'W przeczytanym kodzie nie widać wysyłania danych osobowych.',
+        : 'Nie udało się ustalić, czy kod wysyła dane osobowe: w części kodu nie da się tego odczytać.',
     );
   if (open > 0)
     said.push(
       `Miejsca, których nie udało się ustalić: ${open}. Wymienia je „Zakres analizy” w wyniku.`,
     );
-  return said.join(' ');
+  return [...unreadFirst, ...said].join(' ');
 }
 
 /**
@@ -273,11 +281,20 @@ async function begin(config: Loaded, flags: FlowsFlags, io: Io): Promise<void> {
   const written = { ...section, ...(found.size > 0 ? { targets } : {}) };
   raw['flows'] = written;
   writeFileSync(file, `${JSON.stringify(raw, null, 2)}\n`);
+  // a recipient known by its package needs no entry, and it is a recipient: "there are none" would be false
+  const isKnown = report.findings.some(
+    (f) =>
+      ['http', 'ai', 'analytics'].includes(f.sink.kind) &&
+      ['sdk', 'known_endpoint', 'api'].includes(f.sink.recipient.basis),
+  );
+  const toName = isKnown
+    ? 'odbiorców, których znalazł Stonekeep, rozpoznał sam, więc nie trzeba ich nazywać.'
+    : 'w kodzie nie ma odbiorców, których trzeba by nazwać.';
   // what the file got, in words: an empty section is still what turns the check of the code on
   const nobody =
     Object.keys(written).length === 0
-      ? `Zapisano pustą sekcję "flows": {} w ${CONFIG_FILENAME}: w kodzie nie ma odbiorców, których trzeba by nazwać. Sama sekcja wystarcza, żeby „pr” i „flows” sprawdzały kod.`
-      : `Sekcja "flows" w ${CONFIG_FILENAME} zostaje taka, jaka była: w kodzie nie ma odbiorców, których trzeba by nazwać.`;
+      ? `Zapisano pustą sekcję "flows": {} w ${CONFIG_FILENAME}: ${toName} Sama sekcja wystarcza, żeby „pr” i „flows” sprawdzały kod.`
+      : `Sekcja "flows" w ${CONFIG_FILENAME} zostaje taka, jaka była: ${toName}`;
   io.stdout(
     found.size === 0
       ? `${nobody} ${whatIsSent(report)}\n\n`

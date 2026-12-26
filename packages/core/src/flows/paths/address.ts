@@ -6,12 +6,16 @@
 /** Names that no public register gives out: only the network around the program knows them. */
 const INNER_NAME =
   /^localhost$|\.(?:local|localhost|localdomain|internal|intranet|private|corp|home|lan|home\.arpa)$/i;
+/**
+ * With 100.64.0.0/10, the shared space of RFC 6598: no host of the public network has such an address, and a
+ * VPN between own machines (Tailscale) gives them out.
+ */
 const INNER_IPV4 =
-  /^(?:0\.0\.0\.0|(?:127|10)(?:\.\d{1,3}){3}|(?:192\.168|169\.254|172\.(?:1[6-9]|2\d|3[01]))(?:\.\d{1,3}){2})$/;
+  /^(?:0\.0\.0\.0|(?:127|10)(?:\.\d{1,3}){3}|(?:192\.168|169\.254|172\.(?:1[6-9]|2\d|3[01])|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))(?:\.\d{1,3}){2})$/;
 /** Loopback, unique local and link-local. */
 const INNER_IPV6 = /^(?:::1?|f[cd][\da-f]{2}:[\da-f:.]*|fe[89ab][\da-f]:[\da-f:.]*)$/i;
 const OPEN =
-  /(?:^|[\s"'`=(,>])(?:https?:)?\/\/(?:[^\s"'`<>/?#@]*@)?((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9])(?::\d+)?[/?#][^\s"'<>`]*$/i;
+  /(?:^|[\s"'`=(,>])(?:(?:https?|wss?):)?\/\/(?:[^\s"'`<>/?#@]*@)?((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9])(?::\d+)?[/?#][^\s"'<>`]*$/i;
 
 /** `10.0.0.7`, `crm.local`, `[::1]`: a client gets no word of how the network is built. */
 export function isInnerAddress(name: string): boolean {
@@ -68,7 +72,8 @@ export function hostOf(
   isSum = false,
 ): { host: string; open?: string } | undefined {
   const [, all, end] =
-    /^https?:\/\/([^/?#\\]*)([/?#\\]?)/i.exec(pieces.map((p) => p ?? UNKNOWN).join('')) ?? [];
+    /^(?:https?|wss?):\/\/([^/?#\\]*)([/?#\\]?)/i.exec(pieces.map((p) => p ?? UNKNOWN).join('')) ??
+    [];
   if (all === undefined) return undefined;
   const authority = all.slice(all.lastIndexOf('@') + 1);
   const written = /^(?:\[[^\]]*\]?|[^:]*)/.exec(authority)?.[0] ?? '';
@@ -98,7 +103,7 @@ export function addressPieces(
 ): { host?: string; open?: string; address?: (string | number)[] } {
   // an empty text says nothing: `${BASE}/v1` begins with a value
   const first = texts.find((t) => t !== '');
-  if (first !== undefined && !/^https?:/i.test(first)) return {};
+  if (first !== undefined && !/^(?:https?|wss?):/i.test(first)) return {};
   const address: (string | number)[] = [];
   let [text, values] = ['', 0];
   for (const [i, t] of texts.entries()) {
@@ -113,11 +118,11 @@ export function addressPieces(
     if (first === undefined && values === 1 && /^[^\w.:/?#@[-]/.test(t)) return {};
     const from = text.length;
     text += t;
-    const scheme = /^https?:\/\//i.exec(text)?.[0].length;
+    const scheme = /^(?:https?|wss?):\/\//i.exec(text)?.[0].length;
     const start = first === undefined ? 0 : scheme;
     const end = start === undefined ? -1 : text.slice(start).search(/[/?#\\\s]/);
     const cut = start === undefined || end < 0 ? t : text.slice(from, start + end + 1);
-    address.push(cut.slice(0, 300).replace(/^(https?:\/\/)[^/?#\\]*@/i, '$1'));
+    address.push(cut.slice(0, 300).replace(/^((?:https?|wss?):\/\/)[^/?#\\]*@/i, '$1'));
     if (end >= 0) break;
   }
   const written =
