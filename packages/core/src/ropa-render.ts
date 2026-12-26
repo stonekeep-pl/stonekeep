@@ -273,6 +273,11 @@ function issueLine(l: Labels, issue: RopaIssue): string {
   return `- ${where}${l.issues[issue.code](cell(issue.subject ?? ''))}`;
 }
 
+/** One open point as a sentence for a terminal, in the given language: the words of the document. */
+export function ropaIssueText(issue: RopaIssue, language: RopaLanguage): string {
+  return issueLine(LABELS[language], issue).slice(2);
+}
+
 /** Render the record as Markdown in the record's language. */
 export function renderRopaMarkdown(ropa: Ropa): string {
   const l = LABELS[ropa.language];

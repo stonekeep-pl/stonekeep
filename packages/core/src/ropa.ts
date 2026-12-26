@@ -386,11 +386,19 @@ export function ropaTemplate(datamap: DataMap, language: RopaLanguage = 'en'): s
     items.length === 0
       ? ` []\n`
       : `\n${items.map((i) => `${indent}- ${printable(JSON.stringify(i))}`).join('\n')}\n`;
-  return `# Record of processing activities (GDPR Art. 30(1)), maintained by the controller.
+  // The words after the colons are values of the file, so they stay as the program reads them.
+  const head = pl
+    ? `# Rejestr czynności przetwarzania (art. 30 ust. 1 RODO). Prowadzi go administrator.
+# \`stonekeep ropa\` łączy ten plik z stonekeep-datamap.json w jeden dokument.
+# Podziel czynność TODO poniżej na prawdziwe (jedna na każdy cel) i sprawdź każdą wartość.
+# Podstawy prawne (legalBasis): ${LEGAL_BASES.join(', ')}
+# Warunki z art. 9 ust. 2 (specialCategoryConditions): ${SPECIAL_CATEGORY_CONDITIONS.join(', ')}`
+    : `# Record of processing activities (GDPR Art. 30(1)), maintained by the controller.
 # \`stonekeep ropa\` combines it with stonekeep-datamap.json into a document.
 # Split the TODO activity below into real ones (one per purpose) and review every value.
 # Legal bases: ${LEGAL_BASES.join(', ')}
-# Art. 9(2) conditions: ${SPECIAL_CATEGORY_CONDITIONS.join(', ')}
+# Art. 9(2) conditions: ${SPECIAL_CATEGORY_CONDITIONS.join(', ')}`;
+  return `${head}
 version: 1
 language: ${language}
 controller:

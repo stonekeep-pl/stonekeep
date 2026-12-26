@@ -9,6 +9,7 @@ import {
   readDataMap,
   readRopaFile,
   renderRopaMarkdown,
+  ropaIssueText,
   ropaTemplate,
   ownFile,
   printable,
@@ -68,8 +69,11 @@ function writeRopa(path: string, flags: RopaFlags, plain: Io, io: Io): number {
       flags.ropa === undefined ? ownFile(root, ropaPath) : ropaPath,
       ropaTemplate(datamap, language ?? 'en'),
     );
+    // the file speaks the language that was asked for; the sentence about it, that of the project
     io.stdout(
-      `Wrote ${shown(ropaPath)}. Split the TODO activity into real processing activities, then run \`stonekeep ropa\`.\n`,
+      (language ?? config.language ?? 'pl') === 'pl'
+        ? `Zapisano ${shown(ropaPath)}. Podziel czynność TODO na prawdziwe czynności przetwarzania, potem uruchom \`stonekeep ropa\`.\n`
+        : `Wrote ${shown(ropaPath)}. Split the TODO activity into real processing activities, then run \`stonekeep ropa\`.\n`,
     );
     return 0;
   }
@@ -86,6 +90,7 @@ function writeRopa(path: string, flags: RopaFlags, plain: Io, io: Io): number {
     ...(flags.date !== undefined ? { asOf: flags.date } : {}),
     ...(language !== undefined ? { language } : {}),
   });
+  const spoken = language ?? ropa.language;
   const output =
     format === 'json' ? `${JSON.stringify(ropa, null, 2)}\n` : renderRopaMarkdown(ropa);
 
@@ -93,12 +98,20 @@ function writeRopa(path: string, flags: RopaFlags, plain: Io, io: Io): number {
     const outPath = resolve(io.cwd, flags.out);
     writeFileAtomic(outPath, output);
     io.stdout(
-      `Wrote ${shown(outPath)}: ${ropa.activities.length} processing activit${ropa.activities.length === 1 ? 'y' : 'ies'}, ${ropa.issues.length} open point${ropa.issues.length === 1 ? '' : 's'}\n`,
+      spoken === 'pl'
+        ? `Zapisano ${shown(outPath)}. Czynności przetwarzania: ${ropa.activities.length}, kwestie do wyjaśnienia: ${ropa.issues.length}.\n`
+        : `Wrote ${shown(outPath)}: ${ropa.activities.length} processing activit${ropa.activities.length === 1 ? 'y' : 'ies'}, ${ropa.issues.length} open point${ropa.issues.length === 1 ? '' : 's'}\n`,
     );
   } else {
     plain.stdout(output);
   }
-  noteOpenQuestions(config, io, language ?? ropa.language);
-  for (const issue of ropa.issues) io.stderr(`warning: ${printable(issue.message)}\n`);
+  noteOpenQuestions(config, io, spoken);
+  // In Polish the words of the document, so that the list on the screen and the one in the file agree.
+  for (const issue of ropa.issues)
+    io.stderr(
+      spoken === 'pl'
+        ? `uwaga: ${ropaIssueText(issue, 'pl')}\n`
+        : `warning: ${printable(issue.message)}\n`,
+    );
   return flags.strict && ropa.issues.length > 0 ? 1 : 0;
 }
