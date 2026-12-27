@@ -167,21 +167,40 @@ function stateOf(root: string, base: string): Map<string, string> | undefined {
   }
 }
 
+/**
+ * A service, a front end or a plugin with no schema of its own: `scan` has nothing to write a map from, so
+ * the advice to run it would lead nowhere. Its code can still be judged. Undefined where there is a map, one
+ * was named, or anything of a schema was found: then the map has to be made first.
+ */
+function projectWithoutSchema(
+  config: ResolvedConfig,
+  options: CompareOptions,
+  reading: { allowIncomplete: boolean },
+): CheckResult | undefined {
+  if (options.datamap !== undefined || existsSync(config.datamapPath)) return undefined;
+  const found = check(config, { version: 1, fields: [] }, reading);
+  const isNoSchema = found.incomplete.every((x) => x.startsWith('No schema was read'));
+  return found.nothingRead === true && isNoSchema ? found : undefined;
+}
+
 export async function compareRevisions(root: string, options: CompareOptions): Promise<Compared> {
-  const config = loadConfig(root, { configPath: options.config, datamapPath: options.datamap });
-  const atStart = stateOf(config.root, options.base);
-  const ignored = new Set(atStart === undefined ? [] : ignoredPaths(config.root));
+  const loaded = loadConfig(root, { configPath: options.config, datamapPath: options.datamap });
+  const atStart = stateOf(loaded.root, options.base);
+  const ignored = new Set(atStart === undefined ? [] : ignoredPaths(loaded.root));
   // as patterns: the path itself, and what stands in it for a wildcard is any one character
   const patterns = [...ignored].map((path) => `/${path.replace(/[*?]/g, '?')}`);
-  const visible = { ...config, exclude: [...config.exclude, ...patterns] };
-  const checked = check(visible, readDataMap(config.datamapPath), {
-    allowIncomplete: options.allowIncomplete === true,
-  });
+  const visible = { ...loaded, exclude: [...loaded.exclude, ...patterns] };
+  const reading = { allowIncomplete: options.allowIncomplete === true };
+  const codeOnly = projectWithoutSchema(visible, options, reading);
+  // without a schema the code is all there is to judge: it is not left to a section that nobody has written
+  const config = codeOnly ? { ...loaded, flows: loaded.flows ?? {} } : loaded;
+  const checked = codeOnly ?? check(visible, readDataMap(config.datamapPath), reading);
   let firstMap: ChangeReview['comparedWith']['firstMap'];
   const review = reviewAgainst(options.base, config, checked, {
     config: options.config,
     datamap: options.datamap,
     leftOut: patterns,
+    withoutSchema: codeOnly !== undefined,
     insteadOfMap: (earlier) => {
       const map = mapOfSchema(config, earlier);
       firstMap = map ? 'schema' : 'list';
@@ -189,6 +208,8 @@ export async function compareRevisions(root: string, options: CompareOptions): P
     },
   });
   const { base, head } = review;
+  // The base had fields and this version has nothing to read them from: that is no project without a schema.
+  const lostSchema = codeOnly !== undefined && base.map.fields.length > 0;
   const today = options.today ?? dateInZone(new Date().toISOString());
   const gaps: string[] = [];
   const notes: string[] = [];
@@ -258,8 +279,12 @@ export async function compareRevisions(root: string, options: CompareOptions): P
 
   // --- what could not be compared --------------------------------------------------------------------
   const say = textsOf('pl');
-  if (checked.nothingRead) gaps.push('Nie odczytano żadnego schematu bazy danych');
-  if (options.allowIncomplete !== true)
+  if (codeOnly && !lostSchema)
+    notes.push(
+      'W projekcie nie ma pliku schematu, który program czyta, więc oceniono sam kod: dane osobowe rozpoznano po nazwach. Kolumn bazy program tu nie zna. Jeśli projekt ma bazę, dodaj jej schemat (np. eksport do pliku .sql) i uruchom `stonekeep scan`.',
+    );
+  else if (checked.nothingRead) gaps.push('Nie odczytano żadnego schematu bazy danych');
+  if (options.allowIncomplete !== true && (!codeOnly || lostSchema))
     for (const item of checked.incomplete.slice(0, 20)) gaps.push(unreadSchema(item));
   for (const n of [...(base.notes ?? [])]) {
     if (n.code === 'base-map-elsewhere')
@@ -278,7 +303,7 @@ export async function compareRevisions(root: string, options: CompareOptions): P
     notes.push(
       `${base.notes?.some((n) => n.code === 'base-map-outside') ? 'Wcześniejszej mapy nie ma' : 'Wersja bazowa nie miała mapy danych'}, więc porównano schematy obu wersji. Mapa jest pierwszym spisem (pola: ${head.map.fields.length}) i nikt jej jeszcze nie porównał z wcześniejszą: przejrzyj ją w całości.`,
     );
-  if (firstMap === 'list')
+  if (firstMap === 'list' && (!codeOnly || lostSchema))
     notes.push(
       'To pierwszy spis, a nie porównanie: wersja bazowa nie miała mapy danych, a jej schematu nie udało się odczytać w całości. Nie wiadomo, które pola są nowe.',
     );

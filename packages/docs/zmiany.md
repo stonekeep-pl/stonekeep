@@ -118,7 +118,7 @@ a nagłówek mówi na przykład: „Bez zatrzymania, ale 2 zmienione pliki nie z
 - plik w miejscu pominiętym w ustawieniach (`exclude`) wersji bazowej albo schemat w katalogu, którego program nie czyta
   (np. `dist`, `vendor`),
 - test programu albo zminimalizowana biblioteka,
-- kod w projekcie bez sekcji `flows`.
+- kod w projekcie bez sekcji `flows` (nie dotyczy projektu bez schematu bazy: tam program czyta kod zawsze).
 
 Inaczej jest z plikiem z kodem, który program miał przeczytać, a nie przeczytał: ma błąd składni, jest za duży, nie jest
 zwykłym plikiem (potok albo urządzenie, którego program nigdy nie otwiera), prowadzi
@@ -271,6 +271,10 @@ stonekeep wydanie --base v1.4.0 --client "Sklep Wisła" --release 1.5.0 -o rapor
 Raport jest krótki i po polsku: wersje, zmiany, odpowiedzi, otwarte pytania i następny krok. Nie ma w nim ścieżek,
 identyfikatorów wersji ani wartości danych. Szczegóły z plikami i wierszami są w osobnym folderze, pod tymi samymi numerami.
 
+Usługa, wtyczka albo front bez własnego schematu bazy nie ma z czego zrobić mapy danych. Program ocenia wtedy sam kod:
+dane osobowe rozpoznaje po nazwach, kolumn bazy nie zna i mówi o tym w wyniku. Gdy w projekcie jest plik schematu,
+najpierw potrzebne jest `stonekeep scan`. Gdy zmiana usuwa schemat albo mapę, wynik nie jest zielony.
+
 Gdy wcześniejsza wersja nie miała mapy danych, program odczytuje jej schemat i porównuje z nim, więc nowe jest tylko to, czego
 wtedy nie było. Gdy tego schematu nie da się odczytać w całości, raport mówi, że to pierwszy spis, a nie porównanie, i niczego
 nie nazywa nowym.
@@ -331,7 +335,7 @@ otworzy, a polecenie powie, kto według niego odpowiedział.
 ## Czego kontrola nie widzi
 
 - Poleceń uruchomionych z kodu, np. `curl` przez `child_process`, i zmiennej zmienionej poza funkcją, która wysyła.
-- Kodu bez sekcji [`flows`](flows.md) w konfiguracji, innych języków niż TypeScript, JavaScript i PHP oraz kodu bibliotek.
+- Kodu bez sekcji [`flows`](flows.md) w konfiguracji (chyba że projekt nie ma schematu bazy), innych języków niż TypeScript, JavaScript i PHP oraz kodu bibliotek.
 - Czy funkcja maskująca naprawdę coś zakrywa.
 - Danych odłożonych do wspólnego obiektu i odczytanych w innym pliku oraz całych wierszy z `$wpdb`. Pełna lista:
   [Gdzie kończy się to, co da się ustalić](flows.md#gdzie-kończy-się-to-co-da-się-ustalić).

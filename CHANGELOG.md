@@ -7,6 +7,13 @@ and the audit stand on them, there is a connector for BaseLinker, and one page c
 [not-covered.md](packages/docs/not-covered.md), [dpia.md](packages/docs/dpia.md) and
 [audyt.md](packages/docs/audyt.md); the example of the last two is `examples/sklep-rumianek`.
 
+### The check of a change in a project without a schema
+
+- `stonekeep pr` judges the code of a service, plugin or front end that has no schema of its own, by names, with or
+  without the section `flows`, and says that it does not know the columns. It used to send to `stonekeep scan`, which
+  had nothing to read either. A schema without a map, a named map that is not there and a change that takes the schema
+  or the map away still get no green result.
+
 ### Scan: more schemas are read
 
 - **Laravel migrations**: `Schema::create` and `Schema::table` with column methods, `comment()`, keys, `foreignId`,
