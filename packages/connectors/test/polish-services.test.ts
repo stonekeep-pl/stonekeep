@@ -373,6 +373,42 @@ describe('Fakturownia', () => {
   );
 
   it.each([
+    [
+      'a page of a proxy',
+      () => new HttpResponse('<html>404 Not Found</html>', { status: 404 }),
+      200,
+    ],
+    ['an empty 404', () => new HttpResponse(null, { status: 404 }), 200],
+    ['a 404 to the deletion itself', () => json({ code: 'error' }, 404), 404],
+  ])(
+    'after a deletion %s does not prove that the card is gone',
+    async (_n, readBack, deleteStatus) => {
+      fa.invoices = [];
+      let sent = false;
+      server.use(
+        http.delete(`${FA}/clients/:id`, () => {
+          sent = true;
+          return json({ code: deleteStatus === 200 ? 'ok' : 'error' }, deleteStatus);
+        }),
+        http.get(`${FA}/clients.json`, () => json(sent ? [] : [fa.cards[0]])),
+        http.get(`${FA}/clients/:id`, () => (sent ? readBack() : json(fa.cards[0]))),
+      );
+      const cards = stateOf(await erase(ONE), 'client_card');
+      expect(cards).toContainEqual(
+        expect.objectContaining({ state: 'unknown', reason: 'not_measured', count: 1 }),
+      );
+      expect(cards.some((c) => c.state === 'executed')).toBe(false);
+    },
+  );
+
+  it('the 404 of the API after a deletion, with the search missing the card too, is a deletion', async () => {
+    fa.invoices = [];
+    const cards = stateOf(await erase(ONE), 'client_card');
+    expect(cards).toContainEqual(expect.objectContaining({ state: 'executed', count: 1 }));
+    expect(cards.some((c) => c.reason === 'not_measured')).toBe(false);
+  });
+
+  it.each([
     ['still found by the search', false],
     ['only hidden from the search', true],
   ])('a card that is there after its deletion is not deleted: %s', async (_n, hidden) => {

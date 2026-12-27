@@ -87,12 +87,9 @@ function readTokens(
     count: raw.length,
     values,
     // The documented answer names `status.statusCode: SUCCESS`. An error beside the list, or any
-    // other status, is not "no tokens".
+    // other status, or none at all, says nothing about her tokens.
     recognised:
-      status === 200 &&
-      !saysError(b) &&
-      (b.status === undefined || code === 'SUCCESS') &&
-      values.length === raw.length,
+      status === 200 && !saysError(b) && code === 'SUCCESS' && values.length === raw.length,
   };
 }
 

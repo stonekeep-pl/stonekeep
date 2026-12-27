@@ -824,6 +824,8 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   404 was read as "not on this audience"; now only Mailchimp's own error document titled "Resource Not Found" is, and a
   page of a proxy or another body is "nie wiadomo, sprawdź ręcznie". PayU and the Mailchimp list of audiences: an empty
   list beside `error`, `errors`, `success: false` or a status other than success is unknown, not "nothing there".
+  Fakturownia: after a deletion a card counts as gone only when the list misses it and the 404 is an answer of the API
+  in JSON; a page of a proxy, an empty 404 or a 404 to the deletion itself is "nie wiadomo".
 - **`stonekeep panel plik` finds the person in more spellings:** names in every case of Polish grammar, invisible
   characters, look-alike letters, a phone with words between its digits, a long number in every field. The company's own
   data are let through only when `stonekeep.config.json` names exactly that value and a reason (`panel.allow`); the

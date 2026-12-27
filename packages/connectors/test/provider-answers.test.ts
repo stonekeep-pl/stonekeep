@@ -807,6 +807,7 @@ describe('PayU: a 200 that carries an error is not "no cards"', () => {
     ['success: false', { cardTokens: [], success: false }],
     ['a status that is not SUCCESS', { cardTokens: [], status: { statusCode: 'BUSINESS_ERROR' } }],
     ['a status without a code', { cardTokens: [], status: {} }],
+    ['no status at all', { cardTokens: [], status: undefined }],
   ])('%s: open', async (_n, methods) => {
     const { request } = await judge((await payu({ methods })).connector, CARD);
     expect(request.decision).toBe('open');

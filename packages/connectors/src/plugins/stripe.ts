@@ -242,7 +242,6 @@ class StripeConnector implements SaasConnector {
     return { id: `${id}/${this.keyMode}`, ...(name !== undefined ? { name } : {}) };
   }
 
-  /** `complete` is false when Stripe has more records than were read. */
   private unexpected(path: string): StonekeepError {
     return new StonekeepError(
       'IO',
@@ -250,6 +249,7 @@ class StripeConnector implements SaasConnector {
     );
   }
 
+  /** `complete` is false when Stripe has more records than were read. */
   private async listPages(
     path: string,
     params: Record<string, string>,
