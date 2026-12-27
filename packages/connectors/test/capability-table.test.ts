@@ -227,11 +227,15 @@ describe('declarations of the built-in plugins', () => {
   it('the state table claims no real account and no erasure where there is none', () => {
     const rows = buildStateModel(declared);
     expect(rows.map((r) => r.type).sort()).toEqual([
-      ...['auth0', 'baselinker', 'brevo', 'fakturownia', 'freshdesk', 'getresponse', 'mailchimp'],
-      ...['mailerlite', 'payu', 'pipedrive', 'przelewy24', 'stripe', 'woocommerce'],
+      ...['auth0', 'baselinker', 'brevo', 'fakturownia', 'freshdesk', 'getresponse', 'idosell'],
+      ...['inpost', 'livespace', 'mailchimp', 'mailerlite', 'payu', 'pipedrive', 'przelewy24'],
+      ...['smsapi', 'stripe', 'usercom', 'woocommerce'],
     ]);
     // The services described by data find and copy, name a manual step, and erase nothing.
-    for (const type of ['brevo', 'mailerlite', 'freshdesk', 'pipedrive', 'woocommerce']) {
+    for (const type of [
+      ...['brevo', 'mailerlite', 'freshdesk', 'pipedrive', 'woocommerce'],
+      ...['idosell', 'smsapi', 'inpost', 'usercom', 'livespace'],
+    ]) {
       const row = rows.find((r) => r.type === type);
       expect(row?.erases, type).toEqual([]);
       expect(row?.finds.length, type).toBeGreaterThan(0);

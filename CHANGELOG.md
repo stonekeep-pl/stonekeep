@@ -131,6 +131,24 @@ and the audit stand on them, there is a connector for BaseLinker, and one page c
   token that only reads. The connector sends three reading methods, and a test fails on any other name.
   `contract-check.mjs baselinker` reads with an invented address and changes nothing.
 
+### Polish services described by data: IdoSell, SMSAPI, InPost ShipX, User.com, Livespace
+
+- **Five more services** (`type: idosell`, `smsapi`, `inpost`, `usercom`, `livespace`), each from its public
+  documentation read on 2026-12-27 and run against a stand-in written from it. Erasing is refused in all of them;
+  InPost documents no erasure of a receiver at all and gets a manual step. No real account so far.
+- **Search by phone.** A service may be found by the phone number (SMSAPI). `+48 600 100 200`, `0048600100200` and
+  `600 100 200` are one number; a match by the number alone always ends as a question for a person.
+- **A description can now say** a search sent as a JSON body, a list that comes whole, a documented "nothing found"
+  code, a token exchange, and that the documentation shows no read of one record.
+- **Dropped, with the reason in `packages/docs/integracje.md`:** Shoper, inFakt, Tpay (documentation not readable),
+  wFirma, iFirma, SerwerSMS, Allegro, Edrone, SALESmanago, FreshMail (no documented way to find a person, or a
+  sign-in a description cannot express).
+- **`stonekeep init`** names a described service whose package or variable name it sees, with the entry for
+  `stonekeep.connector.yaml`. It proposes and writes nothing.
+- **Your own service:** the page `packages/docs/wlasna-usluga.md` with a whole example that a test runs, and
+  `node packages/connectors/scripts/check-definition.mjs <file>`, which checks a description without any network
+  call and says every error in Polish.
+
 ### Services described by data: Brevo, MailerLite, Freshdesk, Pipedrive, WooCommerce find and copy, erase nothing
 
 - **One mechanism.** A service is a checked description (host, sign-in, search by the address, paging, the record,

@@ -38,6 +38,18 @@ const hostTemplate = z
     'must be a host name, with at most one {setting} in front',
   );
 
+const bodyKey = z.string().regex(/^[A-Za-z0-9_.[\]-]{1,40}$/);
+/** A JSON body of a search: plain values, one level of objects or lists of them. */
+const bodyValue = z.union([z.string().max(200), z.number(), z.boolean()]);
+const bodyTemplate = z.record(
+  bodyKey,
+  z.union([
+    bodyValue,
+    z.array(bodyValue).max(20),
+    z.record(bodyKey, z.union([bodyValue, z.array(bodyValue).max(20)])),
+  ]),
+);
+
 const authSchema = z.discriminatedUnion('kind', [
   /** `format` holds `{secret}` once, e.g. `Bearer {secret}`. */
   z
@@ -61,6 +73,24 @@ const authSchema = z.discriminatedUnion('kind', [
         .string()
         .regex(/^[A-Za-z0-9]{1,20}$/)
         .optional(),
+    })
+    .strict(),
+  /**
+   * The key and a second secret are exchanged for a token, which then goes as `Authorization: Bearer`.
+   * `basic`: both as HTTP Basic; `form` and `json`: both in the body, under the names in `names`.
+   */
+  z
+    .object({
+      kind: z.literal('token'),
+      path: pathTemplate,
+      send: z.enum(['basic', 'form', 'json']),
+      names: z
+        .object({ id: bodyKey, secret: bodyKey })
+        .strict()
+        .default({ id: 'client_id', secret: 'client_secret' }),
+      /** Fixed fields of the request, e.g. `grant_type`. */
+      fields: z.record(bodyKey, z.string().max(60)).default({}),
+      tokenAt: fieldPath,
     })
     .strict(),
 ]);
@@ -109,10 +139,34 @@ const pagingSchema = z.discriminatedUnion('kind', [
 
 const findSchema = z
   .object({
-    /** What of the person is searched for; `{value}` stands for it. Only the address so far: the question for a person is about an address. */
-    by: z.enum(['email']),
+    /** What of the person is searched for; `{value}` stands for it. Only the address so far: A match by a phone alone always ends as a question for a person. */
+    by: z.enum(['email', 'phone']),
+    /**
+     * For a phone: the spellings the service is asked for. `plus`: +48600100200, `digits`: 48600100200,
+     * `national`: 600100200. The rows are compared here by their digits, whatever the spelling.
+     */
+    phoneForms: z
+      .array(z.enum(['plus', 'digits', 'national']))
+      .min(1)
+      .max(3)
+      .default(['plus']),
     path: pathTemplate,
     query: query.default({}),
+    /** `POST` only for a search that the service takes as a JSON body. It is sent as a read. */
+    method: z.enum(['GET', 'POST']).default('GET'),
+    body: bodyTemplate.optional(),
+    /** Where the page and the size of a paged search go. */
+    pagingIn: z.enum(['query', 'body']).default('query'),
+    /** For `pagingIn: body`: the member of the body that takes them, e.g. `params`. Missing: the top. */
+    pagingAt: bodyKey.optional(),
+    /**
+     * For `list`: the documented answer that stands for "nothing found" where the service sends no
+     * empty list, e.g. a code 2 at `errors.faultCode`.
+     */
+    nothing: z
+      .object({ at: fieldPath, code: z.union([z.string().max(60), z.number().int()]) })
+      .strict()
+      .optional(),
     /** `one`: the answer is the record, or the documented "not there". `list`: rows, page by page. */
     result: z.enum(['one', 'list']),
     /** For `one`. */
@@ -122,6 +176,8 @@ const findSchema = z
     /** For `list`: the record inside a row, e.g. `item`. */
     rowAt: fieldPath.optional(),
     paging: pagingSchema.optional(),
+    /** For `list`, in place of paging: the documentation says the answer holds every match at once. */
+    complete: z.boolean().default(false),
     /** The record of `one` inside its answer, e.g. `data`. */
     at: fieldPath.optional(),
     fields: z
@@ -142,13 +198,22 @@ const findSchema = z
   })
   .strict()
   .superRefine((f, ctx) => {
-    const uses = `${f.path} ${Object.values(f.query).join(' ')}`.includes('{value}');
+    const uses =
+      `${f.path} ${Object.values(f.query).join(' ')} ${JSON.stringify(f.body ?? {})}`.includes(
+        '{value}',
+      );
+    if ((f.method === 'POST') !== (f.body !== undefined))
+      ctx.addIssue({ code: 'custom', message: 'POST and body go together', path: ['method'] });
     if (!uses)
       ctx.addIssue({ code: 'custom', message: 'the search has to use {value}', path: ['path'] });
     if (f.result === 'one' && f.notFound === undefined)
       ctx.addIssue({ code: 'custom', message: 'needs notFound', path: ['notFound'] });
-    if (f.result === 'list' && f.paging === undefined)
-      ctx.addIssue({ code: 'custom', message: 'a list needs paging', path: ['paging'] });
+    if (f.result === 'list' && (f.paging === undefined) !== f.complete)
+      ctx.addIssue({
+        code: 'custom',
+        message: 'a list needs paging, or complete: true when the service gives it whole',
+        path: ['paging'],
+      });
     if (f.result === 'one' && (f.paging !== undefined || f.rowsAt !== undefined))
       ctx.addIssue({ code: 'custom', message: 'one record has no rows', path: ['result'] });
   });
@@ -167,7 +232,8 @@ const readSchema = z
 const eraseSchema = z
   .object({
     method: z.enum(['DELETE', 'POST', 'PUT']),
-    path: pathTemplate.refine((p) => p.includes('{id}'), 'needs {id}'),
+    /** `{id}` is the record: in the path, or in a value of the query. */
+    path: pathTemplate,
     query: query.default({}),
     /** The statuses the documentation gives for a change that was made. */
     success: z.array(z.number().int().min(200).max(299)).min(1),
@@ -181,7 +247,11 @@ const eraseSchema = z
     /** What the documentation says really happens, in Polish, for the report. */
     meansPl: textPl,
   })
-  .strict();
+  .strict()
+  .refine((e) => `${e.path} ${Object.values(e.query).join(' ')}`.includes('{id}'), {
+    message: 'needs {id}',
+    path: ['path'],
+  });
 
 const stayingSchema = z
   .object({
@@ -213,6 +283,11 @@ export const serviceDefinitionSchema = z
       )
       .default({}),
     auth: authSchema,
+    /** The `Accept` header, when the service wants another one than `application/json`. */
+    accept: z
+      .string()
+      .regex(/^[\x20-\x7e]{3,80}$/)
+      .optional(),
     /** A read that holds nobody's data and proves the key. */
     check: z.object({ path: pathTemplate, query: query.default({}) }).strict(),
     /** Whose account the key opens. Missing: the documentation names no such call. */
@@ -234,7 +309,8 @@ export const serviceDefinitionSchema = z
         /** Where a person looks it up in the panel of the service. */
         lookPl: z.string().min(2).max(120),
         find: findSchema,
-        read: readSchema,
+        /** Missing: the documentation shows no read of one record. The copy is then the row of the search. */
+        read: readSchema.optional(),
         /** What her copy from this service never holds. */
         missingPl: z.array(textPl).max(6).default([]),
         erase: eraseSchema.optional(),
@@ -282,7 +358,7 @@ export const serviceDefinitionSchema = z
       [d.check.path, ['check', 'path']],
       [d.account?.path ?? '/', ['account', 'path']],
       [d.record.find.path, ['record', 'find', 'path']],
-      [d.record.read.path, ['record', 'read', 'path']],
+      [d.record.read?.path ?? '/', ['record', 'read', 'path']],
       [d.record.erase?.path ?? '/', ['record', 'erase', 'path']],
     ];
     for (const [path, at] of paths)
@@ -299,6 +375,14 @@ export const serviceDefinitionSchema = z
         d.staying.findIndex((o) => o.resource === s.resource) !== i
       )
         ctx.addIssue({ code: 'custom', path: ['staying', i, 'resource'], message: 'used twice' });
+    if (d.record.read === undefined && d.record.erase?.readBack === true)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['record', 'erase', 'readBack'],
+        message: 'reading back needs record.read',
+      });
+    if (d.auth.kind === 'token' && /\{(id|value)\}/.test(d.auth.path))
+      ctx.addIssue({ code: 'custom', path: ['auth', 'path'], message: 'holds no person' });
     if (d.auth.kind === 'basic' && d.auth.second === (d.auth.password !== undefined))
       ctx.addIssue({
         code: 'custom',

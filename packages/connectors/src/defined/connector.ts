@@ -93,6 +93,23 @@ const idOf = (v: unknown): string | undefined =>
       ? v
       : undefined;
 
+/**
+ * A phone as digits with the country: `+48 600 100 200`, `0048600100200` and `600100200` are one number.
+ * Nine digits are taken for a Polish number. Empty when there are fewer than seven digits.
+ */
+export function phoneDigits(v: unknown): string {
+  const raw = typeof v === 'string' || typeof v === 'number' ? String(v) : '';
+  let digits = raw.replace(/\D/g, '');
+  if (raw.trim().startsWith('00') || digits.startsWith('00')) digits = digits.replace(/^00/, '');
+  if (digits.length < 7) return '';
+  return digits.length === 9 ? `48${digits}` : digits;
+}
+const PHONE_FORMS = {
+  plus: (d: string): string => `+${d}`,
+  digits: (d: string): string => d,
+  national: (d: string): string => (d.length === 11 && d.startsWith('48') ? d.slice(2) : d),
+} as const;
+
 /** Loopback and `.test` never lead to a provider (RFC 6761), so a stand-in may live there. */
 const isStandInHost = (host: string): boolean =>
   host === '127.0.0.1' || host === 'localhost' || host === '[::1]' || host.endsWith('.test');
@@ -114,9 +131,14 @@ function entrySchema(d: ServiceDefinition) {
       type: z.literal(d.id),
       ...baseEntrySchema,
       apiKey: secretRefSchema,
-      ...(d.auth.kind === 'basic' && d.auth.second ? { apiSecret: secretRefSchema } : {}),
+      ...((d.auth.kind === 'basic' && d.auth.second) || d.auth.kind === 'token'
+        ? { apiSecret: secretRefSchema }
+        : {}),
       ...settings,
-      identity: z.object({ email: identityColumnSchema, ...personColumns }).strict(),
+      identity:
+        d.record.find.by === 'phone'
+          ? z.object({ ...personColumns, phone: identityColumnSchema }).strict()
+          : z.object({ email: identityColumnSchema, ...personColumns }).strict(),
       apiBase: z.string().url().optional(),
     })
     .strict()
@@ -167,21 +189,71 @@ class DefinedConnector implements SaasConnector {
     ({ identityColumns: this.identityColumns, compareColumns: this.compareColumns } = columnsOf(
       entry['identity'] as Record<string, { column: string }>,
     ));
+    // A phone that leads to the record is more than something to compare.
+    if (d.record.find.by === 'phone' && this.compareColumns['phone'] !== undefined)
+      this.identityColumns = { ...this.identityColumns, phone: this.compareColumns['phone'] };
     this.settings = Object.fromEntries(
       Object.keys(d.settings).map((name) => [name, String(entry[name])]),
     );
     const auth = d.auth;
+    const basic = (user: string, password: string): string =>
+      `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}`;
+    let token: string | undefined;
+    /** The token of this run. Asked for once, and once more when the service refuses it. */
+    const bearer = async (): Promise<Record<string, string>> => {
+      if (auth.kind !== 'token') return {};
+      if (token === undefined) {
+        const both = { [auth.names.id]: secrets.key, [auth.names.secret]: secrets.second ?? '' };
+        const r = await this.http.request({
+          method: 'POST',
+          path: auth.path,
+          params: this.params(auth.path),
+          noAuth: true,
+          // It changes nothing at the service, and a second token does no harm.
+          readsOnly: true,
+          headers: {
+            accept: 'application/json',
+            ...(auth.send === 'basic'
+              ? { authorization: basic(secrets.key, secrets.second ?? '') }
+              : {}),
+          },
+          ...(auth.send === 'json'
+            ? { json: { ...auth.fields, ...both } }
+            : { form: { ...auth.fields, ...(auth.send === 'form' ? both : {}) } }),
+        });
+        const got = fieldAt(r.body, auth.tokenAt);
+        if (typeof got !== 'string' || !/^[\x21-\x7e]{8,4096}$/.test(got))
+          throw this.unexpected('POST', auth.path);
+        token = got;
+      }
+      return { authorization: `Bearer ${token}` };
+    };
     const header: Record<string, string> =
       auth.kind === 'header'
         ? { [auth.header.toLowerCase()]: auth.format.replace('{secret}', secrets.key) }
-        : {
-            authorization: `Basic ${Buffer.from(`${secrets.key}:${secrets.second ?? auth.password ?? ''}`).toString('base64')}`,
-          };
+        : auth.kind === 'basic'
+          ? { authorization: basic(secrets.key, secrets.second ?? auth.password ?? '') }
+          : {};
+    let renewed = false;
     this.http = new HttpClient({
       connector: this.name,
       baseUrl:
         typeof entry['apiBase'] === 'string' ? entry['apiBase'] : `https://${hostOf(d, entry)}`,
-      auth: () => Promise.resolve({ ...header, accept: 'application/json' }),
+      auth: async () => ({
+        ...header,
+        ...(await bearer()),
+        accept: d.accept ?? 'application/json',
+      }),
+      ...(auth.kind === 'token'
+        ? {
+            onUnauthorized: () => {
+              const again = !renewed;
+              renewed = true;
+              token = undefined;
+              return Promise.resolve(again);
+            },
+          }
+        : {}),
       errorCode: (body) => {
         const code = fieldAt(body, 'code');
         return safeCode(typeof code === 'number' ? String(code) : code);
@@ -215,6 +287,43 @@ class DefinedConnector implements SaasConnector {
         k,
         typeof v === 'string' && value !== undefined ? v.replaceAll('{value}', value) : v,
       ]),
+    );
+  }
+
+  /** The JSON body of a search that the service takes by POST. Sent as a read: it changes nothing. */
+  private bodyOf(
+    value: string,
+    more: Record<string, string | number> = {},
+  ): { json?: unknown; readsOnly?: boolean } {
+    const { body } = this.d.record.find;
+    if (body === undefined) return {};
+    const put = (v: unknown): unknown =>
+      typeof v === 'string'
+        ? v.replaceAll('{value}', value)
+        : Array.isArray(v)
+          ? v.map(put)
+          : typeof v === 'object' && v !== null
+            ? Object.fromEntries(Object.entries(v).map(([k, one]) => [k, put(one)]))
+            : v;
+    const { pagingAt } = this.d.record.find;
+    const filled = put(body) as Record<string, unknown>;
+    const json =
+      pagingAt === undefined
+        ? { ...filled, ...more }
+        : {
+            ...filled,
+            [pagingAt]: { ...(isObject(filled[pagingAt]) ? filled[pagingAt] : {}), ...more },
+          };
+    return { json, readsOnly: true };
+  }
+
+  /** The documented answer that stands for "nothing found" in a service that sends no empty list. */
+  private nothing(body: unknown): boolean {
+    const n = this.d.record.find.nothing;
+    if (n === undefined) return false;
+    const code = fieldAt(body, n.at);
+    return (
+      (typeof code === 'string' || typeof code === 'number') && String(code) === String(n.code)
     );
   }
 
@@ -261,10 +370,11 @@ class DefinedConnector implements SaasConnector {
     const params = this.params(f.path, { value });
     if (f.result === 'one') {
       const r = await this.http.request({
-        method: 'GET',
+        method: f.method,
         path: f.path,
         params,
         query: this.query(f.query, value),
+        ...this.bodyOf(value),
         allowStatus: [404],
       });
       if (r.status === 404) {
@@ -275,10 +385,29 @@ class DefinedConnector implements SaasConnector {
       if (!isObject(one)) throw this.unexpected('GET', f.path);
       return [one];
     }
-    const paging = f.paging;
-    if (paging === undefined) throw this.unexpected('GET', f.path);
     const rows: unknown[] = [];
     const seen = new Set<string>();
+    const paging = f.paging;
+    if (paging === undefined) {
+      // The documentation says the answer holds every match.
+      const r = await this.http.request({
+        method: f.method,
+        path: f.path,
+        params,
+        query: this.query(f.query, value),
+        ...this.bodyOf(value),
+      });
+      const list = this.nothing(r.body) ? [] : fieldAt(r.body, f.rowsAt);
+      if (!f.complete || !Array.isArray(list)) throw this.unexpected('GET', f.path);
+      for (const row of list) {
+        const record = fieldAt(row, f.rowAt);
+        const id = idOf(fieldAt(record, f.fields.id));
+        if (!isObject(record) || id === undefined) throw this.unexpected('GET', f.path);
+        if (!seen.has(id)) rows.push(record);
+        seen.add(id);
+      }
+      return rows;
+    }
     let cursor: string | undefined;
     for (let page = 0; ; page++) {
       const where =
@@ -289,13 +418,15 @@ class DefinedConnector implements SaasConnector {
             : cursor === undefined
               ? {}
               : { [paging.param]: cursor };
+      const place = { [paging.sizeParam]: paging.size, ...where };
       const r = await this.http.request({
-        method: 'GET',
+        method: f.method,
         path: f.path,
         params,
-        query: { ...this.query(f.query, value), [paging.sizeParam]: paging.size, ...where },
+        query: { ...this.query(f.query, value), ...(f.pagingIn === 'query' ? place : {}) },
+        ...this.bodyOf(value, f.pagingIn === 'body' ? place : {}),
       });
-      const list = fieldAt(r.body, f.rowsAt);
+      const list = this.nothing(r.body) ? [] : fieldAt(r.body, f.rowsAt);
       if (!Array.isArray(list)) throw this.unexpected('GET', f.path);
       const before = seen.size;
       for (const row of list) {
@@ -340,19 +471,28 @@ class DefinedConnector implements SaasConnector {
 
   private async find(identity: SubjectIdentity, known?: RecordHistory): Promise<Found> {
     const f = this.d.record.find;
-    const wanted = identity.email?.trim().toLowerCase() ?? '';
+    const phone = f.by === 'phone';
+    const wanted = phone
+      ? phoneDigits(identity.phone)
+      : (identity.email?.trim().toLowerCase() ?? '');
+    const forms = phone
+      ? wanted === ''
+        ? []
+        : [...new Set(f.phoneForms.map((form) => PHONE_FORMS[form](wanted)))]
+      : emailForms(identity.email);
     const records = new Map<string, Candidate>();
-    for (const form of emailForms(identity.email)) {
+    for (const form of forms) {
       for (const record of await this.rowsFor(form)) {
         const id = idOf(fieldAt(record, f.fields.id));
         if (id === undefined) throw this.unexpected('GET', f.path);
-        const has = this.texts(record, f.fields.value).some(
-          (v) => v.trim().toLowerCase() === wanted,
+        const has = this.texts(record, f.fields.value).some((v) =>
+          phone ? phoneDigits(v) === wanted : v.trim().toLowerCase() === wanted,
         );
         // The answer to "the record with this address" has another address: not what was asked.
         if (!has && f.result === 'one') throw this.unexpected('GET', f.path);
         // A search may bring more than was asked for. Only the rows with her address are candidates.
         if (!has) continue;
+        if (isObject(record)) this.rows.set(id, record);
         records.set(id, {
           id,
           name: f.fields.name.map((n) =>
@@ -377,7 +517,7 @@ class DefinedConnector implements SaasConnector {
     identity: SubjectIdentity,
     known?: RecordHistory,
   ): Promise<readonly ProviderBlock[]> {
-    if (!identity.email) return [];
+    if (!this.key(identity)) return [];
     return askWhose(await this.find(identity, known), {
       service: this.d.labelPl,
       record: this.d.record.recordPl,
@@ -385,12 +525,17 @@ class DefinedConnector implements SaasConnector {
       connector: this.name,
       field: HERS,
       not: NOT_HERS,
+      ...(this.d.record.find.by === 'phone' ? { by: 'phone' as const } : {}),
     });
   }
 
   /** The record, or undefined when the service gives the documented answer for "not there". */
+  /** The rows of the last search, for a service whose documentation shows no read of one record. */
+  private readonly rows = new Map<string, Json>();
+
   private async read(id: string): Promise<Json | undefined> {
     const r = this.d.record.read;
+    if (r === undefined) return this.rows.get(id);
     const answer = await this.http.request({
       method: 'GET',
       path: r.path,
@@ -407,13 +552,13 @@ class DefinedConnector implements SaasConnector {
 
   async export(identity: SubjectIdentity, known?: RecordHistory): Promise<ProviderCopy> {
     const { resource, missingPl, recordPl } = this.d.record;
-    const found: Found = identity.email
+    const found: Found = this.key(identity)
       ? await this.find(identity, known)
       : { hers: [], targets: [], others: 0, decided: 0, undecided: 0 };
     const records: ProviderCopy['records'] = [];
     for (const id of found.targets) {
       const data = await this.read(id);
-      if (!data) throw this.unexpected('GET', this.d.record.read.path);
+      if (!data) throw this.unexpected('GET', this.d.record.read?.path ?? this.d.record.find.path);
       records.push({ resource, data });
     }
     return {
@@ -423,7 +568,9 @@ class DefinedConnector implements SaasConnector {
         ...missingPl,
         ...this.d.staying.flatMap((s) => (s.missingPl === undefined ? [] : [s.missingPl])),
         ...(found.others > 0
-          ? [`inne wpisy (${recordPl}) z tym adresem, których nie wskazano: ${found.others}`]
+          ? [
+              `inne wpisy (${recordPl}) z tym samym adresem albo numerem, których nie wskazano: ${found.others}`,
+            ]
           : []),
         ...(this.options.origin === 'user' ? [OWN_PL] : []),
       ],
@@ -431,7 +578,16 @@ class DefinedConnector implements SaasConnector {
   }
 
   private lettersPl(): string {
+    if (this.d.record.find.by === 'phone')
+      return 'szukano numeru telefonu w zapisach podanych w opisie usługi; numer zapisany inaczej mógł zostać pominięty';
     return this.d.lettersDocumented ? FORMS_PL : LETTERS_PL;
+  }
+
+  /** What leads to her record here: the address, or the phone. Empty when the shop has none. */
+  private key(identity: SubjectIdentity): string {
+    return this.d.record.find.by === 'phone'
+      ? phoneDigits(identity.phone)
+      : (identity.email?.trim() ?? '');
   }
 
   async erase(
@@ -455,7 +611,7 @@ class DefinedConnector implements SaasConnector {
       countKnown: false,
       reason: s.reasonPl,
     }));
-    if (!identity.email)
+    if (!this.key(identity))
       return {
         status: 'skipped',
         steps: [],
@@ -469,7 +625,7 @@ class DefinedConnector implements SaasConnector {
           },
           ...staying,
         ],
-        note: `brak adresu e-mail tej osoby${own}`,
+        note: `${this.d.record.find.by === 'phone' ? 'brak numeru telefonu tej osoby' : 'brak adresu e-mail tej osoby'}${own}`,
       };
     const found = await this.find(identity, known);
     const { targets, undecided } = found;
@@ -482,12 +638,17 @@ class DefinedConnector implements SaasConnector {
       // The read that will say "gone" afterwards has to see the record first. Otherwise its 404 could
       // be the answer of a wrong path and prove nothing.
       if (write.readBack && (await this.read(id)) === undefined)
-        throw this.unexpected('GET', this.d.record.read.path);
+        throw this.unexpected('GET', this.d.record.read?.path ?? write.path);
       const r = await this.http.request({
         method: write.method,
         path: write.path,
         params: this.params(write.path, { id }),
-        query: write.query,
+        query: Object.fromEntries(
+          Object.entries(write.query).map(([k, q]) => [
+            k,
+            typeof q === 'string' ? q.replaceAll('{id}', id) : q,
+          ]),
+        ),
         ...(write.readBack ? { allowStatus: [404] } : {}),
         proves: ({ status }) => write.success.includes(status),
       });
@@ -521,7 +682,7 @@ class DefinedConnector implements SaasConnector {
     coverage.push(...staying);
     const note =
       undecided > 0
-        ? `nie wiadomo, czy wpis z tym adresem należy do tej osoby${whyPl(found)}; niczego nie zmieniono${decidedPl(found.decided)}`
+        ? `nie wiadomo, czy znaleziony wpis należy do tej osoby${whyPl(found)}; niczego nie zmieniono${decidedPl(found.decided)}`
         : targets.length === 0
           ? `nie znaleziono tej osoby w usłudze ${this.d.labelPl}; ${this.lettersPl()}${decidedPl(found.decided)}`
           : !writes
@@ -579,7 +740,9 @@ export function capabilitiesOf(d: ServiceDefinition, options: DefinedOptions): P
             'documented',
             true,
             checked,
-            'Po adresie e-mail. Adresy porównuje Stonekeep. Gdy nie wiadomo, czyj jest wpis, Stonekeep się zatrzymuje i pyta.',
+            d.record.find.by === 'phone'
+              ? 'Po numerze telefonu. Numery porównuje Stonekeep po cyfrach. Sam numer nie rozstrzyga, czyj jest wpis: Stonekeep się zatrzymuje i pyta.'
+              : 'Po adresie e-mail. Adresy porównuje Stonekeep. Gdy nie wiadomo, czyj jest wpis, Stonekeep się zatrzymuje i pyta.',
           ),
           export: support('documented', true, checked),
           erase: support(
@@ -615,7 +778,7 @@ export function capabilitiesOf(d: ServiceDefinition, options: DefinedOptions): P
       },
       {
         resource: `other_${record.resource}`,
-        labelPl: `Inne wpisy z tym samym adresem (${record.recordPl})`,
+        labelPl: `Inne wpisy z tym samym ${d.record.find.by === 'phone' ? 'numerem' : 'adresem'} (${record.recordPl})`,
         operations: {
           search: support(
             'documented',
@@ -635,10 +798,12 @@ export function capabilitiesOf(d: ServiceDefinition, options: DefinedOptions): P
     ],
     matching: [
       {
-        field: 'email',
+        field: d.record.find.by,
         trust: 'probable',
         notePl:
-          'Sam adres nie dowodzi, czyj to wpis: musi się zgadzać też pełne imię z nazwiskiem, nic nie może przeczyć, a innego wpisu z tym adresem nigdy nie było. Inaczej rozstrzyga człowiek.',
+          d.record.find.by === 'phone'
+            ? 'Sam numer telefonu nie dowodzi, czyj to wpis: jeden numer ma często cała rodzina albo firma. Musi się zgadzać też pełne imię z nazwiskiem i nic nie może przeczyć. Inaczej rozstrzyga człowiek.'
+            : 'Sam adres nie dowodzi, czyj to wpis: musi się zgadzać też pełne imię z nazwiskiem, nic nie może przeczyć, a innego wpisu z tym adresem nigdy nie było. Inaczej rozstrzyga człowiek.',
       },
     ],
     permissions: d.permissionsPl,

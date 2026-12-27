@@ -16,14 +16,19 @@ export interface Person {
   last: string;
   phone?: string;
 }
-export const person = (id: string, email = ALICE, first = 'Alice', last = 'Liddell'): Person => ({
-  ...{ id, email, first, last },
-});
+export const HER_NUMBER = '+48600100200';
+export const person = (
+  id: string,
+  email = ALICE,
+  first = 'Alice',
+  last = 'Liddell',
+  phone = HER_NUMBER,
+): Person => ({ id, email, first, last, phone });
 
 type Handler = (r: { url: URL; request: Request; id: string }) => Response | Promise<Response>;
 
 export abstract class Standin {
-  people: Person[] = [person('101'), person('102', BOB, 'Bob', 'Hatter')];
+  people: Person[] = [person('101'), person('102', BOB, 'Bob', 'Hatter', '+48600300400')];
   abstract readonly host: string;
   abstract handlers(): RequestHandler[];
   /** The header a right key gives, lower case name. */

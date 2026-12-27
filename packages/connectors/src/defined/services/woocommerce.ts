@@ -17,6 +17,8 @@ export const woocommerce: ServiceDefinitionInput = {
     shopHost: { form: 'host', labelPl: 'adres sklepu bez https://, np. sklep.example' },
   },
   auth: { kind: 'basic', second: true },
+  // The documentation names no lighter call that needs the key and holds no person: a page of one
+  // customer would read somebody's record, and the index needs no key at all.
   check: { path: '/wp-json/wc/v3/system_status' },
   record: {
     resource: 'customer',
@@ -93,6 +95,7 @@ export const woocommerce: ServiceDefinitionInput = {
     'Dokumentacja nie podaje żadnego numeru sklepu, więc Stonekeep nie potwierdzi sam, że klucz otwiera właściwy sklep.',
     'Dokumentacja nie mówi, czy filtr po adresie obejmuje adres do faktury ani jak porównuje litery.',
     'Sklep w podkatalogu albo ze zmienionym adresem wp-json nie jest obsługiwany.',
+    'Klucz sprawdzany jest odczytem stanu systemu sklepu (system_status). Dokumentacja nie mówi, jak ciężkie jest to wywołanie, a lżejszego, które wymaga klucza i nie pokazuje danych żadnej osoby, nie podaje.',
     'Dokumentacja nie opisuje odpowiedzi 403 i 429 ani limitów.',
   ],
   docs: [{ url: 'https://woocommerce.github.io/woocommerce-rest-api-docs/', checkedOn: READ }],

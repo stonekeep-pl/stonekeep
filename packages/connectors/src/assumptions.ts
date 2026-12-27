@@ -22,6 +22,7 @@ export interface Assumption {
 }
 
 import { DEFINED_ASSUMPTIONS } from './defined/assumptions.js';
+import { MODULE_ASSUMPTIONS } from './defined/index.js';
 
 export const ASSUMPTIONS_READ_ON = '2026-12-26';
 
@@ -43,6 +44,7 @@ const rows = (list: Row[]): Assumption[] =>
 
 export const ASSUMPTIONS: Readonly<Record<string, readonly Assumption[]>> = {
   ...DEFINED_ASSUMPTIONS,
+  ...MODULE_ASSUMPTIONS,
   stripe: rows([
     [
       'auth',

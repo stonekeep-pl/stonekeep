@@ -8,27 +8,30 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { http, HttpResponse } from 'msw';
-import { setupServer } from 'msw/node';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import {
   BUILTIN_DEFINITIONS,
   ConnectorRegistry,
-  NOT_PROVEN_PL,
   OWN_PL,
   createDefaultRegistry,
   createProjectRegistry,
   definedPlugin,
   defaultSecretResolver,
-  describeError,
   parseServiceDefinition,
   pluginCapabilitiesSchema,
-  type HttpEvent,
-  type SaasConnector,
-  type SaasOutcome,
   type ServiceDefinitionInput,
 } from '../src/index.js';
 import { brevo } from '../src/defined/services/brevo.js';
-import { CASES, definitionOf, entryOf, type Case } from './defined-cases.js';
+import { CASES, definitionOf, type Case } from './defined-cases.js';
+import {
+  connect,
+  describeDefinedBehaviour,
+  of,
+  run,
+  server,
+  useServer,
+  writes,
+} from './defined-suite.js';
 import {
   ALICE,
   BOB,
@@ -39,73 +42,17 @@ import {
   FakePipedrive,
   FakeWoocommerce,
   person,
-  type Standin,
 } from './defined-fakes.js';
 import { testHttp } from './fakes.js';
 
-const server = setupServer();
-beforeAll(() => {
-  server.listen({ onUnhandledRequest: 'error' });
-});
-afterAll(() => {
-  server.close();
-});
-
+useServer();
 const caseOf = (id: string): Case => {
   const c = CASES.find((one) => one.id === id);
   if (!c) throw new Error(id);
   return c;
 };
-interface Seen {
-  method: string;
-  path: string;
-}
-/** A connector in front of this stand-in, and every request it sends. */
-async function connect(
-  id: string,
-  fake: Standin,
-  o: { erase?: 'refused' | 'stand_in'; origin?: 'builtin' | 'user'; more?: object } = {},
-): Promise<{ c: SaasConnector; seen: Seen[]; events: HttpEvent[] }> {
-  const seen: Seen[] = [];
-  const events: HttpEvent[] = [];
-  server.resetHandlers(
-    http.all('*', ({ request }) => {
-      seen.push({ method: request.method, path: new URL(request.url).pathname });
-    }),
-    ...fake.handlers(),
-  );
-  const plugin = definedPlugin(definitionOf(id), {
-    origin: o.origin ?? 'builtin',
-    erase: o.erase ?? 'refused',
-  });
-  const c = caseOf(id);
-  const config = plugin.configSchema.parse({ ...entryOf(c), ...o.more });
-  const connector = await plugin.create(config, {
-    secrets: defaultSecretResolver(c.env),
-    logger: (e) => events.push(e),
-    http: testHttp(),
-  });
-  return { c: connector, seen, events };
-}
 const HER = { email: ALICE, name: 'Alice Liddell' };
-const run = (c: SaasConnector, identity: Record<string, string> = HER, dryRun = false) =>
-  c.erase(identity, 'delete', { dryRun });
-const of = (o: SaasOutcome, resource: string) =>
-  (o.coverage ?? []).filter((c) => c.resource === resource);
-const writes = (seen: Seen[]): Seen[] => seen.filter((s) => s.method !== 'GET');
-
-const FAKES: Record<string, () => Standin> = {
-  brevo: () => new FakeBrevo(),
-  mailerlite: () => new FakeMailerlite(),
-  freshdesk: () => new FakeFreshdesk(),
-  pipedrive: () => new FakePipedrive(),
-  woocommerce: () => new FakeWoocommerce(),
-};
-const fakeOf = (id: string): Standin => {
-  const make = FAKES[id];
-  if (!make) throw new Error(id);
-  return make();
-};
+for (const c of CASES) describeDefinedBehaviour(c);
 
 describe('a description is checked before anything is asked', () => {
   const change = (edit: (d: Record<string, any>) => void): string[] => {
@@ -122,6 +69,7 @@ describe('a description is checked before anything is asked', () => {
       'freshdesk',
       'pipedrive',
       'woocommerce',
+      ...['idosell', 'smsapi', 'inpost', 'usercom', 'livespace'],
     ]);
     const registry = createDefaultRegistry();
     for (const d of BUILTIN_DEFINITIONS) {
@@ -180,7 +128,7 @@ describe('a description is checked before anything is asked', () => {
 });
 
 describe('the entry of a project', () => {
-  const schema = (id: string) => definedPlugin(definitionOf(id)).configSchema;
+  const schema = (id: string) => definedPlugin(definitionOf(caseOf(id))).configSchema;
   const base = { type: 'brevo', apiKey: 'env:KEY', identity: { email: { column: 'email' } } };
 
   it('a key written into the file is refused, a reference passes', () => {
@@ -231,162 +179,29 @@ describe('the entry of a project', () => {
   });
 });
 
-describe.each(CASES.map((c) => c.id))('%s as shipped: erasing is refused', (id) => {
-  const resource = definitionOf(id).record.resource;
-
-  it('a real run finds her record, changes nothing and gives the manual step', async () => {
-    const fake = fakeOf(id);
-    const before = fake.snapshot();
-    const { c, seen } = await connect(id, fake);
-    const out = await run(c);
-    expect(writes(seen)).toEqual([]);
-    expect(fake.snapshot()).toBe(before);
-    expect(of(out, resource)).toEqual([
-      { resource, state: 'manual_required', reason: 'erase_not_proven', count: 1 },
-    ]);
-    expect(out.steps).toEqual([]);
-    expect(out.note).toContain(NOT_PROVEN_PL);
-    const manual = definedPlugin(definitionOf(id)).capabilities?.resources[0]?.operations.manual;
-    expect(manual?.stepsPl?.length).toBeGreaterThan(1);
-    expect(
-      definedPlugin(definitionOf(id)).capabilities?.resources[0]?.operations.erase,
-    ).toMatchObject({ implemented: false, verified: 'none' });
-  });
-
-  it('nobody found is "not found", never "not there"', async () => {
-    const { c } = await connect(id, fakeOf(id));
-    const out = await run(c, { email: 'nobody@wonderland-mail.net' });
-    expect(of(out, resource)).toEqual([
-      { resource, state: 'unknown', reason: 'search_not_conclusive', count: null },
-    ]);
-  });
-
-  it('her copy holds her record and nobody else’s, and names what is missing', async () => {
-    const { c, seen } = await connect(id, fakeOf(id));
-    const copy = await c.export?.(HER);
-    expect(copy?.records).toHaveLength(1);
-    expect(JSON.stringify(copy?.records)).toContain(ALICE);
-    expect(JSON.stringify(copy?.records)).not.toContain(BOB);
-    expect(copy?.missingPl.length).toBeGreaterThan(0);
-    expect(writes(seen)).toEqual([]);
-  });
-
-  it('a record with her address and another name is a question for a person', async () => {
-    const fake = fakeOf(id);
-    fake.people = [person('101', ALICE, 'Henry', 'Liddell')];
-    const { c } = await connect(id, fake);
-    const blocks = await c.precheck?.(HER);
-    expect(blocks).toHaveLength(1);
-    expect(blocks?.[0]?.code).toBe('owner_not_confirmed');
-    expect(blocks?.[0]?.messagePl).not.toContain(ALICE);
-    expect(blocks?.[0]?.messagePl).toContain(`${id}.recordIds=`);
-    expect(of(await run(c), resource)).toMatchObject([
-      { state: 'unknown', cause: 'owner_not_confirmed', count: 1 },
-    ]);
-  });
-
-  it('a wrong key ends as an error that holds neither the key nor an address', async () => {
-    const fake = fakeOf(id);
-    const { c } = await connect(id, fake);
-    server.resetHandlers(
-      http.all('*', () => HttpResponse.json({ message: `no ${ALICE}` }, { status: 401 })),
-    );
-    const error: unknown = await run(c).catch((e: unknown) => e);
-    const text = `${String(error)} ${JSON.stringify(describeError(error))}`;
-    expect(text).toContain('401');
-    expect(text).not.toContain(ALICE);
-    for (const secret of Object.values(caseOf(id).env)) expect(text).not.toContain(secret);
-  });
-
-  it.each([
-    ['a page of HTML', new HttpResponse('<html>login</html>', { status: 200 })],
-    ['a JSON of another shape', HttpResponse.json({ ok: true, result: 'yes' })],
-    ['a JSON string', HttpResponse.json('ok')],
-  ])(
-    '%s instead of the documented answer ends as "nie wiadomo, sprawdź ręcznie"',
-    async (_, answer) => {
-      const fake = fakeOf(id);
-      const before = fake.snapshot();
-      const { c } = await connect(id, fake, { erase: 'stand_in' });
-      server.resetHandlers(http.all('*', () => answer.clone()));
-      const error: unknown = await run(c).catch((e: unknown) => e);
-      expect(String(error)).toMatch(/nie wiadomo, sprawdź ręcznie|failed with/);
-      expect(error).toBeInstanceOf(Error);
-      expect(fake.snapshot()).toBe(before);
-    },
-  );
-
-  it('a redirect is not followed, also to a host that looks the same', async () => {
-    const fake = fakeOf(id);
-    const { c, seen } = await connect(id, fake);
-    server.resetHandlers(
-      http.all('https://elsewhere.example/*', () => {
-        seen.push({ method: 'FOLLOWED', path: '' });
-        return HttpResponse.json({});
-      }),
-      http.all(
-        '*',
-        () =>
-          new HttpResponse(null, {
-            status: 302,
-            headers: { location: 'https://elsewhere.example/x' },
-          }),
-      ),
-    );
-    await expect(run(c)).rejects.toThrow();
-    expect(seen.filter((s) => s.method === 'FOLLOWED')).toEqual([]);
-  });
-
-  it('the log holds templates of paths, never her address or a record id', async () => {
-    const { c, events } = await connect(id, fakeOf(id), { erase: 'stand_in' });
-    await run(c);
-    const text = JSON.stringify(events);
-    expect(events.length).toBeGreaterThan(0);
-    expect(text).not.toContain(ALICE);
-    expect(text).not.toContain(encodeURIComponent(ALICE));
-    expect(text).not.toMatch(/\/101\b/);
-  });
-});
-
 describe('the write path, against the stand-in only', () => {
-  it.each(CASES.map((c) => c.id))('%s: her record goes, the other person stays', async (id) => {
-    const fake = fakeOf(id);
-    const { c, seen } = await connect(id, fake, { erase: 'stand_in' });
-    const resource = definitionOf(id).record.resource;
-    expect(of(await run(c, HER, true), resource)).toMatchObject([{ state: 'planned', count: 1 }]);
-    expect(writes(seen)).toEqual([]);
-    const out = await run(c);
-    expect(of(out, resource)).toMatchObject([{ state: 'executed', count: 1 }]);
-    expect(writes(seen)).toHaveLength(1);
-    expect(fake.ids()).toEqual(['102']);
-    // The same run again changes nothing and does not call it done a second time.
-    const again = await run(c);
-    expect(of(again, resource)).toMatchObject([{ state: 'unknown' }]);
-    expect(writes(seen)).toHaveLength(1);
-  });
-
   it('brevo: the service says 204 and still shows the contact: not counted as done', async () => {
     const fake = new FakeBrevo();
-    const { c } = await connect('brevo', fake, { erase: 'stand_in' });
+    const { c } = await connect(caseOf('brevo'), fake, { erase: 'stand_in' });
     server.use(
       http.delete(`${fake.host}/v3/contacts/:id`, () => new HttpResponse(null, { status: 204 })),
     );
-    expect(of(await run(c), 'contact')).toMatchObject([
+    expect(of(await run(c, HER), 'contact')).toMatchObject([
       { state: 'unknown', cause: 'still_there', count: 1 },
     ]);
   });
 
   it('brevo: a 200 with a body where the documentation says 204 is no proof of a change', async () => {
     const fake = new FakeBrevo();
-    const { c } = await connect('brevo', fake, { erase: 'stand_in' });
+    const { c } = await connect(caseOf('brevo'), fake, { erase: 'stand_in' });
     server.use(http.delete(`${fake.host}/v3/contacts/:id`, () => HttpResponse.json({ ok: 1 })));
-    await expect(run(c)).rejects.toThrow();
+    await expect(run(c, HER)).rejects.toThrow();
   });
 
   it('mailerlite: the forget call is used, never the plain DELETE that keeps the data', async () => {
     const fake = new FakeMailerlite();
-    const { c, seen } = await connect('mailerlite', fake, { erase: 'stand_in' });
-    const out = await run(c);
+    const { c, seen } = await connect(caseOf('mailerlite'), fake, { erase: 'stand_in' });
+    const out = await run(c, HER);
     expect(writes(seen)).toEqual([{ method: 'POST', path: '/api/subscribers/101/forget' }]);
     expect(fake.forgotten).toEqual(['101']);
     // Accepted, and nothing read back: the documentation does not say what a read shows afterwards.
@@ -396,8 +211,8 @@ describe('the write path, against the stand-in only', () => {
 
   it('freshdesk: the permanent deletion is sent with force, as documented', async () => {
     const fake = new FakeFreshdesk();
-    const { c, seen } = await connect('freshdesk', fake, { erase: 'stand_in' });
-    await run(c);
+    const { c, seen } = await connect(caseOf('freshdesk'), fake, { erase: 'stand_in' });
+    await run(c, HER);
     expect(writes(seen)).toEqual([{ method: 'DELETE', path: '/api/v2/contacts/101/hard_delete' }]);
   });
 });
@@ -411,42 +226,48 @@ describe('what is special to a service', () => {
   ] as const)('brevo: attributes %j end as %s', async (names, state) => {
     const fake = new FakeBrevo();
     fake.names = [...names];
-    const { c } = await connect('brevo', fake);
-    expect(of(await run(c), 'contact')).toMatchObject([{ state }]);
+    const { c } = await connect(caseOf('brevo'), fake);
+    expect(of(await run(c, HER), 'contact')).toMatchObject([{ state }]);
   });
 
   it('brevo: the address in other letters is found by the second spelling and compared here', async () => {
     const fake = new FakeBrevo();
     fake.people = [person('101', ALICE)];
-    const { c } = await connect('brevo', fake);
+    const { c } = await connect(caseOf('brevo'), fake);
     const out = await run(c, { email: 'Alice.Liddell@Wonderland-Mail.net', name: 'Alice Liddell' });
     expect(of(out, 'contact')).toMatchObject([{ state: 'manual_required', count: 1 }]);
   });
 
   it('brevo: an answer with another address than the one asked for is refused', async () => {
     const fake = new FakeBrevo();
-    const { c } = await connect('brevo', fake);
+    const { c } = await connect(caseOf('brevo'), fake);
     server.use(
       http.get(`${fake.host}/v3/contacts/:id`, () =>
         HttpResponse.json(fake.contact(person('102', BOB, 'Bob', 'Hatter'))),
       ),
     );
-    await expect(run(c)).rejects.toThrow(/nie wiadomo, sprawdź ręcznie/);
+    await expect(run(c, HER)).rejects.toThrow(/nie wiadomo, sprawdź ręcznie/);
   });
 
   it('brevo names the account of the key; mailerlite and woocommerce have no call for it', async () => {
-    expect(await (await connect('brevo', new FakeBrevo())).c.account?.()).toEqual({
+    expect(await (await connect(caseOf('brevo'), new FakeBrevo())).c.account?.()).toEqual({
       id: '5fa2b8c123456789abcdef01',
       name: 'Sklep Testowy',
     });
-    expect(typeof (await connect('mailerlite', new FakeMailerlite())).c.account).toBe('undefined');
-    expect(typeof (await connect('woocommerce', new FakeWoocommerce())).c.account).toBe(
+    expect(typeof (await connect(caseOf('mailerlite'), new FakeMailerlite())).c.account).toBe(
       'undefined',
     );
-    expect(await (await connect('pipedrive', new FakePipedrive())).c.account?.()).toMatchObject({
+    expect(typeof (await connect(caseOf('woocommerce'), new FakeWoocommerce())).c.account).toBe(
+      'undefined',
+    );
+    expect(
+      await (await connect(caseOf('pipedrive'), new FakePipedrive())).c.account?.(),
+    ).toMatchObject({
       id: '54235233',
     });
-    expect(await (await connect('freshdesk', new FakeFreshdesk())).c.account?.()).toMatchObject({
+    expect(
+      await (await connect(caseOf('freshdesk'), new FakeFreshdesk())).c.account?.(),
+    ).toMatchObject({
       id: '4411223',
     });
   });
@@ -455,8 +276,8 @@ describe('what is special to a service', () => {
     const fake = new FakePipedrive();
     fake.pageSize = 1;
     fake.people = [person('101'), person('103'), person('104', ALICE, 'Henry', 'Liddell')];
-    const { c, seen } = await connect('pipedrive', fake);
-    const out = await run(c);
+    const { c, seen } = await connect(caseOf('pipedrive'), fake);
+    const out = await run(c, HER);
     expect(of(out, 'person')).toMatchObject([
       { state: 'unknown', cause: 'several_records', count: 3 },
     ]);
@@ -469,13 +290,15 @@ describe('what is special to a service', () => {
   it('woocommerce: more accounts than one page are all read', async () => {
     const fake = new FakeWoocommerce();
     fake.people = Array.from({ length: 23 }, (_, i) => person(String(200 + i)));
-    const { c } = await connect('woocommerce', fake);
-    expect(of(await run(c), 'customer')).toMatchObject([{ cause: 'several_records', count: 23 }]);
+    const { c } = await connect(caseOf('woocommerce'), fake);
+    expect(of(await run(c, HER), 'customer')).toMatchObject([
+      { cause: 'several_records', count: 23 },
+    ]);
   });
 
   it('woocommerce: a row without an address is nobody’s candidate', async () => {
     const fake = new FakeWoocommerce();
-    const { c } = await connect('woocommerce', fake);
+    const { c } = await connect(caseOf('woocommerce'), fake);
     server.use(
       http.get(`${fake.host}/wp-json/wc/v3/customers`, ({ request }) => {
         const page = new URL(request.url).searchParams.get('page');
@@ -483,15 +306,15 @@ describe('what is special to a service', () => {
         return HttpResponse.json(page === '1' ? [row] : []);
       }),
     );
-    expect(of(await run(c), 'customer')).toMatchObject([
+    expect(of(await run(c, HER), 'customer')).toMatchObject([
       { state: 'unknown', reason: 'search_not_conclusive' },
     ]);
   });
 
   it('woocommerce: the orders stay, and every run says so', async () => {
     const fake = new FakeWoocommerce();
-    const { c } = await connect('woocommerce', fake, { erase: 'stand_in' });
-    const out = await run(c);
+    const { c } = await connect(caseOf('woocommerce'), fake, { erase: 'stand_in' });
+    const out = await run(c, HER);
     expect(fake.orders).toHaveLength(1);
     expect(of(out, 'order')).toMatchObject([{ state: 'unknown', cause: 'out_of_reach' }]);
     expect(out.retained.map((r) => r.resource)).toEqual(['order', 'review']);
@@ -499,13 +322,13 @@ describe('what is special to a service', () => {
 
   it('freshdesk: a full page that comes again is not read as the whole list', async () => {
     const fake = new FakeFreshdesk();
-    const { c } = await connect('freshdesk', fake);
+    const { c } = await connect(caseOf('freshdesk'), fake);
     server.use(
       http.get(`${fake.host}/api/v2/contacts`, () =>
         HttpResponse.json([fake.contact(person('101'))]),
       ),
     );
-    await expect(run(c)).rejects.toThrow(/nie wiadomo, sprawdź ręcznie/);
+    await expect(run(c, HER)).rejects.toThrow(/nie wiadomo, sprawdź ręcznie/);
   });
 });
 
@@ -589,7 +412,7 @@ describe('a description of the user', () => {
     const r = parseServiceDefinition({ ...own, eraseProven: true });
     expect(r.ok).toBe(false);
     expect(
-      new ConnectorRegistry().register(definedPlugin(definitionOf('brevo'))).get('brevo')
+      new ConnectorRegistry().register(definedPlugin(definitionOf(caseOf('brevo')))).get('brevo')
         ?.capabilities?.resources[0]?.operations.erase?.implemented,
     ).toBe(false);
   });

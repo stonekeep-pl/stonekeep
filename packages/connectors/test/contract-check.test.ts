@@ -15,7 +15,7 @@ import {
   runContractCheck,
   type ContractResult,
 } from '../src/contract-check.js';
-import { CASES as DEFINED_CASES, type Case } from './defined-cases.js';
+import { ALL_CASES as DEFINED_CASES, type Case } from './defined-cases.js';
 import { FakeAuth0, FakeStripe, testHttp, type FakeCustomer } from './fakes.js';
 import {
   FA,
@@ -500,7 +500,10 @@ describe('services described by data: the check only reads', () => {
       expect(r.checked).toBe(true);
       expect(contractExitCode(r)).toBe(0);
       expect(r.cleanedUp).toBeNull();
-      expect(new Set(methods)).toEqual(new Set(['GET']));
+      // A search that the service takes by POST is a read too; nothing else may be sent.
+      expect(new Set(methods)).toEqual(
+        new Set(c.searchMethod === 'POST' ? ['GET', 'POST'] : ['GET']),
+      );
       expect(fake.snapshot()).toBe(before);
       expect(r.assumptions.find((a) => a.id === 'auth')?.result).toBe('seen');
       expect(r.assumptions.some((a) => a.result === 'differs')).toBe(false);

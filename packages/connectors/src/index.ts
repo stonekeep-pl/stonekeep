@@ -91,6 +91,8 @@ export {
 } from './orchestrator.js';
 
 export * from './defined/index.js';
+export * from './defined/propose.js';
+export * from './defined/explain.js';
 export {
   OWN_DEFINITIONS_FOLDER,
   readOwnDefinitions,

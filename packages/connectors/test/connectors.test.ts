@@ -277,6 +277,7 @@ describe('registry and API key validation', () => {
       'baselinker',
       // described by data, see src/defined
       ...['brevo', 'mailerlite', 'freshdesk', 'pipedrive', 'woocommerce'],
+      ...['idosell', 'smsapi', 'inpost', 'usercom', 'livespace'],
     ]);
   });
 
