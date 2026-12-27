@@ -162,8 +162,30 @@ and the audit stand on them, there is a connector for BaseLinker, and one page c
   "brak danych" for recipients, with the number from the record beside it. The survey says answers and questions
   without one apart, as `stonekeep ankieta status` does. Fields without a purpose say how many have one in the record
   of processing. The command for saving results of `stonekeep pr` names a base that the repository has.
+- **What stands in the code of today against the rules is counted apart from what was stopped as a change.** A shop
+  that imports its code as its first commit has no change to stop, and its code may send a phone number to an AI
+  service against the ban from that day on: the page said "0 zmian zatrzymanych" and listed nothing. Now the code of
+  today is judged by the rules of today, whatever the history holds: a broken ban of the client, and grave data that
+  go to an outside recipient with no decision. Each is one thing, with the day of the change that brought it or with
+  "od początku historii", "starsze niż policzony okres" or "w plikach, jeszcze w żadnej wersji". This count does not
+  depend on `--zmiany`, a shallow copy or the time limit.
+- **A file that cannot be read makes the list of things to do longer.** Answers, rules of the client, the record, the
+  assessment, the audit, the survey, a case file and a report of a run: each is a thing to do with its name, the cause
+  and a command, and the numbers that come from it say "brak danych, bo ...". The first screen and the section of
+  requests count the same unread files. A name of a file that looks like a person stays on the terminal.
+- Recipients that are only written in decisions, in a project whose code was not read (Python, or no section `flows`),
+  are "wpisani w decyzjach", and the page says that the code was not read. The survey shows the five statuses of
+  `stonekeep ankieta status` with the same counts; an answer that needs review was in none before. A term that has
+  passed is "40 dni po terminie", with the nearest term ahead beside it. A field of a special category (Art. 9) is
+  never counted as having its purpose in the record unless the activity names the field and a condition of
+  Art. 9(2); it has its own line and its own next step. The page prints `stonekeep request-status <raport.json>`.
 
 ### Review of changes
+
+- **`stonekeep pr --zapisz` makes the folder of its file.** `--zapisz json=stonekeep-przeglady/2026-12-01.json` ended
+  with "Nieoczekiwany błąd programu ... ENOENT" on its first run. A missing folder inside the project is made; outside
+  the project nothing is made and the command says so before the comparison. `stonekeep statystyki --out` and
+  `--zapisz` follow the same rule.
 
 - **A call named in the same change is one line.** A change that adds a call and writes into `flows.targets` who that is
   was listed twice. Now there is one line under the new name with what the code holds beside it, unless the other line

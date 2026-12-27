@@ -237,11 +237,12 @@ describe('2. how many changes are judged', () => {
     expect(changes).toContain(
       'Oceniono 2 najnowszych z 4 zmian, tylko od 5&nbsp;grudnia&nbsp;2026: tyle pozwala --zmiany.',
     );
-    // the user's own limit is no thing to do, and still the count beside it says what it leaves out
+    // The user's own limit is no thing to do. What stands in the code against the rules is judged in the
+    // whole code of today, so the count of things to do leaves nothing out and gives no cut as a reason.
     expect(kinds(s)).not.toContain('history-cut');
-    expect(cell(page, 'k-teraz')).toContain(
-      'Zmiany zatrzymane i nadal w kodzie policzono tylko wśród zmian od 5&nbsp;grudnia&nbsp;2026.',
-    );
+    expect(cell(page, 'k-teraz')).not.toContain('policzono tylko wśród zmian');
+    expect(s?.standing).toMatchObject({ items: [], complete: true });
+    expect(read(changes)).toContain('To cały dzisiejszy kod, nie tylko policzone zmiany');
     if (s === undefined) throw new Error('no project');
     for (const period of s.periods)
       if (!isMissing(period.changes)) expect(period.changes.previous).toBeUndefined();
@@ -346,11 +347,16 @@ describe('3. a case file that the commands of cases refuse', () => {
     if (s === undefined || isMissing(s.requests) || isMissing(s.waiting)) throw new Error('none');
     expect(s.requests).toMatchObject({ casesUnread: 1, casesRefused: 0 });
     expect(s.requests.cases).toMatchObject({ total: 1, open: 1, overdue: 0 });
-    expect(s.waiting.find((g) => g.kind === 'request-unread')).toMatchObject({
+    expect(s.waiting.find((g) => g.kind === 'file-unread')).toMatchObject({
       level: 'now',
-      items: [{ text: expect.stringContaining('plik sprawy nieodczytany') as string }],
+      items: [
+        {
+          text: expect.stringContaining('plik sprawy nieodczytany') as string,
+          command: 'stonekeep report create --case-file <sprawa.json>',
+        },
+      ],
     });
-    expect(cell(page, 'k-teraz')).toContain('<b>1</b><span>plik sprawy nieodczytany');
+    expect(cell(page, 'k-teraz')).toContain('<b>1</b><span>plik nieodczytany');
     expect(cell(page, 'k-wnioski')).toContain(
       '<b>0</b><span>po terminie odpowiedzi, bez 1 nieodczytanego pliku</span>',
     );
@@ -366,7 +372,7 @@ describe('3. a case file that the commands of cases refuse', () => {
     const [t] = alone.data.projects;
     if (t === undefined || isMissing(t.requests)) throw new Error('no requests');
     expect(t.requests.cases).toMatchObject({ missing: true });
-    expect(kinds(t)).toContain('request-unread');
+    expect(kinds(t)).toContain('file-unread');
     expect(cell(alone.page, 'k-wnioski')).toContain('brak danych');
     expect(cell(alone.page, 'k-wnioski')).not.toContain('<b>0</b>');
   }, 120_000);
@@ -453,10 +459,13 @@ describe('5 and 6, and the words: what a zero stands beside', () => {
     });
     expect(s.survey.unanswered).toBe(19);
     const risk = cell(page, 'k-ryzyko');
-    expect(risk).toContain('z 1 ocenionej odpowiedzi w ankiecie');
-    expect(risk).toContain('pytań bez oceny: 19 z 20');
+    const q = s.survey;
+    expect(read(risk)).toContain(
+      `${q.withEvidence}ankieta: potwierdzone; częściowo: ${q.partial}; brak dowodu: ${q.withoutEvidence}; wymaga przeglądu: ${q.needsReview}; bez oceny: 19; pytań: 20`,
+    );
+    expect(q.withEvidence + q.partial + q.withoutEvidence + q.needsReview).toBe(1);
     expect(page).not.toContain('z 20 odpowiedzi');
-    expect(page).toContain('Pytań w ankiecie: <b>20</b>, z oceną: <b>1</b>, bez oceny: <b>19</b>.');
+    expect(page).toContain('Pytań w ankiecie: <b>20</b>.');
   }, 120_000);
 
   it('a project without code the program reads: recipients are missing, the record is beside', async () => {
@@ -503,14 +512,17 @@ describe('5 and 6, and the words: what a zero stands beside', () => {
     );
     expect(s.declared.named).toBe(5);
 
-    // (a) the project has no answers at all, and its record covers every table: 11 of 11 fields
+    // (a) the project has no answers at all, and its record covers every table. Ten of the eleven fields
+    // have their purpose there; the eleventh is of a special category (Art. 9), which a purpose alone
+    // does not carry.
     const undecided = s.waiting.find((g) => g.kind === 'undecided');
     expect(undecided?.items).toHaveLength(11);
-    expect(undecided?.purposeInRecord).toBe(11);
-    expect(undecided?.next).toContain('Cel tych pól jest już w rejestrze czynności');
-    expect(undecided?.next).not.toContain('wpisuje cel i właściciela każdego pola');
-    expect(cell(page, 'k-teraz')).toContain('w tym 11 z celem w rejestrze czynności');
-    expect(cell(page, 'k-dane')).toContain('w tym 11 z celem w rejestrze czynności');
+    expect(undecided?.purposeInRecord).toBe(10);
+    expect(undecided?.special).toHaveLength(1);
+    expect(undecided?.next).toContain('Cel 10 z tych pól jest już w rejestrze czynności');
+    expect(undecided?.next).toContain('Pola szczególnej kategorii (art. 9)');
+    expect(cell(page, 'k-teraz')).toContain('w tym 10 z celem w rejestrze czynności');
+    expect(cell(page, 'k-dane')).toContain('w tym 10 z celem w rejestrze czynności');
 
     // (d) no remote here: the command names a base that this repository has
     expect(s.collected).toMatchObject({
@@ -613,9 +625,9 @@ describe('5 and 6, and the words: what a zero stands beside', () => {
     expect(s?.history).toMatchObject({ missing: true });
     const now = cell(page, 'k-teraz');
     expect(now).toContain(
-      'Bez zmian zatrzymanych przez program, bo folder nie jest repozytorium git',
+      'Bez rzeczy, które stoją w kodzie wbrew zasadom: brak danych, bo folder nie jest repozytorium git',
     );
-    expect(page).toContain('<b>Bez zmian zatrzymanych przez program.</b>');
+    expect(page).toContain('<b>Bez historii zmian.</b>');
     // and no command that needs two versions
     expect(s?.collected).toMatchObject({ missing: true });
     expect(page).not.toContain('stonekeep pr --base');

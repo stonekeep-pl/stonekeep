@@ -73,6 +73,26 @@ export const LABELS = {
     'kolumny albo tabele, których nazwa nie rozstrzyga',
     'kolumn albo tabel, których nazwa nie rozstrzyga',
   ],
+  recipientsWritten: [
+    'odbiorca wpisany w decyzjach',
+    'odbiorcy wpisani w decyzjach',
+    'odbiorców wpisanych w decyzjach',
+  ],
+  daysAfterDue: [
+    'dzień po terminie odpowiedzi, najstarszy otwarty wniosek',
+    'dni po terminie odpowiedzi, najstarszy otwarty wniosek',
+    'dni po terminie odpowiedzi, najstarszy otwarty wniosek',
+  ],
+  againstRules: [
+    'rzecz w dzisiejszym kodzie wbrew zasadom, bez zapisanej decyzji',
+    'rzeczy w dzisiejszym kodzie wbrew zasadom, bez zapisanej decyzji',
+    'rzeczy w dzisiejszym kodzie wbrew zasadom, bez zapisanej decyzji',
+  ],
+  filesUnread: [
+    'plik nieodczytany: tego, co w nim jest, nie ma w liczbach poniżej',
+    'pliki nieodczytane: tego, co w nich jest, nie ma w liczbach poniżej',
+    'plików nieodczytanych',
+  ],
   recipientsCan: [
     'odbiorca może dostać dane',
     'odbiorcy mogą dostać dane',
@@ -256,19 +276,12 @@ export const LABELS = {
     'punktów audytu bez odpowiedzi',
   ],
   questions: ['pytanie w ankiecie', 'pytania w ankiecie', 'pytań w ankiecie'],
-  withEvidence: ['odpowiedź z dowodem', 'odpowiedzi z dowodem', 'odpowiedzi z dowodem'],
-  partial: [
-    'odpowiedź z dowodem na część',
-    'odpowiedzi z dowodem na część',
-    'odpowiedzi z dowodem na część',
-  ],
-  withoutEvidence: ['odpowiedź bez dowodu', 'odpowiedzi bez dowodu', 'odpowiedzi bez dowodu'],
-  needsReview: [
-    'odpowiedź do przeglądu, także gdy dowód się zmienił albo wygasł',
-    'odpowiedzi do przeglądu, także gdy dowód się zmienił albo wygasł',
-    'odpowiedzi do przeglądu, także gdy dowód się zmienił albo wygasł',
-  ],
-  unanswered: ['pytanie bez oceny', 'pytania bez oceny', 'pytań bez oceny'],
+  // the statuses of `stonekeep ankieta status`, word for word: a status is a name and takes no case
+  withEvidence: ['potwierdzone', 'potwierdzone', 'potwierdzone'],
+  partial: ['częściowo', 'częściowo', 'częściowo'],
+  withoutEvidence: ['brak dowodu', 'brak dowodu', 'brak dowodu'],
+  needsReview: ['wymaga przeglądu', 'wymaga przeglądu', 'wymaga przeglądu'],
+  unanswered: ['bez oceny', 'bez oceny', 'bez oceny'],
   hasEvidence: ['ma dowód', 'mają dowód', 'ma dowód'],
   specialShort: [
     'szczególnej kategorii (art. 9)',

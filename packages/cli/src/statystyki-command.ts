@@ -3,13 +3,14 @@
  * is known about the data, for one project or for all clients of an agency. Counted from the files of each
  * project and its local git history: nothing was collected while people worked, and nothing is sent.
  */
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { StonekeepError, dateInZone, errorMessage, printableText } from '@stonekeep/core';
 import { settledLanguage, typed, unexpected } from './hint.js';
 import { parseProblemPl } from './usage-pl.js';
 import type { Io } from './index.js';
+import { resultProblem, saveResult } from './save-result.js';
 import { collect, isMissing } from './stats/model.js';
 import { GENERATOR, renderStatisticsHtml } from './stats/page.js';
 
@@ -109,6 +110,14 @@ export async function runStatisticsCommand(args: readonly string[], io: Io): Pro
     }
     const out = resolve(io.cwd, values.out ?? 'stonekeep-statystyki.html');
     const writesPage = !values.json || values.out !== undefined;
+    // said before the history is judged, not after it
+    for (const [flag, path] of [
+      ['--zapisz', jsonFile],
+      ['--out', writesPage ? out : undefined],
+    ] as const) {
+      const problem = path === undefined ? undefined : resultProblem(io.cwd, path);
+      if (problem !== undefined) return fail(`${flag}: ${problem}`);
+    }
     if (writesPage && existsSync(out)) {
       // never over a file of somebody else: only over a page that this command wrote
       const head = statSync(out).isFile() ? readFileSync(out, 'utf8').slice(0, 2000) : '';
@@ -131,8 +140,8 @@ export async function runStatisticsCommand(args: readonly string[], io: Io): Pro
       warn: (line) => io.stderr(`uwaga: ${printableText(line)}\n`),
     });
     const json = `${printableText(JSON.stringify(stats, null, 2))}\n`;
-    if (jsonFile !== undefined) writeFileSync(jsonFile, json);
-    if (writesPage) writeFileSync(out, renderStatisticsHtml(stats));
+    if (jsonFile !== undefined) saveResult(io.cwd, jsonFile, json);
+    if (writesPage) saveResult(io.cwd, out, renderStatisticsHtml(stats));
     if (values.json) io.stdout(json);
     else {
       const without = stats.projects.filter((p) => isMissing(p.history)).length;
