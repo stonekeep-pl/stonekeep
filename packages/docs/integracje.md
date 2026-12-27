@@ -320,7 +320,7 @@ Agencja albo software house może dopisać własną usługę: plik `stonekeep.us
 
 ## Sprawdzenie na koncie testowym
 
-Wszystkie integracje sprawdzono dotąd tylko z dokumentacją i na atrapie. Jeśli masz konto testowe u dostawcy, możesz sprawdzić założenia programu na prawdziwej usłudze. Służy do tego jedno polecenie na dostawcę:
+Integracje sprawdzono z dokumentacją i na atrapie. Jeden wyjątek: 27 grudnia 2026 sprawdzenie PayU wykonano na prawdziwym sandboksie PayU, na publicznym punkcie testowym z dokumentacji PayU. Zgodnych było sześć założeń (adres, logowanie, token dla nieznanego klienta, pusta lista kart, pominięta lista tokenów BLIK, odmowa usunięcia cudzego tokenu), dziesięć zostało niesprawdzonych, w tym usunięcie prawdziwego tokenu karty. Jeśli masz konto testowe u dostawcy, możesz sprawdzić założenia programu na prawdziwej usłudze. Służy do tego jedno polecenie na dostawcę:
 
 ```
 pnpm --filter @stonekeep/connectors build
@@ -337,7 +337,9 @@ Zasady, których to polecenie pilnuje:
 - Wynik zapisuje w pliku `stonekeep-contract-<dostawca>.json`: dostawca, data, adres i lista założeń ze słowem `seen` (zgodne), `differs` (inaczej niż zakładano) albo `not_checked` (niesprawdzone). W pliku nie ma treści odpowiedzi dostawcy.
 - Bez kluczy albo na adresie, który nie jest testowy, niczego nie wywołuje i pisze wprost, że niczego nie sprawdzono. Kod wyjścia 2 nie oznacza wyniku pozytywnego. Kod 1 oznacza różnicę albo rekord testowy, który mógł zostać u dostawcy.
 
-Samo polecenie przetestowano tylko na atrapach. Dopóki nikt nie uruchomi go na koncie testowym, kolumna „prawdziwe konto” w tabeli wyżej zostaje bez zmian.
+Dla PayU, Przelewy24, Fakturowni i BaseLinkera jest też wersja dla osoby, która nie programuje: `node packages/connectors/scripts/sprawdz-konta.mjs`. Pyta po polsku o usługę i o klucz, ukrywa klucz podczas wpisywania, trzyma go tylko w pamięci i uruchamia to samo sprawdzenie. Bez terminala niczego nie wywołuje. Jak otworzyć konta testowe i jak je potem zamknąć, opisuje [konta-testowe.md](konta-testowe.md).
+
+Poza PayU polecenie przetestowano tylko na atrapach. Sprawdzenie PayU nie objęło żadnej operacji na zapisanej karcie, więc kolumna „prawdziwe konto” w tabeli wyżej zostaje bez zmian także dla PayU.
 
 ## Krótko: jedna linia na usługę
 
