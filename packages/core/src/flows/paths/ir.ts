@@ -239,7 +239,12 @@ export type ParamHint =
   /** `$params` of a PrestaShop hook method. */
   | { k: 'presta_params'; hook: string }
   /** A known library object, e.g. `Logger` from `@nestjs/common` as a parameter type. */
-  | { k: 'lib'; pkg: string; path: string[] };
+  | {
+      k: 'lib';
+      pkg: string;
+      path: string[];
+      /** See `Lib.channel`. */ channel?: string | undefined;
+    };
 
 export interface Param {
   pattern: Pattern;
@@ -282,6 +287,8 @@ export interface Fn {
   entry?: boolean | undefined;
   /** Nothing in the project names it and nothing outside can: see `unused.ts`. */
   unused?: true | undefined;
+  /** Queues and events that a decorator makes it the listener of: keys of `channels.ts`. */
+  listens?: string[] | undefined;
 }
 
 export interface Cls {

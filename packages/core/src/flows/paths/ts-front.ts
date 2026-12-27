@@ -15,6 +15,7 @@ import { DECLARATIONS } from './files.js';
 import { ADDRESS_PROPS, OPENED } from './exits.js';
 import { own } from './own.js';
 import type ts from 'typescript';
+import { eventKey, queueKey } from './channels.js';
 import { regexSays } from './cuts.js';
 import { unusedInSource } from './unused.js';
 import { FlowBudgetError } from '../internal.js';
@@ -1057,6 +1058,8 @@ class FileLowering {
     };
     if (extra.cls === undefined) fn.cls = undefined;
     if (this.unused.has(node)) fn.unused = true;
+    const listens = ts.isMethodDeclaration(node) ? listensTo(ts, node) : [];
+    if (listens.length > 0) fn.listens = listens;
     this.options.program.fns.set(id, fn);
     this.stack.push(fn);
     const route =
@@ -1085,6 +1088,13 @@ class FileLowering {
           if (hint.k === 'shape') param.hint = { k: 'request_body', shape: hint };
         });
       } else if (decorator === 'Req') param.hint = { k: 'request', framework: 'nest' };
+      else if (decorator === 'InjectQueue')
+        param.hint = {
+          k: 'lib',
+          pkg: 'bullmq',
+          path: ['Queue', 'new'],
+          channel: decoratorText(ts, p, 'InjectQueue') ?? '\0',
+        };
       else if (isHandler(ts, node, i)) param.hint = { k: 'request', framework: 'express' };
       else if (route && i === 0) param.hint = { k: 'request', framework: 'next' };
       else
@@ -2024,6 +2034,46 @@ function propertyName(ts: TypeScript, name: ts.PropertyName): string | undefined
   if (ts.isComputedPropertyName(name) && ts.isStringLiteralLike(name.expression))
     return name.expression.text;
   return undefined;
+}
+
+/** The written text that a decorator of this name is called with: `@OnEvent('konto.nowe')`. */
+function decoratorText(ts: TypeScript, node: ts.Node, name: string): string | null | undefined {
+  if (!ts.canHaveDecorators(node)) return undefined;
+  for (const d of ts.getDecorators(node) ?? []) {
+    const x = d.expression;
+    if (!ts.isCallExpression(x) || !ts.isIdentifier(x.expression) || x.expression.text !== name)
+      continue;
+    const [first] = x.arguments;
+    if (first === undefined) return null;
+    if (ts.isStringLiteralLike(first)) return first.text;
+    // `@Processor({ name: 'poczta' })`
+    if (ts.isObjectLiteralExpression(first))
+      for (const p of first.properties)
+        if (
+          ts.isPropertyAssignment(p) &&
+          ts.isIdentifier(p.name) &&
+          p.name.text === 'name' &&
+          ts.isStringLiteralLike(p.initializer)
+        )
+          return p.initializer.text;
+    return null;
+  }
+  return undefined;
+}
+
+/** NestJS: `@OnEvent('x')` on a method, `@Process('x')` or `process()` in a `@Processor('queue')` class. */
+function listensTo(ts: TypeScript, node: ts.MethodDeclaration): string[] {
+  const out: string[] = [];
+  const event = decoratorText(ts, node, 'OnEvent');
+  if (typeof event === 'string') out.push(eventKey(event));
+  const queue = decoratorText(ts, node.parent, 'Processor');
+  if (typeof queue === 'string') {
+    const job = decoratorText(ts, node, 'Process');
+    const isWorker = ts.isIdentifier(node.name) && node.name.text === 'process';
+    if (typeof job === 'string') out.push(queueKey(queue, job));
+    else if (job === null || isWorker) out.push(queueKey(queue));
+  }
+  return out;
 }
 
 function decoratorName(ts: TypeScript, node: ts.Node): string | undefined {

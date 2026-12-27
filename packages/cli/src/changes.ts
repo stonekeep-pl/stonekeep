@@ -87,6 +87,7 @@ import {
   type Location,
   type LostField,
   type Unassessed,
+  describedTables,
   type ResolvedConfig,
   type RetentionState,
   type Scope,
@@ -429,6 +430,7 @@ export async function compareRevisions(root: string, options: CompareOptions): P
   const code = await codeTransfers(config, base, head, scope, changed, {
     fields: checked.toCheck,
     tables: checked.notAssessed,
+    described: describedTables(checked),
   });
   const unread = unreadFiles(
     config,

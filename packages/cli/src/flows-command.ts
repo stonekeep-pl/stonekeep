@@ -13,6 +13,7 @@ import {
   analyseFlows,
   analysePaths,
   askApart,
+  describedTables,
   applyDecisions,
   comparePaths,
   decide,
@@ -349,7 +350,11 @@ function mapOf(
 ): Pick<AnalysePathsOptions, 'map' | 'noSchema' | 'unassessed'> {
   const found = scan(config);
   // what nobody has assessed is asked about by its name where it leaves the program
-  const unassessed = { fields: found.toCheck, tables: found.notAssessed };
+  const unassessed = {
+    fields: found.toCheck,
+    tables: found.notAssessed,
+    described: describedTables(found),
+  };
   if (existsSync(config.datamapPath) || isNamed)
     return { map: readDataMap(config.datamapPath), unassessed };
   const onlyNoSchema = found.incomplete.every((x) => x.startsWith('No schema was read'));

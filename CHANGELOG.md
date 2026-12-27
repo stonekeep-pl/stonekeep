@@ -162,6 +162,28 @@ and the audit stand on them, there is a connector for BaseLinker, and one page c
   was listed twice. Now there is one line under the new name with what the code holds beside it, unless the other line
   is stricter: an outside host that the change calls the company's own service still stops grave data.
 
+### Flows: a job and its worker, an event and its listener, a whole row
+
+Three kinds of real paths that an outside reviewer found missing. The rules are in
+[flows.md](packages/docs/flows.md#co-jest-śledzone).
+
+- **A queue joins by its name.** What goes in at `queue.add('name', data)` comes out at `job.data` of the worker:
+  Bull (`process`, also by job name), BullMQ (`new Worker`), `@nestjs/bull` (`@Processor`, `@Process`,
+  `@InjectQueue`), Agenda (`define`), pg-boss (`work`). In PHP `Job::dispatch($a)` of Laravel makes the job, so
+  `handle()` sees what it was made of, and `as_enqueue_async_action('hook', [$a])` and the other functions of Action
+  Scheduler call the functions of the hook. The HTTP client that Symfony injects (`HttpClientInterface`) is an HTTP
+  sink, so a Messenger handler that sends with it is a path.
+- **An event joins by its name.** `emitter.emit('name', data)` reaches the functions of `on`, `once` and
+  `addListener`, also where the emitter is the base of a class of the project, and the methods with `@OnEvent('name')`
+  of NestJS.
+- **A name that the code computes is a gap, never a guess.** New places in "Zakres analizy": `dynamic_queue` ("nazwa
+  kolejki albo zadania powstaje w trakcie działania…") and `dynamic_event`.
+- **A whole row of a table without a schema is one question.** `SELECT *` from a table that no schema file describes,
+  sent whole to an AI service, analytics or another company, also through a wrapper of the project, was silent. It is
+  one entry for a person now: "cały wiersz tabeli X". A table that the schema describes gives its personal columns as
+  before, and nothing when it has none. `analysePaths` learns the tables from `unassessed.described`
+  (`describedTables(scan)`); without it nothing is asked.
+
 ### Flows: fewer false alarms, and nothing real dropped for them
 
 An outside reviewer ran `flows` and `pr` on projects we have not seen and named the kinds of what was reported for

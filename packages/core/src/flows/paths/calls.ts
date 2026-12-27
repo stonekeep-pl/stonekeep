@@ -54,6 +54,7 @@ import {
   type Frame,
   type SinkTarget,
 } from './engine.js';
+import { channelCall, openQueue } from './channels.js';
 import { PIECES, isEmail, isNumber, piecesAt, without } from './cuts.js';
 import type { Expr, Pos } from './ir.js';
 import type { PathRecipient } from './report.js';
@@ -372,6 +373,17 @@ export function callLib(
     }
   if (!php && method === 'postMessage' && from !== undefined && WINDOWS.test(from)) {
     leave(eng, 'postMessage', args[1]?.names ?? [], payload(e.args, args).slice(0, 1), e, frame);
+    return EMPTY;
+  }
+  if (!php) {
+    const joined = channelCall(eng, receiver, method, e, args, frame);
+    if (joined) return joined;
+  }
+  // Laravel: `Job::dispatch($email)` makes the job; its `handle()` runs later with what it was made of
+  const queued = php ? /^dispatch(?:Sync|Now|AfterResponse|(If|Unless))?$/.exec(method) : null;
+  if (queued && receiver.cls?.length) {
+    const from = queued[1] === undefined ? 0 : 1;
+    for (const c of receiver.cls) eng.make(c, args.slice(from), e.args.slice(from), e.pos, frame);
     return EMPTY;
   }
   if (receiver.lib?.length) {
@@ -1330,6 +1342,8 @@ export function construct(
   }
   const socket = socketOf(l);
   if (socket !== undefined) return openSocket(eng, socket, e, args, frame);
+  const queue = openQueue(eng, l, e, args);
+  if (queue) return queue;
   if (l.pkg === 'js') {
     if (own(SOCKETS, name)) return openSocket(eng, name, e, args, frame);
     if (/^(?:Audio|(?:Shared)?Worker)$/.test(name)) sendTo(eng, name, e, args, frame);
@@ -1466,6 +1480,19 @@ export function callPhp(
     // what an unknown hook gives is not known: the function is then read on its own
     if (values) eng.callback(callback, values, pos, frame);
     else if (second.fns) eng.callback(callback, [], pos, frame);
+    return EMPTY;
+  }
+  // Action Scheduler: the hook runs later, with the values of the list
+  const later =
+    /^as_(?:enqueue_async|schedule_single|schedule_recurring|schedule_cron)_action$/.exec(name);
+  if (later) {
+    const at =
+      name === 'as_enqueue_async_action' ? 0 : name === 'as_schedule_single_action' ? 1 : 2;
+    const hook = args[at];
+    const list = args[at + 1];
+    const values = [...(list?.props ?? [])].filter(([k]) => /^\d+$/.test(k)).map(([, v]) => v);
+    if (hook?.str === undefined) eng.gap('dynamic_hook', pos, list ? [list] : []);
+    else eng.callback(eng.hook(hook.str), list?.elem ? [list.elem] : values, pos, frame);
     return EMPTY;
   }
   if (name === 'do_action' || name === 'apply_filters') {

@@ -294,6 +294,9 @@ class FileLowering {
         return { k: 'lib', pkg: 'php', path: ['WC_Logger', 'new'] };
       if (/(?:^|\\)LoggerInterface$/.test(full))
         return { k: 'lib', pkg: 'php', path: ['Psr\\Log\\LoggerInterface', 'new'] };
+      // Symfony: the client that the container gives
+      if (/(?:^|\\)HttpClientInterface$/.test(full))
+        return { k: 'lib', pkg: 'php', path: ['HttpClient', 'new'] };
       if (/^GuzzleHttp\\/.test(full))
         return { k: 'lib', pkg: 'php', path: ['GuzzleHttp\\Client', 'new'] };
     }

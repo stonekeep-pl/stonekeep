@@ -74,7 +74,22 @@ const OTHER_CODE =
 export interface Unassessed {
   fields: readonly { entity: string; field: string }[];
   tables: readonly { table: string; columns: readonly string[] }[];
+  /**
+   * Tables that the schema describes: `describedTables()`. A whole row of another table that goes to
+   * somebody outside is asked about. Not given: nothing is known of the schema, and nothing is asked.
+   */
+  described?: readonly string[] | undefined;
 }
+
+/**
+ * Every table that a scan read, with or without a person in it. A row of one of them holds what the schema
+ * says; a row of any other table holds what nobody here knows.
+ */
+export function describedTables(found: { identities: readonly { entity: string }[] }): string[] {
+  return [...new Set(found.identities.map((f) => f.entity))].sort();
+}
+
+const lastName = (table: string): string => table.split('.').pop()?.toLowerCase() ?? '';
 
 export interface AnalysePathsOptions {
   /** Project root; the same one the data map was made from. */
@@ -182,6 +197,8 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
   const config = parsed.data;
   const root = resolve(options.root);
   const entities = new Entities(options.map, config, options.unassessed);
+  const described =
+    options.unassessed?.described && new Set(options.unassessed.described.map(lastName));
   if (entities.unknownTypes.length > 0)
     throw new StonekeepError(
       'CONFIG',
@@ -253,6 +270,7 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
       program,
       classify: judge,
       fieldsOf: (entity) => entities.fields(entity),
+      isDescribed: described && ((table) => described.has(lastName(table))),
       entityOf: (name, origin) => entities.of(name, origin),
       loggers: new Set(config.loggers),
       httpClient: config.http?.client,

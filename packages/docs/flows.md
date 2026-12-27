@@ -186,6 +186,29 @@ i `join` na liście napisanych kawałków oraz z `mysqli_query` i `pg_query`. W 
 funkcji, pola klas, funkcje zwrotne, import między plikami, haki `add_action` i `add_filter`, haki
 PrestaShop.
 
+**Przez kolejkę i zdarzenie.** Zadanie włożone do kolejki i kod, który je odbiera, łączy tylko nazwa. Stonekeep
+łączy je, gdy nazwa jest napisana w kodzie:
+
+| Co łączy                                                                                          | Wejście                                                 | Wyjście                                     |
+| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------- |
+| nazwa kolejki, a gdy worker ją podaje, także nazwa zadania (Bull, BullMQ, `@nestjs/bull`)         | `kolejka.add('nazwa', dane)`                            | `job.data` w `new Worker`, `process`        |
+| nazwa zadania (Agenda, pg-boss)                                                                   | `agenda.now('nazwa', dane)`, `boss.send('nazwa', dane)` | `define`, `work`                            |
+| klasa zadania (Laravel)                                                                           | `Zadanie::dispatch($a)`, `dispatch(new Zadanie($a))`    | pola obiektu w `handle()`                   |
+| klasa wiadomości (Symfony Messenger)                                                              | `$bus->dispatch(new Wiadomosc($a))`                     | parametr `__invoke` w klasie obsługującej   |
+| nazwa haka (Action Scheduler, WordPress)                                                          | `as_enqueue_async_action('hak', [$a])`, `do_action`     | parametry funkcji z `add_action`            |
+| nazwa zdarzenia (`EventEmitter`, także jako klasa bazowa, EventEmitter2, `@nestjs/event-emitter`) | `emit('nazwa', dane)`                                   | funkcja z `on`, `once`, metoda z `@OnEvent` |
+| klasa zdarzenia (Laravel, Symfony)                                                                | `event(new Zdarzenie($a))`, `$dispatcher->dispatch(…)`  | parametr słuchacza                          |
+
+Ścieżka w raporcie kończy się tam, gdzie worker albo słuchacz wysyła dane dalej, a „Droga” pokazuje oba końce. Gdy
+nazwa kolejki, zadania, haka albo zdarzenia powstaje w trakcie działania (`kolejki[nazwa].add(…)`,
+`emit(nazwa, dane)`), Stonekeep niczego nie zgaduje i wymienia to miejsce w „Zakresie analizy”.
+
+**Cały wiersz tabeli.** `SELECT *` z tabeli, którą opisuje schemat, to jej kolumny z mapy danych, także gdy wiersz idzie
+dalej w całości (`track('profil', { ...wiersz })`) przez własną funkcję projektu. Gdy schemat tej tabeli nie opisuje,
+nikt nie wie, co jest w wierszu. Jeśli taki wiersz trafia w całości do AI, analityki albo innej firmy, raport ma jedną
+pozycję do sprawdzenia: „cały wiersz tabeli X”. `pr` o taką nową ścieżkę pyta. Tabela, którą schemat opisuje i w
+której nie ma danych osób, nie daje nic.
+
 **Dokąd:**
 
 | Miejsce   | Przykłady                                                                                              |
@@ -193,7 +216,7 @@ PrestaShop.
 | dziennik  | `console`, pino, winston, logger Fastify i NestJS; `error_log`, `WC_Logger`, `PrestaShopLogger`, PSR-3 |
 | AI        | OpenAI, Anthropic, Google, LangChain, pakiet `ai`; w PHP klient OpenAI i zapytania na znane adresy AI  |
 | analityka | Segment, PostHog, Mixpanel, Google Analytics                                                           |
-| HTTP      | `fetch`, axios, got, undici; `wp_remote_*`, cURL, Guzzle                                               |
+| HTTP      | `fetch`, axios, got, undici; `wp_remote_*`, cURL, Guzzle, klient HTTP Symfony                          |
 | usługi    | Stripe, PayU, Mailchimp, SMSAPI i inne z listy wyżej; każdy inny pakiet z nazwy                        |
 | plik      | `fs.writeFile`, strumienie; `file_put_contents`, `fwrite`, `fputcsv`                                   |
 | baza      | zapisy ORM; `$wpdb`, metadane WordPressa, `Db::getInstance()`                                          |
@@ -241,7 +264,7 @@ i wszystkie funkcje PHP poza klasami.
 
 Raport ma część „Zakres analizy”. Wymienia w niej, z liczbą i miejscem w kodzie:
 
-- pola, funkcje, haki i moduły, których nazwa powstaje w trakcie działania, oraz `eval`;
+- pola, funkcje, haki, kolejki, zdarzenia i moduły, których nazwa powstaje w trakcie działania, oraz `eval`;
 - dane przekazane do funkcji spoza projektu, których Stonekeep nie zna;
 - zapytania SQL wpisane w kodzie;
 - zbyt długie łańcuchy wywołań i zbyt głęboko zagnieżdżone funkcje;
