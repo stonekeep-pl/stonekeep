@@ -30,6 +30,7 @@ const LANGUAGE = {
   mjs: 'js',
   cjs: 'js',
   php: 'php',
+  py: 'py',
 };
 
 function* sources(dir) {
@@ -115,10 +116,10 @@ const result = {
 
 for (const set of values.set ??
   readdirSync(here)
-    .filter((d) => /^(dev|control-\d+)$/.test(d))
+    .filter((d) => /^(?:py-)?(dev|control-\d+)$/.test(d))
     .sort()) {
   const root = join(here, set);
-  const totals = { ts: blank(), js: blank(), php: blank() };
+  const totals = { ts: blank(), js: blank(), php: blank(), py: blank() };
   const errors = [];
   for (const project of readdirSync(root)
     .filter((d) => statSync(join(root, d)).isDirectory())
@@ -228,6 +229,10 @@ for (const set of values.set ??
     ts: sum(totals.ts),
     js: sum(totals.js),
     php: sum(totals.php),
+    // a set without Python keeps the rows it always had
+    ...(totals.py.positives + totals.py.negatives + totals.py.findings > 0 && {
+      py: sum(totals.py),
+    }),
     all: sum(all),
   };
   console.log(`\n${set}`);
