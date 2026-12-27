@@ -459,7 +459,7 @@ class Parser {
           this.next();
           if (this.t.k === 'num') this.next();
           this.endStmt();
-          return { kind: 'break', ...this.sp(s, this.prevEnd()) };
+          return { kind: 'break', ...this.sp(s, this.prevEnd()), leaves: true };
         }
         case 'goto': {
           this.next();

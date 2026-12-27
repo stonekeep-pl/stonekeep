@@ -15,6 +15,7 @@ import { DECLARATIONS } from './files.js';
 import { ADDRESS_PROPS, OPENED } from './exits.js';
 import { own } from './own.js';
 import type ts from 'typescript';
+import { eventKey, queueKey } from './channels.js';
 import { regexSays } from './cuts.js';
 import { unusedInSource } from './unused.js';
 import { FlowBudgetError } from '../internal.js';
@@ -1057,6 +1058,8 @@ class FileLowering {
     };
     if (extra.cls === undefined) fn.cls = undefined;
     if (this.unused.has(node)) fn.unused = true;
+    const listens = ts.isMethodDeclaration(node) ? listensTo(ts, node) : [];
+    if (listens.length > 0) fn.listens = listens;
     this.options.program.fns.set(id, fn);
     this.stack.push(fn);
     const route =
@@ -1085,6 +1088,13 @@ class FileLowering {
           if (hint.k === 'shape') param.hint = { k: 'request_body', shape: hint };
         });
       } else if (decorator === 'Req') param.hint = { k: 'request', framework: 'nest' };
+      else if (decorator === 'InjectQueue')
+        param.hint = {
+          k: 'lib',
+          pkg: 'bullmq',
+          path: ['Queue', 'new'],
+          channel: decoratorText(ts, p, 'InjectQueue') ?? '\0',
+        };
       else if (isHandler(ts, node, i)) param.hint = { k: 'request', framework: 'express' };
       else if (route && i === 0) param.hint = { k: 'request', framework: 'next' };
       else
@@ -1373,7 +1383,16 @@ class FileLowering {
       const head = [s.condition, s.incrementor].flatMap((x) => (x ? [this.expr(x)] : []));
       out.push({ k: 'loop', pos, head, body: this.one(s.statement) });
     } else if (ts.isWhileStatement(s) || ts.isDoStatement(s))
-      out.push({ k: 'loop', pos, head: [this.expr(s.expression)], body: this.one(s.statement) });
+      out.push({
+        k: 'loop',
+        pos,
+        head: [this.expr(s.expression)],
+        body: this.one(s.statement),
+        ...(ts.isDoStatement(s) && { once: true as const }),
+      });
+    // with a label it may leave more than one list: nobody follows that
+    else if ((ts.isBreakStatement(s) || ts.isContinueStatement(s)) && s.label === undefined)
+      out.push({ k: 'jump', pos });
     else if (ts.isTryStatement(s)) {
       const c = s.catchClause;
       out.push({
@@ -1393,7 +1412,14 @@ class FileLowering {
         const test: Expr = ts.isCaseClause(clause)
           ? this.expr(clause.expression)
           : { k: 'lit', pos: at };
-        out.push({ k: 'if', pos: at, test, then: this.block(clause.statements), else: [] });
+        out.push({
+          k: 'if',
+          pos: at,
+          test,
+          then: this.block(clause.statements),
+          else: [],
+          isCase: true,
+        });
       }
     } else if (ts.isClassDeclaration(s)) {
       const cls: Expr = { k: 'class', pos, cls: this.lowerClass(s) };
@@ -1527,13 +1553,14 @@ class FileLowering {
         k: 'lit',
         pos,
         ...literalFacts(node.text),
+        ...(node.text.length <= 60 && { value: node.text }),
         ...(node.text === '@' && { says: 'at' as const }),
         ...(/^\.{0,2}\//.test(node.text) && { start: node.text.slice(0, 4) }),
       };
     if (ts.isNumericLiteral(node)) {
       const n = Number(node.text);
       return Number.isInteger(n) && Math.abs(n) <= 5000
-        ? { k: 'lit', pos, num: n }
+        ? { k: 'lit', pos, num: n, value: n }
         : { k: 'lit', pos };
     }
     if (ts.isPropertyAccessExpression(node)) {
@@ -1544,7 +1571,17 @@ class FileLowering {
         node.name.text === 'exports'
       )
         return { k: 'var', pos, sym: this.exportsSym, name: 'exports' };
-      return { k: 'prop', pos, obj: this.expr(node.expression), name: node.name.text };
+      // `Tryb.Pelny` of an enum: the compiler knows the text or the number behind it
+      const declared = this.checker.getSymbolAtLocation(node.name)?.valueDeclaration;
+      const member =
+        declared && ts.isEnumMember(declared) ? this.checker.getConstantValue(declared) : undefined;
+      return {
+        k: 'prop',
+        pos,
+        obj: this.expr(node.expression),
+        name: node.name.text,
+        ...(member !== undefined && { value: member }),
+      };
     }
     if (ts.isCallExpression(node)) return this.callExpr(node, pos);
     if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) {
@@ -2009,7 +2046,10 @@ class FileLowering {
       op === K.AmpersandToken ||
       op === K.BarToken ||
       op === K.CaretToken;
-    return { k: carries ? 'arith' : 'bool', pos, parts };
+    if (carries) return { k: 'arith', pos, parts };
+    const isSame = op === K.EqualsEqualsEqualsToken || op === K.EqualsEqualsToken;
+    const isOther = op === K.ExclamationEqualsEqualsToken || op === K.ExclamationEqualsToken;
+    return { k: 'bool', pos, parts, ...(isSame ? { op: 'eq' } : isOther ? { op: 'ne' } : {}) };
   }
 }
 
@@ -2024,6 +2064,46 @@ function propertyName(ts: TypeScript, name: ts.PropertyName): string | undefined
   if (ts.isComputedPropertyName(name) && ts.isStringLiteralLike(name.expression))
     return name.expression.text;
   return undefined;
+}
+
+/** The written text that a decorator of this name is called with: `@OnEvent('konto.nowe')`. */
+function decoratorText(ts: TypeScript, node: ts.Node, name: string): string | null | undefined {
+  if (!ts.canHaveDecorators(node)) return undefined;
+  for (const d of ts.getDecorators(node) ?? []) {
+    const x = d.expression;
+    if (!ts.isCallExpression(x) || !ts.isIdentifier(x.expression) || x.expression.text !== name)
+      continue;
+    const [first] = x.arguments;
+    if (first === undefined) return null;
+    if (ts.isStringLiteralLike(first)) return first.text;
+    // `@Processor({ name: 'poczta' })`
+    if (ts.isObjectLiteralExpression(first))
+      for (const p of first.properties)
+        if (
+          ts.isPropertyAssignment(p) &&
+          ts.isIdentifier(p.name) &&
+          p.name.text === 'name' &&
+          ts.isStringLiteralLike(p.initializer)
+        )
+          return p.initializer.text;
+    return null;
+  }
+  return undefined;
+}
+
+/** NestJS: `@OnEvent('x')` on a method, `@Process('x')` or `process()` in a `@Processor('queue')` class. */
+function listensTo(ts: TypeScript, node: ts.MethodDeclaration): string[] {
+  const out: string[] = [];
+  const event = decoratorText(ts, node, 'OnEvent');
+  if (typeof event === 'string') out.push(eventKey(event));
+  const queue = decoratorText(ts, node.parent, 'Processor');
+  if (typeof queue === 'string') {
+    const job = decoratorText(ts, node, 'Process');
+    const isWorker = ts.isIdentifier(node.name) && node.name.text === 'process';
+    if (typeof job === 'string') out.push(queueKey(queue, job));
+    else if (job === null || isWorker) out.push(queueKey(queue));
+  }
+  return out;
 }
 
 function decoratorName(ts: TypeScript, node: ts.Node): string | undefined {

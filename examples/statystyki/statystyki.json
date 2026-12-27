@@ -1106,15 +1106,22 @@
         {
           "kind": "against-rules",
           "level": "now",
-          "title": "W dzisiejszym kodzie wbrew zasadom, bez zapisanej decyzji",
+          "title": "W dzisiejszym kodzie wbrew zakazowi projektu albo wbudowanej regule programu, bez zapisanej decyzji",
           "items": [
             {
               "text": "„users.telefon” (dane kontaktowe) → AI: „Asystent Fala”: zakaz klienta „kontakt-nie-do-ai”",
-              "since": "2026-12-09"
+              "since": "2026-12-09",
+              "cause": "ban"
             }
           ],
           "next": "Usuń pole z tego miejsca w kodzie albo zapisz decyzję klienta: wyjątek w stonekeep.change-policy.yaml (pole, odbiorca, osoba odpowiedzialna, powód i termin) albo odbiorcę przy polu w stonekeep.policy.yaml. To stan dzisiejszego kodu według dzisiejszych zasad, także tego, co było w kodzie przed pierwszą policzoną zmianą. Polecenie porównuje dzisiejszy kod z wersją sprzed najstarszej z tych zmian, więc pokazuje każdą z nich.",
-          "command": "stonekeep pr --base 667478def9"
+          "command": "stonekeep pr --base 667478def9",
+          "matters": [
+            {
+              "text": "„users.telefon” (dane kontaktowe) → AI: „Asystent Fala”: zakaz klienta „kontakt-nie-do-ai”",
+              "size": 1
+            }
+          ]
         },
         {
           "kind": "review-overdue",
@@ -1128,7 +1135,13 @@
             }
           ],
           "next": "Osoba odpowiedzialna czyta decyzję jeszcze raz i wpisuje nowy termin (reviewBy) w stonekeep.policy.yaml.",
-          "command": "stonekeep check"
+          "command": "stonekeep check",
+          "matters": [
+            {
+              "text": "newsletter.email",
+              "size": 1
+            }
+          ]
         },
         {
           "kind": "undecided",
@@ -1140,20 +1153,34 @@
           ],
           "items": [
             {
-              "text": "invoices.numer: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)"
+              "text": "invoices.numer: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)",
+              "cause": "record"
             },
             {
-              "text": "invoices.wystawiona: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)"
+              "text": "invoices.wystawiona: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)",
+              "cause": "record"
             },
             {
               "text": "orders.alergie_klienta: brak celu i osoby odpowiedzialnej (szczególna kategoria, art. 9: czynność „Realizacja zamówień” obejmuje tabelę, ale nie wymienia tego pola i nie podaje wyjątku z art. 9 ust. 2)",
+              "cause": "art9",
               "since": "2026-11-09"
             },
             {
-              "text": "orders.kwota: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)"
+              "text": "orders.kwota: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)",
+              "cause": "record"
             }
           ],
-          "next": "Cel 3 z tych pól jest już w rejestrze czynności (stonekeep.ropa.yaml) i nie trzeba go wymyślać: osoba odpowiedzialna za dane przenosi go do stonekeep.policy.yaml i dopisuje, kto za pole odpowiada. Przy pozostałych wpisuje cel i właściciela. Pola szczególnej kategorii (art. 9) cel czynności nie obejmuje: dopisz takie pole do czynności w stonekeep.ropa.yaml (fields) razem z wyjątkiem z art. 9 ust. 2 (specialCategoryConditions), a potem wpisz jego cel i właściciela."
+          "next": "Cel 3 z tych pól jest już w rejestrze czynności (stonekeep.ropa.yaml) i nie trzeba go wymyślać: osoba odpowiedzialna za dane przenosi go do stonekeep.policy.yaml i dopisuje, kto za pole odpowiada. Przy pozostałych wpisuje cel i właściciela. Pola szczególnej kategorii (art. 9) cel czynności nie obejmuje: dopisz takie pole do czynności w stonekeep.ropa.yaml (fields) razem z wyjątkiem z art. 9 ust. 2 (specialCategoryConditions), a potem wpisz jego cel i właściciela.",
+          "matters": [
+            {
+              "text": "cel do przepisania z rejestru czynności: 3 pola",
+              "size": 3
+            },
+            {
+              "text": "dane wrażliwe (art. 9) do opisania w rejestrze czynności: 1 pole",
+              "size": 1
+            }
+          ]
         },
         {
           "kind": "question",
@@ -1167,8 +1194,14 @@
               "text": "tabela produkty"
             }
           ],
-          "next": "Programista rozstrzyga je tabelami: polecenie pokazuje gotowy wpis do ustawień.",
-          "command": "stonekeep scan --dry-run --pytania"
+          "next": "Programista odpowiada na nie tabela po tabeli: polecenie pokazuje gotowy wpis do ustawień.",
+          "command": "stonekeep scan --dry-run --pytania",
+          "matters": [
+            {
+              "text": "do sprawdzenia, czy to dane osobowe: 2 kolumny albo tabele",
+              "size": 2
+            }
+          ]
         },
         {
           "kind": "review-soon",
@@ -1181,7 +1214,13 @@
               "due": "2027-01-15"
             }
           ],
-          "next": "Termin (reviewBy) jest w stonekeep.policy.yaml."
+          "next": "Termin (reviewBy) jest w stonekeep.policy.yaml.",
+          "matters": [
+            {
+              "text": "users.imie_nazwisko",
+              "size": 1
+            }
+          ]
         }
       ],
       "standing": {
@@ -1632,7 +1671,13 @@
             }
           ],
           "next": "Polecenie pokazuje przy każdym punkcie, co się zmieniło; nowa ocena: stonekeep audyt ocen <punkt>, a gdy odpowiedź nadal jest prawdziwa: stonekeep audyt potwierdz <punkt> --role <rola>.",
-          "command": "stonekeep audyt sprawdz"
+          "command": "stonekeep audyt sprawdz",
+          "matters": [
+            {
+              "text": "audyt po zmianie w projekcie: 13 odpowiedzi do przejrzenia",
+              "size": 13
+            }
+          ]
         },
         {
           "kind": "dpia-stale",
@@ -1677,7 +1722,13 @@
             }
           ],
           "next": "Polecenie pokazuje, co się zmieniło przy każdej z nich; osoba, która ją pisała, potwierdza ją albo pisze od nowa.",
-          "command": "stonekeep dpia sprawdz"
+          "command": "stonekeep dpia sprawdz",
+          "matters": [
+            {
+              "text": "ocena skutków po zmianie w projekcie: 12 odpowiedzi do ponownej oceny",
+              "size": 12
+            }
+          ]
         },
         {
           "kind": "undecided",
@@ -1690,55 +1741,77 @@
           ],
           "items": [
             {
-              "text": "klienci.email: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)"
+              "text": "klienci.email: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)",
+              "cause": "record"
             },
             {
-              "text": "klienci.haslo_hash: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)"
+              "text": "klienci.haslo_hash: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)",
+              "cause": "record"
             },
             {
-              "text": "klienci.imie: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)"
+              "text": "klienci.imie: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)",
+              "cause": "record"
             },
             {
-              "text": "klienci.nazwisko: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)"
+              "text": "klienci.nazwisko: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)",
+              "cause": "record"
             },
             {
-              "text": "klienci.telefon: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)"
+              "text": "klienci.telefon: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)",
+              "cause": "record"
             },
             {
-              "text": "newsletter.email: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)"
+              "text": "newsletter.email: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)",
+              "cause": "record"
             },
             {
-              "text": "zamowienia.adres_dostawy: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)"
+              "text": "zamowienia.adres_dostawy: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)",
+              "cause": "record"
             },
             {
-              "text": "zamowienia.telefon_kontaktowy: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)"
+              "text": "zamowienia.telefon_kontaktowy: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)",
+              "cause": "record"
             },
             {
-              "text": "zlecenia_nfz.imie_nazwisko_pacjenta: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)"
+              "text": "zlecenia_nfz.imie_nazwisko_pacjenta: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)",
+              "cause": "record"
             },
             {
               "text": "zlecenia_nfz.numer_rachunku_bankowego: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)",
+              "cause": "record",
               "since": "2026-12-03"
             },
             {
-              "text": "zlecenia_nfz.pesel_pacjenta: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)"
+              "text": "zlecenia_nfz.pesel_pacjenta: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)",
+              "cause": "record"
             },
             {
-              "text": "zlecenia_nfz.rozpoznanie_choroby: brak celu i osoby odpowiedzialnej (szczególna kategoria, art. 9: czynność „Realizacja zleceń na wyroby medyczne z refundacją” obejmuje tabelę, ale nie wymienia tego pola)"
+              "text": "zlecenia_nfz.rozpoznanie_choroby: brak celu i osoby odpowiedzialnej (szczególna kategoria, art. 9: czynność „Realizacja zleceń na wyroby medyczne z refundacją” obejmuje tabelę, ale nie wymienia tego pola)",
+              "cause": "art9"
             },
             {
               "text": "zlecenia_nfz.stopien_niepelnosprawnosci: brak celu i osoby odpowiedzialnej (szczególna kategoria, art. 9: czynność „Realizacja zleceń na wyroby medyczne z refundacją” obejmuje tabelę, ale nie wymienia tego pola)",
+              "cause": "art9",
               "since": "2026-12-03"
             }
           ],
           "next": "Cel 11 z tych pól jest już w rejestrze czynności (stonekeep.ropa.yaml) i nie trzeba go wymyślać: osoba odpowiedzialna za dane przenosi go do stonekeep.policy.yaml i dopisuje, kto za pole odpowiada. Przy pozostałych wpisuje cel i właściciela. Pola szczególnej kategorii (art. 9) cel czynności nie obejmuje: dopisz takie pole do czynności w stonekeep.ropa.yaml (fields) razem z wyjątkiem z art. 9 ust. 2 (specialCategoryConditions), a potem wpisz jego cel i właściciela.",
-          "command": "stonekeep policy --init"
+          "command": "stonekeep policy --init",
+          "matters": [
+            {
+              "text": "cel do przepisania z rejestru czynności: 11 pól",
+              "size": 11
+            },
+            {
+              "text": "dane wrażliwe (art. 9) do opisania w rejestrze czynności: 2 pola",
+              "size": 2
+            }
+          ]
         }
       ],
       "standing": {
-        "items": [],
-        "complete": true,
-        "codeFiles": 0
+        "missing": true,
+        "why": "program nie przeczytał tu żadnego pliku kodu (nie ma kodu w języku, który czyta, ani sekcji flows)"
       },
       "codeFiles": 0,
       "unreadable": [],

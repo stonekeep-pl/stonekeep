@@ -72,16 +72,33 @@ saas:
   );
 });
 
-async function run(...args: string[]) {
-  const io = { stdout: '', stderr: '' };
+/** The settings of the user of this computer: outside the project, as an approval has to be. */
+const home = mkdtempSync(join(tmpdir(), 'stonekeep-export-home-'));
+const ENV = (): Record<string, string> => ({
+  STONEKEEP_DATABASE_URL: url,
+  KTO: '1',
+  KEY: 'demo-key-not-real',
+  USLUGA_MOJ_CRM_KEY: 'demo-key-not-real',
+  STONEKEEP_CONFIG_DIR: home,
+});
+/** `answers`: what a person types at the terminal; without it nobody can be asked. */
+async function runWith(answers: string[] | undefined, ...args: string[]) {
+  const io = { stdout: '', stderr: '', asked: [] as string[] };
   const code = await main(['export', '--subject-env', 'KTO', ...args], {
     stdout: (t) => (io.stdout += t),
     stderr: (t) => (io.stderr += t),
     cwd: dir,
-    env: { STONEKEEP_DATABASE_URL: url, KTO: '1', KEY: 'demo-key-not-real' },
+    env: ENV(),
+    ...(answers && {
+      ask: (q: string) => {
+        io.asked.push(q);
+        return Promise.resolve(answers.shift() ?? '');
+      },
+    }),
   });
   return { code, ...io };
 }
+const run = (...args: string[]) => runWith(undefined, ...args);
 const ALL = ['--with-providers', '-o', 'kopia.zip'];
 const saved = () =>
   JSON.parse(readFileSync(file, 'utf8')) as { complete: boolean; providers: { state: string }[] };
@@ -91,7 +108,11 @@ const saved = () =>
 it('configured lists read and nothing found: the lists outside the configuration keep the copy open, exit 4', async () => {
   const r = await run(...ALL);
   expect(r.code).toBe(4);
-  expect(r.stdout).toContain('getresponse: nie ma danych tej osoby');
+  // Was 'nie ma danych tej osoby': a search by one address cannot say that.
+  expect(r.stdout).toContain(
+    'getresponse: nie znaleziono wpisu tej osoby po podanym identyfikatorze',
+  );
+  expect(r.stdout).not.toContain('nie ma danych tej osoby');
   expect(r.stdout).toContain('na listach, których nie ma w konfiguracji (campaignIds)');
   expect(r.stdout).toContain('Kopia danych z usług nie jest pełna');
   expect(saved()).toMatchObject({ complete: false, providers: [{ state: 'nothing_found' }] });
@@ -218,22 +239,49 @@ describe('a service described by the project', () => {
 connector: postgres
 subject: { table: users, key: id }
 saas:
-  - { type: moj-crm, apiBase: 'http://127.0.0.1:${port}', apiKey: env:KEY, identity: { email: { column: email }, name: { column: full_name } } }
+  - { type: moj-crm, apiBase: 'http://127.0.0.1:${port}', apiKey: env:USLUGA_MOJ_CRM_KEY, identity: { email: { column: email }, name: { column: full_name } } }
 `,
     );
   };
   afterEach(() => {
     rmSync(folder, { recursive: true, force: true });
+    rmSync(join(home, 'zatwierdzone-uslugi.json'), { force: true });
+  });
+
+  it('without a terminal it is refused before anything is sent, with the command to approve', async () => {
+    use(own);
+    contacts = [{ contactId: 'k1', email: 'anna@example.test', name: 'Anna Testowa' }];
+    const r = await run(...ALL);
+    expect(r.code).toBe(2);
+    // on Windows the program writes its own name as stonekeep.cmd
+    expect(r.stderr).toMatch(/stonekeep(\.cmd)? uslugi zatwierdz moj-crm/);
+    expect(r.stderr).not.toContain('demo-key-not-real');
+    expect(existsSync(file)).toBe(false);
+  });
+
+  it('a person who says no stops it; the question shows the address and the name of the secret', async () => {
+    use(own);
+    const r = await runWith(['nie'], ...ALL);
+    expect(r.code).toBe(2);
+    expect(r.asked).toHaveLength(1);
+    expect(r.stderr).toContain('http://127.0.0.1:');
+    expect(r.stderr).toContain('env:USLUGA_MOJ_CRM_KEY');
+    expect(r.stderr).toContain('adres e-mail osoby');
+    expect(r.stderr).not.toContain('demo-key-not-real');
+    expect(existsSync(file)).toBe(false);
   });
 
   it('is read, copied from, and called the user’s own and unproven', async () => {
     use(own);
     contacts = [{ contactId: 'k1', email: 'anna@example.test', name: 'Anna Testowa' }];
-    const r = await run(...ALL);
+    const r = await runWith(['tak'], ...ALL);
     expect(r.code).toBe(4);
     expect(r.stdout).toContain('moj-crm');
     expect(r.stdout).toContain('To własna definicja usługi, dopisana przez użytkownika');
     expect(saved()).toMatchObject({ complete: false, providers: [{ state: 'copied' }] });
+    // the approval stands: a second run without a terminal is not refused
+    for (const f of [zip, file]) rmSync(f, { force: true });
+    expect((await run(...ALL)).code).toBe(4);
   });
 
   it.each([

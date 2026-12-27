@@ -208,6 +208,35 @@ samo jest w PHP.
 funkcji, pola klas, funkcje zwrotne, import między plikami, haki `add_action` i `add_filter`, haki
 PrestaShop.
 
+**Przez kolejkę i zdarzenie.** Zadanie włożone do kolejki i kod, który je odbiera, łączy tylko nazwa. Stonekeep
+łączy je, gdy nazwa jest napisana w kodzie:
+
+| Co łączy                                                                                          | Wejście                                                 | Wyjście                                     |
+| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------- |
+| nazwa kolejki, a gdy worker ją podaje, także nazwa zadania (Bull, BullMQ, `@nestjs/bull`)         | `kolejka.add('nazwa', dane)`                            | `job.data` w `new Worker`, `process`        |
+| nazwa zadania (Agenda, pg-boss)                                                                   | `agenda.now('nazwa', dane)`, `boss.send('nazwa', dane)` | `define`, `work`                            |
+| klasa zadania (Laravel)                                                                           | `Zadanie::dispatch($a)`, `dispatch(new Zadanie($a))`    | pola obiektu w `handle()`                   |
+| klasa wiadomości (Symfony Messenger)                                                              | `$bus->dispatch(new Wiadomosc($a))`                     | parametr `__invoke` w klasie obsługującej   |
+| nazwa haka (Action Scheduler, WordPress)                                                          | `as_enqueue_async_action('hak', [$a])`, `do_action`     | parametry funkcji z `add_action`            |
+| nazwa zdarzenia (`EventEmitter`, także jako klasa bazowa, EventEmitter2, `@nestjs/event-emitter`) | `emit('nazwa', dane)`                                   | funkcja z `on`, `once`, metoda z `@OnEvent` |
+| klasa zdarzenia (Laravel, Symfony)                                                                | `event(new Zdarzenie($a))`, `$dispatcher->dispatch(…)`  | parametr słuchacza                          |
+
+Ścieżka w raporcie kończy się tam, gdzie worker albo słuchacz wysyła dane dalej, a „Droga” pokazuje oba końce.
+Sama kolejka nie jest odbiorcą: Bull, BullMQ, Agenda i pg-boss trzymają zadania w Redisie albo w bazie firmy, tak samo
+kolejki Laravel, Symfony Messenger i Action Scheduler. Włożenie zadania to przystanek po drodze i raport o nim milczy.
+Kolejka u dostawcy (na przykład SQS) jest odbiorcą jak każda inna usługa. Tak samo kolejka, której Redis stoi pod
+adresem innej firmy, gdy ten adres jest napisany przy tworzeniu kolejki (`new Queue('wysylka',
+'rediss://kolejka.partner.example:6380')`, `{ connection: { host: '…' } }`). Adresu z osobnego pliku albo ze zmiennej
+środowiskowej Stonekeep tu nie czyta. Nie widzi też workera, który jest w innym repozytorium. Gdy
+nazwa kolejki, zadania, haka albo zdarzenia powstaje w trakcie działania (`kolejki[nazwa].add(…)`,
+`emit(nazwa, dane)`), Stonekeep niczego nie zgaduje i wymienia to miejsce w „Zakresie analizy”.
+
+**Cały wiersz tabeli.** `SELECT *` z tabeli, którą opisuje schemat, to jej kolumny z mapy danych, także gdy wiersz idzie
+dalej w całości (`track('profil', { ...wiersz })`) przez własną funkcję projektu. Gdy schemat tej tabeli nie opisuje,
+nikt nie wie, co jest w wierszu. Jeśli taki wiersz trafia w całości do AI, analityki albo innej firmy, raport ma jedną
+pozycję do sprawdzenia: „cały wiersz tabeli X”. `pr` o taką nową ścieżkę pyta. Tabela, którą schemat opisuje i w
+której nie ma danych osób, nie daje nic.
+
 **Dokąd:**
 
 | Miejsce   | Przykłady                                                                                              |
@@ -215,7 +244,7 @@ PrestaShop.
 | dziennik  | `console`, pino, winston, logger Fastify i NestJS; `error_log`, `WC_Logger`, `PrestaShopLogger`, PSR-3 |
 | AI        | OpenAI, Anthropic, Google, LangChain, pakiet `ai`; w PHP klient OpenAI i zapytania na znane adresy AI  |
 | analityka | Segment, PostHog, Mixpanel, Google Analytics                                                           |
-| HTTP      | `fetch`, axios, got, undici; `wp_remote_*`, cURL, Guzzle                                               |
+| HTTP      | `fetch`, axios, got, undici; `wp_remote_*`, cURL, Guzzle, klient HTTP Symfony                          |
 | usługi    | Stripe, PayU, Mailchimp, SMSAPI i inne z listy wyżej; każdy inny pakiet z nazwy                        |
 | plik      | `fs.writeFile`, strumienie; `file_put_contents`, `fwrite`, `fputcsv`                                   |
 | baza      | zapisy ORM; `$wpdb`, metadane WordPressa, `Db::getInstance()`                                          |
@@ -233,13 +262,16 @@ O maskowaniu decyduje to, co zostaje z wartości, tak samo w `flows` i w `pr`:
 | zostawia część: ostatnie cyfry, pierwszą literę, wszystko poza środkiem                                     | ścieżka z dopiskiem „maskowanie”        |
 | zakrywa jeden znak albo ucina najwyżej trzy znaki (`slice(1)`, `replace(/\d/, '*')`)                        | ścieżka bez maskowania: to cała wartość |
 | zakrywa cyfry w adresie e-mail albo w nazwisku                                                              | ścieżka bez maskowania                  |
+| zakrywa w numerze wszystko poza cyframi (`replace(/\D/g, '*')`, `preg_replace('/\D/', '*', …)`)             | ścieżka bez maskowania: cyfry zostały   |
+| szuka napisanego tekstu, a nie wzorca (`replace('\\d', '*')`, `str_replace('\d', '*', …)`)                  | ścieżka bez maskowania                  |
 
 Numerem jest tu pole o kategorii telefonu albo o nazwie takiej jak `telefon`, `pesel`, `nip`, `iban`, `konto`,
 `karta`. Gdy ktoś zdejmie pełne zakrycie, `pr` pokaże to jako nową ścieżkę.
 
 Z adresu e-mail sama domena (`email.split('@')[1]`, `substr(strrchr($e, '@'), 1)`, `explode('@', $e)[1]`,
 `const [, domena] = email.split('@')`, `replace(/^.*@/, '')`) nie jest danymi osoby i raport o niej milczy. Część
-przed `@` (`split('@')[0]`) to nadal osoba. Stonekeep nie sprawdza, czy domena nie jest prywatna (`jan-kowalski.pl`).
+przed `@` (`split('@')[0]`, `strtok($e, '@')`) to nadal osoba, a to, co znalazł `preg_match($wzorzec, $e, $m)`, jest
+kawałkiem adresu, chyba że wzorzec zaczyna się od `@`. Stonekeep nie sprawdza, czy domena nie jest prywatna (`jan-kowalski.pl`).
 W Pythonie tak samo: `email.split("@")[1]` i `[-1]`, `rsplit`, `partition("@")[2]`, `email[email.index("@") + 1:]`,
 `re.sub(r"^.*@", "", email)`, a maskę ocenia się po tym, co zostaje (`tel[2:]` to cała wartość, `tel[-3:]` to maska,
 `re.sub(r"\d", "*", tel)` nie zostawia nic).
@@ -253,6 +285,23 @@ Python nie ma stałych, więc za stałą uchodzi tu tylko nazwa pisana wielkimi 
 na najwyższym poziomie, i której żadna funkcja nie zmienia przez `global`. Plik ustawień (`settings.py`, `config.py`
 i podobne) oraz nazwy takie jak `DEBUG` nigdy stałą nie są. Wartości wpisanej z innego pliku (`modul.FLAGA = True`)
 Stonekeep nie widzi.
+
+Tak samo rozstrzyga:
+
+- porównanie dwóch stałych: `if (TRYB === Tryb.Pelny)` przy `const TRYB = Tryb.Cichy`, także gdy `TRYB` i `enum` są
+  w innym pliku, oraz porównanie stałej z napisanym tekstem albo liczbą. Parametr funkcji i pole obiektu stałą nie są;
+- stałą wyjętą z `module.exports = { WLACZONE: false }` innego pliku (`const { WLACZONE } = require('./ustawienia')`),
+  dopóki żaden wiersz projektu nie przypisuje niczego polu o tej nazwie. Pole czytane z samego obiektu
+  (`ustawienia.WLACZONE`) może się zmienić, więc taka gałąź zostaje;
+- stałą w `&&` i `||` w PHP: `if (SLEDZENIE && $w !== false)`;
+- stałe PHP w przestrzeniach nazw: `DEBUG` w `namespace Sklep\Magazyn` to stała tej przestrzeni, jeśli ją ma, a `\DEBUG`
+  to stała globalna. Dwie stałe o tej samej nazwie w dwóch przestrzeniach to dwie różne stałe;
+- pętlę `while (false)` oraz kod po `continue` i `break` w tym samym bloku. `do { … } while (false)` wykonuje się raz.
+
+Wartości `case` w `switch` Stonekeep nie rozstrzyga: czyta każdy przypadek.
+
+Trybu, którego nic w projekcie nie wybiera (`if (tryb === Tryb.Pelny)` przy parametrze `tryb`), Stonekeep nie pomija:
+wartość może przyjść z bazy, z ustawień albo z zapytania.
 
 **Funkcje, których nic nie wywołuje.** Funkcja modułu, która nie jest eksportowana i której nazwy nic w pliku nie
 używa, oraz metoda prywatna, której klasa nigdzie nie używa, mają w raporcie osobną część: „W funkcjach, których nic
@@ -274,7 +323,7 @@ swoje funkcje jako używane. Nazwy w plikach innych niż Python (YAML, szablony)
 
 Raport ma część „Zakres analizy”. Wymienia w niej, z liczbą i miejscem w kodzie:
 
-- pola, funkcje, haki i moduły, których nazwa powstaje w trakcie działania, oraz `eval`;
+- pola, funkcje, haki, kolejki, zdarzenia i moduły, których nazwa powstaje w trakcie działania, oraz `eval`;
 - dane przekazane do funkcji spoza projektu, których Stonekeep nie zna;
 - zapytania SQL wpisane w kodzie;
 - zbyt długie łańcuchy wywołań i zbyt głęboko zagnieżdżone funkcje;

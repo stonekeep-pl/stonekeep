@@ -41,7 +41,7 @@ const PDG = 'https://pipedrive.readme.io/docs';
 const WC = 'https://woocommerce.github.io/woocommerce-rest-api-docs/';
 
 const UNKNOWN_404 =
-  'Nothing found is reported as "not found", never as "not there", so a 404 of another meaning closes nothing';
+  'Nothing found is reported as "not found", never as "not there". A 404 without the documented body is unknown; where no body is documented, a copy after a 404 is refused instead of passing as empty';
 const NOT_CALLED = 'The write is refused in the program; it runs against the stand-in only';
 
 export const DEFINED_ASSUMPTIONS: Readonly<Record<string, readonly Assumption[]>> = {

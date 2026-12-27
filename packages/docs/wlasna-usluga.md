@@ -5,8 +5,9 @@ Ta strona jest dla agencji i software house'ów, które obsługują sklep korzys
 Najważniejsze na początek:
 
 - W usłudze opisanej przez Ciebie Stonekeep **niczego nie usuwa**. Znajduje, kopiuje i mówi, co ma zrobić człowiek. Wniosek zostaje otwarty, dopóki człowiek nie potwierdzi.
-- Stonekeep mówi wprost, że to definicja własna i niesprawdzona: przy uruchomieniu, w tabeli możliwości, w raporcie i w kopii danych.
-- Opis nie zawiera kodu ani kluczy. Program łączy się tylko przez `https` i tylko z adresem nazwanym w opisie.
+- Stonekeep mówi wprost, że to definicja własna i niesprawdzona: w `delete` i `export` przed pracą z usługą, w tabeli możliwości, w raporcie i w kopii danych.
+- Opis nie zawiera kodu ani kluczy. Program łączy się przez `https` z adresem nazwanym w opisie. Jedyny wyjątek to atrapa na tym komputerze (`apiBase` z adresem `127.0.0.1`, `localhost` albo nazwą kończącą się na `.test`), do której wolno iść także przez `http`.
+- **Własna usługa działa dopiero po zatwierdzeniu przez człowieka na tym komputerze** (krok 4). Opis i wpis przychodzą razem z repozytorium, więc sklonowany projekt sam z siebie niczego nie wyśle: Stonekeep najpierw pokazuje, dokąd pójdą zapytania, które sekrety (same nazwy) i jakie dane osoby, i pyta o zgodę.
 
 ## Krok 1: plik z opisem
 
@@ -216,34 +217,66 @@ Gdy adres stoi wewnątrz wyrażenia, jak wyżej, Stonekeep nie wysyła adresu ze
 ## Krok 2: sprawdzenie opisu bez sieci
 
 ```
-pnpm --filter @stonekeep/connectors build
-node packages/connectors/scripts/check-definition.mjs stonekeep.uslugi/moj-crm.json
+stonekeep uslugi sprawdz stonekeep.uslugi/moj-crm.json
 ```
 
-Polecenie niczego nie wywołuje w sieci. Sprawdza cały opis i wypisuje każdy błąd po polsku, z nazwą pola, na przykład:
+Polecenie niczego nie wywołuje w sieci i niczego nie zapisuje. Wypisuje każdy błąd po polsku, z nazwą pola i z tym, co wolno tam wpisać, na przykład:
 
 ```
-stonekeep.uslugi/moj-crm.json: błędów: 2
-  - host: niedozwolony zapis (znaki albo długość)
-  - record.find.paging: lista wymaga paging albo complete: true, gdy dokumentacja mówi, że usługa oddaje całą listę naraz
+stonekeep.uslugi/moj-crm.json: błędów: 1
+  - host: niedozwolony zapis. Dozwolone: sama nazwa hosta małymi literami, bez https:// i bez ścieżki, na przykład api.moj-crm.example; na początku może stać jedno {ustawienie}
+  To błędy pojedynczych pól. Zależności między polami (na przykład paging przy liście albo {id} w ścieżce) są sprawdzane dopiero, gdy każde pole z osobna jest poprawne, więc po poprawce sprawdzenie może pokazać kolejne.
 ```
 
-Kod wyjścia 0 oznacza poprawny opis, 1 błędy, 2 plik, którego nie da się odczytać. Ten sam opis jest sprawdzany jeszcze raz przy każdym uruchomieniu `stonekeep`: jeden błąd odrzuca cały plik, a odrzucony plik zatrzymuje polecenie.
+Błędy przychodzą więc w dwóch turach: najpierw pojedyncze pola, potem zależności między nimi, na przykład `record.find.paging: lista wymaga paging albo complete: true`. Sprawdzenie mówi, kiedy druga tura jest jeszcze przed Tobą.
+
+Poprawny opis może dostać uwagi. Najczęstsza dotyczy imienia i nazwiska: `"name": [["first_name", "last_name"]]` (para w podwójnych nawiasach) znaczy „te dwa pola razem to jedno imię i nazwisko”, a `"name": ["first_name", "last_name"]` znaczy „każde z tych pól osobno zawiera całe imię i nazwisko”. Druga postać przy osobnych polach nigdy się nie zgodzi i każdy wpis skończy się pytaniem do człowieka, dlatego sprawdzenie ją zauważa.
+
+Kod wyjścia 0 oznacza poprawny opis, 1 błędy, 2 plik, którego nie da się odczytać. Ten sam opis jest sprawdzany jeszcze raz przy każdym `delete` i `export` z usługami: jeden błąd odrzuca cały plik, a odrzucony plik zatrzymuje polecenie.
+
+### Pole `erase`
+
+Formularz opisu zna pole `record.erase` (metoda, ścieżka, kody powodzenia), bo tym samym formularzem opisane są usługi wbudowane, w których ścieżka usuwania jest ćwiczona na atrapach. W definicji własnej to pole **niczego nie włącza**: Stonekeep w takiej usłudze niczego nie usuwa, podaje krok ręczny z `manualPl`, a wniosek zostaje otwarty, dopóki człowiek nie potwierdzi. Możesz je pominąć; sprawdzenie przypomni o tym uwagą.
 
 ## Krok 3: wpis w stonekeep.connector.yaml
 
 ```yaml
 saas:
   - type: moj-crm
-    apiKey: env:MOJ_CRM_API_KEY
+    apiKey: env:USLUGA_MOJ_CRM_KEY
     identity: { email: { column: email }, name: { column: full_name } }
 ```
 
-Klucz podajesz jak zawsze przez `env:` albo `file:`, nigdy w pliku z opisem. Usługa szukana po numerze telefonu dostaje w `identity` kolumnę `phone` zamiast `email`.
+Sekret własnej usługi to zawsze zmienna środowiska o nazwie zaczynającej się od `USLUGA_<ID>_`, gdzie `<ID>` to `id` usługi wielkimi literami, a każdy inny znak to `_` (dla `moj-crm`: `USLUGA_MOJ_CRM_`). Inna zmienna, adres bazy albo plik (`file:`) są odrzucane, zanim cokolwiek zostanie odczytane: opis i wpis mogą pochodzić z cudzego repozytorium, więc nie mogą sięgać po sekrety innych usług. Usługa szukana po numerze telefonu dostaje w `identity` kolumnę `phone` zamiast `email`.
+
+## Krok 4: zatwierdzenie na tym komputerze
+
+```
+stonekeep uslugi zatwierdz moj-crm
+```
+
+Polecenie pokazuje, dokąd pójdą zapytania, które sekrety (same nazwy, nigdy wartości) i jakie dane osoby, a potem pyta o zgodę. Zgoda jest zapisana poza projektem, w ustawieniach użytkownika (`%APPDATA%\stonekeep` w Windows, `~/.config/stonekeep` w pozostałych systemach, albo folder ze zmiennej `STONEKEEP_CONFIG_DIR`), i dotyczy dokładnie tego pliku opisu, tego wpisu w `stonekeep.connector.yaml` i tego folderu projektu. Po każdej zmianie jednego z nich Stonekeep pyta ponownie.
+
+Bez zatwierdzenia `delete` i `export` z własną usługą zatrzymują się, także w próbie na sucho, zanim odczytają jakikolwiek sekret. W terminalu zadają to samo pytanie od razu; w skrypcie i w CI odmawiają i podają powyższe polecenie. Zatwierdzić może tylko człowiek w terminalu.
+
+## Próba na atrapie
+
+Zanim podasz prawdziwy klucz, możesz sprawdzić opis na własnej atrapie, czyli małym serwerze na tym komputerze, który odpowiada tak, jak dokumentacja usługi. Dopisz do wpisu adres atrapy:
+
+```yaml
+saas:
+  - type: moj-crm
+    apiKey: env:USLUGA_MOJ_CRM_KEY
+    apiBase: http://127.0.0.1:8787
+    identity: { email: { column: email }, name: { column: full_name } }
+```
+
+`apiBase` przyjmuje tylko ten komputer (`127.0.0.1`, `localhost`) albo nazwę kończącą się na `.test`. Atrapą może być dowolny serwer, na przykład kilka linii w Node, który na `GET /v1/contacts?email=...` odpowiada `{"items": [...]}` z jednym zmyślonym kontaktem. Ustaw zmienną `USLUGA_MOJ_CRM_KEY` na dowolny zmyślony tekst, zatwierdź usługę (krok 4; zmiana `apiBase` to zmiana wpisu, więc potem zatwierdzasz jeszcze raz) i uruchom `stonekeep delete --dry-run` oraz `stonekeep export --with-providers` dla osoby z atrapy. Sprawdź też odpowiedzi, których nie chcesz zobaczyć jako „nie znaleziono”: pustą listę, błąd 500 i odpowiedź w innej postaci.
 
 ## Czego się spodziewać
 
 - Sam adres e-mail nie dowodzi, czyj to wpis: musi się zgadzać także imię i nazwisko. Gdy się nie zgadza albo wpisów jest kilka, Stonekeep zatrzymuje się i pyta człowieka. Przy numerze telefonu pyta zawsze, gdy nie ma zgodnego imienia i nazwiska, bo jeden numer ma często cała rodzina albo firma.
-- Brak wyniku wyszukiwania to „nie znaleziono”, a nie „nie ma”: nikt nie wie, jak cudza usługa porównuje adresy.
-- Odpowiedź w innej postaci niż opisana kończy się jako „nie wiadomo, sprawdź ręcznie”, nigdy jako wykonane.
+- Brak wyniku wyszukiwania Stonekeep nazywa „nie znaleziono” i dodaje, że to nie dowód, że usługa nie ma danych tej osoby: nikt nie wie, jak cudza usługa porównuje adresy. „Nie znaleziono” pada tylko po odpowiedzi dokładnie w opisanej postaci pustego wyniku (pusta lista, opisany kod `nothing` albo odpowiedź 404 z treścią podaną w `notFound` przez `codeAt` i `code` albo `keyAt`).
+- Każda inna odpowiedź kończy się jako „nie wiadomo, sprawdź ręcznie”: odpowiedź 404 bez opisanej treści (tak samo odpowiada zły adres albo pośrednik), wpis bez czytelnego adresu, błąd wewnątrz odpowiedzi 200, liczba wyników (`totalAt`) inna niż liczba odczytanych wpisów. Sprawdziliśmy to na atrapach dla postaci wymienionych w testach; nie twierdzimy, że znamy każdą odpowiedź każdej usługi.
+- Teksty opisu (`labelPl`, `missingPl`, `manualPl` i pozostałe) muszą mieścić się w jednej linii, bez znaków sterujących. Opis z takim znakiem jest odrzucany, a przy wypisywaniu znaki te są pokazywane jako `\u000a`, żeby plik nie mógł dopisać do terminala własnej linii.
 - `id` nie może być nazwą usługi wbudowanej.

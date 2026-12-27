@@ -47,6 +47,7 @@ export const idosell: ServiceModule = {
           size: 100,
         },
         nothing: { at: 'errors.faultCode', code: 2 },
+        totalAt: 'resultsNumberAll',
         result: 'list',
         rowsAt: 'clientsResults',
         fields: {

@@ -26,7 +26,7 @@ export const brevo: ServiceDefinitionInput = {
       path: '/v3/contacts/{value}',
       query: { identifierType: 'email_id' },
       result: 'one',
-      notFound: { status: 404 },
+      notFound: { status: 404, keyAt: 'message' },
       fields: {
         id: 'id',
         value: ['email'],
@@ -44,7 +44,7 @@ export const brevo: ServiceDefinitionInput = {
       path: '/v3/contacts/{id}',
       query: { identifierType: 'contact_id' },
       idAt: 'id',
-      notFound: { status: 404 },
+      notFound: { status: 404, keyAt: 'message' },
     },
     missingPl: [
       'treść i logi wiadomości transakcyjnych wysłanych na ten adres (Transactional, Logs)',

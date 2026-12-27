@@ -40,6 +40,8 @@ export const hubspot: ServiceModule = {
         pagingIn: 'body',
         result: 'list',
         rowsAt: 'results',
+        totalAt: 'total',
+        fault: { at: 'status', code: 'error' },
         paging: {
           kind: 'cursor',
           param: 'after',

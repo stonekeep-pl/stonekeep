@@ -7,6 +7,25 @@ and the audit stand on them, there is a connector for BaseLinker, and one page c
 [not-covered.md](packages/docs/not-covered.md), [dpia.md](packages/docs/dpia.md) and
 [audyt.md](packages/docs/audyt.md); the example of the last two is `examples/sklep-rumianek`.
 
+### Services of a project: approval, exact answers
+
+- **An own service runs only after a person on this computer approved it.** A cloned project could describe a service
+  of its own, name any secret of this computer in `stonekeep.connector.yaml` and have it sent, with a person's address,
+  to a host it chose, already in a dry run. Now `delete` and `export` refuse such a service until
+  `stonekeep uslugi zatwierdz <id>` was answered with a yes in a terminal. The approval lies outside the project, is
+  tied to the description file, the entry and the folder, and shows the address, the names of the secrets and the data
+  that go there. **Breaking for own services:** the secret has to be a variable named `USLUGA_<ID>_...`; `file:` and
+  other variables are refused.
+- **A shop on its own domain has to be named outside the project** also for the described services: WooCommerce, and
+  IdoSell or Livespace outside `idosell.com` and `livespace.io`, need `STONEKEEP_TRUSTED_HOSTS`. BaseLinker joins the
+  same rule.
+- "Nobody found" is said only for the documented form of an empty answer. A 404 without the documented body, a record
+  without a readable address, an error inside a 200 and a total that differs from what was read end as "nie wiadomo,
+  sprawdź ręcznie". `export` no longer prints "nie ma danych tej osoby".
+- Texts of a description must be one line; addresses are compared composed and with the domain in ASCII; a miss for a
+  nine-digit number says that it was read as a Polish one.
+- New command `stonekeep uslugi sprawdz <plik>`: the check of a description, with what each field allows.
+
 ### The check of a change in a project without a schema
 
 - `stonekeep pr` judges the code of a service, plugin or front end that has no schema of its own, by names, with or
@@ -327,6 +346,29 @@ One table for all of them, in Polish: [bazy.md](packages/docs/bazy.md). PostgreS
   passed is "40 dni po terminie", with the nearest term ahead beside it. A field of a special category (Art. 9) is
   never counted as having its purpose in the record unless the activity names the field and a condition of
   Art. 9(2); it has its own line and its own next step. The page prints `stonekeep request-status <raport.json>`.
+- **An exception that has ended is no decision.** A way that an ended exception used to cover stands against the ban
+  again: it is counted in "Dziś w kodzie bez decyzji" as one thing with both facts (the way, and the day the exception
+  ended), not as a second thing "wyjątek po terminie". An exception that ends today still holds. An ended exception
+  for a way the code no longer has is a leftover in the rules, in its own group, with one step: remove it.
+- **Matters, not items.** "N spraw czeka na człowieka" counts what one person settles in one go: twelve answers of the
+  assessment that the project has outgrown are one matter of size 12, fields whose purpose is in the record are one,
+  the other undecided fields are one for each table. The number of items stands beside it and the full list stays
+  below. In the JSON each group of `waiting` keeps `items` and gains `matters` (`text`, `size`); an item may have
+  `cause` and `ended`, a thing of `standing` may have `exception`. Nothing was renamed.
+- **No big zero where nobody looked.** The row of the assessment leads with the answers to assess again when there are
+  any, or with the risks that have no assessment; the row of the audit says "9 z 22 punktów audytu z aktualną
+  odpowiedzią" when no action is open but points have no answer of today; the survey leads with "1 z 20 pytań ankiety
+  z odpowiedzią"; with no field in the map, purpose and owner are "brak danych"; with no code read and nothing else
+  waiting, the first cell says "nie wiadomo". With no file of code read (Ruby, Go, no section `flows`), "Dziś w kodzie
+  bez decyzji" is "brak danych, bo program nie przeczytał tu żadnego pliku kodu", and `standing` in the JSON is
+  `{ missing, why }` with no list and no number; it used to be a zero with "Kodu nie czytano". A period without any
+  change says "nie było zmian", not "0 of 0".
+- Plainer words on the page: "do decyzji człowieka" (was "z pytaniem do człowieka"), "do sprawdzenia, czy to dane
+  osobowe" (was "do rozstrzygnięcia"), "dozwolone pisemną decyzją", "wpisane do mapy danych", "dane wrażliwe (art. 9),
+  których rejestr czynności jeszcze nie opisuje". The count of today's code names whose rule it is: a ban from the
+  rules of the project, or the built-in rule of the program for grave data. Where code was not read, the page names
+  the project. The replay is described as "Program przeszedł tę historię dziś i ocenił każdą dawną zmianę tak, jak
+  ocenia nowe".
 
 ### Review of changes
 
@@ -379,6 +421,61 @@ the same thing as for code: the field, the recipient, the file and line, and for
 - Still not read: Kubernetes and Helm files, hosting panels, PowerShell and `.bat`, a script that is given its
   address or file as an argument, mail and pipes inside a command written in the code, a variable holding a bare host
   without `https://`, scenarios of Zapier, Pipedream and Power Automate.
+
+### Flows: a job and its worker, an event and its listener, a whole row
+
+Three kinds of real paths that an outside reviewer found missing. The rules are in
+[flows.md](packages/docs/flows.md#co-jest-śledzone).
+
+- **A queue joins by its name.** What goes in at `queue.add('name', data)` comes out at `job.data` of the worker:
+  Bull (`process`, also by job name), BullMQ (`new Worker`), `@nestjs/bull` (`@Processor`, `@Process`,
+  `@InjectQueue`), Agenda (`define`), pg-boss (`work`). In PHP `Job::dispatch($a)` of Laravel makes the job, so
+  `handle()` sees what it was made of, and `as_enqueue_async_action('hook', [$a])` and the other functions of Action
+  Scheduler call the functions of the hook. The HTTP client that Symfony injects (`HttpClientInterface`) is an HTTP
+  sink, so a Messenger handler that sends with it is a path.
+- **An event joins by its name.** `emitter.emit('name', data)` reaches the functions of `on`, `once` and
+  `addListener`, also where the emitter is the base of a class of the project, and the methods with `@OnEvent('name')`
+  of NestJS.
+- **A queue of the company is a stop on the way, no recipient.** `queue.add(…)` of Bull and BullMQ, `agenda.now(…)`,
+  `boss.send(…)` were reported as an unknown recipient "pakiet bullmq"; in PHP `dispatch(new Job(…))`,
+  `Queue::push(…)`, `$bus->dispatch(new Message(…))` left a note about an unknown call. They are silent now: the path
+  is what the worker does. A hosted queue such as SQS stays a recipient, and so does a queue whose Redis is
+  written at the queue as a host of another company (`new Queue('x', 'rediss://kolejka.partner.example:6380')`,
+  `{ connection: { host: … } }`). A connection kept in another file or in a variable of the server is not read here,
+  and a worker in another repository is not seen.
+- **A name that the code computes is a gap, never a guess.** New places in "Zakres analizy": `dynamic_queue` ("nazwa
+  kolejki albo zadania powstaje w trakcie działania…") and `dynamic_event`.
+- **A whole row of a table without a schema is one question.** `SELECT *` from a table that no schema file describes,
+  sent whole to an AI service, analytics or another company, also through a wrapper of the project, was silent. It is
+  one entry for a person now: "cały wiersz tabeli X". A table that the schema describes gives its personal columns as
+  before, and nothing when it has none. `analysePaths` learns the tables from `unassessed.described`
+  (`describedTables(scan)`); without it nothing is asked.
+
+### Flows: covers that cover nothing, pieces that are still the person
+
+- A pattern for everything but digits (`replace(/\D/g, '*')`, `preg_replace('/\D/', '*', …)`) leaves every digit of
+  a number: listed without "maskowanie". A written text in place of a pattern (`replace('\\d', '*')`,
+  `str_replace('\d', '*', …)`) covers no digit: also without. `substr_replace($k, str_repeat('*', …), 0, -4)` is a
+  mask of a part and listed with "maskowanie"; it was listed as the whole value.
+- `strtok($email, '@')` is the part with the person; it was an unknown call. What `preg_match($pattern, $text, $m)`
+  and `preg_match_all` found is a piece of the text; `$m[0]` was nothing. A pattern that begins at the `@` finds the
+  domain.
+
+### Flows: what the code settles, across files
+
+- **A comparison of two constants settles a branch.** `if (TRYB === Tryb.Pelny)` with `const TRYB = Tryb.Cichy`, also
+  from another file; members of a TypeScript enum, written texts and numbers. A parameter or a member of an object is
+  no constant, so a mode that nothing in the project selects is still read: it may come from a database or a request.
+- **A constant copied out of a plain `module.exports`.** `const { WLACZONE } = require('./ustawienia')` with
+  `module.exports = { WLACZONE: false }` there, while no line of the project writes a member of that name.
+  `ustawienia.WLACZONE` read from the object itself stays open.
+- **PHP constants know their namespace.** `const DEBUG` in two namespaces were one name defined twice, so neither
+  settled anything: that was why `if (DEBUG)` and `if (\DEBUG)` stayed reported. `DEBUG` in a namespace is the
+  constant of that namespace when it has one, `\DEBUG` the global one.
+- **A constant inside `&&` and `||` of PHP**, `while (false)`, and code behind `continue` and `break` in the same
+  block. `do { … } while (false)` runs once.
+- **Fixed: a `case` of a `switch` is never settled by its own value.** Since the first part of this work `case 0:` and
+  `case false:` counted as a branch under a false constant and their bodies were not read.
 
 ### Flows: fewer false alarms, and nothing real dropped for them
 

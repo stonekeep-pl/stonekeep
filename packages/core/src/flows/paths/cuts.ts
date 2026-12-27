@@ -11,6 +11,8 @@ export type Says =
   | 'at'
   /** A pattern for every digit of the text. */
   | 'digits'
+  /** A pattern for everything that is no digit: the digits of the text stay, each of them. */
+  | 'not_digits'
   /** A pattern for every character of the text. */
   | 'all'
   /** A pattern from the beginning of the text up to its `@`: without it only the domain is left. */
@@ -25,6 +27,7 @@ export type Says =
 const ONE_DIGIT = String.raw`(?:\\d|\[0-9\]|\[\\d\]|\[\[:digit:\]\])`;
 const ANY = String.raw`(?:\.|\[\\s\\S\]|\[\\S\\s\]|\[\^\]|\\w|\[\\w\\W\])`;
 const DIGITS = new RegExp(`^${ONE_DIGIT}\\+?$`);
+const NOT_DIGITS = /^(?:\\D|\[\^0-9\]|\[\^\\d\]|\[\^\[:digit:\]\])\+?$/;
 const ALL = new RegExp(`^${ANY}\\+?$`);
 const WHOLE = new RegExp(String.raw`^\^?${ANY}[+*]\$?$`);
 const TO_AT = /^\^?(?:\.[*+]\??|\[\^@\][*+])@$/;
@@ -38,6 +41,7 @@ export function patternSays(pattern: string, isGlobal: boolean): Says {
   if (WHOLE.test(pattern)) return 'all';
   if (isGlobal && ALL.test(pattern)) return 'all';
   if (isGlobal && DIGITS.test(pattern)) return 'digits';
+  if (NOT_DIGITS.test(pattern)) return 'not_digits';
   return isGlobal || UNBOUNDED.test(pattern) ? 'wide' : 'narrow';
 }
 

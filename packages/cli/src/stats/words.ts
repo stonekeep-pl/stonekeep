@@ -49,9 +49,9 @@ export const LABELS = {
   stopped: ['zatrzymana', 'zatrzymane', 'zatrzymanych'],
   checked: ['sprawdzona', 'sprawdzone', 'sprawdzonych'],
   changesAsked: [
-    'zmiana z pytaniem do człowieka',
-    'zmiany z pytaniem do człowieka',
-    'zmian z pytaniem do człowieka',
+    'zmiana do decyzji człowieka',
+    'zmiany do decyzji człowieka',
+    'zmian do decyzji człowieka',
   ],
   changesClean: ['zmiana bez uwag', 'zmiany bez uwag', 'zmian bez uwag'],
   incomplete: ['porównanie niepełne', 'porównania niepełne', 'porównań niepełnych'],
@@ -84,9 +84,9 @@ export const LABELS = {
     'dni po terminie odpowiedzi, najstarszy otwarty wniosek',
   ],
   againstRules: [
-    'rzecz w dzisiejszym kodzie wbrew zasadom, bez zapisanej decyzji',
-    'rzeczy w dzisiejszym kodzie wbrew zasadom, bez zapisanej decyzji',
-    'rzeczy w dzisiejszym kodzie wbrew zasadom, bez zapisanej decyzji',
+    'miejsce w dzisiejszym kodzie wbrew zakazowi albo regule, bez zapisanej decyzji',
+    'miejsca w dzisiejszym kodzie wbrew zakazowi albo regule, bez zapisanej decyzji',
+    'miejsc w dzisiejszym kodzie wbrew zakazowi albo regule, bez zapisanej decyzji',
   ],
   filesUnread: [
     'plik nieodczytany: tego, co w nim jest, nie ma w liczbach poniżej',
@@ -289,9 +289,9 @@ export const LABELS = {
     'szczególnych kategorii (art. 9)',
   ],
   openNamesShort: [
-    'kolumna albo tabela do rozstrzygnięcia',
-    'kolumny albo tabele do rozstrzygnięcia',
-    'kolumn albo tabel do rozstrzygnięcia',
+    'do sprawdzenia, czy to dane osobowe',
+    'do sprawdzenia, czy to dane osobowe',
+    'do sprawdzenia, czy to dane osobowe',
   ],
   daysToClose: [
     'dzień do zamknięcia (mediana)',

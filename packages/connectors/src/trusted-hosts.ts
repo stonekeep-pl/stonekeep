@@ -5,6 +5,8 @@
  * address of the provider or this computer; another one has to be named outside the project.
  */
 import { StonekeepError } from '@stonekeep/core';
+import { definedHost } from './defined/connector.js';
+import { BUILTIN_DEFINITIONS } from './defined/index.js';
 
 /** Comma-separated hosts, for a custom domain of Auth0 or an own proxy. */
 export const TRUSTED_HOSTS_VARIABLE = 'STONEKEEP_TRUSTED_HOSTS';
@@ -17,7 +19,41 @@ const OF_PROVIDER: ReadonlyMap<string, readonly string[]> = new Map([
   ['przelewy24', ['secure.przelewy24.pl', 'sandbox.przelewy24.pl']],
   ['getresponse', ['api.getresponse.com']],
   ['fakturownia', ['.fakturownia.pl']],
+  ['baselinker', ['api.baselinker.com']],
 ]);
+
+/**
+ * The described services whose entry names a whole host. The provider's own domain from its
+ * documentation, where there is one; a shop on its own domain has to be named outside the project.
+ */
+const OF_TENANT: Readonly<Record<string, readonly string[]>> = {
+  idosell: ['.idosell.com'],
+  livespace: ['.livespace.io'],
+  woocommerce: [],
+};
+
+const DESCRIBED = new Map(BUILTIN_DEFINITIONS.map((d) => [d.id, d]));
+
+/** For a described service: the address its entry leads to, and the hosts the description allows. */
+function described(
+  type: unknown,
+  entry: Record<string, unknown>,
+): { written: string; allowed: readonly string[] } | undefined {
+  const d = typeof type === 'string' ? DESCRIBED.get(type) : undefined;
+  if (d === undefined) return undefined;
+  const whole = /^\{(\w+)\}$/.exec(d.host)?.[1];
+  const part = /^\{\w+\}(\..+)$/.exec(d.host)?.[1];
+  return {
+    written:
+      typeof entry['apiBase'] === 'string' ? entry['apiBase'] : `https://${definedHost(d, entry)}`,
+    allowed:
+      whole !== undefined
+        ? (d.settings[whole]?.oneOf ?? OF_TENANT[d.id] ?? [])
+        : part !== undefined
+          ? [part]
+          : [d.host],
+  };
+}
 
 /** `.test` and `.localhost` are reserved: no server on the internet has such a name. */
 const THIS_COMPUTER = ['127.0.0.1', '[::1]', 'localhost', '.localhost', '.test'];
@@ -40,9 +76,11 @@ export function refuseForeignHosts(
   entries.forEach((entry, i) => {
     if (typeof entry !== 'object' || entry === null) return;
     const { type, apiBase, domain } = entry as Record<string, unknown>;
-    const provider = typeof type === 'string' ? OF_PROVIDER.get(type) : undefined;
+    const byDescription = described(type, entry as Record<string, unknown>);
+    const provider =
+      byDescription?.allowed ?? (typeof type === 'string' ? OF_PROVIDER.get(type) : undefined);
     if (provider === undefined) return;
-    const written = type === 'auth0' ? domain : apiBase;
+    const written = byDescription?.written ?? (type === 'auth0' ? domain : apiBase);
     if (typeof written !== 'string') return;
     if (type === 'auth0' && !/^[a-z0-9.-]+$/i.test(written)) return; // no host at all: refused by the schema
     let url: URL;

@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { StonekeepError } from '@stonekeep/core';
 import type { ConnectorRegistry } from '../registry.js';
 import { definedPlugin } from './connector.js';
-import { parseServiceDefinition, type ServiceDefinition } from './schema.js';
+import { oneLine, parseServiceDefinition, type ServiceDefinition } from './schema.js';
 
 export const OWN_DEFINITIONS_FOLDER = 'stonekeep.uslugi';
 const MAX_FILES = 50;
@@ -27,21 +27,22 @@ export function readOwnDefinitions(projectDir: string): ServiceDefinition[] {
   if (names.length > MAX_FILES) refuse(`more than ${MAX_FILES} files (za dużo plików)`);
   return names.map((name) => {
     const file = join(dir, name);
-    if (statSync(file).size > MAX_BYTES) refuse(`${name} is too large (plik jest za duży)`);
+    if (statSync(file).size > MAX_BYTES)
+      refuse(`${oneLine(name)} is too large (plik jest za duży)`);
     let raw: unknown;
     try {
       raw = JSON.parse(readFileSync(file, 'utf8'));
     } catch {
-      return refuse(`${name} is not JSON (to nie jest poprawny JSON)`);
+      return refuse(`${oneLine(name)} is not JSON (to nie jest poprawny JSON)`);
     }
     const parsed = parseServiceDefinition(raw);
     if (!parsed.ok)
       return refuse(
-        `${name} is refused (definicja usługi odrzucona):\n${parsed.problems.map((p) => `    - ${p}`).join('\n')}`,
+        `${oneLine(name)} is refused (definicja usługi odrzucona):\n${parsed.problems.map((p) => `    - ${p}`).join('\n')}`,
       );
     if (`${parsed.definition.id}.json` !== name)
       return refuse(
-        `${name}: the file has to be named after its id, ${parsed.definition.id}.json (nazwa pliku musi być taka jak id)`,
+        `${oneLine(name)}: the file has to be named after its id, ${parsed.definition.id}.json (nazwa pliku musi być taka jak id)`,
       );
     return parsed.definition;
   });

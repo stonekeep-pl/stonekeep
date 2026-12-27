@@ -425,6 +425,7 @@ Zmiany i raporty dla klienta
   przejrzystosc        Informacja o przetwarzaniu a mapa danych: powiązania, różnice, przeglądy
   panel plik|odpowiedzi  Pliki dla panelu agencji i z panelu; nic nie jest wysyłane
   statystyki [foldery] Strona z liczbami: co zatrzymano, co czeka na ludzi, ile pól; z plików i historii git
+  uslugi sprawdz|zatwierdz  Własny opis usługi: sprawdzenie pliku i zgoda na jej użycie na tym komputerze
 
 Dokumenty
   porady [folder]      Porady RODO dla tego projektu, z numerami artykułów
