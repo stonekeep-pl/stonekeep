@@ -185,6 +185,10 @@ function entrySchema(d: ServiceDefinition) {
     });
 }
 
+/** The host an entry of this service leads to. */
+export const definedHost = (d: ServiceDefinition, entry: Record<string, unknown>): string =>
+  hostOf(d, entry);
+
 const hostOf = (d: ServiceDefinition, entry: Json): string =>
   d.host.replace(/\{(\w+)\}/g, (_, name: string) => {
     const v = entry[name];

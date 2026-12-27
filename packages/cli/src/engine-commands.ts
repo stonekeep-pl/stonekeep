@@ -1417,6 +1417,7 @@ async function runDelete(
     await import('@stonekeep/connectors');
   const { config, ledgerPath, retentionRulesPath } = ctx.connector;
   const projectDir = dirname(connectorPath);
+  await (await import('./uslugi-command.js')).approveOwnServices(config.saas, projectDir, io);
   const saas = await createSaasConnectors(config.saas, io.env, { projectDir });
   for (const line of ownServiceNoticePl(projectDir, saas)) io.stderr(`${line}\n`);
   const retention = retentionFrom(retentionRulesPath, flags, io);
@@ -1776,6 +1777,9 @@ export async function runEngineCommand(
               dirname(connectorPath),
               passwordIn(io.env[now.connector.config.connection.urlEnv]),
             );
+            await (
+              await import('./uslugi-command.js')
+            ).approveOwnServices(saas, dirname(connectorPath), io);
             providers = await copyFromProviders({
               database: copy,
               saas: await createSaasConnectors(saas, io.env, {

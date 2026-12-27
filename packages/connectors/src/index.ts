@@ -14,6 +14,19 @@ import { przelewy24Plugin } from './plugins/przelewy24.js';
 import { stripePlugin } from './plugins/stripe.js';
 import { ConnectorRegistry } from './registry.js';
 import { defaultSecretResolver } from './secrets.js';
+import { assertOwnApproved } from './defined/approval.js';
+
+export {
+  approvalCardPl,
+  approvalFile,
+  approvalNeeds,
+  approveCommand,
+  oneLine,
+  ownSecretPrefix,
+  recordApproval,
+  unapproved,
+  type ApprovalNeed,
+} from './defined/approval.js';
 import type { PluginContext, SaasConnector } from './types.js';
 
 export * from './types.js';
@@ -155,6 +168,14 @@ export function createSaasConnectors(
       : createProjectRegistry(projectDir),
     ...ctx
   } = options;
+  // an own service of the project runs only in the form a person on this computer has approved
+  if (projectDir !== undefined) {
+    try {
+      assertOwnApproved(entries, env, projectDir);
+    } catch (error) {
+      return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+    }
+  }
   return registry.createAll(entries, {
     secrets: ctx.secrets ?? defaultSecretResolver(env),
     ...ctx,
