@@ -19,7 +19,14 @@ const temps: string[] = [];
 afterAll(() => temps.forEach((t) => rmSync(t, { recursive: true, force: true })));
 
 /** Downloaded only by people who use the command that needs it. */
-const OPTIONAL = ['@anthropic-ai/sdk', '@faker-js/faker', 'better-sqlite3', 'mysql2', 'pg'];
+const OPTIONAL = [
+  '@anthropic-ai/sdk',
+  '@faker-js/faker',
+  'better-sqlite3',
+  'mongodb',
+  'mysql2',
+  'pg',
+];
 
 interface Manifest {
   dependencies?: Record<string, string>;
@@ -54,7 +61,7 @@ describe('what the first run downloads', () => {
 
   it('names the others as optional peers, so npm does not fetch them', () => {
     for (const [name, peers] of [
-      ['core', ['@faker-js/faker', 'better-sqlite3', 'mysql2', 'pg']],
+      ['core', ['@faker-js/faker', 'better-sqlite3', 'mongodb', 'mysql2', 'pg']],
       ['ai', ['@anthropic-ai/sdk']],
     ] as const) {
       const m = manifest(name);
@@ -115,11 +122,15 @@ describe('what a start loads', () => {
     // 46 with parsers/marks.ts: the scanner tells with it whether a file too large to parse is a schema.
     // 54 with the readers of Laravel migrations, Doctrine and Drizzle (five files in parsers/) and the PHP
     // parser they share with the code analysis (flows/paths/php: ast, lexer, parser). A scan reads with them.
+    // 59 with the readers of dbt, Mongoose and MongoDB validators, the JavaScript literals they share and the
+    // SQL of other warehouses (parsers/{dbt,mongoose,mongo-validator,js-literal,sql-other}.ts). A scan reads with
+    // them; the engine, SQLite and the MongoDB adapter stay out, as the lines above require.
     // of the code analysis itself nothing but its section of the settings
     expect(
       files.filter((f) => /\/flows\//.test(f) && !/\/flows\/(?:config\.ts$|paths\/php\/)/.test(f)),
     ).toEqual([]);
-    expect(files.length).toBeLessThanOrEqual(54);
+    expect(files.filter((f) => /\/mongo\//.test(f))).toEqual([]);
+    expect(files.length).toBeLessThanOrEqual(59);
   });
 
   it.each([

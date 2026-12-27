@@ -31,6 +31,7 @@ import { nameOfProject } from './project-name.js';
 import { CI_PACKAGE, checkedPaths, gitlabJob, planWorkflow } from './ci.js';
 import { aheadOf, fromKit, speaking, versionFor } from './hint.js';
 import { parserProblemPl } from './parser-pl.js';
+import { mongoSeenEn, mongoSeenPl, mongoSigns } from './mongo-signs.js';
 import { sqliteSeenEn, sqliteSeenPl } from './sqlite-pl.js';
 import { sqliteSigns } from './sqlite-signs.js';
 import { decisionsLeft, openLines, unknownCategoryLines } from './scan-text.js';
@@ -747,6 +748,7 @@ function init(path: string, flags: InitFlags, io: Io): number {
     ? []
     : [t.step2(shown(join(root, ROPA_FILENAME)), at), t.step4(at), t.step5(at)];
   const sqlite = flags.dryRun ? [] : sqliteSigns(root, lang === 'en');
+  const mongo = flags.dryRun ? [] : mongoSigns(root, lang === 'en');
   const numbered = (list: readonly string[], from: number): string =>
     list.map((s, i) => `  ${from + i}. ${s}\n`).join('');
   io.stdout(
@@ -757,6 +759,10 @@ function init(path: string, flags: InitFlags, io: Io): number {
       (flags.dryRun || sqlite.length === 0
         ? ''
         : `\n${(lang === 'en' ? sqliteSeenEn : sqliteSeenPl)(sqlite.map(printable))}\n`) +
+      // The same for MongoDB: one paragraph, and only where the project shows it.
+      (mongo.length === 0
+        ? ''
+        : `\n${(lang === 'en' ? mongoSeenEn : mongoSeenPl)(mongo.map(printable))}\n`) +
       `\n${t.disclaimer}\n`,
   );
   return 0;
