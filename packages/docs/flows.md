@@ -59,8 +59,14 @@ CRM_URL)”. Pytania nie ma, gdy host jest ten sam co wcześniej, ma własny wpi
 `pr` czyta też adresy z plików `.env`, `.env.production` i podobnych, gdy zmiana je dotyka. Jeśli plik wpisuje do
 zmiennej inny host zewnętrzny niż wcześniej, a przez tę zmienną wychodzą dane osobowe, raport podaje ten host jako
 nowego odbiorcę, wskazuje wiersz pliku i dopisuje, że z kodu nie widać, czy serwer ten plik czyta. Gdy przez zmienną
-nie wychodzą żadne dane osobowe, które Stonekeep znalazł, zostaje jeden wiersz w „Nie sprawdzono”. Plików z przykładami
-i plików do testów (`.env.example`, `.env.sample`, `.env.test` i podobnych) Stonekeep tak nie czyta.
+nie wychodzą żadne dane osobowe, które Stonekeep znalazł, zostaje jeden wiersz w „Nie sprawdzono”. Plików do testów
+(`.env.test`, `.env.ci`) Stonekeep nie czyta.
+
+Inaczej `pr` traktuje pliki, które trafiają do repozytorium po to, żeby powiedzieć, jak ustawić serwer: `.env.example`
+i podobne, `docker-compose.yml`, `ENV` w pliku `Dockerfile` oraz `env` i `variables` w pliku CI. Gdy taki plik podaje dla
+zmiennej adres zewnętrznej firmy, `pr` używa tego hosta tak, jak adresu wpisanego w kodzie, także gdy plik się nie
+zmienił. Wartość przykładowa (`example.com`, `localhost`, nazwa usługi z `docker-compose`) niczego nie dowodzi. Samo
+`flows` tych plików nie czyta. Szczegóły: [Dane, które wychodzą obok kodu](zmiany.md#dane-które-wychodzą-obok-kodu).
 
 Adres `ws://` albo `wss://` to też adres: przy `WebSocket`, pakiecie `ws` i `socket.io-client` odbiorcą jest host,
 z którym program się łączy. Zakres `100.64.0.0/10` (sieć operatora, Tailscale) jest adresem wewnętrznym, tak jak
@@ -239,9 +245,9 @@ Znamy też miejsca, w których raport milczy albo mówi za mało. Sprawdź je sa
   Przy polach z mapy danych raport podaje wtedy nazwę zmiennej, a wpis w `targets` dla tej nazwy wystarcza, żeby `pr`
   nie zapytał o ten host;
 - adres domyślny podany inaczej, np. jako wartość domyślna parametru funkcji albo w schemacie biblioteki ustawień;
-- adres w innym pliku z ustawieniami serwera niż `.env`, np. w `docker-compose.yml`, w ustawieniach hostingu albo
-  w panelu. Stonekeep ich nie czyta, więc `pr` o nic wtedy nie pyta. To samo dotyczy pliku `.env`, którego nie ma
-  w repozytorium;
+- adres w ustawieniach hostingu, w panelu, w plikach Kubernetes albo w pliku `.env`, którego nie ma w repozytorium.
+  Stonekeep ich nie czyta, więc `pr` pyta wtedy tylko o nazwę zmiennej. Adres z `.env.example`, `docker-compose.yml`,
+  pliku `Dockerfile` i pliku CI czyta `pr`, a `flows` nie;
 - adres wpisany do zmiennej serwera obiektem, którego kod nie pokazuje, np. `Object.assign(process.env, wczytaj())`;
 - klient pakietu spoza listy, który dostaje adres później niż przy utworzeniu albo z ustawień, których kod nie
   pokazuje. Raport podaje wtedy nazwę pakietu, a nie host.
