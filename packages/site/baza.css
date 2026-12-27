@@ -189,7 +189,7 @@ code {
     grid-area: 1 / 2 / 3 / 3;
   }
   .pierwsza .potem {
-    padding-top: 1.6rem;
+    padding-top: 1.4rem;
   }
 }
 .dla {
@@ -433,35 +433,28 @@ code {
 }
 /* the document the rows lead to */
 .kartka-mala {
-  display: none;
+  display: grid;
+  gap: 0.55rem;
+  border: 1px solid #b9b5aa;
+  padding: 0.8rem 1rem 0.9rem;
+  color: #000;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  text-decoration: none;
 }
-@media (min-width: 68.01rem) {
-  .kartka-mala {
-    display: grid;
-    grid-template-columns: 7rem 1fr;
-    gap: 0.35rem 0.8rem;
-    border: 1px solid #b9b5aa;
-    padding: 0.9rem 1.1rem 1rem;
-    color: #000;
-    font-size: 0.8125rem;
-    line-height: 1.45;
-    text-decoration: none;
-  }
-  .zdanie > .kartka-mala {
-    margin-top: 2rem;
-  }
-  .kartka-mala > :is(.pasek, .tytul) {
-    grid-column: 1 / -1;
-  }
-  .kartka-mala .tytul {
-    font-size: 0.9375rem;
-  }
-  .kartka-mala .w1 {
-    color: #444;
-  }
-  .kartka-mala:hover .tytul {
-    text-decoration: underline;
-  }
+.zdanie > .kartka-mala {
+  margin-top: 1.4rem;
+}
+.kartka-mala > span > b {
+  display: block;
+}
+.kartka-mala .wiecej {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.kartka-mala:hover .wiecej {
+  text-decoration-thickness: 2px;
 }
 .stan-dolny b {
   color: var(--tusz);

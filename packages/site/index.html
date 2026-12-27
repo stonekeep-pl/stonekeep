@@ -78,7 +78,11 @@
         <div class="zdanie">
           <p class="dla">Dla firm, które prowadzą własną aplikację na PostgreSQL</p>
           <h1 id="baza-h">Czy dane zniknęły?</h1>
-          <p class="lead">Duży klient pyta w ankiecie, skąd wiadomo, że usunęli Państwo dane jednej osoby.</p>
+          <p class="lead">Duży klient pyta w ankiecie, czy umieją Państwo usunąć dane jednej osoby i jak to sprawdzają.</p>
+          <p>
+            Stonekeep pomaga odpowiedzieć na jednej stronie. Usuwa jedną osobę próbnie, z bazy odtworzonej z kopii, a bazę
+            przed i po porównuje zwykłe narzędzie, które nie jest nasze.
+          </p>
           <p class="przyciski">
             <a class="przycisk glowny" href="#protokol" data-cta="hero-protokol">Zobacz protokół</a>
             <a class="przycisk" href="#demo" data-cta="hero">Porozmawiajmy</a>
@@ -153,17 +157,13 @@
         </fieldset>
         <div class="zdanie potem">
           <p>
-            Stonekeep usuwa dane z bazy według planu, który najpierw zatwierdza człowiek. Potem sprawdzają to Państwo
-            narzędziem, które nie jest nasze. Zostaje protokół na jedną stronę, do dołączenia do ankiety.
-          </p>
-          <p class="mala">
-            W tabeli jest cała baza wymyślonego sklepu: 26 wierszy. Usunięto z niej Annę Kalinę. Została jej faktura, bo tak
-            zapisano w zasadach sklepu.
+            Próba niczego nie zmienia w bazie produkcyjnej. Prawdziwe usunięcie to osobny krok, z osobnym planem i raportem.
           </p>
           <a class="kartka-mala" href="#protokol" data-cta="hero-kartka">
-            <span class="pasek"><span>Protokół nr 1/2026</span><b>PRZYKŁAD</b></span>
-            <b class="tytul">Protokół próby usunięcia danych jednej osoby</b>
-            <span class="w1">Co usunięto?</span><span class="w2">11 wierszy w 6 tabelach; w 2 wierszach wyczyszczono dane lub odnośnik</span>
+            <span class="pasek"><span>Protokół nr 1/2026</span><b>PRZYKŁAD, dane wymyślone</b></span>
+            <span><b>W skrócie</b> Dane jednej osoby usunięto próbnie z&nbsp;bazy odtworzonej z&nbsp;kopii. Bazy produkcyjnej nie zmieniano. Porównanie innym narzędziem nie wykazało utraty danych innych osób.</span>
+            <span><b>Czego nie sprawdzono</b> Pozostałych kopii zapasowych, plików, poczty, usług zewnętrznych i&nbsp;nazwisk w&nbsp;środku tekstów.</span>
+            <span class="wiecej">Cały protokół</span>
           </a>
         </div>
       </section>
