@@ -33,7 +33,7 @@ Wynik trafia też do pliku `stonekeep-contract-<usługa>.json` w folderze, w kt�
 
 ## PayU
 
-**Stan na 27 grudnia 2026:** to sprawdzenie zostało już wykonane na publicznym punkcie testowym PayU. Nie musisz otwierać konta, żeby je powtórzyć.
+**Stan na 27 grudnia 2026:** to sprawdzenie zostało już wykonane na publicznym punkcie testowym PayU, razem z częścią, w której działa sam program. Nie musisz otwierać konta, żeby je powtórzyć.
 
 **Co otworzyć.** Stronę dokumentacji PayU o sandboksie: <https://developers.payu.com/europe/docs/testing/sandbox/>. W części o publicznym punkcie płatności (Public POS) PayU podaje dane testowe dla każdego, bez rejestracji. Weź wiersz dla złotego (PLN).
 
@@ -49,6 +49,8 @@ node packages/connectors/scripts/sprawdz-konta.mjs payu
 
 **Własne konto w sandboksie (opcjonalnie).** Według tej samej strony do rejestracji wystarczy adres e-mail: <https://secure.snd.payu.com/cp/register>. Po kliknięciu linku z e-maila ustawiasz hasło i logujesz się do panelu sandboksu. Klucze punktu płatności są w panelu pod: Moje sklepy, Twój sklep, Punkty płatności, nazwa punktu, Klucze konfiguracji. Tej ścieżki nie udało się dziś potwierdzić w dokumentacji, więc nazwy zakładek mogą się nieco różnić.
 
+**Pytanie o sam program.** Program zapyta, czy uruchomić w sandboksie także sam Stonekeep. Po odpowiedzi `tak` Stonekeep sam się zaloguje i przeczyta listę kart wymyślonego klienta, raz na próbę i raz naprawdę. Lista jest pusta, więc niczego nie usunie.
+
 **Czego to sprawdzenie nie pokaże.** Usunięcia prawdziwego tokenu zapisanej karty. Do tego trzeba najpierw zapłacić kartą testową w przeglądarce i zapisać ją, a tego program nie robi.
 
 **Sprzątanie.** Publiczny punkt testowy jest wspólny dla wszystkich i nie ma w nim niczego do zamknięcia. Dokumentacja PayU nie opisuje, jak usunąć własne konto w sandboksie ani jak wymienić jego klucze. Jeśli założysz własne konto i zechcesz je usunąć, napisz do pomocy PayU.
@@ -57,7 +59,27 @@ node packages/connectors/scripts/sprawdz-konta.mjs payu
 
 **Stan na 27 grudnia 2026:** na koncie próbnym sprawdzono klientów i faktury. Zgodnych było osiemnaście założeń, żadne się nie różniło, a wszystko, co program dodał, zostało usunięte. Faktury były fakturami proforma; zwykłej faktury VAT, wysyłki e-mailem i KSeF nie sprawdzano. **Nie zamykaj jeszcze tego konta.** Dotąd zapytania wysyłało sprawdzenie, a nie sam Stonekeep. Potrzebne jest jeszcze jedno uruchomienie, w którym na tym koncie działa sam program. Konto próbne działa 30 dni.
 
-**Drugie uruchomienie: faktury.** Uruchom to samo polecenie co poprzednio, podaj nazwę konta i kod API, a na pytanie „Czy sprawdzić też faktury?” odpowiedz `tak`.
+**Trzecie uruchomienie: sam program.** To jest krok, którego jeszcze brakuje.
+
+```
+node packages/connectors/scripts/sprawdz-konta.mjs fakturownia --out fakturownia-lacznik.json
+```
+
+Odpowiedzi na pytania, po kolei:
+
+1. Nazwa konta: ta sama co poprzednio, na przykład `stonekeep-test`.
+2. Kod autoryzacyjny API: wklej go i naciśnij Enter. Wpisywanych znaków nie widać.
+3. „Czy sprawdzić też faktury?”: `nie`. Ta część jest już sprawdzona.
+4. „Czy uruchomić na tym koncie także sam program?”: `tak`.
+
+- Sprawdzenie doda pięciu wymyślonych klientów i dwie wymyślone faktury proforma. Potem Stonekeep sam, tak jak przy prawdziwym żądaniu, wyszuka tych klientów, zrobi kopię ich danych, usunie kartę klienta bez faktur i wyczyści dane kontaktowe na karcie klienta z fakturą.
+- Po każdym kroku sprawdzenie samo czyta konto i porównuje, czy stało się to, co program twierdzi.
+- Faktur Stonekeep nie zmienia ani nie usuwa. Usuwa je dopiero sprzątanie na końcu sprawdzenia, razem z klientami. Niczego nie wysyła e-mailem i nie wywołuje niczego, co dotyczy KSeF.
+- Działa tylko na koncie, na którym nie ma żadnej faktury. Jeśli coś przerwie sprawdzenie, uruchom je jeszcze raz.
+- W wyniku zobaczysz część „Sam program na tym koncie”: co zrobił na wymyślonych wpisach, co zrobił inaczej, niż powinien, i czego nie uruchomił. Przekaż plik `fakturownia-lacznik.json` autorom. Dopiero na jego podstawie w dokumentacji może się pojawić, że program sprawdzono na prawdziwym koncie.
+- Konto możesz zamknąć, gdy w tym wyniku nie ma żadnej pozycji „inaczej” i żadnej uwagi, że coś zostało.
+
+**Drugie uruchomienie: faktury (wykonane 27 grudnia 2026).** To samo polecenie, a na pytanie „Czy sprawdzić też faktury?” odpowiedź `tak`.
 
 - Program doda dwóch wymyślonych klientów i dwie wymyślone faktury proforma, przeczyta je tak, jak robi to Stonekeep, i wszystko usunie.
 - Wybraliśmy proformę, bo według dokumentacji Fakturowni proforma nie jest wysyłana do KSeF. Program niczego nie wysyła e-mailem i nie wywołuje niczego, co dotyczy KSeF. Adresy wymyślonych nabywców są w domenie, która nie istnieje.
@@ -83,11 +105,11 @@ node packages/connectors/scripts/sprawdz-konta.mjs payu
 node packages/connectors/scripts/sprawdz-konta.mjs fakturownia
 ```
 
-**Co program zrobi.** Doda jednego wymyślonego klienta o nazwie „Contract Check”, wyszuka go, zmieni, usunie i sprawdzi, że zniknął. Jeśli wynik powie, że rekord testowy mógł zostać, usuń tego klienta ręcznie w zakładce Klienci. Na pytanie o faktury możesz odpowiedzieć `nie` albo `tak`; po odpowiedzi `tak` program wykona też kroki opisane wyżej.
+**Co program zrobi.** Doda jednego wymyślonego klienta o nazwie „Contract Check”, wyszuka go, zmieni, usunie i sprawdzi, że zniknął. Jeśli wynik powie, że rekord testowy mógł zostać, usuń tego klienta ręcznie w zakładce Klienci. Na pytania o faktury i o sam program możesz odpowiedzieć `nie` albo `tak`; po odpowiedzi `tak` program wykona też kroki opisane wyżej.
 
 **Czas.** Około 10 minut razem z rejestracją (nasz szacunek, nie obietnica dostawcy).
 
-**Sprzątanie.** Dopiero po sprawdzeniu faktur. Otwórz: Ustawienia, Ustawienia konta, Twoje konto. Konto może usunąć tylko właściciel. Fakturownia wysyła e-mail z linkiem potwierdzającym, który działa 2 godziny. Przez 7 dni konto można jeszcze przywrócić, potem jest usuwane na stałe razem z dokumentami. Strony Fakturowni, które przeczytaliśmy, nie opisują osobnego unieważnienia kodu API, dlatego po testach usuń całe konto.
+**Sprzątanie.** Dopiero po trzecim uruchomieniu, w którym działa sam program. Otwórz: Ustawienia, Ustawienia konta, Twoje konto. Konto może usunąć tylko właściciel. Fakturownia wysyła e-mail z linkiem potwierdzającym, który działa 2 godziny. Przez 7 dni konto można jeszcze przywrócić, potem jest usuwane na stałe razem z dokumentami. Strony Fakturowni, które przeczytaliśmy, nie opisują osobnego unieważnienia kodu API, dlatego po testach usuń całe konto.
 
 ## BaseLinker (Base.com)
 
@@ -112,6 +134,8 @@ node packages/connectors/scripts/sprawdz-konta.mjs baselinker
 Program zapyta też, czy to na pewno konto testowe. Wpisz wtedy słowo `test`. BaseLinker nie ma metody, która mówi, czyje jest konto, więc to potwierdzenie należy do Ciebie.
 
 **Co program zrobi.** Trzy odczyty: listę źródeł zamówień i dwa wyszukania wymyślonego adresu e-mail. Niczego nie tworzy i niczego nie zmienia.
+
+**Pytanie o sam program.** Na pytanie „Czy uruchomić na tym koncie także sam program?” odpowiedz `tak`. Wtedy Stonekeep sam wyszuka zamówienia wymyślonego adresu i zrobi kopię danych, tymi samymi trzema metodami odczytu. Na pustym koncie niczego nie znajdzie, więc ten wynik pokaże tylko, że program łączy się z prawdziwą usługą i poprawnie mówi „nie znaleziono”. Dodaj do polecenia `--out baselinker-lacznik.json` i przekaż ten plik autorom.
 
 **Czas.** Około 10 minut razem z rejestracją (nasz szacunek).
 
@@ -149,6 +173,7 @@ node packages/connectors/scripts/sprawdz-konta.mjs przelewy24
 - **Inaczej, niż zakłada program.** Usługa odpowiedziała inaczej. To nie jest awaria po Twojej stronie. Przekaż plik z wynikiem autorom: trzeba poprawić program.
 - **Niesprawdzone.** Tych założeń sprawdzenie nie dotknęło. Nadal opierają się tylko na dokumentacji dostawcy.
 - **Niczego nie sprawdzono.** Program niczego nie wywołał albo usługa odrzuciła klucz. To nigdy nie jest wynik pozytywny.
+- **Sam program na tym koncie.** Ta część pojawia się po odpowiedzi `tak` na pytanie o sam program. Tu zapytania wysyłał Stonekeep, a sprawdzenie tylko patrzyło, co się stało. „Zrobił na wymyślonych wpisach” znaczy, że był wpis i program zrobił z nim to, co powinien. „Niczego nie znalazł, bo nie było czego szukać” znaczy tylko tyle, że program połączył się z usługą i nie zmyślił wyniku.
 
 ## Źródła
 

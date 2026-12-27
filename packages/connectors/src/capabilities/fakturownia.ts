@@ -3,8 +3,9 @@ import { withConnectorRun } from '../connector-runs.js';
 import { CONNECTOR_RUNS } from './connector-runs.js';
 
 /**
- * Based on the README of https://github.com/fakturownia/API (read in full on 2026-12-26). The plugin ran only
- * against local fakes, so nothing is above `mock`. Nothing that changes an invoice is implemented,
+ * Based on the README of https://github.com/fakturownia/API (read in full on 2026-12-26). In what is
+ * declared here by hand nothing is above `mock`; only a recorded run of the plugin on a test account
+ * raises it (`connector-runs.ts`). Nothing that changes an invoice is implemented,
  * although the API offers it.
  *
  * The contract check ran on a trial account on 2026-12-27, for clients and for proformas: eighteen
@@ -150,7 +151,7 @@ export const fakturowniaDeclared: PluginCapabilities = {
   ],
   limitsPl: [
     'Dokumentacja nie pokazuje treści odpowiedzi 404 dla karty, której nie ma. Po usunięciu karty Stonekeep czyta ją jeszcze raz i szuka jej na liście: usunięcie liczy się tylko wtedy, gdy lista jej nie zawiera, a odpowiedź 404 jest odpowiedzią API w JSON. Strona serwera pośredniczącego, pusta odpowiedź 404 albo 404 na samo usunięcie kończą się wynikiem „nie wiadomo”.',
-    'Sam program działał tylko na lokalnej atrapie Fakturowni. Na prawdziwym koncie próbnym (2026-12-27) sprawdzono założenia dotyczące klientów: wyszukanie po całym adresie e-mail i po numerze, zmianę karty oraz usunięcie karty bez faktur (odpowiedź 200, a potem 404). Tego samego dnia sprawdzono tam założenia o fakturach, tylko na fakturach proforma: lista faktur klienta, brak wyszukiwania po adresie nabywcy, faktura bez zmian po wyczyszczeniu karty. Po usunięciu klienta przez API jego proforma została z danymi nabywcy, bez karty. Zwykłej faktury VAT, wysyłki e-mailem i KSeF nie sprawdzano.',
+    'Na prawdziwym koncie próbnym (2026-12-27) osobne sprawdzenie, a nie sam program, potwierdziło założenia dotyczące klientów: wyszukanie po całym adresie e-mail i po numerze, zmianę karty oraz usunięcie karty bez faktur (odpowiedź 200, a potem 404). Tego samego dnia sprawdzono tam założenia o fakturach, tylko na fakturach proforma: lista faktur klienta, brak wyszukiwania po adresie nabywcy, faktura bez zmian po wyczyszczeniu karty. Po usunięciu klienta przez API jego proforma została z danymi nabywcy, bez karty. Zwykłej faktury VAT, wysyłki e-mailem i KSeF nie sprawdzano. Czy na takim koncie działał też sam program, mówi stan w tabeli.',
     'Dokumentacja podaje tylko błąd 422 (odrzucona zmiana). Nie podaje limitów zapytań, odpowiedzi 401, 404 i 429 ani treści odpowiedzi na usunięcie. Stonekeep czeka po odpowiedzi 429 i czyta wynik jeszcze raz.',
     'Faktur Stonekeep nigdy nie zmienia, nie anuluje i nie usuwa. Faktury w KSeF też zostają.',
     'Przed wyczyszczeniem danych kontaktowych sprawdź, czy klient nie ma nieopłaconych faktur.',
