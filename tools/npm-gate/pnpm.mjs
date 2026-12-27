@@ -43,11 +43,14 @@ async function main() {
   try {
     const file = join(work, 'pnpm.tgz');
     writeFileSync(file, bytes);
-    execFileSync(
-      'npm',
-      ['install', '--global', '--ignore-scripts', '--no-audit', '--no-fund', file],
-      { stdio: 'inherit' },
-    );
+    const args = ['install', '--global', '--ignore-scripts', '--no-audit', '--no-fund', file];
+    // npm is a .cmd file on Windows, which needs a shell there
+    if (process.platform === 'win32')
+      execFileSync(['npm', ...args.map((a) => `"${a}"`)].join(' '), {
+        stdio: 'inherit',
+        shell: true,
+      });
+    else execFileSync('npm', args, { stdio: 'inherit' });
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
