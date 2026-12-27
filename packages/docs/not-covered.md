@@ -26,9 +26,10 @@ compliance, not a replacement for them.
   Mongoose schema put together from other files, from plugins or from variables (named with file and line), `.js`
   files outside schema folders, columns of dbt that no properties file describes. The page `podglad.html` reads
   none of these kinds. Numbers: [bazy.md](bazy.md) (PL).
-- **It does not change an SQLite file, and it deletes nothing in MongoDB.** On SQLite `discover`, `export` and the
-  plan of a deletion work, and `delete --apply` is refused until an independent review has gone through the proof
-  of the write path ([sqlite.md](sqlite.md)). `stonekeep mongo` reads collections, field names and one person's
+- **It changes an SQLite file only on Linux and Windows, and it deletes nothing in MongoDB.** On SQLite
+  `delete --apply` was checked on those two systems and is refused on every other, macOS included; it does not
+  erase the bytes of deleted rows from the file, which takes `VACUUM` and a checkpoint that a person runs
+  ([sqlite.md](sqlite.md)). `stonekeep mongo` reads collections, field names and one person's
   documents through the driver the user installs; it was written against a stand-in and **not checked on a real
   MongoDB server**, has no deletion, no sharded clusters, change streams, GridFS, field-level encryption or
   collations, and no request can be closed through it ([mongodb.md](mongodb.md)).

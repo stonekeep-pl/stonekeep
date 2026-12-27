@@ -1,7 +1,8 @@
 /**
- * The write path of SQLite, which the program refuses to use (`WRITES_REFUSED`). These tests reach it through
- * the switch of `sqlite-harness.ts` and are the proof an independent review has to go through before the
- * refusal is lifted. Every test says which wrong implementation it catches. All data is invented.
+ * The write path of SQLite. The program opens it for `delete --apply` on the systems where an independent
+ * review ran these proofs, and refuses it everywhere else. The tests reach it through the switch of
+ * `sqlite-harness.ts`, on any system. Every test says which wrong implementation it catches. All data is
+ * invented.
  */
 import { spawn } from 'node:child_process';
 import { readFileSync, existsSync, statSync } from 'node:fs';
@@ -15,7 +16,7 @@ import {
   type DeleteOptions,
   type DeleteResult,
 } from '../../src/engine/index.js';
-import { PROOF, SqliteConnector, WRITES_REFUSED } from '../../src/engine/sqlite.js';
+import { PROOF, RELEASED, SqliteConnector, WRITES_REFUSED } from '../../src/engine/sqlite.js';
 import { CONNECTOR_YAML, loadFixture, sql, startHarness, type PgHarness } from './harness.js';
 import {
   connector,
@@ -112,7 +113,7 @@ const quickly = () => ({
   }),
 });
 
-describe.each(DRIVERS)('SQLite write path on %s (behind the refusal)', (driver) => {
+describe.each(DRIVERS)('SQLite write path on %s (through the switch of the proofs)', (driver) => {
   const apply = (
     file: string,
     person: string,
@@ -134,7 +135,8 @@ describe.each(DRIVERS)('SQLite write path on %s (behind the refusal)', (driver) 
         1,
         'PROOF',
         'true',
-        Symbol('stonekeep sqlite write path under review'),
+        Symbol('stonekeep sqlite write path, for its proofs'),
+        Symbol('stonekeep sqlite write path, where it was proven'),
         {},
       ];
       for (const writes of tries) {
@@ -156,6 +158,52 @@ describe.each(DRIVERS)('SQLite write path on %s (behind the refusal)', (driver) 
           Reflect.deleteProperty(process.env, name);
       }
       expect(snapshot(file)).toEqual(before);
+    });
+
+    // Catches: a switch of the program that opens on a system nobody checked, or with an SQLite that is an
+    // experiment behind a flag, or that looks at the file before it refuses.
+    it('the switch of the program opens on Linux and Windows only, and says where it does not', async () => {
+      const file = newFile(SKLEP);
+      const before = snapshot(file);
+      const { config } = parseConnectorConfig(yaml('klienci', 'id'), CONNECTOR_YAML);
+      const made = (platform: string, url = file) =>
+        createPostgresConnector(
+          {
+            ...ctx,
+            connector: { ...ctx.connector, config },
+            pii: { ...ctx.pii, datamap: undefined },
+          },
+          { [config.connection.urlEnv]: url },
+          undefined,
+          { sqliteWrites: true, platform, sqliteDriver: driver },
+        );
+      for (const platform of ['darwin', 'freebsd', 'sunos', '']) {
+        for (const url of [file, `${file}.nie-ma`]) {
+          const f = await failure(made(platform, url).delete('7', 'delete', { dryRun: false }));
+          expect(f.text).toMatch(/was checked on Linux and Windows only/);
+          expect(f.text).toMatch(/Nothing was opened or changed/);
+        }
+        // The plan works there as everywhere.
+        expect((await made(platform).delete('7', 'delete')).subjectFound).toBe(true);
+      }
+      expect((await failure(made('darwin').delete('7', 'delete', { dryRun: false }))).text).toMatch(
+        /this system is macOS/,
+      );
+      const old = new SqliteConnector(
+        { config, url: file, pii: ctx.pii },
+        { driver: 'node:sqlite', writes: RELEASED, platform: 'linux', node: '22.12.0' },
+      );
+      expect((await failure(old.delete('7', 'delete', { dryRun: false }))).text).toMatch(
+        /needs the SQLite of Node\.js 22\.13 or later, or the package better-sqlite3/,
+      );
+      expect(snapshot(file)).toEqual(before);
+      // Where it was checked, the same call runs.
+      for (const platform of ['linux', 'win32']) {
+        const fresh = newFile(SKLEP);
+        const done = await made(platform, fresh).delete('7', 'delete', { dryRun: false });
+        expect(done.steps.find((s) => s.table === 'klienci')?.rows).toBe(1);
+        expect(count(fresh, 'klienci')).toBe(2);
+      }
     });
   });
 
@@ -874,6 +922,46 @@ describe.each(DRIVERS)('SQLite write path on %s (behind the refusal)', (driver) 
         expect(snapshot(file)).toEqual(before);
       },
     );
+
+    // Catches: a look at the text of the first trigger only. The shop writes through a view whose INSTEAD OF
+    // trigger feeds the index, or through a table between; the name of the index is in neither first trigger.
+    it.each([
+      [
+        'a view with an INSTEAD OF trigger',
+        `CREATE VIEW do_szukania AS SELECT rowid AS id, email FROM szukaj;
+         CREATE TRIGGER widok_usun INSTEAD OF DELETE ON do_szukania
+         BEGIN DELETE FROM szukaj WHERE rowid = old.id; END;
+         CREATE TRIGGER klienci_ad AFTER DELETE ON klienci
+         BEGIN DELETE FROM do_szukania WHERE id = old.id; END;`,
+      ],
+      [
+        'a table between, with a trigger of its own',
+        `CREATE TABLE kolejka (id INTEGER PRIMARY KEY, klient INTEGER);
+         CREATE TRIGGER kolejka_ai AFTER INSERT ON kolejka
+         BEGIN DELETE FROM szukaj WHERE rowid = new.klient; END;
+         CREATE TRIGGER klienci_ad AFTER DELETE ON klienci
+         BEGIN INSERT INTO kolejka (klient) VALUES (old.id); END;`,
+      ],
+    ])('the index is reached through %s: the plan says so as well', async (_what, sql) => {
+      const file = newFile(`${SKLEP}
+        CREATE VIRTUAL TABLE szukaj USING fts5(email);
+        INSERT INTO szukaj (rowid, email) SELECT id, email FROM klienci;
+        ${sql}`);
+      const before = snapshot(file);
+      const seen = await connector(file, driver, { ...sklep(), writes: false }).delete(
+        '7',
+        'delete',
+      );
+      expect(seen.refusals).toContainEqual({
+        table: 'klienci',
+        cause: 'not_supported',
+        rows: null,
+        why: 'sqlite_trigger_virtual',
+      });
+      const f = await failure(apply(file, '7'));
+      expect(f.stop).toBe('scope_refused');
+      expect(snapshot(file)).toEqual(before);
+    });
 
     // Catches: a refusal for every trigger. One that writes into a plain table is counted as before, and one
     // whose text only holds the name inside a longer word is not taken for a writer of the index.

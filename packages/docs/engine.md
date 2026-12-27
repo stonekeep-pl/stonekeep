@@ -23,7 +23,7 @@ inside a read-only transaction and write nothing.
 
 `connector` is `postgres`, `mysql`, `mariadb` or `sqlite`. Everything below is about PostgreSQL; what is
 different on MySQL and MariaDB, and which versions may be changed at all, is in [mysql.md](mysql.md) (PL). An
-SQLite file is read, copied and planned for, and never changed: [sqlite.md](sqlite.md). MongoDB has a command and
+SQLite file is read, copied, planned for and, on Linux and Windows, changed: [sqlite.md](sqlite.md). MongoDB has a command and
 a config of its own and was not checked on a real server: [mongodb.md](mongodb.md). All databases in one table,
 with how each was checked: [bazy.md](bazy.md) (PL).
 
@@ -893,8 +893,8 @@ identical staging data.
   punkty"), answered with `=side-not-hers:punkty`.
 - One schema (in MySQL: one database, in SQLite: one file) per config. `mask` and `breach` work only with
   PostgreSQL. What is different on MySQL and MariaDB: [mysql.md](mysql.md) (PL).
-- An SQLite file is never changed: `delete --apply` is refused until an independent review has gone through
-  the proof of the write path ([sqlite.md](sqlite.md)). SQL Server, Snowflake and BigQuery are not connected
+- An SQLite file is changed by `delete --apply` on Linux and Windows only, and its bytes are not erased:
+  [sqlite.md](sqlite.md). SQL Server, Snowflake and BigQuery are not connected
   to at all; only their schema files are read by the scan ([sqlserver.md](sqlserver.md)).
 - On MySQL and MariaDB a table the login has no right to is not shown by the server at all, nor its foreign keys:
   the program cannot name it, also where its rows point at hers. A run without the rights to the whole database is

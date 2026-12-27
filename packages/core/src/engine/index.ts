@@ -48,6 +48,9 @@ export {
   sqliteFilesBeside,
   sqlitePath,
   WRITES_REFUSED as SQLITE_WRITES_REFUSED,
+  sqliteWritesHere,
+  SQLITE_WRITES_PROVEN_ON,
+  type SqliteWritesHere,
 } from './sqlite.js';
 export { shopConfig, shopOf, type Shop, type ShopConfig, type ShopPerson } from './shop-config.js';
 export type { RetentionInput } from './plan-facts.js';

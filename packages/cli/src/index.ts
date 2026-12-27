@@ -90,6 +90,13 @@ export interface Io {
    * that a program reads.
    */
   progress?: (what: Working | '', lang?: 'pl' | 'en') => void;
+  /**
+   * The system this process is taken for; `process.platform` when absent. Only a test sets it, to see what a
+   * system says on which a change was never checked. It can only refuse more, never open anything.
+   */
+  platform?: string;
+  /** Only a test sets it: which of the two SQLite drivers opens the file. The program takes the first that loads. */
+  sqliteDriver?: 'node:sqlite' | 'better-sqlite3';
 }
 
 /** Exported for the test: a terminal is two streams. */

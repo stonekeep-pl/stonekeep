@@ -4,8 +4,8 @@
  * which run on `node:sqlite` and on `better-sqlite3`.
  *
  * What works: `discover`, the search for one person, `export`, and `delete` or `anonymize` without `--apply`.
- * The file is opened read-only for all of them. Changing the file is written and proved in the tests, and is
- * refused in every run of the program until somebody else has gone through those proofs: see `PROOF`.
+ * The file is opened read-only for all of them. Changing the file (`delete --apply`) is open to the command
+ * line where an independent review ran the proofs, and refused everywhere else: see `RELEASED`.
  */
 import {
   closeSync,
@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 import type pg from 'pg';
 import { CommitUnknownError, StonekeepError } from '../errors.js';
 import { normalizeName } from '../normalize.js';
-import { openSqliteFile, type SqliteDriver, type SqliteFile } from '../optional.js';
+import { openSqliteFile, sqliteDrivers, type SqliteDriver, type SqliteFile } from '../optional.js';
 import { getColumn, type Catalog, type TableInfo } from './catalog.js';
 import { valueKind } from './coltypes.js';
 import type { Dialect } from './dialect.js';
@@ -53,15 +53,52 @@ import {
 import type { Unseen } from './ways-out.js';
 
 /**
- * The switch of the tests. A run that changes a file is refused unless the connector was made with this very
- * object, and nothing of the program passes it: `createPostgresConnector` has no way to, the module is not an
- * entry of the package, and no flag, variable or config is ever read for it.
+ * The switch of the tests: with this very object the write path opens on any system, for the proofs. Nothing of
+ * the program passes it. No flag, variable or config is ever read for either switch.
  */
-export const PROOF: unique symbol = Symbol('stonekeep sqlite write path under review');
+export const PROOF: unique symbol = Symbol('stonekeep sqlite write path, for its proofs');
 
-/** Said by the engine; the command line says the same in Polish before it loads anything. */
+/**
+ * The switch of the program, passed by `createPostgresConnector` when the command line asks for a real run. It
+ * opens the write path only where an independent review ran the proofs: see `sqliteWritesHere`.
+ */
+export const RELEASED: unique symbol = Symbol('stonekeep sqlite write path, where it was proven');
+
+/** The systems the proofs of the write path were run on, with both drivers, by somebody else. */
+export const SQLITE_WRITES_PROVEN_ON: readonly string[] = ['linux', 'win32'];
+
+export type SqliteWritesHere =
+  { driver: SqliteDriver } | { refused: 'platform' | 'node'; platform: string; node: string };
+
+/**
+ * May a run of the program change an SQLite file in this process? Only on a system of the list, and only
+ * through `node:sqlite` of Node.js 22.13 or later (older ones have it behind a flag, as an experiment) or through
+ * `better-sqlite3`. Everything else was never checked, and is refused before a file is opened.
+ */
+export function sqliteWritesHere(
+  here: { platform?: string; node?: string; drivers?: readonly SqliteDriver[] } = {},
+): SqliteWritesHere {
+  const platform = here.platform ?? process.platform;
+  const node = here.node ?? process.versions.node;
+  const drivers = here.drivers ?? sqliteDrivers();
+  if (!SQLITE_WRITES_PROVEN_ON.includes(platform)) return { refused: 'platform', platform, node };
+  const [major = 0, minor = 0] = node.split('.').map(Number);
+  if (drivers.includes('node:sqlite') && (major > 22 || (major === 22 && minor >= 13)))
+    return { driver: 'node:sqlite' };
+  if (drivers.includes('better-sqlite3')) return { driver: 'better-sqlite3' };
+  return { refused: 'node', platform, node };
+}
+
+/** Said by the engine to a caller that is not the command line with `--apply`. */
 export const WRITES_REFUSED =
-  'Changing an SQLite file is not released yet: the write path has not passed an independent review. Nothing was changed. The plan without --apply and the export work.';
+  'Changing an SQLite file is refused here: only `stonekeep delete --apply` on the command line does it. Nothing was changed. The plan without --apply and the export work.';
+
+const SYSTEMS: Readonly<Record<string, string>> = { darwin: 'macOS', freebsd: 'FreeBSD' };
+/** Said by the engine; the command line says the same in Polish before it opens anything. */
+export const writesRefusedHere = (here: Exclude<SqliteWritesHere, { driver: unknown }>): string =>
+  here.refused === 'platform'
+    ? `Changing an SQLite file was checked on Linux and Windows only, and this system is ${SYSTEMS[here.platform] ?? here.platform}: it was not checked here. Nothing was opened or changed. The plan without --apply and the export work.`
+    : `Changing an SQLite file needs the SQLite of Node.js 22.13 or later, or the package better-sqlite3, and this Node.js ${here.node} has neither. Nothing was opened or changed. The plan without --apply and the export work.`;
 
 interface Answer {
   rows: Record<string, unknown>[];
@@ -275,6 +312,8 @@ export class SqliteConnector extends PostgresConnector {
   private session: SqliteSession | undefined;
   private readonly driver: SqliteDriver | undefined;
   private readonly proved: boolean;
+  /** Why a real run is refused, in a sentence. */
+  private readonly refusal: string;
   /** Set only while a run that may change the file is open. */
   private writing = false;
   /** The run in the words of a stop: an anonymization that was rolled back is not called a deletion. */
@@ -291,7 +330,13 @@ export class SqliteConnector extends PostgresConnector {
 
   constructor(
     options: PostgresConnectorOptions,
-    internal: { driver?: SqliteDriver; writes?: typeof PROOF } = {},
+    internal: {
+      driver?: SqliteDriver;
+      writes?: typeof PROOF | typeof RELEASED;
+      /** For tests of the refusal: the system and the Node.js this process is taken for. */
+      platform?: string;
+      node?: string;
+    } = {},
   ) {
     super({
       ...options,
@@ -306,8 +351,18 @@ export class SqliteConnector extends PostgresConnector {
         'CONFIG',
         `connection.schema: an SQLite file has one database, "main". Leave the line out. Nothing was read.`,
       );
-    this.driver = internal.driver;
-    this.proved = internal.writes === PROOF;
+    const here =
+      internal.writes === RELEASED
+        ? sqliteWritesHere({
+            ...(internal.platform !== undefined ? { platform: internal.platform } : {}),
+            ...(internal.node !== undefined ? { node: internal.node } : {}),
+            ...(internal.driver !== undefined ? { drivers: [internal.driver] } : {}),
+          })
+        : undefined;
+    this.driver = internal.driver ?? (here && 'driver' in here ? here.driver : undefined);
+    this.proved = internal.writes === PROOF || (here !== undefined && 'driver' in here);
+    this.refusal =
+      here !== undefined && 'refused' in here ? writesRefusedHere(here) : WRITES_REFUSED;
   }
 
   /** Results and reports name the database: a person reads "SQLite" and not the id of the connector. */
@@ -332,7 +387,7 @@ export class SqliteConnector extends PostgresConnector {
     fn: (client: pg.Client) => Promise<T>,
   ): Promise<T> {
     const writes = this.writing;
-    if (writes && !this.proved) throw new StonekeepError('SAFETY', WRITES_REFUSED);
+    if (writes && !this.proved) throw new StonekeepError('SAFETY', this.refusal);
     let file: SqliteFile | undefined;
     try {
       file = openSqliteFile(this.path(), {
@@ -384,7 +439,7 @@ export class SqliteConnector extends PostgresConnector {
     unchanged: () => boolean = () => false,
   ): Promise<T> {
     const readOnly = begin.includes('READ ONLY');
-    if (!readOnly && !this.writing) throw new StonekeepError('SAFETY', WRITES_REFUSED);
+    if (!readOnly && !this.writing) throw new StonekeepError('SAFETY', this.refusal);
     // A write takes the file at once: nobody else writes until the end, and a busy file is said now.
     await client.query(readOnly ? 'BEGIN DEFERRED' : 'BEGIN IMMEDIATE');
     // The first read fixes what a read-only transaction sees until its end.
@@ -517,7 +572,7 @@ export class SqliteConnector extends PostgresConnector {
     const changes = options.dryRun === false;
     this.what = mode === 'anonymize' ? 'anonymization' : 'deletion';
     // Before the file is opened at all.
-    if (changes && !this.proved) throw new StonekeepError('SAFETY', WRITES_REFUSED);
+    if (changes && !this.proved) throw new StonekeepError('SAFETY', this.refusal);
     this.writing = changes;
     try {
       const result = await super.delete(...args);
@@ -627,12 +682,14 @@ export class SqliteConnector extends PostgresConnector {
     // A trigger that keeps a virtual table in step, as a shop does with its full-text index. The module of that
     // table moves rows in tables of its own, so the count after the run can never agree with the plan: the plan
     // says already that the run would be taken back, and does not only name the trigger.
-    const virtual = [...world.tables.values()]
-      .filter((t) => t.kind === 'virtual' || t.kind === 'shadow')
-      .map((t) => fold(t.name));
+    const reaching = new Set(
+      [...world.tables.values()]
+        .filter((t) => t.kind === 'virtual' || t.kind === 'shadow')
+        .map((t) => fold(t.name)),
+    );
     const names = (sql: string): boolean => {
       const body = fold(sql.slice(sql.search(/\bbegin\b/i)));
-      return virtual.some((name) => {
+      return [...reaching].some((name) => {
         for (let at = body.indexOf(name); at >= 0; at = body.indexOf(name, at + 1)) {
           const around = `${body[at - 1] ?? ' '}${body[at + name.length] ?? ' '}`;
           if (!/[\p{L}\p{N}_$]/u.test(around)) return true;
@@ -640,6 +697,17 @@ export class SqliteConnector extends PostgresConnector {
         return false;
       });
     };
+    // Also over a step between: a view whose INSTEAD OF trigger writes into the index, or a table whose own
+    // trigger does. Whatever has a trigger that names something of the set belongs to the set.
+    for (let grown = true; grown && reaching.size > 0;) {
+      grown = false;
+      for (const trigger of world.triggers) {
+        const at = fold(trigger.table);
+        if (reaching.has(at) || !names(trigger.sql)) continue;
+        reaching.add(at);
+        grown = true;
+      }
+    }
     for (const trigger of world.triggers) {
       const fires = trigger.onUpdate || (run.mode === 'delete' && trigger.onDelete);
       if (!fires || !run.changing.has(trigger.table) || !names(trigger.sql)) continue;
