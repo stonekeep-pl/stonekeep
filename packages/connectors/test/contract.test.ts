@@ -214,6 +214,12 @@ describePluginContract({
 // ------------------------------------------------------------------- PayU
 
 const PAYU = 'https://secure.snd.payu.com';
+/**
+ * Answers in the shape that secure.snd.payu.com gave on 2026-12-27 (public point of sale of PayU's
+ * documentation, an invented customer): a token for any customer, `payByLinks` beside the cards, no
+ * `blikTokens` when she has none, and 403 for a token that is not hers. What a stored card looks
+ * like is taken from the documentation: no real one was seen.
+ */
 class FakePayu {
   readonly clientId = '300746';
   readonly clientSecret = 'payu-client-secret-0123456789abcdef';
@@ -229,20 +235,36 @@ class FakePayu {
       http.post(`${PAYU}/pl/standard/user/oauth/authorize`, async ({ request }) => {
         const f = new URLSearchParams(await request.text());
         if (f.get('client_id') !== this.clientId || f.get('client_secret') !== this.clientSecret)
-          return json({ error: 'invalid_client' }, 401);
-        const ext =
-          f.get('grant_type') === 'trusted_merchant' ? (f.get('ext_customer_id') ?? '') : '';
+          return json(
+            { error: 'invalid_client', error_description: 'Bad client credentials' },
+            401,
+          );
+        const grant = f.get('grant_type') ?? '';
+        const ext = grant === 'trusted_merchant' ? (f.get('ext_customer_id') ?? '') : '';
         const token = `payu-token-${++this.n}`;
         this.issued.set(token, ext);
-        return json({ access_token: token, token_type: 'bearer', expires_in: 43199 });
+        return json({
+          access_token: token,
+          token_type: 'bearer',
+          expires_in: 43199,
+          grant_type: grant,
+        });
       }),
       http.get(`${PAYU}/api/v2_1/paymethods`, ({ request }) => {
         const ext = bearer(request);
         if (ext === undefined) return json({ error: 'invalid_token' }, 401);
+        const blik = this.blik.get(ext) ?? [];
         return json({
+          cardTokens: (this.tokens.get(ext) ?? []).map((value) => ({
+            ...{ value, cardNumberMasked: '411111******1111', status: 'ACTIVE' },
+            ...{ cardExpirationYear: '2029', cardExpirationMonth: '12', preferred: false },
+          })),
+          ...(blik.length > 0 ? { blikTokens: blik.map((value) => ({ value })) } : {}),
+          payByLinks: [
+            { value: 'blik', name: 'BLIK', status: 'ENABLED', minAmount: 1, maxAmount: 4999999 },
+            { value: 'c', name: 'Płatność online kartą płatniczą', status: 'ENABLED' },
+          ],
           status: { statusCode: 'SUCCESS' },
-          cardTokens: (this.tokens.get(ext) ?? []).map((value) => ({ value })),
-          blikTokens: (this.blik.get(ext) ?? []).map((value) => ({ value })),
         });
       }),
       http.delete(`${PAYU}/api/v2_1/tokens/:token`, ({ request, params }) => {
@@ -250,7 +272,17 @@ class FakePayu {
         if (ext === undefined) return json({ error: 'invalid_token' }, 401);
         const list = this.tokens.get(ext) ?? [];
         const token = String(params.token);
-        if (!list.includes(token)) return json({ error: 'not_found' }, 404);
+        if (!list.includes(token))
+          return json(
+            {
+              status: {
+                ...{ statusCode: 'ERROR_VALUE_INVALID', code: '8062' },
+                codeLiteral: 'INVALID_AUTH_FOR_THIS_ORDER',
+                statusDesc: 'Permission denied for given action',
+              },
+            },
+            403,
+          );
         this.tokens.set(
           ext,
           list.filter((t) => t !== token),

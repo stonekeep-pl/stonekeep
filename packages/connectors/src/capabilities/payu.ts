@@ -2,7 +2,10 @@ import type { PluginCapabilities } from '../capabilities.js';
 
 /**
  * PayU (Poland), as implemented in `plugins/payu.ts`. `verified: 'mock'` means msw handlers in
- * `test/coverage.test.ts` only; it says nothing about how the real PayU behaves.
+ * `test/coverage.test.ts` only; it says nothing about how the real PayU behaves. The contract check
+ * ran once on the public sandbox of PayU (2026-12-27): the login, an empty list of an invented
+ * customer and a refused deletion were seen there. No operation was run on a stored card, so every
+ * `verified` stays `mock`.
  * Docs compared again on 2026-12-26, the API reference in full (see `assumptions.ts`).
  */
 export const payuCapabilities: PluginCapabilities = {
@@ -44,7 +47,7 @@ export const payuCapabilities: PluginCapabilities = {
           implemented: true,
           verified: 'mock',
           notePl:
-            'Tokeny BLIK są na liście metod płatności klienta (według przykładowej odpowiedzi w dokumentacji). Stonekeep je tylko liczy.',
+            'Tokeny BLIK są na liście metod płatności klienta (według przykładowej odpowiedzi w dokumentacji). Gdy klient ich nie ma, PayU pomija tę listę w odpowiedzi. Stonekeep je tylko liczy.',
         },
         erase: {
           api: 'not_documented',
@@ -129,7 +132,7 @@ export const payuCapabilities: PluginCapabilities = {
       url: 'https://developers.payu.com/europe/docs/payment-solutions/blik/recurring/',
       checkedOn: '2026-12-26',
     },
-    { url: 'https://developers.payu.com/europe/docs/testing/sandbox/', checkedOn: '2026-12-26' },
+    { url: 'https://developers.payu.com/europe/docs/testing/sandbox/', checkedOn: '2026-12-27' },
     { url: 'https://poland.payu.com/privacy-portal/privacy-statement/', checkedOn: '2026-12-26' },
     {
       url: 'https://developers.payu.com/europe/docs/payment-solutions/cards/tokenization/retrieve-and-delete-token/',
@@ -138,12 +141,12 @@ export const payuCapabilities: PluginCapabilities = {
     { url: 'https://developers.payu.com/europe/api/', checkedOn: '2026-12-26' },
   ],
   limitsPl: [
-    'Wszystkie testy działają na lokalnej atrapie PayU, nie na prawdziwym PayU.',
+    'Testy działają na lokalnej atrapie PayU. Na prawdziwym sandboksie PayU (publiczny punkt testowy z dokumentacji, 2026-12-27) sprawdzono tylko logowanie, pustą listę wymyślonego klienta i odmowę usunięcia tokenu, którego klient nie ma. Usunięcia prawdziwego tokenu karty nie sprawdzono.',
     'Lista tokenów liczy się tylko ze statusem SUCCESS i bez pola błędu. Pusta lista obok błędu to „nie wiadomo”, a nie „brak kart”.',
     'Tokeny BLIK i zamówienia pozostają; wymagają decyzji osoby odpowiedzialnej albo kontaktu z PayU.',
     'Liczba zamówień klienta nie jest dostępna przez API.',
     'Dokumentacja PayU zapisuje nazwę pola z numerem klienta na dwa sposoby (extCustomerId i ext_customer_id). Stonekeep wysyła oba.',
-    'Dokumentacja nie mówi, co PayU odpowiada dla numeru klienta, którego nie zna. Pusta lista kart dowodzi więc tylko tego, że pod tym numerem i adresem nie ma kart.',
+    'Sandbox PayU wydaje token także dla numeru klienta, którego nie zna, i odpowiada pustą listą (sprawdzone 2026-12-27; dokumentacja tego nie opisuje). Pusta lista kart dowodzi więc tylko tego, że pod tym numerem i adresem nie ma kart.',
   ],
   gdprRole: 'to_be_assessed',
 };

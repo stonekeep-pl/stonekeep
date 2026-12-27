@@ -127,7 +127,7 @@ do korespondencji i rachunek. Jak długo zostaje reszta i na jakiej podstawie, z
 | Livespace | Osoba w Livespace; Inne wpisy z tym samym adresem (wpis osoby) | Osoba w Livespace | Nic | Osoba w Livespace; Kosz Livespace; Notatki, wiadomości e-mail, połączenia i szanse sprzedaży tej osoby | dokumentacja dostawcy: czytana 2026-12-27 (założenia programu: potwierdzonych 8, sprzecznych i poprawionych 0, nieopisanych 2, nieodczytanych 0); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
 | Mailchimp | Subskrybent w wybranych odbiorcach (audience); Inne listy odbiorców | Nic | Subskrybent w wybranych odbiorcach (audience) (Trwałe usunięcie (delete-permanent): kasuje dane osobowe i blokuje ponowny import. Archiwizacja to co innego.) | Nic | dokumentacja dostawcy: czytana 2026-12-15 do 2026-12-26 (założenia programu: potwierdzonych 14, sprzecznych i poprawionych 1, nieopisanych 4, nieodczytanych 0); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
 | MailerLite | Subskrybent w MailerLite; Inne wpisy z tym samym adresem (subskrybent) | Subskrybent w MailerLite | Nic | Subskrybent w MailerLite; Dane subskrybenta do czasu, aż MailerLite je skasuje (do 30 dni) | dokumentacja dostawcy: czytana 2026-12-27 (założenia programu: potwierdzonych 7, sprzecznych i poprawionych 0, nieopisanych 5, nieodczytanych 0); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
-| PayU | Zapisane karty (tokeny kartowe); Zapisane tokeny BLIK | Nic | Zapisane karty (tokeny kartowe) (Usuwa token karty. Odpowiedź 404 nie jest uznawana za potwierdzenie.) | Zapisane tokeny BLIK | dokumentacja dostawcy: czytana 2026-12-26 (założenia programu: potwierdzonych 10, sprzecznych i poprawionych 1, nieopisanych 4, nieodczytanych 1); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
+| PayU | Zapisane karty (tokeny kartowe); Zapisane tokeny BLIK | Nic | Zapisane karty (tokeny kartowe) (Usuwa token karty. Odpowiedź 404 nie jest uznawana za potwierdzenie.) | Zapisane tokeny BLIK | dokumentacja dostawcy: czytana 2026-12-26 do 2026-12-27 (założenia programu: potwierdzonych 10, sprzecznych i poprawionych 1, nieopisanych 4, nieodczytanych 1); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
 | Pipedrive | Osoba kontaktowa w Pipedrive; Inne wpisy z tym samym adresem (wpis osoby) | Osoba kontaktowa w Pipedrive | Nic | Osoba kontaktowa w Pipedrive; Szanse sprzedaży, aktywności, notatki, poczta i pliki tej osoby; Wpis osoby do czasu trwałego usunięcia (30 dni) | dokumentacja dostawcy: czytana 2026-12-27 (założenia programu: potwierdzonych 9, sprzecznych i poprawionych 0, nieopisanych 6, nieodczytanych 0); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
 | Przelewy24 | Nic | Nic | Nic | Transakcje; Aliasy BLIK | dokumentacja dostawcy: czytana 2026-12-26 (założenia programu: potwierdzonych 8, sprzecznych i poprawionych 0, nieopisanych 1, nieodczytanych 0); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
 | SendGrid | Kontakt w SendGrid (Marketing Campaigns); Inne wpisy z tym samym adresem (kontakt) | Kontakt w SendGrid (Marketing Campaigns) | Nic | Kontakt w SendGrid (Marketing Campaigns); Adres na listach wypisanych, odbić, blokad i zgłoszeń spamu; Historia wysłanych wiadomości i zdarzeń tej osoby | dokumentacja dostawcy: czytana 2026-12-27 (założenia programu: potwierdzonych 11, sprzecznych i poprawionych 0, nieopisanych 2, nieodczytanych 0); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
@@ -320,7 +320,7 @@ Agencja albo software house może dopisać własną usługę: plik `stonekeep.us
 
 ## Sprawdzenie na koncie testowym
 
-Wszystkie integracje sprawdzono dotąd tylko z dokumentacją i na atrapie. Jeśli masz konto testowe u dostawcy, możesz sprawdzić założenia programu na prawdziwej usłudze. Służy do tego jedno polecenie na dostawcę:
+Integracje sprawdzono z dokumentacją i na atrapie. Jeden wyjątek: 27 grudnia 2026 sprawdzenie PayU wykonano na prawdziwym sandboksie PayU, na publicznym punkcie testowym z dokumentacji PayU. Zgodnych było sześć założeń (adres, logowanie, token dla nieznanego klienta, pusta lista kart, pominięta lista tokenów BLIK, odmowa usunięcia cudzego tokenu), dziesięć zostało niesprawdzonych, w tym usunięcie prawdziwego tokenu karty. Jeśli masz konto testowe u dostawcy, możesz sprawdzić założenia programu na prawdziwej usłudze. Służy do tego jedno polecenie na dostawcę:
 
 ```
 pnpm --filter @stonekeep/connectors build
@@ -337,7 +337,9 @@ Zasady, których to polecenie pilnuje:
 - Wynik zapisuje w pliku `stonekeep-contract-<dostawca>.json`: dostawca, data, adres i lista założeń ze słowem `seen` (zgodne), `differs` (inaczej niż zakładano) albo `not_checked` (niesprawdzone). W pliku nie ma treści odpowiedzi dostawcy.
 - Bez kluczy albo na adresie, który nie jest testowy, niczego nie wywołuje i pisze wprost, że niczego nie sprawdzono. Kod wyjścia 2 nie oznacza wyniku pozytywnego. Kod 1 oznacza różnicę albo rekord testowy, który mógł zostać u dostawcy.
 
-Samo polecenie przetestowano tylko na atrapach. Dopóki nikt nie uruchomi go na koncie testowym, kolumna „prawdziwe konto” w tabeli wyżej zostaje bez zmian.
+Dla PayU, Przelewy24, Fakturowni i BaseLinkera jest też wersja dla osoby, która nie programuje: `node packages/connectors/scripts/sprawdz-konta.mjs`. Pyta po polsku o usługę i o klucz, ukrywa klucz podczas wpisywania, trzyma go tylko w pamięci i uruchamia to samo sprawdzenie. Bez terminala niczego nie wywołuje. Jak otworzyć konta testowe i jak je potem zamknąć, opisuje [konta-testowe.md](konta-testowe.md).
+
+Poza PayU polecenie przetestowano tylko na atrapach. Sprawdzenie PayU nie objęło żadnej operacji na zapisanej karcie, więc kolumna „prawdziwe konto” w tabeli wyżej zostaje bez zmian także dla PayU.
 
 ## Krótko: jedna linia na usługę
 
@@ -943,7 +945,7 @@ Tego Stonekeep nie sprawdza: Zarchiwizowane kontakty, Raporty kampanii, Klienci 
 | Rodzaj danych | Wyszukiwanie | Eksport danych | Ograniczenie przetwarzania | Wypisanie z wiadomości | Usunięcie danych | Potwierdzenie zmiany | Krok ręczny |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Zapisane karty (tokeny kartowe) | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Wymaga e-maila i identyfikatora klienta w Twoim sklepie (extCustomerId) jednocześnie. | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Usuwa token karty. Odpowiedź 404 nie jest uznawana za potwierdzenie. | **API dostawcy na to pozwala, Stonekeep jeszcze nie**. Po usunięciu lista nie jest czytana ponownie; sprawdzi to następne uruchomienie. | **Nie wiadomo** |
-| Zapisane tokeny BLIK | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Tokeny BLIK są na liście metod płatności klienta (według przykładowej odpowiedzi w dokumentacji). Stonekeep je tylko liczy. | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Dostawca nie opisuje takiej możliwości**. PayU nie pozwala usuwać tokenów BLIK przez API. | **Nie wiadomo** | **Ręcznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy |
+| Zapisane tokeny BLIK | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Tokeny BLIK są na liście metod płatności klienta (według przykładowej odpowiedzi w dokumentacji). Gdy klient ich nie ma, PayU pomija tę listę w odpowiedzi. Stonekeep je tylko liczy. | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Dostawca nie opisuje takiej możliwości**. PayU nie pozwala usuwać tokenów BLIK przez API. | **Nie wiadomo** | **Ręcznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy |
 | Zamówienia i płatności | **Dostawca nie opisuje takiej możliwości**. Zamówienie pobiera się po orderId; nie znaleziono wyszukiwania po kliencie. | **API dostawcy na to pozwala, Stonekeep jeszcze nie**. Tylko po znanym orderId. | **Nie wiadomo** | **Nie wiadomo** | **Dostawca nie opisuje takiej możliwości**. Zamówienia są zachowywane jako dokumenty księgowe; nie są ruszane. | **Nie wiadomo** | **Nie wiadomo** |
 | Prawdziwe dane (środowisko produkcyjne) | **Dostawca nie opisuje takiej możliwości**. Piaskownica (sandbox) ich nie widzi, więc wniosek zostaje wtedy otwarty. | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** |
 
@@ -960,19 +962,19 @@ Tego Stonekeep nie sprawdza: Zarchiwizowane kontakty, Raporty kampanii, Klienci 
 
 - <https://developers.payu.com/europe/docs/payment-flows/auth-and-order/>, sprawdzona 2026-12-26
 - <https://developers.payu.com/europe/docs/payment-solutions/blik/recurring/>, sprawdzona 2026-12-26
-- <https://developers.payu.com/europe/docs/testing/sandbox/>, sprawdzona 2026-12-26
+- <https://developers.payu.com/europe/docs/testing/sandbox/>, sprawdzona 2026-12-27
 - <https://poland.payu.com/privacy-portal/privacy-statement/>, sprawdzona 2026-12-26
 - <https://developers.payu.com/europe/docs/payment-solutions/cards/tokenization/retrieve-and-delete-token/>, sprawdzona 2026-12-26
 - <https://developers.payu.com/europe/api/>, sprawdzona 2026-12-26
 
 **Ograniczenia**
 
-- Wszystkie testy działają na lokalnej atrapie PayU, nie na prawdziwym PayU.
+- Testy działają na lokalnej atrapie PayU. Na prawdziwym sandboksie PayU (publiczny punkt testowy z dokumentacji, 2026-12-27) sprawdzono tylko logowanie, pustą listę wymyślonego klienta i odmowę usunięcia tokenu, którego klient nie ma. Usunięcia prawdziwego tokenu karty nie sprawdzono.
 - Lista tokenów liczy się tylko ze statusem SUCCESS i bez pola błędu. Pusta lista obok błędu to „nie wiadomo”, a nie „brak kart”.
 - Tokeny BLIK i zamówienia pozostają; wymagają decyzji osoby odpowiedzialnej albo kontaktu z PayU.
 - Liczba zamówień klienta nie jest dostępna przez API.
 - Dokumentacja PayU zapisuje nazwę pola z numerem klienta na dwa sposoby (extCustomerId i ext\_customer\_id). Stonekeep wysyła oba.
-- Dokumentacja nie mówi, co PayU odpowiada dla numeru klienta, którego nie zna. Pusta lista kart dowodzi więc tylko tego, że pod tym numerem i adresem nie ma kart.
+- Sandbox PayU wydaje token także dla numeru klienta, którego nie zna, i odpowiada pustą listą (sprawdzone 2026-12-27; dokumentacja tego nie opisuje). Pusta lista kart dowodzi więc tylko tego, że pod tym numerem i adresem nie ma kart.
 
 **Rola w rozumieniu RODO.** Stonekeep nie rozstrzyga, czy dostawca jest podmiotem przetwarzającym, czy odrębnym administratorem. Zależy to od umowy i usługi, a ocena należy do osoby odpowiedzialnej.
 

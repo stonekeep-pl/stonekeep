@@ -423,4 +423,4 @@ Gdy Stonekeep nie wie, który wpis należy do osoby, podaj jego numer przez zmie
 innego albo nie wiadomo do kogo: `getresponse.notContactIds=KONTAKT`. Tę odpowiedź Stonekeep zapamięta w pliku
 `stonekeep.contacts.json`; zatwierdź go w repozytorium.
 
-Stan weryfikacji: te pięć wtyczek zostało napisanych na podstawie publicznej dokumentacji dostawców, ale nie były uruchamiane na prawdziwych kontach (brak kluczy). Najpierw użyj trybu próbnego (`dry run`) i środowiska sandbox. Konektor MySQL nie istnieje: silnik usuwania działa dziś na PostgreSQL.
+Stan weryfikacji: te pięć wtyczek zostało napisanych na podstawie publicznej dokumentacji dostawców, ale nie były uruchamiane na prawdziwych kontach (brak kluczy). Wyjątek: 27 grudnia 2026 sprawdzono na publicznym sandboksie PayU logowanie, pustą listę kart wymyślonego klienta i odmowę usunięcia cudzego tokenu; usunięcia prawdziwego tokenu karty nie sprawdzono. Najpierw użyj trybu próbnego (`dry run`) i środowiska sandbox. Konektor MySQL nie istnieje: silnik usuwania działa dziś na PostgreSQL.

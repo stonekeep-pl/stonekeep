@@ -818,3 +818,80 @@ describe('PayU: a 200 that carries an error is not "no cards"', () => {
     expect((await judge(p.connector, CARD)).request.decision).toBe('closable');
   });
 });
+
+/**
+ * The shape of what secure.snd.payu.com answered on 2026-12-27 for an invented customer of the public
+ * point of sale from PayU's documentation. Values are shortened; nothing of a person was in it.
+ */
+describe('PayU: the answers of the real sandbox', () => {
+  const SANDBOX = {
+    cardTokens: [],
+    blikTokens: undefined,
+    payByLinks: [
+      { value: 'blik', name: 'BLIK', status: 'ENABLED', minAmount: 1, maxAmount: 4999999 },
+      { value: 'c', name: 'Płatność online kartą płatniczą', status: 'ENABLED', minAmount: 0 },
+      { value: 'dp', name: 'Płacę później', status: 'DISABLED', minAmount: 10000 },
+    ],
+    status: { statusCode: 'SUCCESS' },
+  };
+  const DENIED = {
+    status: 403,
+    body: {
+      status: {
+        statusCode: 'ERROR_VALUE_INVALID',
+        code: '8062',
+        codeLiteral: 'INVALID_AUTH_FOR_THIS_ORDER',
+        statusDesc: 'Permission denied for given action',
+      },
+    },
+  };
+
+  it('no cards and no blikTokens at all: nothing of either kind, the request can be closed', async () => {
+    const { request } = await judge((await payu({ methods: SANDBOX })).connector, CARD);
+    expect(request.decision).toBe('closable');
+    expect(stateOf(request, 'blik_token')).toMatchObject([{ state: 'no_match', count: 0 }]);
+    expect(stateOf(request, 'card_token')).toMatchObject([{ state: 'no_match', count: 0 }]);
+  });
+
+  it('cards and no blikTokens: the cards go, and no BLIK token is reported', async () => {
+    const p = await payu({
+      methods: { blikTokens: undefined, payByLinks: SANDBOX.payByLinks },
+    });
+    const { request } = await judge(p.connector, CARD);
+    expect(p.cards.size).toBe(0);
+    expect(request.decision).toBe('closable');
+    expect(stateOf(request, 'blik_token')).toMatchObject([{ state: 'no_match', count: 0 }]);
+  });
+
+  it.each([
+    ['null', null],
+    ['a text', 'none'],
+    ['an object', {}],
+    ['a number', 0],
+  ])('blikTokens that is %s is not "no BLIK tokens": open', async (_n, blikTokens) => {
+    const { request } = await judge(
+      (await payu({ methods: { ...SANDBOX, blikTokens } })).connector,
+      CARD,
+    );
+    expect(request.decision).toBe('open');
+    expect(stateOf(request, 'blik_token')).toMatchObject([{ state: 'unknown' }]);
+  });
+
+  it.each([
+    ['without the list of cards', { ...SANDBOX, cardTokens: null }],
+    ['beside a status that is not SUCCESS', { ...SANDBOX, status: DENIED.body.status }],
+    ['beside an error', { ...SANDBOX, error: 'INTERNAL' }],
+  ])('no blikTokens %s says nothing about BLIK: open', async (_n, methods) => {
+    const { request } = await judge((await payu({ methods })).connector, CARD);
+    expect(request.decision).toBe('open');
+    expect(stateOf(request, 'blik_token')).toMatchObject([{ state: 'unknown' }]);
+  });
+
+  it('the 403 that the sandbox gives for a token that is not hers is a refusal, not a deletion', async () => {
+    const p = await payu({ write: () => DENIED });
+    const { request, error } = await judge(p.connector, CARD);
+    expect(error).toMatchObject({ outcome: 'not_done' });
+    expect(request.decision).toBe('open');
+    expect(p.cards.size).toBe(2);
+  });
+});
