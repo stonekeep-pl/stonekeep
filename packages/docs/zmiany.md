@@ -404,6 +404,9 @@ otworzy, a polecenie powie, kto według niego odpowiedział.
 - Funkcji, których nic w projekcie nie wywołuje, `pr` nie pomija. O nową ścieżkę w takiej funkcji pyta z powodem „nic
   w projekcie nie wywołuje tej funkcji” i nie zatrzymuje zmiany, także gdy ścieżka łamie zakaz. Zatrzyma ją zmiana,
   która zacznie tę funkcję wywoływać.
+  Za niewywoływaną `pr` uznaje funkcję tylko wtedy, gdy nic w projekcie nie mogło do niej dotrzeć. Refleksja, nazwa
+  wyliczana w trakcie działania, szablon, plik ustawień, dekorator klasy czy cecha PHP wystarczą, żeby ścieżka liczyła
+  się jak każda inna i zatrzymała zmianę. Pełna lista jest w [flows.md](flows.md#co-jest-śledzone).
 - Włożenie zadania do własnej kolejki (Bull, BullMQ, Agenda, pg-boss, Laravel, Symfony Messenger, Action Scheduler)
   nie jest dla `pr` nowym odbiorcą. Liczy się to, co z zadaniem robi worker. Workera z innego repozytorium `pr` nie
   widzi.

@@ -274,6 +274,7 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
       // a project without Python never loads its parser
       const { lowerPython } = await import('./py-front.js');
       const py = lowerPython({
+        aside,
         files: project.py,
         all: project.paths.filter((p) => PY_FILE.test(p)),
         program,

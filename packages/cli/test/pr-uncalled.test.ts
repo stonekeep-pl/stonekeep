@@ -121,4 +121,33 @@ describe('a way out in a function that nothing calls', () => {
     expect(accepted.code).toBe(2);
     expect(accepted.err).toContain('nic w projekcie nie wywołuje');
   });
+
+  it('stops where running code reaches a private method without writing its name there', async () => {
+    const cls = `${TYPE}export class Sklep {
+  private doLicznika(k: Klient) {
+    return fetch('https://licznik.example.net/zdarzenia', { method: 'POST', body: JSON.stringify({ email: k.email }) });
+  }
+}
+`;
+    const ways: Record<string, string>[] = [
+      {
+        'src/b.ts':
+          "import { Sklep } from './a';\nexport const f = (n: string, k: unknown) => (new Sklep() as any)[n](k);\n",
+      },
+      { 'src/widok.html': '<button (click)="doLicznika(klient)">Zapisz</button>\n' },
+      {
+        'src/b.ts':
+          "import { Sklep } from './a';\nexport function f(k: unknown) {\n  const s = new Sklep();\n  for (const n of Object.getOwnPropertyNames(Sklep.prototype)) Reflect.get(s, n).call(s, k);\n}\n",
+      },
+    ];
+    for (const way of ways) {
+      const s = await shop({ 'src/a.ts': cls, ...way });
+      const r = await s.review();
+      expect(toCounter(r)).toEqual(['block klienci.email']);
+      expect(r.decision).toBe('block');
+    }
+    // and with nothing of the kind in the project the same method is only asked about
+    const alone = await shop({ 'src/a.ts': cls });
+    expect(toCounter(await alone.review())).toEqual(['review klienci.email uncalled']);
+  }, 240_000);
 });

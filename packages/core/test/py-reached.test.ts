@@ -136,7 +136,7 @@ const ATTACKS: Record<string, Record<string, string>> = {
 };
 
 /** Attacks that the rule of Python did not stand when they were written. */
-const OPEN = new Set<string>([
+const WERE_OPEN = new Set<string>([
   '`getattr` with a computed name in another file that does not name the class',
   'a loop over `dir()` in another file',
   'a loop over the members of the class in another file',
@@ -154,7 +154,8 @@ const OPEN = new Set<string>([
 
 describe('a private function of Python that code of the project does reach', () => {
   for (const [name, files] of Object.entries(ATTACKS))
-    (OPEN.has(name) ? it.fails : it)(name, async () => expect(await read(files)).toEqual(REACHED));
+    it(`${WERE_OPEN.has(name) ? 'open before the repair: ' : ''}${name}`, async () =>
+      expect(await read(files)).toEqual(REACHED));
 });
 
 describe('what nothing in Python could reach stays apart', () => {

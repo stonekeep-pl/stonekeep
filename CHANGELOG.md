@@ -423,6 +423,18 @@ nothing. Each kind has its rule in [flows.md](packages/docs/flows.md#co-jest-śl
   names of frameworks, PHP magic methods, every private method of a file with a computed call (`$this->$x()`,
   `call_user_func`, `__call`, reflection, `this[x]()`), the functions of a plain page script and all PHP functions
   outside classes.
+- **A function is "not called" only where nothing could reach it.** An outside review reached a private method from
+  running code in ways the rule did not see, and `pr` asked where it had to stop. The burden of proof is turned
+  round: a private method is in use as soon as its name stands anywhere in the project (code, any text, a template of
+  Angular, Vue, Twig or EJS, settings in JSON, YAML or XML, a test), a name is computed on an object that may be of
+  its class (`x[name]()`, `Reflect`, `prototype`, `Proxy`; on an untyped object: the rule is off for the project), its
+  class has a decorator other than a lone `@Injectable()` of NestJS or Angular, is built on by a function call, or an
+  object of it goes to a package, to an untyped parameter or through a cast. In PHP reflection, `Closure::bind`,
+  `bindTo` and `->call()` anywhere switch the rule off for the project; a computed call or callable and `__call`
+  open the file and, across `use`, the trait and the classes that use it; an attribute or an annotation keeps its
+  method. In Python any `getattr`, `dir`, `vars`, `__dict__`, `inspect` or `importlib` in the project switches the
+  rule off; a class with a decorator, a metaclass or a base from a package keeps its methods. A code file that could
+  not be read leaves nothing "not called". 62 attacks are in `flows-paths-reached.test.ts` and `py-reached.test.ts`.
 - **PHP packages called by a class or a function are recipients in `flows` too.** `Segment::track(…)`,
   `Mixpanel::getInstance(…)->track(…)`, `PostHog::capture(…)`, `\Sentry\captureMessage(…)`, `Bugsnag::notifyError(…)`;
   `pr` reported them, `flows` only noted an unknown call. New in the list: Bugsnag, Brevo, Mailjet, and the PHP
