@@ -286,10 +286,15 @@ describe('declarations of the built-in plugins', () => {
     expect(erases('przelewy24', 'transaction')).toBe(false);
     expect(erases('payu', 'blik_token')).toBe(false);
     expect(erases('payu', 'order')).toBe(false);
-    for (const { capabilities } of declared)
+    // Above a stand-in is only what a recorded run of the connector did on a record, and all of that.
+    for (const { type, capabilities } of declared)
       for (const r of capabilities.resources)
-        for (const support of Object.values(r.operations))
-          expect(['none', 'mock']).toContain(support.verified); // nothing ran against a provider
+        for (const [operation, support] of Object.entries(r.operations)) {
+          const ran = CONNECTOR_RUNS[type]?.record.includes(`${r.resource}.${operation}`) === true;
+          if (ran)
+            expect(['sandbox', 'production'], `${type} ${r.resource}`).toContain(support.verified);
+          else expect(['none', 'mock'], `${type} ${r.resource}`).toContain(support.verified);
+        }
   });
 });
 
