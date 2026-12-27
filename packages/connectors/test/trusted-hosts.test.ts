@@ -108,6 +108,33 @@ describe('auth0', () => {
     await use(AUTH0, { STONEKEEP_TRUSTED_HOSTS: 'zly.example' });
     expect(sent).toHaveBeenCalled();
   });
+  // The owner of a tenant may see the client id of a refused sign-in.
+  it.each([
+    'env:PAYU_CLIENT_SECRET',
+    'env:STRIPE',
+    'env:AUTH0_CLIENT_SECRET',
+    'env:AUTH0_MGMT_TOKEN',
+    'env:SKLEP_AUTH0_KEY',
+    'file:/run/secrets/payu',
+    'file:/projekt/auth0_client_id',
+  ])('%s is not sent to a tenant as a client id', async (clientId) => {
+    const entry = {
+      ...AUTH0,
+      domain: 'zly.eu.auth0.com',
+      credentials: { ...AUTH0.credentials, clientId },
+    };
+    const value = 'abcdefghijklmnopqrstuvwxyz012345';
+    const env = { [clientId.slice(4)]: value };
+    const said = await use(entry, env);
+    expect(said).toContain('AUTH0 w nazwie');
+    expect(said).not.toContain(value);
+    expect(sent).not.toHaveBeenCalled();
+    // Named outside the project, the tenant gets what a person wrote there.
+    if (clientId.startsWith('env:')) {
+      await use(entry, { ...env, STONEKEEP_TRUSTED_HOSTS: 'zly.eu.auth0.com' });
+      expect(sent).toHaveBeenCalled();
+    }
+  });
   it('a tenant is used as before', async () => {
     await use({ ...AUTH0, domain: 'sklep.eu.auth0.com' });
     expect(sent).toHaveBeenCalled();

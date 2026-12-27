@@ -53,7 +53,7 @@ beforeAll(async () => {
         return; // no answer: the process is being killed
       }
     }
-    const list = { data: [], has_more: false };
+    const list = { object: 'list', data: [], has_more: false };
     const body =
       path === '/v1/account'
         ? { id: 'acct_Sklep', settings: { dashboard: { display_name: 'Jan Nowak Handel' } } }

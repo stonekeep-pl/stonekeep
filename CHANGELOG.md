@@ -615,7 +615,8 @@ that npm has on the disk, so name the version: `npx @stonekeep/cli@0.10.0`.
    nothing" below).
 10. Documents made by `dokumenty` and `ropa` of 0.9.0 should be made again.
 11. `apiBase` or an Auth0 `domain` outside the provider's own addresses needs `STONEKEEP_TRUSTED_HOSTS` (see "A project
-    that somebody else wrote").
+    that somebody else wrote"). So does an Auth0 account whose `clientId` comes from a file or from a variable
+    without `AUTH0` in its name.
 
 **What is new.**
 
@@ -1292,7 +1293,9 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   Now an entry names the provider's own address over https or this computer (`127.0.0.1`, `[::1]`, `localhost`, and
   over https `*.localhost` and `*.test`); another one is refused before the key is read. **What to do:** with a custom Auth0 domain, a
   GetResponse MAX address or a proxy set `STONEKEEP_TRUSTED_HOSTS=login.example.com` in the environment of the person or
-  the server that runs the command. Whoever ran 0.9.0 with an `apiBase` they did not write should change that key.
+  the server that runs the command. The `clientId` of Auth0 is read only from a variable with `AUTH0` in its name
+  (`env:AUTH0_CLIENT_ID`), because the owner of the account that the project names may see it.
+  Whoever ran 0.9.0 with an `apiBase` they did not write should change that key.
 - **Files of a project name only files of that project.** `datamap` and `rulesFile` in `stonekeep.config.json` may
   not lead out of the folder: not by `..`, another drive, a share or a link. `"datamap": "../../x.json"` let `scan`
   write over any file. A map next to the project is named by a person: `stonekeep scan --datamap <file>`, and the
