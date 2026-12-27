@@ -426,3 +426,69 @@ describe('Fakturownia: the list of invoices of a client that is gone', () => {
     silent(r);
   });
 });
+
+describe('Fakturownia: after a run that was killed, the next run without the invoice part', () => {
+  const plain = (): Promise<ContractResult> => check({ [`${P}FAKTUROWNIA_INVOICES`]: '' });
+  const leftClient = (id: number, letter: string): Row => ({
+    id,
+    name: `Contract Check 0123456789ab ${letter}`,
+    external_id: `stonekeep-contract-0123456789ab-${letter.toLowerCase()}`,
+  });
+  const leftInvoice = (id: number, client: number, letter: string): Row => ({
+    ...{ id, client_id: client, kind: 'proforma', number: `PRO/${id}` },
+    buyer_name: `Contract Check 0123456789ab ${letter}`,
+    oid: 'stonekeep-contract-0123456789ab',
+  });
+
+  it('names the proforma and the client that are left, says how to remove them, and writes nothing', async () => {
+    fa.clients.push(leftClient(41, 'B'));
+    fa.invoices.push(leftInvoice(42, 41, 'B'));
+    const r = await plain();
+    expect(r.leftPl).toEqual([
+      'faktura proforma o identyfikatorze 42, nabywca „Contract Check 0123456789ab B” (zakładka Przychody), z wcześniejszego sprawdzenia',
+      'klient o identyfikatorze 41, nazwa „Contract Check 0123456789ab B” (zakładka Klienci), z wcześniejszego sprawdzenia',
+    ]);
+    expect(r.remarksPl?.join(' ')).toContain(
+      'pozostałości wcześniejszego, przerwanego sprawdzenia (faktury proforma: 1, klienci: 1)',
+    );
+    expect(r.remarksPl?.join(' ')).toContain('na pytanie o faktury odpowiedz tak');
+    expect(r.remarksPl?.join(' ')).toContain('dopóki te faktury są na koncie');
+    expect(fa.calls.filter((c) => !c.startsWith('GET '))).toEqual([]);
+    expect(contractSummaryPl(r)).toContain(
+      'MOGŁO ZOSTAĆ U DOSTAWCY: faktura proforma o identyfikatorze 42',
+    );
+    // and the run with the invoice part does remove them
+    const second = await check();
+    expect(fa.clients).toEqual([]);
+    expect(fa.invoices).toEqual([]);
+    expect(second.leftPl).toBeUndefined();
+  });
+
+  it('a client alone that is left is named too, and the part about clients still runs', async () => {
+    fa.clients.push(leftClient(41, 'C'));
+    const r = await plain();
+    expect(r.leftPl).toHaveLength(1);
+    expect(r.leftPl?.[0]).toContain('klient o identyfikatorze 41');
+    // something is left at the provider: that is never a clean pass
+    expect(contractExitCode(r)).toBe(1);
+    expect(seen(r)).toContain('client_search');
+    expect(fa.clients.map((c) => c.id)).toEqual([41]);
+  });
+
+  it('an invoice of somebody else: said plainly, and nothing of it is named', async () => {
+    fa.invoices.push(stranger(9));
+    const r = await plain();
+    expect(r.leftPl).toBeUndefined();
+    expect(r.remarksPl).toEqual([
+      'na koncie są faktury, więc to uruchomienie niczego nie zapisało: bez części o fakturach sprawdzenie zapisuje tylko na koncie bez żadnej faktury',
+    ]);
+    expect(JSON.stringify(r)).not.toContain('Alice');
+    expect(fa.calls.filter((c) => !c.startsWith('GET '))).toEqual([]);
+  });
+
+  it('an empty account: nothing is said, as before', async () => {
+    const r = await plain();
+    expect(r.remarksPl).toBeUndefined();
+    expect(r.leftPl).toBeUndefined();
+  });
+});

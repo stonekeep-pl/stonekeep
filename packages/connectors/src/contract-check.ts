@@ -54,7 +54,10 @@ export interface ContractResult {
   assumptions: { id: string; result: Seen; note?: string; readAs?: 'raw' | 'summary' }[];
   /** What the run saw or did beside the assumptions, in Polish. Fixed sentences, numbers of status. */
   remarksPl?: string[];
-  /** Every record of this run that may still be at the provider, and where to find it there. */
+  /**
+   * Every record of this run, or of an earlier one that broke off, that may still be at the provider,
+   * and where to find it there.
+   */
   leftPl?: string[];
   /**
    * What the program's own connector did on that account, operation by operation. Only when that
@@ -1045,9 +1048,40 @@ const fakturownia: Check = {
 
     if (withInvoices || withConnector) {
       if (!(await sweep(true))) return base;
-    } else if (invoices.body.length > 0) {
-      // An account with an invoice is somebody's bookkeeping: nothing is written there.
-      return base;
+    } else {
+      // Nothing is removed without the parts that make more: this only looks, and says what a run
+      // that broke off may have left, so that it does not stay unseen.
+      const invoiceRows = invoices.body.length > 0 ? await whole('/invoices.json') : [];
+      const clientRows = await whole('/clients.json');
+      const old = {
+        invoices: (invoiceRows ?? []).filter(oursInvoice),
+        clients: (clientRows ?? []).filter(oursClient),
+      };
+      for (const i of old.invoices)
+        run.left.push(
+          `faktura proforma o identyfikatorze ${String(obj(i).id)}, nabywca „${str(obj(i).buyer_name) ?? ''}” (zakładka Przychody), z wcześniejszego sprawdzenia`,
+        );
+      for (const c of old.clients)
+        run.left.push(
+          `klient o identyfikatorze ${String(obj(c).id)}, nazwa „${str(obj(c).name) ?? ''}” (zakładka Klienci), z wcześniejszego sprawdzenia`,
+        );
+      if (old.invoices.length + old.clients.length > 0)
+        run.remarks.push(
+          `na koncie są pozostałości wcześniejszego, przerwanego sprawdzenia (faktury proforma: ${old.invoices.length}, klienci: ${old.clients.length}). To uruchomienie ich nie usuwa. Uruchom sprawdzenie jeszcze raz i na pytanie o faktury odpowiedz tak: program rozpozna je po nazwie „Contract Check” i usunie. Możesz też usunąć je ręcznie w panelu`,
+        );
+      else if (invoiceRows === null || clientRows === null)
+        run.remarks.push(
+          'listy faktur albo klientów nie dało się przeczytać w całości, więc nie wiadomo, czy na koncie zostało coś z wcześniejszego sprawdzenia',
+        );
+      if (invoices.body.length > 0) {
+        // An account with an invoice is somebody's bookkeeping: nothing is written there.
+        run.remarks.push(
+          old.invoices.length > 0 && old.invoices.length === (invoiceRows ?? []).length
+            ? 'dopóki te faktury są na koncie, sprawdzenie bez części o fakturach niczego nie zapisuje'
+            : 'na koncie są faktury, więc to uruchomienie niczego nie zapisało: bez części o fakturach sprawdzenie zapisuje tylko na koncie bez żadnej faktury',
+        );
+        return base;
+      }
     }
 
     // ------------------------------------------------ one client without an invoice
@@ -2176,7 +2210,8 @@ const beside = (run: Run): Pick<ContractResult, 'remarksPl' | 'leftPl' | 'connec
 export function contractExitCode(r: ContractResult): 0 | 1 | 2 {
   const differs = (rows: readonly { result: Seen }[] = []): boolean =>
     rows.some((a) => a.result === 'differs');
-  if (differs(r.assumptions) || differs(r.connector) || r.cleanedUp === false) return 1;
+  const left = r.cleanedUp === false || (r.leftPl ?? []).length > 0;
+  if (differs(r.assumptions) || differs(r.connector) || left) return 1;
   return r.checked ? 0 : 2;
 }
 

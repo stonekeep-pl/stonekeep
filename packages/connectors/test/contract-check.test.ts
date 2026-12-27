@@ -540,7 +540,12 @@ describe('Fakturownia stand-in', () => {
     expect(seen(r)).toEqual(['auth']);
     expect(r.cleanedUp).toBeNull();
     expect(fa.writes).toEqual([]);
-    expect(calls).toHaveLength(1);
+    // the login, and a look at both lists for what an earlier check may have left
+    expect(calls).toEqual(['GET fakturownia.test', 'GET fakturownia.test', 'GET fakturownia.test']);
+    expect(r.remarksPl?.join(' ')).toContain(
+      'na koncie są faktury, więc to uruchomienie niczego nie zapisało',
+    );
+    expect(r.leftPl).toBeUndefined();
   });
 
   it('an empty test account: one card is made, read, changed and deleted', async () => {
