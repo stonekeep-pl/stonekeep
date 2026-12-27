@@ -289,6 +289,9 @@ code {
 .widoki label:hover {
   background: var(--tlo);
 }
+.widoki i {
+  font-style: normal;
+}
 .widoki b {
   font-variant-numeric: tabular-nums;
 }
@@ -496,16 +499,41 @@ code {
   border-top: 1px solid var(--linia);
   border-bottom-color: var(--pole);
 }
-.t .r {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  width: 17%;
-  padding-right: 0;
+.dowod {
+  font-size: 0.875rem;
+  color: var(--tusz-2);
+  scroll-margin-top: 5rem;
 }
-.t tfoot > tr > * {
-  font-weight: 600;
-  border-top: 1px solid var(--pole);
-  border-bottom: 0;
+.dowod + h2 {
+  margin-top: 0.15rem;
+}
+/* the lines of the comparison, before beside after */
+.zapis {
+  max-width: 76rem;
+  table-layout: fixed;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+.zapis th:first-child {
+  width: 8.5rem;
+}
+.zapis thead th:last-child {
+  width: 40%;
+}
+.zapis tbody th span {
+  display: block;
+  color: var(--tusz-2);
+}
+.zapis td {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.zapis .usu {
+  color: var(--strata);
+}
+.pod {
+  margin-top: 0.8rem;
+  max-width: 44rem;
 }
 .kv {
   display: grid;
@@ -577,19 +605,6 @@ code {
 }
 .pytanie {
   font-weight: 600;
-}
-.skad {
-  margin: 1rem 0 0;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid var(--linia);
-}
-.skad li {
-  border-bottom: 1px solid var(--linia);
-}
-.skad a {
-  display: block;
-  padding: 0.6rem 0;
 }
 
 /* ---- the sheet of paper: black, one grey, the same letters as the printed protocol */
@@ -695,6 +710,17 @@ code {
 .kartka tbody th {
   width: 38%;
   padding-right: 1.2rem;
+}
+.kartka thead th:last-child {
+  width: 3.4rem;
+}
+.kartka .lit {
+  text-align: center;
+}
+.lit a {
+  display: inline-block;
+  min-width: 1.5rem;
+  font-weight: 600;
 }
 .cytat {
   border-left: 2px solid #000;
@@ -939,15 +965,32 @@ code {
   .przyciski .przycisk {
     flex: 1 1 9rem;
   }
-  .t .r {
-    width: 18%;
+  .zapis thead {
+    position: absolute;
+    clip-path: inset(50%);
   }
-  .t thead th {
-    font-size: 0.8125rem;
-    padding-right: 0.3rem;
+  .zapis :is(tbody, tr, th, td) {
+    display: block;
+    border: 0;
+    padding: 0;
   }
-  .t thead .r {
-    padding-right: 0;
+  .zapis th:first-child {
+    width: auto;
+    padding-top: 0.6rem;
+    font-weight: 600;
+  }
+  .zapis tbody th span {
+    display: inline;
+    font-weight: 400;
+    margin-left: 0.5rem;
+  }
+  .zapis tr {
+    border-bottom: 1px solid var(--linia-2);
+    padding: 0.35rem 0;
+  }
+  .zapis td + td:not(.usu)::before {
+    content: 'po: ';
+    color: var(--tusz-2);
   }
   .polecenia thead {
     position: absolute;
@@ -1017,6 +1060,15 @@ code {
   .kartka tbody td {
     padding: 0 0 0.4rem;
   }
+  .kartka .lit {
+    text-align: left;
+  }
+  .kartka .lit:empty {
+    display: none;
+  }
+  .kartka .lit a::before {
+    content: 'Dowód ';
+  }
   .kartka #demoSubmit {
     width: 100%;
   }
@@ -1028,6 +1080,9 @@ code {
     flex: 1 1 auto;
     justify-content: center;
     padding: 0 0.5rem;
+  }
+  .widoki i {
+    display: none;
   }
   .widac {
     float: none;

@@ -98,8 +98,8 @@
             ><span class="tylko-roznice">Anna zniknęła. Została jej faktura.</span>
           </p>
           <div class="widoki">
-            <label for="w-przed">Przed usunięciem <b>26</b></label>
-            <label for="w-po">Po usunięciu <b>15</b></label>
+            <label for="w-przed"><span>Przed<i> usunięciem</i></span> <b>26</b></label>
+            <label for="w-po"><span>Po<i> usunięciu</i></span> <b>15</b></label>
             <label for="w-roznice">Co się zmieniło</label>
           </div>
           <p class="kto-tak">Tak zapisano w zasadach sklepu, a podstawę potwierdziła główna księgowa. Dane Bogdana i Celiny zostały.</p>
@@ -110,7 +110,7 @@
               <tr><td class="s"></td><th scope="col">Tabela</th><th scope="col" class="n">Nr</th><th scope="col">Zawartość wiersza</th><th scope="col">Co się stało</th></tr>
             </thead>
               <tbody id="w-anna">
-                <tr class="g"><th colspan="3" scope="rowgroup">Anna Kalina</th><td class="ile" colspan="2"><span class="tylko-przed">14 wierszy</span><span class="tylko-po">została faktura</span><span class="tylko-roznice">usunięto 11, zostaje 3</span></td></tr>
+                <tr class="g"><th colspan="3" scope="rowgroup">Anna Kalina</th><td class="ile" colspan="2"><span class="tylko-przed">14 wierszy</span><span class="tylko-po">została faktura</span><span class="tylko-roznice">usunięto 11, zostają 3</span></td></tr>
                 <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span>users</span></th><td class="n"><span>1</span></td><td class="w"><span>Anna Kalina · anna.kalina@poczta.example · +48 000 100 200 · 198.51.100.23</span></td><td class="st"><span>usunięto</span></td></tr>
                 <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span>addresses</span></th><td class="n"><span>1</span></td><td class="w"><span>ul. Lipowa 7 · 00-000 · Lipowo</span></td><td class="st"><span>usunięto</span></td></tr>
                 <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span>orders</span></th><td class="n"><span>10</span></td><td class="w"><span>2500 · 2024-04-01</span></td><td class="st"><span>usunięto</span></td></tr>
@@ -152,7 +152,7 @@
             <span class="tylko-przed"><b>26 wierszy</b> w 9 tabelach</span>
             <span class="tylko-po"><b>15 wierszy.</b> Puste linie to miejsca po Annie</span>
             <span class="tylko-roznice"><b>11 wierszy usunięto, w 2 zmieniono część danych.</b> Reszta bez zmian</span>
-            <span>Baza sklepu odtworzona z kopii. Prawdziwy PostgreSQL, wymyślone osoby. Długie wiersze skrócono.</span>
+            <span>Prawdziwy PostgreSQL, wymyślone osoby. Długie wiersze skrócono.</span>
           </p>
         </fieldset>
         <div class="zdanie potem">
@@ -170,6 +170,7 @@
 
       <section class="czesc" id="porownanie" aria-labelledby="funkcje">
         <div class="zdanie">
+          <p class="dowod" id="dowod-a">Dowód A</p>
           <h2 id="funkcje">Zniknęła tylko Anna</h2>
           <p>
             Usunięto 11 jej wierszy, a w 2 innych wyczyszczono jej dane lub odnośnik do niej. Poza tym nic się nie zmieniło.
@@ -177,26 +178,43 @@
           <p>Pokazały to <code>pg_dump</code> i <code>diff</code>, zwykłe narzędzia do baz i plików.</p>
         </div>
         <div>
-          <table class="t">
-            <caption>Wiersze w każdej tabeli, policzone z dwóch zrzutów bazy</caption>
+          <table class="t zapis">
+            <caption>Każda różnica między zrzutem przed i po: 13 wierszy</caption>
             <thead>
-              <tr><th scope="col">Tabela</th><th scope="col" class="r">Przed</th><th scope="col" class="r">Usunięto</th><th scope="col" class="r">Zmieniono</th><th scope="col" class="r">Po</th></tr>
+              <tr><th scope="col">Tabela</th><th scope="col">Przed</th><th scope="col">Po</th></tr>
             </thead>
             <tbody>
-              <tr><th scope="row">users</th><td class="r">3</td><td class="r">1</td><td class="r">1</td><td class="r">2</td></tr>
-              <tr><th scope="row">addresses</th><td class="r">3</td><td class="r">1</td><td class="r">0</td><td class="r">2</td></tr>
-              <tr><th scope="row">orders</th><td class="r">3</td><td class="r">2</td><td class="r">0</td><td class="r">1</td></tr>
-              <tr><th scope="row">order_items</th><td class="r">4</td><td class="r">3</td><td class="r">0</td><td class="r">1</td></tr>
-              <tr><th scope="row">login_events</th><td class="r">3</td><td class="r">2</td><td class="r">0</td><td class="r">1</td></tr>
-              <tr><th scope="row">support_tickets</th><td class="r">3</td><td class="r">2</td><td class="r">0</td><td class="r">1</td></tr>
-              <tr><th scope="row">invoices</th><td class="r">2</td><td class="r">0</td><td class="r">1</td><td class="r">2</td></tr>
-              <tr><th scope="row">invoice_lines</th><td class="r">3</td><td class="r">0</td><td class="r">0</td><td class="r">3</td></tr>
-              <tr><th scope="row">products</th><td class="r">2</td><td class="r">0</td><td class="r">0</td><td class="r">2</td></tr>
+              <tr><th scope="rowgroup" rowspan="2">users<span>klienci</span></th><td>1 · anna.kalina@poczta.example · Anna Kalina · +48 000 100 200 · …</td><td class="usu">usunięto</td></tr>
+              <tr><td>2 · bogdan.sosna@poczta.example · Bogdan Sosna · … · manager_id: <b>1</b></td><td>2 · bogdan.sosna@poczta.example · Bogdan Sosna · … · manager_id: <b>\N</b></td></tr>
             </tbody>
-            <tfoot>
-              <tr><th scope="row">Razem</th><td class="r">26</td><td class="r">11</td><td class="r">2</td><td class="r">15</td></tr>
-            </tfoot>
+            <tbody>
+              <tr><th scope="rowgroup" rowspan="1">addresses<span>adresy</span></th><td>1 · 1 · ul. Lipowa 7 · 00-000 · Lipowo</td><td class="usu">usunięto</td></tr>
+            </tbody>
+            <tbody>
+              <tr><th scope="rowgroup" rowspan="2">orders<span>zamówienia</span></th><td>10 · 1 · 2500 · 2024-04-01 14:00:00+02</td><td class="usu">usunięto</td></tr>
+              <tr><td>11 · 1 · 1200 · 2024-04-02 14:00:00+02</td><td class="usu">usunięto</td></tr>
+            </tbody>
+            <tbody>
+              <tr><th scope="rowgroup" rowspan="3">order_items<span>pozycje zamówień</span></th><td>1 · 10 · HER-01 · 2</td><td class="usu">usunięto</td></tr>
+              <tr><td>2 · 10 · KUB-02 · 1</td><td class="usu">usunięto</td></tr>
+              <tr><td>3 · 11 · HER-01 · 1</td><td class="usu">usunięto</td></tr>
+            </tbody>
+            <tbody>
+              <tr><th scope="rowgroup" rowspan="2">login_events<span>logowania</span></th><td>1 · anna.kalina@poczta.example · 198.51.100.23 · 2024-05-01 10:00:00+02</td><td class="usu">usunięto</td></tr>
+              <tr><td>2 · anna.kalina@poczta.example · 198.51.100.24 · 2024-05-02 10:00:00+02</td><td class="usu">usunięto</td></tr>
+            </tbody>
+            <tbody>
+              <tr><th scope="rowgroup" rowspan="2">support_tickets<span>zgłoszenia</span></th><td>1 · 1 · … +48 000 100 200 w sprawie paczki</td><td class="usu">usunięto</td></tr>
+              <tr><td>2 · 1 · Czy kubek jest jeszcze w sklepie?</td><td class="usu">usunięto</td></tr>
+            </tbody>
+            <tbody>
+              <tr><th scope="rowgroup" rowspan="1">invoices<span>faktury</span></th><td>100 · <b>1</b> · <b>10</b> · Anna Kalina · <b>anna.kalina@poczta.example</b> · 2500 · 2024-04-01</td><td>100 · <b>\N</b> · <b>\N</b> · Anna Kalina · <b>\N</b> · 2500 · 2024-04-01</td></tr>
+            </tbody>
           </table>
+          <p class="mala pod">
+            Zapis <code>\N</code> oznacza puste pole. Wiersz Bogdana zostaje, zniknął z niego tylko numer Anny. Faktura zostaje
+            z nazwiskiem. Trzy kropki stoją tam, gdzie wiersz skrócono, a skrócona część się nie zmieniła albo zniknęła razem z wierszem.
+          </p>
         </div>
       </section>
 
@@ -232,12 +250,13 @@
 
       <section class="czesc" id="kopia" aria-labelledby="kopia-h">
         <div class="zdanie">
+          <p class="dowod" id="dowod-b">Dowód B</p>
           <h2 id="kopia-h">Celina wróciła z kopii</h2>
           <p>
             W <a href="#w-celina">pierwszej tabeli</a> na tej stronie jest Celina Brzoza. Nie powinno jej tam być. Usunięto ją ze sklepu
             wcześniej, ale już po zrobieniu nocnej kopii.
           </p>
-          <p>Kopię odtworzono i Celina znów jest w bazie. Baza sama o tym nie powie.</p>
+          <p>Kopię odtworzono i Celina znów jest w bazie. Szukanie po imieniu pokazuje dwa wiersze, a należą do niej cztery. Baza sama o tym nie powie.</p>
           <p>Dlatego w protokole sprawdzamy też osoby usunięte wcześniej.</p>
           <p class="pytanie">Kiedy ostatnio odtwarzali Państwo kopię? I kto sprawdził, czy nikt nie wrócił?</p>
         </div>
@@ -278,12 +297,7 @@
       <section class="czesc szara" id="protokol" aria-labelledby="raport">
         <div class="zdanie">
           <h2 id="raport">To dołączają Państwo do ankiety</h2>
-          <p>Jedna strona z odpowiedziami na pytania klienta. Liczby pochodzą z próby pokazanej wyżej:</p>
-          <ul class="skad">
-            <li><a href="#baza">11 wierszy w 6 tabelach</a></li>
-            <li><a href="#porownanie">13 różnic między zrzutami</a></li>
-            <li><a href="#kopia">1 osoba, która wróciła z kopii</a></li>
-          </ul>
+          <p>Jedna strona z odpowiedziami na pytania klienta. Litera przy odpowiedzi prowadzi do dowodu wyżej na tej stronie.</p>
           <p>Role, daty i nazwy firm w tym przykładzie są wymyślone. W prawdziwym protokole wpisują je Państwo.</p>
         </div>
         <article class="kartka" aria-labelledby="kartka-h">
@@ -306,17 +320,17 @@
             </section>
           </div>
           <table>
-            <thead><tr><th scope="col">Pytanie z ankiety</th><th scope="col">Wynik</th></tr></thead>
+            <thead><tr><th scope="col">Pytanie z ankiety</th><th scope="col">Wynik</th><th scope="col">Dowód</th></tr></thead>
             <tbody>
-              <tr><th scope="row">Czy kopia zapasowa się odtwarza?</th><td>Tak, 28.12.2026: 9 tabel, 26 wierszy, takie same jak w chwili kopii. Czas: poniżej sekundy</td></tr>
-              <tr><th scope="row">Której kopii użyto?</th><td>Nocna kopia z 27.12.2026. Przechowuje ją: administrator systemów. Odtworzoną bazę widzieli: administrator systemów, programista</td></tr>
-              <tr><th scope="row">Co usunięto?</th><td>11 wierszy w 6 tabelach; w 2 wierszach wyczyszczono dane lub odnośnik</td></tr>
-              <tr><th scope="row">Jak to sprawdzono poza programem?</th><td>Porównano dwa zrzuty z&nbsp;pg_dump: 13 różnic, w każdej tabeli tyle, ile mówi raport programu. Każdą sprawdził pracownik firmy: administrator systemów</td></tr>
-              <tr><th scope="row">Co zostaje i&nbsp;dlaczego?</th><td>1 faktura z pozycjami; podstawę potwierdza: główna księgowa</td></tr>
-              <tr><th scope="row">Czy usunięci wcześniej wrócili z&nbsp;kopii?</th><td>Tak, jedna sprawdzona osoba. W kopiach nadal jest</td></tr>
-              <tr><th scope="row">Co z&nbsp;tymi kopiami?</th><td>Znikną do: 26.01.2027. Odpowiada: administrator systemów. Do tego dnia usunięcie powtarza się po każdym odtworzeniu</td></tr>
-              <tr><th scope="row">Kto zdecydował?</th><td>Plan: programista. Zgoda: dyrektor techniczny, 28.12.2026, 11:20</td></tr>
-              <tr><th scope="row">Co stało się z&nbsp;odtworzoną bazą i&nbsp;zrzutami?</th><td>Usunięto je: 28.12.2026, 15:30. Potwierdza: administrator systemów</td></tr>
+              <tr><th scope="row">Czy kopia zapasowa się odtwarza?</th><td>Tak, 28.12.2026: 9 tabel, 26 wierszy, takie same jak w chwili kopii. Czas: poniżej sekundy</td><td class="lit"></td></tr>
+              <tr><th scope="row">Której kopii użyto?</th><td>Nocna kopia z 27.12.2026. Przechowuje ją: administrator systemów. Odtworzoną bazę widzieli: administrator systemów, programista</td><td class="lit"></td></tr>
+              <tr><th scope="row">Co usunięto?</th><td>11 wierszy w 6 tabelach; w 2 wierszach wyczyszczono dane lub odnośnik</td><td class="lit"><a href="#dowod-a" aria-label="Dowód A: jej wiersze">A</a></td></tr>
+              <tr><th scope="row">Jak to sprawdzono poza programem?</th><td>Porównano dwa zrzuty z&nbsp;pg_dump: 13 różnic. Każdą przeczytał pracownik firmy: administrator systemów</td><td class="lit"><a href="#dowod-a" aria-label="Dowód A: porównanie przed i po">A</a></td></tr>
+              <tr><th scope="row">Co zostaje i&nbsp;dlaczego?</th><td>1 faktura z pozycjami; podstawę potwierdza: główna księgowa</td><td class="lit"><a href="#dowod-a" aria-label="Dowód A: wiersz faktury">A</a></td></tr>
+              <tr><th scope="row">Czy usunięci wcześniej wrócili z&nbsp;kopii?</th><td>Tak, jedna sprawdzona osoba: 4 wiersze w 4 tabelach. W kopiach nadal jest</td><td class="lit"><a href="#dowod-b" aria-label="Dowód B: Celina wróciła z kopii">B</a></td></tr>
+              <tr><th scope="row">Co z&nbsp;tymi kopiami?</th><td>Znikną do: 26.01.2027. Odpowiada: administrator systemów. Do tego dnia usunięcie powtarza się po każdym odtworzeniu</td><td class="lit"></td></tr>
+              <tr><th scope="row">Kto zdecydował?</th><td>Plan: programista. Zgoda: dyrektor techniczny, 28.12.2026, 11:20</td><td class="lit"></td></tr>
+              <tr><th scope="row">Co stało się z&nbsp;odtworzoną bazą i&nbsp;zrzutami?</th><td>Usunięto je: 28.12.2026, 15:30. Potwierdza: administrator systemów</td><td class="lit"></td></tr>
             </tbody>
           </table>
           <h4>Zdanie, które mogą Państwo powtórzyć klientowi</h4>
