@@ -386,6 +386,12 @@ export function callLib(
     for (const c of receiver.cls) eng.make(c, args.slice(from), e.args.slice(from), e.pos, frame);
     return EMPTY;
   }
+  // `$bus->dispatch(new Message(…))`, `Queue::push(new Job(…))`: the object waits in the queue of the
+  // company for its handler, which reads the fields it was made with
+  const isBus = receiver.lib?.some(
+    (l) => l.pkg === 'php' && /^(?:queue|bus|event)$/.test(shortName(l.path[0] ?? '')),
+  );
+  if (php && (/^dispatch/.test(method) || isBus === true) && areJobs(args)) return EMPTY;
   if (receiver.lib?.length) {
     const out: Val[] = [];
     for (const l of receiver.lib) {
@@ -1421,6 +1427,11 @@ function hookValues(eng: Engine, hook: string, pos: Pos): Val[] | undefined {
   });
 }
 
+/** Objects of classes of the project, and nothing else that carries data: jobs, messages, events. */
+const areJobs = (args: readonly Val[]): boolean =>
+  args.some((a) => a.inst?.length) &&
+  args.every((a) => !a.t?.length && !a.src?.length && !a.props && !a.elem);
+
 export function callPhp(
   eng: Engine,
   fullName: string,
@@ -1445,6 +1456,8 @@ export function callPhp(
   const sent = (from = 0): { v: Val; pos: Pos }[] => payload(e.args, args).slice(from);
   const all = (): Val => eng.scalar(mergeAll(args), pos);
 
+  // Laravel: `dispatch(new Job(…))`, `event(new Event(…))` hand the object to its handler
+  if (/^(?:dispatch|dispatch_sync|dispatch_now|event)$/.test(name) && areJobs(args)) return EMPTY;
   const service = fullName.includes('\\') ? serviceOfClass(fullName) : undefined;
   if (service) {
     toService(eng, service, name, e, args, frame);

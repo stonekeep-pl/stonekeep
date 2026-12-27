@@ -950,6 +950,16 @@ export class Engine {
   /** The value that is taken apart now goes to somebody outside of the company. */
   private goesOutside = false;
 
+  /** A row of a table that no schema here describes: nobody can say which of its columns are a person. */
+  private isUnknownRow(s: SrcObj): boolean {
+    return (
+      s.kind === 'record' &&
+      s.origin === 'sql' &&
+      s.fields === undefined &&
+      this.options.isDescribed?.(s.entity) === false
+    );
+  }
+
   private readonly expand = (s: SrcObj, at: Pos | undefined): Taint[] => {
     // the whole object goes there, and its name says that it is a person or an order
     const isGuess =
@@ -982,13 +992,7 @@ export class Engine {
     const names = this.namesOf(s);
     // `SELECT *` from a table that no schema here describes, sent whole to somebody outside: one question
     // about the row, since nobody can say which of its columns are a person
-    if (
-      names.length === 0 &&
-      s.kind === 'record' &&
-      s.origin === 'sql' &&
-      this.goesOutside &&
-      this.options.isDescribed?.(s.entity) === false
-    )
+    if (names.length === 0 && this.goesOutside && this.isUnknownRow(s))
       return [
         {
           field: {
@@ -1991,7 +1995,11 @@ export class Engine {
     const open = new Set<Openness>();
     const fields: SrcObj[] = [];
     const flat = flatten(v, {
-      expand: this.expand,
+      // a row that nobody can read stays a row in the text made of it: where it goes decides
+      expand: (s, where) => {
+        if (this.isUnknownRow(s) && this.namesOf(s).length === 0) fields.push(s);
+        return this.expand(s, where);
+      },
       at,
       fieldsOf: this.fieldsOf,
       onClosed: (c) => this.closed(c, at),
@@ -2312,7 +2320,6 @@ export class Engine {
       const done = new Set<string>();
       const isOutside =
         /^(?:ai|analytics|http)$/.test(what.kind) && what.recipient.kind !== 'own_service';
-      this.goesOutside = isOutside;
       const asks = this.options.askIn?.has(arg.file) === true;
       const state = { isNamed: false, isWritten: false, isForm: false };
       const open = new Set<Openness>();
@@ -2347,30 +2354,35 @@ export class Engine {
           if (isLive) this.live.add(id);
         }
       };
-      collect(v, {
-        emit,
-        expand: this.expand,
-        at: arg,
-        fieldsOf: this.fieldsOf,
-        onClosed: (c) => this.closed(c, pos),
-        onOpen: this.options.askIn
-          ? (x, within) => {
-              const t = asks ? this.askedBy(lastKey(within), arg) : undefined;
-              const told =
-                t || !isOutside ? undefined : x.src?.filter((s) => s.asks && isTold(s.open));
-              if (t) emit(t, within);
-              else if (told?.length) for (const s of told) emit(this.toldBy(s), within);
-              else if (asks) {
-                const said = this.openness(x, within);
-                const from = said === 'free' && x.src?.length ? x.src.map((s) => s.written) : [];
-                // a field of a form, and no value without an origin: it counts apart
-                if (from.length > 0 && from.every((w) => w === 'form')) state.isForm = true;
-                else open.add(said);
-                if (from.length > 0 && !from.includes(undefined)) state.isWritten = true;
+      this.goesOutside = isOutside;
+      try {
+        collect(v, {
+          emit,
+          expand: this.expand,
+          at: arg,
+          fieldsOf: this.fieldsOf,
+          onClosed: (c) => this.closed(c, pos),
+          onOpen: this.options.askIn
+            ? (x, within) => {
+                const t = asks ? this.askedBy(lastKey(within), arg) : undefined;
+                const told =
+                  t || !isOutside ? undefined : x.src?.filter((s) => s.asks && isTold(s.open));
+                if (t) emit(t, within);
+                else if (told?.length) for (const s of told) emit(this.toldBy(s), within);
+                else if (asks) {
+                  const said = this.openness(x, within);
+                  const from = said === 'free' && x.src?.length ? x.src.map((s) => s.written) : [];
+                  // a field of a form, and no value without an origin: it counts apart
+                  if (from.length > 0 && from.every((w) => w === 'form')) state.isForm = true;
+                  else open.add(said);
+                  if (from.length > 0 && !from.includes(undefined)) state.isWritten = true;
+                }
               }
-            }
-          : undefined,
-      });
+            : undefined,
+        });
+      } finally {
+        this.goesOutside = false;
+      }
       // something goes there, and nobody knows what: is it perhaps data of a person?
       if (!state.isNamed && (open.size > 0 || state.isForm)) {
         // what a person wrote into a form says of whom it pleases, also in a log of the shop; in a table

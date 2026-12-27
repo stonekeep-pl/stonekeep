@@ -340,6 +340,9 @@ otworzy, a polecenie powie, kto według niego odpowiedział.
 - Funkcji, których nic w projekcie nie wywołuje, `pr` nie pomija. O nową ścieżkę w takiej funkcji pyta z powodem „nic
   w projekcie nie wywołuje tej funkcji” i nie zatrzymuje zmiany, także gdy ścieżka łamie zakaz. Zatrzyma ją zmiana,
   która zacznie tę funkcję wywoływać.
+- Włożenie zadania do własnej kolejki (Bull, BullMQ, Agenda, pg-boss, Laravel, Symfony Messenger, Action Scheduler)
+  nie jest dla `pr` nowym odbiorcą. Liczy się to, co z zadaniem robi worker. Workera z innego repozytorium `pr` nie
+  widzi.
 - Zadanie w kolejce i zdarzenie `pr` łączy z kodem, który je odbiera, po nazwie napisanej w kodzie (Bull, BullMQ,
   Agenda, pg-boss, zadania Laravel, Symfony Messenger, Action Scheduler, `EventEmitter`, `@OnEvent`). Gdy nazwa powstaje
   w trakcie działania, `pr` nie wie, który kod odbiera dane, i tej drogi nie pokazuje. Pyta tylko wtedy, gdy tak

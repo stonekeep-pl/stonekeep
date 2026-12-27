@@ -199,7 +199,11 @@ PrestaShop.
 | nazwa zdarzenia (`EventEmitter`, także jako klasa bazowa, EventEmitter2, `@nestjs/event-emitter`) | `emit('nazwa', dane)`                                   | funkcja z `on`, `once`, metoda z `@OnEvent` |
 | klasa zdarzenia (Laravel, Symfony)                                                                | `event(new Zdarzenie($a))`, `$dispatcher->dispatch(…)`  | parametr słuchacza                          |
 
-Ścieżka w raporcie kończy się tam, gdzie worker albo słuchacz wysyła dane dalej, a „Droga” pokazuje oba końce. Gdy
+Ścieżka w raporcie kończy się tam, gdzie worker albo słuchacz wysyła dane dalej, a „Droga” pokazuje oba końce.
+Sama kolejka nie jest odbiorcą: Bull, BullMQ, Agenda i pg-boss trzymają zadania w Redisie albo w bazie firmy, tak samo
+kolejki Laravel, Symfony Messenger i Action Scheduler. Włożenie zadania to przystanek po drodze i raport o nim milczy.
+Kolejka u dostawcy (na przykład SQS) jest odbiorcą jak każda inna usługa. Stonekeep nie sprawdza, gdzie stoi Redis
+kolejki, i nie widzi workera, który jest w innym repozytorium. Gdy
 nazwa kolejki, zadania, haka albo zdarzenia powstaje w trakcie działania (`kolejki[nazwa].add(…)`,
 `emit(nazwa, dane)`), Stonekeep niczego nie zgaduje i wymienia to miejsce w „Zakresie analizy”.
 

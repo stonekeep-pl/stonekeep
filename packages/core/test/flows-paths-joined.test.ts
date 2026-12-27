@@ -207,6 +207,49 @@ function zapisz($hak) {
   });
 });
 
+describe('a queue of the company itself', () => {
+  it('is a stop on the way and no recipient; a hosted queue is one', async () => {
+    const { ways, gaps } = await read({
+      'a.ts': `${POOL}import { Queue } from 'bullmq';
+import Bull from 'bull';
+import { Agenda } from 'agenda';
+import PgBoss from 'pg-boss';
+import { SQSClient, SendMessageCommand } from '@aws-sdk/client-sqs';
+const a = new Queue('poczta');
+const b = new Bull('sms');
+const c = new Agenda();
+const d = new PgBoss('postgres://localhost/app');
+const sqs = new SQSClient({});
+export async function zapisz(id: number) {
+  ${ROW}
+  await a.add('powitanie', { adres: rows[0].email });
+  await a.addBulk([{ name: 'powitanie', data: { adres: rows[0].email } }]);
+  await b.add({ numer: rows[0].telefon });
+  await c.now('powitanie', { adres: rows[0].email });
+  await d.send('sms', { numer: rows[0].telefon });
+  await sqs.send(new SendMessageCommand({ QueueUrl: 'https://sqs.eu-north-1.amazonaws.com/1/q', MessageBody: rows[0].email }));
+}
+`,
+      'a.php': `<?php
+use Illuminate\\Support\\Facades\\Queue;
+class Wyslij { public function __construct(public string $adres) {} public function handle(): void {} }
+class K {
+  public function a(PDO $pdo, $szyna): void {
+    $w = $pdo->query('SELECT email FROM klienci WHERE id = 1')->fetch();
+    Wyslij::dispatch($w['email']);
+    dispatch(new Wyslij($w['email']));
+    Queue::push(new Wyslij($w['email']));
+    as_enqueue_async_action('sklep_poczta', [$w['email']]);
+  }
+}
+`,
+    });
+    expect(ways).toEqual(['a.ts:20 email -> pakiet @aws-sdk/client-sqs']);
+    // the command of SQS is an object of a package: nobody reads it, and that is said
+    expect(gaps).toEqual({ unknown_call: ['a.ts:20'] });
+  });
+});
+
 describe('an event and its listeners', () => {
   it('an emitter of Node, also as the base of a class of the project', async () => {
     const { ways } = await read({

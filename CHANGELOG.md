@@ -176,6 +176,11 @@ Three kinds of real paths that an outside reviewer found missing. The rules are 
 - **An event joins by its name.** `emitter.emit('name', data)` reaches the functions of `on`, `once` and
   `addListener`, also where the emitter is the base of a class of the project, and the methods with `@OnEvent('name')`
   of NestJS.
+- **A queue of the company is a stop on the way, no recipient.** `queue.add(…)` of Bull and BullMQ, `agenda.now(…)`,
+  `boss.send(…)` were reported as an unknown recipient "pakiet bullmq"; in PHP `dispatch(new Job(…))`,
+  `Queue::push(…)`, `$bus->dispatch(new Message(…))` left a note about an unknown call. They are silent now: the path
+  is what the worker does. A hosted queue such as SQS stays a recipient. Where the Redis of a queue stands is not
+  checked, and a worker in another repository is not seen.
 - **A name that the code computes is a gap, never a guess.** New places in "Zakres analizy": `dynamic_queue` ("nazwa
   kolejki albo zadania powstaje w trakcie działania…") and `dynamic_event`.
 - **A whole row of a table without a schema is one question.** `SELECT *` from a table that no schema file describes,

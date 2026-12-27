@@ -23,8 +23,11 @@ export const EMITTERS =
 const NAMED = /^(?:agenda|@hokify\/agenda|pg-boss)$/;
 const TAKES = /^(?:define|work)$/;
 const PUTS = /^(?:now|schedule|every|send|sendAfter|publish)$/;
-/** What putting a job on a queue is besides the way to its worker: so far whatever the call was before. */
-const OWN_QUEUE: Val | undefined = undefined;
+/**
+ * Putting a job on a queue is a stop on the way and no recipient: the queue is kept in the Redis or the
+ * database of the company, and what the worker does with the job is the path.
+ */
+const OWN_QUEUE = EMPTY;
 const LISTENS = /^(?:on|once|addListener|prependListener|prependOnceListener|onAny)$/;
 const EMITS = /^(?:emit|emitAsync)$/;
 /** The name of a queue that the code does not write. */
