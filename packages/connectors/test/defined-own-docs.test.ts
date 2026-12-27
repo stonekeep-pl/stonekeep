@@ -242,7 +242,10 @@ describe('the check says what is allowed and notices what passes by mistake', ()
 
   it('first and last name side by side pass the form, and the check says what that means', () => {
     const pair = said((d) => (d.record.find.fields.name = [['first_name', 'last_name']]));
-    expect(pair).toMatchObject({ ok: true, warningsPl: [] });
+    expect(pair.ok).toBe(true);
+    // the only remark left is the one about the marks of an error, which every list without `fault` gets
+    expect(pair.warningsPl).toHaveLength(1);
+    expect(pair.warningsPl[0]).toContain('record.find.fault');
     const apart = said((d) => (d.record.find.fields.name = ['first_name', 'last_name']));
     expect(apart.ok).toBe(true);
     expect(apart.warningsPl.join('\n')).toContain('[["first_name", "last_name"]]');

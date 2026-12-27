@@ -25,6 +25,23 @@ and the audit stand on them, there is a connector for BaseLinker, and one page c
 - Texts of a description must be one line; addresses are compared composed and with the domain in ASCII; a miss for a
   nine-digit number says that it was read as a Polish one.
 - New command `stonekeep uslugi sprawdz <plik>`: the check of a description, with what each field allows.
+- **A 200 that carries an error beside an empty list is unknown in every described service**, with or without a
+  declared `fault`: a member `error` or `errors` that holds something, `success: false`, and a `status` of `error` or
+  `failed`. `uslugi sprawdz` says so for a description without `fault`. BaseLinker refuses `SUCCESS` beside an error.
+  Zendesk (`count`), Intercom (`total_count`), SMSAPI (`size`) and Livespace (`extra.totalCount`) compare the number
+  of matches with what was read when the service sends it; their documentation shows the number without promising it,
+  so its absence concludes nothing. Brevo's 404 says "nobody" only with the code `document_not_found`, SendGrid's only
+  as a list of objects with a message; SendGrid documents no code, so a foreign 404 of the same form cannot be told
+  apart, and the limits say so.
+- The approval of an own service is counted from the very bytes that become the connector (one read of the file). The
+  card says that the address is not one of a known provider and that the approval holds for later runs until the
+  description, the entry or the folder changes. There is no way to approve in CI.
+- `uslugi zatwierdz` and `uslugi sprawdz` answer a mistake of the user with one line and exit code 2, not with
+  "unexpected error" and a stack. `export --with-providers` prints the same line about an own, unproven service as
+  `delete`.
+- The guide for an own service ships a complete stand-in that a test starts as printed. A failed first call says
+  „sprawdzenie danych dostępowych się nie udało” with the call and the status; an answer of another form names the
+  place of the description that did not fit.
 
 ### The check of a change in a project without a schema
 
@@ -801,6 +818,16 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   number of the record, or with `wszystkie` for all of them. A name may stand in two columns (`identity.firstName`,
   `identity.lastName`). The dry run says why each record is taken for hers, and the code of the plan covers the records. Without `identity.name` every such record is asked about. Answers "not hers" stay in
   `stonekeep.contacts.json` as marks with a slow key (scrypt) and protect the record in every later case.
+- **An answer of a service that was not asked for is never acted on.** Found by an independent attack on local
+  stand-ins, before any release. Stripe and Auth0: a record returned for a search by e-mail that carries another address
+  (or none) was taken for hers when the full name matched, and was anonymised or deleted; now it is never changed and the
+  request stays open. Stripe: a list of invoices, subscriptions or payments with an `error` member, without
+  `object: "list"`, or with a row of another customer hid an active subscription; now it stops the run. Mailchimp: any
+  404 was read as "not on this audience"; now only Mailchimp's own error document titled "Resource Not Found" is, and a
+  page of a proxy or another body is "nie wiadomo, sprawdź ręcznie". PayU and the Mailchimp list of audiences: an empty
+  list beside `error`, `errors`, `success: false` or a status other than success is unknown, not "nothing there".
+  Fakturownia: after a deletion a card counts as gone only when the list misses it and the 404 is an answer of the API
+  in JSON; a page of a proxy, an empty 404 or a 404 to the deletion itself is "nie wiadomo".
 - **`stonekeep panel plik` finds the person in more spellings:** names in every case of Polish grammar, invisible
   characters, look-alike letters, a phone with words between its digits, a long number in every field. The company's own
   data are let through only when `stonekeep.config.json` names exactly that value and a reason (`panel.allow`); the

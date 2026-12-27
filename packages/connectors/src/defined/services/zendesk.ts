@@ -43,6 +43,9 @@ export const zendesk: ServiceModule = {
         query: { query: 'email:{value}' },
         result: 'list',
         rowsAt: 'users',
+        // The page of the search shows no `count`; the guide to offset paging does.
+        totalAt: 'count',
+        totalOptional: true,
         paging: { kind: 'page', param: 'page', first: 1, sizeParam: 'per_page', size: 100 },
         fields: { id: 'id', value: ['email'], name: ['name'], phones: ['phone'] },
       },
@@ -96,6 +99,7 @@ export const zendesk: ServiceModule = {
       'zakresy users:read i account_settings:read, tylko do odczytu. Zakresu users:write nie nadawaj: Stonekeep niczego tu nie usuwa',
     ],
     limitsPl: [
+      'Dokumentacja pokazuje liczbę wyników w polu count, ale nie mówi wprost, co ona liczy. Gdy usługa ją przysyła, Stonekeep porównuje ją z liczbą odczytanych wpisów i przy różnicy kończy wynikiem „nie wiadomo, sprawdź ręcznie”. Gdy jej nie ma, niczego z tego nie wnioskuje.',
       'Zapytanie „email:adres” jest złożone z dwóch stron dokumentacji (opis wywołania i opis składni wyszukiwania); w całości nie pokazuje go żadna. Nie wiadomo też, czy dopasowanie jest dokładne, więc Stonekeep bierze tylko wiersze z tym samym adresem.',
       'Wyszukiwanie pokazuje adres do powiadomień. Użytkownik, który ma ten adres jako dodatkowy, może zostać pominięty: sprawdź go ręcznie.',
       'Adres ze znakiem cudzysłowu, spacją albo nawiasem nie jest wysyłany w zapytaniu: taka sprawa kończy się jako „nie wiadomo, sprawdź ręcznie”.',

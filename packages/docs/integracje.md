@@ -40,8 +40,8 @@ stonekeep delete --subject-env ID --json                            # plan, nic 
 stonekeep delete --subject-env ID --apply --plan <kod> -o raport.json
 ```
 
-`--with-providers` zapisuje obok archiwum plik `kopia-uslugi.json`. Dziś dane oddają łączniki GetResponse
-i Fakturownia. Przy pozostałych polecenie mówi, że trzeba je pobrać z panelu. Gdy nie wiadomo, czyj jest wpis, nie
+`--with-providers` zapisuje obok archiwum plik `kopia-uslugi.json`. Dziś dane oddają łączniki GetResponse,
+Fakturownia i BaseLinker oraz wszystkie 16 usług opisanych deklaratywnie (od Brevo po Zendesk w tabeli niżej), a także usługi własne. Przy pozostałych (Stripe, Auth0, Mailchimp, PayU, Przelewy24) polecenie mówi, że trzeba je pobrać z panelu. Gdy nie wiadomo, czyj jest wpis, nie
 trafia on do kopii. Jeśli choć jednej usługi nie odczytano w całości, cała kopia jest niepełna: polecenie kończy się kodem 4,
 a pole `complete` ma wartość `false`. Tak jest też, gdy czegoś nie umie oddać sam łącznik (np. plików PDF faktur
 albo list GetResponse, których nie ma w konfiguracji) albo gdy
@@ -422,6 +422,7 @@ Tego Stonekeep nie sprawdza: Członkostwo w organizacjach.
 **Ograniczenia**
 
 - Sprawdzone tylko na lokalnej atrapie, nie na prawdziwym Auth0.
+- Konto z odpowiedzi na wyszukiwanie po adresie musi mieć ten adres. Konto z innym adresem albo bez adresu kończy się wynikiem „nie wiadomo, sprawdź ręcznie” i nie jest usuwane.
 - Logi, sesje, tokeny odświeżania i członkostwa w organizacjach nie są sprawdzane ani usuwane.
 - Usunięcie profilu jest nieodwracalne.
 - Przy własnej domenie Auth0 wpisz w konfiguracji audience z adresem dzierżawy (np. https://nazwa.eu.auth0.com/api/v2/). Bez tego Stonekeep nie zaczyna pracy.
@@ -500,6 +501,7 @@ Tego Stonekeep nie sprawdza: Członkostwo w organizacjach.
 - Sprawdzone tylko na lokalnej atrapie zrobionej według dokumentacji, nie na prawdziwym koncie.
 - Stonekeep jeszcze tu nie usuwa: zapisu nie sprawdzono na prawdziwym koncie tej usługi. Znajduje wpis, robi kopię i podaje krok ręczny.
 - Dokumentacja nie mówi, jak usługa porównuje adres przy wyszukiwaniu, więc „nie znaleziono” nie znaczy „nie ma”.
+- „Nie znaleziono” Stonekeep przyjmuje tylko po odpowiedzi 404 z kodem document\_not\_found, który dokumentacja Brevo podaje dla zasobu, którego nie ma. Odpowiedź 404 z samym komunikatem, na przykład od serwera pośredniczącego, kończy się wynikiem „nie wiadomo, sprawdź ręcznie”.
 - Imię i nazwisko Brevo trzyma w atrybutach, których nazwy ustala konto. Stonekeep czyta FIRSTNAME i LASTNAME, FNAME i LNAME oraz FIRST\_NAME i LAST\_NAME; przy innych nazwach zapyta człowieka.
 - Sprawdzenie klucza i konta liczy się do limitu 100 wywołań na godzinę (plan podstawowy).
 - Dokumentacja nie opisuje odpowiedzi 401 i 403.
@@ -536,6 +538,7 @@ Tego Stonekeep nie sprawdza: Członkostwo w organizacjach.
 
 **Ograniczenia**
 
+- Dokumentacja nie pokazuje treści odpowiedzi 404 dla karty, której nie ma. Po usunięciu karty Stonekeep czyta ją jeszcze raz i szuka jej na liście: usunięcie liczy się tylko wtedy, gdy lista jej nie zawiera, a odpowiedź 404 jest odpowiedzią API w JSON. Strona serwera pośredniczącego, pusta odpowiedź 404 albo 404 na samo usunięcie kończą się wynikiem „nie wiadomo”.
 - Sprawdzone tylko na lokalnej atrapie Fakturowni, nie na prawdziwym koncie.
 - Dokumentacja podaje tylko błąd 422 (odrzucona zmiana). Nie podaje limitów zapytań, odpowiedzi 401, 404 i 429 ani treści odpowiedzi na usunięcie. Stonekeep czeka po odpowiedzi 429 i czyta wynik jeszcze raz.
 - Faktur Stonekeep nigdy nie zmienia, nie anuluje i nie usuwa. Faktury w KSeF też zostają.
@@ -766,6 +769,7 @@ Tego Stonekeep nie sprawdza: Dane sklepu podłączonego do GetResponse (koszyki,
 - Sprawdzone tylko na lokalnej atrapie zrobionej według dokumentacji, nie na prawdziwym koncie.
 - Stonekeep jeszcze tu nie usuwa: zapisu nie sprawdzono na prawdziwym koncie tej usługi. Znajduje wpis, robi kopię i podaje krok ręczny.
 - Dokumentacja nie mówi, jak usługa porównuje adres przy wyszukiwaniu, więc „nie znaleziono” nie znaczy „nie ma”.
+- Dokumentacja pokazuje liczbę wyników w polu total\_count, ale nie mówi wprost, co ona liczy. Gdy usługa ją przysyła, Stonekeep porównuje ją z liczbą odczytanych wpisów i przy różnicy kończy wynikiem „nie wiadomo, sprawdź ręcznie”. Gdy jej nie ma, niczego z tego nie wnioskuje.
 - Trzeba podać adres API regionu konta. Dokumentacja nie mówi, jak poznać region przed pierwszym wywołaniem; widać go w ustawieniach konta.
 - Dokumentacja nie pokazuje wyszukiwania po adresie e-mail na przykładzie: zapytanie jest złożone z opisu pól i operatorów. Nie wiadomo, jak porównywane są litery.
 - Intercom oddaje imię i adres z zamienionymi znakami specjalnymi (np. apostrof). Kontakt z takim znakiem w adresie może zostać pominięty.
@@ -850,6 +854,7 @@ Tego Stonekeep nie sprawdza: Dane sklepu podłączonego do GetResponse (koszyki,
 - Sprawdzone tylko na lokalnej atrapie zrobionej według dokumentacji, nie na prawdziwym koncie.
 - Stonekeep jeszcze tu nie usuwa: zapisu nie sprawdzono na prawdziwym koncie tej usługi. Znajduje wpis, robi kopię i podaje krok ręczny.
 - Dokumentacja nie podaje wywołania, które mówi, czyje to konto. Stonekeep nie potwierdzi więc sam, że klucz otwiera właściwe konto.
+- Dokumentacja podaje liczbę wyników w polu extra.totalCount (najwyżej 10 000), ale nie potwierdziliśmy, że lista osób ją przysyła. Gdy jest, Stonekeep porównuje ją z liczbą odczytanych wpisów i przy różnicy kończy wynikiem „nie wiadomo, sprawdź ręcznie”.
 - API v2 było wersją beta w dniu czytania dokumentacji: adresy i nagłówki limitów mogą się zmienić.
 - Klucz znajduje tylko osoby, które widzi w całości. Wpisów ukrytych przed nim Stonekeep nie znajdzie.
 - Sprawdzenie klucza czyta dane użytkownika integracji (imię, nazwisko, adres). Nazwy konta dokumentacja nie podaje.
@@ -891,6 +896,7 @@ Tego Stonekeep nie sprawdza: Zarchiwizowane kontakty, Raporty kampanii, Klienci 
 **Ograniczenia**
 
 - Sprawdzone tylko na lokalnej atrapie Mailchimpa, nie na prawdziwym koncie.
+- „Osoby nie ma w liście” Stonekeep przyjmuje tylko po odpowiedzi 404 w postaci opisanej przez Mailchimpa (tytuł „Resource Not Found”). Strona o błędach podaje ten tytuł, ale nie pokazuje całej odpowiedzi 404. Każda inna odpowiedź 404, na przykład strona serwera pośredniczącego, kończy się wynikiem „nie wiadomo, sprawdź ręcznie”.
 - Gdy nie ma osoby w liście, sprawdzamy jeszcze, czy lista istnieje. Przy błędnym identyfikatorze listy wynik to „nie wiadomo”, a nie „osoby nie ma”.
 - Raporty kampanii i dane sklepu nie są sprawdzane.
 - Dokumentacja Mailchimpa nie mówi, czy wyszukiwanie po adresie znajduje kontakty zarchiwizowane. Sprawdź je w panelu.
@@ -962,6 +968,7 @@ Tego Stonekeep nie sprawdza: Zarchiwizowane kontakty, Raporty kampanii, Klienci 
 **Ograniczenia**
 
 - Wszystkie testy działają na lokalnej atrapie PayU, nie na prawdziwym PayU.
+- Lista tokenów liczy się tylko ze statusem SUCCESS i bez pola błędu. Pusta lista obok błędu to „nie wiadomo”, a nie „brak kart”.
 - Tokeny BLIK i zamówienia pozostają; wymagają decyzji osoby odpowiedzialnej albo kontaktu z PayU.
 - Liczba zamówień klienta nie jest dostępna przez API.
 - Dokumentacja PayU zapisuje nazwę pola z numerem klienta na dwa sposoby (extCustomerId i ext\_customer\_id). Stonekeep wysyła oba.
@@ -1070,7 +1077,7 @@ Tego Stonekeep nie sprawdza: Zarchiwizowane kontakty, Raporty kampanii, Klienci 
 - Dokumentacja nie podaje wywołania, które mówi, czyje to konto. Stonekeep nie potwierdzi więc sam, że klucz otwiera właściwe konto.
 - Obsługiwany jest adres api.sendgrid.com. Dla kontaktów Marketing Campaigns specyfikacja nie wymienia adresu regionu UE, więc kont regionalnych Stonekeep nie obsługuje.
 - Wyszukiwanie obejmuje adres główny i adresy dodatkowe kontaktu. SendGrid trzyma adresy małymi literami.
-- Gdy nikogo nie znaleziono, SendGrid odpowiada kodem 404 z listą errors. Odpowiedź 404 w innej postaci (na przykład strona pośrednika) Stonekeep traktuje jako nieznaną. Także „nie znaleziono” nigdy nie znaczy „nie ma”.
+- Gdy nikogo nie znaleziono, SendGrid odpowiada kodem 404 z listą errors. Stonekeep przyjmuje ją tylko jako listę obiektów z komunikatem (message); odpowiedź 404 w innej postaci (na przykład strona pośrednika) traktuje jako nieznaną. Dokumentacja nie podaje dla tej odpowiedzi żadnego kodu, więc cudzej odpowiedzi 404 o tej samej postaci nie da się od niej odróżnić. Także „nie znaleziono” nigdy nie znaczy „nie ma”.
 - Sprawdzenie klucza czyta listę uprawnień klucza, bez danych osób. Nazwy konta Stonekeep nie pokazuje.
 - Dokumentacja nie podaje limitów dla wywołań kontaktów ani nagłówka Retry-After.
 
@@ -1148,6 +1155,7 @@ Tego Stonekeep nie sprawdza: Zarchiwizowane kontakty, Raporty kampanii, Klienci 
 - Sprawdzone tylko na lokalnej atrapie zrobionej według dokumentacji, nie na prawdziwym koncie.
 - Stonekeep jeszcze tu nie usuwa: zapisu nie sprawdzono na prawdziwym koncie tej usługi. Znajduje wpis, robi kopię i podaje krok ręczny.
 - Dokumentacja nie mówi, jak usługa porównuje adres przy wyszukiwaniu, więc „nie znaleziono” nie znaczy „nie ma”.
+- Dokumentacja pokazuje liczbę wyników w polu size, ale nie mówi wprost, co ona liczy. Gdy usługa ją przysyła, Stonekeep porównuje ją z liczbą odczytanych wpisów i przy różnicy kończy wynikiem „nie wiadomo, sprawdź ręcznie”. Gdy jej nie ma, niczego z tego nie wnioskuje.
 - Sam numer telefonu nie rozstrzyga, czyj jest kontakt. Bez zgodnego imienia i nazwiska Stonekeep zawsze pyta człowieka.
 - Numer jest wysyłany z kierunkowym i bez plusa (48 i dziewięć cyfr), jak w przykładach dokumentacji. Kontakt zapisany inaczej może zostać pominięty, dlatego brak wyniku nie znaczy, że kontaktu nie ma.
 - Sprawdzenie klucza czyta profil konta (nazwa, adres i numer właściciela). Specyfikacja ma też lżejsze /ping, ale nie opisuje jego odpowiedzi na tyle, by na niej polegać.
@@ -1213,6 +1221,7 @@ Tego Stonekeep nie sprawdza: Prawdziwe dane (tryb produkcyjny).
 **Ograniczenia**
 
 - Wszystkie testy działają na lokalnej atrapie Stripe, nie na prawdziwym Stripe.
+- Klient z odpowiedzi na wyszukiwanie po adresie musi mieć ten adres, a faktura, subskrypcja i płatność muszą należeć do klienta, o którego pytano. Inna odpowiedź, także lista z polem błędu, kończy się wynikiem „nie wiadomo, sprawdź ręcznie” i niczego nie zmienia.
 - Klient nie jest usuwany. Stonekeep czyści imię, e-mail, telefon, opis, adresy i metadane, a identyfikator klienta, historia i dane w fakturach mogą zostać w Stripe. To, co zostaje, nadal może być danymi osobowymi.
 - Pola „nazwa osoby” (individual\_name) i „nazwa firmy” (business\_name) są czyszczone, gdy są wypełnione.
 - Dokumentacja Stripe nie mówi, że pusta wartość czyści pola klienta inne niż metadane. Dlatego zmiana liczy się dopiero wtedy, gdy odpowiedź Stripe pokazuje te pola puste.
@@ -1329,6 +1338,7 @@ Tego Stonekeep nie sprawdza: Prawdziwe dane (tryb produkcyjny).
 - Stonekeep jeszcze tu nie usuwa: zapisu nie sprawdzono na prawdziwym koncie tej usługi. Znajduje wpis, robi kopię i podaje krok ręczny.
 - Dokumentacja nie mówi, jak usługa porównuje adres przy wyszukiwaniu, więc „nie znaleziono” nie znaczy „nie ma”.
 - Dokumentacja nie podaje wywołania, które mówi, czyje to konto. Stonekeep nie potwierdzi więc sam, że klucz otwiera właściwe konto.
+- Dokumentacja pokazuje liczbę wyników w polu count, ale nie mówi wprost, co ona liczy. Gdy usługa ją przysyła, Stonekeep porównuje ją z liczbą odczytanych wpisów i przy różnicy kończy wynikiem „nie wiadomo, sprawdź ręcznie”. Gdy jej nie ma, niczego z tego nie wnioskuje.
 - Zapytanie „email:adres” jest złożone z dwóch stron dokumentacji (opis wywołania i opis składni wyszukiwania); w całości nie pokazuje go żadna. Nie wiadomo też, czy dopasowanie jest dokładne, więc Stonekeep bierze tylko wiersze z tym samym adresem.
 - Wyszukiwanie pokazuje adres do powiadomień. Użytkownik, który ma ten adres jako dodatkowy, może zostać pominięty: sprawdź go ręcznie.
 - Adres ze znakiem cudzysłowu, spacją albo nawiasem nie jest wysyłany w zapytaniu: taka sprawa kończy się jako „nie wiadomo, sprawdź ręcznie”.

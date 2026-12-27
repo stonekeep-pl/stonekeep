@@ -3,6 +3,7 @@
  * of the project. Each is checked as strictly as a built-in one, and one bad file refuses them all:
  * a half-read folder would silently leave a service out of a request.
  */
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { StonekeepError } from '@stonekeep/core';
@@ -14,8 +15,22 @@ export const OWN_DEFINITIONS_FOLDER = 'stonekeep.uslugi';
 const MAX_FILES = 50;
 const MAX_BYTES = 200_000;
 
+/** A description and the SHA-256 of the very bytes it was parsed from. */
+export interface OwnFile {
+  definition: ServiceDefinition;
+  digest: string;
+}
+
 /** The descriptions in the folder of this project. Empty when there is no folder. */
 export function readOwnDefinitions(projectDir: string): ServiceDefinition[] {
+  return readOwnFiles(projectDir).map((f) => f.definition);
+}
+
+/**
+ * Each file is read once: what is approved and what runs come from the same bytes, so a file that
+ * changes between two reads cannot run under the approval of another text.
+ */
+export function readOwnFiles(projectDir: string): OwnFile[] {
   const dir = join(projectDir, OWN_DEFINITIONS_FOLDER);
   if (!existsSync(dir)) return [];
   const names = readdirSync(dir)
@@ -30,8 +45,11 @@ export function readOwnDefinitions(projectDir: string): ServiceDefinition[] {
     if (statSync(file).size > MAX_BYTES)
       refuse(`${oneLine(name)} is too large (plik jest za duży)`);
     let raw: unknown;
+    let bytes: Buffer;
     try {
-      raw = JSON.parse(readFileSync(file, 'utf8'));
+      bytes = readFileSync(file);
+      if (bytes.length > MAX_BYTES) throw new Error('too large');
+      raw = JSON.parse(bytes.toString('utf8'));
     } catch {
       return refuse(`${oneLine(name)} is not JSON (to nie jest poprawny JSON)`);
     }
@@ -44,7 +62,10 @@ export function readOwnDefinitions(projectDir: string): ServiceDefinition[] {
       return refuse(
         `${oneLine(name)}: the file has to be named after its id, ${parsed.definition.id}.json (nazwa pliku musi być taka jak id)`,
       );
-    return parsed.definition;
+    return {
+      definition: parsed.definition,
+      digest: createHash('sha256').update(bytes).digest('hex'),
+    };
   });
 }
 

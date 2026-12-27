@@ -26,7 +26,7 @@ export const brevo: ServiceDefinitionInput = {
       path: '/v3/contacts/{value}',
       query: { identifierType: 'email_id' },
       result: 'one',
-      notFound: { status: 404, keyAt: 'message' },
+      notFound: { status: 404, codeAt: 'code', code: 'document_not_found' },
       fields: {
         id: 'id',
         value: ['email'],
@@ -44,7 +44,7 @@ export const brevo: ServiceDefinitionInput = {
       path: '/v3/contacts/{id}',
       query: { identifierType: 'contact_id' },
       idAt: 'id',
-      notFound: { status: 404, keyAt: 'message' },
+      notFound: { status: 404, codeAt: 'code', code: 'document_not_found' },
     },
     missingPl: [
       'treść i logi wiadomości transakcyjnych wysłanych na ten adres (Transactional, Logs)',
@@ -93,6 +93,7 @@ export const brevo: ServiceDefinitionInput = {
     'klucz API konta (api-key); gdy konto ogranicza adresy IP, także adres tego komputera',
   ],
   limitsPl: [
+    '„Nie znaleziono” Stonekeep przyjmuje tylko po odpowiedzi 404 z kodem document_not_found, który dokumentacja Brevo podaje dla zasobu, którego nie ma. Odpowiedź 404 z samym komunikatem, na przykład od serwera pośredniczącego, kończy się wynikiem „nie wiadomo, sprawdź ręcznie”.',
     'Imię i nazwisko Brevo trzyma w atrybutach, których nazwy ustala konto. Stonekeep czyta FIRSTNAME i LASTNAME, FNAME i LNAME oraz FIRST_NAME i LAST_NAME; przy innych nazwach zapyta człowieka.',
     'Sprawdzenie klucza i konta liczy się do limitu 100 wywołań na godzinę (plan podstawowy).',
     'Dokumentacja nie opisuje odpowiedzi 401 i 403.',

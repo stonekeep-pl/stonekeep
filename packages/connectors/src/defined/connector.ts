@@ -15,7 +15,7 @@ import { StonekeepError } from '@stonekeep/core';
 import { z } from 'zod';
 import type { OperationSupport, PluginCapabilities } from '../capabilities.js';
 import { coverageOfFound, type ResourceCoverage } from '../coverage.js';
-import { HttpClient, safeCode } from '../http.js';
+import { HttpClient, HttpError, safeCode } from '../http.js';
 import { secretRefSchema } from '../secrets.js';
 import {
   askWhose,
@@ -30,6 +30,7 @@ import {
   notConclusive,
   open,
   restOf,
+  saysError,
   whose,
   whyPl,
   type Candidate,
@@ -345,10 +346,11 @@ class DefinedConnector implements SaasConnector {
     if (d.account !== undefined) this.account = () => this.askAccount();
   }
 
-  private unexpected(method: string, path: string): StonekeepError {
+  /** `whyPl` names what was looked for and not found, in the words of the description. */
+  private unexpected(method: string, path: string, whyPl?: string): StonekeepError {
     return new StonekeepError(
       'IO',
-      `${this.name}: ${method} ${path} returned an unexpected response (odpowiedź usługi ma inny kształt niż w dokumentacji: nie wiadomo, sprawdź ręcznie)`,
+      `${this.name}: ${method} ${path} returned an unexpected response (odpowiedź usługi ma inny kształt niż w dokumentacji${whyPl === undefined ? '' : `, ${whyPl}`}: nie wiadomo, sprawdź ręcznie)`,
     );
   }
 
@@ -425,9 +427,29 @@ class DefinedConnector implements SaasConnector {
 
   async verifyCredentials(): Promise<void> {
     const { path, query } = this.d.check;
-    const r = await this.http.request({ method: 'GET', path, params: this.params(path), query });
+    let r: { body: unknown };
+    try {
+      r = await this.http.request({ method: 'GET', path, params: this.params(path), query });
+    } catch (e) {
+      // Say which call failed: a newcomer reads "wrong key" into every failure of the first call.
+      if (e instanceof HttpError && e.status !== undefined) {
+        const hint =
+          e.status === 404
+            ? ' Usługa nie zna takiego adresu, więc klucz nie został oceniony: popraw check.path w opisie albo adres usługi we wpisie'
+            : e.status === 401 || e.status === 403
+              ? ' Usługa odrzuciła klucz albo jego uprawnienia'
+              : '';
+        e.message += ` (sprawdzenie danych dostępowych się nie udało: GET ${path} odpowiedziało ${e.status}.${hint})`;
+      }
+      throw e;
+    }
     // A login page answers 200 as well.
-    if (!isObject(r.body) && !Array.isArray(r.body)) throw this.unexpected('GET', path);
+    if (!isObject(r.body) && !Array.isArray(r.body))
+      throw this.unexpected(
+        'GET',
+        path,
+        'bo sprawdzenie danych dostępowych (check.path) nie dostało odpowiedzi w JSON',
+      );
   }
 
   private async askAccount(): Promise<ProviderAccount> {
@@ -476,7 +498,28 @@ class DefinedConnector implements SaasConnector {
     if (!isObject(body)) return false;
     if (expect.codeAt !== undefined) return fieldAt(body, expect.codeAt) === expect.code;
     const key = fieldAt(body, expect.keyAt);
+    const item = expect.itemKey;
+    if (item !== undefined)
+      return (
+        Array.isArray(key) &&
+        key.length > 0 &&
+        key.every((e) => isObject(e) && typeof e[item] === 'string' && e[item] !== '')
+      );
     return (typeof key === 'string' && key !== '') || (Array.isArray(key) && key.length > 0);
+  }
+
+  private absent(body: unknown, at: string): boolean {
+    const v = fieldAt(body, at);
+    return v === undefined || v === null;
+  }
+
+  /** A 200 that carries an error beside its rows: an empty list in it is not "nobody". */
+  private errorInside(path: string): StonekeepError {
+    return new StonekeepError(
+      'IO',
+      `${this.name}: ${this.d.record.find.method} ${path} answered 200 with an error inside ` +
+        '(odpowiedź 200 zawiera błąd obok listy, więc pusta lista nie znaczy „nie znaleziono”: nie wiadomo, sprawdź ręcznie w panelu usługi)',
+    );
   }
 
   /** The last search met a 404 that the documentation does not describe. */
@@ -552,7 +595,13 @@ class DefinedConnector implements SaasConnector {
         throw this.unexpected('GET', f.path);
     }
     const nothing = this.nothing(r.body);
-    if (f.totalAt !== undefined) {
+    // The marks of an error that many services share. The documented "nothing found" may itself
+    // stand in such a member (a code at `errors.faultCode`), so it is looked at first.
+    if (!nothing && saysError(r.body)) throw this.errorInside(f.path);
+    if (
+      f.totalAt !== undefined &&
+      !(f.totalOptional && !nothing && this.absent(r.body, f.totalAt))
+    ) {
       // The documented answer for "nothing found" carries no total.
       // The page after the last one is that answer too; the total of the pages before it stands.
       const total = nothing ? (this.total ?? 0) : fieldAt(r.body, f.totalAt);
@@ -584,13 +633,24 @@ class DefinedConnector implements SaasConnector {
         return false;
       });
     } else {
-      if (!Array.isArray(at)) throw this.unexpected('GET', f.path);
+      if (!Array.isArray(at))
+        throw this.unexpected(
+          'GET',
+          f.path,
+          f.rowsAt === undefined
+            ? 'bo odpowiedź wyszukiwania nie jest listą'
+            : `bo w odpowiedzi wyszukiwania pod „${f.rowsAt}” (rowsAt) nie ma listy`,
+        );
       list = at;
     }
     return list.map((row) => {
       const record = fieldAt(row, f.rowAt);
       if (!isObject(record) || idOf(fieldAt(record, f.fields.id)) === undefined)
-        throw this.unexpected('GET', f.path);
+        throw this.unexpected(
+          'GET',
+          f.path,
+          `bo wpis z wyszukiwania nie ma identyfikatora pod „${f.fields.id}” (fields.id)`,
+        );
       return record;
     });
   }
@@ -639,7 +699,12 @@ class DefinedConnector implements SaasConnector {
     this.total = undefined;
     const rows = await this.pagesFor(value);
     // read through a call: the pages set it while they were read
-    if (f.totalAt !== undefined && this.totalSeen() !== rows.length)
+    const total = this.totalSeen();
+    if (
+      f.totalAt !== undefined &&
+      !(f.totalOptional && total === undefined) &&
+      total !== rows.length
+    )
       throw this.unexpected('GET', f.path);
     return rows;
   }

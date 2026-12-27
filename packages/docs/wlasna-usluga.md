@@ -65,18 +65,18 @@ Utwórz katalog `stonekeep.uslugi` obok `stonekeep.connector.yaml` i zapisz w ni
 
 Co znaczą najważniejsze pola:
 
-| Pole                 | Znaczenie                                                                                                                              |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `host`               | Jedyny adres, z którym program się połączy. Może zawierać ustawienie, np. `{domain}.usluga.example`; wtedy opisujesz je w `settings`.  |
-| `auth`               | Jak wysłać klucz: w nagłówku (`header`), jako HTTP Basic (`basic`) albo przez wymianę klucza i sekretu na token (`token`).             |
-| `check`              | Najlżejsze wywołanie, które dowodzi, że klucz działa, i nie pokazuje danych żadnej osoby.                                              |
-| `record.find`        | Jak znaleźć wpisy osoby po adresie e-mail (`by: email`) albo numerze telefonu (`by: phone`). `{value}` to miejsce na adres albo numer. |
-| `record.find.paging` | Jak usługa stronicuje listę. Gdy dokumentacja mówi, że oddaje całą listę naraz, wpisz zamiast tego `"complete": true`.                 |
-| `record.read`        | Odczyt jednego wpisu. Gdy dokumentacja go nie pokazuje, pomiń to pole: kopią będzie wiersz z wyszukiwania.                             |
-| `record.manualPl`    | Kroki dla człowieka. To one trafiają do raportu jako to, co trzeba zrobić ręcznie.                                                     |
-| `staying`            | Dane tej osoby w innych miejscach usługi, których program nie rusza, z powodem i krokami.                                              |
-| `limitsPl`           | Czego dokumentacja nie mówi i czego program nie zrobi. Pisz to uczciwie: trafi do tabeli możliwości.                                   |
-| `docs`               | Strony dokumentacji, z których pochodzi opis, z datą odczytu.                                                                          |
+| Pole                 | Znaczenie                                                                                                                                       |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `host`               | Jedyny adres, z którym program się połączy. Może zawierać ustawienie, np. `{domain}.usluga.example`; wtedy opisujesz je w `settings`.           |
+| `auth`               | Jak wysłać klucz: w nagłówku (`header`), jako HTTP Basic (`basic`) albo przez wymianę klucza i sekretu na token (`token`).                      |
+| `check`              | Najlżejsze wywołanie, które dowodzi, że klucz działa, i nie pokazuje danych żadnej osoby.                                                       |
+| `record.find`        | Jak znaleźć wpisy osoby po adresie e-mail (`by: email`) albo numerze telefonu (`by: phone`). `{value}` to miejsce na adres albo numer.          |
+| `record.find.paging` | Jak usługa stronicuje listę. Gdy dokumentacja mówi, że oddaje całą listę naraz, wpisz zamiast tego `"complete": true`.                          |
+| `record.read`        | Odczyt jednego wpisu. Gdy dokumentacja go nie pokazuje, pomiń to pole: kopią będzie wiersz z wyszukiwania.                                      |
+| `record.manualPl`    | Kroki dla człowieka. Wypisuje je `stonekeep request-status` jako to, co trzeba zrobić ręcznie; inne polecenia mówią tylko, że krok jest ręczny. |
+| `staying`            | Dane tej osoby w innych miejscach usługi, których program nie rusza, z powodem i krokami.                                                       |
+| `limitsPl`           | Czego dokumentacja nie mówi i czego program nie zrobi. Pisz to uczciwie: trafi do tabeli możliwości.                                            |
+| `docs`               | Strony dokumentacji, z których pochodzi opis, z datą odczytu.                                                                                   |
 
 Wzorem bardziej złożonych opisów są pliki w `packages/connectors/src/defined/services/`.
 
@@ -220,7 +220,7 @@ Gdy adres stoi wewnątrz wyrażenia, jak wyżej, Stonekeep nie wysyła adresu ze
 stonekeep uslugi sprawdz stonekeep.uslugi/moj-crm.json
 ```
 
-Polecenie niczego nie wywołuje w sieci i niczego nie zapisuje. Wypisuje każdy błąd po polsku, z nazwą pola i z tym, co wolno tam wpisać, na przykład:
+Polecenie niczego nie wywołuje w sieci i niczego nie zapisuje. Wypisuje błędy opisu po polsku, z nazwą pola i z tym, co wolno tam wpisać. Robi tak tylko to polecenie: `delete` i `export` odrzucają zły opis krótszym komunikatem, częściowo po angielsku, i wtedy warto uruchomić `sprawdz`. Przykład:
 
 ```
 stonekeep.uslugi/moj-crm.json: błędów: 1
@@ -257,7 +257,7 @@ stonekeep uslugi zatwierdz moj-crm
 
 Polecenie pokazuje, dokąd pójdą zapytania, które sekrety (same nazwy, nigdy wartości) i jakie dane osoby, a potem pyta o zgodę. Zgoda jest zapisana poza projektem, w ustawieniach użytkownika (`%APPDATA%\stonekeep` w Windows, `~/.config/stonekeep` w pozostałych systemach, albo folder ze zmiennej `STONEKEEP_CONFIG_DIR`), i dotyczy dokładnie tego pliku opisu, tego wpisu w `stonekeep.connector.yaml` i tego folderu projektu. Po każdej zmianie jednego z nich Stonekeep pyta ponownie.
 
-Bez zatwierdzenia `delete` i `export` z własną usługą zatrzymują się, także w próbie na sucho, zanim odczytają jakikolwiek sekret. W terminalu zadają to samo pytanie od razu; w skrypcie i w CI odmawiają i podają powyższe polecenie. Zatwierdzić może tylko człowiek w terminalu.
+Bez zatwierdzenia `delete` i `export` z własną usługą zatrzymują się, także w próbie na sucho, zanim odczytają jakikolwiek sekret. W terminalu zadają to samo pytanie od razu; w skrypcie i w CI odmawiają i podają powyższe polecenie. Program sprawdza przy tym jedno: czy działa w terminalu, w którym ktoś może odpowiedzieć. Nie umie stwierdzić, że odpowiada człowiek. Dla CI nie ma osobnego sposobu zatwierdzenia: własna usługa działa tylko na komputerze, na którym ktoś ją zatwierdził. Zatwierdzenie jest trwałe, czyli następne uruchomienia na tym komputerze nie pytają, dopóki nie zmieni się opis, wpis albo folder projektu. Karta zatwierdzenia mówi też, że Stonekeep nie zna adresu własnej usługi jako adresu żadnego dostawcy: to, że jest właściwy, potwierdzasz Ty.
 
 ## Próba na atrapie
 
@@ -271,12 +271,51 @@ saas:
     identity: { email: { column: email }, name: { column: full_name } }
 ```
 
-`apiBase` przyjmuje tylko ten komputer (`127.0.0.1`, `localhost`) albo, wyłącznie przez `https`, nazwę kończącą się na `.test`. Atrapą może być dowolny serwer, na przykład kilka linii w Node, który na `GET /v1/contacts?email=...` odpowiada `{"items": [...]}` z jednym zmyślonym kontaktem. Ustaw zmienną `USLUGA_MOJ_CRM_KEY` na dowolny zmyślony tekst, zatwierdź usługę (krok 4; zmiana `apiBase` to zmiana wpisu, więc potem zatwierdzasz jeszcze raz) i uruchom `stonekeep delete --dry-run` oraz `stonekeep export --with-providers` dla osoby z atrapy. Sprawdź też odpowiedzi, których nie chcesz zobaczyć jako „nie znaleziono”: pustą listę, błąd 500 i odpowiedź w innej postaci.
+`apiBase` przyjmuje tylko ten komputer (`127.0.0.1`, `localhost`) albo, wyłącznie przez `https`, nazwę kończącą się na `.test`.
+
+Atrapa musi odpowiadać na wszystko, o co opis każe zapytać, nie tylko na wyszukiwanie: na sprawdzenie klucza (`check.path`), na każdą stronę listy i na odczyt jednego wpisu (`record.read`). Poniższa atrapa pasuje do przykładu z kroku 1. Zapisz ją jako `atrapa.mjs` poza folderem projektu i uruchom poleceniem `node atrapa.mjs`. Dane są zmyślone.
+
+```js
+import { createServer } from 'node:http';
+const kontakt = {
+  id: 'k1',
+  email: 'anna@example.test',
+  first_name: 'Anna',
+  last_name: 'Zmyślona',
+  phone: null,
+};
+const server = createServer((req, res) => {
+  const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+  const json = (status, body) =>
+    res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+  if (req.headers.authorization !== `Bearer ${process.env.USLUGA_MOJ_CRM_KEY}`)
+    return json(401, { message: 'zły klucz' });
+  if (url.pathname === '/v1/ping') return json(200, { ok: true });
+  if (url.pathname === '/v1/contacts') {
+    const first = (url.searchParams.get('page') ?? '1') === '1';
+    return json(200, {
+      items: first && url.searchParams.get('email') === kontakt.email ? [kontakt] : [],
+    });
+  }
+  if (url.pathname === `/v1/contacts/${kontakt.id}`) return json(200, kontakt);
+  return json(404, { message: 'nie ma takiego adresu' });
+});
+server.listen(Number(process.env.PORT ?? 8787), '127.0.0.1', () =>
+  console.log(`atrapa: http://127.0.0.1:${server.address().port}`),
+);
+```
+
+Ustaw zmienną `USLUGA_MOJ_CRM_KEY` na dowolny zmyślony tekst (ten sam dla atrapy i dla Stonekeep), zatwierdź usługę (krok 4; zmiana `apiBase` to zmiana wpisu, więc potem zatwierdzasz jeszcze raz) i uruchom `stonekeep delete --dry-run` oraz `stonekeep export --with-providers` dla osoby z atrapy (`anna@example.test`, Anna Zmyślona). Sprawdź też odpowiedzi, których nie chcesz zobaczyć jako „nie znaleziono”: pustą listę, błąd 500, błąd wewnątrz odpowiedzi 200 i odpowiedź w innej postaci.
+
+Dwa komunikaty, które zobaczysz najczęściej, gdy atrapa (albo opis) czegoś nie obsługuje:
+
+- „sprawdzenie danych dostępowych się nie udało: GET /v1/ping odpowiedziało 404” znaczy, że serwer nie zna adresu z `check.path`. Klucz nie został wtedy oceniony.
+- „odpowiedź usługi ma inny kształt niż w dokumentacji, bo w odpowiedzi wyszukiwania pod „items” (rowsAt) nie ma listy” znaczy, że odpowiedź nie pasuje do opisu w nazwanym miejscu. Wynik to „nie wiadomo, sprawdź ręcznie”.
 
 ## Czego się spodziewać
 
 - Sam adres e-mail nie dowodzi, czyj to wpis: musi się zgadzać także imię i nazwisko. Gdy się nie zgadza albo wpisów jest kilka, Stonekeep zatrzymuje się i pyta człowieka. Przy numerze telefonu pyta zawsze, gdy nie ma zgodnego imienia i nazwiska, bo jeden numer ma często cała rodzina albo firma.
 - Brak wyniku wyszukiwania Stonekeep nazywa „nie znaleziono” i dodaje, że to nie dowód, że usługa nie ma danych tej osoby: nikt nie wie, jak cudza usługa porównuje adresy. „Nie znaleziono” pada tylko po odpowiedzi dokładnie w opisanej postaci pustego wyniku (pusta lista, opisany kod `nothing` albo odpowiedź 404 z treścią podaną w `notFound` przez `codeAt` i `code` albo `keyAt`).
-- Każda inna odpowiedź kończy się jako „nie wiadomo, sprawdź ręcznie”: odpowiedź 404 bez opisanej treści (tak samo odpowiada zły adres albo pośrednik), wpis bez czytelnego adresu, błąd wewnątrz odpowiedzi 200, liczba wyników (`totalAt`) inna niż liczba odczytanych wpisów. Sprawdziliśmy to na atrapach dla postaci wymienionych w testach; nie twierdzimy, że znamy każdą odpowiedź każdej usługi.
+- Każda inna odpowiedź kończy się jako „nie wiadomo, sprawdź ręcznie”: odpowiedź 404 bez opisanej treści (tak samo odpowiada zły adres albo pośrednik), wpis bez czytelnego adresu, błąd wewnątrz odpowiedzi 200 (znak z `fault`, a zawsze także pole `error` albo `errors` z treścią, `success: false` i `status` o wartości `error` albo `failed`), liczba wyników (`totalAt`) inna niż liczba odczytanych wpisów. Sprawdziliśmy to na atrapach dla postaci wymienionych w testach; nie twierdzimy, że znamy każdą odpowiedź każdej usługi.
 - Teksty opisu (`labelPl`, `missingPl`, `manualPl` i pozostałe) muszą mieścić się w jednej linii, bez znaków sterujących. Opis z takim znakiem jest odrzucany, a przy wypisywaniu znaki te są pokazywane jako `\u000a`, żeby plik nie mógł dopisać do terminala własnej linii.
 - `id` nie może być nazwą usługi wbudowanej.

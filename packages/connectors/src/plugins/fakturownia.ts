@@ -391,6 +391,8 @@ class FakturowniaConnector implements SaasConnector {
     let deleted = unused.length;
     let emptied = toEmpty.length;
     let cardsLeft = 0;
+    /** Deleted as far as anybody can tell, with an answer that proves nothing. */
+    let cardsUnsure = 0;
     let contactLeft = 0;
     let invoicesDiffer = false;
     // The documentation shows no answer to a change. An error inside a 200 is refused, and what
@@ -405,10 +407,26 @@ class FakturowniaConnector implements SaasConnector {
         allowStatus: [404],
         proves,
       });
-      // Both documented ways to see a card have to miss it.
-      const gone = !(await this.card(id)) && !(await this.search(identity)).all.has(id);
+      // Both documented ways to see a card have to miss it. The documentation shows no body for
+      // the 404 of a card, so a 404 counts only as an answer of the API (JSON): a page of a proxy,
+      // or nothing at all, is no proof that the card is gone. Neither is a 404 to the deletion
+      // itself, of a card that was listed a moment ago.
+      const back = await this.http.request({
+        method: 'GET',
+        path: CLIENT,
+        params: { id },
+        allowStatus: [404],
+      });
+      const listed = (await this.search(identity)).all.has(id);
+      const told = typeof back.body === 'object' && back.body !== null;
+      if (back.status === 404 && !listed && (!told || r.status === 404)) {
+        cardsUnsure++;
+        deleted--;
+        continue;
+      }
+      const gone = back.status === 404 && !listed;
       if (!gone) cardsLeft++;
-      if (!gone || r.status === 404) deleted--;
+      if (!gone) deleted--;
     }
     for (const { id, invoices, contact } of dryRun ? [] : toEmpty) {
       await this.http.request({
@@ -454,9 +472,16 @@ class FakturowniaConnector implements SaasConnector {
       );
     else {
       const byNumber = identity.externalId !== undefined || identity.clientIds !== undefined;
-      if (deleted > 0 || (cardsLeft === 0 && kept.length === 0 && (cards.length > 0 || byNumber)))
+      if (
+        deleted > 0 ||
+        (cardsLeft === 0 &&
+          cardsUnsure === 0 &&
+          kept.length === 0 &&
+          (cards.length > 0 || byNumber))
+      )
         coverage.push(coverageOfFound('client_card', deleted, dryRun));
       if (cardsLeft > 0) coverage.push(open('client_card', 'still_there', cardsLeft));
+      if (cardsUnsure > 0) coverage.push(unsure('client_card', cardsUnsure));
       if (kept.length > 0) coverage.push(stays('client_card', kept.length));
       // An address is not proof of who it is. A number the shop gave, or a person named, is.
       if (found.missing > 0 || (!identity.externalId && !identity.clientIds))

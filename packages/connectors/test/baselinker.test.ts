@@ -402,6 +402,12 @@ describe('answers that are not an answer', () => {
     ['another status', { status: 'OK', orders: [] }],
     ['no list', { status: 'SUCCESS' }],
     ['a list of something else', { status: 'SUCCESS', orders: [{ id: 1 }] }],
+    ['success beside an error', { status: 'SUCCESS', orders: [], error: 'backend unavailable' }],
+    ['success beside an error code', { status: 'SUCCESS', orders: [], error_code: 'ERROR_X' }],
+    [
+      'success beside an error message',
+      { status: 'SUCCESS', orders: [], error_message: 'Internal error' },
+    ],
     ['a list instead of an object', []],
     ['a page of a login', '<html>Sign in</html>'],
   ])('a body of another shape (%s) is never "nobody found"', async (_, body) => {

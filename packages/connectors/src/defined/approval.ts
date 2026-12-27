@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { dirname, join, relative, resolve, isAbsolute } from 'node:path';
 import { StonekeepError } from '@stonekeep/core';
 import { definedHost } from './connector.js';
-import { OWN_DEFINITIONS_FOLDER, readOwnDefinitions } from './own.js';
+import { OWN_DEFINITIONS_FOLDER, readOwnFiles, type OwnFile } from './own.js';
 import { oneLine, type ServiceDefinition } from './schema.js';
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -69,16 +69,22 @@ const where = (d: ServiceDefinition): string[] => {
  * The own services among these entries, each with what a person has to see before approving it.
  * Throws when an entry of an own service asks for a secret that does not belong to that service.
  */
-export function approvalNeeds(entries: readonly unknown[], projectDir: string): ApprovalNeed[] {
-  const own = new Map(readOwnDefinitions(projectDir).map((d) => [d.id, d]));
+export function approvalNeeds(
+  entries: readonly unknown[],
+  projectDir: string,
+  /** The descriptions as they were read for this run; read here when nobody has them yet. */
+  files: readonly OwnFile[] = readOwnFiles(projectDir),
+): ApprovalNeed[] {
+  const own = new Map(files.map((f) => [f.definition.id, f]));
   if (own.size === 0) return [];
   const project = realpathSync(resolve(projectDir));
   const needs: ApprovalNeed[] = [];
   for (const raw of entries) {
     if (typeof raw !== 'object' || raw === null) continue;
     const entry = raw as Record<string, unknown>;
-    const d = own.get(String(entry['type']));
-    if (!d) continue;
+    const read = own.get(String(entry['type']));
+    if (!read) continue;
+    const d = read.definition;
     const secrets = secretRefs(entry);
     const prefix = ownSecretPrefix(d.id);
     for (const ref of secrets)
@@ -90,13 +96,12 @@ export function approvalNeeds(entries: readonly unknown[], projectDir: string): 
             'nigdy adres bazy, inną zmienną ani plik. Niczego nie wysłano.',
         );
     const base = entry['apiBase'];
-    const file = readFileSync(join(projectDir, OWN_DEFINITIONS_FOLDER, `${d.id}.json`));
     needs.push({
       service: d.id,
       address: typeof base === 'string' ? base : `https://${definedHost(d, entry)}`,
       secrets,
       dataPl: where(d),
-      digest: sha(canonical([project, d.id, sha(file), canonical(entry)])),
+      digest: sha(canonical([project, d.id, read.digest, canonical(entry)])),
     });
   }
   return needs;
@@ -206,15 +211,21 @@ export function approvalCardPl(need: ApprovalNeed): string[] {
     `  Dokąd pójdą zapytania: ${oneLine(need.address)}`,
     `  Jakie sekrety tam pójdą (nazwy, nie wartości): ${need.secrets.map(oneLine).join(', ') || 'żadne'}`,
     `  Jakie dane osoby tam pójdą: ${need.dataPl.map(oneLine).join('; ')}`,
-    '  Zatwierdzenie dotyczy dokładnie tego opisu i tego wpisu w stonekeep.connector.yaml. Po każdej zmianie pytamy ponownie.',
+    '  Stonekeep nie zna tego adresu jako adresu żadnego dostawcy i nie sprawdza, do kogo należy. To, że jest właściwy, potwierdzasz Ty.',
+    '  Zatwierdzenie jest trwałe: obowiązuje przy każdym następnym uruchomieniu na tym komputerze, także bez pytania, dopóki nie zmieni się opis, wpis w stonekeep.connector.yaml albo folder projektu. Po każdej takiej zmianie pytamy ponownie.',
   ];
 }
 
 export const approveCommand = (service: string): string => `stonekeep uslugi zatwierdz ${service}`;
 
 /** Refuses the whole run when an own service is not approved: before any secret is read. */
-export function assertOwnApproved(entries: readonly unknown[], env: Env, projectDir: string): void {
-  const missing = unapproved(approvalNeeds(entries, projectDir), env, projectDir);
+export function assertOwnApproved(
+  entries: readonly unknown[],
+  env: Env,
+  projectDir: string,
+  files?: readonly OwnFile[],
+): void {
+  const missing = unapproved(approvalNeeds(entries, projectDir, files), env, projectDir);
   if (missing.length === 0) return;
   throw new StonekeepError(
     'CONFIG',

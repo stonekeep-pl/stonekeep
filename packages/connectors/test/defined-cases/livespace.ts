@@ -37,11 +37,11 @@ export class FakeLivespace extends Standin {
       updatedAt: '2026-01-05T10:00:00Z',
     };
   }
-  page(rows: Person[], page = 1, perPage = 100): Record<string, unknown> {
+  page(rows: Person[], page = 1, perPage = 100, total = rows.length): Record<string, unknown> {
     return {
       meta: META,
       data: rows.map((p) => this.one(p)),
-      extra: { page, perPage, totalCount: rows.length, totalCountExact: true, permissions: {} },
+      extra: { page, perPage, totalCount: total, totalCountExact: true, permissions: {} },
     };
   }
   handlers(): RequestHandler[] {
@@ -74,7 +74,7 @@ export class FakeLivespace extends Standin {
         const wanted = f.value.trim().toLowerCase();
         const all = this.people.filter((p) => p.email.toLowerCase() === wanted);
         return HttpResponse.json(
-          this.page(all.slice((page - 1) * perPage, page * perPage), page, perPage),
+          this.page(all.slice((page - 1) * perPage, page * perPage), page, perPage, all.length),
         );
       }),
       this.on('get', '/api/v2/people/:id', ({ id }) => {

@@ -102,6 +102,12 @@ interface StripeObject {
   /** Of a charge. */
   payment_intent?: unknown;
 }
+/** `customer` of a row: the id, also when the object is expanded. */
+const customerOf = (row: StripeObject): unknown => {
+  const c = (row as { customer?: unknown }).customer;
+  return typeof c === 'object' && c !== null ? (c as { id?: unknown }).id : c;
+};
+
 interface StripeList {
   data: StripeObject[];
   has_more: boolean;
@@ -236,12 +242,22 @@ class StripeConnector implements SaasConnector {
     return { id: `${id}/${this.keyMode}`, ...(name !== undefined ? { name } : {}) };
   }
 
+  private unexpected(path: string): StonekeepError {
+    return new StonekeepError(
+      'IO',
+      `${this.name}: GET ${path} returned an unexpected response (odpowiedź ma inny kształt niż w dokumentacji albo mówi o kimś innym: nie wiadomo, sprawdź ręcznie)`,
+    );
+  }
+
   /** `complete` is false when Stripe has more records than were read. */
   private async listPages(
     path: string,
     params: Record<string, string>,
     query: Record<string, string>,
   ): Promise<{ items: StripeObject[]; complete: boolean }> {
+    /** The customer whose rows were asked for. */
+    const owner =
+      query['customer'] ?? (path.startsWith('/v1/customers/{id}/') ? params['id'] : undefined);
     const out: StripeObject[] = [];
     let startingAfter: string | undefined;
     for (let page = 0; page < MAX_PAGES; page++) {
@@ -251,10 +267,21 @@ class StripeConnector implements SaasConnector {
         params,
         query: { ...query, limit: 100, starting_after: startingAfter },
       });
-      const body = r.body;
-      if (!Array.isArray(body?.data) || typeof body.has_more !== 'boolean')
-        throw new StonekeepError('IO', `${this.name}: GET ${path} returned an unexpected response`);
-      for (const one of body.data) out.push(one);
+      const body = r.body as
+        (Partial<StripeList> & { object?: unknown; error?: unknown }) | undefined;
+      // The documented list and nothing else: an answer that also carries `error` is not an empty list.
+      if (
+        body?.object !== 'list' ||
+        'error' in body ||
+        !Array.isArray(body.data) ||
+        typeof body.has_more !== 'boolean'
+      )
+        throw this.unexpected(path);
+      for (const one of body.data) {
+        // A list asked for one customer that holds a row of another one says nothing about her.
+        if (owner !== undefined && customerOf(one) !== owner) throw this.unexpected(path);
+        out.push(one);
+      }
       if (!body.has_more) return { items: out, complete: true };
       const last = body.data.at(-1);
       if (last === undefined) break;
@@ -313,9 +340,16 @@ class StripeConnector implements SaasConnector {
     const own = identity.customerId ? await this.getCustomer(identity.customerId) : undefined;
     const forms = emailForms(identity.email, own?.email);
     const byEmail = new Map<string, StripeObject>();
+    const asked = new Set(forms.map((f) => f.toLowerCase()));
     for (const email of forms)
-      for (const c of await this.listAll('/v1/customers', {}, { email }))
+      for (const c of await this.listAll('/v1/customers', {}, { email })) {
+        // The search is by the exact address. A customer with another address, or with none, was
+        // not asked for: her name on it proves nothing, and it must never be changed.
+        const address = (c as { email?: unknown }).email;
+        if (typeof address !== 'string' || !asked.has(address.trim().toLowerCase()))
+          throw this.unexpected('/v1/customers');
         if (c.deleted !== true) byEmail.set(c.id, c);
+      }
     this.checkMode([...byEmail.values()]);
 
     const targets = new Map<string, StripeObject>();

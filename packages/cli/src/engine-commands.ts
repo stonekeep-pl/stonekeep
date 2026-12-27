@@ -1931,7 +1931,7 @@ async function runEngine(command: string, flags: EngineFlags, io: Io): Promise<n
           /** One service with a gap makes the whole copy incomplete, like one table. */
           let servicesComplete = true;
           if (flags.withProviders) {
-            const { copyFromProviders, createSaasConnectors, isWholeCopy } =
+            const { copyFromProviders, createSaasConnectors, isWholeCopy, ownServiceNoticePl } =
               await import('@stonekeep/connectors');
             const book = openRecords(
               dirname(connectorPath),
@@ -1940,11 +1940,15 @@ async function runEngine(command: string, flags: EngineFlags, io: Io): Promise<n
             await (
               await import('./uslugi-command.js')
             ).approveOwnServices(saas, dirname(connectorPath), io);
+            const connectors = await createSaasConnectors(saas, io.env, {
+              projectDir: dirname(connectorPath),
+            });
+            // the same word as in `delete`: a copy from an own service is as unproven as a deletion
+            for (const line of ownServiceNoticePl(dirname(connectorPath), connectors))
+              io.stderr(`${line}\n`);
             providers = await copyFromProviders({
               database: copy,
-              saas: await createSaasConnectors(saas, io.env, {
-                projectDir: dirname(connectorPath),
-              }),
+              saas: connectors,
               subject: await copy.canonicalKey(subject),
               identityOverrides: parseSaasIdentities(flags, io.env),
               known: book.known(),

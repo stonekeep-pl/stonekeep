@@ -35,7 +35,7 @@ export const sendgrid: ServiceModule = {
         rowsAt: 'result',
         rowsKeyed: true,
         rowAt: 'contact',
-        notFound: { status: 404, keyAt: 'errors' },
+        notFound: { status: 404, keyAt: 'errors', itemKey: 'message' },
         rowNothing: { at: 'error', code: 'contact not found' },
         fields: {
           id: 'id',
@@ -96,7 +96,7 @@ export const sendgrid: ServiceModule = {
     limitsPl: [
       'Obsługiwany jest adres api.sendgrid.com. Dla kontaktów Marketing Campaigns specyfikacja nie wymienia adresu regionu UE, więc kont regionalnych Stonekeep nie obsługuje.',
       'Wyszukiwanie obejmuje adres główny i adresy dodatkowe kontaktu. SendGrid trzyma adresy małymi literami.',
-      'Gdy nikogo nie znaleziono, SendGrid odpowiada kodem 404 z listą errors. Odpowiedź 404 w innej postaci (na przykład strona pośrednika) Stonekeep traktuje jako nieznaną. Także „nie znaleziono” nigdy nie znaczy „nie ma”.',
+      'Gdy nikogo nie znaleziono, SendGrid odpowiada kodem 404 z listą errors. Stonekeep przyjmuje ją tylko jako listę obiektów z komunikatem (message); odpowiedź 404 w innej postaci (na przykład strona pośrednika) traktuje jako nieznaną. Dokumentacja nie podaje dla tej odpowiedzi żadnego kodu, więc cudzej odpowiedzi 404 o tej samej postaci nie da się od niej odróżnić. Także „nie znaleziono” nigdy nie znaczy „nie ma”.',
       'Sprawdzenie klucza czyta listę uprawnień klucza, bez danych osób. Nazwy konta Stonekeep nie pokazuje.',
       'Dokumentacja nie podaje limitów dla wywołań kontaktów ani nagłówka Retry-After.',
     ],

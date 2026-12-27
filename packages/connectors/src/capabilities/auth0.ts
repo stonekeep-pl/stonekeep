@@ -158,6 +158,7 @@ export const auth0Capabilities: PluginCapabilities = {
   ],
   limitsPl: [
     'Sprawdzone tylko na lokalnej atrapie, nie na prawdziwym Auth0.',
+    'Konto z odpowiedzi na wyszukiwanie po adresie musi mieć ten adres. Konto z innym adresem albo bez adresu kończy się wynikiem „nie wiadomo, sprawdź ręcznie” i nie jest usuwane.',
     'Logi, sesje, tokeny odświeżania i członkostwa w organizacjach nie są sprawdzane ani usuwane.',
     'Usunięcie profilu jest nieodwracalne.',
     'Przy własnej domenie Auth0 wpisz w konfiguracji audience z adresem dzierżawy (np. https://nazwa.eu.auth0.com/api/v2/). Bez tego Stonekeep nie zaczyna pracy.',

@@ -142,7 +142,12 @@ describe('uslugi zatwierdz', () => {
   it('without a terminal nobody can approve', async () => {
     const r = await run(['zatwierdz', 'moj-crm']);
     expect(r.code).toBe(2);
-    expect(r.stderr).toContain('tylko człowiek w terminalu');
+    expect(r.stderr).toContain('wymaga terminala');
+    expect(r.stderr).toContain('w CI usługi zatwierdzić się nie da');
+    // a mistake of the user is one line, not a fault of the program with a stack
+    expect(r.stderr).toMatch(/^(error|błąd): /);
+    expect(r.stderr).not.toContain('Nieoczekiwany');
+    expect(r.stderr).not.toMatch(/\n\s+at /);
     expect(existsSync(store())).toBe(false);
   });
 
@@ -155,7 +160,17 @@ describe('uslugi zatwierdz', () => {
   });
 
   it('a built-in service or an unknown name has nothing to approve', async () => {
-    expect((await run(['zatwierdz', 'brevo'], ['tak'])).code).toBe(2);
+    const r = await run(['zatwierdz', 'brevo'], ['tak']);
+    expect(r.code).toBe(2);
+    expect(r.stderr).toMatch(/^(error|błąd): W .* nie ma wpisu własnej usługi brevo/);
+    expect(r.stderr).not.toContain('Nieoczekiwany');
+    expect(r.stderr).not.toMatch(/\n\s+at /);
+    const unknown = await run(['wymysl'], []);
+    expect([unknown.code, unknown.stderr]).toEqual([
+      2,
+      expect.stringMatching(/^(error|błąd): Nieznane polecenie/),
+    ]);
+    expect(unknown.stderr).not.toContain('Nieoczekiwany');
   });
 });
 

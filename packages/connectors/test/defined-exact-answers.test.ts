@@ -18,7 +18,10 @@ import {
 } from './defined-cases/shopify.js';
 import { ALICE, FakeBrevo, FakeMailerlite, person } from './defined-fakes.js';
 import { addressForm, readAsPolish } from '../src/defined/connector.js';
+import { FakeIntercom, intercomCase } from './defined-cases/intercom.js';
+import { FakeLivespace, livespaceCase } from './defined-cases/livespace.js';
 import { FakeSmsapi, smsapiCase } from './defined-cases/smsapi.js';
+import { FakeZendesk, zendeskCase } from './defined-cases/zendesk.js';
 import { connect, of, run, server, useServer } from './defined-suite.js';
 
 useServer();
@@ -52,6 +55,13 @@ describe('a 404 on a search is "nobody" only in the documented form', () => {
       () => HttpResponse.json({ error: 'no such route' }, { status: 404 }),
       () => HttpResponse.json(['message'], { status: 404 }),
       () => HttpResponse.json({ message: '' }, { status: 404 }),
+      // what a gateway in front of the service says: a message, and not the code of Brevo
+      () => HttpResponse.json({ message: 'no Route matched with those values' }, { status: 404 }),
+      () =>
+        HttpResponse.json(
+          { code: 'not_found', message: 'Contact does not exist' },
+          { status: 404 },
+        ),
     ]) {
       server.use(http.get(`${fake.host}/v3/contacts/:id`, answer));
       await expect(run(c, NOBODY, true)).rejects.toThrow(UNKNOWN);
@@ -86,6 +96,9 @@ describe('a 404 on a search is "nobody" only in the documented form', () => {
       () => html(404),
       () => HttpResponse.json({ message: 'Not Found' }, { status: 404 }),
       () => HttpResponse.json({ errors: [] }, { status: 404 }),
+      // a list of something else than the documented objects with a message
+      () => HttpResponse.json({ errors: ['not found'] }, { status: 404 }),
+      () => HttpResponse.json({ errors: [{ field: 'emails' }] }, { status: 404 }),
     ]) {
       server.use(http.post(`${fake.host}/v3/marketing/contacts/search/emails`, answer));
       await expect(run(c, NOBODY, true)).rejects.toThrow(UNKNOWN);
@@ -289,5 +302,196 @@ describe('a number of nine digits', () => {
     expect(full.note).not.toContain('polskiego');
     const hers = await c.export?.({ phone: '600 100 200', name: 'Alice Liddell' });
     expect(hers?.missingPl.join('\n')).not.toContain('polskiego');
+  });
+});
+
+describe('a 200 that carries an error beside an empty list is not "nobody"', () => {
+  /** The empty answer of the service in its own form, with one more member. */
+  const emptyWith = (c: Case, more: Record<string, unknown>): Record<string, unknown> => {
+    const f = c.definition.record.find;
+    const body: Record<string, unknown> = {};
+    const put = (path: string, value: unknown): void => {
+      const keys = path.split('.');
+      let at = body;
+      for (const k of keys.slice(0, -1)) at = (at[k] ??= {}) as Record<string, unknown>;
+      at[keys.at(-1) ?? ''] = value;
+    };
+    put(f.rowsAt ?? 'items', []);
+    if (f.totalAt !== undefined) put(f.totalAt, 0);
+    return { ...body, ...more };
+  };
+  const lists = ALL_CASES.filter(
+    (c) =>
+      c.definition.record.find.result === 'list' &&
+      c.definition.record.find.rowsAt !== undefined &&
+      c.definition.record.find.rowsKeyed !== true,
+  );
+  const answerWith = (c: Case, fake: { host: string }, body: unknown): void => {
+    server.use(
+      http.all(`${fake.host}/*`, ({ request }) =>
+        request.method === (c.searchMethod ?? 'GET') && c.search.test(new URL(request.url).pathname)
+          ? HttpResponse.json(body as Record<string, unknown>)
+          : undefined,
+      ),
+    );
+  };
+
+  it('covers every described service whose list has a place for an error', () => {
+    expect(lists.map((c) => c.id).sort()).toEqual(
+      expect.arrayContaining([
+        ...['hubspot', 'idosell', 'inpost', 'intercom', 'klaviyo', 'livespace'],
+        ...['pipedrive', 'shopify', 'smsapi', 'zendesk'],
+      ]),
+    );
+  });
+
+  it.each(lists.map((c) => [c.id, c] as const))('%s', async (_id, c) => {
+    const fake = c.make();
+    const { c: connector } = await connect(c, fake);
+    const her =
+      c.definition.record.find.by === 'phone'
+        ? { phone: '+48 600 100 200', name: 'Alice Liddell' }
+        : HER;
+    for (const more of [
+      { error: 'backend unavailable' },
+      { error: { code: 503, message: 'try later' } },
+      { errors: [{ detail: 'internal' }] },
+      { success: false },
+      { status: 'error' },
+    ]) {
+      answerWith(c, fake, emptyWith(c, more));
+      await expect(run(connector, her, true), `${c.id} ${JSON.stringify(more)}`).rejects.toThrow(
+        UNKNOWN,
+      );
+      await expect(connector.export?.(her), `${c.id} copy`).rejects.toThrow(UNKNOWN);
+    }
+    // members that say "no error" change nothing: the honest empty answer still reads as a miss
+    server.resetHandlers(...fake.handlers());
+    const nobody =
+      c.definition.record.find.by === 'phone'
+        ? { phone: '+48 700 700 700', name: 'No Body' }
+        : NOBODY;
+    expect((await run(connector, nobody, true)).coverage).toContainEqual(
+      expect.objectContaining({ reason: 'search_not_conclusive', count: null }),
+    );
+  });
+
+  it('an own description without `fault` is told which marks stand in for it', async () => {
+    const { explainDefinitionPl } = await import('../src/index.js');
+    const verdict = explainDefinitionPl(JSON.stringify(byId('zendesk').definition));
+    expect(verdict.ok).toBe(true);
+    expect(verdict.warningsPl.join('\n')).toMatch(/record\.find\.fault: .*success: false/);
+    const withFault = explainDefinitionPl(JSON.stringify(byId('intercom').definition));
+    expect(withFault.warningsPl.join('\n')).not.toContain('record.find.fault');
+  });
+});
+
+describe('a total that the documentation shows but does not promise', () => {
+  /** A list read page by page ends with an empty page: the row once, then that page. */
+  const once = (first: unknown, then: unknown): (() => Response) => {
+    let calls = 0;
+    return () => HttpResponse.json((calls++ === 0 ? first : then) as Record<string, unknown>);
+  };
+  it('zendesk: `count` above what was read is unknown; the same or none is fine', async () => {
+    const fake = new FakeZendesk();
+    const { c } = await connect(zendeskCase, fake);
+    const one = [person('101')];
+    const answer = (body: unknown): void => {
+      server.use(
+        http.get(`${fake.host}/api/v2/users/search`, () =>
+          HttpResponse.json(body as Record<string, unknown>),
+        ),
+      );
+    };
+    server.use(
+      http.get(
+        `${fake.host}/api/v2/users/search`,
+        once(fake.page(one, null, 5), fake.page([], null, 5)),
+      ),
+    );
+    await expect(run(c, HER, true)).rejects.toThrow(UNKNOWN);
+    answer(fake.page([], null, 5));
+    await expect(run(c, HER, true)).rejects.toThrow(UNKNOWN);
+    answer({ ...fake.page(one), count: '1' });
+    await expect(run(c, HER, true)).rejects.toThrow(UNKNOWN);
+    server.use(
+      http.get(
+        `${fake.host}/api/v2/users/search`,
+        once(fake.page(one, null, 1), fake.page([], null, 1)),
+      ),
+    );
+    expect(of(await run(c, HER, true), 'user')).toMatchObject([{ count: 1 }]);
+    const without = (rows: typeof one): Record<string, unknown> => {
+      const body = { ...fake.page(rows) };
+      delete body['count'];
+      return body;
+    };
+    server.use(http.get(`${fake.host}/api/v2/users/search`, once(without(one), without([]))));
+    expect(of(await run(c, HER, true), 'user')).toMatchObject([{ count: 1 }]);
+  });
+
+  it('intercom: `total_count`', async () => {
+    const fake = new FakeIntercom();
+    const { c } = await connect(intercomCase, fake);
+    const answer = (body: unknown): void => {
+      server.use(
+        http.post(`${fake.host}/contacts/search`, () =>
+          HttpResponse.json(body as Record<string, unknown>),
+        ),
+      );
+    };
+    answer(fake.page([person('101')], undefined, 4));
+    await expect(run(c, HER, true)).rejects.toThrow(UNKNOWN);
+    answer(fake.page([], undefined, 4));
+    await expect(run(c, HER, true)).rejects.toThrow(UNKNOWN);
+    // the documented list of errors, should it ever come with 200
+    answer({ type: 'error.list', errors: [], data: [], total_count: 0 });
+    await expect(run(c, HER, true)).rejects.toThrow(UNKNOWN);
+    answer(fake.page([person('101')], undefined, 1));
+    expect(of(await run(c, HER, true), 'contact')).toMatchObject([{ count: 1 }]);
+  });
+
+  it('livespace: `extra.totalCount`', async () => {
+    const fake = new FakeLivespace();
+    const { c } = await connect(livespaceCase, fake);
+    const answer = (body: unknown): void => {
+      server.use(
+        http.post(`${fake.host}/api/v2/people/searches`, () =>
+          HttpResponse.json(body as Record<string, unknown>),
+        ),
+      );
+    };
+    const search = `${fake.host}/api/v2/people/searches`;
+    server.use(
+      http.post(search, once(fake.page([person('101')], 1, 100, 3), fake.page([], 2, 100, 3))),
+    );
+    await expect(run(c, HER, true)).rejects.toThrow(UNKNOWN);
+    answer(fake.page([], 1, 100, 3));
+    await expect(run(c, HER, true)).rejects.toThrow(UNKNOWN);
+    server.use(
+      http.post(search, once(fake.page([person('101')], 1, 100, 1), fake.page([], 2, 100, 1))),
+    );
+    expect(of(await run(c, HER, true), 'person')).toMatchObject([{ count: 1 }]);
+  });
+
+  it('smsapi: `size`', async () => {
+    const fake = new FakeSmsapi();
+    const { c } = await connect(smsapiCase, fake);
+    const her = { phone: '+48 600 100 200', name: 'Alice Liddell' };
+    const answer = (body: unknown): void => {
+      server.use(
+        http.get(`${fake.host}/contacts`, () => HttpResponse.json(body as Record<string, unknown>)),
+      );
+    };
+    server.use(
+      http.get(`${fake.host}/contacts`, once(fake.page([person('101')], 7), fake.page([], 7))),
+    );
+    await expect(run(c, her, true)).rejects.toThrow(UNKNOWN);
+    answer(fake.page([], 7));
+    await expect(run(c, her, true)).rejects.toThrow(UNKNOWN);
+    server.use(
+      http.get(`${fake.host}/contacts`, once(fake.page([person('101')], 1), fake.page([], 1))),
+    );
+    expect(of(await run(c, her, true), 'contact')).toMatchObject([{ count: 1 }]);
   });
 });
