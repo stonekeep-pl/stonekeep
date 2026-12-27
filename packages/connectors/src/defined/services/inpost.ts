@@ -21,6 +21,7 @@ export const inpost: ServiceModule = {
       organizationId: {
         form: 'id',
         labelPl: 'numer organizacji z Managera Paczek (Moje konto, API)',
+        labelEn: 'the number of the organization from Manager Paczek (Moje konto, API)',
       },
     },
     auth: { kind: 'header', header: 'Authorization', format: 'Bearer {secret}' },

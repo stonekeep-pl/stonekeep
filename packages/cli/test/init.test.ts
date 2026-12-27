@@ -123,7 +123,8 @@ describe('init does not let "nothing found" pass for "all clear"', () => {
   const files = {
     'db/1.sql':
       'CREATE TABLE klienci (\n  id int,\n  email text,\n  uwagi text,\n  wskaznik_qx text\n);\nCREATE VIEW raport AS SELECT * FROM inna;\n',
-    'app/models.py': 'from django.db import models\nclass A(models.Model):\n  pass\n',
+    // Rails: a model of Django stood here until those were read
+    'db/migrate/001_a.rb': 'create_table "a" do |t|\n  t.string "x"\nend\n',
   };
   it('counts and lists what nobody could judge or read, and still promises the check', async () => {
     const r = await run(project(files), 'init', '--ci', 'github');
@@ -132,7 +133,7 @@ describe('init does not let "nothing found" pass for "all clear"', () => {
     expect(r.stdout).toContain('Sprawdź sam: 2 pola');
     expect(r.stdout).toMatch(/klienci\.uwagi {2}db\/1\.sql:4 {2}wolny tekst/);
     expect(r.stdout).toMatch(/klienci\.wskaznik_qx .*nierozpoznane, w tabeli o ludziach/);
-    expect(r.stdout).toMatch(/app\/models\.py {2}schemat Django/);
+    expect(r.stdout).toMatch(/db\/migrate\/001_a\.rb {2}schemat Rails/);
     expect(r.stdout).toContain(GUARDED); // a question does not turn the check red
     expect(r.stdout).not.toContain('! ');
     const en = await run(project(files), 'init', '--ci', 'github', '--lang', 'en');

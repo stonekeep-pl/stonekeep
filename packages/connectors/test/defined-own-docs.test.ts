@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access -- a description is edited freely here */
+/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment -- a description is edited freely here */
 /**
  * The page for agencies holds one whole example of an own description. It is taken from the page and
  * run here, so the page cannot drift from the program. Also the checker that speaks Polish, the
@@ -35,6 +35,58 @@ beforeAll(() => {
 });
 afterAll(() => {
   server.close();
+});
+
+/** The fragments under "Mniej typowe usługi": each replaces fields of the example. */
+const fragments = [...page.matchAll(/```json\n([\s\S]*?)\n```/g)].slice(1).map((m) => m[1] ?? '');
+
+describe('the fragments on the page for less usual services', () => {
+  it('there are six of them and together they name names another option', () => {
+    expect(fragments).toHaveLength(6);
+    const all = fragments.join('\n');
+    for (const option of [
+      ...['"kind": "token"', '"pagingAt"', '"nextParam"', '"kind": "link"'],
+      ...['"rowsKeyed"', '"oneOf"', '"headers"', '"notFound"'],
+    ])
+      expect(all, option).toContain(option);
+  });
+
+  it.each(fragments.map((f, i) => [i + 1, f] as const))(
+    'fragment %i put into the example passes the same check as a whole file',
+    (_, fragment) => {
+      const whole = JSON.parse(example) as Record<string, any>;
+      const part = JSON.parse(fragment) as Record<string, any>;
+      const merged = {
+        ...whole,
+        ...part,
+        record: { ...whole['record'], ...part['record'] },
+      };
+      expect(explainDefinitionPl(JSON.stringify(merged))).toEqual({ ok: true, problemsPl: [] });
+    },
+  );
+
+  it('the same options written wrongly are named in Polish', () => {
+    const whole = JSON.parse(example) as Record<string, any>;
+    const broken = {
+      ...whole,
+      headers: { Authorization: 'x' },
+      record: {
+        ...whole['record'],
+        find: {
+          ...whole['record'].find,
+          rowsKeyed: true,
+          paging: { kind: 'link', param: 'page_info', sizeParam: 'limit', size: 100 },
+          pagingIn: 'body',
+        },
+      },
+    };
+    const verdict = explainDefinitionPl(JSON.stringify(broken));
+    expect(verdict.ok).toBe(false);
+    const text = verdict.problemsPl.join('\n');
+    expect(text).toContain('rowsKeyed: true wymaga');
+    expect(text).toContain('stronicowanie link działa tylko');
+    expect(text).toContain('tego nagłówka nie można ustawić');
+  });
 });
 
 describe('the example on the page "Dodaj własną usługę"', () => {

@@ -95,7 +95,7 @@ const LANGCHAIN_METHODS = new Set([
   'generate',
   'streamEvents',
 ]);
-const LANGCHAIN_PROVIDERS: Readonly<Record<string, string>> = {
+export const LANGCHAIN_PROVIDERS: Readonly<Record<string, string>> = {
   ChatOpenAI: 'openai',
   OpenAI: 'openai',
   AzureChatOpenAI: 'azure-openai',

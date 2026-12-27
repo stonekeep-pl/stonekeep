@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return -- answers of stand-ins are edited freely */
+ 
 /**
  * What every service that is described by data has to pass, whatever it is: the plugin contract twice
  * (as shipped, and with the write path against the stand-in) and the behaviour of the engine with it.
@@ -103,7 +103,7 @@ export function describeDefinedContract(c: Case): void {
     ? (['refused'] as const)
     : (['refused', 'stand_in'] as const)) {
     const res = d.record.resource;
-    const one = d.record.find.result === 'one';
+    const one = d.record.find.result === 'one' || c.single === true;
     const search: Evidence = { request: { method: c.searchMethod ?? 'GET', path: c.search } };
     const writes = erase === 'stand_in';
     const isSearch = (r: { method: string; path: string }): boolean =>

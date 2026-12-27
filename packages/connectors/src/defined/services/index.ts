@@ -6,6 +6,8 @@ import { inpost } from './inpost.js';
 import { intercom } from './intercom.js';
 import { klaviyo } from './klaviyo.js';
 import { livespace } from './livespace.js';
+import { sendgrid } from './sendgrid.js';
+import { shopify } from './shopify.js';
 import { smsapi } from './smsapi.js';
 import { usercom } from './usercom.js';
 import { zendesk } from './zendesk.js';
@@ -13,4 +15,5 @@ import { zendesk } from './zendesk.js';
 export const MODULES: readonly ServiceModule[] = [
   ...[idosell, smsapi, inpost, usercom, livespace],
   ...[hubspot, klaviyo, zendesk, intercom],
+  ...[shopify, sendgrid],
 ];

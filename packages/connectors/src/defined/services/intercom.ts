@@ -23,6 +23,8 @@ export const intercom: ServiceModule = {
         form: 'host',
         labelPl:
           'adres API regionu konta: api.intercom.io (USA), api.eu.intercom.io (Europa) albo api.au.intercom.io (Australia)',
+        labelEn:
+          'the API host of the region of the account: api.intercom.io (US), api.eu.intercom.io (Europe) or api.au.intercom.io (Australia)',
         oneOf: ['api.intercom.io', 'api.eu.intercom.io', 'api.au.intercom.io'],
       },
     },

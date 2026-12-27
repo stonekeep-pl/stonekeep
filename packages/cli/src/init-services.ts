@@ -65,7 +65,7 @@ export function serviceProposalLines(root: string, lang: 'pl' | 'en'): string[] 
     head,
     ...proposals.flatMap((p) => [
       `  ${p.labelPl} (${lang === 'pl' ? p.seen : `${SIGN_EN[p.sign.kind]}: ${p.sign.name}`}): ${add}`,
-      ...p.snippet.split('\n').map((l) => `    ${l}`),
+      ...(lang === 'pl' ? p.snippet : p.snippetEn).split('\n').map((l) => `    ${l}`),
       `    # ${lang === 'pl' ? 'dokumentacja dostawcy' : "the provider's documentation"}: ${p.docs}`,
     ]),
     more,

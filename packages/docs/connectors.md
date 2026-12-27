@@ -44,6 +44,12 @@ instances of one plugin, give each a `name`, for example `stripe-eu`.
 - Resolved values are wrapped in `Secret`. `String()`, template literals, `JSON.stringify` and
   `util.inspect` all print `[redacted] (env:NAME)`. The value is only available through
   `reveal()`, which the HTTP layer calls when it builds the auth header.
+- **The project cannot choose where a key goes.** The connector file comes with a cloned repository, so an
+  entry may name only the provider's own address over `https` (`apiBase`, or the Auth0 `domain` under
+  `auth0.com`) or this computer (`127.0.0.1`, `[::1]`, `localhost`, `*.localhost`, `*.test`). For a custom
+  Auth0 domain, a GetResponse MAX address or an own proxy, name the host outside the project:
+  `STONEKEEP_TRUSTED_HOSTS=login.example.com,proxy.example.com`. Every other address is refused before a key
+  is read and before any request, in a dry run too.
 - Key formats are checked offline:
   - Stripe keys must be `sk_` or `rk_`, so publishable keys are refused, and live keys need opt-in.
   - Auth0 client ids are checked for shape, and static tokens must be JWT-shaped.

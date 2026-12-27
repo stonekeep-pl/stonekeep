@@ -18,7 +18,11 @@ export const zendesk: ServiceModule = {
     descriptionEn: 'Zendesk Support: the users with this address',
     host: '{subdomain}.zendesk.com',
     settings: {
-      subdomain: { form: 'label', labelPl: 'nazwa konta Zendesk, np. sklep dla sklep.zendesk.com' },
+      subdomain: {
+        form: 'label',
+        labelPl: 'nazwa konta Zendesk, np. sklep dla sklep.zendesk.com',
+        labelEn: 'the name of the Zendesk account, e.g. shop for shop.zendesk.com',
+      },
     },
     auth: {
       kind: 'token',

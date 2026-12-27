@@ -39,14 +39,24 @@ it('a Laravel shop is read from its migrations, without a command to run first',
   expect(map.fields.map((f) => f.id)).toEqual(['users.email']);
 });
 
-it('a Django project is told the one command that gives a schema Stonekeep reads', async () => {
+it('a Django project is read from its models: no export to SQL is asked for', async () => {
   put(
     'app/models.py',
     'from django.db import models\nclass User(models.Model):\n    email = models.EmailField()\n',
   );
   const r = await run('init', '--ci', 'none');
+  expect(r.code).toBe(0);
+  expect(r.all).not.toContain('manage.py sqlmigrate');
+  const scan = await run('scan', '--json');
+  const map = JSON.parse(scan.out) as { fields: { id: string }[] };
+  expect(map.fields.map((f) => f.id)).toEqual(['app_user.email']);
+});
+
+it('a Rails project is told how to get a schema Stonekeep reads', async () => {
+  put('db/schema.rb', 'create_table "users" do |t|\n  t.string "email"\nend\n');
+  const r = await run('init', '--ci', 'none');
   expect(r.code).toBe(2);
-  expect(r.all).toContain('manage.py sqlmigrate');
+  expect(r.all).toContain('pg_dump --schema-only');
 });
 
 it('a place that cannot be written to is named, without a stack trace', async () => {

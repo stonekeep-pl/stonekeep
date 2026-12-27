@@ -710,6 +710,8 @@ const SCRIPT_MARKS = new Set([
 function projectOf(file: string): string {
   const parts = file.split('/');
   // `config/doctrine/Klient.orm.xml`, `src/Resources/config/doctrine/Klient.orm.xml`; `db/schema.ts`
+  // a project of Python has no folder that says where it starts: its SQL may lie anywhere beside it
+  if (/\.py$/i.test(file)) return '';
   const marks = /\.php$|\.xml$/i.test(file) ? PHP_MARKS : SCRIPT_MARKS;
   const found = parts.findIndex((p) => marks.has(p));
   return parts.slice(0, found !== -1 ? found : parts.length - 1).join('/');
@@ -725,7 +727,11 @@ function projectOf(file: string): string {
  * `data_urodzenia`).
  */
 export function withoutEntityDoubles(fields: readonly SchemaField[]): SchemaField[] {
-  const inCode = (f: SchemaField): boolean => f.source === 'doctrine' || f.source === 'drizzle';
+  const inCode = (f: SchemaField): boolean =>
+    f.source === 'doctrine' ||
+    f.source === 'drizzle' ||
+    f.source === 'django' ||
+    f.source === 'sqlalchemy';
   if (!fields.some(inCode)) return [...fields];
   const inSql = new Map<string, string[]>();
   for (const f of fields) {

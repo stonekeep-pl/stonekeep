@@ -18,7 +18,11 @@ export const idosell: ServiceModule = {
     descriptionEn: 'IdoSell: the clients of the shop with this address',
     host: '{shopHost}',
     settings: {
-      shopHost: { form: 'host', labelPl: 'domena panelu sklepu, np. client12345.idosell.com' },
+      shopHost: {
+        form: 'host',
+        labelPl: 'domena panelu sklepu, np. client12345.idosell.com',
+        labelEn: 'the domain of the shop panel, e.g. client12345.idosell.com',
+      },
     },
     auth: { kind: 'header', header: 'X-API-KEY', format: '{secret}' },
     check: { path: '/api/admin/v8/system/shopsData' },

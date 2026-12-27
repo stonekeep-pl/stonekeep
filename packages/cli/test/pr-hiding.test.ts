@@ -166,7 +166,8 @@ const REMARKS: [string, Files, Files, string[]][] = [
     { 'stare/b.ts': LEAK },
     ['excluded stare/b.ts'],
   ],
-  ['another language', {}, { 'web/b.py': 'x()\n' }, ['language web/b.py']],
+  // Ruby: Python stood here until it was read
+  ['another language', {}, { 'web/b.rb': 'x()\n' }, ['language web/b.rb']],
   ['a test', {}, { 'src/a.test.ts': LEAK }, ['test src/a.test.ts']],
   ['an unknown kind of file', {}, { 'dane/b.dziwne': 'x\n' }, ['unknown-type dane/b.dziwne']],
   [

@@ -16,7 +16,11 @@ export const usercom: ServiceModule = {
     descriptionEn: 'User.com: the profiles of people with this address',
     host: '{app}.user.com',
     settings: {
-      app: { form: 'label', labelPl: 'nazwa aplikacji w User.com, np. sklep dla sklep.user.com' },
+      app: {
+        form: 'label',
+        labelPl: 'nazwa aplikacji w User.com, np. sklep dla sklep.user.com',
+        labelEn: 'the name of the application in User.com, e.g. shop for shop.user.com',
+      },
     },
     auth: { kind: 'header', header: 'Authorization', format: 'Token {secret}' },
     accept: '*/*; version=2',

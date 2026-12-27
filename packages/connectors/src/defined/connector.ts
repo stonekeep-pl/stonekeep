@@ -110,6 +110,26 @@ const PHONE_FORMS = {
   national: (d: string): string => (d.length === 11 && d.startsWith('48') ? d.slice(2) : d),
 } as const;
 
+/**
+ * The address with `rel="next"` in a `Link` header. Undefined: no next page. Null: the header names a
+ * next page in a form that is not understood, so the list is not known to be whole.
+ */
+export function nextLink(header: string | undefined): string | null | undefined {
+  if (header === undefined || header.trim() === '') return undefined;
+  if (header.length > 8000) return null;
+  let found: string | undefined;
+  for (const part of header.split(/,(?=\s*<)/)) {
+    const m = /^\s*<([^<>\s]*)>((?:\s*;\s*[A-Za-z*]+(?:=(?:"[^"]*"|[^;,\s"]*))?)*)\s*$/.exec(part);
+    if (!m) return null;
+    const rel = /;\s*rel=(?:"([^"]*)"|([^;,\s]*))/i.exec(m[2] ?? '');
+    const rels = (rel?.[1] ?? rel?.[2] ?? '').toLowerCase().split(/\s+/);
+    if (!rels.includes('next')) continue;
+    if (found !== undefined || (m[1] ?? '') === '') return null;
+    found = m[1];
+  }
+  return found;
+}
+
 /** An address or a number that changes nothing in an expression around it. */
 const PLAIN_VALUE = /^[A-Za-z0-9._%+@-]{1,254}$/;
 
@@ -181,6 +201,7 @@ class DefinedConnector implements SaasConnector {
   readonly identityColumns: Readonly<Record<string, string>>;
   readonly compareColumns: Readonly<Record<string, string>>;
   private readonly http: HttpClient;
+  private readonly base: string;
   private readonly settings: Record<string, string>;
 
   constructor(
@@ -241,10 +262,11 @@ class DefinedConnector implements SaasConnector {
           ? { authorization: basic(secrets.key, secrets.second ?? auth.password ?? '') }
           : {};
     let renewed = false;
+    this.base =
+      typeof entry['apiBase'] === 'string' ? entry['apiBase'] : `https://${hostOf(d, entry)}`;
     this.http = new HttpClient({
       connector: this.name,
-      baseUrl:
-        typeof entry['apiBase'] === 'string' ? entry['apiBase'] : `https://${hostOf(d, entry)}`,
+      baseUrl: this.base,
       auth: async () => ({
         ...header,
         ...(await bearer()),
@@ -406,8 +428,84 @@ class DefinedConnector implements SaasConnector {
       if (!isObject(one)) throw this.unexpected('GET', f.path);
       return [one];
     }
+    return this.listFor(value);
+  }
+
+  /** The records in one answer of a list search. Throws for any shape the description does not name. */
+  private recordsIn(r: { status: number; body: unknown }): unknown[] {
+    const f = this.d.record.find;
+    if (r.status === 404) {
+      if (f.notFound && this.isNotThere(f.notFound, 404, r.body)) return [];
+      throw this.unexpected('GET', f.path);
+    }
+    const at = this.nothing(r.body) ? [] : fieldAt(r.body, f.rowsAt);
+    let list: unknown[];
+    if (f.rowsKeyed) {
+      if (!isObject(at)) throw this.unexpected('GET', f.path);
+      // Keyed by the address asked for. A value without the record says "not found" for its key.
+      list = Object.values(at).filter((v) => {
+        if (!isObject(v)) throw this.unexpected('GET', f.path);
+        return fieldAt(v, f.rowAt) !== undefined;
+      });
+    } else {
+      if (!Array.isArray(at)) throw this.unexpected('GET', f.path);
+      list = at;
+    }
+    return list.map((row) => {
+      const record = fieldAt(row, f.rowAt);
+      if (!isObject(record) || idOf(fieldAt(record, f.fields.id)) === undefined)
+        throw this.unexpected('GET', f.path);
+      return record;
+    });
+  }
+
+  /**
+   * The parameters of the next page, from an address the service gave. The address is never
+   * followed: it has to lead to this host and this path, and only its parameters are used.
+   */
+  private nextParams(
+    address: unknown,
+    path: string,
+    params: Record<string, string>,
+  ): URLSearchParams {
+    if (typeof address !== 'string' || address.length > 4000) throw this.unexpected('GET', path);
+    const filled = path.replace(/\{(\w+)\}/g, (_, name: string) =>
+      encodeURIComponent(params[name] ?? ''),
+    );
+    let next: URL;
+    let own: URL;
+    try {
+      own = new URL(filled, this.base);
+      next = new URL(address, own);
+    } catch {
+      throw this.unexpected('GET', path);
+    }
+    if (
+      next.origin !== own.origin ||
+      next.pathname !== own.pathname ||
+      next.username !== '' ||
+      next.password !== ''
+    )
+      throw this.unexpected('GET', path);
+    return next.searchParams;
+  }
+
+  private async listFor(value: string): Promise<unknown[]> {
+    const f = this.d.record.find;
+    const query = f.query;
+    const params = this.params(f.path, { value });
+    const allow = f.notFound === undefined ? {} : { allowStatus: [404] };
     const rows: unknown[] = [];
     const seen = new Set<string>();
+    const take = (records: unknown[]): number => {
+      const before = seen.size;
+      for (const record of records) {
+        const id = idOf(fieldAt(record, f.fields.id)) ?? '';
+        if (!seen.has(id)) rows.push(record);
+        seen.add(id);
+      }
+      return seen.size - before;
+    };
     const paging = f.paging;
     if (paging === undefined) {
       // The documentation says the answer holds every match.
@@ -415,49 +513,58 @@ class DefinedConnector implements SaasConnector {
         method: f.method,
         path: f.path,
         params,
-        query: this.query(f.query, value),
+        query: this.query(query, value),
         ...this.bodyOf(value),
+        ...allow,
       });
-      const list = this.nothing(r.body) ? [] : fieldAt(r.body, f.rowsAt);
-      if (!f.complete || !Array.isArray(list)) throw this.unexpected('GET', f.path);
-      for (const row of list) {
-        const record = fieldAt(row, f.rowAt);
-        const id = idOf(fieldAt(record, f.fields.id));
-        if (!isObject(record) || id === undefined) throw this.unexpected('GET', f.path);
-        if (!seen.has(id)) rows.push(record);
-        seen.add(id);
-      }
+      if (!f.complete) throw this.unexpected('GET', f.path);
+      take(this.recordsIn(r));
       return rows;
     }
     let cursor: string | undefined;
+    /** For `link`: the whole query of the next request. */
+    let given: Record<string, string> | undefined;
     for (let page = 0; ; page++) {
       const where =
         paging.kind === 'page'
           ? { [paging.param]: paging.first + page }
           : paging.kind === 'offset'
             ? { [paging.param]: rows.length }
-            : cursor === undefined
-              ? {}
-              : { [paging.param]: cursor };
+            : paging.kind === 'cursor' && cursor !== undefined
+              ? { [paging.param]: cursor }
+              : {};
       const place = { [paging.sizeParam]: paging.size, ...where };
       const r = await this.http.request({
         method: f.method,
         path: f.path,
         params,
-        query: { ...this.query(f.query, value), ...(f.pagingIn === 'query' ? place : {}) },
+        query: given ?? {
+          ...this.query(query, value),
+          ...(f.pagingIn === 'query' ? place : {}),
+        },
         ...this.bodyOf(value, f.pagingIn === 'body' ? place : {}),
+        ...allow,
       });
-      const list = this.nothing(r.body) ? [] : fieldAt(r.body, f.rowsAt);
-      if (!Array.isArray(list)) throw this.unexpected('GET', f.path);
-      const before = seen.size;
-      for (const row of list) {
-        const record = fieldAt(row, f.rowAt);
-        const id = idOf(fieldAt(record, f.fields.id));
-        if (!isObject(record) || id === undefined) throw this.unexpected('GET', f.path);
-        if (!seen.has(id)) rows.push(record);
-        seen.add(id);
-      }
-      if (paging.kind === 'cursor') {
+      const records = this.recordsIn(r);
+      const fresh = take(records);
+      if (paging.kind === 'link') {
+        const address = nextLink(r.link);
+        if (address === undefined) return rows;
+        if (address === null) throw this.unexpected('GET', f.path);
+        const token = this.nextParams(address, f.path, params).get(paging.param);
+        // The same cursor again, or a page that brings nothing new: the list is not known to be whole.
+        if (
+          token === null ||
+          token === '' ||
+          token.length > 2000 ||
+          token === cursor ||
+          fresh === 0
+        )
+          throw this.unexpected('GET', f.path);
+        cursor = token;
+        // Such a service takes the cursor and the size alone on the pages after the first.
+        given = { [paging.param]: token, [paging.sizeParam]: String(paging.size) };
+      } else if (paging.kind === 'cursor') {
         let next = fieldAt(r.body, paging.nextAt);
         if (next === undefined || next === null || next === '') return rows;
         if (paging.nextParam !== undefined) {
@@ -474,13 +581,13 @@ class DefinedConnector implements SaasConnector {
         const token =
           idOf(next) ?? (typeof next === 'string' && next.length <= 2000 ? next : undefined);
         // The same cursor again, or a page that brings nothing new: the list is not known to be whole.
-        if (token === undefined || token === cursor || seen.size === before)
+        if (token === undefined || token === cursor || fresh === 0)
           throw this.unexpected('GET', f.path);
         cursor = token;
       } else {
         // A service may give fewer rows than asked for, so only an empty page ends the list.
-        if (list.length === 0) return rows;
-        if (seen.size === before) throw this.unexpected('GET', f.path);
+        if (records.length === 0) return rows;
+        if (fresh === 0) throw this.unexpected('GET', f.path);
       }
       if (page + 1 >= MAX_PAGES || rows.length >= MAX_ROWS)
         throw new StonekeepError(

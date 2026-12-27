@@ -116,10 +116,26 @@ describe('what a start loads', () => {
     // 54 with the readers of Laravel migrations, Doctrine and Drizzle (five files in parsers/) and the PHP
     // parser they share with the code analysis (flows/paths/php: ast, lexer, parser). A scan reads with them.
     // of the code analysis itself nothing but its section of the settings
+    // 60 with the reader of models and migrations in Python (parsers/python.ts and its marks) and the Python
+    // parser it shares with the code analysis (flows/paths/py: ast, lexer, parser, models). The scanner is
+    // synchronous, so it cannot load them only when a project has Python; the front end of the code
+    // analysis (py-front.ts) is loaded only then, see below.
     expect(
-      files.filter((f) => /\/flows\//.test(f) && !/\/flows\/(?:config\.ts$|paths\/php\/)/.test(f)),
+      files.filter(
+        (f) => /\/flows\//.test(f) && !/\/flows\/(?:config\.ts$|paths\/(?:php|py)\/)/.test(f),
+      ),
     ).toEqual([]);
-    expect(files.length).toBeLessThanOrEqual(54);
+    expect(files.length).toBeLessThanOrEqual(60);
+  });
+
+  it('the code analysis loads the front end of Python only for a project that has Python', () => {
+    const { files } = staticGraph(join(PACKAGES, 'core/src/flows/paths/analyse.ts'));
+    expect(files).toContain('core/src/flows/paths/php-front.ts');
+    // the parser itself is there, through the reader of schemas; the front end and what it knows of
+    // frameworks is not
+    expect(files.filter((f) => /\/py-front\.ts$|\/py\/project\.ts$/.test(f))).toEqual([]);
+    const text = readFileSync(join(PACKAGES, 'core/src/flows/paths/analyse.ts'), 'utf8');
+    expect(text).toMatch(/project\.py\.length > 0[\s\S]{0,200}await import\('\.\/py-front\.js'\)/);
   });
 
   it.each([
