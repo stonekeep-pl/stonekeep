@@ -53,6 +53,9 @@ instances of one plugin, give each a `name`, for example `stripe-eu`.
   is read and before any request, in a dry run too.
   Which **account** of Auth0 or Fakturownia it is (`sklep.eu.auth0.com`, `sklep.fakturownia.pl`), the project still
   chooses, and the key goes to that provider. In somebody else's project read `domain` before the first run.
+  The owner of an Auth0 account may see the client id of a refused sign-in, so `clientId` comes only from a
+  variable with `AUTH0` in its name (`env:AUTH0_CLIENT_ID`), never from one named as a secret, a token or a key.
+  With another name, or a file, name the account outside the project: `STONEKEEP_TRUSTED_HOSTS=sklep.eu.auth0.com`.
 - Key formats are checked offline:
   - Stripe keys must be `sk_` or `rk_`, so publishable keys are refused, and live keys need opt-in.
   - Auth0 client ids are checked for shape, and static tokens must be JWT-shaped.

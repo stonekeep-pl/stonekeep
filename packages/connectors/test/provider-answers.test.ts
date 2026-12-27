@@ -600,10 +600,10 @@ async function auth0(
     {
       type: 'auth0',
       domain: 'sklep.eu.auth0.com',
-      credentials: { clientId: 'env:ID', clientSecret: 'env:SECRET' },
+      credentials: { clientId: 'env:AUTH0_ID', clientSecret: 'env:SECRET' },
       identity: { userId: { column: 'a0' }, email: { column: 'email' } },
     },
-    { ID: 'abcdefghijklmnop1234', SECRET: 'synthetic-secret' },
+    { AUTH0_ID: 'abcdefghijklmnop1234', SECRET: 'synthetic-secret' },
   );
   return { connector, users };
 }

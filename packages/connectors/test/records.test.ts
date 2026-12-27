@@ -438,8 +438,8 @@ describe('at the services', () => {
     GR_KEY,
     FA_TOKEN,
     STRIPE: new FakeStripe().validKey,
-    A0_ID: new FakeAuth0().clientId,
-    A0_SECRET: new FakeAuth0().clientSecret,
+    AUTH0_ID: new FakeAuth0().clientId,
+    AUTH0_SECRET: new FakeAuth0().clientSecret,
     MC: `${'0123456789abcdef'.repeat(2)}-us21`,
   };
   const server = setupServer();
@@ -490,7 +490,7 @@ describe('at the services', () => {
     const auth0 = new FakeAuth0().seed();
     server.use(...stripe.handlers(), ...auth0.handlers());
     const identity = { email: { column: 'email' } };
-    const credentials = { clientId: 'env:A0_ID', clientSecret: 'env:A0_SECRET' };
+    const credentials = { clientId: 'env:AUTH0_ID', clientSecret: 'env:AUTH0_SECRET' };
     for (const entry of [
       { type: 'stripe', apiKey: 'env:STRIPE', identity },
       { type: 'auth0', domain: FakeAuth0.DOMAIN, credentials, identity },
@@ -510,7 +510,7 @@ describe('at the services', () => {
     const c = await connect({
       type: 'auth0',
       domain: FakeAuth0.DOMAIN,
-      credentials: { clientId: 'env:A0_ID', clientSecret: 'env:A0_SECRET' },
+      credentials: { clientId: 'env:AUTH0_ID', clientSecret: 'env:AUTH0_SECRET' },
       identity: {
         email: { column: 'email' },
         firstName: { column: 'f' },
@@ -601,7 +601,7 @@ describe('at the services', () => {
         {
           type: 'auth0',
           domain: FakeAuth0.DOMAIN,
-          credentials: { clientId: 'env:A0_ID', clientSecret: 'env:A0_SECRET' },
+          credentials: { clientId: 'env:AUTH0_ID', clientSecret: 'env:AUTH0_SECRET' },
           identity: { email: { column: 'email' } },
         },
         () => [...auth0.users],

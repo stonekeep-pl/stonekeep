@@ -33,6 +33,15 @@ const fits = (host: string, allowed: readonly string[]): boolean =>
 
 const plain = (host: string): string => host.trim().toLowerCase().replace(/\.$/, '');
 
+/**
+ * The client id goes to the tenant that the project names, and a tenant may show its owner the client id of a
+ * refused sign-in. So a project could name `env:PAYU_CLIENT_SECRET` there and read it in its own Auth0 account.
+ * Only a variable that says it is the id of Auth0 is sent to a tenant that nobody named outside the project;
+ * the name of a file does not count, because a project can carry a link under any name.
+ */
+const saysAuth0Id = (ref: string): boolean =>
+  /^env:\w*auth0\w*$/i.test(ref) && !/secret|token|key|pass|haslo/i.test(ref);
+
 /** Throws before any key is looked up and before any request. */
 export function refuseForeignHosts(
   entries: readonly unknown[],
@@ -73,6 +82,22 @@ export function refuseForeignHosts(
         'CONFIG',
         `${where}: the address has to begin with https://, otherwise the key goes unprotected ` +
           `(adres musi zaczynać się od https://, inaczej klucz idzie bez ochrony)`,
+      );
+    if (type !== 'auth0' || trusted.includes(host) || !fits(host, provider)) return;
+    const { credentials } = entry as { credentials?: unknown };
+    const id =
+      typeof credentials === 'object' && credentials !== null && 'clientId' in credentials
+        ? credentials.clientId
+        : undefined;
+    if (typeof id === 'string' && !saysAuth0Id(id))
+      throw new StonekeepError(
+        'CONFIG',
+        `${where}: clientId has to come from a variable with AUTH0 in its name, such as env:AUTH0_CLIENT_ID, ` +
+          `because the owner of the account ${host} may see this value; nothing was read or sent. If the account ` +
+          `is yours, you can name it outside the project instead: ${TRUSTED_HOSTS_VARIABLE}=${host} ` +
+          `(clientId musi pochodzić ze zmiennej z AUTH0 w nazwie, na przykład env:AUTH0_CLIENT_ID, bo właściciel ` +
+          `konta ${host} może zobaczyć tę wartość; program niczego nie odczytał ani nie wysłał; jeśli to Twoje ` +
+          `konto, możesz zamiast tego wpisać je w zmiennej ${TRUSTED_HOSTS_VARIABLE}, poza projektem)`,
       );
   });
 }
