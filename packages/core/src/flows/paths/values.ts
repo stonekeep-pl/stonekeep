@@ -190,6 +190,10 @@ export interface Lib {
    * It is a value that no code gives, like the result of a function that nobody declared.
    */
   foreign?: true | undefined;
+  /** The name of the queue this object puts jobs on or takes them from; `\0` when the code computes it. */
+  channel?: string | undefined;
+  /** The host of that queue, when the code writes one outside of the company. */
+  hosted?: string | undefined;
 }
 
 export type TargetName =

@@ -139,6 +139,8 @@ export function pureNames(program: Program): (name: string) => boolean {
         return list(s.body, fn);
       case 'try':
         return list(s.body, fn) && list(s.handler ?? [], fn) && list(s.fin, fn);
+      case 'jump':
+        return true;
       case 'gap':
         return false;
     }

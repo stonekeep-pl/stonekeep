@@ -21,6 +21,7 @@ export {
   PATHS_TIME_BUDGET_MS,
   analysePaths,
   askApart,
+  describedTables,
   isIncomplete,
   projectScope,
   type AnalysePathsOptions,

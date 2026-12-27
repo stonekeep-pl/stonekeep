@@ -459,6 +459,8 @@ export interface PhpUnset extends Span {
 /** `break`, `continue`, `goto`, labels: nothing the analysis needs. */
 export interface PhpBreak extends Span {
   kind: 'break';
+  /** `break`, `continue`: the statements behind it in the same list never run. */
+  leaves?: true | undefined;
 }
 /** `namespace Foo;` (body: following statements up to the next namespace) or `namespace Foo { }`. */
 export interface PhpNamespace extends Span {

@@ -19,8 +19,12 @@ export class Consts {
   private readonly exported = new Map<string, Expr | null>();
   /** `module.exports = …`, when it is set once. */
   private readonly whole = new Map<string, Expr | null>();
-  /** Constants of PHP by their name as written; `null` when two places define one. */
+  /** Constants of PHP by their full name, without the first `\\`; `null` when two places define one. */
   private readonly php = new Map<string, Expr | null>();
+  /** `const { X } = …`: the value as it was when the line ran, whatever the object holds later. */
+  private readonly copies = new Set<Expr>();
+  /** Names of members that some assignment writes: `x.NAME = …`. */
+  private readonly written = new Set<string>();
 
   constructor(private readonly program: Program) {
     for (const fn of program.fns.values()) {
@@ -49,8 +53,11 @@ export class Consts {
     if (p.k === 'bind') this.vars.set(p.sym, value);
     if (p.k === 'obj')
       for (const prop of p.props)
-        if (prop.key !== null && prop.pattern.k === 'bind')
-          this.vars.set(prop.pattern.sym, { k: 'prop', pos: prop.pos, obj: value, name: prop.key });
+        if (prop.key !== null && prop.pattern.k === 'bind') {
+          const copy: Expr = { k: 'prop', pos: prop.pos, obj: value, name: prop.key };
+          this.vars.set(prop.pattern.sym, copy);
+          this.copies.add(copy);
+        }
   }
 
   /** An assignment or `define` that gives a constant or an export its value. */
@@ -62,9 +69,18 @@ export class Consts {
       const { target } = e;
       if (php) {
         if (target.k === 'global' && !target.name.startsWith('$'))
-          set(this.php, target.name, isOfServer(target.name, file) ? NOBODY : e.value);
+          set(
+            this.php,
+            target.ns === undefined ? target.name : `${target.ns}\\${target.name}`,
+            isOfServer(target.name, file) ? NOBODY : e.value,
+          );
         return;
       }
+      if (target.k === 'prop' && !(target.obj.k === 'var' && target.obj.sym.startsWith('exports:')))
+        this.written.add(target.name ?? ANY);
+      // `exports[name] = …`: what the file exports, nobody can say
+      if (target.k === 'prop' && target.name === null && target.obj.k === 'var')
+        if (target.obj.sym.startsWith('exports:')) this.whole.set(target.obj.sym.slice(8), null);
       if (target.k === 'var' && target.sym.startsWith('exports:'))
         set(this.whole, target.sym.slice(8), e.value);
       if (
@@ -79,7 +95,11 @@ export class Consts {
     if (php && e.k === 'call' && e.callee.k === 'global' && /^define$/i.test(e.callee.name)) {
       const [name, value] = e.args;
       if (name?.e.k === 'lit' && name.e.str !== undefined && value)
-        set(this.php, name.e.str, isOfServer(name.e.str, file) ? NOBODY : value.e);
+        set(
+          this.php,
+          name.e.str.replace(/^\\+/, ''),
+          isOfServer(name.e.str, file) ? NOBODY : value.e,
+        );
     }
   }
 
@@ -94,6 +114,18 @@ export class Consts {
         if (e.nullish === true) return false;
         return e.num === 0 ? false : undefined;
       case 'bool': {
+        if (e.op === 'eq' || e.op === 'ne') {
+          const [a, b] = e.parts.map((x) => this.valueOf(x, depth + 1));
+          // `'1' == 1` is another question
+          if (a === undefined || b === undefined || typeof a !== typeof b) return undefined;
+          return (a === b) === (e.op === 'eq');
+        }
+        if (e.op === 'and' || e.op === 'or') {
+          const parts = e.parts.map((x) => next(x));
+          const decides = e.op === 'or';
+          if (parts.includes(decides)) return decides;
+          return parts.includes(undefined) ? undefined : !decides;
+        }
         if (e.not !== true) return undefined;
         const inner = next(e.parts[0]);
         return inner === undefined ? undefined : !inner;
@@ -121,20 +153,51 @@ export class Consts {
       case 'ns':
         return e.name === undefined ? undefined : next(this.exportOf(e.file, e.name, depth));
       case 'global':
-        return next(this.phpConst(e.name));
+        return next(this.phpConst(e));
       case 'prop': {
         if (e.name === null) return undefined;
         if (e.obj.k === 'class') return next(this.classConst(e.obj.cls, e.name, 0));
-        return next(this.member(e.obj, e.name, depth + 1));
+        return next(this.copied(e) ?? this.member(e.obj, e.name, depth + 1));
       }
       default:
         return undefined;
     }
   }
 
-  private phpConst(name: string): Expr | null | undefined {
-    const short = name.split('\\').pop() ?? name;
-    return this.php.has(name) ? this.php.get(name) : this.php.get(short);
+  /**
+   * The text, the number or the yes and no that an expression always is: a literal, a member of an enum, or
+   * a constant that holds one.
+   */
+  private valueOf(e: Expr, depth: number): string | number | boolean | undefined {
+    if (depth > MAX_DEPTH) return undefined;
+    const next = (x: Expr | null | undefined): string | number | boolean | undefined =>
+      x === null || x === undefined ? undefined : this.valueOf(x, depth + 1);
+    switch (e.k) {
+      case 'lit':
+        return e.value ?? e.truth;
+      case 'typed':
+        return next(e.e);
+      case 'var':
+        return next(this.vars.get(e.sym));
+      case 'ns':
+        return e.name === undefined ? undefined : next(this.exportOf(e.file, e.name, depth));
+      case 'global':
+        return next(this.phpConst(e));
+      case 'prop':
+        if (e.value !== undefined) return e.value;
+        if (e.name === null) return undefined;
+        if (e.obj.k === 'class') return next(this.classConst(e.obj.cls, e.name, 0));
+        return next(this.copied(e) ?? this.member(e.obj, e.name, depth + 1));
+      default:
+        return undefined;
+    }
+  }
+
+  /** `DEBUG` in a namespace is the constant of that namespace, and the global one where it has none. */
+  private phpConst(e: Extract<Expr, { k: 'global' }>): Expr | null | undefined {
+    const name = e.name.replace(/^\\+/, '');
+    const own = e.ns === undefined ? undefined : `${e.ns}\\${name}`;
+    return own !== undefined && this.php.has(own) ? this.php.get(own) : this.php.get(name);
   }
 
   private classConst(id: string, name: string, depth: number): Expr | undefined {
@@ -155,6 +218,18 @@ export class Consts {
     if (this.exported.has(key)) return this.exported.get(key);
     const whole = this.whole.get(file);
     return whole ? this.member(whole, name, depth + 1) : undefined;
+  }
+
+  /**
+   * `const { WLACZONE } = require('./ustawienia')` with `module.exports = { WLACZONE: false }` there: the
+   * constant holds what the file wrote, while no line of the project writes a member of that name.
+   */
+  private copied(e: Extract<Expr, { k: 'prop' }>): Expr | undefined {
+    const { obj, name } = e;
+    if (!this.copies.has(e) || name === null || obj.k !== 'ns' || obj.name !== undefined)
+      return undefined;
+    const whole = this.whole.get(obj.file);
+    return whole?.k === 'obj' && !this.written.has(name) ? written(whole, name) : undefined;
   }
 
   /** `name` of an object that cannot change: frozen, or what a module exports as a whole and freezes. */
@@ -184,6 +259,8 @@ export class Consts {
   }
 }
 
+/** A member whose name the code computes: `x[name] = …`. */
+const ANY = '\u0000';
 /** Stands for a value that nobody here knows. */
 const NOBODY = null;
 
@@ -204,7 +281,18 @@ function written(obj: Extract<Expr, { k: 'obj' }>, name: string): Expr | undefin
 }
 
 type Node = Expr | Stmt;
-const STATEMENTS = new Set(['let', 'expr', 'ret', 'del', 'if', 'loop', 'block', 'try', 'gap']);
+const STATEMENTS = new Set([
+  'let',
+  'expr',
+  'ret',
+  'del',
+  'if',
+  'loop',
+  'block',
+  'try',
+  'gap',
+  'jump',
+]);
 const SKIPPED = new Set(['pos', 'partPos', 'sql', 'hint', 'format', 'into', 'address']);
 
 /** Every statement and expression inside, the given one first. */
