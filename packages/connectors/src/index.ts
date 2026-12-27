@@ -14,6 +14,7 @@ import { przelewy24Plugin } from './plugins/przelewy24.js';
 import { stripePlugin } from './plugins/stripe.js';
 import { ConnectorRegistry } from './registry.js';
 import { defaultSecretResolver } from './secrets.js';
+import { refuseForeignHosts } from './trusted-hosts.js';
 import type { PluginContext, SaasConnector } from './types.js';
 
 export * from './types.js';
@@ -90,6 +91,7 @@ export {
   type StoppedRun,
 } from './orchestrator.js';
 
+export { TRUSTED_HOSTS_VARIABLE } from './trusted-hosts.js';
 export * from './defined/index.js';
 export * from './defined/propose.js';
 export * from './defined/explain.js';
@@ -139,7 +141,7 @@ export function ownServiceNoticePl(
 }
 
 /** Instantiate the `saas:` entries of a connector config with env/file secrets. */
-export function createSaasConnectors(
+export async function createSaasConnectors(
   entries: readonly unknown[],
   env: Readonly<Record<string, string | undefined>>,
   options: Partial<PluginContext> & {
@@ -155,7 +157,8 @@ export function createSaasConnectors(
       : createProjectRegistry(projectDir),
     ...ctx
   } = options;
-  return registry.createAll(entries, {
+  refuseForeignHosts(entries, env);
+  return await registry.createAll(entries, {
     secrets: ctx.secrets ?? defaultSecretResolver(env),
     ...ctx,
   });

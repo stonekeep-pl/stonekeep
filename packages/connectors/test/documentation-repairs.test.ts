@@ -84,7 +84,12 @@ describe('Auth0: a custom domain', () => {
     ...more,
   });
   const fake = new FakeAuth0();
-  const env = { AUTH0_CLIENT_ID: fake.clientId, AUTH0_CLIENT_SECRET: fake.clientSecret };
+  const env = {
+    AUTH0_CLIENT_ID: fake.clientId,
+    AUTH0_CLIENT_SECRET: fake.clientSecret,
+    // a domain outside auth0.com is named by the person and not by the project
+    STONEKEEP_TRUSTED_HOSTS: 'login.sklep-przyklad.pl',
+  };
 
   it('is refused without the audience of the tenant: the token would be asked for a wrong API', async () => {
     await expect(one(entry(), env)).rejects.toThrow(/audience/);

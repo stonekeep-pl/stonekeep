@@ -381,6 +381,8 @@ that npm has on the disk, so name the version: `npx @stonekeep/cli@0.10.0`.
 9. The consent banner of `@stonekeep/react` asks more of your backend (see "The consent banner stores and sends
    nothing" below).
 10. Documents made by `dokumenty` and `ropa` of 0.9.0 should be made again.
+11. `apiBase` or an Auth0 `domain` outside the provider's own addresses needs `STONEKEEP_TRUSTED_HOSTS` (see "A project
+    that somebody else wrote").
 
 **What is new.**
 
@@ -1040,6 +1042,14 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   once, never with exit 0; the temporary folders of a stopped run are removed by the next run on the same machine or in
   the same container, and any of ours older than a day, only of the same user and never through a link. A temporary
   folder that disappears during a run is named as such.
+- **A project cannot send your key to its own server.** `apiBase` of Stripe, PayU, Przelewy24, GetResponse and
+  Fakturownia and `domain` of Auth0 stand in `stonekeep.connector.yaml`, which comes with a cloned repository. In 0.9.0
+  and in earlier builds of 0.10.0 any address was taken, so such a file could name `env:STONEKEEP_DATABASE_URL` as the
+  key and a server of its author as the address, and `delete` sent it there in a dry run already, before any question.
+  Now an entry names the provider's own address over https or this computer (`127.0.0.1`, `[::1]`, `localhost`,
+  `*.localhost`, `*.test`); another one is refused before the key is read. **What to do:** with a custom Auth0 domain, a
+  GetResponse MAX address or a proxy set `STONEKEEP_TRUSTED_HOSTS=login.example.com` in the environment of the person or
+  the server that runs the command. Whoever ran 0.9.0 with an `apiBase` they did not write should change that key.
 - **Files of a project name only files of that project.** `datamap` and `rulesFile` in `stonekeep.config.json` may
   not lead out of the folder: not by `..`, another drive, a share or a link. `"datamap": "../../x.json"` let `scan`
   write over any file. A map next to the project is named by a person: `stonekeep scan --datamap <file>`, and the
