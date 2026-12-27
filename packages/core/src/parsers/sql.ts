@@ -18,6 +18,24 @@ import {
   type Scope,
 } from './history.js';
 import { parts, readSelect, type Selected } from './select.js';
+import {
+  angleType,
+  extendedProperty,
+  hasPathsInBackticks,
+  NOT_A_TYPE,
+  OTHER_NO_COLUMNS,
+  OTHER_TERMINATOR,
+  quotedTable,
+  SET_DESCRIPTION,
+  splitItems,
+  structFields,
+} from './sql-other.js';
+
+/**
+ * Set only in the build of the page `podglad.html` (packages/site/podglad/buduj.mjs), which has no room for the
+ * SQL of servers other than PostgreSQL, MySQL and MariaDB (`sql-other.ts`). The program reads all of it.
+ */
+declare const STONEKEEP_PAGE: true | undefined;
 
 export interface SourceFile {
   /** POSIX path relative to the scan root. */
@@ -152,6 +170,10 @@ function typeEnd(rest: string): number {
   for (let run = blanks.exec(rest); run; run = blanks.exec(rest)) {
     TYPE_TERMINATOR.lastIndex = blanks.lastIndex;
     if (TYPE_TERMINATOR.test(rest)) return run.index;
+    if (typeof STONEKEEP_PAGE === 'undefined') {
+      OTHER_TERMINATOR.lastIndex = blanks.lastIndex;
+      if (OTHER_TERMINATOR.test(rest)) return run.index;
+    }
   }
   return rest.length;
 }
@@ -175,9 +197,19 @@ const SEARCH_PATH = new RegExp(
 );
 const OR_REPLACE = /^create\s+or\s+replace\b/i;
 
+/** The file has paths of BigQuery inside backticks (`sql-other.ts`): `\`project.dataset.table\``. */
+let pathsInBackticks = false;
+const SPLIT_IDENTS = new RegExp(IDENT, 'gu');
+const pathOf = (qname: string): string[] =>
+  typeof STONEKEEP_PAGE === 'undefined' && pathsInBackticks && qname.includes('`')
+    ? (qname.match(SPLIT_IDENTS) ?? [qname]).flatMap((ident) =>
+        ident.startsWith('`') ? ident.slice(1, -1).split('.') : parts(ident),
+      )
+    : parts(qname);
+
 /** `shop.public."Users"` after `USE other` -> database `shop`, schema `public` */
 function scopeOf(qname: string, current: Scope): Scope {
-  const before = parts(qname)
+  const before = pathOf(qname)
     .slice(0, -1)
     .map((p) => p.toLowerCase());
   const schema = before.at(-1) ?? current.schema;
@@ -187,9 +219,15 @@ function scopeOf(qname: string, current: Scope): Scope {
 
 /** `public."Users"` -> `Users` */
 function tableName(qname: string): string {
-  return parts(qname).at(-1) ?? qname;
+  return pathOf(qname).at(-1) ?? qname;
 }
+
 const quoted = (path: readonly string[]): string => path.map((p) => `"${p}"`).join('.');
+
+/** MySQL and Snowflake: `name text COMMENT '...'`. */
+const COMMENT = /\bcomment\s*=?\s*'( *)'/i;
+/** BigQuery: `name STRING OPTIONS(description='...')`. */
+const DESCRIPTION = /\boptions\s*\([^()']*?\bdescription\s*=\s*'( *)'/i;
 
 function columnType(rest: string | undefined): string | undefined {
   if (rest === undefined) return undefined;
@@ -252,6 +290,8 @@ function splitStatements(masked: string): Segment[] {
 
 interface ColumnState {
   name: string;
+  /** The column this field is a part of: `adres` for `adres.ulica` of a STRUCT. */
+  under?: string;
   rawType: string | undefined;
   file: string;
   line: number;
@@ -270,6 +310,8 @@ interface TableState {
   scope: Scope;
   /** Only ALTER statements were seen so far. */
   notCreated?: true;
+  /** Some column is a STRUCT with its fields listed below it. Without it nothing is looked for below a column. */
+  structs?: true;
 }
 
 /**
@@ -331,6 +373,8 @@ export function parseSql(
   note: (question: string) => void = () => {},
   skipped: (what: NotChecked) => void = () => {},
 ): SchemaField[] {
+  // the first statement of the function: only there does the build of the page take it for a constant
+  const WHOLE = typeof STONEKEEP_PAGE === 'undefined';
   const userTypes = typesOfProject(files);
   /** All definitions of a name, in the order of their creation. */
   const tables = new Map<string, TableState[]>();
@@ -385,6 +429,7 @@ export function parseSql(
       if (early.place.project !== table.place.project || !mayBeSame(early.scope, table.scope))
         continue;
       if (early.notCreated) {
+        if (WHOLE && early.structs) table.structs = true;
         for (const [key, col] of early.columns)
           if (!table.columns.has(key)) table.columns.set(key, col);
         remove(early);
@@ -442,6 +487,7 @@ export function parseSql(
         ),
       doBlock: (from, to) => doBlocks.push([from, to]),
     });
+    pathsInBackticks = WHOLE && hasPathsInBackticks(masked);
     let current: Scope = {};
     const latest = (qname: string): TableState | undefined =>
       meant(tableName(qname), place, scopeOf(qname, current)).at(-1);
@@ -452,15 +498,44 @@ export function parseSql(
       offset: number,
     ): void => {
       const name = unquote(ident);
+      // the fields of a STRUCT that this column was before
+      if (WHOLE && table.structs)
+        for (const [key, col] of table.columns)
+          if (col.under === name.toLowerCase()) table.columns.delete(key);
+      const comment = inlineComment(rest, offset + ident.length);
+      if (WHOLE) {
+        const nested = rest === undefined ? undefined : angleType(rest);
+        const below = nested === undefined ? undefined : structFields(nested, { unquote, typeEnd });
+        if (below) {
+          table.structs = true;
+          table.columns.delete(name.toLowerCase());
+          for (const part of below)
+            table.columns.set(`${name}${part.path}`.toLowerCase(), {
+              name: `${name}${part.path}`,
+              under: name.toLowerCase(),
+              rawType: part.type,
+              file: file.path,
+              line: lines.lineAt(offset),
+              comment,
+            });
+          return;
+        }
+      }
       table.columns.set(name.toLowerCase(), {
         name,
         rawType: columnType(rest),
         file: file.path,
         line: lines.lineAt(offset),
-        comment: inlineComment(rest, offset + ident.length),
+        comment,
         references: referred(rest),
         ...(/\bprimary\s+key\b/i.test(rest ?? '') && { primaryKey: true as const }),
       });
+    };
+    /** The column and, of a STRUCT, the fields below it. */
+    const dropColumn = (table: TableState, key: string): void => {
+      table.columns.delete(key);
+      if (WHOLE && table.structs)
+        for (const [k, col] of table.columns) if (col.under === key) table.columns.delete(k);
     };
     const referred = (text: string | undefined): string | undefined => {
       const target = REFERENCES.exec(text ?? '')?.[1];
@@ -480,7 +555,14 @@ export function parseSql(
     };
     /** MySQL: `name text COMMENT '...'`. The text comes from the source, the masked copy is empty. */
     const inlineComment = (rest: string | undefined, from: number): string | undefined => {
-      const found = rest === undefined ? null : /\bcomment\s*=?\s*'( *)'/i.exec(rest);
+      // BigQuery: `OPTIONS(description="...")`; a text in double quotes is not masked
+      const described =
+        WHOLE && rest !== undefined
+          ? /\boptions\s*\([^()]*?\bdescription\s*=\s*"([^"]*)"/i.exec(rest)
+          : null;
+      if (WHOLE && described?.[1] !== undefined) return described[1];
+      const found =
+        rest === undefined ? null : (COMMENT.exec(rest) ?? (WHOLE ? DESCRIPTION.exec(rest) : null));
       const start = rest === undefined || !found ? -1 : masked.indexOf(rest, from);
       if (!found || start === -1) return undefined;
       const open = start + found.index + found[0].indexOf("'") + 1;
@@ -515,6 +597,7 @@ export function parseSql(
         );
         return;
       }
+      if (WHOLE && source.structs) table.structs = true;
       for (const col of source.columns.values()) {
         table.columns.set(col.name.toLowerCase(), {
           ...col,
@@ -525,7 +608,9 @@ export function parseSql(
     };
     const addColumnList = (table: TableState, body: string, bodyOffset: number): void => {
       const constraints: string[] = [];
-      for (const item of splitTopLevel(body, ',', bodyOffset)) {
+      for (const item of WHOLE
+        ? splitItems(body, bodyOffset)
+        : splitTopLevel(body, ',', bodyOffset)) {
         const like = LIKE_ITEM.exec(item.text);
         if (like?.[1] !== undefined) {
           copyColumns(table, like[1], item.offset);
@@ -679,6 +764,15 @@ export function parseSql(
     const renameColumn = (table: TableState, from: string, to: string, offset: number): void => {
       const old = table.columns.get(from.toLowerCase());
       table.columns.delete(from.toLowerCase());
+      if (WHOLE && table.structs) {
+        for (const [key, part] of [...table.columns]) {
+          if (part.under !== from.toLowerCase()) continue;
+          table.columns.delete(key);
+          const name = to + part.name.slice(from.length);
+          table.columns.set(name.toLowerCase(), { ...part, name, under: to.toLowerCase() });
+        }
+        if (!old && [...table.columns.values()].some((c) => c.under === to.toLowerCase())) return;
+      }
       table.columns.set(to.toLowerCase(), {
         name: to,
         rawType: old?.rawType,
@@ -714,12 +808,49 @@ export function parseSql(
       return true;
     };
 
+    /** The comment of a column of SQL Server: `sp_addextendedproperty 'MS_Description', ...`. */
+    const describe = (stmt: Segment): boolean => {
+      const found = WHOLE
+        ? extendedProperty(
+            stmt.text,
+            file.content.slice(stmt.offset, stmt.offset + stmt.text.length),
+          )
+        : undefined;
+      if (!WHOLE || found === undefined) return false;
+      if (found === null) return true;
+      const qname = quoted(found.owner);
+      for (const t of changed(tableName(qname), place, scopeOf(qname, current))) {
+        const col = t.columns.get(found.column.toLowerCase());
+        if (col) col.comment = found.text;
+      }
+      return true;
+    };
+
     const applyStatement = (stmt: Segment): void => {
       const use = USE_DATABASE.exec(stmt.text)?.[1];
       const path = SEARCH_PATH.exec(stmt.text)?.[1];
       if (use !== undefined) current = { database: unquote(use).toLowerCase() };
       if (path !== undefined) current = { ...current, schema: unquote(path).toLowerCase() };
       if (use !== undefined || path !== undefined) return;
+      if (WHOLE) {
+        const inQuotes = quotedTable(
+          stmt.text,
+          file.content.slice(stmt.offset, stmt.offset + stmt.text.length),
+        );
+        if (inQuotes) {
+          const qname = `"${inQuotes.name.replace(/"/g, '""')}"`;
+          if (inQuotes.name.trim().length === 0) {
+            report(
+              `A CREATE TABLE in ${at(stmt.offset)} was not understood: its columns were not read`,
+            );
+            return;
+          }
+          if (inQuotes.ifNotExists && isCreated(inQuotes.name, place, scopeOf(qname, current)))
+            return;
+          createTable(qname, inQuotes.words, inQuotes.rest, stmt);
+          return;
+        }
+      }
       const created = CREATE_TABLE.exec(stmt.text);
       if (created?.[3] !== undefined) {
         if (
@@ -737,6 +868,7 @@ export function parseSql(
         return;
       }
       if (createView(stmt) || createType(stmt) || renameTables(stmt)) return;
+      if (WHOLE && describe(stmt)) return;
       const commented = COMMENT_ON_COLUMN.exec(stmt.text);
       if (commented?.[1] !== undefined) {
         const path = parts(commented[1]);
@@ -758,7 +890,9 @@ export function parseSql(
         if (partitions.has(name.toLowerCase()) && all(name).length === 0) return;
         /** T-SQL goes on after a comma without its verb: `ADD a int, b int`. */
         let verb: 'add' | 'drop' | undefined;
-        for (const action of splitTopLevel(alter[2], ',', actionsStart)) {
+        for (const action of WHOLE
+          ? splitItems(alter[2], actionsStart)
+          : splitTopLevel(alter[2], ',', actionsStart)) {
           const targets = changed(name, place, scope);
           // `pg_dump` adds every key this way
           if (/^add\b/i.test(action.text))
@@ -802,12 +936,36 @@ export function parseSql(
             continue;
           }
           if (goesOn && verb === 'drop' && bare?.[2] === undefined) {
-            for (const table of targets) table.columns.delete(unquote(ident).toLowerCase());
+            for (const table of targets) dropColumn(table, unquote(ident).toLowerCase());
             continue;
           }
           verb = undefined;
+          if (WHOLE) {
+            const described = SET_DESCRIPTION.exec(action.text);
+            if (described?.[1] !== undefined) {
+              const text = inlineComment(described[2], action.offset);
+              const column = unquote(described[1]).toLowerCase();
+              for (const table of targets)
+                for (const [key, col] of table.columns)
+                  if (text !== undefined && (key === column || col.under === column))
+                    col.comment = text;
+              continue;
+            }
+          }
           const typed = CHANGE_TYPE.exec(action.text);
           const retyped = typed?.[1] ?? typed?.[2] ?? typed?.[3];
+          // Snowflake: `ALTER COLUMN imie COMMENT '...'`, `... UNSET MASKING POLICY`: no new type
+          if (
+            WHOLE &&
+            typed?.[4] !== undefined &&
+            retyped !== undefined &&
+            NOT_A_TYPE.test(typed[4])
+          ) {
+            const text = inlineComment(typed[4], action.offset);
+            const column = targets.map((t) => t.columns.get(unquote(retyped).toLowerCase()));
+            for (const col of column) if (col && text !== undefined) col.comment = text;
+            continue;
+          }
           if (
             typed?.[4] !== undefined &&
             retyped !== undefined &&
@@ -860,7 +1018,7 @@ export function parseSql(
             const key = unquote(change[1]).toLowerCase();
             const holders = targets.filter((t) => t.columns.has(key));
             for (const table of holders.length > 0 ? holders : [receiver()]) {
-              table.columns.delete(key);
+              dropColumn(table, key);
               addColumn(table, change[2], change[3], action.offset);
             }
             continue;
@@ -870,7 +1028,7 @@ export function parseSql(
             if (dropsConstraint(drop[1], action.text)) continue;
             leaveAlone(name, place, scope);
             verb = 'drop';
-            for (const table of targets) table.columns.delete(unquote(drop[1]).toLowerCase());
+            for (const table of targets) dropColumn(table, unquote(drop[1]).toLowerCase());
             continue;
           }
           if (!NO_COLUMN_CHANGE.test(action.text))
@@ -913,7 +1071,7 @@ export function parseSql(
         if (into !== undefined) createTable(into, '', stmt.text, stmt);
         return;
       }
-      if (!NO_COLUMNS.test(stmt.text))
+      if (!NO_COLUMNS.test(stmt.text) && !(WHOLE && OTHER_NO_COLUMNS.test(stmt.text)))
         skip(stmt.offset, 'statement', 'a statement that was not understood');
     };
 

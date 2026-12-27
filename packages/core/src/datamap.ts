@@ -45,6 +45,8 @@ const datamapSchema = z
             'typeorm',
             'doctrine',
             'drizzle',
+            'mongoose',
+            'dbt',
             'json-schema',
             'openapi',
           ]),

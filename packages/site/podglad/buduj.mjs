@@ -185,7 +185,7 @@ const zamienniki = {
       path: join(tu, 'zamiast/znaki.js'),
     }));
     // schemas that only the program reads: the page tells them and names them (zamiast/czytniki.js)
-    b.onResolve({ filter: /^\.\/parsers\/(?:php-migrations|doctrine|doctrine-xml|drizzle)\.js$/ }, () => ({
+    b.onResolve({ filter: /^\.\/parsers\/(?:php-migrations|doctrine|doctrine-xml|drizzle|mongoose|mongo-validator|dbt)\.js$/ }, () => ({
       path: join(tu, 'zamiast/czytniki.js'),
     }));
     b.onResolve({ filter: /^@stonekeep\/core$/ }, () => ({ path: join(tu, 'zamiast/rdzen.js') }));
@@ -214,7 +214,8 @@ export const robotnik = () =>
   kod('robotnik.js', {
     plugins: [zamienniki],
     inject: [join(tu, 'zamiast/buffer.js')],
-    define: { 'import.meta.url': '"file:///core/src/rules.js"' },
+    // STONEKEEP_PAGE: the readers leave out what the page has no room for (see WHOLE in core/src)
+    define: { 'import.meta.url': '"file:///core/src/rules.js"', STONEKEEP_PAGE: 'true' },
   });
 
 const suma = (t) => `'sha256-${createHash('sha256').update(t).digest('base64')}'`;

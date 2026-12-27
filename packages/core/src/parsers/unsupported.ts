@@ -5,7 +5,9 @@
  * Read, and so not listed here: SQL, Prisma, TypeORM, JSON Schema, OpenAPI, the migrations of Laravel
  * and of Doctrine (`php-migrations.ts`) and entities of Doctrine mapped with attributes or annotations
  * (`doctrine.ts`) or in XML (`doctrine-xml.ts`), and tables of Drizzle in files that import
- * `drizzle-orm` themselves (`drizzle.ts`; the form below names the others). A mapping of Doctrine in YAML is not read.
+ * `drizzle-orm` themselves (`drizzle.ts`; the form below names the others), schemas of Mongoose in files that name
+ * `mongoose` (`mongoose.ts`; the forms below name the others and the classes of NestJS), `$jsonSchema` validators of
+ * MongoDB and property files of dbt. A mapping of Doctrine in YAML is not read.
  *
  * Paths decide which files are opened at all, so ordinary code costs nothing.
  */
@@ -54,6 +56,8 @@ const FORMS: readonly Form[] = [
     path: /\.[cm]?[jt]sx?$/,
     text: /\b(?:pg|mysql|sqlite|singlestore)Table\s*\(/,
   },
+  // classes with `@Schema()` and `@Prop()`; `new Schema({...})` is read (`mongoose.ts`)
+  { name: 'Mongoose (NestJS)', path: /\.[cm]?ts$/, text: /['"]@nestjs\/mongoose['"]/ },
   {
     name: 'Mongoose',
     path: /\.[cm]?[jt]s$/,
