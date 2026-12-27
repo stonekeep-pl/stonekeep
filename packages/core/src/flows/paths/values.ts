@@ -234,6 +234,8 @@ export interface Val {
   /** The literal is made of mask characters only. */
   mask?: boolean | undefined;
   regex?: boolean | undefined;
+  /** A literal: what it cuts or covers, see `Says`. `pieces`: an address of a mailbox cut at its `@`. */
+  says?: string | undefined;
   /** Written in the code or calculated there: nothing is known about it and nothing has to be asked. */
   isText?: boolean | undefined;
   /** A text that begins with a path of the own server: `const KONTO = '/konto'`. */

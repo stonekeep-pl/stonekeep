@@ -22,6 +22,7 @@ import {
 } from './apis.js';
 import { callGlobal, callLib, callPhp, construct } from './calls.js';
 import type { Arg, Cls, Expr, Fn, Param, ParamHint, Pattern, Pos, Program, Stmt } from './ir.js';
+import { Consts } from './consts.js';
 import { NAMES_ADDRESS, OWN_ADDRESS, hostOf, isOwnHost, nameWithHost } from './address.js';
 import { ADDRESS_PROPS, INSIDE, SOCKETS } from './exits.js';
 import { isContainer } from './fix.js';
@@ -140,6 +141,8 @@ export interface RawFinding {
   within: readonly string[];
   /** Function the abstract run started from. */
   entry: string;
+  /** Every run that came here started in a function that nothing in the project calls. */
+  uncalled?: true | undefined;
 }
 
 interface CallSite {
@@ -272,6 +275,9 @@ export class Engine {
   /** Callbacks of WordPress hooks by name, for `do_action`. */
   private readonly hooks = new Map<string, Val>();
   private readonly findings = new Map<string, RawFinding>();
+  /** Findings that a run from a function in use came to. */
+  private readonly live = new Set<string>();
+  private readonly apart = new Map<string, boolean>();
   private readonly contexts = new Map<string, number>();
   private readonly deferred = new Map<string, { raw: RawFinding; handle: string }>();
   private readonly gaps = new Map<string, { code: string; pos: Pos }>();
@@ -317,8 +323,12 @@ export class Engine {
   private isSettled = false;
   private entry = '';
 
+  /** Conditions that the code itself settles. */
+  private readonly consts: Consts;
+
   constructor(readonly options: EngineOptions) {
     this.program = options.program;
+    this.consts = new Consts(options.program);
   }
 
   run(): ReturnType<Engine['result']> {
@@ -351,15 +361,18 @@ export class Engine {
     lost: Escape[];
     tooDeep: string[];
   } {
-    const deferred = [...this.deferred.values()].map(({ raw, handle }): RawFinding => {
+    const marked = (key: string, raw: RawFinding): RawFinding =>
+      this.live.has(key) ? raw : { ...raw, uncalled: true };
+    const deferred = [...this.deferred].map(([key, { raw, handle }]): RawFinding => {
       const target = this.httpSink(raw.sink.api, this.handles.get(handle) ?? [], []);
-      return { ...raw, sink: { ...raw.sink, ...target } };
+      return marked(key, { ...raw, sink: { ...raw.sink, ...target } });
     });
     // What a parameter may hold by its type or name is dropped when the project itself calls the
     // function: then the real values were followed.
     const isReal = ({ taint }: { taint: Taint }): boolean =>
       taint.given === undefined || !this.invoked.has(taint.given);
-    const all = [...this.findings.values(), ...deferred].filter(isReal);
+    const found = [...this.findings].map(([key, raw]) => marked(key, raw));
+    const all = [...found, ...deferred].filter(isReal);
     // a call with the address written in its argument is reported itself, with this field in it
     // a function nobody knows says less than the address: the rules of a client name the host
     const isInside = (inner: RawFinding, outer: RawFinding): boolean =>
@@ -538,6 +551,20 @@ export class Engine {
     if (fn.module === true || fn.entry !== true) return false;
     const isHinted = fn.params.some((p) => p.hint !== undefined && !isGiven(p.hint));
     return isHinted || !this.invoked.has(fn.id);
+  }
+
+  /** This run began in a function that nothing in the project calls, or in one made inside of it. */
+  private startsApart(): boolean {
+    let known = this.apart.get(this.entry);
+    if (known === undefined) {
+      known = false;
+      for (let fn = this.program.fns.get(this.entry); fn;) {
+        if (fn.unused === true) known = true;
+        fn = fn.parent === undefined ? undefined : this.program.fns.get(fn.parent);
+      }
+      this.apart.set(this.entry, known);
+    }
+    return known;
   }
 
   /** Code nested too deeply for the stack costs this entry, not the whole run. */
@@ -1500,6 +1527,9 @@ export class Engine {
         return this.exec(s.body, frame);
       case 'if': {
         this.tested(this.eval(s.test, frame), s.test.pos);
+        // a constant settles it: the other branch never runs
+        const settled = this.consts.truth(s.test);
+        if (settled !== undefined) return this.exec(settled ? s.then : s.else, frame);
         const before = frame.env;
         frame.env = new Map(before);
         const a = this.exec(s.then, frame);
@@ -1570,7 +1600,8 @@ export class Engine {
           regex: e.regex,
           nullish: e.nullish,
         });
-        const text = this.options.askIn && isOpen(v) && e.ambient !== true ? TEXT : v;
+        const open = this.options.askIn && isOpen(v) && e.ambient !== true ? TEXT : v;
+        const text = e.says === undefined ? open : { ...open, says: e.says };
         return OWN_PATH.test(e.start ?? '') ? { ...text, isPath: true } : text;
       }
       case 'tmpl':
@@ -1670,10 +1701,11 @@ export class Engine {
         return { fns: [{ fn: e.fn, env: frame }] };
       case 'alt': {
         for (const x of e.evaluated ?? []) this.tested(this.eval(x, frame), x.pos);
-        const options = e.options.map((o, i) => {
+        const live = this.liveOptions(e);
+        const options = live.map((o, i) => {
           const v = this.eval(o, frame);
           // `a ?? b`, `a || b`: a decides which one it is
-          if (!e.evaluated && i < e.options.length - 1) this.tested(v, o.pos);
+          if (!e.evaluated && i < live.length - 1) this.tested(v, o.pos);
           return v;
         });
         const chosen = mergeAll(options);
@@ -1752,6 +1784,20 @@ export class Engine {
     }
   }
 
+  /** `A && f()`, `A ? f() : g()`, `A || f()`: what can run when a constant settles A. */
+  private liveOptions(e: Extract<Expr, { k: 'alt' }>): readonly Expr[] {
+    const [test] = e.evaluated ?? [];
+    const [a, b] = e.options;
+    if (e.isMatch === true || e.options.length > 2) return e.options;
+    if (test) {
+      const settled = this.consts.truth(test);
+      if (settled === undefined) return e.options;
+      if (e.options.length === 1) return settled ? e.options : [];
+      return settled ? (a ? [a] : []) : b ? [b] : [];
+    }
+    return a && b && this.consts.truth(a) === true ? [a] : e.options;
+  }
+
   private template(e: Extract<Expr, { k: 'tmpl' }>, frame: Frame): Val {
     const kind = e.concat ? 'concat' : 'template';
     let isText = this.options.askIn !== undefined;
@@ -1787,7 +1833,8 @@ export class Engine {
       }
       if (p.k === 'lit' && v.mask === true) mask = true;
       // only the beginning of an address says where it leads
-      if (i === 0) names ??= v.names;
+      // … or the value that the address of a command begins with: `curl -d … ${PARTNER_URL}/v1`
+      if (i === 0 || i === e.address?.[0]) names ??= v.names;
       for (const one of this.scalar(withStep(this.scalar(v, at), step(kind, at, frame)), at).t ??
         [])
         t.push(one);
@@ -2181,13 +2228,15 @@ export class Engine {
     const outside = [...new Set(hosts.filter((h) => !isOwnHost(h)))];
     const host =
       left[0] ?? (hosts.length === 1 ? hosts[0] : outside.length === 1 ? outside[0] : undefined);
+    // every address behind the name is written in the code and lies inside: a service of the firm itself
+    const isInside = declared === undefined && hosts.length > 0 && outside.length === 0;
     return constant !== undefined
       ? {
           name: constant,
           ...(host && { host }),
           ...(host === undefined && outside.length > 1 && { hosts: outside }),
           ...(declared && { declared: declared.name }),
-          kind: 'unnamed',
+          kind: isInside ? 'own_service' : 'unnamed',
           basis: 'constant_name',
         }
       : (this.writtenHost(names) ?? { name: 'nieustalony', kind: 'unknown', basis: 'none' });
@@ -2208,8 +2257,9 @@ export class Engine {
       .flatMap((n) => (n.k === 'endpoint' && n.host !== '' ? [n.host] : []))
       .sort((x, y) => Number(isOwnHost(x)) - Number(isOwnHost(y)))[0];
     if (host === undefined) return undefined;
-    // an address inside: whose machine that is, the code does not say
-    const kind = isOwnHost(host) ? 'unnamed' : 'external_service';
+    // an address inside (loopback, a private range, a name of one word) is a machine of the firm itself:
+    // data still move there, but to no other recipient
+    const kind = isOwnHost(host) ? 'own_service' : 'external_service';
     return { name: host, kind, basis: 'written_address' };
   }
 
@@ -2310,16 +2360,17 @@ export class Engine {
           within,
           entry: this.entry,
         };
-        if (handle !== undefined)
-          this.deferred.set(`${handle}|${pos.file}|${pos.start}|${taintKey(found)}`, {
-            raw,
-            handle,
-          });
-        else {
+        const isLive = !this.startsApart();
+        if (handle !== undefined) {
+          const id = `${handle}|${pos.file}|${pos.start}|${taintKey(found)}`;
+          this.deferred.set(id, { raw, handle });
+          if (isLive) this.live.add(id);
+        } else {
           const id = `${pos.file}|${pos.start}|${what.kind}|${what.api}|${what.recipient.name}|${way}|${taintKey(found)}`;
           const old = this.findings.get(id);
           if (old === undefined || old.taint.steps.length > found.steps.length)
             this.findings.set(id, raw);
+          if (isLive) this.live.add(id);
         }
       };
       collect(v, {

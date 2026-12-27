@@ -339,11 +339,12 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
     callsOf: (fn, param, field) => engine?.callsOf(fn, param, field) ?? [],
   });
   const { isLate } = stage(1);
-  const { findings, sites, reach } = toFindings(raws, escapes, scope, rules, entities, {
+  const { findings, uncalled, sites, reach } = toFindings(raws, escapes, scope, rules, entities, {
     wanted: options.fixesFor && new Set(options.fixesFor),
     isLate: () => isLate(1),
   });
   const report: PathReport = { version: 2, kind: 'possible_paths', scope, findings, coverage };
+  if (uncalled.length > 0) report.uncalled = uncalled;
   if (warnings.length > 0) report.warnings = warnings;
   return { report, sites, reach, rules, texts: project.texts };
 }
@@ -962,7 +963,12 @@ function toFindings(
   rules: EditRules,
   entities: Entities,
   preview: { wanted: ReadonlySet<string> | undefined; isLate: () => boolean },
-): { findings: PathFinding[]; sites: Map<string, FindingSites>; reach: Map<string, Reach> } {
+): {
+  findings: PathFinding[];
+  uncalled: PathFinding[];
+  sites: Map<string, FindingSites>;
+  reach: Map<string, Reach>;
+} {
   const reach = new Map<string, Reach>();
   const arrived = new Set<string>();
   const arrive = (what: string, t: Taint, pos: Pos, title: string, id?: string): void => {
@@ -993,7 +999,16 @@ function toFindings(
       .map((r) => `${at(r)}|${r.taint.field.entity}|${r.taint.field.field}`),
   );
   const sites = new Map<string, FindingSites>();
-  const groups = new Map<string, { id: string; raws: RawFinding[]; former: Map<string, string> }>();
+  const groups = new Map<
+    string,
+    {
+      id: string;
+      variant: string;
+      raws: RawFinding[];
+      former: Map<string, string>;
+      uncalled: boolean;
+    }
+  >();
   const everyPlace = new Map<string, RawFinding[]>();
   for (const r of raws) {
     const { field, review, tf } = r.taint;
@@ -1024,12 +1039,22 @@ function toFindings(
       if (field.field === '*' && certainSinks.has(at(r))) continue;
     }
     const variant = digest([id, ...kinds]);
-    const group = groups.get(variant) ?? { id, raws: [], former: new Map<string, string>() };
+    // what nothing calls stands apart, also when the same field goes to the same recipient elsewhere
+    const uncalled = r.uncalled === true;
+    const key = uncalled ? `${variant}|uncalled` : variant;
+    const group = groups.get(key) ?? {
+      id,
+      variant,
+      raws: [],
+      former: new Map<string, string>(),
+      uncalled,
+    };
     for (const [x, y] of former) group.former.set(x, y);
     group.raws.push(r);
-    groups.set(variant, group);
+    groups.set(key, group);
   }
   const findings: PathFinding[] = [];
+  const apart: PathFinding[] = [];
   rules.findings = [...groups.values()].flatMap((g) => g.raws.map((raw) => ({ id: g.id, raw })));
   // a fix has to reach every place of the path, also one that is only a question and not shown
   const isFixable = new Map<string, boolean | 'late'>();
@@ -1049,7 +1074,15 @@ function toFindings(
     }
     return can;
   };
-  for (const [variant, group] of groups) {
+  // a place that the program comes to is said once, with the ways that are followed
+  const placeOf = (variant: string, r: RawFinding): string =>
+    `${variant}|${r.sink.pos.file}|${r.sink.pos.start}`;
+  const reached = new Set<string>();
+  for (const group of groups.values())
+    if (!group.uncalled) for (const r of group.raws) reached.add(placeOf(group.variant, r));
+  for (const group of groups.values()) {
+    const { variant } = group;
+    if (group.uncalled) group.raws = group.raws.filter((r) => !reached.has(placeOf(variant, r)));
     // the same field already goes to the same recipient for certain: one more question adds nothing
     if (group.raws.some((r) => r.taint.review !== true))
       group.raws = group.raws.filter((r) => r.taint.review !== true);
@@ -1063,29 +1096,35 @@ function toFindings(
     );
     const [first] = ordered;
     if (!first) continue;
-    sites.set(variant, { id: group.id, variant, raws: ordered });
-    const fixable = canFix(group.id);
-    findings.push(
-      toFinding(
-        first,
-        ordered,
-        group.id,
-        variant,
-        scope,
-        fixable,
-        entities.meanings(first.taint.field),
-        group.former,
-      ),
+    const known = sites.get(variant);
+    sites.set(variant, {
+      id: group.id,
+      variant,
+      raws: known ? [...known.raws, ...ordered] : ordered,
+    });
+    // a function that nothing calls is removed, not mended
+    const fixable = group.uncalled ? false : canFix(group.id);
+    const finding = toFinding(
+      first,
+      ordered,
+      group.id,
+      variant,
+      scope,
+      fixable,
+      entities.meanings(first.taint.field),
+      group.former,
     );
+    if (group.uncalled) apart.push({ ...finding, uncalled: true });
+    else findings.push(finding);
   }
-  findings.sort(
-    (a, b) =>
-      comparePlaces(a.sink.location, b.sink.location) ||
-      compareStrings(a.source.entity, b.source.entity) ||
-      compareStrings(a.source.field, b.source.field) ||
-      compareStrings(a.variant, b.variant),
-  );
-  return { findings, sites, reach };
+  const inOrder = (a: PathFinding, b: PathFinding): number =>
+    comparePlaces(a.sink.location, b.sink.location) ||
+    compareStrings(a.source.entity, b.source.entity) ||
+    compareStrings(a.source.field, b.source.field) ||
+    compareStrings(a.variant, b.variant);
+  findings.sort(inOrder);
+  apart.sort(inOrder);
+  return { findings, uncalled: apart, sites, reach };
 }
 
 function toFinding(

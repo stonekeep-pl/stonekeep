@@ -374,6 +374,8 @@ export function askWhose(
     /** Field for the ids that are hers, and for those that are not. */
     field: string;
     not?: string;
+    /** What led to the record. Missing: her e-mail address. */
+    by?: 'phone';
   },
 ): ProviderBlock[] {
   if (found.undecided === 0) return [];
@@ -382,12 +384,14 @@ export function askWhose(
     {
       code: found.undecided > 1 ? 'several_records' : 'owner_not_confirmed',
       messagePl:
-        `${at.service}: nie wiadomo, czy ${at.record} z adresem e-mail tej osoby należy do niej (wpisów: ${found.undecided}), bo ${WHY_PL[found.why ?? 'several']}. ` +
+        `${at.service}: nie wiadomo, czy ${at.record} z ${at.by === 'phone' ? 'numerem telefonu' : 'adresem e-mail'} tej osoby należy do niej (wpisów: ${found.undecided}), bo ${WHY_PL[found.why ?? 'several']}. ` +
         ((found.missing ?? 0) > 0
-          ? `Numerów, których nie ma żaden wpis z tym adresem: ${found.missing}. Sprawdź, czy nie ma w nich pomyłki i czy są z tej usługi. `
+          ? `Numerów, których nie ma żaden wpis z tym ${at.by === 'phone' ? 'telefonem' : 'adresem'}: ${found.missing}. Sprawdź, czy nie ma w nich pomyłki i czy są z tej usługi. `
           : '') +
         (found.undecided > 1 ? kindsPl(found.kinds) : '') +
-        'Ten sam adres może mieć ktoś inny, więc niczego nie zmieniono. ' +
+        (at.by === 'phone'
+          ? 'Jeden numer telefonu często ma cała rodzina albo firma, więc niczego nie zmieniono. '
+          : 'Ten sam adres może mieć ktoś inny, więc niczego nie zmieniono. ') +
         `Sprawdź to w panelu (${at.look}). Wpis tej osoby wskaż numerem: --saas-identity-env ${at.connector}.${field}=NAZWA_ZMIENNEJ. ` +
         `Gdy należy do kogoś innego albo nie wiadomo do kogo: ${at.connector}.${not}=NAZWA_ZMIENNEJ. Kilka numerów oddziel przecinkiem.${found.undecided > 1 && (found.kinds?.fitting ?? 0) > 0 ? ` Gdy wpisy z jej imieniem i nazwiskiem są jej, możesz wpisać w ${at.connector}.${field} zamiast numerów słowo ${ALL_HERS}. Numer innego jej wpisu dopisz po przecinku.` : ''} Stonekeep zapamięta tę odpowiedź.`,
     },

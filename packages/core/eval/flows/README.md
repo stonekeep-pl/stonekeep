@@ -88,7 +88,9 @@ and classes are found by name), class fields (`this.x`), callbacks of `map/forEa
 registered with `add_action`/`add_filter`.
 
 **Transformations:** masking (`mask…`/`redact…` functions, `.slice(-4)`, `replace(/…/, '*')`,
-`substr`), hashing (`crypto.createHash`, `bcrypt`, `hash('sha256', …)`, `md5`, `sha1`, `password_hash`),
+`substr`; a number with every digit covered, as in `phone.replace(/\d/g, '*')`, is no path at all: the label of
+`control-1/js-cjs-legacy-orders/orders.js:14` was `contact -> log [mask]` until 2026-12-27 and is `EXPECT-NONE`
+since), hashing (`crypto.createHash`, `bcrypt`, `hash('sha256', …)`, `md5`, `sha1`, `password_hash`),
 encryption (`createCipheriv`, `openssl_encrypt`, `encrypt…`). Deletion (`delete x.phone`,
 `unset($a['phone'])`, `omit`, `const { phone, ...rest } = order`, `{ ...order, phone: undefined }`)
 removes the field: the rest is no path for it.

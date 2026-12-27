@@ -28,6 +28,14 @@ test('100 and 40 safe changes, 40 and 22 violations, no family in two parts', ()
       [4, 8],
     ],
   );
+  // data that leaves beside the code: scenarios, shell scripts, commands, addresses of settings files
+  assert.deepEqual(
+    ['ukryte', 'ukryte-heldout'].map((part) => [count(part, true), count(part, false)]),
+    [
+      [28, 28],
+      [34, 35],
+    ],
+  );
 });
 
 test('the count does not hide a false block or a miss', () => {

@@ -79,7 +79,12 @@ compliance, not a replacement for them.
 - **It does not prove what was sent.** `flows` reads TypeScript, JavaScript, PHP and Python code and shows possible
   paths of personal data to logs, AI services, analytics, HTTP recipients and files. It runs nothing and
   sees no traffic. Names built at run time, unknown functions and SQL written in code are counted under
-  "zakres analizy" and not followed; code in other languages is not read. See [flows](flows.md).
+  "zakres analizy" and not followed; code in other languages is not read. See [flows](flows.md). `pr` also reads
+  n8n and Make scenarios kept as JSON, shell scripts, CI steps and the addresses that `.env.example`,
+  `docker-compose.yml`, a `Dockerfile` or a CI file give to a variable; `flows` does not. The node and module names
+  of n8n and Make are known from memory, not from a specification, and no scenario was checked on a real account.
+  Scenarios of other tools, Kubernetes files and hosting panels are not read. See
+  [zmiany](zmiany.md#dane-które-wychodzą-obok-kodu).
 - **It does not assess risk or decide that a DPIA is needed.** `dpia` takes the facts from the project, asks
   people for every judgement and says which answer is older than the project. Its pre-check is an
   indication, not a legal verdict; it knows no list of operations exempt under Art. 35(5), sees no change

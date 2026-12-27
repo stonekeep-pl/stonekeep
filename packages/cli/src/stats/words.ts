@@ -48,6 +48,12 @@ export const LABELS = {
   changesStopped: ['zmiana zatrzymana', 'zmiany zatrzymane', 'zmian zatrzymanych'],
   stopped: ['zatrzymana', 'zatrzymane', 'zatrzymanych'],
   checked: ['sprawdzona', 'sprawdzone', 'sprawdzonych'],
+  changesAsked: [
+    'zmiana z pytaniem do człowieka',
+    'zmiany z pytaniem do człowieka',
+    'zmian z pytaniem do człowieka',
+  ],
+  changesClean: ['zmiana bez uwag', 'zmiany bez uwag', 'zmian bez uwag'],
   incomplete: ['porównanie niepełne', 'porównania niepełne', 'porównań niepełnych'],
   fields: ['pole z danymi osobowymi', 'pola z danymi osobowymi', 'pól z danymi osobowymi'],
   inMap: ['pole w mapie danych', 'pola w mapie danych', 'pól w mapie danych'],
@@ -67,6 +73,26 @@ export const LABELS = {
     'kolumny albo tabele, których nazwa nie rozstrzyga',
     'kolumn albo tabel, których nazwa nie rozstrzyga',
   ],
+  recipientsWritten: [
+    'odbiorca wpisany w decyzjach',
+    'odbiorcy wpisani w decyzjach',
+    'odbiorców wpisanych w decyzjach',
+  ],
+  daysAfterDue: [
+    'dzień po terminie odpowiedzi, najstarszy otwarty wniosek',
+    'dni po terminie odpowiedzi, najstarszy otwarty wniosek',
+    'dni po terminie odpowiedzi, najstarszy otwarty wniosek',
+  ],
+  againstRules: [
+    'rzecz w dzisiejszym kodzie wbrew zasadom, bez zapisanej decyzji',
+    'rzeczy w dzisiejszym kodzie wbrew zasadom, bez zapisanej decyzji',
+    'rzeczy w dzisiejszym kodzie wbrew zasadom, bez zapisanej decyzji',
+  ],
+  filesUnread: [
+    'plik nieodczytany: tego, co w nim jest, nie ma w liczbach poniżej',
+    'pliki nieodczytane: tego, co w nich jest, nie ma w liczbach poniżej',
+    'plików nieodczytanych',
+  ],
   recipientsCan: [
     'odbiorca może dostać dane',
     'odbiorcy mogą dostać dane',
@@ -78,6 +104,16 @@ export const LABELS = {
   stoppedThings: ['zatrzymanej rzeczy', 'zatrzymanych rzeczy', 'zatrzymanych rzeczy'],
   requestsOpen: ['wniosek otwarty', 'wnioski otwarte', 'wniosków otwartych'],
   casesInFiles: ['sprawa w plikach', 'sprawy w plikach', 'spraw w plikach'],
+  casesRefused: [
+    'sprawa policzona z dat, choć polecenia spraw odrzucą jej plik: w opisie jest adres albo długi numer',
+    'sprawy policzone z dat, choć polecenia spraw odrzucą ich pliki: w opisie jest adres albo długi numer',
+    'spraw policzonych z dat, choć polecenia spraw odrzucą ich pliki',
+  ],
+  casesUnread: [
+    'plik sprawy nieodczytany: tego wniosku nie ma w liczbach poniżej',
+    'pliki spraw nieodczytane: tych wniosków nie ma w liczbach poniżej',
+    'plików spraw nieodczytanych',
+  ],
   casesOpen: ['sprawa otwarta', 'sprawy otwarte', 'spraw otwartych'],
   casesOverdue: [
     'wniosek po terminie odpowiedzi',
@@ -240,19 +276,12 @@ export const LABELS = {
     'punktów audytu bez odpowiedzi',
   ],
   questions: ['pytanie w ankiecie', 'pytania w ankiecie', 'pytań w ankiecie'],
-  withEvidence: ['odpowiedź z dowodem', 'odpowiedzi z dowodem', 'odpowiedzi z dowodem'],
-  partial: [
-    'odpowiedź z dowodem na część',
-    'odpowiedzi z dowodem na część',
-    'odpowiedzi z dowodem na część',
-  ],
-  withoutEvidence: ['odpowiedź bez dowodu', 'odpowiedzi bez dowodu', 'odpowiedzi bez dowodu'],
-  needsReview: [
-    'odpowiedź do przeglądu, także gdy dowód się zmienił albo wygasł',
-    'odpowiedzi do przeglądu, także gdy dowód się zmienił albo wygasł',
-    'odpowiedzi do przeglądu, także gdy dowód się zmienił albo wygasł',
-  ],
-  unanswered: ['pytanie bez oceny', 'pytania bez oceny', 'pytań bez oceny'],
+  // the statuses of `stonekeep ankieta status`, word for word: a status is a name and takes no case
+  withEvidence: ['potwierdzone', 'potwierdzone', 'potwierdzone'],
+  partial: ['częściowo', 'częściowo', 'częściowo'],
+  withoutEvidence: ['brak dowodu', 'brak dowodu', 'brak dowodu'],
+  needsReview: ['wymaga przeglądu', 'wymaga przeglądu', 'wymaga przeglądu'],
+  unanswered: ['bez oceny', 'bez oceny', 'bez oceny'],
   hasEvidence: ['ma dowód', 'mają dowód', 'ma dowód'],
   specialShort: [
     'szczególnej kategorii (art. 9)',

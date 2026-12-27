@@ -118,6 +118,8 @@ export interface ContractOptions {
   writes: 'erase' | 'none';
   /** Token requests: the only POSTs allowed in a dry run. */
   isToken?: Match;
+  /** A search that the service takes by POST. It changes nothing there, so it is no write. */
+  isRead?: Match;
   /** A subject the fake does not know. */
   absent?: { identity: SubjectIdentity; expect: 'no_match' | 'not_executed' };
   notFound?: {
@@ -191,10 +193,10 @@ interface RunOptions {
   timeoutMs?: number;
 }
 
-const GET: Match = (r) => r.method === 'GET';
+const PLAIN_GET: Match = (r) => r.method === 'GET';
 const ANY: Match = () => true;
 /** Rules for the suites in contract.test.ts. */
-export const on = { get: GET, any: ANY } as const;
+export const on = { get: PLAIN_GET, any: ANY } as const;
 
 export const faultBody = (): Record<string, unknown> => ({
   error: { type: 'api_error', code: 'provider_error', message: LEAK_MARKER },
@@ -215,8 +217,10 @@ export function describePluginContract(o: ContractOptions): void {
   const type = o.plugin.type;
   const isToken: Match = o.isToken ?? (() => false);
   const isWrite = (s: RequestInfo): boolean =>
-    s.method !== 'GET' && s.method !== 'HEAD' && !isToken(s);
+    s.method !== 'GET' && s.method !== 'HEAD' && !isToken(s) && o.isRead?.(s) !== true;
   const WRITE: Match = isWrite;
+  /** A read: a GET, or a search that the service takes by POST. */
+  const GET: Match = (r) => r.method === 'GET' || o.isRead?.(r) === true;
 
   interface Active {
     fake: ContractFake;
@@ -1026,8 +1030,9 @@ export function describePluginContract(o: ContractOptions): void {
           ...rest,
           match: (r) => {
             if (!isWrite(r)) return false;
-            firstPath ??= r.path;
-            return r.path !== firstPath;
+            // The record of a write may stand in the query, not in the path.
+            firstPath ??= r.path + r.search;
+            return r.path + r.search !== firstPath;
           },
         };
       };

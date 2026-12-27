@@ -4,7 +4,7 @@ How often does the check stop a change that is fine, and how often does it let a
 
 ```bash
 pnpm build
-pnpm eval:pr                     # all parts; about a quarter of an hour
+pnpm eval:pr                     # all parts; about twenty minutes
 pnpm eval:pr --part dev --json result.json
 ```
 
@@ -162,3 +162,44 @@ report of an independent run of the program before the repair. Without rules a n
   place to look at, and now expects the question about the recipient of the whole unread answer. Numbers are the same.
 - The review asked for a safe change is a tax number that goes to the CRM of the company itself: a question on both
   commits, and no stop.
+
+## Data that leave beside the code (2026-12-27)
+
+Two parts about what `pr` did not read at all before: n8n workflows and Make blueprints kept as JSON, shell scripts
+and CI steps, `curl` started from the code, and the address that `.env.example`, `docker-compose.yml`, a `Dockerfile`
+or a CI file gives to a variable. Their shop (`ukryte.mjs`) has no `stonekeep.change-policy.yaml`, as in `nowicjusz`:
+contact data to a new recipient is a question, and a PESEL or a tax number has to be stopped.
+
+- `--part ukryte-heldout` (`cases-ukryte-heldout.mjs`): 34 safe changes, 35 violations. Written and committed
+  (`d4eec6a`) before the first line of the readers, with every expectation, and not opened while they were written.
+  It ran once, on `43652f4`. After the run the readers were changed in two places that the linter named and that
+  change no answer (a loop over the characters of a command, an unused parameter); the part was not run again. The
+  file itself was touched three times, never to fit an answer: one edit that produced broken JSON was repaired
+  before its commit, the formatter rewrapped two lines before the run, and an unused import was removed after it.
+- `--part ukryte` (`cases-ukryte.mjs`): 28 safe changes, 28 violations, other families. Open: the readers were written
+  and repaired with these in sight, so the part guards against regressions and measures nothing.
+
+| Part           | Commit    | Safe | False blocks | Review asked | Violations | Stopped | Asked | Missed |
+| -------------- | --------- | ---- | ------------ | ------------ | ---------- | ------- | ----- | ------ |
+| ukryte         | `43652f4` | 28   | 0            | 4            | 28         | 15      | 13    | 0      |
+| ukryte-heldout | `43652f4` | 34   | 0            | 6            | 35         | 16      | 19    | 0      |
+
+- Before the readers every violation of both parts was either silent or a question about `child_process.exec` or about
+  the name of a variable. That was probed on a few shapes, not measured on the whole parts, so there is no "before"
+  row.
+- The six reviews asked for safe held-out changes are the expected answer: a phone to a CRM in the company's network,
+  a dump to a backup server in the company's network, and four changes that send a PESEL to a variable for which a
+  file gives only an example value (`example.com`, a service of compose, `localhost`, a variable passed on). They are
+  questions about the name, and no stop.
+- No held-out violation was missed. That is one author's set about one author's readers, written from the same
+  knowledge of the two formats, so it says that the readers do what was planned and little about real scenarios:
+  the names of n8n node types, of Make modules and of their parameters are from memory, and no scenario was exported
+  from a real account.
+- The six older parts give the same answer for every one of their 295 changes as a run on the code before these
+  readers, made the same night on another branch: the same exit code, items, gaps and questions. 140 safe changes, 0
+  false blocks.
+- Still missed in the older parts: Python (the file is named), and "scenariusz automatyzacji w JSON" of held-out 2.
+  That file is a scenario of no real tool (`{ "kroki": [{ "typ": "http", … }] }`): the readers know n8n and Make by
+  their keys and do not guess at other JSON.
+- `stonekeep flows` does not read these files. `node packages/core/eval/flows/run.mjs` prints the same text and
+  writes the same JSON, byte for byte, with and without the change to the reader of addresses.

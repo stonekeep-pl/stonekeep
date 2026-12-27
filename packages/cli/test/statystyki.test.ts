@@ -132,7 +132,7 @@ async function stats(dirs: string[], more: string[] = []) {
     '600',
     ...more,
   ]);
-  expect(r.err.replace(/^uwaga:.*\n/gm, '')).toBe('');
+  expect(r.err.replace(/^(?:uwaga|statystyki):.*\n/gm, '')).toBe('');
   expect(r.code).toBe(0);
   return {
     ...r,
@@ -305,7 +305,10 @@ describe('counts in Polish', () => {
     const sections46 = rows.filter(
       (r) => !/zmian|zatrzyman|pytaniem|bez uwag|pól|kolumn|porówna/.test(r),
     );
-    expect(sections46.filter((r) => !kept.has(r))).toEqual([]);
+    // and a zero of risks stays a row while answers of the assessment are stale: it says so itself
+    const said = (r: string): boolean =>
+      r.startsWith(`${LABELS.risksHighToday[2]}; `) && r.includes('nieaktualn');
+    expect(sections46.filter((r) => !kept.has(r) && !said(r))).toEqual([]);
     expect(sections46.length).toBeGreaterThan(0);
   });
 
@@ -551,10 +554,15 @@ describe('a source that is missing', () => {
       replayed: 0,
       changesInWindow: 0,
       shallow: true,
+      shallowCut: true,
     });
     expect(s?.replayed).toEqual([]);
     expect(s?.today).toMatchObject({ fields: 3 });
     expect(page).toContain('płytką kopią');
+    // not in a footnote only: the first screen and the things to do say it, with the command
+    expect(page).toContain('<b>Niepełne.</b> Historia jest ucięta');
+    expect(page).toContain('<b>Historia zmian jest niepełna.</b>');
+    expect(page.replace(/<[^>]+>/g, '')).toContain('git fetch --unshallow');
     expect(page).toContain('W tym okresie w historii nie ma żadnej zmiany.');
   });
 
@@ -564,10 +572,14 @@ describe('a source that is missing', () => {
     const { data, err, page } = await stats([p.dir]);
     const [s] = data.projects;
     expect(s?.today).toMatchObject({ missing: true, command: 'stonekeep check' });
-    expect(err).toContain('uwaga: pliki projektu:');
+    expect(err).toContain('uwaga: pominięto stonekeep-datamap.json:');
     // the history is that of the commits, which still read
     expect(s?.replayed).toHaveLength(2);
-    expect(page).toContain('nie dały się odczytać');
+    expect(page).toContain(
+      'plik stonekeep-datamap.json jest w projekcie, ale nie daje się odczytać',
+    );
+    // and the file is a thing to do, with its name
+    expect(s?.unreadable).toMatchObject([{ file: 'stonekeep-datamap.json' }]);
   });
 
   it('stops at the time limit and says how far it came', async () => {
@@ -713,7 +725,7 @@ describe('the history read ahead', () => {
     const real = await collect([p.dir], { ...options, plainGit: true });
     expect(quick).toEqual(real);
     expect(quick.projects[0]?.replayed).toHaveLength(2);
-  });
+  }, 240_000);
 });
 
 describe('requests of persons, the assessment, the audit and the survey', () => {

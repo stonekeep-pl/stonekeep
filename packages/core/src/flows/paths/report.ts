@@ -92,6 +92,8 @@ export interface PathFinding {
   id: string;
   /** `id` and the transformations. Another `variant` with the same `id`: masking came or went. */
   variant: string;
+  /** In `uncalled` of the report: every place of it is in a function that nothing in the project calls. */
+  uncalled?: true | undefined;
   /** Ids and variants this path had when they still followed the data map: decisions may name them. */
   former?: { id: string; variant: string }[] | undefined;
   kind: 'possible_path';
@@ -204,6 +206,12 @@ export interface PathReport {
    * they are no findings: no decision accepts them, no fix takes them away, and they stop no build.
    */
   questions?: PathFinding[] | undefined;
+  /**
+   * Ways that begin in a function nothing in the project calls: one that is neither exported nor named, or
+   * a private method that its class never names. The code is there and the program does not come to it, so
+   * they are no findings and are never dropped either.
+   */
+  uncalled?: PathFinding[] | undefined;
   coverage: PathCoverage;
   comparison?: PathComparison | undefined;
   decisions?:

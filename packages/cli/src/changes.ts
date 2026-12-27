@@ -9,6 +9,7 @@ import {
   lstatSync,
   openSync,
   readFileSync,
+  readdirSync,
   readSync,
   readlinkSync,
   realpathSync,
@@ -38,7 +39,15 @@ import {
   createDataMap,
   fieldFinder,
   dateInZone,
+  besideFindings,
   changedEnvAddresses,
+  changedSettingsAddresses,
+  envAddresses,
+  isBesideCode,
+  outsideHosts,
+  settingsKind,
+  SETTINGS_PL,
+  withSettingsHosts,
   decodeSource,
   errorMessage,
   findingsThroughEnv,
@@ -80,6 +89,7 @@ import {
   type CheckResult,
   type FieldIdentity,
   type DataMap,
+  type BesideFile,
   type EnvChange,
   type FlowsConfigInput,
   type LoadedChangePolicy,
@@ -113,6 +123,8 @@ export interface Compared {
   review: ReviewWithVersions;
   changes: ChangeReview;
   proposed?: LoadedChangePolicy | undefined;
+  /** Files of code that were read in the checked version. 0: the program has seen no code at all. */
+  codeFiles: number;
 }
 
 export interface CompareOptions {
@@ -165,21 +177,40 @@ function stateOf(root: string, base: string): Map<string, string> | undefined {
   }
 }
 
+/**
+ * A service, a front end or a plugin with no schema of its own: `scan` has nothing to write a map from, so
+ * the advice to run it would lead nowhere. Its code can still be judged. Undefined where there is a map, one
+ * was named, or anything of a schema was found: then the map has to be made first.
+ */
+function projectWithoutSchema(
+  config: ResolvedConfig,
+  options: CompareOptions,
+  reading: { allowIncomplete: boolean },
+): CheckResult | undefined {
+  if (options.datamap !== undefined || existsSync(config.datamapPath)) return undefined;
+  const found = check(config, { version: 1, fields: [] }, reading);
+  const isNoSchema = found.incomplete.every((x) => x.startsWith('No schema was read'));
+  return found.nothingRead === true && isNoSchema ? found : undefined;
+}
+
 export async function compareRevisions(root: string, options: CompareOptions): Promise<Compared> {
-  const config = loadConfig(root, { configPath: options.config, datamapPath: options.datamap });
-  const atStart = stateOf(config.root, options.base);
-  const ignored = new Set(atStart === undefined ? [] : ignoredPaths(config.root));
+  const loaded = loadConfig(root, { configPath: options.config, datamapPath: options.datamap });
+  const atStart = stateOf(loaded.root, options.base);
+  const ignored = new Set(atStart === undefined ? [] : ignoredPaths(loaded.root));
   // as patterns: the path itself, and what stands in it for a wildcard is any one character
   const patterns = [...ignored].map((path) => `/${path.replace(/[*?]/g, '?')}`);
-  const visible = { ...config, exclude: [...config.exclude, ...patterns] };
-  const checked = check(visible, readDataMap(config.datamapPath), {
-    allowIncomplete: options.allowIncomplete === true,
-  });
+  const visible = { ...loaded, exclude: [...loaded.exclude, ...patterns] };
+  const reading = { allowIncomplete: options.allowIncomplete === true };
+  const codeOnly = projectWithoutSchema(visible, options, reading);
+  // without a schema the code is all there is to judge: it is not left to a section that nobody has written
+  const config = codeOnly ? { ...loaded, flows: loaded.flows ?? {} } : loaded;
+  const checked = codeOnly ?? check(visible, readDataMap(config.datamapPath), reading);
   let firstMap: ChangeReview['comparedWith']['firstMap'];
   const review = reviewAgainst(options.base, config, checked, {
     config: options.config,
     datamap: options.datamap,
     leftOut: patterns,
+    withoutSchema: codeOnly !== undefined,
     insteadOfMap: (earlier) => {
       const map = mapOfSchema(config, earlier);
       firstMap = map ? 'schema' : 'list';
@@ -187,6 +218,8 @@ export async function compareRevisions(root: string, options: CompareOptions): P
     },
   });
   const { base, head } = review;
+  // The base had fields and this version has nothing to read them from: that is no project without a schema.
+  const lostSchema = codeOnly !== undefined && base.map.fields.length > 0;
   const today = options.today ?? dateInZone(new Date().toISOString());
   const gaps: string[] = [];
   const notes: string[] = [];
@@ -256,8 +289,21 @@ export async function compareRevisions(root: string, options: CompareOptions): P
 
   // --- what could not be compared --------------------------------------------------------------------
   const say = textsOf('pl');
-  if (checked.nothingRead) gaps.push('Nie odczytano żadnego schematu bazy danych');
-  if (options.allowIncomplete !== true)
+  if (codeOnly && !lostSchema) {
+    // a schema that the settings leave out is there all the same, and the reader has to know it
+    const read = new Set(listFiles(config.root, config.exclude, () => undefined));
+    const hidden = listFiles(config.root, [], () => undefined).filter(
+      (f) => /\.(?:sql|prisma)$/i.test(f) && !read.has(f) && !within(ignored, f),
+    );
+    const byNames =
+      'oceniono sam kod: dane osobowe rozpoznano po nazwach. Kolumn bazy program tu nie zna.';
+    notes.push(
+      hidden.length > 0
+        ? `Schemat jest w plikach, które ustawienia pomijają („exclude” w ${CONFIG_FILENAME}): ${someFiles(hidden)}. Dlatego ${byNames} Jeśli to schemat tej bazy, usuń wpis z „exclude” i uruchom \`stonekeep scan\`.`
+        : `W projekcie nie ma pliku schematu, który program czyta, więc ${byNames} Jeśli projekt ma bazę, dodaj jej schemat (np. eksport do pliku .sql) i uruchom \`stonekeep scan\`.`,
+    );
+  } else if (checked.nothingRead) gaps.push('Nie odczytano żadnego schematu bazy danych');
+  if (options.allowIncomplete !== true && (!codeOnly || lostSchema))
     for (const item of checked.incomplete.slice(0, 20)) gaps.push(unreadSchema(item));
   for (const n of [...(base.notes ?? [])]) {
     if (n.code === 'base-map-elsewhere')
@@ -276,7 +322,7 @@ export async function compareRevisions(root: string, options: CompareOptions): P
     notes.push(
       `${base.notes?.some((n) => n.code === 'base-map-outside') ? 'Wcześniejszej mapy nie ma' : 'Wersja bazowa nie miała mapy danych'}, więc porównano schematy obu wersji. Mapa jest pierwszym spisem (pola: ${head.map.fields.length}) i nikt jej jeszcze nie porównał z wcześniejszą: przejrzyj ją w całości.`,
     );
-  if (firstMap === 'list')
+  if (firstMap === 'list' && (!codeOnly || lostSchema))
     notes.push(
       'To pierwszy spis, a nie porównanie: wersja bazowa nie miała mapy danych, a jej schematu nie udało się odczytać w całości. Nie wiadomo, które pola są nowe.',
     );
@@ -543,7 +589,7 @@ export async function compareRevisions(root: string, options: CompareOptions): P
     notes,
     today,
   });
-  return { config, checked, review, changes, proposed };
+  return { config, checked, review, changes, proposed, codeFiles: code.filesRead };
 }
 
 /** Files that the scan of this version names as not read and that are there: their fields are not gone. */
@@ -799,6 +845,8 @@ interface CodeResult {
   unfinished: ReadonlySet<string>;
   /** Files of this change with syntax errors. */
   broken: ReadonlySet<string>;
+  /** Files of code of the new version that were read. */
+  filesRead: number;
 }
 
 /**
@@ -824,6 +872,7 @@ async function codeTransfers(
     skipped: new Set(),
     unfinished: new Set(),
     broken: new Set(),
+    filesRead: 0,
   };
   const settings: CodeSettings[] = [];
   const baseText = base.readFile(CONFIG_FILENAME);
@@ -924,6 +973,31 @@ async function codeTransfers(
         }),
     );
     const envUsed = new Set<EnvChange>();
+    // scenarios of automation, shell scripts, CI and the files of settings that give a variable its address
+    const beside = besideFiles(config.root, base, changed, different);
+    const knownBefore = outsideHosts(beside.before);
+    const settingsChanges = changedSettingsAddresses(
+      beside.now
+        .filter((f) => settingsKind(f.path) !== undefined && here.some((c) => c.path === f.path))
+        .map((f) => ({
+          path: f.path,
+          before: beside.before.find((b) => b.path === f.path)?.text,
+          now: f.text,
+        })),
+      // the same host in one more file is no new address
+    ).filter((c) => knownBefore.get(c.name)?.includes(c.host) !== true);
+    // a variable that a `.env` of the server sets is asked about there: nobody knows which file wins
+    const ofServer = new Set(
+      listFiles(config.root, [], () => undefined)
+        .filter(isServerEnvFile)
+        .flatMap((p) => envAddresses(sourceText(join(config.root, p)) ?? '').map((a) => a.name)),
+    );
+    const hostsIn = (files: readonly BesideFile[]): ((name: string) => readonly string[]) => {
+      const hosts = outsideHosts(files);
+      return (name) => (ofServer.has(name) ? [] : (hosts.get(name) ?? []));
+    };
+    const hostsOf = { before: hostsIn(beside.before), now: hostsIn(beside.now) };
+    const besideRead = { n8n: 0, make: 0, shell: 0, ci: 0 };
     // one time for both versions: what the first one leaves goes to the second
     const until = performance.now() + PATHS_TIME_BUDGET_MS;
     let runs = different.length * (isSame ? 1 : 2);
@@ -937,7 +1011,7 @@ async function codeTransfers(
       ] as const) {
         // nothing that the analysis reads is different: the second run would say the same again
         if (side === 'before' && isSame) continue;
-        const { findings, coverage, warnings } = await analysePaths({
+        const { findings, uncalled, coverage, warnings } = await analysePaths({
           root,
           config: flows,
           map,
@@ -966,7 +1040,8 @@ async function codeTransfers(
             (until - PATHS_TIME_BUDGET_MS / 20 - performance.now()) / runs--,
           ),
         });
-        found[side] = findings;
+        // what nothing calls is in the change all the same: it asks, see `transfersFromPaths`
+        found[side] = [...findings, ...(uncalled ?? [])];
         if (side === 'now')
           for (const f of findings)
             if (f.sink.kind !== 'log' && f.sink.kind !== 'storage')
@@ -1020,23 +1095,45 @@ async function codeTransfers(
       // One version may get further than the other. What was seen in a file that the other did not
       // finish is neither new nor gone, so it counts for both. So does a file that git ignores: it
       // is on this computer only, and no part of the change.
-      const { before, now } = found;
       const { http, targets } = flowsConfigSchema.parse(flows);
-      const throughEnv = findingsThroughEnv(now, envChanges, { ...http?.targets, ...targets });
+      const named = { ...http?.targets, ...targets };
+      const before = withSettingsHosts(found.before, hostsOf.before);
+      const now = withSettingsHosts(found.now, hostsOf.now);
+      const context = { map, ruleSet: config.ruleSet, targets: named };
+      const besideOf = {
+        before: besideFindings(beside.before, { ...context, hostsOf: hostsOf.before }),
+        now: besideFindings(beside.now, { ...context, hostsOf: hostsOf.now }),
+      };
+      for (const kind of ['n8n', 'make', 'shell', 'ci'] as const)
+        besideRead[kind] = Math.max(besideRead[kind], besideOf.now.read[kind].length);
+      const throughEnv = findingsThroughEnv(now, [...envChanges, ...settingsChanges], named);
       for (const c of throughEnv.used) envUsed.add(c);
       out.before.push(
         ...transfersFromPaths(
-          [...before, ...seenIn(now, nameBefore, new Set([...missed.before, ...outside]))],
+          [
+            ...before,
+            ...seenIn(
+              withSettingsHosts(found.now, hostsOf.before),
+              nameBefore,
+              new Set([...missed.before, ...outside]),
+            ),
+          ],
           scope,
           map,
         ),
+        ...transfersFromPaths(besideOf.before.findings, scope, map),
       );
       out.now.push(
         ...transfersFromPaths(
-          [...now, ...throughEnv.findings, ...seenIn(before, nameNow, missed.now)],
+          [
+            ...now,
+            ...throughEnv.findings,
+            ...seenIn(withSettingsHosts(found.before, hostsOf.now), nameNow, missed.now),
+          ],
           scope,
           map,
         ),
+        ...transfersFromPaths(besideOf.now.findings, scope, map),
       );
     }
     // A file can be out of reach for a moment while the folder is listed. Then the analysis does not know
@@ -1122,6 +1219,7 @@ async function codeTransfers(
         now: lostIn(lostWays.now, new Set(first.now), new Map(), scope, map),
       },
       gaps,
+      filesRead,
       network: [
         ...network.calls.map((c) => (isPlain(c) ? { ...c, isPlain: true as const } : c)),
         ...elsewhere.values(),
@@ -1142,7 +1240,8 @@ async function codeTransfers(
         })),
         ...newUnknown(unknownValues, nameNow),
         ...newUnknown(unknownPieces, nameNow).map((u) => ({ ...u, isPiece: true as const })),
-        ...envNotes(envChanges, envUsed),
+        ...envNotes([...envChanges, ...settingsChanges], envUsed),
+        ...besideNote(besideRead),
         {
           kind: 'code',
           text: `Kod: przeczytane pliki TypeScript, JavaScript i PHP: ${filesRead}, razem z przekazaniami między funkcjami i plikami. Innych języków ani kodu bibliotek nie sprawdzono.${changed.some((f) => isComponentFile(f.path)) ? ' Z komponentów Vue, Svelte i Astro przeczytano tylko skrypt w TypeScript.' : ''}`,
@@ -1176,12 +1275,18 @@ function envNotes(changes: readonly EnvChange[], used: ReadonlySet<EnvChange>): 
     .filter((c) => used.has(c))
     .map(({ file, line, name }): Unchecked => ({
       kind: 'file',
-      text: `Plik z ustawieniami serwera wpisuje do zmiennej ${name} inny adres niż wcześniej, a przez tę zmienną wychodzą dane osobowe. Raport pyta więc o nowego odbiorcę. Z kodu nie widać, czy serwer czyta ten plik`,
+      text:
+        settingsKind(file) === undefined
+          ? `Plik z ustawieniami serwera wpisuje do zmiennej ${name} inny adres niż wcześniej, a przez tę zmienną wychodzą dane osobowe. Raport pyta więc o nowego odbiorcę. Z kodu nie widać, czy serwer czyta ten plik`
+          : `Zmiana w ${SETTINGS_PL[settingsKind(file) ?? 'ci']} wpisuje do zmiennej ${name} nowy adres, a przez tę zmienną wychodzą dane osobowe. Raport pokazuje tego odbiorcę przy polach, które tam trafiają`,
       file,
       line,
       isNew: true,
     }));
-  const rest = changes.filter((c) => !used.has(c) && !OWN_ENV.test(c.name));
+  // an address in a file of CI or of compose that no data of a person goes to is no news
+  const rest = changes.filter(
+    (c) => !used.has(c) && !OWN_ENV.test(c.name) && settingsKind(c.file) === undefined,
+  );
   const others = [...new Set(rest.map((c) => c.file))].map((file): Unchecked => {
     const names = rest.filter((c) => c.file === file).map((c) => c.name);
     const more = names.length > 5 ? ` i jeszcze ${names.length - 5}` : '';
@@ -1193,6 +1298,62 @@ function envNotes(changes: readonly EnvChange[], used: ReadonlySet<EnvChange>): 
     };
   });
   return [...asked, ...others];
+}
+
+/** What was read beside the code, as one line of the report. */
+function besideNote(read: Readonly<Record<'n8n' | 'make' | 'shell' | 'ci', number>>): Unchecked[] {
+  const parts = [
+    read.n8n > 0 ? `scenariusze n8n: ${read.n8n}` : '',
+    read.make > 0 ? `scenariusze Make: ${read.make}` : '',
+    read.shell > 0 ? `skrypty powłoki: ${read.shell}` : '',
+    read.ci > 0 ? `pliki CI: ${read.ci}` : '',
+  ].filter((x) => x !== '');
+  if (parts.length === 0) return [];
+  return [
+    {
+      kind: 'code',
+      text: `Poza kodem przeczytano: ${parts.join(', ')}. W scenariuszu liczą się kroki, które Stonekeep zna; o krok spoza listy, który dostaje dane osobowe, raport pyta. W skrypcie i w kroku CI śledzony jest tylko wynik odczytu bazy (psql, mysql, pg_dump, mysqldump) na drodze do curl, wget, poczty, scp, rsync i ssh.`,
+      isNew: false,
+    },
+  ];
+}
+
+const CI_FOLDERS = ['.github/workflows', '.gitlab/ci', '.circleci'];
+
+/**
+ * The files that are read beside the code, in both versions. A file that this change did not touch is the
+ * same in both, so its text of today stands for the earlier one too.
+ */
+function besideFiles(
+  root: string,
+  base: ReviewWithVersions['base'],
+  changed: readonly ChangedFile[],
+  settings: readonly CodeSettings[],
+): { before: BesideFile[]; now: BesideFile[] } {
+  const inCi = CI_FOLDERS.flatMap((folder) => {
+    try {
+      return readdirSync(join(root, ...folder.split('/')), { recursive: true })
+        .map((name) => `${folder}/${String(name).replaceAll('\\', '/')}`)
+        .slice(0, 500);
+    } catch {
+      return [];
+    }
+  });
+  const touched = new Map(changed.map((f) => [f.path, f]));
+  const paths = [
+    ...new Set([...listFiles(root, [], () => undefined), ...inCi, ...touched.keys()]),
+  ].filter((p) => isBesideCode(p) && leftOut(p, settings) === undefined);
+  const out = { before: [] as BesideFile[], now: [] as BesideFile[] };
+  for (const path of paths) {
+    const change = touched.get(path);
+    const now = change?.deleted === true ? undefined : sourceText(join(root, path));
+    if (now !== undefined && change?.mode.startsWith('100') !== false)
+      out.now.push({ path, text: now });
+    const before = change === undefined ? now : base.readFile(change.movedFrom ?? change.path);
+    // under the name of today, so that a file that was only moved is the same place
+    if (before !== undefined) out.before.push({ path, text: before });
+  }
+  return out;
 }
 
 /** The files that an import of a changed one can mean. Nothing outside of the folder is opened. */

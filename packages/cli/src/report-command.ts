@@ -24,7 +24,7 @@ import {
   buildReports,
   changeStateWord,
   collectReportContext,
-  createDefaultRegistry,
+  createProjectRegistry,
   renderChangeReportHtml,
   renderClientReportHtml,
   renderTechnicalAppendixHtml,
@@ -275,7 +275,7 @@ function create(flags: ReportFlags, io: Io): number {
     demonstration: flags.demonstration,
     context: collectReportContext(io.cwd),
     mapTables: mapTables(io),
-    capabilities: createDefaultRegistry().listCapabilities(),
+    capabilities: createProjectRegistry(io.cwd).listCapabilities(),
     approvals: decisions.retentionApprovals as unknown as RetentionApproval[],
     confirmations: decisions.confirmations as unknown as ManualConfirmation[],
     ...(flags.labels !== undefined

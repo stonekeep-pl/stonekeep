@@ -47,6 +47,13 @@ Nie ma w nim treści kodu, innych napisów ani wartości. W raporcie dla klienta
 Bez wpisu w `targets` odbiorca ma nazwę stałej z kodu i dopisek, że właściciel nie jest opisany.
 Gdy adres stoi wprost w kodzie, odbiorcą jest nazwa hosta.
 
+`localhost`, `127.0.0.1`, `::1` i adresy z sieci prywatnych wpisane w kodzie to własny system firmy
+(`own_service`), a nie inna firma. Raport pisze wtedy „własny system pod adresem wewnętrznym”. Dane osobowe nadal
+tam trafiają, więc ścieżka zostaje na liście. Tak samo jest ze stałą, pod którą kod wpisuje tylko taki adres.
+`flows --init` proponuje dla niej `own_service`. Wpis w `targets` jest ważniejszy: jeśli wcześniejsza wersja
+programu zapisała tam taki adres jako `external_service`, popraw go ręcznie. `pr` nadal pyta, do czego ten system
+potrzebuje nowego pola, dopóki nie nazwiesz go w `targets`.
+
 Wpis dla stałej mówi o adresie, który ona wtedy miała. `pr` i `wydanie` przestają na nim polegać, gdy kod wpisuje do tej
 stałej inny host niż we wcześniejszej wersji: pytają o ten host i podają obie nazwy, np. „api.partner.example (w kodzie:
 CRM_URL)”. Pytania nie ma, gdy host jest ten sam co wcześniej, ma własny wpis w `targets` albo zna go tylko serwer
@@ -59,8 +66,14 @@ CRM_URL)”. Pytania nie ma, gdy host jest ten sam co wcześniej, ma własny wpi
 `pr` czyta też adresy z plików `.env`, `.env.production` i podobnych, gdy zmiana je dotyka. Jeśli plik wpisuje do
 zmiennej inny host zewnętrzny niż wcześniej, a przez tę zmienną wychodzą dane osobowe, raport podaje ten host jako
 nowego odbiorcę, wskazuje wiersz pliku i dopisuje, że z kodu nie widać, czy serwer ten plik czyta. Gdy przez zmienną
-nie wychodzą żadne dane osobowe, które Stonekeep znalazł, zostaje jeden wiersz w „Nie sprawdzono”. Plików z przykładami
-i plików do testów (`.env.example`, `.env.sample`, `.env.test` i podobnych) Stonekeep tak nie czyta.
+nie wychodzą żadne dane osobowe, które Stonekeep znalazł, zostaje jeden wiersz w „Nie sprawdzono”. Plików do testów
+(`.env.test`, `.env.ci`) Stonekeep nie czyta.
+
+Inaczej `pr` traktuje pliki, które trafiają do repozytorium po to, żeby powiedzieć, jak ustawić serwer: `.env.example`
+i podobne, `docker-compose.yml`, `ENV` w pliku `Dockerfile` oraz `env` i `variables` w pliku CI. Gdy taki plik podaje dla
+zmiennej adres zewnętrznej firmy, `pr` używa tego hosta tak, jak adresu wpisanego w kodzie, także gdy plik się nie
+zmienił. Wartość przykładowa (`example.com`, `localhost`, nazwa usługi z `docker-compose`) niczego nie dowodzi. Samo
+`flows` tych plików nie czyta. Szczegóły: [Dane, które wychodzą obok kodu](zmiany.md#dane-które-wychodzą-obok-kodu).
 
 Adres `ws://` albo `wss://` to też adres: przy `WebSocket`, pakiecie `ws` i `socket.io-client` odbiorcą jest host,
 z którym program się łączy. Zakres `100.64.0.0/10` (sieć operatora, Tailscale) jest adresem wewnętrznym, tak jak
@@ -70,10 +83,12 @@ Adres złożony z kawałków (`'https://api.' + 'partner.example/v1'`) Stonekeep
 (`http://3405803783/`) podaje w zwykłej postaci. „Adres wewnętrzny” pisze tylko wtedy, gdy cały host stoi w kodzie. Gdy
 hosta nie widać do końca (`'https://api.' + x`), odbiorca jest nieustalony.
 
-Stonekeep zna z nazwy usługi AI i analityki oraz 16 innych odbiorców, po pakiecie albo adresie: Stripe,
+Stonekeep zna z nazwy usługi AI i analityki oraz 19 innych odbiorców, po pakiecie albo adresie: Stripe,
 PayU, Przelewy24, GetResponse, MailerLite, Mailchimp, SMSAPI, Twilio, SendGrid, Resend, Mailgun, Postmark,
-Sentry, Google Analytics, Meta i pocztę (nodemailer, PHPMailer). Lista ze źródłem przy każdej pozycji jest
-w `packages/core/src/flows/paths/services.ts`. Gdy dane osobowe dostaje pakiet spoza listy, raport pyta
+Brevo, Mailjet, Sentry, Bugsnag, Google Analytics, Meta i pocztę (nodemailer, PHPMailer). Lista ze
+źródłem przy każdej pozycji jest w `packages/core/src/flows/paths/services.ts`. W PHP pakiet bywa wołany przez klasę
+bez przestrzeni nazw albo przez funkcję: `Segment::track(…)`, `Mixpanel::getInstance(…)->track(…)`,
+`PostHog::capture(…)`, `\Sentry\captureMessage(…)`. To też są odbiorcy, w `flows` i w `pr`. Gdy dane osobowe dostaje pakiet spoza listy, raport pyta
 o niego z nazwy: „nieznany odbiorca: pakiet X”. Na takie pytanie odpowiadasz wpisem w `targets`.
 
 ## Przed wydaniem nowej wersji
@@ -210,6 +225,40 @@ zawsze ten sam skrót, więc to nadal mogą być dane osobowe) i **usunięcie** 
 O każdym polu raport mówi, skąd wiadomo, że to dane osobowe: z mapy danych, z nazwy pola czy ze znanej
 funkcji platformy.
 
+O maskowaniu decyduje to, co zostaje z wartości, tak samo w `flows` i w `pr`:
+
+| Co robi kod                                                                                                 | Co mówi raport                          |
+| ----------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| zakrywa każdą cyfrę numeru (`replace(/\d/g, '*')`, `preg_replace('/\d/', '*', …)`) albo każdy znak wartości | nic: po osobie nic nie zostało          |
+| zostawia część: ostatnie cyfry, pierwszą literę, wszystko poza środkiem                                     | ścieżka z dopiskiem „maskowanie”        |
+| zakrywa jeden znak albo ucina najwyżej trzy znaki (`slice(1)`, `replace(/\d/, '*')`)                        | ścieżka bez maskowania: to cała wartość |
+| zakrywa cyfry w adresie e-mail albo w nazwisku                                                              | ścieżka bez maskowania                  |
+
+Numerem jest tu pole o kategorii telefonu albo o nazwie takiej jak `telefon`, `pesel`, `nip`, `iban`, `konto`,
+`karta`. Gdy ktoś zdejmie pełne zakrycie, `pr` pokaże to jako nową ścieżkę.
+
+Z adresu e-mail sama domena (`email.split('@')[1]`, `substr(strrchr($e, '@'), 1)`, `explode('@', $e)[1]`,
+`const [, domena] = email.split('@')`, `replace(/^.*@/, '')`) nie jest danymi osoby i raport o niej milczy. Część
+przed `@` (`split('@')[0]`) to nadal osoba. Stonekeep nie sprawdza, czy domena nie jest prywatna (`jan-kowalski.pl`).
+
+**Kod, który się nie wykona.** Stonekeep pomija gałąź pod stałą, która w kodzie ma jedną wartość: `const WLACZONE =
+false` w tym samym pliku albo zaimportowana, pole `Object.freeze({ … })` i `{ … } as const`, `const X = false`,
+`define('X', false)` i stała klasy w PHP. Nie pomija niczego, co może się zmienić bez zmiany kodu: zmiennej
+środowiskowej, ustawienia z pliku albo bazy, `let`, pola zwykłego obiektu, stałych serwera takich jak `WP_DEBUG`. Kod
+po `return` i `throw` też się nie wykona. Gdy ktoś zmieni stałą na `true`, ścieżki spod niej są dla `pr` nowe.
+
+**Funkcje, których nic nie wywołuje.** Funkcja modułu, która nie jest eksportowana i której nazwy nic w pliku nie
+używa, oraz metoda prywatna, której klasa nigdzie nie używa, mają w raporcie osobną część: „W funkcjach, których nic
+w projekcie nie wywołuje”. Te ścieżki nie liczą się do znalezionych, nie zatrzymują `--fail-on-new` i nie da się ich
+zaakceptować. W JSON są w polu `uncalled`. `pr` o nową taką ścieżkę pyta, a nie zatrzymuje zmiany, i podaje powód:
+„nic w projekcie nie wywołuje tej funkcji”. Ta sama ścieżka zatrzyma zmianę, gdy tylko coś zacznie tę funkcję
+wywoływać. Stonekeep patrzy na nazwę, nie na wywołanie: funkcja jest używana, gdy jej nazwa stoi gdziekolwiek poza nią
+samą, także w tekście (`add_action('init', 'funkcja')`, `[$this, 'metoda']`, `'Klasa@metoda'`). Za używane uznaje
+też metody z dekoratorem, metody o nazwach, które woła framework (`ngOnInit`, `onModuleInit`, `componentDidMount`),
+metody magiczne PHP, wszystkie metody prywatne w pliku, w którym nazwa metody powstaje w trakcie działania
+(`$this->$nazwa()`, `call_user_func`, `__call`, refleksja, `this[nazwa]()`), funkcje zwykłego skryptu strony
+i wszystkie funkcje PHP poza klasami.
+
 ## Gdzie kończy się to, co da się ustalić
 
 Raport ma część „Zakres analizy”. Wymienia w niej, z liczbą i miejscem w kodzie:
@@ -262,9 +311,9 @@ Znamy też miejsca, w których raport milczy albo mówi za mało. Sprawdź je sa
   Przy polach z mapy danych raport podaje wtedy nazwę zmiennej, a wpis w `targets` dla tej nazwy wystarcza, żeby `pr`
   nie zapytał o ten host;
 - adres domyślny podany inaczej, np. jako wartość domyślna parametru funkcji albo w schemacie biblioteki ustawień;
-- adres w innym pliku z ustawieniami serwera niż `.env`, np. w `docker-compose.yml`, w ustawieniach hostingu albo
-  w panelu. Stonekeep ich nie czyta, więc `pr` o nic wtedy nie pyta. To samo dotyczy pliku `.env`, którego nie ma
-  w repozytorium;
+- adres w ustawieniach hostingu, w panelu, w plikach Kubernetes albo w pliku `.env`, którego nie ma w repozytorium.
+  Stonekeep ich nie czyta, więc `pr` pyta wtedy tylko o nazwę zmiennej. Adres z `.env.example`, `docker-compose.yml`,
+  pliku `Dockerfile` i pliku CI czyta `pr`, a `flows` nie;
 - adres wpisany do zmiennej serwera obiektem, którego kod nie pokazuje, np. `Object.assign(process.env, wczytaj())`;
 - klient pakietu spoza listy, który dostaje adres później niż przy utworzeniu albo z ustawień, których kod nie
   pokazuje. Raport podaje wtedy nazwę pakietu, a nie host.
@@ -281,7 +330,8 @@ oraz PrestaShop z nazwy, a raport napisze, że samego sklepu nie czytał.
 Gdy trafia gdzieś cały obiekt i nie wiadomo, co w nim jest, np. `logger.info(req.body)`, raport pyta
 o to człowieka w części „Do sprawdzenia przez człowieka”.
 
-Analiza nie zestawia warunków ze sobą, więc może pokazać drogę, którą program nigdy nie pójdzie. Nie czyta
+Analiza nie zestawia warunków ze sobą, więc może pokazać drogę, którą program nigdy nie pójdzie. Wyjątkiem jest
+warunek, który jest stałą o jednej wartości w kodzie (zob. „Kod, który się nie wykona”). Nie czyta
 kodu bibliotek, szablonów Blade, Twig i Smarty ani konfiguracji serwera. Nie wie też, co odbiorca robi
 z danymi dalej.
 

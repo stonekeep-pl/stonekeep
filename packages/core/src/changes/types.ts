@@ -35,8 +35,12 @@ export interface Place extends Location {
   protection: Protection;
   /** Every step was followed. False: a function or a key on the way could not be read. */
   certain: boolean;
+  /** In a function that nothing in the project calls. Then `certain` is false. */
+  uncalled?: true | undefined;
   /** Written down by a person and not found in the code. */
   isDeclared?: true | undefined;
+  /** The step of a scenario of automation (n8n, Make) that hands the field over, by its name. */
+  step?: string | undefined;
 }
 
 /** One field that goes to one recipient, wherever that happens. */
@@ -53,6 +57,8 @@ export interface Transfer {
   model?: string | undefined;
   /** The value has no type in the code; only its name says which field it is. */
   likely?: true | undefined;
+  /** `likely`, and the name says the same grave category without any table: which table it is changes nothing. */
+  graveByName?: true | undefined;
   /** A column of the schema that nobody has assessed. */
   unassessed?: true | undefined;
   /** The object has no type in the code: its name says what it is. */
@@ -227,6 +233,8 @@ export interface ChangeItem {
   model?: string | undefined;
   /** Only the name of the value says that it is this field. */
   likely?: true | undefined;
+  /** See {@link Transfer.graveByName}. */
+  graveByName?: true | undefined;
   /** See {@link Transfer.untyped}. */
   untyped?: true | undefined;
   /** See {@link Transfer.unassessed}. */
@@ -235,7 +243,8 @@ export interface ChangeItem {
   sink?: Sink | undefined;
   ai?: true | undefined;
   recipient?: string | undefined;
-  location?: Location | undefined;
+  /** `step`: see {@link Place.step}. */
+  location?: (Location & { step?: string | undefined }) | undefined;
   /** Category, recipient, date, field id, protection or a setting. Never free text of people. */
   before?: string | undefined;
   after?: string | undefined;
@@ -249,6 +258,8 @@ export interface ChangeItem {
   isNewAnswer?: true | 'recipient' | undefined;
   /** False: part of the way could not be read. */
   certain?: boolean | undefined;
+  /** Every place of it is in a function that nothing in the project calls: why `certain` is false. */
+  uncalled?: true | undefined;
   /** For `unread-file`: why nobody has read it. */
   unread?: Pick<UnreadFile, 'reason' | 'name'> | undefined;
   /** For `unknown-recipient`: what makes the call, e.g. `fetch`. */
@@ -324,7 +335,16 @@ export interface ChangeReview {
   /** What this change brings. */
   items: ChangeItem[];
   /** What was there before. Never blocks; `problems` break a rule of today. */
-  history: { transfers: number; problems: ChangeItem[]; questions: ChangeItem[] };
+  history: {
+    transfers: number;
+    problems: ChangeItem[];
+    questions: ChangeItem[];
+    /**
+     * Ways of grave data to an outside recipient that were there before and that no decision covers: new,
+     * each would stop. Never blocks and is not printed; present only when there is one.
+     */
+    undecidedGrave?: ChangeItem[] | undefined;
+  };
   unchecked: Unchecked[];
   /** New columns that complete the record of a person: personal, and not asked about one by one. */
   record?: string[] | undefined;
