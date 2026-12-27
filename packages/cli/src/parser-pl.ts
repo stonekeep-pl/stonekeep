@@ -92,6 +92,27 @@ const SENTENCES: readonly (readonly [RegExp, (...parts: string[]) => string])[] 
     (f, what) => `${f}: „${what}” nie ma klamry zamykającej, więc pól nie odczytano`,
   ],
   [
+    /^Could not parse (.+?): the PHP is broken near line (\d+) \(.*\), so its tables were not read$/,
+    (f, l) => `${at(f, l)}: błąd składni PHP, więc tabel z tej migracji nie odczytano`,
+  ],
+  [
+    /^Could not parse (.+?): its tables were not read$/,
+    (f) => `${f}: nie udało się odczytać migracji, więc jej tabel nie odczytano`,
+  ],
+  [
+    /^Could not parse (.+?): the PHP is broken, so its entities were not read$/,
+    (f) => `${f}: błąd składni PHP, więc encji z tego pliku nie odczytano`,
+  ],
+  [
+    /^Could not parse (.+?): the XML is not well formed \(line (.+?)\), so its mapping was not read$/,
+    (f, l) => `${at(f, l)}: błąd w składni XML, więc tego mapowania nie odczytano`,
+  ],
+  [
+    /^Could not parse (.+?): the brackets of a table of Drizzle on line (.+?) never close, so it and what follows it were not read$/,
+    (f, l) =>
+      `${at(f, l)}: nawias tabeli Drizzle nie ma zamknięcia, więc tej tabeli i reszty pliku nie odczytano`,
+  ],
+  [
     /^Could not parse (.+?): it has syntax errors, so its fields were not read$/,
     (f) => `${f}: błędy składni, więc pól nie odczytano`,
   ],

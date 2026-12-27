@@ -75,6 +75,11 @@ export type BaselinkerConfig = z.output<typeof baselinkerConfigSchema>;
 type Order = Record<string, unknown>;
 type Found = Whose & { orders: Map<string, Order> };
 
+/**
+ * What stands in the error of a call that the provider answered with "ERROR". A part of the English
+ * sentence of HttpError ("... failed with ..."), like "network error"; not a reason why data stays at the service.
+ */
+const REFUSAL = 'a refusal of the provider';
 const PATH = '/connector.php';
 /** "A maximum of 100 orders are returned at a time." */
 const PAGE = 100;
@@ -145,7 +150,7 @@ class BaselinkerConnector implements SaasConnector {
       connector: this.name,
       operation: method,
       attempts: 1,
-      reason: 'a refusal of the provider',
+      reason: REFUSAL,
       ...(code !== undefined ? { code } : {}),
     });
   }

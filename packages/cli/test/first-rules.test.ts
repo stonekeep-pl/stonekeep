@@ -64,6 +64,9 @@ it('overrides written with the first map are not asked about; a later one is', a
   expect((await run('scan')).code).toBe(0);
   commit('ciszej');
   const later = await run('pr', '--base', 'v2');
-  expect(later.out).toContain('Zmieniono zasady kontroli: „config:overrides.zamowienia.email”');
+  // the setting is named in words since the report of a change says where it stands
+  expect(later.out).toContain(
+    'Zmieniono zasady kontroli: „ustawienie overrides.zamowienia.email w stonekeep.config.json”',
+  );
   expect(await released('v2', 'raport-2')).toContain('Zmieniono zasady kontroli');
 }, 240_000);

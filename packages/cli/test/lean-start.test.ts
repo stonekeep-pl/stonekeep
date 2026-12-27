@@ -113,7 +113,13 @@ describe('what a start loads', () => {
     expect(files).not.toContain('core/src/index.ts');
     // 0.9.0 loaded 33 files of its own; a version before this test loaded 109.
     // 46 with parsers/marks.ts: the scanner tells with it whether a file too large to parse is a schema.
-    expect(files.length).toBeLessThanOrEqual(46);
+    // 54 with the readers of Laravel migrations, Doctrine and Drizzle (five files in parsers/) and the PHP
+    // parser they share with the code analysis (flows/paths/php: ast, lexer, parser). A scan reads with them.
+    // of the code analysis itself nothing but its section of the settings
+    expect(
+      files.filter((f) => /\/flows\//.test(f) && !/\/flows\/(?:config\.ts$|paths\/php\/)/.test(f)),
+    ).toEqual([]);
+    expect(files.length).toBeLessThanOrEqual(54);
   });
 
   it.each([
