@@ -87,6 +87,28 @@ export const pluginCapabilitiesSchema = z
       .min(1),
     limitsPl: z.array(z.string().min(1)).min(1),
     /**
+     * What the contract check (`contract-check.ts`) saw on a real account of the provider: calls and
+     * answers the plugin relies on, sent by the check and not by the plugin. It raises no `verified`,
+     * which stays the answer to "against what was the implementation run".
+     */
+    contractSeen: z
+      .array(
+        z
+          .object({
+            on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+            /** Where, as the end of "założenia sprawdzono …". */
+            wherePl: z.string().min(1),
+            /** What was seen and what was not, in the smallest true words. No semicolon. */
+            scopePl: z
+              .string()
+              .min(1)
+              .regex(/^[^;]+$/),
+          })
+          .strict(),
+      )
+      .min(1)
+      .optional(),
+    /**
      * Whether the provider is a processor or a separate controller depends on the contract and the
      * service. Stonekeep never decides it, so this is the only allowed value.
      */

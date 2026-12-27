@@ -148,5 +148,13 @@ export const payuCapabilities: PluginCapabilities = {
     'Dokumentacja PayU zapisuje nazwę pola z numerem klienta na dwa sposoby (extCustomerId i ext_customer_id). Stonekeep wysyła oba.',
     'Sandbox PayU wydaje token także dla numeru klienta, którego nie zna, i odpowiada pustą listą (sprawdzone 2026-12-27; dokumentacja tego nie opisuje). Pusta lista kart dowodzi więc tylko tego, że pod tym numerem i adresem nie ma kart.',
   ],
+  contractSeen: [
+    {
+      on: '2026-12-27',
+      wherePl: 'na publicznym sandboksie PayU',
+      scopePl:
+        'logowanie, pusta lista kart wymyślonego klienta i odmowa usunięcia cudzego tokenu, bez usunięcia prawdziwego tokenu karty',
+    },
+  ],
   gdprRole: 'to_be_assessed',
 };

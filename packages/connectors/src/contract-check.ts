@@ -11,9 +11,10 @@
  * - without keys, or on an address that is not a test one, nothing is called, and the result says
  *   that nothing was checked. That is not a pass.
  *
- * It was run against the stand-ins of the tests, and on 2026-12-27 its PayU part against the public
- * sandbox point of sale that PayU's documentation gives to anybody. What it says about any other
- * provider is not known until somebody runs it there.
+ * It was run against the stand-ins of the tests, and on 2026-12-27 against two real accounts: its
+ * PayU part against the public sandbox point of sale that PayU's documentation gives to anybody,
+ * and the part of Fakturownia about clients against a trial account of the owner. The part of
+ * Fakturownia about invoices, and every other provider, is not known until somebody runs it there.
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { ASSUMPTIONS } from './assumptions.js';

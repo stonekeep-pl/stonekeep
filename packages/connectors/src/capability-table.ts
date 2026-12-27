@@ -334,7 +334,12 @@ export function howCheckedPl(type: string, c: PluginCapabilities | undefined): s
       ? 'prawdziwe konto: tak'
       : used.includes('sandbox')
         ? 'prawdziwe konto: tylko środowisko testowe dostawcy'
-        : 'prawdziwe konto: dotąd nie',
+        : c.contractSeen === undefined
+          ? 'prawdziwe konto: dotąd nie'
+          : // The check sent the calls, not the plugin: that difference is said every time.
+            `prawdziwe konto: sam program dotąd nie, a same założenia sprawdzono ${c.contractSeen
+              .map((s) => `${s.on} ${s.wherePl} (${s.scopePl})`)
+              .join(' oraz ')}`,
   ];
   return parts.join('; ');
 }

@@ -1,8 +1,9 @@
 /**
  * What each connector takes for granted about its provider, and what the provider's public
  * documentation said about it on the day it was read. Nothing here was seen on a real account, but
- * for the rows of PayU that say so: those were seen on its public sandbox on 2026-12-27. The contract
- * check (`contract-check.ts`) is what can show the rest, and its result is a file, not this list.
+ * for the rows that say so: those of PayU on its public sandbox, and those of Fakturownia about
+ * clients on a trial account, both on 2026-12-27. The contract check (`contract-check.ts`) is what
+ * can show the rest, and its result is a file, not this list.
  *
  * `confirmed`: the page says so. `contradicted`: the page says otherwise; `repair` names what was
  * changed. `not_documented`: the pages that were read do not say; `guard` names what keeps a wrong
@@ -726,7 +727,7 @@ export const ASSUMPTIONS: Readonly<Record<string, readonly Assumption[]>> = {
       'not_documented',
       FA,
       'The search by e-mail compares the whole address',
-      'Every card is compared here',
+      'Seen on a trial account on 2026-12-27: a part of the address found nothing. Every card is compared here all the same',
     ],
     ['client_calls', 'confirmed', FA, 'GET, PUT with { client } and DELETE on /clients/{id}.json'],
     [
@@ -734,14 +735,14 @@ export const ASSUMPTIONS: Readonly<Record<string, readonly Assumption[]>> = {
       'not_documented',
       FA,
       'What a deletion answers, and what it does to a client with invoices',
-      'A card with invoices is never deleted, and the card is read again afterwards',
+      'Seen on a trial account on 2026-12-27 for a client without invoices: 200. A card with invoices is never deleted, and the card is read again afterwards',
     ],
     [
       'missing_client',
       'not_documented',
       FA,
       'A card that is not there answers 404',
-      'A deletion counts only when the search does not find the card either',
+      'Seen on a trial account on 2026-12-27 after a deletion. A deletion counts only when the search does not find the card either',
     ],
     [
       'client_fields',
