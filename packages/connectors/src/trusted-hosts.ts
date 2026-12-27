@@ -19,8 +19,14 @@ const OF_PROVIDER: ReadonlyMap<string, readonly string[]> = new Map([
   ['fakturownia', ['.fakturownia.pl']],
 ]);
 
-/** `.test` and `.localhost` are reserved: no server on the internet has such a name. */
-const THIS_COMPUTER = ['127.0.0.1', '[::1]', 'localhost', '.localhost', '.test'];
+/** Written exactly so: `localhost.` with a dot is asked of the DNS server on some systems. */
+const THIS_COMPUTER = ['127.0.0.1', '[::1]', 'localhost'];
+
+/**
+ * Names for stand-ins that nobody can register. They are still asked of the DNS server, and a server of the
+ * network may answer, so they need https: no public authority gives a certificate for such a name.
+ */
+const FOR_STAND_INS = ['localhost', '.localhost', '.test'];
 
 const fits = (host: string, allowed: readonly string[]): boolean =>
   allowed.some((a) => (a.startsWith('.') ? host.endsWith(a) : host === a));
@@ -52,9 +58,9 @@ export function refuseForeignHosts(
       return; // the schema of the plugin says what is wrong with it
     }
     const host = plain(url.hostname);
-    if (fits(host, THIS_COMPUTER)) return;
+    if (THIS_COMPUTER.includes(url.hostname)) return;
     const where = `saas[${i}] (${String(type)})`;
-    if (!fits(host, provider) && !trusted.includes(host))
+    if (!fits(host, provider) && !fits(host, FOR_STAND_INS) && !trusted.includes(host))
       throw new StonekeepError(
         'CONFIG',
         `${where}: ${host} is not an address of this provider, so the key was not read and nothing was sent. ` +
