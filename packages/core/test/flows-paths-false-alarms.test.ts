@@ -510,3 +510,40 @@ export function f(lista: Klient[], n: number) {
     ]);
   });
 });
+
+describe('a cover that covers nothing, and a piece that is still the person', () => {
+  it('every character that is no digit, and a pattern that is a written text', async () => {
+    const { ways } = await read({
+      'a.ts': TS(`  console.log(k.telefon.replace(/\\D/g, '*'));
+  console.log(k.telefon.replace('\\\\d', '*'));
+  console.log(k.email.replace(/\\D/g, '*'));
+  console.log(k.telefon.replace(/\\d/g, '*'));`),
+      'a.php': PHP(`  error_log(preg_replace('/\\D/', '*', $t));
+  error_log(str_replace('\\d', '*', $t));
+  error_log(substr_replace($t, str_repeat('*', strlen($t) - 4), 0, -4));`),
+    });
+    expect(ways).toEqual([
+      '3: telefon -> console',
+      '4: telefon -> console',
+      '5: email -> console [mask]',
+      '5: telefon -> error_log',
+      '6: telefon -> error_log',
+      '7: telefon -> error_log [mask]',
+    ]);
+  });
+
+  it('`strtok` and what `preg_match` found', async () => {
+    const { ways } = await read({
+      'a.php': PHP(`  error_log(strtok($e, '@'));
+  if (preg_match('/^(.+)@(.+)$/', $e, $m)) { error_log($m[1]); }
+  if (preg_match('/@(.+)$/', $e, $d)) { error_log($d[1]); }
+  preg_match_all('/\\d+/', $t, $n);
+  error_log($n[0][0]);`),
+    });
+    expect(ways).toEqual([
+      '5: email -> error_log',
+      '6: email -> error_log',
+      '9: telefon -> error_log',
+    ]);
+  });
+});

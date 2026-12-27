@@ -238,13 +238,16 @@ O maskowaniu decyduje to, co zostaje z wartości, tak samo w `flows` i w `pr`:
 | zostawia część: ostatnie cyfry, pierwszą literę, wszystko poza środkiem                                     | ścieżka z dopiskiem „maskowanie”        |
 | zakrywa jeden znak albo ucina najwyżej trzy znaki (`slice(1)`, `replace(/\d/, '*')`)                        | ścieżka bez maskowania: to cała wartość |
 | zakrywa cyfry w adresie e-mail albo w nazwisku                                                              | ścieżka bez maskowania                  |
+| zakrywa w numerze wszystko poza cyframi (`replace(/\D/g, '*')`, `preg_replace('/\D/', '*', …)`)             | ścieżka bez maskowania: cyfry zostały   |
+| szuka napisanego tekstu, a nie wzorca (`replace('\\d', '*')`, `str_replace('\d', '*', …)`)                  | ścieżka bez maskowania                  |
 
 Numerem jest tu pole o kategorii telefonu albo o nazwie takiej jak `telefon`, `pesel`, `nip`, `iban`, `konto`,
 `karta`. Gdy ktoś zdejmie pełne zakrycie, `pr` pokaże to jako nową ścieżkę.
 
 Z adresu e-mail sama domena (`email.split('@')[1]`, `substr(strrchr($e, '@'), 1)`, `explode('@', $e)[1]`,
 `const [, domena] = email.split('@')`, `replace(/^.*@/, '')`) nie jest danymi osoby i raport o niej milczy. Część
-przed `@` (`split('@')[0]`) to nadal osoba. Stonekeep nie sprawdza, czy domena nie jest prywatna (`jan-kowalski.pl`).
+przed `@` (`split('@')[0]`, `strtok($e, '@')`) to nadal osoba, a to, co znalazł `preg_match($wzorzec, $e, $m)`, jest
+kawałkiem adresu, chyba że wzorzec zaczyna się od `@`. Stonekeep nie sprawdza, czy domena nie jest prywatna (`jan-kowalski.pl`).
 
 **Kod, który się nie wykona.** Stonekeep pomija gałąź pod stałą, która w kodzie ma jedną wartość: `const WLACZONE =
 false` w tym samym pliku albo zaimportowana, pole `Object.freeze({ … })` i `{ … } as const`, `const X = false`,

@@ -189,6 +189,16 @@ Three kinds of real paths that an outside reviewer found missing. The rules are 
   before, and nothing when it has none. `analysePaths` learns the tables from `unassessed.described`
   (`describedTables(scan)`); without it nothing is asked.
 
+### Flows: covers that cover nothing, pieces that are still the person
+
+- A pattern for everything but digits (`replace(/\D/g, '*')`, `preg_replace('/\D/', '*', …)`) leaves every digit of
+  a number: listed without "maskowanie". A written text in place of a pattern (`replace('\\d', '*')`,
+  `str_replace('\d', '*', …)`) covers no digit: also without. `substr_replace($k, str_repeat('*', …), 0, -4)` is a
+  mask of a part and listed with "maskowanie"; it was listed as the whole value.
+- `strtok($email, '@')` is the part with the person; it was an unknown call. What `preg_match($pattern, $text, $m)`
+  and `preg_match_all` found is a piece of the text; `$m[0]` was nothing. A pattern that begins at the `@` finds the
+  domain.
+
 ### Flows: what the code settles, across files
 
 - **A comparison of two constants settles a branch.** `if (TRYB === Tryb.Pelny)` with `const TRYB = Tryb.Cichy`, also
