@@ -34,9 +34,9 @@ export interface ExportManifest {
   /** Rows in this copy that also point at other people, with the columns that do. To be read before it is given out. */
   alsoOthers?: { table: string; rows: number; columns: string[] }[];
   /**
-   * Only in a copy made from MongoDB: how far the reading of that database was checked (`CHECKED` of
-   * `mongo/driver.ts`). It was never run against a real server, so the copy is to be compared with the
-   * database by a person.
+   * Only in a copy made from MongoDB: how far the reading of that database was checked (`checkedFor` of
+   * `mongo/driver.ts`): on which real server and with which drivers, what was not checked, and that this
+   * server is another version, where it is.
    */
   checked?: string;
   tables: { table: string; rows: number; files: string[] }[];

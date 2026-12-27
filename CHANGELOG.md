@@ -1015,24 +1015,28 @@ PostgreSQL, MySQL and MariaDB.
     `INSTEAD OF` trigger or through a table between, makes the plan refuse: such a run could only be rolled back.
     Its body is read as tokens, so a comment or a text with the name of the index in it refuses nothing, and only
     a trigger the run really fires counts: an `UPDATE` trigger does not stop a pure deletion.
-- **`stonekeep mongo schema|find|export`: MongoDB, not checked on a real server.** Through the `mongodb` driver
-  the user installs (named in no package.json of Stonekeep and never downloaded; written for versions 6 and 7): collections, names and types of fields from a sample and
-  never a value, the documents of one person by the keys of `stonekeep.mongo.yaml`, and a ZIP copy. A document that
-  two people share, a key kept in another type and a collection the config does not name are questions, and the
-  result then says that it is not whole. `stonekeep mongo delete` refuses, and no request can be closed through
-  MongoDB: the manifest of such a copy carries „nie sprawdzono na prawdziwym serwerze”, and in a folder with
+- **`stonekeep mongo schema|find|export`: MongoDB, checked on one real server.** Through the `mongodb` driver the
+  user installs (named in no package.json of Stonekeep and never downloaded; versions 6, 7 and 8): collections,
+  names and types of fields from a sample and never a value, the documents of one person by the keys of
+  `stonekeep.mongo.yaml`, and a ZIP copy. A document that two people share, a key kept in another type and a
+  collection the config does not name are questions, and the result then says that it is not whole.
+- **What it was run against:** MongoDB 8.3.18 (image `mongo:8`, access control on) on 2026-12-27, with invented
+  data, 34 of 34 checks of `tools/mongo-proof/run.mjs` with each of the drivers 8.0.0 (Node.js 24.22.3), 7.10.1 and
+  6.22.0 (Node.js 22.23.5); the database was unchanged afterwards and only readings reached it. Beside the script:
+  fields with several types, `null` against a missing field, an ObjectId kept as text, `$sample`, views, time
+  series, a validator, `maxTimeMS` ending a reading of 1.5 million documents, a role without one collection (stops
+  with code 13 and copies nothing), a replica set of one member with each `readPreference`, TLS with a CA of its
+  own, a document of 16 MB whole in the copy, field names with dots and dollars.
+- **Not shown:** other versions of the server, a replica set of several members, failover, sharding, `mongodb+srv`
+  addresses, Atlas. Every output, the field `checked` of the JSON and the manifest of a copy say what was checked
+  and what was not. A server that gives another version than 8.3.18 is told so in every output.
+- `stonekeep mongo delete` refuses, and no request can be closed through MongoDB: in a folder with
   `stonekeep.mongo.yaml` neither `delete --require-closable` nor `request-status` says that a request can be
-  closed. See [mongodb.md](packages/docs/mongodb.md).
-- **MongoDB was run with the official driver 8.0.0**, over a socket, against a local imitation of the wire protocol,
-  which is not a server. The drivers 6 and 7 are taken too and were never run; every output and the field `checked`
-  say exactly that. `schema`, `find` and `export` print what they print with the stand-in, and only readings arrive at
-  the other side. What the driver showed is corrected: a time limit given beside a command was dropped without a
-  word, nothing ended the wait for a server that went silent, 64-bit integers read as two types depending on their
-  size, and `Code`, `DBRef`, `MinKey` and `MaxKey` stood in a copy as "[object Object]".
+  closed. This is a decision and not a missing test. See [mongodb.md](packages/docs/mongodb.md).
 - The driver 8 needs Node.js 22.24: on an older Node.js it is refused before it is loaded, and the sentence about a
   missing package names a driver that runs on the Node.js at hand (`npm install mongodb@8`, or `@7`).
-- `tools/mongo-proof/run.mjs`: one command for the first run against a real, disposable MongoDB server with invented
-  data; it shows that the database is unchanged. Not yet run against a server.
+- `tools/mongo-proof/run.mjs`: one command for a run against a real, disposable MongoDB server with invented data;
+  it refuses any address but this computer unless told otherwise.
 - **SQL Server**: only its T-SQL files are read. The engine does not connect to it; the plan and the size of that
   work are in [sqlserver.md](packages/docs/sqlserver.md). The same holds for Snowflake and BigQuery, without a plan.
 - **`stonekeep init`** says one paragraph more where the project shows SQLite or MongoDB, and nothing new elsewhere.

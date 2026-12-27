@@ -27,7 +27,7 @@
 - [Bazy danych](bazy.md) (PL): wszystkie bazy w jednej tabeli, co działa, jak to sprawdzono, czego program odmawia
 - [MySQL i MariaDB](mysql.md) (PL): sprawdzone wersje, prawa konta, czego program odmawia
 - [SQLite](sqlite.md): reading, copy, plan and `delete --apply` on a file (Linux and Windows); what is left to do after a run; the write path and its proof
-- [MongoDB](mongodb.md): `stonekeep mongo`, written against a stand-in driver, not checked on a real server
+- [MongoDB](mongodb.md): `stonekeep mongo`, reads only; checked on one real server (MongoDB 8.3.18), and what was not shown
 - [SQL Server](sqlserver.md): T-SQL files are read; the plan and the size of the work for the engine
 - [PrestaShop](prestashop.md) (PL): podgląd i kopia danych klienta, co zostawia moduł RODO
 - [SaaS connectors](connectors.md): Stripe, Auth0, PayU, Przelewy24, Mailchimp, GetResponse, Fakturownia, secrets, retries, the deletion orchestrator

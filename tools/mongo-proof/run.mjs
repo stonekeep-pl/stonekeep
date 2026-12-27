@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * The first run of `stonekeep mongo` against a REAL MongoDB server, with invented data.
+ * A run of `stonekeep mongo` against a REAL MongoDB server, with invented data.
  *
- * Until this has run somewhere, the command is checked only with the official driver against a local
- * imitation of the wire protocol, which is not a server. This script is the missing run: it makes a
+ * It ran on 2026-12-27 against MongoDB 8.3.18 with the drivers 8.0.0, 7.10.1 and 6.22.0, 34 of 34 each
+ * (`packages/docs/mongodb.md`). It is here for a server or a driver that was not run yet: it makes a
  * database of its own on a disposable server, fills it with an invented shop, runs `schema`, `find` and
  * `export` through the command itself, compares what they say with what the script knows it wrote, and
  * shows that the database is the same afterwards.
@@ -551,7 +551,7 @@ try {
   const manifest = file('manifest.json') === '' ? {} : JSON.parse(file('manifest.json'));
   check(
     'the manifest says how far the reading of MongoDB was checked, and that the copy is not whole',
-    manifest.checked === mongo.CHECKED && manifest.complete === false,
+    manifest.checked === mongo.checkedFor(info.version) && manifest.complete === false,
     String(manifest.checked),
   );
   const [her] = rows('data/klienci.json');
@@ -598,8 +598,13 @@ try {
     `${String(leaked.length)} of them`,
   );
   check(
-    'every output says what was checked and what was not',
-    [schemaText, findText, exported].every((r) => r.out.includes(mongo.NOT_CHECKED_PL)),
+    'every output says what was checked and what was not, and that this server is another version where it is',
+    [schemaText, findText, exported].every(
+      (r) =>
+        r.out.includes(mongo.CHECKED_PL) &&
+        r.out.includes('Ten serwer podaje') === (info.version !== mongo.CHECKED_SERVER) &&
+        r.out.includes(mongo.otherServerPl(String(info.version)) ?? ''),
+    ),
   );
   const refused = await stonekeep(['delete', '--subject-env', 'OSOBA', '--apply'], readerUrl);
   check('delete is refused with 5', refused.exit === 5);
@@ -676,7 +681,7 @@ try {
   if (failed.length === 0 && unproven.length === 0)
     say(
       `ALL ${String(results.length)} CHECKS PASSED on MongoDB ${String(info.version)} with mongodb ${String(manifestOfDriver.version)}, Node.js ${process.versions.node}, ${new Date().toISOString().slice(0, 10)}.\n` +
-        'Write this line into packages/docs/mongodb.md. It is the first run against a real server.',
+        'Keep this line: packages/docs/mongodb.md lists the runs on a real server, and a server or driver that is not there yet is news.',
     );
   else
     say(

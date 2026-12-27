@@ -328,7 +328,13 @@ function shuffled<T>(items: readonly T[]): T[] {
 
 export function standIn(
   databases: Record<string, Record<string, StandInCollection | Doc[]>>,
-  server: { unreachable?: boolean; refusesBuildInfo?: boolean; refusesList?: Error } = {},
+  server: {
+    unreachable?: boolean;
+    refusesBuildInfo?: boolean;
+    refusesList?: Error;
+    /** What `buildInfo` says. Without it 7.0.14, which is not the version the adapter was checked on. */
+    version?: string;
+  } = {},
 ): StandIn {
   const calls: StandIn['calls'] = [];
   const clients: StandIn['clients'] = [];
@@ -480,7 +486,7 @@ export function standIn(
                   'Unauthorized',
                   'not authorized on admin to execute buildInfo',
                 );
-              return { ok: 1, version: '7.0.14' };
+              return { ok: 1, version: server.version ?? '7.0.14' };
             }
             throw new Error(`the stand-in was asked to run the command ${String(name)}`);
           });
