@@ -17,7 +17,7 @@ import { own } from './own.js';
 import type ts from 'typescript';
 import { eventKey, queueKey } from './channels.js';
 import { regexSays } from './cuts.js';
-import { unusedInSource } from './unused.js';
+import { NO_ASIDE, unusedInProject, type Aside } from './unused.js';
 import { FlowBudgetError } from '../internal.js';
 import type { TypeScript } from '../internal.js';
 import type { FlowConfigWarning } from '../types.js';
@@ -51,6 +51,8 @@ export interface TsFrontOptions {
   /** Components whose text holds more than their script: the script alone. */
   scriptOf?: ReadonlyMap<string, string> | undefined;
   ts: TypeScript;
+  /** What the files that are not followed say: see `unused.ts`. */
+  aside?: (() => Aside) | undefined;
   files: readonly SourceText[];
   /** All paths of the project, for resolving imports. */
   known: ReadonlySet<string>;
@@ -208,13 +210,18 @@ export function lowerTypeScript(options: TsFrontOptions): {
       tooDeep.push(info.file);
     }
   const modules = new ModelModules(options);
+  // a file that was not read may name anything: then nothing counts as unreached
+  const isWhole = syntaxErrors.length + tooDeep.length + late.length === 0;
+  const unused = isWhole
+    ? unusedInProject(ts, [...good.values()], checker, options.aside ?? NO_ASIDE)
+    : new Set<ts.Node>();
   const lowered = new Map<string, FileLowering>();
   for (const info of inOrder(good)) {
     if (options.isLate(1)) {
       late.push(info.file);
       continue;
     }
-    const lowering = new FileLowering(options, checker, info, resolver, good, modules);
+    const lowering = new FileLowering(options, checker, info, resolver, good, modules, unused);
     try {
       lowering.run();
       lowered.set(info.file, lowering);
@@ -632,6 +639,7 @@ class FileLowering {
     private readonly resolver: ImportResolver,
     private readonly all: ReadonlyMap<string, FileInfo>,
     private readonly modules: ModelModules,
+    unused: ReadonlySet<ts.Node>,
   ) {
     this.ts = options.ts;
     this.file = info.file;
@@ -639,7 +647,7 @@ class FileLowering {
     this.lang = /\.[cm]?tsx?$/.test(compiled(info.file)) ? 'ts' : 'js';
     this.starts = info.source.getLineStarts();
     this.exportsSym = `exports:${info.file}`;
-    this.unused = unusedInSource(options.ts, info.source, info.file);
+    this.unused = unused;
   }
 
   run(): void {

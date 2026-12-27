@@ -547,6 +547,30 @@ nothing. Each kind has its rule in [flows.md](packages/docs/flows.md#co-jest-śl
   names of frameworks, PHP magic methods, every private method of a file with a computed call (`$this->$x()`,
   `call_user_func`, `__call`, reflection, `this[x]()`), the functions of a plain page script and all PHP functions
   outside classes.
+- **An outside host that the repository names stops, however the change hides it.** `.env.production`, `.env.prod`
+  and `.env.staging`, and any file that compose loads with `env_file`, say what runs on the server as compose does:
+  grave data to their host stop the change. An `.env` of one machine no longer takes away what compose, CI or a file
+  for the server says. A change that rewrites the pattern to `localhost` while the code sends keeps the host the
+  repository named before. `PARTNER_HOST=api.partner.example` is read when the name of the variable ends in `HOST`,
+  `HOSTNAME`, `DOMAIN` or `SERVER`. An example value (`example.com`, `twoja-domena.pl`, an inner address) still only
+  asks.
+- **`pr` does not report a call that a constant closes.** A new outside address under `if (FLAG)` with a constant
+  `false` of the same file or an imported one, a member of `{…} as const` or `Object.freeze({…})`, or after
+  `if (!FLAG) return;`, was shown as an unknown recipient though `flows` followed nothing there.
+- **A named recipient and its host are one line.** A new path to a recipient that the settings name for a variable
+  was listed twice when `.env.example` gave the variable a host in the same change.
+- **A function is "not called" only where nothing could reach it.** An outside review reached a private method from
+  running code in ways the rule did not see, and `pr` asked where it had to stop. The burden of proof is turned
+  round: a private method is in use as soon as its name stands anywhere in the project (code, any text, a template of
+  Angular, Vue, Twig or EJS, settings in JSON, YAML or XML, a test), a name is computed on an object that may be of
+  its class (`x[name]()`, `Reflect`, `prototype`, `Proxy`; on an untyped object: the rule is off for the project), its
+  class has a decorator other than a lone `@Injectable()` of NestJS or Angular, is built on by a function call, or an
+  object of it goes to a package, to an untyped parameter or through a cast. In PHP reflection, `Closure::bind`,
+  `bindTo` and `->call()` anywhere switch the rule off for the project; a computed call or callable and `__call`
+  open the file and, across `use`, the trait and the classes that use it; an attribute or an annotation keeps its
+  method. In Python any `getattr`, `dir`, `vars`, `__dict__`, `inspect` or `importlib` in the project switches the
+  rule off; a class with a decorator, a metaclass or a base from a package keeps its methods. A code file that could
+  not be read leaves nothing "not called". 62 attacks are in `flows-paths-reached.test.ts` and `py-reached.test.ts`.
 - **PHP packages called by a class or a function are recipients in `flows` too.** `Segment::track(…)`,
   `Mixpanel::getInstance(…)->track(…)`, `PostHog::capture(…)`, `\Sentry\captureMessage(…)`, `Bugsnag::notifyError(…)`;
   `pr` reported them, `flows` only noted an unknown call. New in the list: Bugsnag, Brevo, Mailjet, and the PHP

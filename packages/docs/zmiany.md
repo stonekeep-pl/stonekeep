@@ -258,13 +258,24 @@ odbiorcy.
 
 - Wartość przykładowa niczego nie dowodzi: `example.com` i inne nazwy zastrzeżone, `localhost`, nazwa usługi
   z `docker-compose`, adres wewnętrzny, `twoja-domena.pl`. Wtedy program pyta o nazwę zmiennej, jak dotąd.
-- Zmiennej, którą ustawia plik `.env` serwera, to nie dotyczy. O niej decyduje ten plik i program nadal tylko pyta.
+- Plik, który mówi, co działa na serwerze, liczy się tak samo jak `docker-compose`: `.env.production`, `.env.prod`,
+  `.env.staging` oraz każdy plik, który `docker-compose` wczytuje przez `env_file`, jakkolwiek się nazywa. Zewnętrzny
+  host z takiego pliku zatrzymuje zmianę przy danych szczególnie wrażliwych.
+- Plik jednego komputera (`.env`, `.env.local`, `.env.development`) niczego nie przesądza. Gdy ustawia zmienną,
+  którą zna tylko wzór `.env.example`, program nadal tylko pyta, bo nie wiadomo, który plik wygra. Tego, co mówi
+  `docker-compose`, CI albo plik dla serwera, taki plik nie znosi.
+- Zmiana, która usuwa adres z ustawień albo zamienia go na `localhost`, nie robi z odbiorcy nieznanego. Jeśli żaden
+  plik nie podaje dla zmiennej innego zewnętrznego hosta, liczy się ten sprzed zmiany.
+- Zmienna z samą nazwą hosta (`PARTNER_HOST=api.partner.example`, w kodzie `` `https://${process.env.PARTNER_HOST}/…` ``)
+  jest czytana, gdy jej nazwa kończy się na `HOST`, `HOSTNAME`, `DOMAIN` albo `SERVER`.
+- Odbiorca, którego ustawienia projektu nazywają dla tej zmiennej, i host, który podaje dla niej plik, to w nowej
+  ścieżce jeden wiersz, pod nazwą z ustawień. Gdy ścieżka już była, a zmienia się tylko adres, program pyta o host.
 - Z pliku program bierze nazwę zmiennej i nazwę hosta. Nie pokazuje reszty adresu, haseł ani kluczy.
 - Sekretu CI (`${{ secrets.X }}`) i wartości złożonej z innych zmiennych program nie zna.
 
 Czego tu nadal nie ma: plików Kubernetes i Helm, ustawień w panelu hostingu, skryptów PowerShell i `.bat`, skryptu,
 który dostaje adres albo plik jako argument, poczty i potoków (`pg_dump | curl`) wewnątrz polecenia zapisanego w kodzie,
-zmiennej z samą nazwą hosta bez `https://`, scenariuszy Zapiera, Pipedream i Power Automate.
+scenariuszy Zapiera, Pipedream i Power Automate.
 
 ## GitHub Actions
 
@@ -413,6 +424,9 @@ otworzy, a polecenie powie, kto według niego odpowiedział.
 - Funkcji, których nic w projekcie nie wywołuje, `pr` nie pomija. O nową ścieżkę w takiej funkcji pyta z powodem „nic
   w projekcie nie wywołuje tej funkcji” i nie zatrzymuje zmiany, także gdy ścieżka łamie zakaz. Zatrzyma ją zmiana,
   która zacznie tę funkcję wywoływać.
+  Za niewywoływaną `pr` uznaje funkcję tylko wtedy, gdy nic w projekcie nie mogło do niej dotrzeć. Refleksja, nazwa
+  wyliczana w trakcie działania, szablon, plik ustawień, dekorator klasy czy cecha PHP wystarczą, żeby ścieżka liczyła
+  się jak każda inna i zatrzymała zmianę. Pełna lista jest w [flows.md](flows.md#co-jest-śledzone).
 - Włożenie zadania do własnej kolejki (Bull, BullMQ, Agenda, pg-boss, Laravel, Symfony Messenger, Action Scheduler)
   nie jest dla `pr` nowym odbiorcą. Liczy się to, co z zadaniem robi worker. Workera z innego repozytorium `pr` nie
   widzi.

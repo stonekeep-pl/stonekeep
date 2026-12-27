@@ -48,11 +48,14 @@ import {
 import { patternSays } from './cuts.js';
 import { parsePython } from './py/parser.js';
 import { unusedPython } from './py/unused.js';
+import type { Aside } from './unused.js';
 import { PY, PyProject, topNames, type ModuleNames, type Ref } from './py/project.js';
 import { isSelect, readSql, SQL_HOLE } from './sql-read.js';
 import { literalFacts, type SourceText } from './ts-front.js';
 
 export interface PyFrontOptions {
+  /** What the files that are not followed say: see `unused.ts`. */
+  aside?: (() => Aside) | undefined;
   files: readonly SourceText[];
   /** Every Python file of the project, also one that is left out or cannot be read. */
   all?: readonly string[] | undefined;
@@ -191,7 +194,9 @@ export function lowerPython(options: PyFrontOptions): {
       else throw error;
     }
   }
-  shared.unused = unusedPython(trees);
+  // a file that was not read may name anything: then nothing counts as unreached
+  if (syntaxErrors.length + tooDeep.length + late.length === 0)
+    shared.unused = unusedPython(trees, options.aside);
   for (const l of parsed) {
     if (options.isLate(1)) {
       late.push(l.file);

@@ -27,6 +27,17 @@ export interface EnvAddress {
   line: number;
 }
 
+/**
+ * `PARTNER_HOST=api.partner.example`: a variable that by its name holds a host, and a value that is a name of
+ * the public network and nothing more. The code puts `https://` before it.
+ */
+export function bareHost(name: string, value: string): string | undefined {
+  if (!/(?:HOST(?:NAME)?|DOMAIN|DOMENA|FQDN|SERVER|SERWER)$/i.test(name)) return undefined;
+  const [, host] =
+    /^([a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})(?::\d{1,5})?$/i.exec(value.trim()) ?? [];
+  return host?.toLowerCase();
+}
+
 /** The variables of the file that hold an address whose host is written out. The last one of a name counts. */
 export function envAddresses(text: string): EnvAddress[] {
   const found = new Map<string, EnvAddress>();
@@ -36,7 +47,7 @@ export function envAddresses(text: string): EnvAddress[] {
     if (name === undefined || rest === undefined) continue;
     const quoted = /^(["'])(.*?)\1/.exec(rest)?.[2];
     const value = quoted ?? rest.replace(/\s+#.*$/, '').trim();
-    const host = hostOf([value])?.host;
+    const host = hostOf([value])?.host ?? bareHost(name, value);
     // a later line without an address takes the earlier one away
     if (host === undefined || host === '') found.delete(name);
     else found.set(name, { name, host, line: i + 1 });
@@ -72,11 +83,14 @@ type Targets = Readonly<
 /**
  * The paths that leave through such a variable, said once more for the host of the file. `used`: the
  * changes that a path goes through; the others lead somewhere, and no data of a person was found on the way.
+ * `isNew`: the path itself comes with this change. Then the recipient that the settings name for the
+ * variable and the host that a file gives it are one question about one recipient, and are said once.
  */
 export function findingsThroughEnv(
   findings: readonly PathFinding[],
   changes: readonly EnvChange[],
   targets: Targets,
+  isNew: (finding: PathFinding) => boolean = () => false,
 ): { findings: PathFinding[]; used: EnvChange[] } {
   const out: PathFinding[] = [];
   const used = new Set<EnvChange>();
@@ -93,6 +107,9 @@ export function findingsThroughEnv(
       used.add(c);
       // the settings say who this host is, and it is the one that gets the field already
       if ((recipient.host ?? recipient.name) === (named?.name ?? c.host)) continue;
+      // asked about under the name of the settings already, for the first time: the same recipient
+      if (recipient.basis === 'configuration' && recipient.name === declared?.name && isNew(f))
+        continue;
       out.push({
         ...f,
         id: `${f.id}|${c.host}`,

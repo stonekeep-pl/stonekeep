@@ -297,7 +297,8 @@ function callsOf(
   walk(ts, ctx.sourceFile, (node) => {
     tick();
     if (!ts.isCallExpression(node) && !ts.isNewExpression(node)) return undefined;
-    const way = networkCall(ctx, node);
+    // a call under a constant that is `false` never runs: `flows` follows no path through it either
+    const way = neverRuns(ctx, node) ? undefined : networkCall(ctx, node);
     const found = way && undescribed(ctx, way, node, settled, hostsBefore);
     if (found) {
       const around = surroundings(ts, node);
@@ -320,6 +321,101 @@ function callsOf(
     return undefined;
   });
   return out.sort((a, b) => a.at - b.at);
+}
+
+/**
+ * What a condition is, when a constant of the code settles it: `false`, `true`, a `const` that holds one in
+ * this file or an imported one, a member of `{…} as const` or `Object.freeze({…})`, and `!`, `&&`, `||` of
+ * these. Never a variable of the server, a `let` or a member of a plain object: those can change.
+ */
+function truthOf(ctx: NetworkContext, expression: ts.Expression, depth = 0): boolean | undefined {
+  const { ts } = ctx;
+  if (depth > 8) return undefined;
+  const e = unwrap(ts, expression);
+  if (e.kind === ts.SyntaxKind.TrueKeyword) return true;
+  if (e.kind === ts.SyntaxKind.FalseKeyword) return false;
+  if (ts.isPrefixUnaryExpression(e) && e.operator === ts.SyntaxKind.ExclamationToken) {
+    const inner = truthOf(ctx, e.operand, depth + 1);
+    return inner === undefined ? undefined : !inner;
+  }
+  if (ts.isBinaryExpression(e)) {
+    const and = e.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken;
+    if (!and && e.operatorToken.kind !== ts.SyntaxKind.BarBarToken) return undefined;
+    const [l, r] = [truthOf(ctx, e.left, depth + 1), truthOf(ctx, e.right, depth + 1)];
+    if (and)
+      return l === false || r === false ? false : l === true && r === true ? true : undefined;
+    return l === true || r === true ? true : l === false && r === false ? false : undefined;
+  }
+  const valueOf = (
+    id: ts.Identifier,
+  ): { ctx: NetworkContext; value: ts.Expression | undefined } | undefined => {
+    const binding = ctx.resolve(id);
+    if (binding?.kind === 'import') return importedValue(ctx, binding.identifier);
+    return { ctx, value: constantInitializer(ctx, binding) };
+  };
+  if (ts.isIdentifier(e)) {
+    const at = valueOf(e);
+    return at?.value ? truthOf(at.ctx, at.value, depth + 1) : undefined;
+  }
+  if (ts.isPropertyAccessExpression(e) && ts.isIdentifier(e.expression)) {
+    const at = valueOf(e.expression);
+    if (!at?.value) return undefined;
+    // only an object that nothing can write to
+    let whole: ts.Expression = at.value;
+    while (ts.isParenthesizedExpression(whole)) whole = whole.expression;
+    let object: ts.Expression | undefined;
+    if (ts.isAsExpression(whole) && whole.type.getText() === 'const') object = whole.expression;
+    else if (
+      ts.isCallExpression(whole) &&
+      whole.expression.getText() === 'Object.freeze' &&
+      whole.arguments[0]
+    )
+      object = whole.arguments[0];
+    if (!object || !ts.isObjectLiteralExpression(object)) return undefined;
+    for (const p of object.properties)
+      if (ts.isPropertyAssignment(p) && propertyKey(at.ctx, p.name) === e.name.text)
+        return truthOf(at.ctx, p.initializer, depth + 1);
+  }
+  return undefined;
+}
+
+/** Is this node in a branch that a constant closes, or after a `return` or `throw` that always comes? */
+function neverRuns(ctx: NetworkContext, node: ts.Node): boolean {
+  const { ts } = ctx;
+  const leaves = (s: ts.Statement): boolean =>
+    ts.isReturnStatement(s) ||
+    ts.isThrowStatement(s) ||
+    (ts.isBlock(s) && s.statements.some(leaves)) ||
+    (ts.isIfStatement(s) &&
+      ((truthOf(ctx, s.expression) === true && leaves(s.thenStatement)) ||
+        (truthOf(ctx, s.expression) === false &&
+          s.elseStatement !== undefined &&
+          leaves(s.elseStatement))));
+  for (let at = node; !ts.isSourceFile(at); at = at.parent) {
+    const up = at.parent;
+    if (ts.isIfStatement(up) && at !== up.expression) {
+      const truth = truthOf(ctx, up.expression);
+      if (truth !== undefined && (at === up.thenStatement) !== truth) return true;
+    }
+    if (ts.isConditionalExpression(up) && at !== up.condition) {
+      const truth = truthOf(ctx, up.condition);
+      if (truth !== undefined && (at === up.whenTrue) !== truth) return true;
+    }
+    if (ts.isBinaryExpression(up) && at === up.right) {
+      const left = truthOf(ctx, up.left);
+      if (up.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && left === false)
+        return true;
+      if (up.operatorToken.kind === ts.SyntaxKind.BarBarToken && left === true) return true;
+    }
+    if ((ts.isBlock(up) || ts.isSourceFile(up)) && ts.isStatement(at)) {
+      for (const s of up.statements) {
+        if (s === at) break;
+        // a function that is declared after a `return` is still declared
+        if (leaves(s) && !ts.isFunctionDeclaration(at)) return true;
+      }
+    }
+  }
+  return false;
 }
 
 /** The nearest function around the call, or the statement when there is none. */

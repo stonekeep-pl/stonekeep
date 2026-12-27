@@ -14,10 +14,13 @@ export type { BesideContext, BesideFile, Targets } from './common.js';
 export {
   SETTINGS_PL,
   changedSettingsAddresses,
+  envFilesOf,
+  isProductionEnv,
   isRealOutsideHost,
   outsideHosts,
   settingsAddresses,
   settingsKind,
+  type ServerEnvFile,
   type SettingsAddress,
   type SettingsChange,
   type SettingsKind,

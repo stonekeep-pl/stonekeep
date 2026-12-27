@@ -318,16 +318,37 @@ używa, oraz metoda prywatna, której klasa nigdzie nie używa, mają w raporcie
 w projekcie nie wywołuje”. Te ścieżki nie liczą się do znalezionych, nie zatrzymują `--fail-on-new` i nie da się ich
 zaakceptować. W JSON są w polu `uncalled`. `pr` o nową taką ścieżkę pyta, a nie zatrzymuje zmiany, i podaje powód:
 „nic w projekcie nie wywołuje tej funkcji”. Ta sama ścieżka zatrzyma zmianę, gdy tylko coś zacznie tę funkcję
-wywoływać. Stonekeep patrzy na nazwę, nie na wywołanie: funkcja jest używana, gdy jej nazwa stoi gdziekolwiek poza nią
-samą, także w tekście (`add_action('init', 'funkcja')`, `[$this, 'metoda']`, `'Klasa@metoda'`). Za używane uznaje
-też metody z dekoratorem, metody o nazwach, które woła framework (`ngOnInit`, `onModuleInit`, `componentDidMount`),
-metody magiczne PHP, wszystkie metody prywatne w pliku, w którym nazwa metody powstaje w trakcie działania
-(`$this->$nazwa()`, `call_user_func`, `__call`, refleksja, `this[nazwa]()`), funkcje zwykłego skryptu strony
-i wszystkie funkcje PHP poza klasami.
-W Pythonie każdą funkcję modułu da się zaimportować, więc osobno trafiają tylko funkcje i metody o nazwie zaczynającej
-się od podkreślenia (`_wyslij`), bez dekoratora, których nazwa nie stoi w żadnym pliku Pythona w projekcie, także
-w tekście i w komentarzu. Plik, który sięga po nazwy przez `getattr`, `globals()` albo `eval`, zachowuje wszystkie
-swoje funkcje jako używane. Nazwy w plikach innych niż Python (YAML, szablony) Stonekeep tu nie czyta.
+wywoływać.
+
+Ciężar dowodu leży po stronie tej reguły, bo od niej zależy, czy `pr` zatrzyma zmianę. Funkcja trafia do osobnej
+części tylko wtedy, gdy nic w projekcie nie mogło do niej dotrzeć. W razie wątpliwości jest używana i jej ścieżki
+liczą się jak wszystkie inne. Używana jest funkcja lub metoda prywatna, gdy zachodzi choć jedno z poniższych:
+
+- jej nazwa stoi gdziekolwiek w projekcie poza nią samą: w kodzie, w dowolnym tekście
+  (`add_action('init', 'funkcja')`, `[$this, 'metoda']`, `'Klasa@metoda'`), w szablonie (Angular, Vue, Twig, EJS),
+  w pliku ustawień (JSON, YAML, XML) albo w teście;
+- kod wylicza nazwę w trakcie działania na obiekcie, który może być tej klasy: `obiekt[nazwa]()`, `Reflect`,
+  `Object.getOwnPropertyNames`, `prototype`, `Proxy`, `eval`. Gdy nie da się ustalić, czyj to obiekt (`any`,
+  interfejs), reguła nie działa w całym projekcie. Metoda `private` w TypeScripcie jest po kompilacji zwykłą metodą,
+  więc sięgnąć po nią może każdy plik. Tylko metody `#prywatnej` nie zawoła nikt spoza klasy;
+- klasa ma dekorator (wyjątkiem jest samo `@Injectable()` z NestJS i Angulara), dziedziczy po klasie zbudowanej
+  wywołaniem funkcji albo jej obiekt trafia do pakietu, do parametru bez typu lub jest rzutowany na inny typ;
+- metoda ma dekorator, a w PHP atrybut lub adnotację, albo nosi nazwę, którą woła framework (`ngOnInit`,
+  `onModuleInit`, `componentDidMount`), albo jest metodą magiczną PHP;
+- w PHP gdziekolwiek w projekcie jest refleksja, `Closure::bind`, `bindTo` albo `->call()`: wtedy reguła nie działa
+  w całym projekcie. Nazwa wyliczana (`$this->$nazwa()`, `call_user_func`, `[$this, 'do' . $co]`, `__call`) otwiera
+  wszystkie metody prywatne w pliku, a przez `use` także w klasie, która używa cechy, i w samej cesze;
+- któregoś pliku z kodem nie udało się przeczytać.
+
+Funkcje zwykłego skryptu strony i funkcje PHP poza klasami są zawsze używane.
+
+W Pythonie każdą funkcję modułu da się zaimportować, a podkreślenie jest tylko zwyczajem. Osobno trafiają więc tylko
+funkcje i metody o nazwie zaczynającej się od podkreślenia (`_wyslij`), bez dekoratora, których nazwa nie stoi nigdzie
+w projekcie: w żadnym pliku Pythona (także w tekście i w komentarzu), szablonie, pliku ustawień ani teście. Jeśli
+którykolwiek plik projektu sięga po nazwy w trakcie działania (`getattr`, `dir`, `vars`, `globals()`, `__dict__`,
+`inspect`, `importlib`, `eval`), reguła nie działa w całym projekcie, bo żaden typ nie mówi, o który obiekt chodzi.
+Używane są też metody klasy z dekoratorem, z metaklasą albo z klasą bazową spoza projektu oraz funkcje modułu, który
+wylicza `__all__`.
 
 ## Gdzie kończy się to, co da się ustalić
 
