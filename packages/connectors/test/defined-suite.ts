@@ -103,7 +103,7 @@ export function describeDefinedContract(c: Case): void {
     ? (['refused'] as const)
     : (['refused', 'stand_in'] as const)) {
     const res = d.record.resource;
-    const one = d.record.find.result === 'one';
+    const one = d.record.find.result === 'one' || c.single === true;
     const search: Evidence = { request: { method: c.searchMethod ?? 'GET', path: c.search } };
     const writes = erase === 'stand_in';
     const isSearch = (r: { method: string; path: string }): boolean =>

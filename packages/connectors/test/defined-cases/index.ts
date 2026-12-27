@@ -6,6 +6,8 @@ import { inpostCase } from './inpost.js';
 import { intercomCase } from './intercom.js';
 import { klaviyoCase } from './klaviyo.js';
 import { livespaceCase } from './livespace.js';
+import { sendgridCase } from './sendgrid.js';
+import { shopifyCase } from './shopify.js';
 import { smsapiCase } from './smsapi.js';
 import { usercomCase } from './usercom.js';
 import { zendeskCase } from './zendesk.js';
@@ -20,4 +22,6 @@ export const MODULE_CASES: readonly Case[] = [
   klaviyoCase,
   zendeskCase,
   intercomCase,
+  shopifyCase,
+  sendgridCase,
 ];

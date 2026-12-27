@@ -17,6 +17,7 @@ export const freshdesk: ServiceDefinitionInput = {
     domain: {
       form: 'label',
       labelPl: 'pierwsza część adresu helpdesku, np. sklep dla sklep.freshdesk.com',
+      labelEn: 'the first part of the helpdesk address, e.g. shop for shop.freshdesk.com',
     },
   },
   auth: { kind: 'basic', password: 'X' },

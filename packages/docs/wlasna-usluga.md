@@ -79,6 +79,140 @@ Co znaczą najważniejsze pola:
 
 Wzorem bardziej złożonych opisów są pliki w `packages/connectors/src/defined/services/`.
 
+### Mniej typowe usługi
+
+Każdy fragment poniżej zastępuje odpowiednie pole przykładu. Test sprawdza je razem z przykładem, więc są aktualne.
+
+**Wymiana klucza na token.** Usługa nie przyjmuje klucza wprost, tylko identyfikator i sekret wymieniane na token (OAuth, client credentials). Wpis w `stonekeep.connector.yaml` dostaje wtedy także `apiSecret`. Token żyje przez jedno uruchomienie i nigdzie nie jest zapisywany; gdy usługa go odrzuci, Stonekeep prosi o nowy jeden raz.
+
+```json
+{
+  "auth": {
+    "kind": "token",
+    "path": "/oauth/token",
+    "send": "json",
+    "fields": { "grant_type": "client_credentials", "scope": "contacts:read" },
+    "tokenAt": "access_token"
+  }
+}
+```
+
+**Wyszukiwanie wysyłane jako treść (POST).** Treść może mieć listy i obiekty do czterech poziomów. Rozmiar strony i kursor trafiają do treści (`pagingIn: body`), a gdy usługa chce ich w osobnym polu, podaj je w `pagingAt`. Takie wywołanie Stonekeep traktuje jako odczyt.
+
+```json
+{
+  "record": {
+    "find": {
+      "by": "email",
+      "method": "POST",
+      "path": "/v1/contacts/search",
+      "body": { "filters": [{ "field": "email", "operator": "eq", "value": "{value}" }] },
+      "pagingIn": "body",
+      "pagingAt": "page",
+      "result": "list",
+      "rowsAt": "items",
+      "paging": {
+        "kind": "cursor",
+        "param": "after",
+        "nextAt": "page.next",
+        "sizeParam": "size",
+        "size": 50
+      },
+      "fields": { "id": "id", "value": ["email"], "name": ["name"], "phones": [] }
+    }
+  }
+}
+```
+
+**Kursor schowany w adresie następnej strony.** Gdy odpowiedź podaje cały adres następnej strony, `nextParam` mówi, który jego parametr jest kursorem. Stonekeep bierze tylko ten parametr i nigdy nie idzie pod adres z odpowiedzi.
+
+```json
+{
+  "record": {
+    "find": {
+      "by": "email",
+      "path": "/v1/contacts",
+      "query": { "filter": "equals(email,\"{value}\")" },
+      "result": "list",
+      "rowsAt": "data",
+      "paging": {
+        "kind": "cursor",
+        "param": "page[cursor]",
+        "nextAt": "links.next",
+        "nextParam": "page[cursor]",
+        "sizeParam": "page[size]",
+        "size": 50
+      },
+      "fields": { "id": "id", "value": ["attributes.email"], "name": [], "phones": [] }
+    }
+  }
+}
+```
+
+Gdy adres stoi wewnątrz wyrażenia, jak wyżej, Stonekeep nie wysyła adresu ze znakiem cudzysłowu, spacją albo nawiasem: taka sprawa kończy się jako „nie wiadomo, sprawdź ręcznie”.
+
+**Następna strona w nagłówku Link.** Stonekeep bierze z nagłówka tylko parametr `param` i tylko wtedy, gdy odsyłacz prowadzi do tego samego adresu i tej samej ścieżki co wyszukiwanie. Każdy inny odsyłacz kończy odczyt jako „nie wiadomo”. Kolejne strony dostają sam kursor i rozmiar.
+
+```json
+{
+  "record": {
+    "find": {
+      "by": "email",
+      "path": "/v1/customers/search",
+      "query": { "query": "email:{value}" },
+      "result": "list",
+      "rowsAt": "customers",
+      "paging": { "kind": "link", "param": "page_info", "sizeParam": "limit", "size": 100 },
+      "fields": {
+        "id": "id",
+        "value": ["email"],
+        "name": [["first_name", "last_name"]],
+        "phones": []
+      }
+    }
+  }
+}
+```
+
+**Odpowiedź ułożona pod adresem.** Niektóre usługi oddają obiekt, którego kluczem jest szukany adres. `rowsKeyed` mówi, że wierszami są wartości tego obiektu, a `rowAt`, gdzie w wartości leży wpis. Gdy dokumentacja podaje, że brak wyniku to kod 404, dopisz `notFound`.
+
+```json
+{
+  "record": {
+    "find": {
+      "by": "email",
+      "method": "POST",
+      "path": "/v1/contacts/by-email",
+      "body": { "emails": ["{value}"] },
+      "result": "list",
+      "complete": true,
+      "rowsAt": "result",
+      "rowsKeyed": true,
+      "rowAt": "contact",
+      "notFound": { "status": 404 },
+      "fields": { "id": "id", "value": ["email"], "name": [], "phones": [] }
+    }
+  }
+}
+```
+
+**Kilka dozwolonych adresów i stałe nagłówki.** Usługa z osobnym adresem dla regionu dostaje ustawienie z listą `oneOf`: innego adresu wpisać się nie da. `headers` to stałe nagłówki każdego wywołania, na przykład wersja interfejsu; nigdy klucz.
+
+```json
+{
+  "host": "{apiHost}",
+  "settings": {
+    "apiHost": {
+      "form": "host",
+      "labelPl": "adres API regionu: api.moj-crm.example albo api.eu.moj-crm.example",
+      "labelEn": "the API host of the region: api.moj-crm.example or api.eu.moj-crm.example",
+      "oneOf": ["api.moj-crm.example", "api.eu.moj-crm.example"]
+    }
+  },
+  "headers": { "X-Api-Version": "2026-10" }
+}
+```
+
 ## Krok 2: sprawdzenie opisu bez sieci
 
 ```

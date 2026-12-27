@@ -138,6 +138,22 @@ and the audit stand on them, there is a connector for BaseLinker, and one page c
   token that only reads. The connector sends three reading methods, and a test fails on any other name.
   `contract-check.mjs baselinker` reads with an invented address and changes nothing.
 
+### Shopify and SendGrid
+
+- **Two more described services** (`type: shopify`, `sendgrid`), from the raw text of their documentation and
+  published specification read on 2026-12-27, run against stand-ins only. Shopify is found and copied and has no
+  erase at all: the erasure of a customer's personal data is a manual step in the shop admin. SendGrid's deletion
+  is a later job with no documented status, so it stays refused and is never called "gone".
+- **A description can now say** that the next page stands in the `Link` header and that an answer is an object
+  keyed by the address. A next link is taken only when it leads to the same host and the same path, and only its
+  cursor is used; anything else stops the read as "nie wiadomo, sprawdź ręcznie".
+- **Twilio is left out for a reason of ours, stated in the docs:** a message carries no name, so every match
+  would be by the phone number alone, which always ends as a question for a person.
+- **`stonekeep init --lang en`** also prints the comment after a setting in English.
+- **`packages/docs/wlasna-usluga.md`** shows the newer options of a description (token exchange, search body,
+  cursor inside an address, `Link` paging, keyed answer, a list of allowed hosts, fixed headers); a test runs
+  every fragment through the same check as a whole file.
+
 ### Second group of described services: HubSpot, Klaviyo, Zendesk, Intercom
 
 - **Four more services** (`type: hubspot`, `klaviyo`, `zendesk`, `intercom`), each from its public documentation
@@ -154,9 +170,8 @@ and the audit stand on them, there is a connector for BaseLinker, and one page c
   read back, the default page is 5 rows, and the trash of contacts is a manual step.
 - **Every assumption of a described service says how it was read:** `raw` (the literal page or the provider's
   specification) or `summary`.
-- **Not added, with the reason and the manual way in `packages/docs/integracje.md`:** SendGrid, Twilio, Shopify
-  (the answer or the paging has a form a description cannot express: our limit), Sentry, Mixpanel, Amplitude,
-  Firebase Auth, Supabase Auth.
+- **Not added, with the reason and the manual way in `packages/docs/integracje.md`:** Twilio, Sentry, Mixpanel,
+  Amplitude, Firebase Auth, Supabase Auth.
 - **Accounting and payments by hand:** one table of steps for a shop that uses inFakt, wFirma, iFirma or Tpay.
 - **`stonekeep init --lang en`** names what it saw in English (`variable:`, `address:`).
 

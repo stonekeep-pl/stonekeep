@@ -896,7 +896,14 @@ function definedCheck(d: ServiceDefinition): Check {
           ? found.status === 404
           : f.nothing !== undefined
             ? String(fieldAt(found.body, f.nothing.at)) === String(f.nothing.code)
-            : found.status === 200 && Array.isArray(rows) && rows.length === 0;
+            : (f.notFound !== undefined && found.status === 404) ||
+              (found.status === 200 &&
+                (f.rowsKeyed
+                  ? typeof rows === 'object' &&
+                    rows !== null &&
+                    !Array.isArray(rows) &&
+                    Object.values(rows).every((v) => fieldAt(v, f.rowAt) === undefined)
+                  : Array.isArray(rows) && rows.length === 0));
       for (const mark of marks.nothing) run.mark(mark, nothing, http(found));
       // The search itself is an assumption of every one of them.
       const searchId = ASSUMPTIONS[d.id]?.find(

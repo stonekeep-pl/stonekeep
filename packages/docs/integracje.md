@@ -130,6 +130,8 @@ do korespondencji i rachunek. Jak długo zostaje reszta i na jakiej podstawie, z
 | PayU | Zapisane karty (tokeny kartowe); Zapisane tokeny BLIK | Nic | Zapisane karty (tokeny kartowe) (Usuwa token karty. Odpowiedź 404 nie jest uznawana za potwierdzenie.) | Zapisane tokeny BLIK | dokumentacja dostawcy: czytana 2026-12-26 (założenia programu: potwierdzonych 10, sprzecznych i poprawionych 1, nieopisanych 4, nieodczytanych 1); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
 | Pipedrive | Osoba kontaktowa w Pipedrive; Inne wpisy z tym samym adresem (wpis osoby) | Osoba kontaktowa w Pipedrive | Nic | Osoba kontaktowa w Pipedrive; Szanse sprzedaży, aktywności, notatki, poczta i pliki tej osoby; Wpis osoby do czasu trwałego usunięcia (30 dni) | dokumentacja dostawcy: czytana 2026-12-27 (założenia programu: potwierdzonych 9, sprzecznych i poprawionych 0, nieopisanych 6, nieodczytanych 0); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
 | Przelewy24 | Nic | Nic | Nic | Transakcje; Aliasy BLIK | dokumentacja dostawcy: czytana 2026-12-26 (założenia programu: potwierdzonych 8, sprzecznych i poprawionych 0, nieopisanych 1, nieodczytanych 0); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
+| SendGrid | Kontakt w SendGrid (Marketing Campaigns); Inne wpisy z tym samym adresem (kontakt) | Kontakt w SendGrid (Marketing Campaigns) | Nic | Kontakt w SendGrid (Marketing Campaigns); Adres na listach wypisanych, odbić, blokad i zgłoszeń spamu; Historia wysłanych wiadomości i zdarzeń tej osoby | dokumentacja dostawcy: czytana 2026-12-27 (założenia programu: potwierdzonych 11, sprzecznych i poprawionych 0, nieopisanych 2, nieodczytanych 0); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
+| Shopify | Klient w Shopify; Inne wpisy z tym samym adresem (klient) | Klient w Shopify | Nic | Klient w Shopify; Zamówienia tej osoby w Shopify | dokumentacja dostawcy: czytana 2026-12-27 (założenia programu: potwierdzonych 10, sprzecznych i poprawionych 0, nieopisanych 5, nieodczytanych 0); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
 | SMSAPI | Kontakt w bazie SMSAPI; Inne wpisy z tym samym numerem (kontakt) | Kontakt w bazie SMSAPI | Nic | Kontakt w bazie SMSAPI; Kosz kontaktów; Historia wiadomości wysłanych na ten numer i raporty; Czarna lista i lista wypisanych | dokumentacja dostawcy: czytana 2026-12-27 (założenia programu: potwierdzonych 8, sprzecznych i poprawionych 0, nieopisanych 5, nieodczytanych 0); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
 | Stripe | Klient (obiekt Customer); Inni klienci z tym samym adresem e-mail; Zapisane metody płatności; Numery podatkowe klienta; Faktury; Subskrypcje; Płatności i obciążenia przypisane do klienta | Nic | Klient (obiekt Customer) (Stonekeep nie usuwa klienta: czyści imię i nazwę, e-mail, telefon, opis, adresy i metadane. Obiekt klienta zostaje w Stripe.); Numery podatkowe klienta | Płatności gości (bez obiektu Customer) | dokumentacja dostawcy: czytana 2026-12-15 do 2026-12-26 (założenia programu: potwierdzonych 22, sprzecznych i poprawionych 1, nieopisanych 3, nieodczytanych 0); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
 | User.com | Profil osoby w User.com; Inne wpisy z tym samym adresem (profil osoby) | Profil osoby w User.com | Nic | Profil osoby w User.com; Rozmowy, zgłoszenia, szanse sprzedaży i notatki tej osoby | dokumentacja dostawcy: czytana 2026-12-27 (założenia programu: potwierdzonych 8, sprzecznych i poprawionych 0, nieopisanych 2, nieodczytanych 0); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
@@ -141,7 +143,7 @@ Pełną listę założeń, które program przyjmuje o każdej usłudze, razem ze
 
 ## Usługi opisane danymi
 
-Brevo, MailerLite, Freshdesk, Pipedrive, WooCommerce, IdoSell, SMSAPI, InPost (ShipX), User.com, Livespace, HubSpot, Klaviyo, Zendesk i Intercom.
+Brevo, MailerLite, Freshdesk, Pipedrive, WooCommerce, IdoSell, SMSAPI, InPost (ShipX), User.com, Livespace, HubSpot, Klaviyo, Zendesk, Intercom, Shopify i SendGrid.
 
 Osiem integracji (Stripe, Auth0, PayU, Przelewy24, Mailchimp, GetResponse, Fakturownia, BaseLinker) to osobny kod dla każdej usługi. Kolejne usługi Stonekeep obsługuje jednym wspólnym mechanizmem: usługa jest opisem (adres, logowanie, wyszukiwanie po adresie e-mail, stronicowanie, co zostaje i dlaczego, strony dokumentacji z datą odczytu), a resztę robi ten sam silnik co zawsze. Sam adres e-mail nie rozstrzyga, czyj jest wpis. Program nie idzie za przekierowaniem i nie pyta żadnego innego adresu niż ten z opisu. W logach i raportach nie ma danych osoby. „Nie znaleziono” nigdy nie znaczy „nie ma”.
 
@@ -234,6 +236,30 @@ saas:
 
 **Jak czytaliśmy dokumentację.** Wywołanie wyszukiwania, stronicowanie i pola odpowiedzi każdej usługi opisanej danymi przeczytaliśmy 27.12.2026 w dosłownym tekście strony albo w specyfikacji opublikowanej przez dostawcę. Przy każdym założeniu program zapisuje, czy widzieliśmy je w dosłownym tekście (`raw`), czy tylko w streszczeniu strony (`summary`); widać to w wyniku polecenia sprawdzającego i w `packages/connectors/src/defined/`.
 
+### Shopify i SendGrid
+
+Te dwie usługi wymagały rozszerzenia wspólnego mechanizmu: Shopify podaje następną stronę w nagłówku odpowiedzi, a SendGrid układa odpowiedź pod kluczem, którym jest szukany adres. Opisy powstały z dosłownego tekstu dokumentacji i specyfikacji odczytanych 27.12.2026 i działają tylko na atrapach.
+
+| Usługa | Co Stonekeep znajduje | Po czym szuka | Czego dokumentacja nie mówi albo nie pozwala |
+| --- | --- | --- | --- |
+| Shopify | klient sklepu | adres e-mail | Klienta z zamówieniami nie da się usunąć przez ten interfejs, a usunięcie danych osobowych zgłasza się w panelu. Dlatego opis nie ma usuwania wcale. Nie wiadomo, czy „email:adres” dopasowuje dokładnie. Interfejs REST jest u Shopify starszym interfejsem. |
+| SendGrid | kontakt w Marketing Campaigns | adres e-mail, także dodatkowy | Usunięcie to zadanie wykonywane później, bez udokumentowanego odczytu wyniku. Listy wypisanych i historia wysyłek są osobno. Adresu regionu UE specyfikacja dla kontaktów nie wymienia. |
+
+```yaml
+saas:
+  - type: shopify
+    shop: moj-sklep # moj-sklep.myshopify.com
+    apiKey: env:SHOPIFY_API_KEY # token Admin API, tylko odczyt klientów
+    identity: { email: { column: email }, name: { column: full_name } }
+  - type: sendgrid
+    apiKey: env:SENDGRID_API_KEY
+    identity: { email: { column: email }, name: { column: full_name } }
+```
+
+**Usunięcie danych klienta w Shopify robi człowiek.** W panelu sklepu: Klienci, profil klienta, Więcej działań, usunięcie danych osobowych (Erase personal data). Przez 5 dni żądanie można cofnąć. Shopify zamazuje imię, nazwisko i adres, a profil i historia zamówień zostają. Kopię danych daje w tym samym menu żądanie danych klienta.
+
+**Następna strona tylko pod tym samym adresem.** Odsyłacz do następnej strony Stonekeep przyjmuje tylko wtedy, gdy prowadzi do tego samego adresu i tej samej ścieżki co wyszukiwanie, i bierze z niego sam znacznik strony. Odsyłacz dokądkolwiek indziej kończy odczyt jako „nie wiadomo, sprawdź ręcznie”.
+
 ### Usługi sprawdzone i pominięte
 
 Te usługi sprawdziliśmy 27.12.2026 i nie dodaliśmy ich, bo publiczna dokumentacja nie pozwala zrobić tego uczciwie. Lista pokazuje granicę: tu Stonekeep niczego nie znajdzie sam i trzeba działać ręcznie.
@@ -250,9 +276,7 @@ Te usługi sprawdziliśmy 27.12.2026 i nie dodaliśmy ich, bo publiczna dokument
 | Edrone | Publiczne API tylko przyjmuje zdarzenia i wysyła SMS-y. Nie ma wywołania, które znajduje, czyta albo usuwa klienta. Usuwa się go w panelu (CRM, lista klientów, „Usuń klienta”), a hurtowo przez obsługę edrone. |
 | SALESmanago | Klucze idą w treści każdego wywołania razem z wyliczanym skrótem, czego opis usługi nie obsługuje. Dokumentacja nie mówi, co odpowiada usługa, gdy kontaktu nie ma, ani co zostaje po usunięciu. |
 | FreshMail | Strony dla programistów nie istnieją albo przekierowują do innej usługi. |
-| SendGrid | Dokumentacja jest czytelna i pokazuje wyszukiwanie po adresie, ale odpowiedź jest ułożona pod kluczem, którym jest sam adres. Tego nasz opis usługi nie umie wyrazić: to granica Stonekeep, nie dokumentacji. Ręcznie: w Marketing, Contacts wyszukaj adres i usuń kontakt (usunięcie jest zadaniem wykonywanym później); osobno sprawdź listy wypisanych i odbić. |
-| Twilio | Osobę znajduje się po numerze telefonu w wiadomościach, osobno jako nadawcę i jako odbiorcę, a kolejną stronę wskazuje adres z odpowiedzi. Tego nasz opis usługi nie obsługuje. Ręcznie: w konsoli Twilio, w dzienniku wiadomości, wyszukaj numer i usuń wiadomości; dokumentacja podaje, że treść może zostać w kopiach zapasowych do 30 dni. |
-| Shopify | Wyszukiwanie klienta w starszym interfejsie REST stronicuje nagłówkiem odpowiedzi, a klienta z zamówieniami nie da się usunąć. Usunięcie danych klienta zgłasza się innym interfejsem (GraphQL), którego opis usługi nie obsługuje. Ręcznie: w panelu sklepu otwórz klienta i wybierz żądanie usunięcia danych klienta. |
+| Twilio | Dokumentacja pozwala znaleźć wiadomości po numerze telefonu, ale wiadomość nie ma imienia ani nazwiska. Każde dopasowanie byłoby więc dopasowaniem po samym numerze, a to u nas zawsze pytanie do człowieka, i to osobno o każdą wiadomość. Taka integracja nie zrobiłaby nic poza liczeniem, więc jej nie dodaliśmy. Ręcznie: w konsoli Twilio, w dzienniku wiadomości, wyszukaj numer jako odbiorcę i jako nadawcę i usuń wiadomości tej osoby; dokumentacja podaje, że treść może zostać w kopiach zapasowych do 30 dni. Sprawdź też dziennik połączeń. |
 | Sentry | Po adresie da się znaleźć tylko zgłoszenia błędów, a usunąć tylko całe zgłoszenie, razem ze zdarzeniami innych osób. Ręcznie: wyszukaj `user.email:adres`, oceń każde zgłoszenie i na przyszłość włącz czyszczenie danych osobowych w ustawieniach projektu. |
 | Mixpanel | Profil wyszukuje się wyrażeniem w formularzu, a usunięcie zgodne z RODO przyjmuje identyfikatory osoby, nie adres, i wymaga osobnego tokenu, który tworzy człowiek. Ręcznie: znajdź identyfikator osoby w Users i złóż żądanie usunięcia w ustawieniach prywatności projektu. |
 | Amplitude | Publiczna dokumentacja pokazuje wyszukanie użytkownika tylko po identyfikatorze, nie po adresie; stron nie udało się przeczytać w dosłownym tekście. Ręcznie: znajdź identyfikator użytkownika w panelu i złóż żądanie usunięcia użytkownika. |
@@ -296,7 +320,7 @@ pnpm --filter @stonekeep/connectors build
 node packages/connectors/scripts/contract-check.mjs stripe
 ```
 
-Zamiast `stripe` wpisz `auth0`, `payu`, `przelewy24`, `mailchimp`, `getresponse`, `fakturownia`, `baselinker`, `brevo`, `mailerlite`, `freshdesk`, `pipedrive`, `woocommerce`, `idosell`, `smsapi`, `inpost`, `usercom`, `livespace`, `hubspot`, `klaviyo`, `zendesk` albo `intercom`. Polecenie z `--list` wypisuje dla każdego dostawcy nazwy zmiennych środowiskowych i to, jakiego konta potrzeba.
+Zamiast `stripe` wpisz `auth0`, `payu`, `przelewy24`, `mailchimp`, `getresponse`, `fakturownia`, `baselinker`, `brevo`, `mailerlite`, `freshdesk`, `pipedrive`, `woocommerce`, `idosell`, `smsapi`, `inpost`, `usercom`, `livespace`, `hubspot`, `klaviyo`, `zendesk`, `intercom`, `shopify` albo `sendgrid`. Polecenie z `--list` wypisuje dla każdego dostawcy nazwy zmiennych środowiskowych i to, jakiego konta potrzeba.
 
 Zasady, których to polecenie pilnuje:
 
@@ -313,7 +337,7 @@ Samo polecenie przetestowano tylko na atrapach. Dopóki nikt nie uruchomi go na 
 Poniższe zestawienie pokazuje dla każdej usługi, co Stonekeep robi automatycznie, co wymaga udziału człowieka i co leży poza zakresem. Pomija to, czego nie wiadomo. Wtyczka bez deklaracji możliwości jest opisana jako „Nie wiadomo: brak deklaracji”.
 
 <!-- generated:capabilities-summary:start -->
-**Sprawdzone tylko na atrapie API, nie na prawdziwym dostawcy: Auth0, BaseLinker, Brevo, Fakturownia, Freshdesk, GetResponse, HubSpot, IdoSell, InPost (ShipX), Intercom, Klaviyo, Livespace, Mailchimp, MailerLite, PayU, Pipedrive, SMSAPI, Stripe, User.com, WooCommerce, Zendesk.**
+**Sprawdzone tylko na atrapie API, nie na prawdziwym dostawcy: Auth0, BaseLinker, Brevo, Fakturownia, Freshdesk, GetResponse, HubSpot, IdoSell, InPost (ShipX), Intercom, Klaviyo, Livespace, Mailchimp, MailerLite, PayU, Pipedrive, SendGrid, Shopify, SMSAPI, Stripe, User.com, WooCommerce, Zendesk.**
 
 Zestawienie pochodzi wyłącznie z deklaracji w kodzie; to, czego nie wiadomo, pominięto (szczegóły w pełnej tabeli w dokumentacji). Wypisanie z wiadomości to nie usunięcie danych. Stonekeep nie rozstrzyga, czy dostawca jest podmiotem przetwarzającym, czy odrębnym administratorem. Zależy to od umowy i usługi, a ocena należy do osoby odpowiedzialnej.
 
@@ -336,6 +360,8 @@ Zestawienie pochodzi wyłącznie z deklaracji w kodzie; to, czego nie wiadomo, p
 | PayU | Zapisane karty (tokeny kartowe): wyszukiwanie, usunięcie danych (Usuwa token karty. Odpowiedź 404 nie jest uznawana za potwierdzenie.); Zapisane tokeny BLIK: wyszukiwanie | Zapisane tokeny BLIK: krok ręczny; wyszukiwanie po polu email: wynik prawdopodobny, nie dowodzi kompletności; sprawdza człowiek | Zapisane karty (tokeny kartowe): potwierdzenie zmiany (API dostawcy pozwala, Stonekeep jeszcze nie); Zapisane tokeny BLIK: usunięcie danych (dostawca tego nie opisuje); Zamówienia i płatności: wyszukiwanie (dostawca tego nie opisuje), eksport danych (API dostawcy pozwala, Stonekeep jeszcze nie), usunięcie danych (dostawca tego nie opisuje); Prawdziwe dane (środowisko produkcyjne): wyszukiwanie (dostawca tego nie opisuje) |
 | Pipedrive | Osoba kontaktowa w Pipedrive: wyszukiwanie, eksport danych; Inne wpisy z tym samym adresem (wpis osoby): wyszukiwanie | Osoba kontaktowa w Pipedrive: krok ręczny, Stonekeep podaje, ile wpisów znalazł, i zostawia sprawę otwartą do potwierdzenia przez człowieka.; Inne wpisy z tym samym adresem (wpis osoby): pozostaje: potrzebna zatwierdzona podstawa; Szanse sprzedaży, aktywności, notatki, poczta i pliki tej osoby: krok ręczny, Dokumentacja nie mówi, co dzieje się z nimi po usunięciu osoby. Stonekeep ich nie czyta ani nie zmienia.; Wpis osoby do czasu trwałego usunięcia (30 dni): krok ręczny, Pipedrive trzyma usunięty wpis jeszcze 30 dni. Dokumentacja nie opisuje, jak sprawdzić ani przyspieszyć trwałe usunięcie.; wyszukiwanie po polu email: wynik prawdopodobny, nie dowodzi kompletności; sprawdza człowiek | Osoba kontaktowa w Pipedrive: usunięcie danych (API dostawcy pozwala, Stonekeep jeszcze nie) |
 | Przelewy24 | Nic | Transakcje: krok ręczny, Stonekeep zgłasza krok ręczny; liczby transakcji nie zna.; Aliasy BLIK: krok ręczny, Stonekeep przypomina o sprawdzeniu aliasów w Przelewy24. | Transakcje: wyszukiwanie (API dostawcy pozwala, Stonekeep jeszcze nie), usunięcie danych (dostawca tego nie opisuje); Aliasy BLIK: wyszukiwanie (API dostawcy pozwala, Stonekeep jeszcze nie), usunięcie danych (dostawca tego nie opisuje) |
+| SendGrid | Kontakt w SendGrid (Marketing Campaigns): wyszukiwanie, eksport danych; Inne wpisy z tym samym adresem (kontakt): wyszukiwanie | Kontakt w SendGrid (Marketing Campaigns): krok ręczny, Stonekeep podaje, ile wpisów znalazł, i zostawia sprawę otwartą do potwierdzenia przez człowieka.; Inne wpisy z tym samym adresem (kontakt): pozostaje: potrzebna zatwierdzona podstawa; Adres na listach wypisanych, odbić, blokad i zgłoszeń spamu: krok ręczny, Te listy SendGrid trzyma osobno od kontaktów. Stonekeep ich nie czyta ani nie zmienia. Adres na liście wypisanych chroni osobę przed kolejnymi wiadomościami.; Historia wysłanych wiadomości i zdarzeń tej osoby: krok ręczny, SendGrid ma osobne żądanie usunięcia danych odbiorcy, wykonywane później. Dokumentacja nie mówi, czy obejmuje ono kontakty i listy wypisanych, ani jak sprawdzić jego wynik. Stonekeep go nie wysyła.; wyszukiwanie po polu email: wynik prawdopodobny, nie dowodzi kompletności; sprawdza człowiek | Kontakt w SendGrid (Marketing Campaigns): usunięcie danych (API dostawcy pozwala, Stonekeep jeszcze nie) |
+| Shopify | Klient w Shopify: wyszukiwanie, eksport danych; Inne wpisy z tym samym adresem (klient): wyszukiwanie | Klient w Shopify: krok ręczny, Stonekeep podaje, ile wpisów znalazł, i zostawia sprawę otwartą do potwierdzenia przez człowieka.; Inne wpisy z tym samym adresem (klient): pozostaje: potrzebna zatwierdzona podstawa; Zamówienia tej osoby w Shopify: krok ręczny, Stonekeep czyta tylko klienta. Zamówienia zostają także po usunięciu danych osobowych w panelu: Shopify zamazuje w nich dane osoby, a nie usuwa sprzedaży. Dane do faktury zostają na okres wymagany przepisami.; wyszukiwanie po polu email: wynik prawdopodobny, nie dowodzi kompletności; sprawdza człowiek | Klient w Shopify: usunięcie danych (dostawca tego nie opisuje) |
 | SMSAPI | Kontakt w bazie SMSAPI: wyszukiwanie, eksport danych; Inne wpisy z tym samym numerem (kontakt): wyszukiwanie | Kontakt w bazie SMSAPI: krok ręczny, Stonekeep podaje, ile wpisów znalazł, i zostawia sprawę otwartą do potwierdzenia przez człowieka.; Inne wpisy z tym samym numerem (kontakt): pozostaje: potrzebna zatwierdzona podstawa; Kosz kontaktów: krok ręczny, Specyfikacja SMSAPI ma kosz kontaktów z przywracaniem. Nie mówi, czy usunięty kontakt do niego trafia ani jak długo tam leży, a Stonekeep kosza nie czyta i nie opróżnia.; Historia wiadomości wysłanych na ten numer i raporty: krok ręczny, Dokumentacja nie pokazuje ani wyszukiwania wysłanych wiadomości po numerze, ani ich usuwania, ani czasu ich przechowywania.; Czarna lista i lista wypisanych: krok ręczny, Numer na czarnej liście chroni osobę przed kolejnymi wiadomościami, więc zwykle zostaje. Stonekeep jej nie czyta ani nie zmienia.; wyszukiwanie po polu phone: wynik prawdopodobny, nie dowodzi kompletności; sprawdza człowiek | Kontakt w bazie SMSAPI: usunięcie danych (API dostawcy pozwala, Stonekeep jeszcze nie) |
 | Stripe | Klient (obiekt Customer): wyszukiwanie, usunięcie danych (Stonekeep nie usuwa klienta: czyści imię i nazwę, e-mail, telefon, opis, adresy i metadane. Obiekt klienta zostaje w Stripe.); Inni klienci z tym samym adresem e-mail: wyszukiwanie; Zapisane metody płatności: wyszukiwanie, ograniczenie przetwarzania; Numery podatkowe klienta: wyszukiwanie, usunięcie danych; Faktury: wyszukiwanie; Subskrypcje: wyszukiwanie; Płatności i obciążenia przypisane do klienta: wyszukiwanie | Inni klienci z tym samym adresem e-mail: pozostaje: potrzebna zatwierdzona podstawa; Zapisane metody płatności: pozostaje: potrzebna zatwierdzona podstawa; Faktury: pozostaje: potrzebna zatwierdzona podstawa; Subskrypcje: pozostaje: potrzebna zatwierdzona podstawa; Płatności i obciążenia przypisane do klienta: pozostaje: potrzebna zatwierdzona podstawa; Płatności gości (bez obiektu Customer): krok ręczny, Każdy raport wymienia je jako sprawę do sprawdzenia w panelu Stripe albo do zatwierdzenia.; wyszukiwanie po polu email: wynik prawdopodobny, nie dowodzi kompletności; sprawdza człowiek | Klient (obiekt Customer): eksport danych (API dostawcy pozwala, Stonekeep jeszcze nie), ograniczenie przetwarzania (dostawca tego nie opisuje), potwierdzenie zmiany (API dostawcy pozwala, Stonekeep jeszcze nie); Zapisane metody płatności: usunięcie danych (dostawca tego nie opisuje); Płatności gości (bez obiektu Customer): usunięcie danych (dostawca tego nie opisuje) |
 | User.com | Profil osoby w User.com: wyszukiwanie, eksport danych; Inne wpisy z tym samym adresem (profil osoby): wyszukiwanie | Profil osoby w User.com: krok ręczny, Stonekeep podaje, ile wpisów znalazł, i zostawia sprawę otwartą do potwierdzenia przez człowieka.; Inne wpisy z tym samym adresem (profil osoby): pozostaje: potrzebna zatwierdzona podstawa; Rozmowy, zgłoszenia, szanse sprzedaży i notatki tej osoby: krok ręczny, Dokumentacja nie mówi, co zostaje po usunięciu profilu, a rozmów przez API usunąć się nie da. Stonekeep ich nie czyta ani nie zmienia.; wyszukiwanie po polu email: wynik prawdopodobny, nie dowodzi kompletności; sprawdza człowiek | Profil osoby w User.com: usunięcie danych (API dostawcy pozwala, Stonekeep jeszcze nie) |
@@ -1000,6 +1026,88 @@ Tego Stonekeep nie sprawdza: Zarchiwizowane kontakty, Raporty kampanii, Klienci 
 - Aliasów BLIK Stonekeep nie sprawdza sam; zgłasza je jako krok ręczny.
 - Test używa lokalnej atrapy, nie prawdziwego Przelewy24.
 - Dokumentacji API Przelewy24 nie udało się odczytać 26.12.2026 (stronę buduje skrypt). Opis pochodzi z odczytu z 15.12.2026.
+
+**Rola w rozumieniu RODO.** Stonekeep nie rozstrzyga, czy dostawca jest podmiotem przetwarzającym, czy odrębnym administratorem. Zależy to od umowy i usługi, a ocena należy do osoby odpowiedzialnej.
+
+### SendGrid (sendgrid)
+
+| Rodzaj danych | Wyszukiwanie | Eksport danych | Ograniczenie przetwarzania | Wypisanie z wiadomości | Usunięcie danych | Potwierdzenie zmiany | Krok ręczny |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Kontakt w SendGrid (Marketing Campaigns) | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Po adresie e-mail. Adresy porównuje Stonekeep. Gdy nie wiadomo, czyj jest wpis, Stonekeep się zatrzymuje i pyta. | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy | **Nie wiadomo** | **Nie wiadomo** | **API dostawcy na to pozwala, Stonekeep jeszcze nie**. Stonekeep jeszcze tu nie usuwa: zapisu nie sprawdzono na prawdziwym koncie tej usługi. Znajduje wpis, robi kopię i podaje krok ręczny. Według dokumentacji: wywołanie tylko przyjmuje zadanie usunięcia kontaktu, wykonywane później. Dokumentacja nie pokazuje, jak sprawdzić wynik zadania, ani nie mówi, co zostaje w historii wysyłek. | **Nie wiadomo** | **Ręcznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Stonekeep podaje, ile wpisów znalazł, i zostawia sprawę otwartą do potwierdzenia przez człowieka. |
+| Inne wpisy z tym samym adresem (kontakt) | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Stonekeep podaje, ile ich jest, i nie zmienia ich bez decyzji człowieka. | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** |
+| Adres na listach wypisanych, odbić, blokad i zgłoszeń spamu | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Ręcznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Te listy SendGrid trzyma osobno od kontaktów. Stonekeep ich nie czyta ani nie zmienia. Adres na liście wypisanych chroni osobę przed kolejnymi wiadomościami. |
+| Historia wysłanych wiadomości i zdarzeń tej osoby | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Ręcznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. SendGrid ma osobne żądanie usunięcia danych odbiorcy, wykonywane później. Dokumentacja nie mówi, czy obejmuje ono kontakty i listy wypisanych, ani jak sprawdzić jego wynik. Stonekeep go nie wysyła. |
+
+**Dopasowanie osoby**
+
+- email: Prawdopodobne (wymaga potwierdzenia przez człowieka). Sam adres nie dowodzi, czyj to wpis: musi się zgadzać też pełne imię z nazwiskiem, nic nie może przeczyć, a innego wpisu z tym adresem nigdy nie było. Inaczej rozstrzyga człowiek.
+
+**Próba bez zmian.** Próba bez zmian (dry run) wywołuje API dostawcy tylko do odczytu i niczego nie zapisuje.
+
+**Uprawnienia danych dostępowych.** klucz API z uprawnieniem do Marketing (marketing.read). Dokumentacja podaje, że to uprawnienie pozwala też zapisywać; węższego nie opisuje. Stonekeep niczego tu nie usuwa
+
+**Dokumentacja dostawcy**
+
+- <https://raw.githubusercontent.com/twilio/sendgrid-oai/main/spec/yaml/tsg_mc_contacts_v3.yaml>, sprawdzona 2026-12-27
+- <https://raw.githubusercontent.com/twilio/sendgrid-oai/main/spec/yaml/tsg_scopes_v3.yaml>, sprawdzona 2026-12-27
+- <https://raw.githubusercontent.com/twilio/sendgrid-oai/main/spec/yaml/tsg_suppressions_v3.yaml>, sprawdzona 2026-12-27
+- <https://raw.githubusercontent.com/twilio/sendgrid-oai/main/spec/yaml/tsg_recipients_data_erasure_v3.yaml>, sprawdzona 2026-12-27
+- <https://www.twilio.com/docs/sendgrid/api-reference/how-to-use-the-sendgrid-v3-api/authentication.md>, sprawdzona 2026-12-27
+- <https://www.twilio.com/docs/sendgrid/api-reference/api-key-permissions.md>, sprawdzona 2026-12-27
+- <https://www.twilio.com/docs/sendgrid/ui/managing-contacts/create-and-manage-contacts.md>, sprawdzona 2026-12-27
+
+**Ograniczenia**
+
+- Sprawdzone tylko na lokalnej atrapie zrobionej według dokumentacji, nie na prawdziwym koncie.
+- Stonekeep jeszcze tu nie usuwa: zapisu nie sprawdzono na prawdziwym koncie tej usługi. Znajduje wpis, robi kopię i podaje krok ręczny.
+- Dokumentacja nie podaje wywołania, które mówi, czyje to konto. Stonekeep nie potwierdzi więc sam, że klucz otwiera właściwe konto.
+- Obsługiwany jest adres api.sendgrid.com. Dla kontaktów Marketing Campaigns specyfikacja nie wymienia adresu regionu UE, więc kont regionalnych Stonekeep nie obsługuje.
+- Wyszukiwanie obejmuje adres główny i adresy dodatkowe kontaktu. SendGrid trzyma adresy małymi literami.
+- Gdy nikogo nie znaleziono, SendGrid odpowiada kodem 404. Taki sam kod daje zły adres wywołania, więc „nie znaleziono” nigdy nie znaczy „nie ma”.
+- Sprawdzenie klucza czyta listę uprawnień klucza, bez danych osób. Nazwy konta Stonekeep nie pokazuje.
+- Dokumentacja nie podaje limitów dla wywołań kontaktów ani nagłówka Retry-After.
+
+**Rola w rozumieniu RODO.** Stonekeep nie rozstrzyga, czy dostawca jest podmiotem przetwarzającym, czy odrębnym administratorem. Zależy to od umowy i usługi, a ocena należy do osoby odpowiedzialnej.
+
+### Shopify (shopify)
+
+| Rodzaj danych | Wyszukiwanie | Eksport danych | Ograniczenie przetwarzania | Wypisanie z wiadomości | Usunięcie danych | Potwierdzenie zmiany | Krok ręczny |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Klient w Shopify | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Po adresie e-mail. Adresy porównuje Stonekeep. Gdy nie wiadomo, czyj jest wpis, Stonekeep się zatrzymuje i pyta. | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy | **Nie wiadomo** | **Nie wiadomo** | **Dostawca nie opisuje takiej możliwości**. Dokumentacja nie opisuje usuwania przez API. | **Nie wiadomo** | **Ręcznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Stonekeep podaje, ile wpisów znalazł, i zostawia sprawę otwartą do potwierdzenia przez człowieka. |
+| Inne wpisy z tym samym adresem (klient) | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Stonekeep podaje, ile ich jest, i nie zmienia ich bez decyzji człowieka. | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** |
+| Zamówienia tej osoby w Shopify | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Ręcznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Stonekeep czyta tylko klienta. Zamówienia zostają także po usunięciu danych osobowych w panelu: Shopify zamazuje w nich dane osoby, a nie usuwa sprzedaży. Dane do faktury zostają na okres wymagany przepisami. |
+
+**Dopasowanie osoby**
+
+- email: Prawdopodobne (wymaga potwierdzenia przez człowieka). Sam adres nie dowodzi, czyj to wpis: musi się zgadzać też pełne imię z nazwiskiem, nic nie może przeczyć, a innego wpisu z tym adresem nigdy nie było. Inaczej rozstrzyga człowiek.
+
+**Próba bez zmian.** Próba bez zmian (dry run) wywołuje API dostawcy tylko do odczytu i niczego nie zapisuje.
+
+**Uprawnienia danych dostępowych.** token dostępu Admin API aplikacji własnej sklepu z zakresem read\_customers. Zakresu write\_customers nie nadawaj: Stonekeep niczego tu nie usuwa; aplikacja musi mieć dostęp do chronionych danych klientów (imię, adres, e-mail, telefon); bez niego Shopify nie oddaje tych danych
+
+**Dokumentacja dostawcy**
+
+- <https://shopify.dev/docs/api/admin-rest/latest/resources/customer.md>, sprawdzona 2026-12-27
+- <https://shopify.dev/docs/api/admin-rest.md>, sprawdzona 2026-12-27
+- <https://shopify.dev/docs/api/admin-rest/usage/pagination.md>, sprawdzona 2026-12-27
+- <https://shopify.dev/docs/api/admin-rest/latest/resources/shop.md>, sprawdzona 2026-12-27
+- <https://shopify.dev/docs/api/usage/access-scopes.md>, sprawdzona 2026-12-27
+- <https://shopify.dev/docs/api/usage/versioning.md>, sprawdzona 2026-12-27
+- <https://shopify.dev/docs/apps/launch/protected-customer-data.md>, sprawdzona 2026-12-27
+- <https://help.shopify.com/en/manual/privacy-and-security/privacy/processing-customer-data-requests.md>, sprawdzona 2026-12-27
+
+**Ograniczenia**
+
+- Sprawdzone tylko na lokalnej atrapie zrobionej według dokumentacji, nie na prawdziwym koncie.
+- Stonekeep jeszcze tu nie usuwa: zapisu nie sprawdzono na prawdziwym koncie tej usługi. Znajduje wpis, robi kopię i podaje krok ręczny.
+- Dokumentacja nie mówi, jak usługa porównuje adres przy wyszukiwaniu, więc „nie znaleziono” nie znaczy „nie ma”.
+- Stonekeep używa interfejsu REST Admin API, który Shopify nazywa starszym (legacy) od 1.10.2024. Wersja 2026-10 jest dostępna do 16.10.2027; potem opis trzeba odświeżyć. Shopify nie pozwala już tworzyć nowych aplikacji własnych w panelu sklepu, istniejące zachowują token.
+- Dokumentacja nie mówi, czy „email:adres” dopasowuje dokładnie, ani jak porównuje litery. Stonekeep bierze tylko wiersze z tym samym adresem.
+- Adres ze znakiem cudzysłowu, spacją albo nawiasem nie jest wysyłany w zapytaniu: taka sprawa kończy się jako „nie wiadomo, sprawdź ręcznie”.
+- Kolejną stronę wyników wskazuje nagłówek Link. Stonekeep bierze z niego tylko znacznik strony i tylko wtedy, gdy odsyłacz prowadzi do tego samego sklepu i tej samej ścieżki; każdy inny kończy odczyt jako „nie wiadomo”.
+- Klienta z zamówieniami nie da się usunąć przez ten interfejs, a usunięcie danych osobowych zgłasza się w panelu albo innym interfejsem (GraphQL). Dlatego Stonekeep tu tylko znajduje i kopiuje.
+- Dokumentacja nie pokazuje odpowiedzi, gdy nikogo nie znaleziono, ani odpowiedzi bez dostępu do chronionych danych. Stonekeep przyjmuje tylko pustą listę.
+- Sprawdzenie klucza czyta numer, nazwę i adres sklepu, bez adresu e-mail właściciela.
 
 **Rola w rozumieniu RODO.** Stonekeep nie rozstrzyga, czy dostawca jest podmiotem przetwarzającym, czy odrębnym administratorem. Zależy to od umowy i usługi, a ocena należy do osoby odpowiedzialnej.
 

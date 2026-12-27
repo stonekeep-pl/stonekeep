@@ -56,7 +56,12 @@ describe('init proposes a described service it can see', () => {
     const text = serviceProposalLines(dir, 'en').join('\n');
     expect(text).toContain('Zendesk (npm: node-zendesk)');
     expect(text).toContain('apiSecret: env:ZENDESK_API_SECRET');
-    expect(text).toContain('subdomain:');
+    // The comment after a setting is English too, and the Polish one stays in Polish output.
+    expect(text).toContain('subdomain: # the name of the Zendesk account');
+    expect(text).not.toContain('nazwa konta');
+    expect(serviceProposalLines(dir, 'pl').join('\n')).toContain(
+      'subdomain: # nazwa konta Zendesk',
+    );
     expect(text).toContain('Klaviyo (variable: KLAVIYO_API_KEY)');
   });
 

@@ -56,6 +56,8 @@ export interface Case {
   search: RegExp;
   /** The path where a key is exchanged for a token: the only POST that is neither a search nor a write. */
   tokenPath?: RegExp;
+  /** The service keeps an address once, so its list search answers with one record or none. */
+  single?: true;
   /** `POST` for a search that goes as a JSON body. */
   searchMethod?: 'POST';
   write: { method: string; path: RegExp };

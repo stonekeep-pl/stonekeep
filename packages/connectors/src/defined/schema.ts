@@ -143,6 +143,19 @@ const pagingSchema = z.discriminatedUnion('kind', [
       size: z.number().int().min(1).max(1000),
     })
     .strict(),
+  /**
+   * The next page stands in the `Link` header of the answer (`rel="next"`). Only the parameter
+   * `param` is taken from it, and only when the link leads to the same host and the same path. The
+   * next request then carries that parameter and the size alone, as such services ask.
+   */
+  z
+    .object({
+      kind: z.literal('link'),
+      param: z.string().regex(/^[A-Za-z_]{1,20}$/),
+      sizeParam: z.string().regex(/^[A-Za-z_]{1,20}$/),
+      size: z.number().int().min(1).max(1000),
+    })
+    .strict(),
 ]);
 
 const findSchema = z
@@ -177,10 +190,15 @@ const findSchema = z
       .optional(),
     /** `one`: the answer is the record, or the documented "not there". `list`: rows, page by page. */
     result: z.enum(['one', 'list']),
-    /** For `one`. */
+    /** For `one`; for `list` only where the documentation answers 404 when nobody is found. */
     notFound: expectNotFound.optional(),
     /** For `list`: where the rows are. Missing: the answer is the array. */
     rowsAt: fieldPath.optional(),
+    /**
+     * For `list`: the rows are the values of an object whose keys are the addresses asked for, not
+     * the elements of an array. A value without the record (`rowAt`) stands for "not found".
+     */
+    rowsKeyed: z.boolean().default(false),
     /** For `list`: the record inside a row, e.g. `item`. */
     rowAt: fieldPath.optional(),
     paging: pagingSchema.optional(),
@@ -220,6 +238,18 @@ const findSchema = z
       ctx.addIssue({
         code: 'custom',
         message: 'a list needs paging, or complete: true when the service gives it whole',
+        path: ['paging'],
+      });
+    if (f.rowsKeyed && (f.rowsAt === undefined || f.rowAt === undefined || f.result !== 'list'))
+      ctx.addIssue({
+        code: 'custom',
+        message: 'rowsKeyed needs a list with rowsAt and rowAt',
+        path: ['rowsKeyed'],
+      });
+    if (f.paging?.kind === 'link' && (f.method !== 'GET' || f.pagingIn !== 'query'))
+      ctx.addIssue({
+        code: 'custom',
+        message: 'this paging is for a search read by GET',
         path: ['paging'],
       });
     if (f.result === 'one' && (f.paging !== undefined || f.rowsAt !== undefined))
@@ -291,6 +321,8 @@ export const serviceDefinitionSchema = z
           .object({
             form: z.enum(['label', 'host', 'id']),
             labelPl: textPl,
+            /** The same for English output. Missing: the form of the setting is named instead. */
+            labelEn: z.string().min(3).max(300).optional(),
             /** The only values the setting may take, e.g. the hosts of the regions of a service. */
             oneOf: z.array(z.string().min(1).max(80)).min(1).max(8).optional(),
           })
