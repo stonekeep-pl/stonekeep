@@ -23,7 +23,11 @@
 - [Record of processing (ROPA)](ropa.md): `stonekeep ropa`, the GDPR Art. 30 record in English or Polish
 - [Breach response](breach.md): `stonekeep breach`, affected records and people, Art. 33 draft, console page
 - [Data engine](engine.md): connector config, export, delete/anonymize with retention, masking
+- [Bazy danych](bazy.md) (PL): wszystkie bazy w jednej tabeli, co działa, jak to sprawdzono, czego program odmawia
 - [MySQL i MariaDB](mysql.md) (PL): sprawdzone wersje, prawa konta, czego program odmawia
+- [SQLite](sqlite.md): reading, copy and the plan on a file; every change refused; the write path and its proof
+- [MongoDB](mongodb.md): `stonekeep mongo`, written against a stand-in driver, not checked on a real server
+- [SQL Server](sqlserver.md): T-SQL files are read; the plan and the size of the work for the engine
 - [PrestaShop](prestashop.md) (PL): podgląd i kopia danych klienta, co zostawia moduł RODO
 - [SaaS connectors](connectors.md): Stripe, Auth0, PayU, Przelewy24, Mailchimp, GetResponse, Fakturownia, secrets, retries, the deletion orchestrator
 - [Consent](consent.md): tamper-evident ledger, evidence, erasure hook, React SDK

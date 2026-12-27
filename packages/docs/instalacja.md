@@ -57,15 +57,17 @@ Jeśli po przerwanym pobieraniu `npx` kończy się błędem, usuń niepełną ko
 
 Od wersji 0.10.0 pierwsze uruchomienie pobiera tylko to, czego potrzebuje skan. Sterowniki baz i SDK modelu instalujesz dopiero do poleceń, które z nich korzystają. Gdy czegoś brakuje, polecenie niczego nie zmienia, kończy się kodem 2 i podaje gotową komendę.
 
-| Polecenie                                          | Pakiety                                     |
-| -------------------------------------------------- | ------------------------------------------- |
-| `discover`, `export`, `delete`, `mask`, `breach`   | `pg@8 @faker-js/faker@10`                   |
-| `discover`, `export`, `delete` z MySQL lub MariaDB | `mysql2@3 @faker-js/faker@10`               |
-| `delete` z rejestrem zgód (`consent:`)             | `pg@8 @faker-js/faker@10 better-sqlite3@12` |
-| `evidence export`, `evidence verify-ledger`        | `better-sqlite3@12`                         |
-| `setup` bez `--offline` i bez `--preview`          | `@anthropic-ai/sdk@1`                       |
-| `flows`                                            | `typescript@5`                              |
-| pozostałe, w tym `init`, `scan`, `check`, `porady` | żadne                                       |
+| Polecenie                                            | Pakiety                                                                      |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `discover`, `export`, `delete`, `mask`, `breach`     | `pg@8 @faker-js/faker@10`                                                    |
+| `discover`, `export`, `delete` z MySQL lub MariaDB   | `mysql2@3 @faker-js/faker@10`                                                |
+| `discover`, `export`, plan `delete` z plikiem SQLite | `@faker-js/faker@10`; w Node.js starszym niż 22.13 także `better-sqlite3@12` |
+| `mongo schema`, `mongo find`, `mongo export`         | `mongodb@7` (albo `@6`); nie sprawdzono na prawdziwym serwerze               |
+| `delete` z rejestrem zgód (`consent:`)               | `pg@8 @faker-js/faker@10 better-sqlite3@12`                                  |
+| `evidence export`, `evidence verify-ledger`          | `better-sqlite3@12`                                                          |
+| `setup` bez `--offline` i bez `--preview`            | `@anthropic-ai/sdk@1`                                                        |
+| `flows`                                              | `typescript@5`                                                               |
+| pozostałe, w tym `init`, `scan`, `check`, `porady`   | żadne                                                                        |
 
 ```bash
 # w projekcie, w którym Stonekeep jest zależnością
