@@ -1,9 +1,14 @@
 version: 2
+# A new version waits four days before Dependabot proposes it: one more than `minimumReleaseAge` in
+# pnpm-workspace.yaml, or pnpm would refuse to write it into the lock file. Security updates do not wait for
+# Dependabot; for a version younger than three days pnpm needs its name in `minimumReleaseAgeExclude`.
 updates:
   - package-ecosystem: npm
     directory: /
     schedule: { interval: weekly }
     open-pull-requests-limit: 5
+    cooldown: { default-days: 4 }
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+    cooldown: { default-days: 4 }

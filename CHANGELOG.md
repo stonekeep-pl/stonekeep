@@ -151,6 +151,8 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   bring other code from one day to the next. Now one version of Stonekeep is always the same seven packages. The price: a
   security fix of one of the three comes with our next release, not by itself. Whoever cannot wait can force a newer one
   with `overrides` of npm; we have not tried such a set.
+  `@stonekeep/mcp` names its three others exactly too: `pg`, `@faker-js/faker` and `@modelcontextprotocol/sdk`. What
+  those bring along themselves stays in ranges.
 - **The help is Polish and short.** `stonekeep --help` names every command in one line, in groups, and
   `stonekeep <command> --help` (or `stonekeep help <command>`) prints the options of that command only. After an unknown
   option or command one line points to the help instead of the whole text. A script that read the English text of
