@@ -139,6 +139,7 @@ export function zbuduj(out, { dzien = dzis(), zapis = false } = {}) {
     stonekeep(
       kod,
       ...['wydanie', '--base', 'przed', '--client', 'Sklep Wisła', '--version', wersja],
+      ...['--issuer', 'Studio Fala, opiekun projektu (przykład)'],
       ...['--project', 'Sklep internetowy', '--labels', join(HERE, 'wydania/nazwy.yaml')],
       ...['--demonstration', '-o', folder, ...wiecej],
     );

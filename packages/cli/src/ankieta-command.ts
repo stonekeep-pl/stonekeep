@@ -125,10 +125,15 @@ async function propose(flags: QuestionnaireFlags, io: Io): Promise<number> {
   if (offered.length > 0) io.stdout('Pytania i ustalenia, które na nie odpowiadają:\n');
   for (const { id } of offered) {
     const ids = next.proposals[id] ?? [];
+    const asked = new Set(qn.factsAsked(next.questions.find((x) => x.id === id)?.text ?? ''));
     const why = new Set(
       ids.flatMap((e) => {
         const kind = kinds.get(e);
-        return kind === undefined ? [] : [qn.FACT_ABOUT[kind]];
+        if (kind === undefined) return [];
+        // offered in the place of the code that nobody read: the reason must not name another question
+        return asked.has(kind)
+          ? [qn.FACT_ABOUT[kind]]
+          : [`${qn.FACT_ABOUT.odbiorcy}; kodu nie czytano, to tylko systemy z ustawień usuwania`];
       }),
     );
     io.stdout(`  ${id}: ${ids.join(', ')}  (pytanie dotyczy: ${[...why].join('; ')})\n`);
