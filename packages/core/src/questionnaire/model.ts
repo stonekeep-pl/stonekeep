@@ -50,6 +50,9 @@ export const EVIDENCE_KINDS = [
   'rejestr',
   'dokument',
   'plik',
+  // from the code: who can get which data, and what a log holds
+  'odbiorcy',
+  'dziennik',
 ] as const;
 
 const evidenceSchema = z

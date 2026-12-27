@@ -55,6 +55,8 @@ const MAX_INPUT_BYTES = 20 * 1024 * 1024;
 
 export interface ReportFlags {
   client?: string | undefined;
+  /** Who makes the report: firm, role, contact. */
+  issuer?: string | undefined;
   project?: string | undefined;
   caseNumber?: string | undefined;
   /** JSON of `stonekeep delete -o`. */
@@ -80,11 +82,12 @@ export interface ReportFlags {
 const USAGE =
   'usage, what a change brings:\n' +
   '       stonekeep report create --client <name> --base <git ref> -o <new folder>\n' +
-  '         [--project <name>] [--case <number of the change>] [--labels <file.yaml>] [--demonstration]\n' +
+  '         [--issuer <firm, role, contact>] [--project <name>] [--case <number of the change>]\n' +
+  '         [--labels <file.yaml>] [--demonstration]\n' +
   "usage, a person's request:\n" +
   '       stonekeep report create --client <name> --project <name> --case <number> -o <new folder>\n' +
   '         [--deletion <report.json>] [--case-file <case.json>] [--decisions <file.yaml>]\n' +
-  '         [--labels <file.yaml>] [--base <git ref>] [--demonstration]\n' +
+  '         [--issuer <firm, role, contact>] [--labels <file.yaml>] [--base <git ref>] [--demonstration]\n' +
   '       stonekeep report verify <folder> [--manifest-sha256 <sum>] [--client <name>] [--case <number>] [--release <version>]\n' +
   'usage, signature (Ed25519, offline):\n' +
   '       stonekeep report keygen -o <private key file> [--passphrase-env VAR] [--force]\n' +
@@ -164,6 +167,7 @@ function createChange(flags: ReportFlags, io: Io): number {
   const context = collectReportContext(io.cwd);
   const report = buildChangeReport({
     client,
+    issuer: flags.issuer,
     project: flags.project ?? projectName(config, io),
     reference: flags.caseNumber,
     today: dateInZone(new Date().toISOString()),
@@ -201,7 +205,8 @@ function createChange(flags: ReportFlags, io: Io): number {
     },
   );
   io.stdout(
-    `Raport zmiany: ${relative(io.cwd, resolve(io.cwd, out)) || out}\n${changeStateWord(report)}\n`,
+    `Raport zmiany: ${relative(io.cwd, resolve(io.cwd, out)) || out}\n${changeStateWord(report)}\n` +
+      'Porównano spis pól i decyzje, nie kod. Czy dane trafiają w nowe miejsce i czy nadal są maskowane, sprawdza stonekeep pr albo stonekeep wydanie z tym samym --base; projekt musi mieć sekcję flows (stonekeep flows --init).\n',
   );
   for (const gap of report.gaps) io.stdout(`  brakuje: ${printable(gap)}\n`);
   for (const f of report.added)
@@ -269,6 +274,7 @@ function create(flags: ReportFlags, io: Io): number {
 
   const built = buildReports({
     client,
+    issuer: flags.issuer,
     project,
     caseNumber,
     today,

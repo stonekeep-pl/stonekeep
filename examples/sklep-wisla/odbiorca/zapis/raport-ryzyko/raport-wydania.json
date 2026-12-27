@@ -4,19 +4,24 @@
   "simulation": true,
   "title": "Dane osobowe w nowej wersji",
   "client": "Sklep Wisła",
+  "issuer": "Studio Fala, opiekun projektu (przykład)",
   "project": "Sklep internetowy",
-  "createdOn": "2026-12-27",
+  "createdOn": "2026-12-28",
   "from": {
     "label": "przed",
-    "on": "2026-12-27"
+    "on": "2026-12-28"
   },
   "to": {
     "label": "z asystentem",
-    "on": "2026-12-27"
+    "on": "2026-12-28"
   },
-  "fromKey": "697b802849a713e4",
+  "fromKey": "5a22a4979c2baee0",
   "scopeKey": "78b94631b948ec64",
   "state": "stopped",
+  "stoppedBy": {
+    "rule": true,
+    "reasons": []
+  },
   "gaps": [],
   "entries": [
     {
@@ -36,6 +41,7 @@
   "since": null,
   "notChecked": {
     "new": 0,
+    "old": 0,
     "files": 0,
     "open": 0,
     "sentences": [

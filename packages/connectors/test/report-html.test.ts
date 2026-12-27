@@ -1,4 +1,6 @@
+import { StonekeepError } from '@stonekeep/core';
 import { describe, expect, it } from 'vitest';
+import { issuedBy } from '../src/report/build.js';
 import { renderClientReportHtml } from '../src/report/client-html.js';
 import type { ClientReport } from '../src/report/types.js';
 
@@ -151,7 +153,8 @@ describe('renderClientReportHtml', () => {
   it('tells the reader to compare the checksum with one received separately', () => {
     const html = renderClientReportHtml(base);
     expect(html).toContain('sumą, którą dostałeś osobno');
-    expect(html).toContain('--manifest-sha256');
+    // the option is for whoever runs the program: it stands in the technical appendix
+    expect(html).not.toContain('--manifest-sha256');
     expect(html).toContain('podmienione razem z manifestem');
     expect(html).toContain('nie dowodzi, że dostawca usunął dane');
   });
@@ -182,8 +185,9 @@ describe('renderClientReportHtml', () => {
 
   it('says of a signature only what holds without seeing the files beside the page', () => {
     const html = renderClientReportHtml(base);
-    expect(html).toContain('Podpis, jeśli go dołączono, to osobny plik podpis-manifest');
-    expect(html).toContain('Bez niego nic nie potwierdza, kto raport wystawił');
+    expect(html).toContain(
+      'Bez podpisu (osobny plik podpis-manifest) nic nie potwierdza, kto raport wystawił',
+    );
     expect(html).toContain('porównaj jego odcisk z odciskiem podanym Ci osobno');
     expect(html).not.toMatch(/raport (jest|został) podpisany/i);
   });
@@ -264,5 +268,55 @@ describe('renderClientReportHtml', () => {
     expect(html).toContain('@media screen{.badge{white-space:normal');
     expect(html).toMatch(/@media screen\{[^@]*col\.c2\{width:27%\}/);
     expect(html).toMatch(/@media screen and \(max-width:760px\)\{table,/);
+  });
+});
+
+describe('what was done, what was not there, and who says so', () => {
+  const row = (label: string, more: Partial<ClientReport['items'][number]>) => ({
+    label,
+    system: 'sklep',
+    status: 'done' as const,
+    text: 'x',
+    ...more,
+  });
+  const items = [
+    row('Konto', {}),
+    row('Zapisane karty', { nothing: true }),
+    row('Newsletter', { nothing: true }),
+  ];
+
+  it('counts a place that held nothing apart from work that was done', () => {
+    const html = renderClientReportHtml({
+      ...base,
+      simulation: false,
+      state: 'to_complete',
+      items,
+    });
+    expect(html).toContain('wykonane: 1, nie było danych: 2.');
+    expect(html.match(/Wykonane<\/span>/g)).toHaveLength(1);
+    expect(html.match(/Nie było danych<\/span>/g)).toHaveLength(2);
+  });
+
+  it('says of a trial that the work was done in a trial', () => {
+    const html = renderClientReportHtml({ ...base, simulation: true, state: 'simulation', items });
+    expect(html).toContain('wykonane w próbie: 1, nie było danych: 2.');
+    expect(html).not.toContain('Wykonane</span>');
+  });
+
+  it('names who made the report at the top, or says that nobody is named', () => {
+    const issuer = 'Studio Fala <b>, opiekun projektu, biuro@studio.example';
+    const html = renderClientReportHtml({ ...base, issuer });
+    expect(html).toContain('<b>Przygotował:</b> Studio Fala &lt;b&gt;, opiekun projektu');
+    expect(renderClientReportHtml(base)).toContain(
+      '<b>Przygotował:</b> <span class="nil">nie wskazano</span>',
+    );
+  });
+
+  it('lets a contact into that one text, and no PESEL, key or password', () => {
+    const typed = 'Studio Fala, tel. +48 600 700 800, biuro@studio.example';
+    expect(issuedBy(`  ${typed}\n`)).toEqual({ issuer: typed });
+    expect(issuedBy(undefined)).toEqual({});
+    for (const bad of ['Fala 44051401359', 'hasło: Zima2026!', 'x'.repeat(201)])
+      expect(() => issuedBy(bad), bad).toThrow(StonekeepError);
   });
 });

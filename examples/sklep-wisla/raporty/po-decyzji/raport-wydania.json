@@ -4,6 +4,7 @@
   "simulation": true,
   "title": "Dane osobowe w nowej wersji",
   "client": "Sklep Wisła",
+  "issuer": "Studio Fala, opiekun projektu (przykład)",
   "project": "Sklep internetowy",
   "createdOn": "2026-12-14",
   "from": {
@@ -71,6 +72,7 @@
   },
   "notChecked": {
     "new": 2,
+    "old": 0,
     "files": 1,
     "open": 1,
     "sentences": [

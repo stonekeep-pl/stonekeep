@@ -95,6 +95,8 @@ export function build(state, out, { log = () => {} } = {}) {
         'wydanie-A',
         '--client',
         'Sklep Wisła',
+        '--issuer',
+        'Studio Fala, opiekun projektu (przykład)',
         '--project',
         'Sklep internetowy',
         '--version',

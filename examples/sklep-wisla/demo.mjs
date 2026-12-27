@@ -312,6 +312,8 @@ async function opowiedz(work, staging, stops) {
     'create',
     '--client',
     'Sklep Wisła',
+    '--issuer',
+    'Studio Fala, opiekun projektu (przykład)',
     '--project',
     'sklep-wisla',
     '--case',

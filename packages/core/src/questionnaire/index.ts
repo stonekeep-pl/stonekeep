@@ -3,6 +3,7 @@ export * from './zip.js';
 export * from './xlsx.js';
 export * from './model.js';
 export * from './answers.js';
+export * from './fit.js';
 export * from './table.js';
 export * from './files.js';
 export * from './guard.js';

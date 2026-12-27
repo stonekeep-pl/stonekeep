@@ -1,0 +1,422 @@
+[
+  {
+    "id": "p01",
+    "text": "A jak się rozstaniemy, to oddacie nam wszystkie dane w jakimś normalnym formacie, np. w Excelu? Ile to będzie kosztować?",
+    "section": "",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p02",
+    "text": "Do testów używacie prawdziwych danych naszych klientów czy wymyślonych?",
+    "section": "",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p03",
+    "text": "Jak często dokonywany jest przegląd uprawnień do systemów i danych klienta oraz kto zatwierdza ich zmiany?",
+    "section": "Zarządzanie dostępem",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p04",
+    "text": "Po co właściwie zbierany jest telefon rodzica i PESEL dziecka? Prosimy o krótkie uzasadnienie przy każdej rubryce formularza, bo rodzice o to pytają.",
+    "section": "Dane uczniów",
+    "must": ["polityka"],
+    "may": ["mapa-danych", "rejestr"]
+  },
+  {
+    "id": "p05",
+    "text": "W jaki sposób dostawca monitoruje dzienniki zdarzeń pod kątem prób nieautoryzowanego dostępu (SIEM, SOC)?",
+    "section": "Monitorowanie i wykrywanie",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p06",
+    "text": "W jakim terminie i trybie Wykonawca powiadomi Zamawiającego o stwierdzonym naruszeniu ochrony danych osobowych?",
+    "section": "Obsługa naruszeń",
+    "must": ["dokument:naruszenia"],
+    "may": ["dokument:powierzenie"]
+  },
+  {
+    "id": "p07",
+    "text": "Czy przed wdrożeniem nowej wersji oprogramowania dostawca weryfikuje, czy zmienił się zakres przetwarzanych danych osobowych?",
+    "section": "Rozwój i utrzymanie oprogramowania",
+    "must": ["kontrola"],
+    "may": ["mapa-danych"]
+  },
+  {
+    "id": "p08",
+    "text": "Jeśli gość hotelu poprosi o skasowanie wszystkiego, co o nim mamy, to z ilu miejsc trzeba to wyczyścić i czy zrobi to program, czy ktoś musi siedzieć i robić ręcznie?",
+    "section": "Prawa gości",
+    "must": ["konfiguracja"],
+    "may": ["dokument:wnioski", "dokument:usuniecie"]
+  },
+  {
+    "id": "p09",
+    "text": "Komu przysługują prawa do kodu źródłowego i czy zostanie on złożony w depozycie na wypadek, gdyby Państwa firma przestała istnieć?",
+    "section": "Własność intelektualna",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p10",
+    "text": "Na co patrzycie, zanim podpiszecie z kimś umowę powierzenia? Jest jakaś lista punktów do odhaczenia?",
+    "section": "",
+    "must": ["dokument:powierzenie"],
+    "may": []
+  },
+  {
+    "id": "p11",
+    "text": "Programista, który szuka błędu, to co dokładnie widzi w zapisach technicznych programu? Chodzi nam o to, czy da się tam przeczytać nazwiska albo telefony klientów.",
+    "section": "",
+    "must": ["dziennik"],
+    "may": []
+  },
+  {
+    "id": "p12",
+    "text": "Skąd będziemy wiedzieć, że po kolejnej wersji programu nie zaczęliście zbierać o kursantach czegoś nowego?",
+    "section": "",
+    "must": ["kontrola"],
+    "may": ["mapa-danych"]
+  },
+  {
+    "id": "p13",
+    "text": "Czy w plikach logów aplikacji zapisywane są informacje identyfikujące użytkowników (imię i nazwisko, e-mail, adres IP)?",
+    "section": "Bezpieczeństwo aplikacji",
+    "must": ["dziennik"],
+    "may": []
+  },
+  {
+    "id": "p14",
+    "text": "Czy aplikacja przechowuje szczególne kategorie danych (np. informacje o zdrowiu)? Jeżeli tak, to w jakim celu?",
+    "section": "RODO",
+    "must": ["mapa-danych", "polityka"],
+    "may": ["rejestr"]
+  },
+  {
+    "id": "p15",
+    "text": "Czy dostawca podlega ustawie o krajowym systemie cyberbezpieczeństwa i czy wyznaczył osobę do kontaktu w tym zakresie?",
+    "section": "Wymagania dla dostawców – ustawa o KSC",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p16",
+    "text": "Jakie informacje o naszych gościach będą zapisywane w systemie rezerwacji, który nam Państwo robią? Czy np. numer dowodu albo data urodzenia też?",
+    "section": "",
+    "must": ["mapa-danych"],
+    "may": ["polityka", "rejestr"]
+  },
+  {
+    "id": "p17",
+    "text": "Rejestr aktywów informatycznych (sprzęt, oprogramowanie, licencje): czy jest prowadzony i jak często aktualizowany?",
+    "section": "Zarządzanie aktywami",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p18",
+    "text": "Czy opis danych osobowych gromadzonych w systemie odpowiada stanowi faktycznemu? Proszę podać datę ostatniego sprawdzenia.",
+    "section": "Ochrona danych osobowych",
+    "must": ["kontrola"],
+    "may": ["mapa-danych", "rejestr"]
+  },
+  {
+    "id": "p19",
+    "text": "Czy dostawca prowadzi wykaz znanych podatności w używanych bibliotekach i w jakim terminie usuwa te krytyczne?",
+    "section": "Zarządzanie podatnościami",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p20",
+    "text": "Kto i w jaki sposób odpisuje osobie, która zapyta, co o niej wiecie? Czy jest na to ustalona ścieżka, czy za każdym razem inaczej?",
+    "section": "",
+    "must": ["dokument:wnioski"],
+    "may": []
+  },
+  {
+    "id": "p21",
+    "text": "Czy pracownicy mający kontakt z danymi osobowymi przechodzą szkolenia z ich ochrony? Data ostatniego szkolenia:",
+    "section": "Personel",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p22",
+    "text": "Czy możemy w każdej chwili przyjść do Państwa na kontrolę i zobaczyć, jak to wygląda w praktyce, czy trzeba się zapowiadać?",
+    "section": "",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p23",
+    "text": "Proszę wskazać, kto po stronie dostawcy odpowiada za poszczególne rodzaje danych osobowych w aplikacji (funkcja, bez nazwisk).",
+    "section": "Organizacja ochrony danych",
+    "must": ["polityka"],
+    "may": ["rejestr"]
+  },
+  {
+    "id": "p24",
+    "text": "Czy sieć biurowa jest oddzielona od serwerów z systemem? I jak łączą się osoby pracujące z domu?",
+    "section": "Sieć i praca zdalna",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p25",
+    "text": "Czy macie Państwo spisane, co po kolei robić, gdy dojdzie do wycieku danych, i gdzie się takie zdarzenie wpisuje?",
+    "section": "",
+    "must": ["dokument:naruszenia"],
+    "may": []
+  },
+  {
+    "id": "p26",
+    "text": "Proszę wymienić kategorie danych osobowych przetwarzanych w dostarczanym oprogramowaniu.",
+    "section": "Ochrona danych osobowych",
+    "must": ["mapa-danych"],
+    "may": ["rejestr", "polityka"]
+  },
+  {
+    "id": "p27",
+    "text": "Prosimy o ogólny opis technicznych i organizacyjnych środków ochrony danych osobowych stosowanych przez dostawcę.",
+    "section": "Załącznik nr 3 – oświadczenie dostawcy",
+    "must": ["rejestr"],
+    "may": []
+  },
+  {
+    "id": "p28",
+    "text": "Jak długo przechowywane są dane osobowe po zakończeniu umowy z klientem końcowym i kto ten czas zatwierdził?",
+    "section": "Ochrona danych osobowych",
+    "must": ["retencja", "dokument:okresy"],
+    "may": ["rejestr"]
+  },
+  {
+    "id": "p29",
+    "text": "Czy rozwiązanie wykorzystuje narzędzia sztucznej inteligencji podmiotów trzecich, a jeśli tak, jakie dane klientów są do nich przekazywane?",
+    "section": "Sztuczna inteligencja",
+    "must": ["odbiorcy"],
+    "may": ["rejestr"]
+  },
+  {
+    "id": "p30",
+    "text": "Fundacja prowadzi pomoc dla rodzin w trudnej sytuacji, dlatego zależy nam na pełnym obrazie: jakie dane podopiecznych znajdą się w systemie, jak długo tam zostaną i jakim zewnętrznym firmom program je przesyła? Można odpowiedzieć w punktach.",
+    "section": "Pytania zarządu fundacji",
+    "must": ["mapa-danych", "retencja", "dokument:okresy", "odbiorcy"],
+    "may": ["rejestr", "polityka"]
+  },
+  {
+    "id": "p31",
+    "text": "Procedura obsługi żądań podmiotów danych (wgląd, sprostowanie, usunięcie, sprzeciw, przenoszenie): TAK/NIE, krótki opis.",
+    "section": "Prawa osób, których dane dotyczą",
+    "must": ["dokument:wnioski"],
+    "may": ["dokument:usuniecie", "konfiguracja"]
+  },
+  {
+    "id": "p32",
+    "text": "Proszę załączyć kopie certyfikatów ISO/IEC 27001, ISO 22301 albo raport SOC 2 Type II.",
+    "section": "Certyfikaty i poświadczenia",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p33",
+    "text": "Jesteście małą firmą, więc zapytamy wprost: co będzie z naszym systemem, jeżeli główny programista zachoruje albo odejdzie?",
+    "section": "",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p34",
+    "text": "Czy usuwanie danych z wycofywanych nośników (dyski, laptopy, pendrive'y) odbywa się nieodwracalnie i jest protokołowane?",
+    "section": "Zarządzanie nośnikami",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p35",
+    "text": "Czy dane osobowe przesyłane między przeglądarką użytkownika a serwerem są szyfrowane? Proszę podać wersję protokołu.",
+    "section": "Kryptografia",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p36",
+    "text": "Czy dane naszych darczyńców trafiają do jakichś innych firm, na przykład do wysyłki maili albo do obsługi wpłat?",
+    "section": "",
+    "must": ["odbiorcy"],
+    "may": ["rejestr"]
+  },
+  {
+    "id": "p37",
+    "text": "Czy mają Państwo ważną polisę OC, która obejmuje szkody wynikłe z ujawnienia danych osobowych? Na jaką sumę?",
+    "section": "Ubezpieczenie",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p38",
+    "text": "W jaki sposób dostawca sprawdza, czy umowa powierzenia przetwarzania zawiera wszystkie elementy wymagane w art. 28 ust. 3 RODO?",
+    "section": "Umowy i podwykonawcy",
+    "must": ["dokument:powierzenie"],
+    "may": []
+  },
+  {
+    "id": "p39",
+    "text": "Jaką dostępność systemu gwarantuje dostawca w skali miesiąca i jakie są kary umowne za jej niedotrzymanie?",
+    "section": "Poziom usług (SLA)",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p40",
+    "text": "Czy organizacja posiada udokumentowany harmonogram przechowywania i kasowania danych? TAK / NIE / NIE DOTYCZY",
+    "section": "Cykl życia informacji",
+    "must": ["retencja", "dokument:okresy"],
+    "may": ["rejestr"]
+  },
+  {
+    "id": "p41",
+    "text": "W jaki sposób osoba, która zażądała wymazania swoich danych, dowiaduje się, że zostało to zrobione? Czy mają Państwo gotowy wzór pisma?",
+    "section": "Prawa osób",
+    "must": ["dokument:usuniecie"],
+    "may": ["dokument:wnioski"]
+  },
+  {
+    "id": "p42",
+    "text": "Czy konfiguracja serwerów jest utwardzana według uznanego wzorca (np. CIS Benchmarks) i sprawdzana pod kątem nieuprawnionych zmian?",
+    "section": "Wymagania dla dostawców – ustawa o KSC",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p43",
+    "text": "Czy każda osoba mająca dostęp do produkcyjnej bazy danych loguje się na własne konto, z dodatkowym potwierdzeniem na telefonie?",
+    "section": "Zarządzanie dostępem",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p44",
+    "text": "Jak szybko są Państwo w stanie odtworzyć dane po awarii i ile danych możemy w najgorszym razie stracić (RTO/RPO)?",
+    "section": "Ciągłość działania",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p45",
+    "text": "Ile incydentów bezpieczeństwa odnotowali Państwo w ciągu ostatnich 36 miesięcy i jakie wnioski z nich wyciągnięto?",
+    "section": "Historia szkód i zdarzeń",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p46",
+    "text": "Czy kontrola dostępu do biura i serwerowni opiera się na imiennych kartach? Kto odbiera karty osobom odchodzącym z pracy?",
+    "section": "Bezpieczeństwo fizyczne",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p47",
+    "text": "Kto w firmie wyznacza cele w zakresie bezpieczeństwa informacji i jak mierzone jest ich osiągnięcie?",
+    "section": "System zarządzania bezpieczeństwem informacji",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p48",
+    "text": "Czy prowadzą Państwo rejestr czynności przetwarzania, o którym mowa w art. 30 RODO? Liczba wpisów:",
+    "section": "Zgodność z RODO",
+    "must": ["rejestr"],
+    "may": []
+  },
+  {
+    "id": "p49",
+    "text": "Czy dostawca ocenia poziom bezpieczeństwa własnych podwykonawców, zanim udostępni im dane klienta, i jak często tę ocenę powtarza?",
+    "section": "Łańcuch dostaw",
+    "must": [],
+    "may": ["dokument:powierzenie"]
+  },
+  {
+    "id": "p50",
+    "text": "Czy osoby dopuszczone do przetwarzania danych osobowych otrzymują imienne, pisemne upoważnienia?",
+    "section": "Personel",
+    "must": ["dokument:upowaznienie"],
+    "may": []
+  },
+  {
+    "id": "p51",
+    "text": "Ile lat trzymacie dane kursantów, którzy już dawno się wypisali?",
+    "section": "",
+    "must": ["retencja", "dokument:okresy"],
+    "may": ["rejestr"]
+  },
+  {
+    "id": "p52",
+    "text": "W jakim kraju fizycznie stoją serwery, na których będą zapisane dane naszych abonentów?",
+    "section": "Lokalizacja przetwarzania",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p53",
+    "text": "Kto jest odbiorcą naszych zgłoszeń serwisowych i w jakich godzinach można dzwonić?",
+    "section": "Wsparcie",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p54",
+    "text": "Proszę załączyć wzór dokumentu, na podstawie którego pracownik Wykonawcy zostaje dopuszczony do pracy z danymi mieszkańców.",
+    "section": "Wymagane załączniki",
+    "must": ["dokument:upowaznienie"],
+    "may": []
+  },
+  {
+    "id": "p55",
+    "text": "Czy działania administratorów są rejestrowane, a powstałe logi zabezpieczone przed modyfikacją?",
+    "section": "Rozliczalność",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p56",
+    "text": "Proszę wymienić systemy i bazy objęte realizacją prawa do bycia zapomnianym (art. 17 RODO).",
+    "section": "RODO",
+    "must": ["konfiguracja"],
+    "may": ["dokument:wnioski", "dokument:usuniecie"]
+  },
+  {
+    "id": "p57",
+    "text": "Proszę podać okres wypowiedzenia umowy oraz czas na usunięcie błędów zgłoszonych w ramach gwarancji.",
+    "section": "Warunki handlowe",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p58",
+    "text": "Czy polityka haseł określa minimalną długość hasła i wymusza jego okresową zmianę?",
+    "section": "Uwierzytelnianie",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p59",
+    "text": "Proszę opisać proces zarządzania zmianą: kto zatwierdza wdrożenie na produkcję, czy istnieje osobne środowisko testowe oraz plan wycofania zmian.",
+    "section": "Rozwój i utrzymanie oprogramowania",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p60",
+    "text": "Wykaz zewnętrznych usług (API), którym system udostępnia dane abonentów, wraz z zakresem tych danych.",
+    "section": "Podmioty trzecie i integracje",
+    "must": ["odbiorcy"],
+    "may": ["rejestr", "mapa-danych"]
+  }
+]

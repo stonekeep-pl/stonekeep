@@ -1575,6 +1575,38 @@ nothing. Each kind has its rule in [flows.md](packages/docs/flows.md#co-jest-śl
 - `report create --client <name> --base <ref>` makes a report of a change in the schema without a case: what
   came, what went, who answers for it and since when, what is undecided and what was not checked. Two files
   with a manifest, checked by `report verify`.
+- **The report of a change says what it compared.** Its heading was "Nic się nie zmieniło" also for a change that `pr`
+  and `wydanie` stop because the code starts to send a telephone number to another firm: the list of fields was the same.
+  Now it says "Spis danych osobowych się nie zmienił", and under every state that it does not read the code and that
+  `stonekeep pr` or `stonekeep wydanie` does, when the project has a `flows` section. The page podglad.html uses the
+  same words. A report made by an earlier build opens there with the note that its page looks different.
+- **A report for a client no longer accuses the agency.** `wydanie` printed "Zmiana łamie zasady uzgodnione z klientem" for
+  every stopped version, also in a project without any rules of a client. It says that now only when a rule that
+  the earlier version already had stops the change. Otherwise the page names the program and its reason: grave data to
+  a recipient that nobody decided about, data missing in the map, a condition of the team, a rule added in this very
+  version. JSON: `stoppedBy`. A ban of the client also goes before the built-in stop in `pr`, where both apply.
+- **A PESEL newly written to a log asks, whatever was logged before.** Where a project already logged the whole patient, one
+  more line with the PESEL passed as "Nic nie wymaga decyzji". An open number of the state, health and other special
+  categories, financial data and passwords in one more place of a log are `new-path` now (`wymagaj przeglądu`), with the
+  line that the change wrote. Hidden values, contact data and moved files stay as they were. The exit code of a
+  question is still 0. Exceptions for `new-path` with the recipient `log` hold.
+- **The gravest line stands first**: in `pr` before fields that only miss in the map, in `flows` before a date of birth.
+- **One number, one meaning.** The report of a release said "nobody has reviewed: 0" at the top and listed 2 fields nobody
+  has explained. The top counts both: "2 (nowe: 0, z poprzedniej wersji: 2)". JSON: `notChecked.old`.
+- **The report of a request counts what was done apart from what was not there.** "Wykonane: 6" held three places without any data
+  of the person; they are "Nie było danych" now (`nothing` in the JSON). In a trial the word is "Wykonane w próbie".
+- **`--issuer`** for `report create` and `wydanie`: firm, role and contact of whoever made the report, at its top. Without it the
+  page says that nobody is named. It may hold an address or a telephone number, and no PESEL, key or password.
+- **`ankieta zaproponuj` offers a fact only to a question that asks for it.** A shared word was enough before, so a question about
+  the second factor of a login got a list of purposes. On 60 invented questions that nobody had seen, 3 got a wrong
+  offer (29 with the earlier rules), 17 only right ones, 10 none although a fact fits, and all 30 that no fact answers
+  stayed without one. See [`packages/core/eval/ankieta`](packages/core/eval/ankieta/README.md). Each offer names its reason, and
+  the command says how many questions it has nothing for.
+- **`ankieta` knows two facts from the code**: who can get which data, and which data a log can hold, in a project with a `flows`
+  section. Without one it says that nobody read the code.
+- **A form is no evidence.** An untouched `stonekeep.ropa.yaml` was offered as a register with "1 środek bezpieczeństwa", the text
+  "TODO: np. szyfrowanie". Registers, policies and documents that are still templates are notes now. A file
+  `stonekeep.ankieta.json` with the two new kinds of evidence is not read by an older version.
 - `init --from <config>` takes over the detection rules and the blocking rules of another project. Decisions,
   notes, excluded folders and rules that may name the other client stay there.
 - `packages/site/podglad.html`: opens a report folder or schema files in the browser, without sending them.

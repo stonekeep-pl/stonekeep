@@ -43,6 +43,7 @@ Użycie:
 Opcje:
   --base <ref>          Poprzednia wersja z lokalnego repozytorium, np. v1.4.0
   --client <nazwa>      Nazwa klienta
+  --issuer <kto>        Kto przygotował raport: firma, rola, kontakt; stoi na początku raportu
   -o, --out <folder>    Nowy folder na raport dla klienta
   --technical <folder>  Nowy folder na szczegóły dla programistów; nie wysyłaj go klientowi
   --project <nazwa>     Nazwa projektu (domyślnie z pliku zasad, z ustawień, z package.json albo nazwa folderu)
@@ -79,6 +80,7 @@ const inside = (parent: string, child: string): boolean => {
 const RELEASE_OPTIONS = {
   base: { type: 'string' },
   client: { type: 'string' },
+  issuer: { type: 'string' },
   out: { type: 'string', short: 'o' },
   technical: { type: 'string' },
   project: { type: 'string' },
@@ -152,6 +154,7 @@ export async function runReleaseCommand(args: readonly string[], io: Io): Promis
       commit ? commitDate(io.cwd, commit) : null;
     const { report, numbered } = buildReleaseReport({
       client,
+      issuer: values.issuer,
       project: values.project ?? proposed?.policy.project ?? projectName(config, io),
       today: day,
       from: { label: base, on: on(review.base.commit) },

@@ -1,3 +1,4 @@
+import { factOf, factsAsked, type Fact } from './fit.js';
 import { StonekeepError } from '../errors.js';
 import {
   AUTO_ACTOR,
@@ -254,6 +255,9 @@ export function nextEvidenceId(q: QuestionnaireFile): string {
   return `E-${String(max + 1).padStart(3, '0')}`;
 }
 
+/** Topic of a fact that only repeats a form: it may be attached by a person and is offered to no question. */
+export const NOT_CONFIRMED = 'niepotwierdzone';
+
 export type EvidenceDraft = Omit<Evidence, 'id'>;
 
 /**
@@ -316,26 +320,33 @@ export function topicsOf(text: string, section = ''): string[] {
 }
 
 /**
- * Suggest evidence for every question from the topics they share. A suggestion is not an answer:
- * it is stored apart and counts for nothing until a person attaches it with a status.
+ * Suggest evidence for a question that asks for what the evidence states (see `fit.ts`); a shared word is no
+ * reason. A suggestion is not an answer: it is stored apart and counts for nothing until a person attaches it
+ * with a status.
  */
 export function proposeEvidence(q: QuestionnaireFile, ctx: TimeContext): QuestionnaireFile {
   const next = clone(q);
   const asOf = dayOf(ctx.now);
   next.proposals = {};
   for (const question of next.questions) {
-    const topics = new Set([...question.topics, ...topicsOf(question.text, question.section)]);
+    const asked = new Set<Fact | undefined>(factsAsked(question.text));
+    // where nobody read the code, the systems that a deletion reaches still name who has the data
+    if (asked.has('odbiorcy') && !next.evidence.some((e) => e.kind === 'odbiorcy'))
+      asked.add('konfiguracja');
     const ids = next.evidence
       .filter(
         (e) =>
           e.origin === 'narzędzie' &&
           e.validUntil >= asOf &&
           !next.evidence.some((other) => other.supersedes === e.id) &&
-          e.topics.some((t) => topics.has(t)),
+          !e.topics.includes(NOT_CONFIRMED) &&
+          asked.has(factOf(e)),
       )
       .map((e) => e.id);
     if (ids.length > 0) next.proposals[question.id] = ids;
-    question.topics = [...topics];
+    question.topics = [
+      ...new Set([...question.topics, ...topicsOf(question.text, question.section)]),
+    ];
   }
   return next;
 }

@@ -6,11 +6,12 @@ import { errorMessage } from '../errors.js';
 import { readDataMap } from '../datamap.js';
 import { POLICY_FILENAME, readPolicy } from '../policy.js';
 import { insideProject } from '../project-path.js';
-import { ROPA_FILENAME, readRopaFile } from '../ropa.js';
+import { saysNothing } from '../review-types.js';
+import { ROPA_FILENAME, readRopaFile, todoPlaces } from '../ropa.js';
 import { VERSION } from '../version.js';
 import { parseYamlText } from '../yaml-text.js';
 import { addDays, dayOf, sha256Of } from './model.js';
-import type { EvidenceDraft } from './answers.js';
+import { NOT_CONFIRMED, type EvidenceDraft } from './answers.js';
 
 /** How long a fact that the tool found stays valid when nobody says otherwise. */
 export const DEFAULT_VALIDITY_DAYS = 180;
@@ -170,7 +171,7 @@ export function collectSourceEvidence(options: SourceOptions): SourceResult {
     try {
       const policy = readPolicy(policyPath);
       const decided = Object.entries(policy.fields).filter(
-        ([, f]) => f.purpose !== undefined && f.owner !== undefined,
+        ([, f]) => !saysNothing(f.purpose) && !saysNothing(f.owner),
       );
       const owners = [...new Set(decided.map(([, f]) => f.owner as string))].sort();
       const reviews = decided
@@ -178,21 +179,26 @@ export function collectSourceEvidence(options: SourceOptions): SourceResult {
         .filter((d): d is string => d !== undefined);
       const earliest = reviews.sort()[0];
       const open = mapFields.filter((id) => !decided.some(([k]) => k === id));
-      fileDraft(policyPath, {
-        origin: 'narzędzie',
-        kind: 'polityka',
-        title: 'Cele przetwarzania i właściciele pól',
-        fact: `Plik ${POLICY_FILENAME} zapisuje cel i właściciela dla ${decided.length} z ${mapFields.length || decided.length} pól mapy. Właściciele: ${owners.join(', ') || 'brak'}.${open.length > 0 ? ` Bez zapisanego celu lub właściciela: ${open.join(', ')}.` : ''}`,
-        version: `polityka v${policy.version}`,
-        role: role('iod'),
-        scope:
-          'Cele i właściciele zapisani przez ludzi; narzędzie sprawdziło tylko kompletność wpisów względem mapy.',
-        topics: ['cel', 'dostep', 'mapa'],
-        ...(earliest !== undefined ? { validUntil: earliest } : {}),
-        ...(open.length > 0
-          ? { limitation: 'Część pól nie ma zapisanego celu lub właściciela.' }
-          : {}),
-      });
+      if (decided.length === 0)
+        notes.push(
+          `Plik ${POLICY_FILENAME} nie ma jeszcze żadnego celu z właścicielem, więc nie jest dowodem.`,
+        );
+      else
+        fileDraft(policyPath, {
+          origin: 'narzędzie',
+          kind: 'polityka',
+          title: 'Cele przetwarzania i właściciele pól',
+          fact: `Plik ${POLICY_FILENAME} zapisuje cel i właściciela dla ${decided.length} z ${mapFields.length || decided.length} pól mapy. Właściciele: ${owners.join(', ') || 'brak'}.${open.length > 0 ? ` Bez zapisanego celu lub właściciela: ${open.join(', ')}.` : ''}`,
+          version: `polityka v${policy.version}`,
+          role: role('iod'),
+          scope:
+            'Cele i właściciele zapisani przez ludzi; narzędzie sprawdziło tylko kompletność wpisów względem mapy.',
+          topics: ['cel', 'dostep', 'mapa'],
+          ...(earliest !== undefined ? { validUntil: earliest } : {}),
+          ...(open.length > 0
+            ? { limitation: 'Część pól nie ma zapisanego celu lub właściciela.' }
+            : {}),
+        });
     } catch (error) {
       notes.push(`Pliku ${POLICY_FILENAME} nie odczytano: ${errorMessage(error)}`);
     }
@@ -213,6 +219,10 @@ export function collectSourceEvidence(options: SourceOptions): SourceResult {
         .map((r) => r.reviewBy)
         .filter((d): d is string => typeof d === 'string')
         .sort()[0];
+      if (confirmed === 0)
+        notes.push(
+          `Reguł przechowywania (${rel}) nie potwierdziła jeszcze żadna osoba. Są zapisane jako ustalenie, ale nie są proponowane do pytań.`,
+        );
       fileDraft(path, {
         origin: 'narzędzie',
         kind: 'retencja',
@@ -222,7 +232,7 @@ export function collectSourceEvidence(options: SourceOptions): SourceResult {
         role: role('iod'),
         scope:
           'Reguły zapisane w pliku. Narzędzie nie ocenia, czy okresy są zgodne z prawem; potwierdza je osoba po sprawdzeniu źródła.',
-        topics: ['retencja', 'usuwanie'],
+        topics: ['retencja', 'usuwanie', ...(confirmed === 0 ? [NOT_CONFIRMED] : [])],
         ...(earliest !== undefined ? { validUntil: earliest } : {}),
         ...(confirmed < rules.length
           ? {
@@ -281,19 +291,30 @@ export function collectSourceEvidence(options: SourceOptions): SourceResult {
   if (existsSync(ropaPath)) {
     try {
       const ropa = readRopaFile(ropaPath);
-      const recipients = new Set(ropa.activities.flatMap((a) => a.recipients));
-      const measures = ropa.securityMeasures.length;
-      fileDraft(ropaPath, {
-        origin: 'narzędzie',
-        kind: 'rejestr',
-        title: 'Rejestr czynności przetwarzania',
-        fact: `Rejestr (art. 30 RODO) opisuje ${ropa.activities.length} ${plural(ropa.activities.length, 'czynność', 'czynności', 'czynności')} przetwarzania, ${recipients.size} ${plural(recipients.size, 'odbiorcę', 'odbiorców', 'odbiorców')} i ${measures} ${plural(measures, 'środek', 'środki', 'środków')} bezpieczeństwa wspólnych dla czynności.`,
-        version: 'rejestr czynności',
-        role: role('iod'),
-        scope:
-          'Treść wpisana przez administratora. Narzędzie sprawdziło strukturę, nie prawdziwość opisów.',
-        topics: ['mapa', 'cel', 'podprocesory', 'dostep', 'szyfrowanie', 'retencja'],
-      });
+      // a starter file is a form: what still says TODO is no recipient and no measure
+      const activities = ropa.activities.filter((a) => !saysNothing(a.name));
+      const recipients = new Set(
+        activities.flatMap((a) => a.recipients).filter((r) => !saysNothing(r)),
+      );
+      const measures = ropa.securityMeasures.filter((m) => !saysNothing(m)).length;
+      const open = todoPlaces(ropa).length;
+      if (activities.length === 0 || saysNothing(ropa.controller.name))
+        notes.push(
+          `Rejestr czynności (${ROPA_FILENAME}) to na razie niewypełniony wzór (miejsc z TODO: ${open}). Nie jest dowodem.`,
+        );
+      else
+        fileDraft(ropaPath, {
+          origin: 'narzędzie',
+          kind: 'rejestr',
+          title: 'Rejestr czynności przetwarzania',
+          fact: `Rejestr (art. 30 RODO) opisuje ${activities.length} ${plural(activities.length, 'czynność', 'czynności', 'czynności')} przetwarzania, ${recipients.size} ${plural(recipients.size, 'odbiorcę', 'odbiorców', 'odbiorców')} i ${measures} ${plural(measures, 'środek', 'środki', 'środków')} bezpieczeństwa wspólnych dla czynności.`,
+          version: 'rejestr czynności',
+          role: role('iod'),
+          scope:
+            'Treść wpisana przez administratora. Narzędzie sprawdziło strukturę, nie prawdziwość opisów.',
+          topics: ['mapa', 'cel', 'podprocesory', 'dostep', 'szyfrowanie', 'retencja'],
+          ...(open > 0 ? { limitation: `Miejsca jeszcze niewypełnione (TODO): ${open}.` } : {}),
+        });
     } catch (error) {
       notes.push(`Rejestru czynności nie odczytano: ${errorMessage(error)}`);
     }
@@ -315,23 +336,24 @@ export function collectSourceEvidence(options: SourceOptions): SourceResult {
       const path = join(folder, ...file.split('/'));
       if (!existsSync(path)) continue;
       const text = readFileSync(path, 'utf8');
-      const blanks = (text.match(/\[UZUPEŁNIJ/g) ?? []).length;
+      const blanks = (text.match(/\[UZUPEŁNIJ|\bTODO\b/g) ?? []).length;
+      if (blanks > 0) {
+        notes.push(
+          `Dokument „${title}” to na razie wzór: niewypełnionych pól ${blanks}. Nie jest dowodem.`,
+        );
+        continue;
+      }
       fileDraft(path, {
         origin: 'narzędzie',
         kind: 'dokument',
         title,
-        fact: `Dokument „${title}” istnieje i ma ${text.split(/\r?\n/).length} wierszy; niewypełnionych pól „UZUPEŁNIJ”: ${blanks}.`,
+        fact: `Dokument „${title}” istnieje i ma ${text.split(/\r?\n/).length} wierszy; nie ma w nim pól do uzupełnienia.`,
         version: 'wzór Stonekeep',
         role: role('iod'),
         scope:
           'Wzór wygenerowany przez `stonekeep dokumenty`. Narzędzie nie ocenia, czy dokument działa w firmie.',
         topics,
-        ...(blanks > 0
-          ? {
-              limitation:
-                'Wzór nie jest wypełniony. Sam wzór nie dowodzi, że procedura obowiązuje.',
-            }
-          : {}),
+        limitation: 'Sam dokument nie dowodzi, że procedura obowiązuje i że ktoś jej używa.',
       });
     }
   }

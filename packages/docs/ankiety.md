@@ -51,6 +51,8 @@ Dowody ustalone przez narzędzie pochodzą z tego, co Stonekeep już robi:
 | cele i właściciele pól  | `stonekeep.policy.yaml` (`stonekeep policy`)      | cele, dostęp                    |
 | reguły przechowywania   | `retencja/reguly.yaml` (`stonekeep retention`)    | okresy, usuwanie                |
 | ustawienia usuwania     | `stonekeep.connector.yaml`                        | podprocesorzy, usuwanie         |
+| odbiorcy według kodu    | analiza kodu, gdy projekt ma sekcję `flows`       | komu program przekazuje dane    |
+| dziennik według kodu    | analiza kodu, gdy projekt ma sekcję `flows`       | co trafia do dziennika          |
 | rejestr czynności       | `stonekeep.ropa.yaml` (`stonekeep ropa`)          | dane, odbiorcy, środki          |
 | dokumenty z `dokumenty` | `rodo/` (procedura naruszeń, rejestr naruszeń...) | incydenty, wnioski, powierzenie |
 
@@ -80,8 +82,14 @@ stonekeep ankieta weryfikuj pakiet-dla-klienta
 Plik `stonekeep.ankieta.json` leży w katalogu projektu i trafia do repozytorium. Zapisuje się go w jednym kroku:
 przerwane polecenie zostawia stary plik albo nowy, nigdy połowę. Folder projektu to folder tego pliku.
 
-`zaproponuj` zapisuje ustalenia i przy każdym pytaniu pokazuje, co do niego pasuje (na podstawie słów w pytaniu).
-To propozycje. Nie wchodzą do odpowiedzi, dopóki człowiek nie poda ich w `--evidence`.
+`zaproponuj` zapisuje ustalenia i pokazuje, na które pytania odpowiadają, z powodem („pytanie dotyczy: komu program
+przekazuje dane”). Samo wspólne słowo nie wystarcza: pytanie o drugi składnik logowania nie dostaje listy celów. Gdy
+program nie ma ustalenia, milczy i podaje, ilu pytań to dotyczy. Przeczytaj je sam: reguły pomijają też część pytań,
+na które ustalenie jest ([pomiar](../core/eval/ankieta/README.md)). To propozycje. Nie wchodzą do odpowiedzi, dopóki
+człowiek nie poda ich w `--evidence`.
+
+Niewypełniony wzór nie jest dowodem. Rejestr, polityka albo dokument, w którym zostało `TODO` lub `[UZUPEŁNIJ`, trafia
+do uwag, a nie do ustaleń. Reguły przechowywania, których nikt nie potwierdził, są zapisane, ale nie są proponowane.
 
 Rola (`--role`) jest wymagana przy każdej decyzji. Podaj rolę (np. „inspektor ochrony danych”), nie nazwisko.
 Polecenie odrzuca wartość z adresem e-mail.

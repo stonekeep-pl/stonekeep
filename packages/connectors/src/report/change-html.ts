@@ -3,7 +3,7 @@
  * The page of a change report, in the words of the person who answers for the data. The same rules as
  * the page of a request: inline CSS, no scripts, no requests, every value escaped.
  */
-import { CSS, list, or, section, shape } from './client-html.js';
+import { CSS, SUM_NOTE, issuerOf, list, or, section, shape } from './client-html.js';
 import { cssString, dayPl, esc } from './escape.js';
 import type { ChangeReport, ChangedField } from './types.js';
 
@@ -26,16 +26,21 @@ const STATE: Record<
   decided: {
     look: 'closed',
     shape: 'sq2',
-    word: () => 'Każda zmiana ma zapisaną decyzję',
+    word: () => 'Każda zmiana w spisie ma zapisaną decyzję',
     lead: 'Sprawdź, czy cele i osoby odpowiedzialne nadal się zgadzają.',
   },
   no_change: {
     look: 'closed',
     shape: 'sq2',
-    word: () => 'Nic się nie zmieniło',
-    lead: 'Lista danych osobowych jest taka sama jak w poprzedniej wersji.',
+    word: () => 'Spis danych osobowych się nie zmienił',
+    lead: 'Zapisane decyzje też nie.',
   },
 };
+/**
+ * Under every state. The report compares lists of fields: a phone number that the code starts to send to
+ * another firm leaves the list as it was, and "nothing has changed" was read as "nothing happened".
+ */
+const NOT_THE_CODE = '<b>Ten raport nie czyta kodu.</b> Patrz: „Czego nie sprawdzono”.';
 /** With the number of fields nobody could judge, so that no state is read as "all clear". */
 export const changeStateWord = (r: ChangeReport): string =>
   (STATE[r.state] ?? STATE.incomplete).word(r) +
@@ -80,7 +85,7 @@ export function renderChangeReportHtml(r: ChangeReport): string {
 
   const decide =
     open.length + questions.length === 0
-      ? '<p class="nil">Nic nie czeka na odpowiedź.</p>'
+      ? '<p class="nil">W spisie nic nie czeka na odpowiedź.</p>'
       : (open.length > 0
           ? table(
               ['Nowe dane', 'Pytanie', 'Gdzie w projekcie'],
@@ -147,18 +152,19 @@ export function renderChangeReportHtml(r: ChangeReport): string {
 <main class="page">
 <header>
 <h1>${or(r.title, 'Raport zmiany')}</h1>
-<p class="meta"><span><b>Klient:</b> ${or(r.client, 'nie wskazano')}</span><span><b>Projekt:</b> ${or(r.project, 'nie wskazano')}</span>${r.reference ? `<span><b>Zmiana:</b> ${esc(r.reference)}</span>` : ''}<span><b>Data raportu:</b> ${dayPl(r.createdOn)}</span><span><b>Porównano z wersją:</b> ${since}</span>${sim}</p>
+<p class="meta"><span><b>Klient:</b> ${or(r.client, 'nie wskazano')}</span><span><b>Projekt:</b> ${or(r.project, 'nie wskazano')}</span>${r.reference ? `<span><b>Zmiana:</b> ${esc(r.reference)}</span>` : ''}<span><b>Data raportu:</b> ${dayPl(r.createdOn)}</span>${issuerOf(r)}<span><b>Porównano z wersją:</b> ${since}</span>${sim}</p>
 </header>
 <div class="state ${st.look}" role="group" aria-label="Wynik">${shape(st.shape)}<span class="w">${changeStateWord(r)}</span><p>${st.lead}<span class="tl">${summary}</span></p></div>
+<p>${NOT_THE_CODE}</p>
 ${r.gaps.length > 0 ? section('s-gaps', 'Czego brakuje w tym raporcie', list(r.gaps, '')) : ''}
 ${section('s-open', `Co wymaga decyzji${r.openCount > 0 ? ` (${r.openCount})` : ''}`, decide)}
-${section('s-changes', 'Co się zmieniło', changed || '<p class="nil">Poza pytaniami powyżej nie ma innych zmian.</p>')}
+${section('s-changes', 'Co się zmieniło', changed || '<p class="nil">W spisie i decyzjach nie ma innych zmian.</p>')}
 ${r.toCheck.total > 0 ? section('s-unsure', `Sprawdź sam (${r.toCheck.total})`, lookYourself) : ''}
 ${r.notRead.total > 0 ? section('s-unread', `Nie odczytano (${r.notRead.total})`, notRead) : ''}
 ${section('s-scope', 'Czego nie sprawdzono', list(r.scope.notChecked, 'Raport nie wymienia zakresu pominiętego. To nie znaczy, że wszystko sprawdzono.'))}
 ${section('s-answer', 'Jak odpowiedzieć', '<p>Odpowiedz osobie, która przysłała ten raport: po co są te dane, kto za nie odpowiada, kto je dostaje. Programista zapisze odpowiedź w projekcie, a następny raport ją pokaże. Samo otwarcie raportu nie jest zgodą.</p>')}
 <p class="foot"><b>Dla osoby technicznej.</b> ${esc(r.proof.tool.name)} ${esc(r.proof.tool.version)}. Wersja projektu: <span class="kod">${or(r.proof.commit, 'poza repozytorium')}</span>. Suma spisu: <span class="kod">${or(r.proof.dataMap, 'brak')}</span>. Suma decyzji: <span class="kod">${or(r.proof.policy, 'brak pliku')}</span>.</p>
-<p class="foot"><b>Suma kontrolna.</b> Porównaj sumę SHA-256 manifestu z sumą, którą dostałeś osobno: pliki mogły zostać podmienione razem z manifestem. Suma nie wskazuje autora.</p>
+${SUM_NOTE}
 </main>
 </body>
 </html>

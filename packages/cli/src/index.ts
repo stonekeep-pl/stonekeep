@@ -789,6 +789,7 @@ export const OPTIONS = {
   'with-providers': { type: 'boolean', default: false },
   role: { type: 'string' },
   client: { type: 'string' },
+  issuer: { type: 'string' },
   project: { type: 'string' },
   case: { type: 'string' },
   release: { type: 'string' },
@@ -1060,6 +1061,7 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
         rest,
         {
           client: values.client,
+          issuer: values.issuer,
           project: values.project,
           caseNumber: values.case,
           deletion: values.deletion,

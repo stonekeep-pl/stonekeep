@@ -118,6 +118,7 @@ Użycie, sprawdzenie i podpis (Ed25519, bez sieci):
 
 Opcje:
       --client <nazwa>   Klient, dla którego jest raport. W verify: kod 16, gdy raport jest dla innego
+      --issuer <kto>     Kto przygotował raport: firma, rola, kontakt; stoi na początku raportu
       --project <nazwa>  Projekt albo sklep
       --case <numer>     Numer sprawy albo zmiany. W verify: kod 16, gdy to inna sprawa
       --release <wersja> Tylko verify: kod 16, gdy raport dotyczy innego wydania

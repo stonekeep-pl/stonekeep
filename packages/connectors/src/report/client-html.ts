@@ -21,7 +21,7 @@ const STATE: Record<ClientReport['state'], { word: string; shape: string; lead: 
   closed: {
     word: 'Zamknięte',
     shape: 'sq2',
-    lead: 'Każda pozycja jest wykonana albo świadomie zachowana na uzasadnionej podstawie.',
+    lead: 'Każda pozycja jest wykonana, pusta albo zachowana na uzasadnionej podstawie.',
   },
   closed_unfulfilled: {
     word: 'Zamknięte, nie wykonano w całości',
@@ -41,6 +41,16 @@ const ITEM: Record<ItemStatus, { word: string; shape: string }> = {
   kept: { word: 'Zachowane', shape: 'sq' },
   done: { word: 'Wykonane', shape: 'circ' },
 };
+const NOTHING = 'Nie było danych';
+const TRIAL = 'Wykonane w próbie';
+
+/** Under both reports: what the sum shows, and that a typed name is no proof of who wrote it. */
+export const SUM_NOTE =
+  '<p class="foot"><b>Suma kontrolna.</b> Porównaj sumę SHA-256 manifestu z sumą, którą dostałeś osobno: pliki mogły zostać podmienione razem z manifestem. Suma nie dowodzi, że dostawca usunął dane. Bez podpisu (osobny plik podpis-manifest) nic nie potwierdza, kto raport wystawił. Gdy jest, porównaj jego odcisk z odciskiem podanym Ci osobno.</p>';
+
+/** Whoever gets the page has to know who made it, or that it does not say so. */
+export const issuerOf = (r: { issuer?: string | undefined }): string =>
+  `<span><b>Przygotował:</b> ${or(r.issuer, 'nie wskazano')}</span>`;
 
 const ORDER: Record<ItemStatus, number> = { to_complete: 0, not_done: 1, kept: 2, done: 3 };
 
@@ -65,9 +75,11 @@ export function list(values: readonly string[], empty: string): string {
   return `<ul>${rows.map((v) => `<li>${esc(v)}</li>`).join('')}</ul>`;
 }
 
-function itemRow(item: ClientItem): string {
+function itemRow(item: ClientItem, sim: boolean): string {
   const st = ITEM[item.status] ?? ITEM.to_complete;
   const key = ITEM[item.status] ? item.status : 'to_complete';
+  // Of a trial nothing may read as done, and where nothing was found nothing was done.
+  const word = key !== 'done' ? st.word : item.nothing ? NOTHING : sim ? TRIAL : st.word;
   // Words of a decision say why something stays. They prove nothing.
   const [who, what] = key === 'kept' ? ['Decyzja:', 'Uzasadnienie:'] : ['Potwierdza:', 'Dowód:'];
   const proof = item.confirmation
@@ -78,7 +90,7 @@ function itemRow(item: ClientItem): string {
     key === 'to_complete' && item.unknown ? '<b>Nie wiadomo, czy to wykonano.</b> ' : '';
   return `<tr class="it ${key}">
 <th scope="row"><b>${or(item.label, 'bez nazwy')}</b><small>${or(item.system, 'system nie wskazany')}</small></th>
-<td class="stc"><span class="badge ${key}">${shape(st.shape)}${st.word}</span></td>
+<td class="stc"><span class="badge ${key}">${shape(st.shape)}${word}</span></td>
 <td>${unknown}${or(item.text, 'brak opisu')}${proof}</td>
 </tr>`;
 }
@@ -150,7 +162,6 @@ tbody th small{display:inline;color:#333;font-size:9.5pt}
 .two>section{break-inside:avoid}
 .next{border:1pt solid #161616;padding:1.2mm 2mm;margin:0}
 .next b{font-family:Georgia,serif;font-size:11pt}
-.foot code{font:inherit;font-weight:600}
 .foot{margin:1.2mm 0 0;padding-top:1.2mm;border-top:.6pt solid #161616;font-size:9.5pt;color:#222;break-inside:avoid}
 dl{margin:0}dt{font-weight:600;display:inline}dt::after{content:": ";font-weight:400}dd{display:inline;margin:0}dd::after{content:"";display:block;margin-bottom:.6mm}
 .q{font-size:9.5pt;color:#222}.q::before{content:" "}
@@ -171,6 +182,7 @@ export function renderClientReportHtml(report: ClientReport): string {
     .sort((a, b) => (ORDER[a.it.status] ?? 0) - (ORDER[b.it.status] ?? 0) || a.i - b.i)
     .map((x) => x.it);
   const n = (s: ItemStatus) => report.items.filter((i) => i.status === s).length;
+  const none = report.items.filter((i) => i.status === 'done' && i.nothing).length;
 
   const changes =
     report.changes.length === 0
@@ -187,7 +199,7 @@ export function renderClientReportHtml(report: ClientReport): string {
   const itemsBody =
     items.length === 0
       ? '<p class="nil">Raport nie zawiera pozycji danych.</p>'
-      : `<table aria-labelledby="s-items"><colgroup><col class="c1"><col class="c2"><col></colgroup><thead><tr><th scope="col">Rodzaj danych i miejsce</th><th scope="col">Stan</th><th scope="col">Co zrobiono lub czego brakuje</th></tr></thead><tbody>${items.map(itemRow).join('')}</tbody></table>`;
+      : `<table aria-labelledby="s-items"><colgroup><col class="c1"><col class="c2"><col></colgroup><thead><tr><th scope="col">Rodzaj danych i miejsce</th><th scope="col">Stan</th><th scope="col">Co zrobiono lub czego brakuje</th></tr></thead><tbody>${items.map((i) => itemRow(i, sim)).join('')}</tbody></table>`;
 
   const decisions =
     report.decisions.length === 0
@@ -230,7 +242,7 @@ export function renderClientReportHtml(report: ClientReport): string {
   const noSystems = !report.erasureRequested && items.length === 0;
   // Without systems there is nothing to count, and no item to be done or kept.
   const lead = noSystems && stateKey === 'closed' ? 'Wszystkie żądania spełniono.' : st.lead;
-  const tally = `Otwarte zadania: ${report.openCount}.${noSystems ? '' : ` Pozycje: ${report.items.length}; do uzupełnienia: ${n('to_complete')}, ${n('not_done') > 0 ? `niewykonane: ${n('not_done')}, ` : ''}zachowane: ${n('kept')}, wykonane: ${n('done')}.`}`;
+  const tally = `Otwarte zadania: ${report.openCount}.${noSystems ? '' : ` Pozycje: ${report.items.length}; do uzupełnienia: ${n('to_complete')}, ${n('not_done') > 0 ? `niewykonane: ${n('not_done')}, ` : ''}zachowane: ${n('kept')}, ${(sim ? TRIAL : ITEM.done.word).toLowerCase()}: ${n('done') - none}, ${NOTHING.toLowerCase()}: ${none}.`}`;
 
   const results = report.results
     .map(
@@ -263,14 +275,14 @@ ${section('s-scope', 'Zakres sprawdzenia', scope)}`;
 <main class="page">
 <header>
 <h1>${title}</h1>
-<p class="meta"><span><b>Klient:</b> ${or(report.client, 'nie wskazano')}</span><span><b>Projekt:</b> ${or(report.project, 'nie wskazano')}</span><span><b>Sprawa:</b> ${or(report.caseNumber, 'bez numeru')}</span><span><b>Data raportu:</b> ${day(report.createdOn)}</span>${sim && report.state !== 'simulation' ? '<span class="sim">Symulacja, nie dokument wykonania</span>' : ''}</p>
+<p class="meta"><span><b>Klient:</b> ${or(report.client, 'nie wskazano')}</span><span><b>Projekt:</b> ${or(report.project, 'nie wskazano')}</span><span><b>Sprawa:</b> ${or(report.caseNumber, 'bez numeru')}</span><span><b>Data raportu:</b> ${day(report.createdOn)}</span>${issuerOf(report)}${sim && report.state !== 'simulation' ? '<span class="sim">Symulacja, nie dokument wykonania</span>' : ''}</p>
 </header>
 <div class="state ${stateKey}" role="group" aria-label="Stan sprawy">${shape(st.shape)}<span class="w">${st.word}</span><p>${lead}${results ? ` ${results}.` : ''}<span class="tl">${tally}</span></p></div>
 ${section('s-open', `Co jest jeszcze otwarte${report.openCount ? ` (${report.openCount})` : ''}`, interim + open)}
 ${section('s-changes', 'Co się zmieniło', changes)}
 ${systems}
 <div class="two">${section('s-roles', 'Role', roles)}${section('s-next', 'Następna data', next)}</div>
-<p class="foot"><b>Suma kontrolna.</b> Porównaj sumę SHA-256 manifestu z sumą, którą dostałeś osobno (opcja <code>--manifest-sha256</code>): pliki mogły zostać podmienione razem z manifestem. Suma nie wskazuje autora ani nie dowodzi, że dostawca usunął dane. Podpis, jeśli go dołączono, to osobny plik podpis-manifest w tym samym folderze. Bez niego nic nie potwierdza, kto raport wystawił. Z samego podpisu nie wynika, czyj jest klucz: porównaj jego odcisk z odciskiem podanym Ci osobno.</p>
+${SUM_NOTE}
 </main>
 </body>
 </html>

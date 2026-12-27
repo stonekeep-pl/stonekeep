@@ -21,13 +21,15 @@ import {
   type ReviewResult,
   type ReviewSnapshot,
 } from '@stonekeep/core';
-import { checkText, plainName, sensitiveKind, type ReportLabels } from './build.js';
+import { checkText, issuedBy, plainName, sensitiveKind, type ReportLabels } from './build.js';
 import { commitLabel, type ReportContext } from './context.js';
 import { REPORT_VERSION, type ChangeReport, type ChangedField } from './types.js';
 
 export interface ChangeReportInput {
   /** Name of the business, as typed. */
   client: string;
+  /** Who makes the report: firm, role, contact. */
+  issuer?: string | undefined;
   project: string;
   /** Number of the change where the team keeps it, e.g. `PR-12`. */
   reference?: string | undefined;
@@ -131,6 +133,7 @@ export function buildChangeReport(input: ChangeReportInput): ChangeReport {
     simulation: input.demonstration === true,
     title: 'Co zmieniło się w danych osobowych',
     client: client.trim(),
+    ...issuedBy(input.issuer),
     project: project.trim(),
     reference: reference?.trim() || null,
     createdOn: today,
@@ -327,6 +330,7 @@ function scopeOf(input: ChangeReportInput, added: readonly ChangedField[]): Chan
   return {
     checked: ['Nazwy pól w plikach schematu', 'Zapisane decyzje: cel, odpowiedzialny, odbiorcy'],
     notChecked: [
+      'Kod programu: czy dane zaczęły trafiać do innej firmy, do usługi AI albo do dziennika i czy nadal są maskowane. Sprawdza to stonekeep pr (jedna zmiana) albo stonekeep wydanie (cała wersja), gdy projekt ma sekcję flows (stonekeep flows --init)',
       ...(input.review.notes?.some((n) => n.code === 'base-is-head')
         ? ['Zmiany zapisane już w repozytorium: porównano wersję z nią samą']
         : []),
@@ -345,7 +349,7 @@ function scopeOf(input: ChangeReportInput, added: readonly ChangedField[]): Chan
           ]
         : []),
       'Pola, o które program nie pyta, np. techniczne: oceniono je tylko po nazwie',
-      'Kod programu, dzienniki zdarzeń, poczta, arkusze i kopie zapasowe',
+      'Treść dzienników zdarzeń, poczta, arkusze i kopie zapasowe',
       'Czy decyzja jest zgodna z prawem i kto ją zatwierdził: raport pokazuje tylko, co zapisano',
     ],
   };

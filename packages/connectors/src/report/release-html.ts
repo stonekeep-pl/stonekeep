@@ -3,7 +3,7 @@
  * requests, every value escaped, black on white so that it prints as it looks.
  */
 import { UNDETERMINED, unreadCount } from '@stonekeep/core';
-import { CSS, list, or, section, shape } from './client-html.js';
+import { CSS, issuerOf, list, or, section, shape } from './client-html.js';
 import { cssString, dayPl, esc } from './escape.js';
 import { ANSWERS, type Answer, type ReleaseEntry, type ReleaseReport } from './release.js';
 
@@ -29,7 +29,8 @@ const STATE: Record<
     look: 'to_complete',
     shape: 'tri',
     word: 'Wersja zatrzymana',
-    lead: 'Zmiana łamie zasady uzgodnione z klientem. Trzeba ją poprawić albo zapisać decyzję.',
+    // the reason comes from `stoppedBy`: a report without it accuses nobody
+    lead: 'Trzeba poprawić zmianę albo zapisać decyzję.',
   },
   to_decide: {
     look: 'to_complete',
@@ -59,8 +60,22 @@ function questionsWait(n: number): string {
   return last >= 2 && last <= 4 && !teen ? `${n} pytania czekają` : `${n} pytań czeka`;
 }
 
-/** What the new places, tables and files are, in words that need no explanation. */
-const NEW_UNSEEN = 'Dane, tabele i pliki, których nikt jeszcze nie przejrzał';
+/** What the places, tables and files are, in words that need no explanation. */
+const UNSEEN = 'Dane, tabele i pliki, których nikt jeszcze nie przejrzał';
+
+function whyStopped({ stoppedBy: by }: ReleaseReport): string {
+  if (by === undefined) return '';
+  const reasons = by.reasons.join('; ');
+  if (by.rule)
+    return `Zmiana łamie zasady uzgodnione z klientem. ${reasons === '' ? '' : `Poza tym: ${reasons}. `}`;
+  return reasons === ''
+    ? ''
+    : `Zatrzymał ją program, a nie zasada uzgodniona z klientem: ${reasons}. `;
+}
+
+/** One count for the top of the page and for the terminal. "0" beside a list of two older ones was a contradiction. */
+const unseen = ({ notChecked: { new: fresh, old = 0 } }: ReleaseReport): string =>
+  `${UNSEEN}: ${fresh + old}${old > 0 ? ` (nowe: ${fresh}, z poprzedniej wersji: ${old})` : ''}`;
 
 /** A calm word is only for a version whose changed files were all read. */
 function stateOf(r: ReleaseReport): { look: string; shape: string; word: string; lead: string } {
@@ -72,7 +87,9 @@ function stateOf(r: ReleaseReport): { look: string; shape: string; word: string;
           lead:
             r.facts.length > 0 ? 'Zmiany, które nie wymagają pytania, są wymienione niżej.' : '',
         }
-      : STATE[r.state];
+      : r.state === 'stopped'
+        ? { ...STATE.stopped, lead: `${whyStopped(r)}${STATE.stopped.lead}` }
+        : STATE[r.state];
   const { files, open } = r.notChecked;
   // The exit code stays 0 while questions wait, so the words say that nothing blocks and that something waits.
   // What nobody read is still said, in the same line: "nothing blocks" must not hide it.
@@ -106,7 +123,7 @@ export function releaseStateWord(r: ReleaseReport): string {
   return (
     word +
     (open > 0 && !word.startsWith('Nic nie blokuje') ? ` (do załatwienia: ${open})` : '') +
-    (r.notChecked.new > 0 ? `. ${NEW_UNSEEN}: ${r.notChecked.new}` : '')
+    (r.notChecked.new + (r.notChecked.old ?? 0) > 0 ? `. ${unseen(r)}` : '')
   );
 }
 
@@ -222,9 +239,9 @@ export function renderReleaseReportHtml(r: ReleaseReport): string {
 <main class="page">
 <header>
 <h1>${or(r.title, 'Raport')}</h1>
-<p class="meta"><span><b>Klient:</b> ${or(r.client, 'nie wskazano')}</span><span><b>Projekt:</b> ${or(r.project, 'nie wskazano')}</span><span><b>Nowa wersja:</b> ${day(r.to)}</span><span><b>Porównano z:</b> ${day(r.from)}</span><span><b>Data raportu:</b> ${dayPl(r.createdOn)}</span>${sim}</p>
+<p class="meta"><span><b>Klient:</b> ${or(r.client, 'nie wskazano')}</span><span><b>Projekt:</b> ${or(r.project, 'nie wskazano')}</span><span><b>Nowa wersja:</b> ${day(r.to)}</span><span><b>Porównano z:</b> ${day(r.from)}</span><span><b>Data raportu:</b> ${dayPl(r.createdOn)}</span>${issuerOf(r)}${sim}</p>
 </header>
-<div class="state ${st.look}" role="group" aria-label="Wynik">${shape(st.shape)}<span class="w">${st.word}</span><p>${st.lead}<span class="tl">Do załatwienia: ${waiting.length}. Ustalone: ${settled.length}. ${NEW_UNSEEN}: ${r.notChecked.new}.</span></p></div>
+<div class="state ${st.look}" role="group" aria-label="Wynik">${shape(st.shape)}<span class="w">${st.word}</span><p>${st.lead}<span class="tl">Do załatwienia: ${waiting.length}. Ustalone: ${settled.length}. ${unseen(r)}.</span></p></div>
 ${r.firstList ? `<p>${FIRST_LIST[r.firstList]}</p>\n` : ''}${r.gaps.length > 0 ? section('s-gaps', 'Czego brakuje w tym raporcie', list(r.gaps, '')) : ''}
 ${section('s-next', 'Co dalej', `<ul>${r.next.map((n) => `<li><b>${esc(n.who)}</b> ${esc(n.what)}.</li>`).join('')}</ul>`)}
 ${better}

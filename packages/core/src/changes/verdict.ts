@@ -192,9 +192,11 @@ export function verdictOf(s: Subject, policy: ChangePolicy | undefined, today: s
     .filter((v) => !(settled && v.because === kind && v.decision === 'review'))
     .reduce((a, b) =>
       a.decision === b.decision
-        ? // a ban says more than the general question about the same change
+        ? // a ban says more than the general question about the same change, and more than our own stop
           a.unsettled === undefined &&
-          (b.unsettled !== undefined || (a.exception === undefined && b.exception !== undefined))
+          (b.unsettled !== undefined ||
+            (a.grave === true && b.grave !== true) ||
+            (a.exception === undefined && b.exception !== undefined))
           ? b
           : a
         : stricter(a.decision, b.decision) === a.decision

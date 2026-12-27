@@ -533,6 +533,7 @@ describe('the client report holds no value, key, source, identifier or table nam
         'simulation',
         'title',
         'client',
+        'issuer',
         'project',
         'caseNumber',
         'createdOn',
@@ -551,7 +552,7 @@ describe('the client report holds no value, key, source, identifier or table nam
         'nextDate',
       ],
       changes: ['text', 'question'],
-      items: ['label', 'system', 'status', 'unknown', 'text', 'confirmation'],
+      items: ['label', 'system', 'status', 'unknown', 'text', 'confirmation', 'nothing'],
       interim: ['text', 'promised', 'promisePassed'],
       results: ['right', 'result', 'fulfilled', 'reason'],
       confirmation: ['by', 'on', 'evidence'],
@@ -1454,6 +1455,8 @@ describe('status is in the text, not only in class names or colour', () => {
     not_done: 'Nie wykonano',
     kept: 'Zachowane',
     done: 'Wykonane',
+    // checked, and nothing of the person was there: not work that was done
+    nothing: 'Nie było danych',
   } as const;
   const rank = { to_complete: 0, not_done: 1, kept: 2, done: 3 } as const;
 
@@ -1476,8 +1479,9 @@ describe('status is in the text, not only in class names or colour', () => {
     rows.forEach((row, i) => {
       const item = expected[i]!;
       const text = row.textContent ?? '';
-      expect(text, item.label).toContain(words[item.status]);
-      for (const other of Object.values(words).filter((w) => w !== words[item.status]))
+      const word = words[item.nothing ? 'nothing' : item.status];
+      expect(text, item.label).toContain(word);
+      for (const other of Object.values(words).filter((w) => w !== word))
         expect(text.split(other).length - 1, `${item.label}: ${other}`).toBe(0);
     });
   });

@@ -100,12 +100,60 @@ function load(flags: QuestionnaireFlags, io: Io): Loaded {
 
 const shown = (io: Io, path: string): string => relative(io.cwd, path) || path;
 
+/** The facts of the project, those of its code too, and the questions that ask for them. */
+async function propose(flags: QuestionnaireFlags, io: Io): Promise<number> {
+  const { path, root, ctx, q } = load(flags, io);
+  const found = qn.collectSourceEvidence({ root, now: ctx.now, role: flags.role });
+  const code = await (
+    await import('./ankieta-code.js')
+  ).codeEvidence({ root, now: ctx.now, role: flags.role });
+  const drafts = [...found.drafts, ...code.drafts];
+  let next = q;
+  for (const draft of drafts) {
+    const r = qn.addEvidence(next, draft, ctx);
+    next = r.questionnaire;
+    io.stdout(
+      `  ${r.id}${r.reused ? ' (bez zmian)' : '  NOWY'}  ${draft.title}\n      ${draft.fact}\n      źródło: ${draft.source || 'ustalone w dniu kontroli'}; ważny do ${draft.validUntil}; rola: ${draft.role}\n` +
+        (draft.limitation !== undefined ? `      ograniczenie: ${draft.limitation}\n` : ''),
+    );
+  }
+  next = qn.proposeEvidence(next, ctx);
+  if (!flags.dryRun) qn.writeQuestionnaireFile(path, next);
+  for (const n of [...found.notes, ...code.notes]) io.stdout(`uwaga: ${n}\n`);
+  const kinds = new Map(next.evidence.map((e) => [e.id, qn.factOf(e)]));
+  const offered = next.questions.filter((x) => next.proposals[x.id] !== undefined);
+  if (offered.length > 0) io.stdout('Pytania i ustalenia, które na nie odpowiadają:\n');
+  for (const { id } of offered) {
+    const ids = next.proposals[id] ?? [];
+    const asked = new Set(qn.factsAsked(next.questions.find((x) => x.id === id)?.text ?? ''));
+    const why = new Set(
+      ids.flatMap((e) => {
+        const kind = kinds.get(e);
+        if (kind === undefined) return [];
+        // offered in the place of the code that nobody read: the reason must not name another question
+        return asked.has(kind)
+          ? [qn.FACT_ABOUT[kind]]
+          : [`${qn.FACT_ABOUT.odbiorcy}; kodu nie czytano, to tylko systemy z ustawień usuwania`];
+      }),
+    );
+    io.stdout(`  ${id}: ${ids.join(', ')}  (pytanie dotyczy: ${[...why].join('; ')})\n`);
+  }
+  const silent = next.questions.length - offered.length;
+  io.stdout(
+    `Ustalenia: ${drafts.length}. Propozycje dla ${offered.length} z ${next.questions.length} pytań. To są propozycje: odpowiedź ustawia osoba.\n` +
+      (silent > 0
+        ? `Do ${silent} pytań program nie ma ustalenia. Przeczytaj je: może odpowiadać na nie dokument albo osoba z firmy.\n`
+        : ''),
+  );
+  return 0;
+}
+
 /** `stonekeep ankieta ...` (alias `questionnaire`). Exit 1 when something was rejected or does not verify. */
 export function runQuestionnaireCommand(
   args: readonly string[],
   flags: QuestionnaireFlags,
   io: Io,
-): number {
+): number | Promise<number> {
   const [sub, arg, ...extra] = args;
   if (sub === undefined || extra.length > 0) {
     if (extra.length > 0) io.stderr(`error: nadmiarowe argumenty: ${extra.join(' ')}\n`);
@@ -185,31 +233,10 @@ export function runQuestionnaireCommand(
       return flags.strict && summary.gaps > 0 ? 1 : 0;
     }
 
-    case 'zaproponuj': {
+    case 'zaproponuj':
       if (arg !== undefined)
         return fail('Polecenie nie przyjmuje argumentów. Folder projektu to folder pliku ankiety.');
-      const { path, root, ctx, q } = load(flags, io);
-      const found = qn.collectSourceEvidence({ root, now: ctx.now, role: flags.role });
-      let next = q;
-      const ids: string[] = [];
-      for (const draft of found.drafts) {
-        const r = qn.addEvidence(next, draft, ctx);
-        next = r.questionnaire;
-        ids.push(`${r.id}${r.reused ? ' (bez zmian)' : ''}`);
-        io.stdout(
-          `  ${r.id}${r.reused ? ' (bez zmian)' : '  NOWY'}  ${draft.title}\n      ${draft.fact}\n      źródło: ${draft.source || 'ustalone w dniu kontroli'}; ważny do ${draft.validUntil}; rola: ${draft.role}\n` +
-            (draft.limitation !== undefined ? `      ograniczenie: ${draft.limitation}\n` : ''),
-        );
-      }
-      next = qn.proposeEvidence(next, ctx);
-      if (!flags.dryRun) qn.writeQuestionnaireFile(path, next);
-      for (const n of found.notes) io.stdout(`uwaga: ${n}\n`);
-      const covered = Object.keys(next.proposals).length;
-      io.stdout(
-        `Ustalenia: ${found.drafts.length}. Propozycje dla ${covered} z ${next.questions.length} pytań. To są propozycje: odpowiedź ustawia osoba.\n`,
-      );
-      return 0;
-    }
+      return propose(flags, io);
 
     case 'dowod': {
       if (arg === undefined) return fail(USAGE);
