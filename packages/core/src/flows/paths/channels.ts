@@ -9,7 +9,8 @@
  */
 import type { Expr } from './ir.js';
 import type { Engine, Frame } from './engine.js';
-import { EMPTY, TEXT, mergeAll, type Lib, type Val } from './values.js';
+import { isInnerAddress, isOwnHost } from './address.js';
+import { EMPTY, TEXT, hostsIn, mergeAll, type Lib, type Val } from './values.js';
 
 type CallExpr = Extract<Expr, { k: 'call' }>;
 type NewExpr = Extract<Expr, { k: 'new' }>;
@@ -44,6 +45,44 @@ const hasData = (v: Val | undefined): boolean =>
     hasData(v.elem) ||
     [...(v.props?.values() ?? [])].some(hasData));
 
+/**
+ * The host of the Redis that a queue is kept in, when the code writes one outside of the company:
+ * `new Queue('x', 'rediss://kolejka.partner.example:6380')`, `{ connection: { host: '…' } }`, `{ redis: … }`.
+ */
+function hostedAt(e: Expr | undefined, v: Val | undefined): string | undefined {
+  const written = (x: Expr | undefined): string | undefined => {
+    if (x?.k === 'lit') {
+      const url = typeof x.value === 'string' ? REDIS_URL.exec(x.value) : null;
+      return url?.[1] ?? x.host;
+    }
+    if (x?.k !== 'obj') return undefined;
+    for (const p of x.props) {
+      const { value } = p;
+      if (p.key === 'host' && value.k === 'lit' && typeof value.value === 'string')
+        return value.value;
+      if (p.key === 'connection' || p.key === 'redis' || p.key === 'url') {
+        const inner = written(value);
+        if (inner !== undefined) return inner;
+      }
+    }
+    return undefined;
+  };
+  const known = (x: Val | undefined, depth = 0): string | undefined => {
+    if (x === undefined || depth > 2) return undefined;
+    const [host] = hostsIn(x.names ?? []);
+    if (host !== undefined) return host;
+    for (const key of ['connection', 'redis', 'url', 'host']) {
+      const inner = known(x.props?.get(key), depth + 1);
+      if (inner !== undefined) return inner;
+    }
+    return undefined;
+  };
+  const host = (written(e) ?? known(v))?.toLowerCase();
+  return host === undefined || isInnerAddress(host) || isOwnHost(host) ? undefined : host;
+}
+
+const REDIS_URL = /^rediss?:\/\/(?:[^@/]*@)?(\[[^\]]+\]|[^:/?#]+)/i;
+
 /** `new Queue('poczta')`, `new Worker('poczta', fn)`: the object, with the name of its queue. */
 export function openQueue(eng: Engine, l: Lib, e: NewExpr, args: readonly Val[]): Val | undefined {
   if (!QUEUES.test(l.pkg)) return undefined;
@@ -56,7 +95,8 @@ export function openQueue(eng: Engine, l: Lib, e: NewExpr, args: readonly Val[])
       else eng.addHook(queueKey(name), work);
     }
   }
-  return { lib: [{ pkg: l.pkg, path: [...l.path, 'new'], channel: name }] };
+  const hosted = cls === 'Worker' ? undefined : hostedAt(e.args[1]?.e, args[1]);
+  return { lib: [{ pkg: l.pkg, path: [...l.path, 'new'], channel: name, hosted }] };
 }
 
 /**
@@ -87,6 +127,13 @@ export function channelCall(
       return EMPTY;
     }
     if (method === 'add' || method === 'addBulk' || method === 'createJob') {
+      // a queue at another company is a recipient like any other, whoever takes the job later
+      const hosts = [...new Set(queues.flatMap((l) => (l.hosted === undefined ? [] : [l.hosted])))];
+      if (hosts.length > 0) {
+        const names = hosts.map((host) => ({ k: 'endpoint' as const, host }));
+        const sent = e.args.map((a, i) => ({ v: args[i] ?? EMPTY, pos: a.pos }));
+        eng.sink(eng.httpSink(queues[0]?.pkg ?? 'queue', names, hosts), sent, e.pos, frame);
+      }
       const many = method === 'addBulk';
       // `add(data)`, `add('name', data)`: a name is a text, and the data is not
       const isNamed = !many && args.length > 1 && !first.props && !hasData(first);

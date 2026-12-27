@@ -208,7 +208,7 @@ function zapisz($hak) {
 });
 
 describe('a queue of the company itself', () => {
-  it('is a stop on the way and no recipient; a hosted queue is one', async () => {
+  it('is a stop on the way and no recipient; a queue at another company is one', async () => {
     const { ways, gaps } = await read({
       'a.ts': `${POOL}import { Queue } from 'bullmq';
 import Bull from 'bull';
@@ -220,6 +220,13 @@ const b = new Bull('sms');
 const c = new Agenda();
 const d = new PgBoss('postgres://localhost/app');
 const sqs = new SQSClient({});
+const u = new Bull('wysylka', 'rediss://kolejka.partner.example:6380');
+const w = new Queue('paczki', { connection: { host: 'kolejka.partner.example', port: 6380 } });
+export async function wyslij(id: number) {
+  ${ROW}
+  await u.add({ adres: rows[0].email });
+  await w.add('paczka', { adres: rows[0].email });
+}
 export async function zapisz(id: number) {
   ${ROW}
   await a.add('powitanie', { adres: rows[0].email });
@@ -244,9 +251,13 @@ class K {
 }
 `,
     });
-    expect(ways).toEqual(['a.ts:20 email -> pakiet @aws-sdk/client-sqs']);
+    expect(ways).toEqual([
+      'a.ts:17 email -> kolejka.partner.example',
+      'a.ts:18 email -> kolejka.partner.example',
+      'a.ts:27 email -> pakiet @aws-sdk/client-sqs',
+    ]);
     // the command of SQS is an object of a package: nobody reads it, and that is said
-    expect(gaps).toEqual({ unknown_call: ['a.ts:20'] });
+    expect(gaps).toEqual({ unknown_call: ['a.ts:27'] });
   });
 });
 
