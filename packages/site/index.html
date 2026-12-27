@@ -365,7 +365,8 @@
       <section class="czesc" id="zaczac" aria-labelledby="start">
         <div class="zdanie">
           <h2 id="start">Od czego zacząć</h2>
-          <p>Program jest otwarty i bezpłatny. Można go uruchomić bez nas albo zacząć od rozmowy.</p>
+          <p>Od rozmowy: 20 minut, bezpłatnie, bez przygotowań i bez dostępu do Państwa danych.</p>
+          <p class="przyciski"><a class="przycisk glowny" href="#demo" data-cta="start-demo">Porozmawiajmy</a></p>
           <!--if:release.pending-->
           <p class="gdzie czeka">
             <b>Usuwanie z tej strony to wersja 0.10.0, której nie ma jeszcze w npm.</b> W wersji {{release.current}} usuwanie
@@ -374,26 +375,18 @@
           </p>
           <!--/if:release.pending-->
         </div>
-        <div class="para">
-          <div>
-            <h3>Bez nas</h3>
-            <ol class="kroki">
-              <li><b>Skan</b> czyta definicje tabel w kodzie i pokazuje, gdzie są dane osobowe. Nie łączy się z bazą.</li>
-              <li><b>Państwa komputer.</b> Skan działa lokalnie, bez konta i bez telemetrii.</li>
-              <li><b>Licencja Apache-2.0.</b> Kod mogą Państwo przeczytać, zanim cokolwiek uruchomią.</li>
-            </ol>
-            <p><a class="przycisk" href="sprawdz-projekt.html" data-cta="start-sprawdz">Sprawdź swój projekt</a></p>
-          </div>
-          <div>
-            <h3 id="cennik">Razem z nami</h3>
-            <ol class="kroki">
-              <li><b>Rozmowa,</b> 20 minut, bezpłatnie. Pytamy, jak dziś usuwają Państwo dane.</li>
-              <li><b>Godzina z planem,</b> bezpłatnie. Państwa komputer i baza odtworzona z kopii. Niczego nie usuwamy, a konto w bazie nie ma prawa niczego zmienić.</li>
-              <li><b>Protokół,</b> odpłatnie. Usuwamy jedną osobę z odtworzonej kopii. Bazy produkcyjnej nie dotykamy. Cenę podajemy przed zleceniem.<!--if:release.pending--> Zaczniemy po wydaniu wersji 0.10.0.<!--/if:release.pending--></li>
-            </ol>
-            <p><a class="przycisk" href="#demo" data-cta="start-demo">Porozmawiajmy</a></p>
-          </div>
-        </div>
+        <dl class="kv">
+          <dt>Rozmowa</dt>
+          <dd>Pytamy, o co zapytał klient, jak dziś usuwają Państwo dane i kiedy ostatnio odtworzono kopię.</dd>
+          <dt id="cennik">Protokół</dt>
+          <dd>Odpłatnie. Firma nie jest jeszcze zarejestrowana. Płatne zlecenia zaczniemy po jej zarejestrowaniu<!--if:release.pending--> i po wydaniu wersji 0.10.0<!--/if:release.pending-->. Cenę podajemy przed zleceniem.</dd>
+          <dt>Kto z Państwa firmy</dt>
+          <dd>Osoba, która odtworzy kopię. Programista, który zna aplikację. Osoba, która zatwierdzi plan i powie, co musi zostać.</dd>
+          <dt>Ile to zajmie</dt>
+          <dd>Jeszcze nie zmierzone. Zmierzymy to przy pierwszych trzech projektach.</dd>
+          <dt>Sam program</dt>
+          <dd>Otwarty i bezpłatny, licencja Apache-2.0. Skan czyta definicje tabel w kodzie i pokazuje, gdzie są dane osobowe. Działa lokalnie, bez konta i bez telemetrii. <a href="sprawdz-projekt.html" data-cta="start-sprawdz">Sprawdź swój projekt</a></dd>
+        </dl>
       </section>
 
       <section class="czesc" id="kto" aria-labelledby="kto-h">

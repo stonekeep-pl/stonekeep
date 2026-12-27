@@ -736,26 +736,6 @@ code {
   font-size: 0.8125rem;
 }
 
-.kroki {
-  margin: 0.6rem 0 1.25rem;
-  padding: 0;
-  list-style: none;
-  counter-reset: k;
-  border-top: 1px solid var(--linia);
-}
-.kroki li {
-  counter-increment: k;
-  position: relative;
-  padding: 0.7rem 0 0.7rem 1.75rem;
-  border-bottom: 1px solid var(--linia-2);
-}
-.kroki li::before {
-  content: counter(k) '.';
-  position: absolute;
-  left: 0;
-  color: var(--tusz-2);
-  font-variant-numeric: tabular-nums;
-}
 /* the stone of the brand: once, quiet, beside the person who stands behind it */
 .kamien {
   display: block;
@@ -1127,8 +1107,7 @@ code {
   .przyciski,
   #demo,
   .kamien,
-  .dol nav,
-  .kroki + p {
+  .dol nav {
     display: none;
   }
   .gora {
