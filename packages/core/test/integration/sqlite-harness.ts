@@ -32,17 +32,19 @@ interface NodeDb {
   prepare: (sql: string) => { all: () => unknown[] };
   close: () => void;
 }
-export function open(path: string, options: { timeout?: number } = {}): Plain {
+/** `schema`: the statements of the file may be rewritten (`writable_schema`), which Node refuses by default. */
+export function open(path: string, options: { timeout?: number; schema?: true } = {}): Plain {
   const { DatabaseSync } = require('node:sqlite') as {
     DatabaseSync: new (
       path: string,
-      options: { enableForeignKeyConstraints: boolean; timeout: number },
+      options: { enableForeignKeyConstraints: boolean; timeout: number; defensive?: boolean },
     ) => NodeDb;
   };
   // As most programs open a file: the keys are declared and not enforced.
   const db = new DatabaseSync(path, {
     enableForeignKeyConstraints: false,
     timeout: options.timeout ?? 0,
+    ...(options.schema === true ? { defensive: false } : {}),
   });
   return {
     exec: (sql) => {

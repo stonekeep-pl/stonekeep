@@ -41,6 +41,7 @@ import {
   schemaMarkSqlite,
   sqlite,
   surroundingsOf,
+  type SqliteWorld,
 } from './sqlite-catalog.js';
 import { defineFunctions, FUNCTIONS, render } from './sqlite-sql.js';
 import {
@@ -114,6 +115,13 @@ export function sqliteError(error: unknown): Error {
       : typeof code === 'string' && /^SQLITE_[A-Z_]+$/.test(code)
         ? code
         : undefined;
+  // A comparison that exists only inside the program of the shop (`COLLATE` with a name of its own). Its name
+  // comes from the file and is not repeated.
+  if (/^no such collation sequence: /.test(message))
+    return new StonekeepError(
+      'DATABASE',
+      'The file uses a collation of its application (COLLATE with a name that only that program defines), so SQLite cannot compare those texts in this connection. Nobody here can tell which rows such a comparison reaches. Nothing was changed.',
+    );
   if (name === undefined) return new Error('database driver error');
   // What the catalog named a moment ago is not there any more: the codes by which the engine knows that.
   if (/^no such table: /.test(message)) name = '42P01';
@@ -268,6 +276,13 @@ export class SqliteConnector extends PostgresConnector {
   private writing = false;
   /** Before the first change: every table with its number of rows, and what SQLite counted so far. */
   private before: { total: number; rows: Map<string, number> } | undefined;
+  /** The rows of the plan that go or change, by table, as the engine handed them over before the gate. */
+  private planned:
+    | {
+        ids: Parameters<PostgresConnector['largeObjects']>[2];
+        going: Parameters<PostgresConnector['largeObjects']>[3];
+      }
+    | undefined;
 
   constructor(
     options: PostgresConnectorOptions,
@@ -457,8 +472,14 @@ export class SqliteConnector extends PostgresConnector {
   protected override copies(): ReturnType<PostgresConnector['copies']> {
     return Promise.resolve({ refusals: [], sideEffects: [] });
   }
-  /** Bytes lie in the row itself and go with it. */
-  protected override largeObjects(): ReturnType<PostgresConnector['largeObjects']> {
+  /**
+   * Bytes lie in the row itself and go with it. Asked just before `gate` with the rows of the plan, which the
+   * gate needs to count what a key reaches by its collation (`byCollation`).
+   */
+  protected override largeObjects(
+    ...[, , ids, going]: Parameters<PostgresConnector['largeObjects']>
+  ): ReturnType<PostgresConnector['largeObjects']> {
+    this.planned = { ids, going };
     return Promise.resolve({ hers: new Map(), shared: [], blind: false });
   }
   protected override schemaMark(client: pg.Client): Promise<string> {
@@ -489,6 +510,7 @@ export class SqliteConnector extends PostgresConnector {
         : { ...result, uncovered: [...(result.uncovered ?? []), ...beside] };
     } finally {
       this.writing = false;
+      this.planned = undefined;
     }
   }
 
@@ -584,13 +606,67 @@ export class SqliteConnector extends PostgresConnector {
       ...world.indexes.map((i) => i.sql),
     ];
     if (run.changing.size > 0 && texts.some((sql) => own.test(sql))) no(run.config.subject.table);
+    for (const one of await this.byCollation(client, world)) out.push(one);
+    return out;
+  }
+
+  /**
+   * SQLite follows a foreign key by the collation of the PARENT column: under `login TEXT UNIQUE COLLATE
+   * NOCASE` the child rows `Bogna` and `BOGNA` both belong to the parent `Bogna`, and a cascade or SET NULL
+   * reaches both. The plan compares sign by sign and holds only the first. The other rows are counted here, with
+   * SQLite's own comparison, and named: nobody has said whose they are. NOCASE folds only the 26 letters of
+   * ASCII and RTRIM only spaces at the end, as SQLite does it. A collation of the application does not exist in
+   * this connection, so nothing can be counted and the key is refused with that reason.
+   */
+  private async byCollation(client: pg.Client, world: SqliteWorld): Promise<ScopeFinding[]> {
+    const out: ScopeFinding[] = [];
+    const { planned } = this;
+    for (const key of world.keys) {
+      const hers = key.parent === undefined ? [] : (planned?.going.get(key.parent) ?? []);
+      const loose = key.collations.map((names) => names.filter((name) => name !== 'BINARY'));
+      if (key.parent === undefined || key.broken || hers.length === 0) continue;
+      if (loose.every((names) => names.length === 0)) continue;
+      const columns = [...key.columns];
+      if (loose.flat().some((name) => name !== 'NOCASE' && name !== 'RTRIM')) {
+        out.push({
+          table: key.table,
+          cause: 'not_supported',
+          rows: null,
+          columns,
+          why: 'sqlite_collation',
+        });
+        continue;
+      }
+      const params: unknown[] = [];
+      const among = planned?.ids.among(key.parent, hers, params) ?? '0';
+      const pairs = key.columns.map((column, i) => ({
+        child: `c.${q(column)}`,
+        parent: `p.${q(key.refColumns[i] ?? '')}`,
+        // Two indexes that disagree: each of their collations reaches rows.
+        names: loose[i] ?? [],
+      }));
+      const reached = pairs
+        .map(({ child, parent, names }) =>
+          names.length === 0
+            ? `${child} = ${parent} COLLATE BINARY`
+            : `(${names.map((name) => `${child} = ${parent} COLLATE ${name}`).join(' OR ')})`,
+        )
+        .join(' AND ');
+      const exactly = pairs.map(({ child, parent }) => sqlite.eq(child, parent)).join(' AND ');
+      const rows = await this.count(
+        client,
+        `SELECT count(*) AS n FROM ${qt(MAIN, key.table)} AS c WHERE EXISTS (SELECT 1 FROM ${qt(MAIN, key.parent)} AS p WHERE ${among} AND ${reached} AND NOT (${exactly}))`,
+        params,
+      );
+      if (rows > 0) out.push({ table: key.table, cause: 'collation_key', rows, columns });
+    }
     return out;
   }
 
   // ----------------------------------------------------------- what changed?
 
-  private async count(client: pg.Client, sql: string): Promise<number> {
-    const n = Number((await client.query<{ n: string }>(sql)).rows[0]?.n);
+  private async count(client: pg.Client, sql: string, params: unknown[] = []): Promise<number> {
+    const n = Number((await client.query<{ n: string }>(sql, params)).rows[0]?.n);
     if (!Number.isSafeInteger(n)) throw notProven();
     return n;
   }

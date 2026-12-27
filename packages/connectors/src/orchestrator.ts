@@ -309,6 +309,8 @@ const REFUSED_PL: Readonly<Partial<Record<ScopeFinding['cause'], string>>> = {
   key_loop: 'dwie tabele wskazują się nawzajem kluczami, które nie mogą być puste',
   inherited_table: 'tabela dziedzicząca po tabeli z planu ma wiersze tej osoby',
   shared_key: 'wiersze łączy z osobą wartość, którą ma też inna osoba, więc nie wiadomo, czyje są',
+  collation_key:
+    'klucz obcy łączy te wiersze z wierszem osoby tylko dlatego, że kolumna nadrzędna nie rozróżnia wielkości liter albo spacji na końcu (COLLATE NOCASE lub RTRIM), a wartość jest w nich zapisana inaczej niż u niej. SQLite sam by je usunął albo zmienił razem z jej wierszem, a plan ich nie liczy. Sprawdź, czyje są, i zapisz w nich tę wartość dokładnie tak jak w wierszu osoby albo je przepnij, potem zrób plan jeszcze raz',
   needed_outside:
     'wiersze w innym schemacie wskazują wiersze z planu kluczem, który nie może być pusty; najpierw rozstrzygnij, co z nimi',
   large_object_shared:
@@ -338,6 +340,8 @@ const UNSUPPORTED_PL: Readonly<Record<UnsupportedReason, string>> = {
     'wyzwalacz zapisuje do widoku, do tabeli bez transakcji albo do miejsca, którego to konto nie widzi. Co dzieje się dalej, tego program nie sprawdzi, a wycofanie tego nie cofnie, więc zatwierdzenie wyzwalacza tu nie pomaga. Zmień wyzwalacz albo wyłącz go na czas usuwania',
   sqlite_table:
     'tej tabeli pliku SQLite program nie zmieni: to tabela wirtualna albo jej tabela pomocnicza, tabela bez klucza i bez rowid albo tabela z kluczem obcym, którego SQLite nie umie sprawdzić',
+  sqlite_collation:
+    'klucz obcy tej tabeli porównuje teksty według reguły (COLLATE), której program nie zna, więc nie policzy, których wierszy SQLite sam by dosięgnął. Zna BINARY, NOCASE i RTRIM',
 };
 const CASCADE_PL =
   'baza sama usunęłaby też wiersze spoza planu (ON DELETE CASCADE); najpierw przenieś lub zabezpiecz te wiersze albo zmień klucz obcy';

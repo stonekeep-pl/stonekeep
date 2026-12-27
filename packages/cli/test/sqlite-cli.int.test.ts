@@ -164,6 +164,39 @@ describe('stonekeep on an SQLite file', () => {
     expect(other.stderr).not.toContain('notatki\n');
   });
 
+  it('a plan names the rows that a key reaches only by COLLATE NOCASE, in Polish, and reads no request as done', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'stonekeep-cli-sqlite-'));
+    temps.push(dir);
+    const file = join(dir, 'sklep.sqlite');
+    const db = open(file);
+    db.exec(`
+      CREATE TABLE klienci (id INTEGER PRIMARY KEY, login TEXT NOT NULL UNIQUE COLLATE NOCASE, email TEXT);
+      CREATE TABLE zamowienia (id INTEGER PRIMARY KEY, login TEXT NOT NULL REFERENCES klienci (login) ON UPDATE CASCADE ON DELETE CASCADE, towar TEXT);
+      INSERT INTO klienci VALUES (7, 'Bogna', 'bogna.lis@poczta-wymyslona.example'), (8, 'Cezary', 'cezary.kuna@poczta-wymyslona.example');
+      INSERT INTO zamowienia VALUES (1, 'Bogna', 'kubek'), (2, 'BOGNA', 'talerz'), (3, 'Cezary', 'miska');
+    `);
+    db.close();
+    writeFileSync(
+      join(dir, 'stonekeep.connector.yaml'),
+      'version: 1\nconnector: sqlite\nsubject:\n  table: klienci\n  key: id\ntables:\n  zamowienia:\n    owner: login\n',
+    );
+    const before = bytes(file);
+    const plan = await run(dir, ['delete', '--subject', '7'], { STONEKEEP_DATABASE_URL: file });
+    expect(plan.code).toBe(5);
+    // Her order written `BOGNA`: one row, counted with the comparison of SQLite itself, and what to do about it.
+    expect(plan.stdout).toMatch(
+      /ODMOWA\s+zamowienia: klucz obcy łączy te wiersze z osobą tylko dlatego/,
+    );
+    expect(plan.stdout).toContain(
+      '(COLLATE NOCASE, RTRIM). SQLite sam by je usunął lub zmienił, a plan ich nie liczy (1 wiersz)',
+    );
+    expect(plan.stdout).toContain(
+      'Sprawdź, czyje są, i zapisz w nich tę wartość dokładnie tak jak w wierszu osoby',
+    );
+    expect(plan.stdout).not.toContain('Wniosek można zamknąć');
+    expect(bytes(file)).toBe(before);
+  });
+
   it('another SQLite file in the folder is named by discover, by a plan and by a copy', async () => {
     const { dir, file } = project();
     const second = open(join(dir, 'dane', 'archiwum.db'));

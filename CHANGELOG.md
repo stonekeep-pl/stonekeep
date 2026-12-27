@@ -99,7 +99,10 @@ One table for all of them, in Polish: [bazy.md](packages/docs/bazy.md). PostgreS
   path is written and switched off, with its proof tests (rollback, triggers, WAL, `WITHOUT ROWID`, foreign keys
   that the file's writers do not enforce, generated columns, a concurrent writer). It waits for an independent
   review. It does not erase bytes from the file: that needs a checkpoint and `VACUUM`, and every plan of a
-  deletion on SQLite says so already.
+  deletion on SQLite says so already. A foreign key whose parent column is `COLLATE NOCASE` or `RTRIM` reaches rows
+  that differ in letter case or in spaces at the end: a plan counts them with SQLite's own comparison and refuses
+  with their number until a person has looked. A collation that only the application defines is refused with
+  that reason.
 - **`stonekeep mongo schema|find|export`: MongoDB, not checked on a real server.** Through the `mongodb` driver
   the user installs (named in no package.json of Stonekeep and never downloaded; written for versions 6 and 7): collections, names and types of fields from a sample and
   never a value, the documents of one person by the keys of `stonekeep.mongo.yaml`, and a ZIP copy. A document that

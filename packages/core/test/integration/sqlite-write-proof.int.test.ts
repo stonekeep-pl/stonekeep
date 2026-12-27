@@ -658,6 +658,118 @@ describe.each(DRIVERS)('SQLite write path on %s (behind the refusal)', (driver) 
       expect(snapshot(file)).toEqual(before);
     });
 
+    describe('a key whose parent column compares loosely (COLLATE)', () => {
+      const loose = (collation: string, hers: string, his: string): string => `
+        CREATE TABLE klienci (id INTEGER PRIMARY KEY, login TEXT NOT NULL UNIQUE COLLATE ${collation}, email TEXT);
+        CREATE TABLE zamowienia (
+          id INTEGER PRIMARY KEY,
+          login TEXT NOT NULL REFERENCES klienci (login) ON UPDATE CASCADE ON DELETE CASCADE,
+          towar TEXT
+        );
+        INSERT INTO klienci VALUES (7, 'Bogna', 'bogna.lis@poczta-wymyslona.example'), (8, 'Cezary', 'cezary.kuna@poczta-wymyslona.example');
+        INSERT INTO zamowienia VALUES (1, 'Bogna', 'kubek'), (2, '${hers}', 'talerz'), (3, 'Cezary', 'miska'), (4, '${his}', 'sitko');
+      `;
+      const orders = {
+        yaml: yaml('klienci', 'id', 'tables:\n  zamowienia:\n    owner: login\n'),
+        rulesOnly: true,
+        writes: true,
+      };
+      const plan = (file: string, mode: 'delete' | 'anonymize' = 'delete') =>
+        connector(file, driver, { ...orders, writes: false }).delete('7', mode);
+
+      // Catches: a plan that counts by its own comparison what SQLite follows by the parent's. Under NOCASE the
+      // order `BOGNA` belongs to `Bogna` for SQLite: its cascade reaches it, and the plan held one order of two.
+      // Before, the plan said nothing and the real run ended with "changed 3 rows and the plan explains 2".
+      it.each(['delete', 'anonymize'] as const)(
+        'NOCASE, %s: the row only the collation reaches is counted and named, and nothing runs',
+        async (mode) => {
+          const file = newFile(loose('NOCASE', 'BOGNA', 'CEZARY'));
+          const before = snapshot(file);
+          const seen = await plan(file, mode);
+          // One row: hers. The same kind of row of Cezary is not counted as hers.
+          expect(seen.refusals).toContainEqual({
+            table: 'zamowienia',
+            cause: 'collation_key',
+            rows: 1,
+            columns: ['login'],
+          });
+          const f = await failure(apply(file, '7', mode, orders));
+          expect(f.stop).toBe('scope_refused');
+          expect(f.text).toMatch(/collation_key/);
+          expect(f.text).not.toMatch(/unplanned_change/);
+          expect(snapshot(file)).toEqual(before);
+        },
+      );
+
+      it('NOCASE: once a person has written her value the same way, both orders go and the others stay', async () => {
+        const file = newFile(loose('NOCASE', 'BOGNA', 'CEZARY'));
+        query(file, "UPDATE zamowienia SET login = 'Bogna' WHERE id = 2 RETURNING id");
+        expect((await plan(file)).refusals ?? []).toEqual([]);
+        const done = await apply(file, '7', 'delete', orders);
+        expect(done.steps.find((s) => s.table === 'zamowienia')?.rows).toBe(2);
+        expect(query(file, 'SELECT id, login FROM zamowienia ORDER BY id')).toEqual([
+          { id: 3, login: 'Cezary' },
+          { id: 4, login: 'CEZARY' },
+        ]);
+        sound(file);
+      });
+
+      // Catches: a count made with a comparison of this program instead of SQLite's own. RTRIM ignores spaces
+      // at the end and nothing else.
+      it('RTRIM: a value with spaces at the end is reached and named; one with a space in front is not', async () => {
+        const file = newFile(loose('RTRIM', 'Bogna  ', ' Bogna'));
+        const seen = await plan(file);
+        expect(seen.refusals).toContainEqual({
+          table: 'zamowienia',
+          cause: 'collation_key',
+          rows: 1,
+          columns: ['login'],
+        });
+        const f = await failure(apply(file, '7', 'delete', orders));
+        expect(f.stop).toBe('scope_refused');
+      });
+
+      // Catches: NOCASE taken for a fold of every letter. SQLite folds the 26 letters of ASCII only, so
+      // `żaneta` is not under `Żaneta`: no cascade reaches it, and it is not named as reached.
+      it('NOCASE is ASCII only: a Polish letter in another case is not reached, and the run goes through', async () => {
+        const file = newFile(`
+          CREATE TABLE klienci (id INTEGER PRIMARY KEY, login TEXT NOT NULL UNIQUE COLLATE NOCASE, email TEXT);
+          CREATE TABLE zamowienia (id INTEGER PRIMARY KEY, login TEXT NOT NULL REFERENCES klienci (login) ON DELETE CASCADE, towar TEXT);
+          INSERT INTO klienci VALUES (7, 'Żaneta', 'zaneta.sum@poczta-wymyslona.example'), (8, 'Cezary', 'cezary.kuna@poczta-wymyslona.example');
+          INSERT INTO zamowienia VALUES (1, 'Żaneta', 'kubek'), (2, 'żaneta', 'talerz'), (3, 'Cezary', 'miska');
+        `);
+        const seen = await plan(file);
+        expect((seen.refusals ?? []).filter((r) => r.cause === 'collation_key')).toEqual([]);
+        const done = await apply(file, '7', 'delete', orders);
+        expect(done.steps.find((s) => s.table === 'zamowienia')?.rows).toBe(1);
+        // The row SQLite itself does not give her is still there, an orphan as the shop wrote it.
+        expect(query(file, 'SELECT id FROM zamowienia ORDER BY id')).toEqual([
+          { id: 2 },
+          { id: 3 },
+        ]);
+      });
+
+      // Catches: a guess about a comparison nobody here has. A collation of the application exists only in the
+      // connection of the application, so nothing can be counted: refused, with the reason.
+      it('a collation of the application: refused with the reason, nothing changed', async () => {
+        const file = newFile(loose('NOCASE', 'BOGNA', 'CEZARY'));
+        const db = open(file, { schema: true });
+        try {
+          db.exec('PRAGMA writable_schema = ON');
+          db.exec(
+            "UPDATE sqlite_schema SET sql = replace(sql, 'COLLATE NOCASE', 'COLLATE POLSKI') WHERE name = 'klienci'",
+          );
+        } finally {
+          db.close();
+        }
+        const before = readFileSync(file);
+        const f = await failure(apply(file, '7', 'delete', orders));
+        expect(f.text).toMatch(/sqlite_collation|collation of its application/);
+        expect(f.text).not.toMatch(/during undefined/);
+        expect(readFileSync(file).equals(before)).toBe(true);
+      });
+    });
+
     // Catches: a change of a virtual table, whose module moves rows in its own tables that no count follows.
     it('rows of a full-text index are never changed, even when a person calls them hers', async () => {
       const file = newFile(`${SKLEP}

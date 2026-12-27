@@ -402,6 +402,8 @@ const REFUSED: Readonly<Partial<Record<ScopeFinding['cause'], string>>> = {
   not_supported: 'tu usuwanie się nie uruchomi (powód niżej)',
   inherited_table: 'dziedziczy po tabeli z planu i ma wiersze tej osoby',
   shared_key: 'wartość, która łączy wiersze z osobą, ma też ktoś inny',
+  collation_key:
+    'klucz obcy łączy te wiersze z osobą tylko dlatego, że nie rozróżnia wielkości liter albo spacji na końcu (COLLATE NOCASE, RTRIM). SQLite sam by je usunął lub zmienił, a plan ich nie liczy',
   needed_outside: 'ma wiersze, które wskazują wiersze z planu i nie mogą zostać bez nich',
   unseen_function: 'funkcja może sięgnąć poza transakcję, a tego wycofanie nie cofnie',
   large_object_shared: 'duży obiekt wskazuje też wiersz, który zostaje',

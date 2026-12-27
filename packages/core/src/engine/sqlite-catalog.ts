@@ -57,6 +57,12 @@ export interface SqliteKey {
   onUpdate: string;
   /** The parent has no primary key or unique index on exactly these columns: SQLite refuses to follow it. */
   broken: boolean;
+  /**
+   * By `refColumns`: how the parent column compares texts, in capitals, as its unique indexes say it (`BINARY`,
+   * `NOCASE`, `RTRIM` or a name of the application). SQLite follows a key by the collation of the PARENT column,
+   * whatever the child column says. Several names: the indexes on these columns disagree.
+   */
+  collations: string[][];
 }
 export interface SqliteTrigger {
   name: string;
@@ -70,8 +76,17 @@ export interface SqliteTrigger {
 export interface SqliteWorld {
   tables: Map<string, SqliteTable>;
   keys: SqliteKey[];
-  /** Unique indexes of plain columns, without partial ones: table, name, columns, and where it comes from. */
-  unique: { table: string; name: string; columns: string[]; origin: string }[];
+  /**
+   * Unique indexes of plain columns, without partial ones: table, name, columns, where it comes from, and by
+   * column the collation the index compares with.
+   */
+  unique: {
+    table: string;
+    name: string;
+    columns: string[];
+    origin: string;
+    collations: string[];
+  }[];
   /** Indexes on an expression or with WHERE: their statement uses functions as the file meant them. */
   indexes: { table: string; name: string; sql: string }[];
   triggers: SqliteTrigger[];
@@ -149,9 +164,9 @@ export async function readWorld(client: pg.Client): Promise<SqliteWorld> {
       [table.name],
     );
     for (const index of list.sort((a, b) => (a.name < b.name ? -1 : 1))) {
-      const parts = await rowsOf<{ name: string | null }>(
+      const parts = await rowsOf<{ name: string | null; coll: string | null }>(
         client,
-        `SELECT name FROM pragma_index_info($1, 'main') ORDER BY seqno`,
+        `SELECT name, coll FROM pragma_index_xinfo($1, 'main') WHERE key = 1 ORDER BY seqno`,
         [index.name],
       );
       const plain = parts.every((p) => p.name !== null) && index.partial === '0';
@@ -167,6 +182,7 @@ export async function readWorld(client: pg.Client): Promise<SqliteWorld> {
           name: index.name,
           columns: parts.map((p) => p.name ?? ''),
           origin: index.origin,
+          collations: parts.map((p) => (p.coll ?? 'BINARY').toUpperCase()),
         });
     }
   }
@@ -214,6 +230,14 @@ export async function readWorld(client: pg.Client): Promise<SqliteWorld> {
           info === undefined ||
           refColumns.length !== these.length ||
           !uniqueOf(info).some((u) => u.length > 0 && same(u, refColumns)),
+        // `INTEGER PRIMARY KEY` has no index and holds no text: nothing to collate.
+        collations: refColumns.map((column) => [
+          ...new Set(
+            unique
+              .filter((u) => u.table === parent && same(u.columns, refColumns))
+              .map((u) => u.collations[u.columns.indexOf(column)] ?? 'BINARY'),
+          ),
+        ]),
       });
     }
   }

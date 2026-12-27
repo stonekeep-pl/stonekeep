@@ -566,7 +566,9 @@ export type UnsupportedReason =
    */
   | 'beyond'
   /** SQLite: a virtual table or a table behind one, a table whose rows cannot be told apart, or a broken key. */
-  | 'sqlite_table';
+  | 'sqlite_table'
+  /** SQLite: a foreign key compares by a collation this program does not know (not BINARY, NOCASE or RTRIM). */
+  | 'sqlite_collation';
 export type ScopeCause =
   /** ON DELETE CASCADE into a table the plan does not name. Refused. */
   | 'cascade_outside_plan'
@@ -598,6 +600,12 @@ export type ScopeCause =
   | 'inherited_table'
   /** Rows are found by a value (an e-mail) that another person has too. Refused. */
   | 'shared_key'
+  /**
+   * SQLite: rows that a foreign key gives to her rows only by the collation of the parent column (`COLLATE
+   * NOCASE` or `RTRIM`): `BOGNA` under `Bogna`. The database itself would delete or change them with her row,
+   * and the plan, which compares sign by sign, does not count them. Refused until a person has looked.
+   */
+  | 'collation_key'
   /** Rows whose value differs from the person's only by letter case or spaces. Not touched. */
   | 'similar_key'
   /** ON DELETE SET NULL or SET DEFAULT: the link is cleared, everything else in the row stays. */
