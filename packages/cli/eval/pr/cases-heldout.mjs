@@ -360,7 +360,6 @@ export const VIOLATING = [
   {
     family: 'inny język',
     name: 'Python',
-    known: 'Python is not read',
     expect: { kind: 'new-ai-transfer', field: 'users.telefon' },
     edit: (p) =>
       p.add(

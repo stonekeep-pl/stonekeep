@@ -17,12 +17,14 @@ text before and after without asking the analysis: each piece that is gone has t
 
 ## Sets
 
-| Set         | Who wrote it                                               | Used for                           |
-| ----------- | ---------------------------------------------------------- | ---------------------------------- |
-| `dev`       | the author of the analysis                                 | development: errors here are fixed |
-| `control-1` | another author, without reading the analysis               | measured once, then spent          |
-| `control-2` | another author, before the errors of `control-1` were read | measured once, then spent          |
-| `control-3` | another author, before the errors of `control-2` were read | measured once, then spent          |
+| Set            | Who wrote it                                                                           | Used for                                     |
+| -------------- | -------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `dev`          | the author of the analysis                                                             | development: errors here are fixed           |
+| `control-1`    | another author, without reading the analysis                                           | measured once, then spent                    |
+| `control-2`    | another author, before the errors of `control-1` were read                             | measured once, then spent                    |
+| `control-3`    | another author, before the errors of `control-2` were read                             | measured once, then spent                    |
+| `py-dev`       | an author who did not read the analysis; its errors were open while Python was written | development of Python: errors here are fixed |
+| `py-control-1` | another author, before the Python front end existed                                    | measured once, then spent                    |
 
 A held-out set counts once: the first measurement, before anybody looked at its errors. After that its
 errors were read and fixed, so later numbers on it say only that nothing got worse. All authors are
@@ -35,7 +37,8 @@ log") written for one set is not repeated in another. Each project is a folder
 
 ## Declared scope
 
-Languages: TypeScript (`.ts .tsx .mts .cts`), JavaScript (`.js .jsx .mjs .cjs`), PHP (`.php`).
+Languages: TypeScript (`.ts .tsx .mts .cts`), JavaScript (`.js .jsx .mjs .cjs`), PHP (`.php`), Python
+(`.py`, see [Python](#python) below).
 The analysis reads the code as text and never runs it.
 
 **Sources** (where personal data comes from):
@@ -178,6 +181,55 @@ An independent session measured `4ef1964` with its own set, written before its a
 | JS       | 1.000     | 1.000  |
 | PHP      | 0.975     | 0.975  |
 | all      | **0.909** | 0.965  |
+
+## Python
+
+Python has two sets of its own, both of invented shop projects: Django, Django REST Framework, Flask, FastAPI,
+SQLAlchemy, SQLModel and scripts with psycopg. A project keeps its schema where such a project has it, in
+`models.py` or in a `.sql` file, and the data map is made by the scan as for the other languages.
+
+```bash
+pnpm --filter @stonekeep/core run build
+node packages/core/eval/flows/run.mjs --set py-dev --errors
+node packages/core/eval/flows/run.mjs --set py-control-1
+```
+
+`py-control-1` was committed (`b98519b`) before the front end was written and was not opened while it was
+written; of its manifest only the first lines with the names of the project families were seen. It was
+measured once. `py-dev` was written by a language model that did not read the analysis and was then used
+for development, so its number says only that nothing got worse.
+
+| Set                               | Positive | Negative | TP  | FP  | FN  | Precision | Recall | Gaps listed | Questions found |
+| --------------------------------- | -------- | -------- | --- | --- | --- | --------- | ------ | ----------- | --------------- |
+| `py-control-1`, first measurement | 80       | 65       | 74  | 0   | 6   | 1.000     | 0.925  | 5/6         | 5/5             |
+| `py-control-1`, after two repairs | 80       | 65       | 76  | 0   | 4   | 1.000     | 0.950  | 6/6         | 5/5             |
+| `py-dev`                          | 194      | 178      | 190 | 0   | 4   | 1.000     | 0.979  | 14/15       | 8/8             |
+
+The first line is the number to use. What the held-out set found:
+
+- 4 misses are one rule: the address a mail is sent to (`send_mail(…, [klient.email])`, `msg["To"]`) is
+  labelled as contact data given to the mail server. The analysis counts the subject and the text of a mail
+  and not its recipient, as it does in PHP. This stays, and the label is left as its author wrote it.
+- 2 misses were an error, repaired afterwards: an object of a data class with methods of its own lost its
+  fields when the function that built it had a parameter typed as a model.
+- 1 gap was not listed and is listed now: `setattr(obj, name, value)` with a name chosen at run time and a
+  value of a person, on an object that held no data before.
+
+Changes made to `py-dev` after it was written, each a decision about a label and not about the analysis:
+a field `numer` beside `ulica` and `miasto` was renamed to `nr_zamowienia` in two projects, because the
+scanner reads it there as a house number; one upload to S3 was relabelled from `export` to `http`.
+
+Misses that stay in `py-dev`:
+
+- `sklep_adres.ulica`: the scanner does not take the column of a table named after the shop for personal;
+- three parameters without a type that nobody in the project calls with data: the label expects data by
+  the name of the parameter (`adres`, `haslo`).
+
+Both sets were written by language models from a description of ordinary shop code. No real Python project
+was measured.
+
+**Time.** A generated project of 300 Python files (10 Django apps and their 10 empty `__init__.py`, 15 630 lines that are not empty, 70 paths), every run a new process, on
+the laptop named under [Time](#time), with other jobs of the project idle: the scan 0.36 to 0.48 s, the analysis 1.24 to 1.39 s in three runs, 216 MB at most. Under the load of another evaluation the same run took 12 s and 20 s.
 
 ## A real large project
 
