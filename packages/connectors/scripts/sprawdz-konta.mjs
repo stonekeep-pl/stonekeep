@@ -33,6 +33,16 @@ export const SERVICES = [
     ask: [
       { env: 'PAYU_CLIENT_ID', label: 'client_id punktu płatności (same cyfry)' },
       { env: 'PAYU_CLIENT_SECRET', label: 'client_secret punktu płatności', hidden: true },
+      {
+        env: 'PAYU_CONNECTOR',
+        yesNo: true,
+        label:
+          'Czy uruchomić w sandboksie także sam program? Zaloguje się i przeczyta listę kart wymyślonego klienta. Wpisz tak albo nie',
+        told: [
+          'Do tej pory zapytania wysyła sprawdzenie. Po odpowiedzi „tak” te same kroki wykona też sam Stonekeep, raz na próbę i raz naprawdę.',
+          'Klient jest wymyślony i nie ma kart, więc program niczego nie usunie. Usunięcie prawdziwej karty zostaje niesprawdzone.',
+        ],
+      },
     ],
   },
   {
@@ -74,6 +84,16 @@ export const SERVICES = [
           'Działa tylko na koncie, na którym nie ma żadnej faktury. Gdyby sprawdzenie zostało przerwane, uruchom je jeszcze raz: program rozpozna swoje rekordy i je usunie.',
         ],
       },
+      {
+        env: 'FAKTUROWNIA_CONNECTOR',
+        yesNo: true,
+        label:
+          'Czy uruchomić na tym koncie także sam program? Sprawdzenie doda pięciu wymyślonych klientów i dwie faktury proforma, a na końcu wszystko usunie. Wpisz tak albo nie',
+        told: [
+          'Do tej pory zapytania wysyłało sprawdzenie. Po odpowiedzi „tak” Stonekeep sam wyszuka tych klientów, zrobi kopię ich danych, usunie kartę bez faktur i wyczyści dane kontaktowe na karcie z fakturą.',
+          'Faktur program nie zmienia ani nie usuwa; usuwa je dopiero sprzątanie po sprawdzeniu. Niczego nie wysyła e-mailem i nie dotyka KSeF. Działa tylko na koncie, na którym nie ma żadnej faktury.',
+        ],
+      },
     ],
   },
   {
@@ -90,6 +110,16 @@ export const SERVICES = [
       {
         env: 'BASELINKER_ACCOUNT',
         label: 'czy to na pewno konto testowe? Wpisz słowo test, żeby potwierdzić',
+      },
+      {
+        env: 'BASELINKER_CONNECTOR',
+        yesNo: true,
+        label:
+          'Czy uruchomić na tym koncie także sam program? Wyszuka zamówienia wymyślonego adresu i zrobi kopię danych. Wpisz tak albo nie',
+        told: [
+          'Do tej pory zapytania wysyła sprawdzenie. Po odpowiedzi „tak” to samo zrobi też sam Stonekeep.',
+          'Program wysyła do BaseLinkera tylko trzy metody odczytu. Niczego nie tworzy, nie zmienia i nie usuwa.',
+        ],
       },
     ],
   },
@@ -140,6 +170,37 @@ const MEANS = {
     answer: 'kształt odpowiedzi (pole status)',
     by_email: 'wyszukanie zamówień po adresie e-mail, którego nikt nie ma',
     orders: 'lista zamówień z filtrem adresu e-mail',
+  },
+};
+
+/** What the program's own connector does, operation by operation, in the owner's words. */
+const DOES = {
+  payu: {
+    'card_token.search': 'odczyt listy zapisanych kart klienta',
+    'card_token.erase': 'usunięcie zapisanej karty',
+    'blik_token.search': 'odczyt listy tokenów BLIK klienta',
+    'blik_token.manual': 'informacja, że tokeny BLIK usuwa się ręcznie',
+  },
+  fakturownia: {
+    'client_card.search': 'wyszukanie karty klienta',
+    'client_card.export': 'kopia danych z karty klienta',
+    'client_card.erase': 'usunięcie karty klienta, który nie ma faktur',
+    'client_card.confirm': 'ponowny odczyt karty po usunięciu',
+    'client_contact.search': 'rozpoznanie karty, na której trzeba wyczyścić dane kontaktowe',
+    'client_contact.erase': 'wyczyszczenie danych kontaktowych na karcie klienta z fakturą',
+    'client_contact.confirm': 'ponowny odczyt karty i porównanie faktury po zmianie',
+    'other_client.search': 'policzenie innych kart z tym samym adresem e-mail',
+    'invoice.search': 'policzenie faktur klienta, które zostają',
+    'invoice.export': 'kopia faktury z pozycjami',
+    'invoice_not_linked.manual': 'ostrzeżenie o fakturach, do których nie prowadzi żadna karta',
+  },
+  baselinker: {
+    'order.search': 'wyszukanie zamówień po adresie e-mail',
+    'order.export': 'kopia danych z zamówień',
+    'order.manual': 'informacja, że zamówienia usuwa albo zostawia człowiek',
+    'other_order.search': 'policzenie zamówień z tym adresem, które należą do kogoś innego',
+    'unlisted_order.manual': 'ostrzeżenie o zamówieniach, których wyszukiwanie mogło nie zwrócić',
+    'order_attachment.manual': 'ostrzeżenie o zwrotach, fakturach i paragonach do zamówień',
   },
 };
 
@@ -286,6 +347,31 @@ export function wynikPl(service, result) {
   );
   const never = NEVER[service.id];
   if (never) lines.push(`  ${typeof never === 'function' ? never(result) : never}`);
+  if (Array.isArray(result.connector)) {
+    const does = DOES[service.id] ?? {};
+    const what = (o) => {
+      const key = `${o.resource}.${o.operation}`;
+      return `${does[key] ?? key}${o.note ? ` (${o.note})` : ''}`;
+    };
+    const did = (kind, on) =>
+      result.connector.filter((o) => o.result === kind && (on === undefined || o.on === on));
+    const onRecord = did('seen', 'record');
+    const onNothing = did('seen', 'nothing');
+    const wrong = did('differs');
+    const idle = did('not_checked');
+    lines.push('', 'Sam program na tym koncie (zapytania wysyłał Stonekeep, a nie sprawdzenie):');
+    lines.push(`  Zrobił na wymyślonych wpisach to, co powinien (${onRecord.length}):`);
+    lines.push(...(onRecord.length > 0 ? onRecord.map((o) => `    + ${what(o)}`) : ['    nic']));
+    if (onNothing.length > 0)
+      lines.push(
+        `  Uruchomił i niczego nie znalazł, bo nie było czego szukać (${onNothing.length}). To nie dowodzi, że znajdzie prawdziwy wpis:`,
+        ...onNothing.map((o) => `    + ${what(o)}`),
+      );
+    lines.push(`  Zrobił coś innego, niż powinien (${wrong.length}):`);
+    lines.push(...(wrong.length > 0 ? wrong.map((o) => `    ! ${what(o)}`) : ['    nic']));
+    if (idle.length > 0)
+      lines.push(`  Nie uruchomił (${idle.length}):`, ...idle.map((o) => `    - ${what(o)}`));
+  }
   lines.push(...beside());
   return lines.join('\n');
 }

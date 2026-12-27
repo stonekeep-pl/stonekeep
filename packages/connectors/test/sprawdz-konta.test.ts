@@ -186,7 +186,7 @@ describe('what the dialog says before it asks', () => {
 describe('PayU, with answers shaped as those of the real sandbox', () => {
   it('asks, hides the secret, checks, and says in Polish what was confirmed', async () => {
     server.use(...payu());
-    const t = terminal(`1\r300746\r${PAYU_SECRET}\r`);
+    const t = terminal(`1\r300746\r${PAYU_SECRET}\rnie\r`);
     const code = await rozmowa(t.io(), lib());
     expect(code).toBe(0);
     expect(t.shown()).toContain('PayU: sprawdzono na secure.snd.payu.com (2026-12-27).');
@@ -213,7 +213,7 @@ describe('PayU, with answers shaped as those of the real sandbox', () => {
 
   it('the service can be named in the command, and the file too', async () => {
     server.use(...payu());
-    const t = terminal(`300746\r${PAYU_SECRET}\r`);
+    const t = terminal(`300746\r${PAYU_SECRET}\rnie\r`);
     expect(await rozmowa(t.io(['payu', '--out', 'wynik.json']), lib())).toBe(0);
     expect(t.shown()).not.toContain('Którą usługę sprawdzić');
     expect(t.saved[0]?.file).toMatch(/wynik\.json$/);
@@ -222,7 +222,7 @@ describe('PayU, with answers shaped as those of the real sandbox', () => {
 
   it('a key that was corrected with backspace, or pasted with both line ends, is the key', async () => {
     server.use(...payu());
-    const t = terminal(`1\r\n300746\r\n${PAYU_SECRET}XY\u007f\b\u001b[D\r\n`);
+    const t = terminal(`1\r\n300746\r\n${PAYU_SECRET}XY\u007f\b\u001b[D\r\nnie\r\n`);
     expect(await rozmowa(t.io(), lib())).toBe(0);
     nowhere(t, PAYU_SECRET);
   });
@@ -230,7 +230,7 @@ describe('PayU, with answers shaped as those of the real sandbox', () => {
   it('keys of a production point of sale reach the sandbox only, and are refused there', async () => {
     server.use(...payu());
     const live = 'payu-production-secret-fedcba987654';
-    const t = terminal(`1\r145227\r${live}\r`);
+    const t = terminal(`1\r145227\r${live}\rnie\r`);
     expect(await rozmowa(t.io(), lib())).toBe(1);
     expect(calls).toEqual(['POST secure.snd.payu.com']);
     expect(t.shown()).toContain('NICZEGO NIE POTWIERDZONO');
@@ -264,7 +264,7 @@ describe('a wrong key', () => {
   it('BaseLinker: a token that the service does not know, refused with HTTP 200', async () => {
     server.use(baselinker());
     const wrong = '9999-99999-NOTTHETOKENNOTTHETOKEN';
-    const t = terminal(`4\r${wrong}\rtest\r`);
+    const t = terminal(`4\r${wrong}\rtest\rnie\r`);
     expect(await rozmowa(t.io(), lib({ standInBaseUrl: BL }))).toBe(1);
     // BaseLinker says it with HTTP 200 and status ERROR, so the shape of the answer is still seen
     expect(t.shown()).toContain('Usługa odrzuciła klucz');
@@ -276,7 +276,7 @@ describe('a wrong key', () => {
 
 describe('an account that is not a test one: nothing is called', () => {
   it('Fakturownia: a name without the word test', async () => {
-    const t = terminal(`3\rmojafirma\r${FA_TOKEN}\rnie\r`);
+    const t = terminal(`3\rmojafirma\r${FA_TOKEN}\rnie\rnie\r`);
     expect(await rozmowa(t.io(), lib({ standInBaseUrl: FA }))).toBe(2);
     expect(calls).toEqual([]);
     expect(t.shown()).toContain(
@@ -289,7 +289,7 @@ describe('an account that is not a test one: nothing is called', () => {
   it.each(['tak', 'TEST', 'produkcja', ''])(
     'BaseLinker: „%s” is not the word that says it is a test account',
     async (answer) => {
-      const t = terminal(`4\r${BL_TOKEN}\r${answer}\r`);
+      const t = terminal(`4\r${BL_TOKEN}\r${answer}\rnie\r`);
       expect(await rozmowa(t.io(), lib({ standInBaseUrl: BL }))).toBe(2);
       expect(calls).toEqual([]);
       expect(t.shown()).toContain('NICZEGO NIE SPRAWDZONO');
@@ -319,7 +319,7 @@ describe('test accounts of services without a sandbox', () => {
       ...fa.handlers(),
     );
     const before = fa.cards.length;
-    const t = terminal(`3\rstonekeep-test\r${FA_TOKEN}\r\r`);
+    const t = terminal(`3\rstonekeep-test\r${FA_TOKEN}\r\rnie\r`);
     // the stand-in searches by a part of an address, which the check reports as a difference
     expect(await rozmowa(t.io(), lib({ standInBaseUrl: FA }))).toBe(1);
     expect(fa.cards).toHaveLength(before);
@@ -334,7 +334,7 @@ describe('test accounts of services without a sandbox', () => {
   it('Fakturownia: asked plainly, and with „tak” two proformas are made and removed', async () => {
     const trial = new Trial();
     server.use(...trial.handlers());
-    const t = terminal(`3\rstonekeep-test\r${TRIAL_TOKEN}\rmoże\rtak\r`);
+    const t = terminal(`3\rstonekeep-test\r${TRIAL_TOKEN}\rmoże\rtak\rnie\r`);
     expect(await rozmowa(t.io(), lib({ standInBaseUrl: TRIAL }))).toBe(0);
     expect(t.shown()).toContain(
       'Czy sprawdzić też faktury? Program doda dwie wymyślone faktury i je usunie. Wpisz tak albo nie: może',
@@ -361,7 +361,7 @@ describe('test accounts of services without a sandbox', () => {
     const trial = new Trial();
     trial.invoiceDeletion = 'refused';
     server.use(...trial.handlers());
-    const t = terminal(`3\rstonekeep-test\r${TRIAL_TOKEN}\rtak\r`);
+    const t = terminal(`3\rstonekeep-test\r${TRIAL_TOKEN}\rtak\rnie\r`);
     expect(await rozmowa(t.io(), lib({ standInBaseUrl: TRIAL }))).toBe(1);
     expect(t.shown()).toContain('UWAGA: w usłudze mogło zostać to, co niżej.');
     expect(t.shown()).toMatch(/! faktura proforma o identyfikatorze \d+, nabywca „Contract Check/);
@@ -373,7 +373,7 @@ describe('test accounts of services without a sandbox', () => {
     const trial = new Trial();
     trial.invoices = [{ id: 1, client_id: 7, kind: 'vat', buyer_name: 'Alice Liddell' }];
     server.use(...trial.handlers());
-    const t = terminal(`3\rstonekeep-test\r${TRIAL_TOKEN}\rtak\r`);
+    const t = terminal(`3\rstonekeep-test\r${TRIAL_TOKEN}\rtak\rnie\r`);
     await rozmowa(t.io(), lib({ standInBaseUrl: TRIAL }));
     expect(t.shown()).toContain(
       'faktury, które nie pochodzą z tego sprawdzenia (1), więc niczego nie zapisano',
@@ -384,7 +384,7 @@ describe('test accounts of services without a sandbox', () => {
 
   it('BaseLinker: three reads, nothing written', async () => {
     server.use(baselinker());
-    const t = terminal(`4\r${BL_TOKEN}\rtest\r`);
+    const t = terminal(`4\r${BL_TOKEN}\rtest\rnie\r`);
     expect(await rozmowa(t.io(), lib({ standInBaseUrl: BL }))).toBe(0);
     expect(calls).toEqual(['POST baselinker.test', 'POST baselinker.test', 'POST baselinker.test']);
     expect(t.shown()).toContain('Zapis i usuwanie zostają niesprawdzone');
@@ -421,7 +421,7 @@ describe('an interrupted dialog', () => {
 describe('without a terminal', () => {
   it('reads nothing, calls nothing and explains', async () => {
     server.use(...payu());
-    const t = terminal(`1\r300746\r${PAYU_SECRET}\r`, { tty: false });
+    const t = terminal(`1\r300746\r${PAYU_SECRET}\rnie\r`, { tty: false });
     expect(await rozmowa(t.io(), lib())).toBe(2);
     expect(t.shown()).toContain('To polecenie działa tylko w oknie terminala');
     expect(t.shown()).toContain('Niczego nie wywołano i niczego nie sprawdzono.');
@@ -468,7 +468,7 @@ describe('a result that should never be', () => {
   });
 
   it('a key inside the result is neither shown nor saved', async () => {
-    const t = terminal(`1\r300746\r${PAYU_SECRET}\r`);
+    const t = terminal(`1\r300746\r${PAYU_SECRET}\rnie\r`);
     const leaking: Lib = {
       runContractCheck: (_p, env) =>
         Promise.resolve(
@@ -490,7 +490,7 @@ describe('a result that should never be', () => {
   });
 
   it('an error with a key in its text is not repeated', async () => {
-    const t = terminal(`1\r300746\r${PAYU_SECRET}\r`);
+    const t = terminal(`1\r300746\r${PAYU_SECRET}\rnie\r`);
     const failing: Lib = {
       runContractCheck: (_p, env) =>
         Promise.reject(new Error(`boom ${env['STONEKEEP_CONTRACT_PAYU_CLIENT_SECRET'] ?? ''}`)),
@@ -510,5 +510,97 @@ describe('a result that should never be', () => {
 
   it('nothing in the dialog is an em dash', () => {
     expect(wynikPl(service, result({}))).not.toContain('—');
+  });
+});
+
+describe('the part in which the program itself works on the account', () => {
+  it('each of the three services asks for it separately and says what it will and will not do', () => {
+    const asks = (id: string) =>
+      SERVICES.find((s) => s.id === id)?.ask.find((f) => f.env.endsWith('_CONNECTOR'));
+    for (const id of ['payu', 'fakturownia', 'baselinker']) {
+      expect(asks(id)?.yesNo, id).toBe(true);
+      expect(asks(id)?.label, id).toContain('sam program');
+      expect(JSON.stringify(asks(id)), id).not.toContain('—');
+    }
+    expect(asks('przelewy24')).toBeUndefined();
+    expect(asks('fakturownia')?.told?.join(' ')).toContain(
+      'Faktur program nie zmienia ani nie usuwa',
+    );
+    expect(asks('baselinker')?.told?.join(' ')).toContain('tylko trzy metody odczytu');
+    expect(asks('payu')?.told?.join(' ')).toContain('niczego nie usunie');
+  });
+
+  it('Fakturownia with „tak”: what the program did is listed in plain words, and the account is empty again', async () => {
+    const trial = new Trial();
+    server.use(...trial.handlers());
+    const t = terminal(`3\rstonekeep-test\r${TRIAL_TOKEN}\rnie\rchyba\rtak\r`);
+    expect(
+      await rozmowa(
+        t.io(['fakturownia', '--out', 'wynik.json'].slice(1)),
+        lib({ standInBaseUrl: TRIAL }),
+      ),
+    ).toBe(0);
+    expect(t.shown()).toContain('Wpisz tak albo nie.\n');
+    expect(t.shown()).toContain(
+      'Sam program na tym koncie (zapytania wysyłał Stonekeep, a nie sprawdzenie):',
+    );
+    expect(t.shown()).toContain('Zrobił na wymyślonych wpisach to, co powinien (11):');
+    expect(t.shown()).toContain(
+      '+ usunięcie karty klienta, który nie ma faktur (karta bez faktur usunięta',
+    );
+    expect(t.shown()).toContain('+ wyczyszczenie danych kontaktowych na karcie klienta z fakturą');
+    expect(t.shown()).toContain('+ ostrzeżenie o fakturach, do których nie prowadzi żadna karta');
+    expect(t.shown()).toContain('Zrobił coś innego, niż powinien (0):');
+    expect(t.shown()).not.toContain('UWAGA');
+    expect(t.shown()).not.toContain('@');
+    expect(trial.clients).toEqual([]);
+    expect(trial.invoices).toEqual([]);
+    const saved = JSON.parse(t.saved[0]?.text ?? '{}') as { connector?: unknown[] };
+    expect(saved.connector).toHaveLength(11);
+    nowhere(t, TRIAL_TOKEN);
+  });
+
+  it('Fakturownia: a service on which the program’s change touches the invoice ends as a difference', async () => {
+    const trial = new Trial();
+    trial.cardChangesInvoice = true;
+    server.use(...trial.handlers());
+    const t = terminal(`3\rstonekeep-test\r${TRIAL_TOKEN}\rnie\rtak\r`);
+    expect(await rozmowa(t.io(), lib({ standInBaseUrl: TRIAL }))).toBe(1);
+    expect(t.shown()).toContain('Zrobił coś innego, niż powinien (2):');
+    expect(t.shown()).toContain(
+      '! ponowny odczyt karty i porównanie faktury po zmianie (faktura wygląda inaczej albo jej nie ma)',
+    );
+    nowhere(t, TRIAL_TOKEN);
+  });
+
+  it('PayU with „tak”: the program read an empty list, and that is said to prove little', async () => {
+    server.use(...payu());
+    const t = terminal(`1\r300746\r${PAYU_SECRET}\rtak\r`);
+    expect(await rozmowa(t.io(), lib())).toBe(0);
+    expect(t.shown()).toContain('Zrobił na wymyślonych wpisach to, co powinien (0):');
+    expect(t.shown()).toContain(
+      'Uruchomił i niczego nie znalazł, bo nie było czego szukać (2). To nie dowodzi, że znajdzie prawdziwy wpis:',
+    );
+    expect(t.shown()).toContain('+ odczyt listy zapisanych kart klienta');
+    expect(t.shown()).toContain('- usunięcie zapisanej karty');
+    expect(calls.filter((c) => c.startsWith('DELETE'))).toHaveLength(1);
+    nowhere(t, PAYU_SECRET);
+  });
+
+  it('BaseLinker with „tak”: search and copy by the program, reading only', async () => {
+    server.use(baselinker());
+    const t = terminal(`4\r${BL_TOKEN}\rtest\rtak\r`);
+    expect(await rozmowa(t.io(), lib({ standInBaseUrl: BL }))).toBe(0);
+    expect(t.shown()).toContain('+ wyszukanie zamówień po adresie e-mail');
+    expect(t.shown()).toContain('+ kopia danych z zamówień (kopia bez zamówień)');
+    expect(new Set(calls)).toEqual(new Set(['POST baselinker.test']));
+    nowhere(t, BL_TOKEN);
+  });
+
+  it('without „tak” the result has no such part', async () => {
+    server.use(baselinker());
+    const t = terminal(`4\r${BL_TOKEN}\rtest\r\r`);
+    expect(await rozmowa(t.io(), lib({ standInBaseUrl: BL }))).toBe(0);
+    expect(t.shown()).not.toContain('Sam program na tym koncie');
   });
 });
