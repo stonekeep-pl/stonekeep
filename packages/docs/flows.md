@@ -77,10 +77,12 @@ Adres złożony z kawałków (`'https://api.' + 'partner.example/v1'`) Stonekeep
 (`http://3405803783/`) podaje w zwykłej postaci. „Adres wewnętrzny” pisze tylko wtedy, gdy cały host stoi w kodzie. Gdy
 hosta nie widać do końca (`'https://api.' + x`), odbiorca jest nieustalony.
 
-Stonekeep zna z nazwy usługi AI i analityki oraz 16 innych odbiorców, po pakiecie albo adresie: Stripe,
+Stonekeep zna z nazwy usługi AI i analityki oraz 19 innych odbiorców, po pakiecie albo adresie: Stripe,
 PayU, Przelewy24, GetResponse, MailerLite, Mailchimp, SMSAPI, Twilio, SendGrid, Resend, Mailgun, Postmark,
-Sentry, Google Analytics, Meta i pocztę (nodemailer, PHPMailer). Lista ze źródłem przy każdej pozycji jest
-w `packages/core/src/flows/paths/services.ts`. Gdy dane osobowe dostaje pakiet spoza listy, raport pyta
+Brevo, Mailjet, Sentry, Bugsnag, Google Analytics, Meta i pocztę (nodemailer, PHPMailer). Lista ze
+źródłem przy każdej pozycji jest w `packages/core/src/flows/paths/services.ts`. W PHP pakiet bywa wołany przez klasę
+bez przestrzeni nazw albo przez funkcję: `Segment::track(…)`, `Mixpanel::getInstance(…)->track(…)`,
+`PostHog::capture(…)`, `\Sentry\captureMessage(…)`. To też są odbiorcy, w `flows` i w `pr`. Gdy dane osobowe dostaje pakiet spoza listy, raport pyta
 o niego z nazwy: „nieznany odbiorca: pakiet X”. Na takie pytanie odpowiadasz wpisem w `targets`.
 
 ## Przed wydaniem nowej wersji

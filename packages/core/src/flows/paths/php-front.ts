@@ -290,8 +290,10 @@ class FileLowering {
       const known = PHP_RECORD_CLASSES[short(full).toLowerCase()];
       if (known) return { k: 'entity', entity: known.entity, basis: 'type_annotation' };
       if (/(?:^|\\)(?:Request|ServerRequestInterface)$/.test(full)) return { k: 'request_body' };
-      if (/(?:^|\\)(?:WC_Logger(?:_Interface)?|LoggerInterface)$/.test(full))
+      if (/(?:^|\\)WC_Logger(?:_Interface)?$/.test(full))
         return { k: 'lib', pkg: 'php', path: ['WC_Logger', 'new'] };
+      if (/(?:^|\\)LoggerInterface$/.test(full))
+        return { k: 'lib', pkg: 'php', path: ['Psr\\Log\\LoggerInterface', 'new'] };
       if (/^GuzzleHttp\\/.test(full))
         return { k: 'lib', pkg: 'php', path: ['GuzzleHttp\\Client', 'new'] };
     }

@@ -362,3 +362,37 @@ describe('a service of the company itself', () => {
     expect(renderPaths(report)).toContain('własny system pod adresem wewnętrznym `127.0.0.1`');
   });
 });
+
+describe('a package of PHP that is called by its class', () => {
+  it('is a recipient: analytics, mail, errors', async () => {
+    const { report } = await read({
+      'a.php': `<?php
+use Psr\\Log\\LoggerInterface;
+class K {
+  public function __construct(private LoggerInterface $logger) {}
+  public function a() {
+    $e = $_POST['email'];
+    Segment::track(['userId' => 1, 'properties' => ['email' => $e]]);
+    Mixpanel::getInstance('token')->track('zakup', ['email' => $e]);
+    \\Sentry\\captureMessage('klient ' . $e);
+    PostHog::capture(['distinctId' => $e]);
+    \\Bugsnag::notifyError('blad', $e);
+    $this->logger->info('klient ' . $e);
+  }
+}
+`,
+    });
+    expect(
+      report.findings.map(
+        (f) => `${f.sink.location.line} ${f.sink.recipient.name} ${f.sink.recipient.kind}`,
+      ),
+    ).toEqual([
+      '7 segment analytics',
+      '8 mixpanel analytics',
+      '9 sentry external_service',
+      '10 posthog analytics',
+      '11 bugsnag external_service',
+      '12 PSR-3 application_log',
+    ]);
+  });
+});

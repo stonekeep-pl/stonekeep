@@ -5,6 +5,10 @@
  * On 2026-12-20 each package was found under this name in the index of npm or Packagist, which also gave the
  * PHP namespaces. The addresses answered that day, or stand in the connectors of this repository (Stripe,
  * PayU, Przelewy24). What a company does with the data is not known here.
+ *
+ * The PHP packages of Segment, Mixpanel, PostHog, Bugsnag, Mailgun, Postmark, Resend, Brevo and Mailjet came
+ * on 2026-12-27, by the name and the calls that the README of each package gives; nobody looked them up in
+ * the index that day.
  */
 export interface Service {
   name: string;
@@ -14,6 +18,8 @@ export interface Service {
   npm?: readonly string[];
   /** Package in Packagist and the beginning of its class names. */
   composer?: readonly (readonly [pkg: string, namespace: string])[];
+  /** Classes of PHP without a namespace, by their whole name: `Segment::track(…)`, a facade of Laravel. */
+  classes?: readonly string[];
   hosts?: readonly RegExp[];
   source: string;
 }
@@ -106,6 +112,8 @@ export const SERVICES: readonly Service[] = [
     label: 'Resend',
     kind: 'external_service',
     npm: ['resend'],
+    composer: [['resend/resend-php', 'Resend\\']],
+    classes: ['Resend'],
     hosts: [/^api\.resend\.com$/],
     source: 'https://resend.com/docs',
   },
@@ -114,6 +122,7 @@ export const SERVICES: readonly Service[] = [
     label: 'Mailgun',
     kind: 'external_service',
     npm: ['mailgun.js'],
+    composer: [['mailgun/mailgun-php', 'Mailgun\\']],
     hosts: [/^api\.(?:eu\.)?mailgun\.net$/],
     source: 'https://documentation.mailgun.com',
   },
@@ -122,6 +131,7 @@ export const SERVICES: readonly Service[] = [
     label: 'Postmark',
     kind: 'external_service',
     npm: ['postmark'],
+    composer: [['wildbit/postmark-php', 'Postmark\\']],
     hosts: [/^api\.postmarkapp\.com$/],
     source: 'https://postmarkapp.com/developer',
   },
@@ -143,7 +153,59 @@ export const SERVICES: readonly Service[] = [
       ['sentry/sentry', 'Sentry\\'],
       ['sentry/sentry-laravel', 'Sentry\\Laravel\\'],
     ],
+    classes: ['Sentry'],
     source: 'https://docs.sentry.io',
+  },
+  {
+    name: 'bugsnag',
+    label: 'Bugsnag',
+    kind: 'external_service',
+    composer: [['bugsnag/bugsnag', 'Bugsnag\\']],
+    classes: ['Bugsnag'],
+    source: 'https://docs.bugsnag.com/platforms/php/other/',
+  },
+  {
+    name: 'brevo',
+    label: 'Brevo',
+    kind: 'external_service',
+    composer: [
+      ['getbrevo/brevo-php', 'Brevo\\Client\\'],
+      ['sendinblue/api-v3-sdk', 'SendinBlue\\Client\\'],
+    ],
+    hosts: [/^api\.brevo\.com$/],
+    source: 'https://developers.brevo.com',
+  },
+  {
+    name: 'mailjet',
+    label: 'Mailjet',
+    kind: 'external_service',
+    composer: [['mailjet/mailjet-apiv3-php', 'Mailjet\\']],
+    source: 'https://dev.mailjet.com',
+  },
+  {
+    // the same names as the packages of JavaScript have in `analyticsCall`
+    name: 'segment',
+    label: 'Segment',
+    kind: 'analytics',
+    composer: [['segmentio/analytics-php', 'Segment\\']],
+    classes: ['Segment'],
+    source: 'https://segment.com/docs/connections/sources/catalog/libraries/server/php/',
+  },
+  {
+    name: 'mixpanel',
+    label: 'Mixpanel',
+    kind: 'analytics',
+    // its classes have no namespace: `Mixpanel`, `Producers_MixpanelPeople`
+    composer: [['mixpanel/mixpanel-php', 'Mixpanel']],
+    source: 'https://docs.mixpanel.com/docs/tracking-methods/sdks/php',
+  },
+  {
+    name: 'posthog',
+    label: 'PostHog',
+    kind: 'analytics',
+    composer: [['posthog/posthog-php', 'PostHog\\']],
+    classes: ['PostHog'],
+    source: 'https://posthog.com/docs/libraries/php',
   },
   {
     name: 'google-analytics',
@@ -173,8 +235,10 @@ export const serviceOfHost = (host: string): Service | undefined =>
 /** `\Stripe\Customer`, `Sentry\captureMessage`: by the beginning of the full name. */
 export function serviceOfClass(name: string): Service | undefined {
   const full = name.replace(/^\\/, '').toLowerCase();
-  return SERVICES.find((s) =>
-    s.composer?.some(([, namespace]) => full.startsWith(namespace.toLowerCase())),
+  return SERVICES.find(
+    (s) =>
+      s.composer?.some(([, namespace]) => full.startsWith(namespace.toLowerCase())) === true ||
+      s.classes?.some((c) => c.toLowerCase() === full) === true,
   );
 }
 

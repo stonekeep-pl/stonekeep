@@ -1793,6 +1793,9 @@ const PHP_HTTP = new Set([
   'sendAsync',
 ]);
 
+/** The log behind `Psr\\Log\\LoggerInterface`: which library writes it, the settings say. */
+const PSR_LOGGER = 'PSR-3';
+
 /** A method of a PHP object that is no class of the project, or a static call. */
 function phpMethod(
   eng: Engine,
@@ -1811,17 +1814,24 @@ function phpMethod(
     sendTo(eng, `${root}.${method}`, e, args, frame);
     return EMPTY;
   }
-  const service = /.\\|^openpayu|^sendgrid/i.test(root) ? serviceOfClass(root) : undefined;
+  const service = root.startsWith('$') ? undefined : serviceOfClass(root);
   if (service) {
     toService(eng, service, method, e, args, frame);
     return { lib: [next] };
   }
-  const isLogger = cls === 'wc_logger' || /^(?:monolog\\)?.*logger$/i.test(root);
+  const isPsr = /(?:^|\\)loggerinterface$/i.test(root);
+  const isLogger = cls === 'wc_logger' || isPsr || /^(?:monolog\\)?.*logger$/i.test(root);
   if (cls === 'prestashoplogger' || cls === 'prestashoplog')
     return eng.log('PrestaShopLogger', e.args, args, pos, frame);
   if (isLogger) {
     if (LOG_LEVELS.has(method) || method === 'add' || method === 'addLog')
-      return eng.log(cls === 'wc_logger' ? 'wc_get_logger' : 'logger', e.args, args, pos, frame);
+      return eng.log(
+        cls === 'wc_logger' ? 'wc_get_logger' : isPsr ? PSR_LOGGER : 'logger',
+        e.args,
+        args,
+        pos,
+        frame,
+      );
     return { lib: [l] };
   }
   if (cls === 'log' && LOG_LEVELS.has(method)) return eng.log('Log', e.args, args, pos, frame);

@@ -194,6 +194,11 @@ nothing. Each kind has its rule in [flows.md](packages/docs/flows.md#co-jest-śl
   names of frameworks, PHP magic methods, every private method of a file with a computed call (`$this->$x()`,
   `call_user_func`, `__call`, reflection, `this[x]()`), the functions of a plain page script and all PHP functions
   outside classes.
+- **PHP packages called by a class or a function are recipients in `flows` too.** `Segment::track(…)`,
+  `Mixpanel::getInstance(…)->track(…)`, `PostHog::capture(…)`, `\Sentry\captureMessage(…)`, `Bugsnag::notifyError(…)`;
+  `pr` reported them, `flows` only noted an unknown call. New in the list: Bugsnag, Brevo, Mailjet, and the PHP
+  packages of Segment, Mixpanel, PostHog, Mailgun, Postmark and Resend.
+- A logger behind `Psr\Log\LoggerInterface` is named `PSR-3` and no longer `wc_get_logger`.
 
 ## 0.10.0 (2026-12-25)
 
