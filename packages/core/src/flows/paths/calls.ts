@@ -54,6 +54,7 @@ import {
   type Frame,
   type SinkTarget,
 } from './engine.js';
+import { PIECES, isEmail, isNumber, piecesAt, without } from './cuts.js';
 import type { Expr, Pos } from './ir.js';
 import type { PathRecipient } from './report.js';
 import {
@@ -1032,13 +1033,61 @@ function kept(method: string, e: CallExpr): number | undefined {
   const [a, b] = [num(0), num(1)];
   if (a === undefined) return undefined;
   if (a < 0) return -a;
-  if (b === undefined) return undefined;
+  // `slice(2)`, `slice(0, -2)`: all but a few characters at one end
+  if (b === undefined) return e.args.length === 1 && a <= FEW ? Infinity : undefined;
   if (method === 'substr') return b;
-  return b >= 0 ? b - a : undefined;
+  if (b < 0) return method === 'slice' && a === 0 && -b <= FEW ? Infinity : undefined;
+  return b - a;
+}
+
+/** `email.indexOf('@') + 1`, `strpos($email, '@') + 1`: the place where the domain begins. */
+function isAtPlace(x: Expr | undefined): boolean {
+  // only a sum goes further into the domain: `indexOf('@') - 3` keeps the end of the name
+  if ((x?.k === 'arith' && x.plus === true) || (x?.k === 'tmpl' && x.concat))
+    return (
+      x.parts.some(isAtPlace) &&
+      x.parts.every((p) => isAtPlace(p) || (p.k === 'lit' && p.num !== undefined && p.num >= 0))
+    );
+  if (x?.k !== 'call') return false;
+  const name =
+    x.callee.k === 'prop' ? x.callee.name : x.callee.k === 'global' ? x.callee.name : undefined;
+  return (
+    /^(?:indexOf|lastIndexOf|(?:mb_)?str(?:r|i|ri)?pos)$/.test(name ?? '') &&
+    x.args.some((a) => a.e.k === 'lit' && a.e.says === 'at')
+  );
+}
+
+/** Functions of PHP that take the first or the last piece of `explode('@', $email)`. */
+const PICKS_A_PIECE = /^(?:array_(?:shift|pop)|reset|end|current)$/;
+
+/** The pieces of an address in an order that nobody knows: each of them may be the part with the person. */
+function everyPiece(pieces: Val): Val {
+  const whole = pieces.props?.get('0') ?? EMPTY;
+  return {
+    elem: whole,
+    props: new Map([
+      ['0', whole],
+      ['1', whole],
+    ]),
+  };
+}
+
+/**
+ * A text with places of it covered by a mask, when the pattern is written and says how much that is. A
+ * number with every digit covered is no value any more; an address or a name with its digits covered is
+ * still what it was, and so is any text with one small place covered. Undefined: a mask of a part.
+ */
+function coveredBy(eng: Engine, text: Val, says: string | undefined, pos: Pos): Val | undefined {
+  const flat = eng.scalar(text, pos);
+  if (says === 'all') return without(flat, () => true);
+  if (says === 'digits') return without(flat, isNumber);
+  return says === 'narrow' ? flat : undefined;
 }
 
 /** A longer piece is a limit on the length of a text and hides nothing. */
 const SHORT_PIECE = 12;
+/** So few characters cut off one end leave the value what it was. */
+const FEW = 3;
 
 /** Methods of texts, lists, maps and promises. */
 function valueMethod(
@@ -1055,6 +1104,19 @@ function valueMethod(
   const change = (v: Val): void => {
     if (callee) eng.assignTo(callee, v, frame);
   };
+  if (receiver.says === PIECES && /^(?:at|pop|shift)$/.test(method)) {
+    const at = e.args[0]?.e;
+    const n = method === 'at' && at?.k === 'lit' ? at.num : undefined;
+    const isLast = method === 'pop' || n === -1 || n === 1;
+    const isFirst = method === 'shift' || n === 0;
+    if (isLast || isFirst) return receiver.props?.get(isLast ? '1' : '0') ?? EMPTY;
+  }
+  // `.reverse()`, `.sort()`, `.slice(1)`: which piece is where, nobody follows; each may be the person
+  if (receiver.says === PIECES) {
+    const all = everyPiece(receiver);
+    change(all);
+    return valueMethod(eng, all, method, e, args, frame);
+  }
   switch (method) {
     case 'map':
     case 'flatMap': {
@@ -1138,22 +1200,34 @@ function valueMethod(
     case 'substr':
     case 'charAt': {
       if (!receiver.t?.length) return receiver;
+      // `email.slice(email.indexOf('@') + 1)`: the domain
+      if (e.args.length === 1 && isAtPlace(e.args[0]?.e)) return without(receiver, isEmail);
       const n = method === 'charAt' ? 1 : kept(method, e);
       return n !== undefined && n > SHORT_PIECE
         ? receiver
         : eng.transform(receiver, 'mask', method, pos);
     }
     case 'replace':
-    case 'replaceAll':
-      if (args[1]?.mask === true || args[1]?.str === '0')
-        return eng.transform(receiver, 'mask', method, pos);
+    case 'replaceAll': {
+      // `email.replace(/^.*@/, '')`: the domain
+      if (first.says === 'to_at' && args[1]?.str === '')
+        return without(eng.scalar(receiver, pos), isEmail);
+      if (args[1]?.mask === true || args[1]?.str === '0') {
+        const says = method === 'replaceAll' && first.says === 'narrow' ? 'wide' : first.says;
+        const covered = coveredBy(eng, receiver, first.regex === true ? says : undefined, pos);
+        return covered ?? eng.transform(receiver, 'mask', method, pos);
+      }
       return replacedHost(
         merge(eng.scalar(receiver, pos), args[1] ? eng.scalar(args[1], pos) : EMPTY),
         first.str,
       );
+    }
   }
   if (method === 'split' || method === 'match' || method === 'matchAll') {
     const text = eng.scalar(receiver, pos);
+    if (method === 'split' && first.says === 'at' && text.t?.length) return piecesAt(text);
+    // `email.match(/@(.+)$/)`: what the pattern finds begins at the `@`
+    if (method !== 'split' && first.says === 'at_on') return { elem: without(text, isEmail) };
     // `split('')` gives single characters: a piece of them is a piece of the text
     return first.str === '' || !text.t?.length ? text : { elem: text };
   }
@@ -1357,10 +1431,20 @@ export function callPhp(
   eng: Engine,
   fullName: string,
   e: CallExpr,
-  args: readonly Val[],
+  given: readonly Val[],
   frame: Frame,
 ): Val {
   const name = shortName(fullName);
+  // `array_reverse($czesci)`, `rsort($czesci)`: which piece is where, nobody follows; each may be the person
+  const args = PICKS_A_PIECE.test(name)
+    ? given
+    : given.map((v, i) => {
+        if (v.says !== PIECES) return v;
+        const all = everyPiece(v);
+        const target = e.args[i]?.e;
+        if (target?.k === 'var') eng.assignTo(target, all, frame);
+        return all;
+      });
   const { pos } = e;
   const first = args[0] ?? EMPTY;
   const second = args[1] ?? EMPTY;
@@ -1510,6 +1594,11 @@ export function callPhp(
     return EMPTY;
   }
 
+  // `strrchr($email, '@')`, `strstr($email, '@')`: the domain; with a third argument the part before it
+  if (/^(?:mb_)?(?:strrchr|strstr|stristr)$/.test(name) && second.says === 'at')
+    return e.args.length > 2 ? eng.scalar(first, pos) : without(eng.scalar(first, pos), isEmail);
+  if (first.says === PIECES && PICKS_A_PIECE.test(name))
+    return first.props?.get(/^(?:array_pop|end)$/.test(name) ? '1' : '0') ?? EMPTY;
   if (PHP_HASH.has(name)) return eng.transform(mergeAll(args), 'hash', name, pos);
   if (PHP_ENCRYPT.has(name)) return eng.transform(first, 'encrypt', name, pos);
   if (name === 'substr' || name === 'mb_substr') {
@@ -1517,8 +1606,16 @@ export function callPhp(
       const x = e.args[i]?.e;
       return x?.k === 'lit' ? x.num : undefined;
     };
+    // `substr($email, strpos($email, '@') + 1)`: the domain
+    if (e.args.length === 2 && isAtPlace(e.args[1]?.e))
+      return without(eng.scalar(first, pos), isEmail);
     const [from, length] = [num(1), num(2)];
-    const n = from !== undefined && from < 0 ? Math.min(-from, length ?? Infinity) : length;
+    const few = e.args.length === 2 && from !== undefined && from >= 0 && from <= FEW;
+    const n = few
+      ? Infinity
+      : from !== undefined && from < 0
+        ? Math.min(-from, length ?? Infinity)
+        : length;
     return n !== undefined && n > SHORT_PIECE
       ? eng.scalar(first, pos)
       : eng.transform(first, 'mask', name, pos);
@@ -1527,9 +1624,16 @@ export function callPhp(
     return second.mask === true ? eng.transform(first, 'mask', name, pos) : all();
   if (name === 'preg_replace' || name === 'str_replace' || name === 'str_ireplace') {
     const subject = args[2] ?? EMPTY;
-    return second.mask === true || second.str === '0'
-      ? eng.transform(subject, 'mask', name, pos)
-      : replacedHost(merge(eng.scalar(subject, pos), eng.scalar(second, pos)), first.str);
+    const isPattern = name === 'preg_replace';
+    // `preg_replace('/^.*@/', '', $email)`: the domain
+    if (isPattern && first.says === 'to_at' && second.str === '')
+      return without(eng.scalar(subject, pos), isEmail);
+    if (second.mask === true || second.str === '0') {
+      // a fourth argument is the number of places to cover
+      const says = !isPattern ? undefined : e.args.length > 3 ? 'narrow' : first.says;
+      return coveredBy(eng, subject, says, pos) ?? eng.transform(subject, 'mask', name, pos);
+    }
+    return replacedHost(merge(eng.scalar(subject, pos), eng.scalar(second, pos)), first.str);
   }
   if (name === 'preg_replace_callback') return eng.scalar(args[2] ?? EMPTY, pos);
   if (name === 'str_repeat') return EMPTY;
@@ -1604,6 +1708,7 @@ export function callPhp(
     return /^(?:array_(?:shift|pop)|reset|end|current)$/.test(name) ? eng.element(first) : first;
   if (name === 'explode' || name === 'preg_split' || name === 'str_split') {
     const text = eng.scalar(name === 'str_split' ? first : second, pos);
+    if (name === 'explode' && first.says === 'at' && text.t?.length) return piecesAt(text);
     return text.t?.length ? { elem: text } : EMPTY;
   }
   if (name === 'array_column') {
@@ -1709,6 +1814,9 @@ const PHP_HTTP = new Set([
   'sendAsync',
 ]);
 
+/** The log behind `Psr\\Log\\LoggerInterface`: which library writes it, the settings say. */
+const PSR_LOGGER = 'PSR-3';
+
 /** A method of a PHP object that is no class of the project, or a static call. */
 function phpMethod(
   eng: Engine,
@@ -1727,17 +1835,24 @@ function phpMethod(
     sendTo(eng, `${root}.${method}`, e, args, frame);
     return EMPTY;
   }
-  const service = /.\\|^openpayu|^sendgrid/i.test(root) ? serviceOfClass(root) : undefined;
+  const service = root.startsWith('$') ? undefined : serviceOfClass(root);
   if (service) {
     toService(eng, service, method, e, args, frame);
     return { lib: [next] };
   }
-  const isLogger = cls === 'wc_logger' || /^(?:monolog\\)?.*logger$/i.test(root);
+  const isPsr = /(?:^|\\)loggerinterface$/i.test(root);
+  const isLogger = cls === 'wc_logger' || isPsr || /^(?:monolog\\)?.*logger$/i.test(root);
   if (cls === 'prestashoplogger' || cls === 'prestashoplog')
     return eng.log('PrestaShopLogger', e.args, args, pos, frame);
   if (isLogger) {
     if (LOG_LEVELS.has(method) || method === 'add' || method === 'addLog')
-      return eng.log(cls === 'wc_logger' ? 'wc_get_logger' : 'logger', e.args, args, pos, frame);
+      return eng.log(
+        cls === 'wc_logger' ? 'wc_get_logger' : isPsr ? PSR_LOGGER : 'logger',
+        e.args,
+        args,
+        pos,
+        frame,
+      );
     return { lib: [l] };
   }
   if (cls === 'log' && LOG_LEVELS.has(method)) return eng.log('Log', e.args, args, pos, frame);

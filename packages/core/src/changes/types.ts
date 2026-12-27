@@ -35,6 +35,8 @@ export interface Place extends Location {
   protection: Protection;
   /** Every step was followed. False: a function or a key on the way could not be read. */
   certain: boolean;
+  /** In a function that nothing in the project calls. Then `certain` is false. */
+  uncalled?: true | undefined;
   /** Written down by a person and not found in the code. */
   isDeclared?: true | undefined;
   /** The step of a scenario of automation (n8n, Make) that hands the field over, by its name. */
@@ -256,6 +258,8 @@ export interface ChangeItem {
   isNewAnswer?: true | 'recipient' | undefined;
   /** False: part of the way could not be read. */
   certain?: boolean | undefined;
+  /** Every place of it is in a function that nothing in the project calls: why `certain` is false. */
+  uncalled?: true | undefined;
   /** For `unread-file`: why nobody has read it. */
   unread?: Pick<UnreadFile, 'reason' | 'name'> | undefined;
   /** For `unknown-recipient`: what makes the call, e.g. `fetch`. */

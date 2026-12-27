@@ -396,7 +396,14 @@ otworzy, a polecenie powie, kto według niego odpowiedział.
   [Dane, które wychodzą obok kodu](#dane-które-wychodzą-obok-kodu).
 - Kodu bez sekcji [`flows`](flows.md) w konfiguracji (chyba że projekt nie ma schematu bazy), innych języków niż TypeScript,
   JavaScript i PHP oraz kodu bibliotek.
-- Czy funkcja maskująca naprawdę coś zakrywa.
+- Czy funkcja maskująca spoza projektu naprawdę coś zakrywa. Maskowanie napisane w projekcie Stonekeep czyta: numer
+  z zakrytą każdą cyfrą nie jest ścieżką, a wartość, z której ucięto najwyżej trzy znaki, idzie jako cała. Zasady są
+  w [flows.md](flows.md#co-jest-śledzone).
+- Funkcji, których nic w projekcie nie wywołuje, `pr` nie pomija. O nową ścieżkę w takiej funkcji pyta z powodem „nic
+  w projekcie nie wywołuje tej funkcji” i nie zatrzymuje zmiany, także gdy ścieżka łamie zakaz. Zatrzyma ją zmiana,
+  która zacznie tę funkcję wywoływać.
+- Gałęzi pod stałą, która w kodzie ma wartość `false`, `pr` nie czyta. Zmiana tej stałej pokazuje ścieżki spod niej
+  jako nowe.
 - Danych odłożonych do wspólnego obiektu i odczytanych w innym pliku oraz całych wierszy z `$wpdb`. Pełna lista:
   [Gdzie kończy się to, co da się ustalić](flows.md#gdzie-kończy-się-to-co-da-się-ustalić).
 - Ustawień na serwerze, baz danych i umów.

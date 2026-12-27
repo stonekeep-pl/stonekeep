@@ -40,6 +40,7 @@ const ADDRESSES: Record<string, string> = {
   'api.mailgun.net': 'mailgun',
   'api.eu.mailgun.net': 'mailgun',
   'api.postmarkapp.com': 'postmark',
+  'api.brevo.com': 'brevo',
   'www.google-analytics.com': 'google-analytics',
   'graph.facebook.com': 'meta',
   'connect.facebook.net': 'meta',

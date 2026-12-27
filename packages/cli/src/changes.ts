@@ -1011,7 +1011,7 @@ async function codeTransfers(
       ] as const) {
         // nothing that the analysis reads is different: the second run would say the same again
         if (side === 'before' && isSame) continue;
-        const { findings, coverage, warnings } = await analysePaths({
+        const { findings, uncalled, coverage, warnings } = await analysePaths({
           root,
           config: flows,
           map,
@@ -1040,7 +1040,8 @@ async function codeTransfers(
             (until - PATHS_TIME_BUDGET_MS / 20 - performance.now()) / runs--,
           ),
         });
-        found[side] = findings;
+        // what nothing calls is in the change all the same: it asks, see `transfersFromPaths`
+        found[side] = [...findings, ...(uncalled ?? [])];
         if (side === 'now')
           for (const f of findings)
             if (f.sink.kind !== 'log' && f.sink.kind !== 'storage')

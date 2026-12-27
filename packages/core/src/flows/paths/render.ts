@@ -208,8 +208,8 @@ function tellingName({ name, kind }: PathFinding['sink']['recipient']): string |
 function recipient(f: PathFinding): string {
   if (f.sink.recipient.basis === 'exit')
     return `odbiorca nieustalony, dane wychodzą przez ${q(f.sink.recipient.name)}`;
-  if (f.sink.recipient.basis === 'written_address' && f.sink.recipient.kind === 'unnamed')
-    return `adres wewnętrzny ${q(f.sink.recipient.name)}, właściciel nieopisany w konfiguracji`;
+  if (f.sink.recipient.basis === 'written_address' && f.sink.recipient.kind === 'own_service')
+    return `własny system pod adresem wewnętrznym ${q(f.sink.recipient.name)}`;
   if (f.sink.recipient.basis === 'package') return `nieznany odbiorca: ${q(f.sink.recipient.name)}`;
   const name = tellingName(f.sink.recipient);
   const kind = RECIPIENT_TEXT[f.sink.recipient.kind];
@@ -251,12 +251,21 @@ function forms(f: PathFinding): string {
 }
 
 /** One finding in one sentence, for SARIF. No Markdown. */
+/** Under the list of ways in functions that nothing calls. */
+const UNCALLED =
+  'Te funkcje nie są eksportowane i nic w projekcie nie używa ich nazwy albo są prywatnymi metodami, których klasa nigdzie nie używa. Program do nich nie dochodzi, więc dane tą drogą dziś nie płyną. Kod jednak istnieje: jedno wywołanie wystarczy, żeby ścieżka zaczęła działać. Usuń taką funkcję albo oceń ją tak jak pozostałe ścieżki.';
+
 export function pathMessage(f: PathFinding): string {
   const text = (s: string): string => q(s).slice(1, -1);
   const name = tellingName(f.sink.recipient);
   const kind = RECIPIENT_TEXT[f.sink.recipient.kind];
   const who = name === undefined ? kind : `${kind} „${text(name)}”`;
-  const start = f.certainty === 'needs_review' ? 'Do sprawdzenia' : 'Możliwa ścieżka danych';
+  const start =
+    f.uncalled === true
+      ? 'W funkcji, której nic w projekcie nie wywołuje'
+      : f.certainty === 'needs_review'
+        ? 'Do sprawdzenia'
+        : 'Możliwa ścieżka danych';
   return `${start}: pole „${text(fieldName(f))}” (${category(f)}, ${forms(f)}) → ${SINK_TEXT[f.sink.kind]}: ${who}. To możliwość wynikająca z kodu, a nie dowód przekazania.`;
 }
 
@@ -280,6 +289,7 @@ export function renderPath(f: PathFinding, full = true): string[] {
     `- **${fieldName(f).replace(/[`*<>|\n\r]/g, '')}** (${category(f)}) → ${SINK_TEXT[f.sink.kind]}: ${recipient(f)}`,
     `  - Miejsce: ${at(f.sink.location)} w ${q(f.sink.function)}, wywołanie ${q(f.sink.api)}`,
   ];
+  if (f.uncalled === true) out.push('  - Nic w projekcie nie wywołuje tej funkcji');
   if (f.source.severalTables === true)
     out.push(`  - Z kodu nie wynika, o którą tabelę chodzi: ${meant(f)}`);
   if (f.alsoAt.length > 0)
@@ -335,7 +345,7 @@ function transformsOf(kinds: readonly TransformKind[][]): string {
 }
 
 export function renderPaths(report: PathReport): string {
-  const { findings, questions = [], scope, comparison, decisions } = report;
+  const { findings, questions = [], uncalled = [], scope, comparison, decisions } = report;
   const org = scope.organization === '-' ? '' : `, organizacja ${q(scope.organization)}`;
   const out = [`# Możliwe ścieżki danych w kodzie`, '', `Projekt ${q(scope.project)}${org}.`];
   const certain = findings.filter((f) => f.certainty !== 'needs_review');
@@ -346,9 +356,13 @@ export function renderPaths(report: PathReport): string {
       : findings.length === 0
         ? 'W przeczytanym kodzie nie ma możliwej ścieżki danych osobowych do śledzonych miejsc.'
         : `Znalezione: ${counted(certain.length, 'możliwa ścieżka', 'możliwe ścieżki', 'możliwych ścieżek')}${review.length > 0 ? ` i ${counted(review.length, 'miejsce', 'miejsca', 'miejsc')} do sprawdzenia przez człowieka` : ''}.`,
-    '',
-    NOT_PROOF,
   );
+  if (uncalled.length > 0 && !nothingRead(report.coverage))
+    out.push(
+      '',
+      `Osobno, poza tą liczbą: ${counted(uncalled.length, 'możliwa ścieżka', 'możliwe ścieżki', 'możliwych ścieżek')} w funkcjach, których nic w projekcie nie wywołuje.`,
+    );
+  out.push('', NOT_PROOF);
   const accepted = new Set((decisions?.accepted ?? []).map((a) => a.variant));
   if (comparison) {
     const ids = {
@@ -400,6 +414,10 @@ export function renderPaths(report: PathReport): string {
   if (questions.length > 0) {
     list(out, 'Pola, których nikt nie ocenił', questions);
     out.push('', HOW_TO_ASSESS);
+  }
+  if (uncalled.length > 0) {
+    list(out, 'W funkcjach, których nic w projekcie nie wywołuje', uncalled);
+    out.push('', UNCALLED);
   }
   renderDecisions(out, report);
   renderCoverage(out, report);
@@ -486,7 +504,15 @@ function renderCoverage(out: string[], report: PathReport): void {
  * function or path number; those stay with the developer.
  */
 export function renderPathsForClient(report: PathReport): string {
-  const { scope, findings, questions = [], decisions, comparison, coverage } = report;
+  const {
+    scope,
+    findings,
+    questions = [],
+    uncalled = [],
+    decisions,
+    comparison,
+    coverage,
+  } = report;
   const org = scope.organization === '-' ? '' : `, ${q(scope.organization)}`;
   const accepted = new Map((decisions?.accepted ?? []).map((a) => [a.variant, a]));
   const fresh = new Set(comparison?.new ?? []);
@@ -499,17 +525,19 @@ export function renderPathsForClient(report: PathReport): string {
     '',
   ];
   const rows = new Map<string, string>();
-  for (const f of [...findings, ...questions]) {
+  for (const f of [...findings, ...questions, ...uncalled]) {
     if (f.sink.kind === 'storage') continue;
     const decision = accepted.get(f.variant);
     const status =
-      decision !== undefined
-        ? `zaakceptowane do ${decision.until}`
-        : f.certainty === 'needs_review'
-          ? 'do sprawdzenia'
-          : fresh.has(f.id)
-            ? 'nowe, do decyzji'
-            : 'do decyzji';
+      f.uncalled === true
+        ? 'kod, którego program dziś nie używa'
+        : decision !== undefined
+          ? `zaakceptowane do ${decision.until}`
+          : f.certainty === 'needs_review'
+            ? 'do sprawdzenia'
+            : fresh.has(f.id)
+              ? 'nowe, do decyzji'
+              : 'do decyzji';
     const cells = [
       f.source.severalTables === true ? meant(f) : q(fieldName(f)),
       category(f),

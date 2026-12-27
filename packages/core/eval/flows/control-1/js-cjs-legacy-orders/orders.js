@@ -11,7 +11,7 @@ function przetworz(zamowienie) {
   logger.info(opisZamowienia(zamowienie)); // EXPECT-NONE
   logger.info(opisKlienta(zamowienie)); // EXPECT: identity -> log; contact -> log
   logger.warn('email ' + maskEmail(zamowienie.email)); // EXPECT: contact -> log [mask]
-  logger.warn('tel ' + redactPhone(zamowienie.telefon)); // EXPECT: contact -> log [mask]
+  logger.warn('tel ' + redactPhone(zamowienie.telefon)); // EXPECT-NONE
   dziennik.log('kwota', zamowienie.kwota, 'status', zamowienie.status); // EXPECT-NONE
   dziennik.log('adres', zamowienie.adres.kod_pocztowy, zamowienie.adres.miasto); // EXPECT: location -> log
 

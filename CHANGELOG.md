@@ -232,6 +232,44 @@ the same thing as for code: the field, the recipient, the file and line, and for
   address or file as an argument, mail and pipes inside a command written in the code, a variable holding a bare host
   without `https://`, scenarios of Zapier, Pipedream and Power Automate.
 
+### Flows: fewer false alarms, and nothing real dropped for them
+
+An outside reviewer ran `flows` and `pr` on projects we have not seen and named the kinds of what was reported for
+nothing. Each kind has its rule in [flows.md](packages/docs/flows.md#co-jest-śledzone).
+
+- **An own service at an inner address is an own system.** `localhost`, `127.0.0.1`, `::1` and private ranges written
+  in the code are `own_service` in the report ("własny system pod adresem wewnętrznym") and no longer a recipient
+  without an owner; so is a constant that only ever holds such an address, and `flows --init` proposes `own_service`
+  for it. The path stays listed: personal data still move. `pr` asks as before what that system needs the field for.
+  An entry in `flows.targets` still wins, also one that an earlier `flows --init` wrote as `external_service`.
+- **The domain of an e-mail address is no person.** `email.split('@')[1]`, `const [, d] = email.split('@')`,
+  `.pop()`, `slice(indexOf('@') + 1)`, `replace(/^.*@/, '')`, and in PHP `substr(strrchr($e, '@'), 1)`,
+  `explode('@', $e)[1]`, `end(explode(…))`, `strstr($e, '@')`. The part before the `@` is reported as before.
+- **A mask is judged by what stays.** A number with every digit covered (`replace(/\d/g, '*')`,
+  `preg_replace('/\d/', '*', …)`) or a value with every character covered is no path, in `flows` and in `pr`. A mask
+  that keeps a part is listed with "maskowanie" as before. One that covers a single character or cuts at most three
+  (`slice(1)`) is the whole value and is listed without a mask; before it counted as masked. Removing a full cover is
+  a new path for `pr`. The label of one case of the flows evaluation said `[mask]` for a fully covered phone number
+  and is `EXPECT-NONE` now (`control-1/js-cjs-legacy-orders/orders.js:14`).
+- **Code that never runs is not read.** A branch under a constant with one value in the code: `const X = false` in the
+  same file or imported, a member of `Object.freeze({…})` or `{…} as const`, a PHP `const`, `define()` or class
+  constant. Never an environment variable, a setting, `let`, a member of a plain object or a constant of the server
+  such as `WP_DEBUG`. Changing the constant shows the paths under it as new in `pr`.
+- **A function that nothing calls is listed apart.** A function of a module that is neither exported nor named, and a
+  private method that its class never names, are in a part of their own ("W funkcjach, których nic w projekcie nie
+  wywołuje", `uncalled` in JSON, also in SARIF and the client report). They do not count as findings and cannot be
+  accepted. `pr` asks about a new one with the reason "nic w projekcie nie wywołuje tej funkcji" instead of stopping,
+  also under a ban, and stops once something calls the function. In use is everything whose name stands anywhere
+  else, also in a text (`add_action('init', 'f')`, `[$this, 'm']`, `'Klasa@m'`), every decorated method, lifecycle
+  names of frameworks, PHP magic methods, every private method of a file with a computed call (`$this->$x()`,
+  `call_user_func`, `__call`, reflection, `this[x]()`), the functions of a plain page script and all PHP functions
+  outside classes.
+- **PHP packages called by a class or a function are recipients in `flows` too.** `Segment::track(…)`,
+  `Mixpanel::getInstance(…)->track(…)`, `PostHog::capture(…)`, `\Sentry\captureMessage(…)`, `Bugsnag::notifyError(…)`;
+  `pr` reported them, `flows` only noted an unknown call. New in the list: Bugsnag, Brevo, Mailjet, and the PHP
+  packages of Segment, Mixpanel, PostHog, Mailgun, Postmark and Resend.
+- A logger behind `Psr\Log\LoggerInterface` is named `PSR-3` and no longer `wc_get_logger`.
+
 ## 0.10.0 (2026-12-25)
 
 ### In short, for a project on 0.9.0
