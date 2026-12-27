@@ -3,21 +3,31 @@
 `stonekeep mongo` reads a MongoDB database: its collections and the names of their fields, the documents
 of one person, and a copy of those documents. It only reads. Deletion is refused.
 
-> **Not checked on a real server.** No MongoDB server and no `mongodb` driver were at hand when this was
-> written. The code is written against the documentation of the driver in versions 6 and 7, and every test
-> runs against a stand-in driver kept in memory. Every output of the command says so:
+> **Not checked on a real server.** No MongoDB server was at hand. What was done instead: the code was read
+> against the official `mongodb` driver 8.0.0 and is run with it in the tests, over a socket, against a local
+> imitation of the wire protocol. That imitation is a test helper of a few hundred lines and **not a
+> server**: it shows that the driver takes every call of the command and sends only readings, and nothing
+> about how a server answers. The drivers 6 and 7 are taken too and were never run. Every output of the
+> command says so:
 >
-> „Uwaga: tej części nie sprawdzono na prawdziwym serwerze MongoDB. Testy przeszła tylko na atrapie
-> sterownika, więc pierwszy wynik porównaj ręcznie z bazą.”
+> „Uwaga: tej części nie sprawdzono na prawdziwym serwerze MongoDB. Testy przeszła z oficjalnym sterownikiem
+> mongodb 8 na lokalnej imitacji protokołu, która serwerem nie jest, a wersji 6 i 7 sterownika nie
+> uruchomiono, więc pierwszy wynik porównaj ręcznie z bazą.”
 >
-> In JSON the same stands in the field `checked` (`"nie sprawdzono na prawdziwym serwerze"`). Until somebody
-> has gone through [the first run against a real server](#the-first-run-against-a-real-server), treat a
-> result as a help for a person who checks it, not as proof.
+> In JSON the same stands in the field `checked`, beside `driverWrittenFor: [6, 7, 8]` and
+> `driverRunWith: [8]`:
+>
+> „nie sprawdzono na prawdziwym serwerze; sprawdzono z oficjalnym sterownikiem mongodb 8 na lokalnej imitacji
+> protokołu, a wersji 6 i 7 sterownika nie uruchomiono”
+>
+> Until somebody has gone through [the first run against a real server](#the-first-run-against-a-real-server),
+> for which there is [one command](#one-command), treat a result as a help for a person who checks it, not
+> as proof.
 
 ## What it is, and what it is not
 
 Two things follow from "not checked" and are kept by the program itself. The manifest of every copy made from
-MongoDB carries `"checked": "nie sprawdzono na prawdziwym serwerze"`. And where `stonekeep.mongo.yaml` lies in
+MongoDB carries the same `checked` as the JSON above. And where `stonekeep.mongo.yaml` lies in
 the folder of the project, no assessment of a request reads as closable: `stonekeep delete` (also with
 `--require-closable`, which then ends with 4) and `stonekeep request-status` say "Wniosku nie można jeszcze
 zamknąć" and add that the documents in MongoDB are removed by the administrator and confirmed by a person.
@@ -42,17 +52,32 @@ Exit codes: 0 fine, 2 error, 4 the result is not whole or something is open, 5 r
 Stonekeep does not depend on `mongodb` and never downloads it. Install it in the project:
 
 ```
-npm install mongodb@7
+npm install mongodb@8
 ```
 
-Without it the command reads nothing and says:
+Versions 6, 7 and 8 are taken. Any other major version is refused before it is loaded, a newer one too:
+nobody has looked at it yet.
+
+| Driver      | Node.js it needs                     | How far it was checked                                               |
+| ----------- | ------------------------------------ | -------------------------------------------------------------------- |
+| `mongodb@8` | 22.24 or newer (its own `engines`)   | Run in the tests, 8.0.0, against the local imitation of the protocol |
+| `mongodb@7` | 20.19 or newer (its documentation)   | Written for from its documentation. Never run                        |
+| `mongodb@6` | 16.20.1 or newer (its documentation) | Written for from its documentation. Never run                        |
+
+Stonekeep itself runs on Node.js 20.19, 22.13 and 24 or newer, and the driver 8 does not run on all of
+them: on Node.js 20, and on 22 before 22.24, install `mongodb@7`. The program reads the Node.js the installed
+driver asks for and refuses before it loads it:
+
+„W projekcie jest mongodb 8.0.0, które wymaga Node.js 22.24.0 lub nowszego, a tu działa Node.js 22.13.1.
+Niczego nie odczytano. Uruchom Stonekeep na nowszym Node.js albo zainstaluj starszy sterownik: npm install
+mongodb@7.”
+
+Without the driver the command reads nothing and names the newest one that runs on the Node.js at hand:
 
 „Brakuje pakietu mongodb. Niczego nie odczytano. Stonekeep nie pobiera go sam, bo potrzebuje go tylko
-polecenie „stonekeep mongo”. Zainstaluj go w projekcie: npm install mongodb@7, potem uruchom to samo
-polecenie jeszcze raz. Adapter napisano dla wersji 6 i 7 sterownika i nie sprawdzono na prawdziwym serwerze.”
-
-Versions 6 and 7 are the ones the code was **written for, not run against**. Any other major version is
-refused before it is loaded.
+polecenie „stonekeep mongo”. Zainstaluj go w projekcie: npm install mongodb@8, potem uruchom to samo
+polecenie jeszcze raz. Adapter napisano dla wersji 6, 7 i 8 sterownika (wersja 8 wymaga Node.js 22.24 lub
+nowszego) i nie sprawdzono na prawdziwym serwerze.”
 
 ## The config
 
@@ -64,7 +89,7 @@ version: 1
 connection:
   urlEnv: SKLEP_MONGO_URL # the NAME of the variable with mongodb://… or mongodb+srv://…
   database: sklep
-  timeoutMs: 30000 # the server ends each operation after this time
+  timeoutMs: 30000 # the server ends each operation after this time; see "Time limits"
   readPreference: primaryPreferred
 subject:
   collection: klienci # the collection of people
@@ -108,6 +133,15 @@ into `references`. No search ever uses a reference that is not in the config.
 Give Stonekeep a login with the built-in role `read` on this one database. The code has no call that writes
 (see below), but a right that the login does not have is the stronger promise.
 
+### Time limits
+
+Every command carries `timeoutMs` as its `maxTimeMS`, so the server ends it after that time: the readings,
+the counts, the list of collections, and `ping` and `buildInfo` at the start. A reading that the server ends
+so is said („serwer przerwał czytanie po limicie czasu”) and the run goes on. A server that stops answering
+altogether is not waited for: the driver gives up `timeoutMs` plus at most five seconds after it asked
+(`socketTimeoutMS`), and that too counts as a time limit. Connecting and choosing a server take at most
+`timeoutMs`, and never more than fifteen seconds.
+
 ## What is read
 
 - **Collections**: `listCollections`. Views, time series and capped collections are named as what they
@@ -146,7 +180,8 @@ into the ZIP of `export`, which is the copy the person asked for:
 
 ## What the search never does
 
-Each of these is shown by a test, against the stand-in:
+Each of these is shown by a test, against the stand-in. The shop of these tests is also read with the
+official driver through the imitation of the protocol, and gives the same result to the last count:
 
 - **A document that also names somebody else is never taken as hers alone.** Two customers on one order,
   her order with another person as the recipient, a line that names an order of hers and one of somebody
@@ -179,11 +214,14 @@ Each of these is shown by a test, against the stand-in:
 `export` writes the same ZIP as the relational `export`: `data/<collection>.json` and `.csv`,
 `manifest.json` with the SHA-256 of every file, and `SHA256SUMS`. A document is a row, the fields at its
 top are the columns, a nested value is JSON in its cell, and the types of BSON are kept as in Extended
-JSON (`{"$oid": …}`, `{"$date": …}`, `{"$numberDecimal": …}`, `{"$numberLong": …}`, `{"$binary": …}`). The
+JSON (`{"$oid": …}`, `{"$date": …}`, `{"$numberDecimal": …}`, `{"$numberLong": …}`, `{"$binary": …}`,
+`{"$ref": …, "$id": …}`, `{"$code": …}`, `{"$minKey": 1}`, `{"$maxKey": 1}`). A 64-bit integer is always
+`$numberLong`, with every digit, also beyond 2^53. A 32-bit integer and a double are both a plain number:
+the driver hands them out as one type, and the copy cannot tell them apart. The
 manifest says `complete`, `missing` (collections not searched), `leftOut` (shared documents that are not
 in the copy) and `alsoOthers` (shared documents that are, to be read before the copy is given out).
-An existing file is never written over. The manifest says that the adapter is unchecked (`checked`), and so does the
-output of the command.
+An existing file is never written over. The manifest says how far the adapter was checked (`checked`), and so
+does the output of the command.
 
 ## What is refused
 
@@ -200,36 +238,165 @@ export” zapisze same dokumenty do pliku, z którym administrator może je odsz
 erasure that covers a MongoDB database is closed by a person, after the administrator removed the
 documents by hand; `stonekeep request-status` knows nothing of MongoDB and must not be read as covering it.
 
-## The interface and the stand-in
+## The interface, the stand-in and the imitation
 
 `packages/core/src/mongo/driver.ts` holds the only calls of the driver that the code uses, as types of its
-own: `new MongoClient(url, options)`, `connect`, `db`, `close`; `listCollections().toArray()`,
-`collection`, `command` (only `ping` and `buildInfo`); `find(filter, { limit, maxTimeMS })`,
-`countDocuments`, `estimatedDocumentCount`, `aggregate` (only one `$sample` stage); cursors as async
-iterators with `close`; and `new ObjectId(hex)`. The filters it sends are equality on a dotted path and
-`$in`. **There is no call that writes among these types**, so the code cannot call one, and the tests show
-that the only methods that reach the driver are these readings.
+own: `new MongoClient(url, options)`, `connect`, `db`, `close`; `listCollections({}, { nameOnly: false,
+maxTimeMS }).toArray()`, `collection`, `command` (only `{ ping: 1, maxTimeMS }` and `{ buildInfo: 1,
+maxTimeMS }`, with no options beside them); `find(filter, { limit, maxTimeMS })`, `countDocuments`,
+`estimatedDocumentCount`, `aggregate` (only one `$sample` stage); cursors as async iterators with `close`;
+and `new ObjectId(hex)`. The filters it sends are equality on a dotted path and `$in`. The client is made
+with `readPreference`, `serverSelectionTimeoutMS`, `connectTimeoutMS`, `socketTimeoutMS`, `appName:
+'stonekeep'`, `retryWrites: false` and `useBigInt64: true`. **There is no call that writes among these
+types**, so the code cannot call one, and the tests show that the only methods that reach the driver are
+these readings.
 
-`packages/core/test/mongo-standin.ts` is the stand-in: these calls over documents in memory, with BSON
+There are two things the tests run against, and neither is a server.
+
+**The stand-in** (`packages/core/test/mongo-standin.ts`) is these calls over documents in memory, with BSON
 classes that carry the `_bsontype` mark, equality by type as the manual describes it (ObjectId against
-text, numbers of every numeric type by value, texts by code points, `null` against a missing field, arrays
-as a whole and by element, embedded documents by fields in order), time limits as error 50, and errors
-whose made-up texts hold values on purpose. An operator, a stage, an option or a method the adapter was
-not written for throws, and a method that writes throws the loudest. It has tests of its own
-(`mongo-driver.test.ts`).
+text, numbers of every numeric type by value and 64-bit integers exactly, texts by code points, `null`
+against a missing field, arrays as a whole and by element, embedded documents by fields in order), time
+limits as error 50, and errors whose made-up texts hold values on purpose. An operator, a stage, an option
+or a method the adapter was not written for throws, and a method that writes throws the loudest. It has
+tests of its own (`mongo-driver.test.ts`). Most tests use it, and they run everywhere.
 
-Where a real server may differ from it is listed at the top of that file. The main points: a collection
-with a collation of its own compares texts by that collation; `$sample` may use another plan and is random;
-documents come in no promised order; `estimatedDocumentCount` on a view was not checked; `maxTimeMS` counts
-all batches together and can end a reading in the middle; authentication, TLS, replica sets and sharding
-are not modelled at all.
+**The imitation of the protocol** (`packages/core/test/mongo-wire.ts`) listens on 127.0.0.1 and speaks the
+wire protocol of MongoDB as far as the command needs it: the greeting, SCRAM-SHA-256, `ping`, `buildInfo`,
+`listCollections`, `find`, `aggregate`, `count`, `getMore`, `killCursors`, and errors. The official driver
+connects to it as to a server, so on the driver's side of the socket everything is real: the address is
+read by the driver, the commands are built and serialised by the driver with its own `bson`, the documents
+come back through its deserialiser, the cursors and the errors are its own. The queries themselves are
+answered with the code of the stand-in, so the imitation knows no more about a server than the stand-in
+does. Its `buildInfo` says `stonekeepImitation: true`, which no server says.
+
+The tests with the official driver need the package, which is not among the packages of Stonekeep. They run
+where a variable names a folder in which it was installed, and are skipped everywhere else, with the
+reason in the name of the skipped test:
+
+```bash
+npm install --prefix ../mongodb-driver mongodb@8      # outside the repository
+pnpm build
+STONEKEEP_MONGODB_DRIVER=../mongodb-driver pnpm exec vitest run \
+  packages/core/test/mongo-real.test.ts \
+  packages/cli/test/mongo-real-command.test.ts \
+  packages/cli/test/mongo-proof-tool.test.ts
+```
+
+### What the official driver showed
+
+Reading its code and types and running it found these differences from what had been written from the
+documentation. All are corrected:
+
+- **A time limit beside a command is dropped without a word.** `db.command({ ping: 1 }, { maxTimeMS })`
+  sends no time limit at all: the driver takes `session`, `readPreference` and `timeoutMS` there and ignores
+  the rest. The limit now stands in the command. `listCollections` had none and has one.
+- **Nothing ended a wait for a server that went silent.** `maxTimeMS` is kept by the server; with a server
+  that takes the connection and never answers, the command waited without end. `socketTimeoutMS` is now set.
+- **64-bit integers came as two types.** Without `useBigInt64` the driver hands out a plain number where
+  one holds the value, and its class `Long` beyond 2^53. The value was never wrong, but a field read as
+  `number` in one document and `long` in the next, and the copy could not say that a small one was a 64-bit
+  integer. With `useBigInt64` every one is a `bigint` and a `$numberLong` in the copy.
+- **Four classes print themselves as "[object Object]".** `Code`, `DBRef`, `MinKey` and `MaxKey` have no
+  text of their own, and that is what stood in a copy. Their fields are now written, as Extended JSON
+  names them.
+- **Nine error classes were not among the names that are repeated** (`MongoMissingDependencyError`,
+  `MongoClientClosedError`, `MongoServerClosedError` and others): such an error was reported as "error"
+  without its class. Every error class that 8.0.0 exports is now known, and a test compares the list.
+- **The driver 8 needs Node.js 22.24.** See [the driver](#the-driver).
+- **The driver says two things for itself**: a greeting in the old framing (`ismaster`) when it opens a
+  connection, and sometimes `endSessions` when it closes, without waiting for the answer. Neither reads or
+  writes a document.
+
+What the tests with the official driver show (`mongo-real.test.ts`, `mongo-real-command.test.ts`):
+
+- `schema`, `find` and `export` print, word for word, what they print with the stand-in, and the copy is
+  the same in every byte. So do the cases of a key that is an ObjectId, more documents than `maxDocuments`,
+  a time limit of the server, and a 64-bit key beyond 2^53 next to its neighbour.
+- Everything that arrived at the imitation in all these tests was a greeting, a login, `ping`,
+  `buildInfo`, `listCollections`, `find`, `aggregate` (with `$match`, `$group` and `$sample` only),
+  `count`, `getMore`, `killCursors` or `endSessions`. That the imitation would see a write is shown too: an
+  insert, an update, a delete and a drop sent with the driver itself, past the command, arrive, are written
+  down, and are refused to the role `read`.
+- Every command carries the time limit of the config. A reading in several batches gets every document
+  once, a cursor left early is closed on the other side, and no cursor is left open.
+- The login goes through SCRAM-SHA-256 and the password is never among the bytes sent. A wrong password,
+  an unknown login, a login without rights, a closed port, a connection closed in the middle and a server
+  that goes silent each end with a sentence that names the variable, or the class and number of the error,
+  and nothing of the address or of the answer of the server.
+- Every BSON type comes through the driver as the type the command names, and into the copy as what it
+  was.
+- The program's own loader, placed in a project that has the driver, finds it, reads its version and the
+  Node.js it needs, and loads it.
+
+What they do not show, because the imitation is not a server: whether a server finds the same documents
+for the same filter (equality by type, arrays, `null`), what `$sample` returns, how views, time series and
+capped collections answer, what `estimatedDocumentCount` says on a view, when a server really ends a
+reading at `maxTimeMS`, what the role `read` allows on a server, TLS, replica sets (the read preference is
+given to the driver, and against a single imitation nothing depends on it), `mongodb+srv` addresses,
+sharding, and anything of the drivers 6 and 7. The main points where a server may differ from the stand-in
+are listed at the top of `mongo-standin.ts`: a collection with a collation of its own compares texts by
+that collation; `$sample` may use another plan and is random; documents come in no promised order;
+`maxTimeMS` counts all batches together and can end a reading in the middle.
 
 ## The first run against a real server
 
-Use a copy of the database or a test database, a login with the role `read`, and somebody who can look
-into the database with `mongosh`.
+### One command
 
-1. `npm install mongodb@7`, then `stonekeep mongo schema`. It must connect, and the server version it
+`tools/mongo-proof/run.mjs` does the run on a **disposable** server with invented data and says what it
+found. Nobody has run it against a server yet: it was run only against the imitation, where it goes through
+all of its 34 checks, says that this is no server, and ends with 3.
+
+```bash
+pnpm install && pnpm build
+npm install --prefix ../mongodb-driver mongodb@8             # outside the repository
+docker run --rm -d -p 127.0.0.1:27017:27017 mongo:8           # or any mongod that holds nothing of value
+SERVER_URL=mongodb://127.0.0.1:27017/ STONEKEEP_MONGODB_DRIVER=../mongodb-driver \
+  node tools/mongo-proof/run.mjs
+```
+
+The script writes, and Stonekeep does not. The script makes a database `stonekeep_proba_<random>` with an
+invented shop (a view, a capped collection, a collection larger than the sample, a number beyond 2^53, a
+shared order, an id kept as text), makes a login with the role `read` on it, and at the end removes both. It
+never touches a database it did not make. Then it runs `schema`, `find` and `export` through the command
+with the reading login and checks:
+
+- the version of the server, the list of collections, the kinds (view, capped, `system.profile`), the
+  fields and their types, the sample of 200 out of 250;
+- the documents of the person against what it wrote, and against counts asked of the server directly;
+- the questions: shared, another type, another spelling, not searched;
+- the copy: the digests, the types (`$oid`, `$numberLong` to the last digit, `$date`, `$numberDecimal`), her
+  card and not the neighbouring one;
+- that no output holds a value, the login or the address, and that a wrong password names only the
+  variable;
+- from the profiler of the server: that the only operations it saw from Stonekeep were readings;
+- **that the database is unchanged**: every collection, every document byte for byte, before and after,
+  and `dbHash` of the server collection by collection.
+
+An address that is not this computer (`localhost`, `127.0.0.1`, `[::1]`) is refused, and `mongodb+srv://`
+always. For a server elsewhere that holds nothing of value, add `--this-is-a-disposable-server`. `--keep`
+leaves the database for a look with `mongosh`.
+
+Exit code 0: every check passed, and the script prints one line with the server version, the driver
+version, the Node.js and the day. 1: a check failed. 2: it did not start. 3: nothing failed, but something
+could not be shown, for example a mongod started without `--auth` does not hold the reading login to its
+role. For the full run start the server with access control:
+
+```bash
+docker run --rm -d -p 127.0.0.1:27017:27017 -e MONGO_INITDB_ROOT_USERNAME=root \
+  -e MONGO_INITDB_ROOT_PASSWORD=<a password made up for this run> mongo:8
+SERVER_URL='mongodb://root:<that password>@127.0.0.1:27017/' STONEKEEP_MONGODB_DRIVER=../mongodb-driver \
+  node tools/mongo-proof/run.mjs
+```
+
+Repeat it with `mongodb@7` and `mongodb@6` in two more folders: it is the only way these two get run at all.
+
+### By hand, on a copy of your own database
+
+The script knows only its own shop. For a database of yours, use a copy of it or a test database, a login
+with the role `read`, and somebody who can look into the database with `mongosh`.
+
+1. `npm install mongodb@8`, then `stonekeep mongo schema`. It must connect, and the server version it
    prints must be the true one. Then repeat with a wrong password and a wrong host: the error must name the
    variable and nothing of the address.
 2. Compare the list of collections with `show collections`, including views and time series.
@@ -246,10 +413,13 @@ into the database with `mongosh`.
 8. Set `timeoutMs: 100` on a large collection and check that the output says „serwer przerwał czytanie po
    limicie czasu” and does not end with an unexplained error.
 9. `stonekeep mongo export --dry-run`, then with `--out`. Open the ZIP: the types (`$oid`, `$date`,
-   `$numberDecimal`) must be those of the documents, and `sha256sum -c SHA256SUMS` must pass.
+   `$numberDecimal`, `$numberLong`) must be those of the documents, and `sha256sum -c SHA256SUMS` must pass.
 10. With the profiler on (`db.setProfilingLevel(2)` on the test database), confirm that the session sent
-    only `find`, `aggregate`, `count`, `listCollections`, `ping` and `buildInfo`.
-11. Repeat 1, 5 and 9 with `mongodb@6`.
+    only `find`, `aggregate`, `count`, `listCollections`, `getMore`, `killCursors`, `ping`, `buildInfo` and
+    what the driver says for itself (`hello`, the login, `endSessions`).
+11. On a replica set, run 5 once with `readPreference: secondary` and note whether a document written a
+    moment before is found.
+12. Repeat 1, 5 and 9 with `mongodb@7` and `mongodb@6`.
 
 Write down the server version, the driver version and the day. Only then may the sentence "not checked on
 a real server" be changed, and only for what was checked.
