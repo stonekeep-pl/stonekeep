@@ -33,7 +33,13 @@ import {
 import { HttpClient, HttpError, type HttpClientOptions, type HttpRequest } from './http.js';
 import { TEST_LABEL } from './connector-runs.js';
 import { createSaasConnectors } from './index.js';
-import type { ProviderCopy, SaasConnector, SaasOutcome, SubjectIdentity } from './types.js';
+import type {
+  ProviderBlock,
+  ProviderCopy,
+  SaasConnector,
+  SaasOutcome,
+  SubjectIdentity,
+} from './types.js';
 
 export type Seen = 'seen' | 'differs' | 'not_checked';
 
@@ -64,6 +70,53 @@ export interface ContractResult {
    * part was asked for and started. The other fields are about calls the check sent itself.
    */
   connector?: ConnectorSeen[];
+  /** Every answer of the connector in the part with the program itself, in the order of the calls. */
+  connectorSaid?: ConnectorSaid[];
+  /** Shapes of the answers that the check got to the requests the connector also sends. */
+  answers?: AnswerShape[];
+}
+
+/**
+ * What the connector answered to one call of its public interface, as it stands: names of
+ * resources, states, numbers and the requests it sent. Never a value of a record.
+ */
+export interface ConnectorSaid {
+  /** Which invented person, by her letter. */
+  step: string;
+  call: 'precheck' | 'export' | 'erase' | 'erase (na próbę)';
+  /** `METHOD /path/{template}` of every request the connector sent in this call. */
+  sent: string[];
+  error?: string;
+  /** Codes of the questions it would ask a person. */
+  questions?: string[];
+  /** Records in the copy, by resource. */
+  records?: Record<string, number>;
+  undecided?: number;
+  status?: string;
+  steps?: { action: string; resource: string; count: number }[];
+  coverage?: {
+    resource: string;
+    state: string;
+    reason: string;
+    cause?: string;
+    count: number | null;
+  }[];
+}
+
+/** The shape of one answer of the service to a request of the check itself. Never a value. */
+export interface AnswerShape {
+  step: string;
+  /** The path and the names of the parameters, without their values. */
+  request: string;
+  status: number;
+  kind: 'array' | 'object' | 'other' | 'none';
+  rows?: number;
+  /** Names of the fields of the first row, or of the object. */
+  keys?: string[];
+  /** Type of each field of the first row: string, number, boolean, null, array, object. */
+  types?: Record<string, string>;
+  /** Is the invented record among the rows, and does it carry the values it was made with? */
+  ours?: { present: boolean; number?: string; email?: string };
 }
 
 export interface ConnectorSeen {
@@ -124,6 +177,8 @@ class Run {
   readonly left: string[] = [];
   /** By `resource.operation`. Null: the part with the program's own connector was not started. */
   ops: Map<string, ConnectorSeen> | null = null;
+  readonly said: ConnectorSaid[] = [];
+  readonly shapes: AnswerShape[] = [];
 
   /**
    * What the connector did. A difference is never covered by a later agreement, and an operation
@@ -275,11 +330,142 @@ interface Sent<T> {
   error?: string;
 }
 
+const SAFE_NAME = /^[A-Za-z_][A-Za-z0-9_.-]{0,40}$/;
+const typeOf = (v: unknown): string =>
+  v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v;
+
+/** How a field of a row stands to the value the record was made with. The value itself never leaves. */
+function against(row: Record<string, unknown>, field: string, made: string): string {
+  if (!(field in row)) return 'brak pola';
+  const v = row[field];
+  if (v === null) return 'null';
+  if (typeof v === 'string')
+    return v === made
+      ? 'tekst, taki sam'
+      : v.trim().toLowerCase() === made.trim().toLowerCase()
+        ? 'tekst, inna wielkość liter albo odstępy'
+        : v === ''
+          ? 'tekst pusty'
+          : 'tekst, inny';
+  return typeof v === 'number' && String(v) === made ? 'liczba, ta sama' : typeOf(v);
+}
+
+/** The shape of an answer: status, kind, number of rows, names and types of fields. */
+function shapeOf(
+  step: string,
+  request: string,
+  a: Answer,
+  ours?: { id: number; number: string; email: string },
+): AnswerShape {
+  const rows = Array.isArray(a.body) ? (a.body as unknown[]) : undefined;
+  const first = rows === undefined ? a.body : rows[0];
+  const fields =
+    typeof first === 'object' && first !== null && !Array.isArray(first)
+      ? Object.entries(first).slice(0, 120)
+      : undefined;
+  const name = (k: string): string => (SAFE_NAME.test(k) ? k : 'pole o nietypowej nazwie');
+  const mine = rows?.map(obj).find((r) => r.id === ours?.id);
+  return {
+    step,
+    request,
+    status: a.status,
+    kind:
+      rows !== undefined
+        ? 'array'
+        : a.body === undefined
+          ? 'none'
+          : typeof a.body === 'object' && a.body !== null
+            ? 'object'
+            : 'other',
+    ...(rows !== undefined ? { rows: rows.length } : {}),
+    ...(fields !== undefined
+      ? {
+          keys: fields.map(([k]) => name(k)).sort(),
+          types: Object.fromEntries(fields.map(([k, v]) => [name(k), typeOf(v)])),
+        }
+      : {}),
+    ...(ours !== undefined && rows !== undefined
+      ? {
+          ours:
+            mine === undefined
+              ? { present: false }
+              : {
+                  present: true,
+                  number: against(mine, 'external_id', ours.number),
+                  email: against(mine, 'email', ours.email),
+                },
+        }
+      : {}),
+  };
+}
+
+/** What a call of the connector returned, without any value of a record. */
+function saidOf(value: unknown): Partial<ConnectorSaid> {
+  if (Array.isArray(value)) return { questions: value.map((b) => str(obj(b).code) ?? '?') };
+  const v = obj(value);
+  if (Array.isArray(v.records)) {
+    const records: Record<string, number> = {};
+    for (const r of v.records) {
+      const resource = str(obj(r).resource) ?? '?';
+      records[resource] = (records[resource] ?? 0) + 1;
+    }
+    return { records, ...(typeof v.undecided === 'number' ? { undecided: v.undecided } : {}) };
+  }
+  if (typeof v.status === 'string') {
+    const o = value as SaasOutcome;
+    return {
+      status: o.status,
+      steps: o.steps.map((s) => ({ action: s.action, resource: s.resource, count: s.count })),
+      coverage: (o.coverage ?? []).map((c) => ({
+        ...{ resource: c.resource, state: c.state, reason: c.reason },
+        ...(c.cause !== undefined ? { cause: c.cause } : {}),
+        count: c.count,
+      })),
+    };
+  }
+  return {};
+}
+
+/** One answer of the connector in plain words: what it said, never what was expected. */
+function saidPl(s: ConnectorSaid): string {
+  const what =
+    s.error ??
+    (s.questions !== undefined
+      ? `pytań do człowieka: ${s.questions.length}${s.questions.length > 0 ? ` (${s.questions.join(', ')})` : ''}`
+      : s.records !== undefined
+        ? `w kopii: ${
+            Object.entries(s.records)
+              .map(([r, n]) => `${r} ${n}`)
+              .join(', ') || 'nic'
+          }, nierozstrzygnięte: ${s.undecided ?? 0}`
+        : (s.coverage ?? [])
+            .filter((c) => c.reason !== 'not_covered')
+            .map(
+              (c) =>
+                `${c.resource} ${c.state}${c.cause !== undefined ? `/${c.cause}` : `/${c.reason}`} ${c.count ?? '?'}`,
+            )
+            .join(', '));
+  return `${s.step}, ${s.call}: ${what}; zapytania programu: ${sentPl(s.sent)}`;
+}
+
 /** One call of the connector's public interface, with what it sent. An error leaves as a number or a code. */
-async function during<T>(own: Own, action: () => Promise<T>): Promise<Sent<T>> {
+async function during<T>(
+  own: Own,
+  action: () => Promise<T>,
+  /** Where to write down what the connector answered. */
+  about?: { run: Run; step: string; call: ConnectorSaid['call'] },
+): Promise<Sent<T>> {
   const from = own.calls.length;
+  const note = (sent: string[], value: unknown, error?: string): void => {
+    about?.run.said.push({
+      ...{ step: about.step, call: about.call, sent },
+      ...(error !== undefined ? { error } : saidOf(value)),
+    });
+  };
   try {
-    return { value: await action(), sent: own.calls.slice(from) };
+    const value = await action();
+    note(own.calls.slice(from), value);
+    return { value, sent: own.calls.slice(from) };
   } catch (error) {
     const pl =
       error instanceof HttpError
@@ -287,6 +473,7 @@ async function during<T>(own: Own, action: () => Promise<T>): Promise<Sent<T>> {
         : error instanceof StonekeepError
           ? `program przerwał: ${error.code}`
           : 'program przerwał: nieoczekiwany błąd';
+    note(own.calls.slice(from), undefined, pl);
     return { value: undefined, sent: own.calls.slice(from), error: pl };
   }
 }
@@ -313,6 +500,9 @@ function one(
   const rows = rowsOf(o, resource);
   return rows.length === 1 && rows[0]?.state === state && rows[0].count === count;
 }
+/** The outcome says of this kind of record only that the search could not tell. */
+const notSure = (o: SaasOutcome | undefined, resource: string): boolean =>
+  one(o, resource, 'unknown', null) && rowsOf(o, resource)[0]?.reason === 'search_not_conclusive';
 const stepOf = (o: SaasOutcome | undefined, action: string, resource: string): number | undefined =>
   o?.steps.find((s) => s.action === action && s.resource === resource)?.count;
 
@@ -1436,14 +1626,37 @@ const fakturownia: Check = {
     // does to them what a request would make it do, through the methods `delete` and `export` call.
     // After each step the check reads the account itself: what the connector says is not the proof.
     const connectorPart = async (): Promise<void> => {
+      // A note says what was seen. Where the judgement fails, the sentence that describes the
+      // expected course would be false, so the note then holds what the connector answered in the
+      // calls this judgement is about, and what the check itself read afterwards (`read`).
+      let judged = 0;
+      let batch: ConnectorSaid[] = [];
       const did = (
         resource: string,
         operation: Operation,
         ok: boolean,
         on: ConnectorSeen['on'],
         note?: string,
+        read?: string,
       ): void => {
-        run.did(fakturowniaCapabilities, resource, operation, ok, on, note);
+        if (run.said.length > judged) batch = run.said.slice(judged);
+        judged = run.said.length;
+        const seen = [
+          ...batch.map(saidPl),
+          ...(read !== undefined ? [`sprawdzenie odczytało: ${read}`] : []),
+        ];
+        run.did(
+          fakturowniaCapabilities,
+          resource,
+          operation,
+          ok,
+          on,
+          ok
+            ? note
+            : seen.length > 0
+              ? seen.join(' | ')
+              : 'wynik inny, niż powinien; program niczego nie odpowiedział',
+        );
       };
       let own: Own;
       try {
@@ -1470,10 +1683,24 @@ const fakturownia: Check = {
       };
       const raw = (kind: 'clients' | 'invoices', id: number): Promise<Answer> =>
         call({ method: 'GET', path: `/${kind}/{id}.json`, params: { id: String(id) } });
+      /** The invented person by her letter; two cards of one address have no number. */
+      const letterOf = (who: SubjectIdentity): string =>
+        who.externalId === undefined ? 'F i G po adresie' : who.externalId.slice(-1).toUpperCase();
+      const ask = (who: SubjectIdentity): Promise<Sent<readonly ProviderBlock[]>> =>
+        during(own, async () => (await plugin.precheck?.(who)) ?? [], {
+          ...{ run, step: letterOf(who) },
+          call: 'precheck',
+        });
       const copyOf = (who: SubjectIdentity): Promise<Sent<ProviderCopy>> =>
-        during(own, () => plugin.export?.(who) ?? Promise.reject(new Error('no export')));
+        during(own, () => plugin.export?.(who) ?? Promise.reject(new Error('no export')), {
+          ...{ run, step: letterOf(who) },
+          call: 'export',
+        });
       const erase = (who: SubjectIdentity, dryRun: boolean): Promise<Sent<SaasOutcome>> =>
-        during(own, () => plugin.erase(who, 'delete', { dryRun }));
+        during(own, () => plugin.erase(who, 'delete', { dryRun }), {
+          ...{ run, step: letterOf(who) },
+          call: dryRun ? 'erase (na próbę)' : 'erase',
+        });
       const notLinked = (o: SaasOutcome | undefined): boolean =>
         rowsOf(o, 'invoice_not_linked').some(
           (x) => x.state === 'unknown' && x.reason === 'not_covered',
@@ -1523,7 +1750,30 @@ const fakturownia: Check = {
 
         // ---- D: a card without an invoice. Found by the number of the shop, copied, deleted.
         const idD = who(d, 'd');
-        const askD = await during(own, async () => (await plugin.precheck?.(idD)) ?? []);
+        // The requests the connector is about to send, sent by the check itself, and the two the
+        // first run of this check found a client with (without paging). Shapes only.
+        const oursD = { id: d.id, number: idD.externalId ?? '', email: d.email };
+        const paging = { per_page: 100, page: 1 };
+        for (const [request, query] of [
+          ['GET /clients.json ?external_id', { external_id: oursD.number }],
+          [
+            'GET /clients.json ?external_id&per_page&page',
+            { external_id: oursD.number, ...paging },
+          ],
+          ['GET /clients.json ?email', { email: d.email }],
+          ['GET /clients.json ?email&per_page&page', { email: d.email, ...paging }],
+          ['GET /clients.json ?per_page&page', paging],
+        ] as const)
+          run.shapes.push(
+            shapeOf(
+              'D',
+              request,
+              await call({ method: 'GET', path: '/clients.json', query }),
+              oursD,
+            ),
+          );
+        run.shapes.push(shapeOf('D', 'GET /clients/{id}.json', await raw('clients', d.id)));
+        const askD = await ask(idD);
         const copyD = await copyOf(idD);
         const cardD = obj(copyD.value?.records[0]?.data);
         const foundD =
@@ -1566,6 +1816,7 @@ const fakturownia: Check = {
           'record',
           doneD.error ??
             `karta bez faktur usunięta (${sentPl(doneD.sent)}); odczyt po usunięciu: ${http(goneD)}`,
+          `karta po kroku: ${http(goneD)}`,
         );
         did(
           'client_card',
@@ -1608,9 +1859,10 @@ const fakturownia: Check = {
         did(
           'client_card',
           'erase',
-          writes(againD.sent).length === 0 && one(againD.value, 'client_card', 'no_match', 0),
+          writes(againD.sent).length === 0 && notSure(againD.value, 'client_card'),
           'record',
-          againD.error ?? 'drugie uruchomienie zmieniło coś albo znalazło kartę',
+          againD.error ??
+            'drugie uruchomienie niczego nie zmieniło i nie twierdzi, że karty nie ma: wyszukiwanie po numerze tego nie dowodzi',
         );
 
         // ---- E: a card with a proforma. Copied with the invoice, emptied, and the invoice stays as it was.
@@ -1660,9 +1912,8 @@ const fakturownia: Check = {
             filledIn.length === 0,
           'record',
           doneE.error ??
-            (filledIn.length > 0
-              ? `na karcie zostały pola: ${filledIn.join(', ')}`
-              : `dane kontaktowe wyczyszczone (${sentPl(doneE.sent)}); karta z nazwą została`),
+            `dane kontaktowe wyczyszczone (${sentPl(doneE.sent)}); karta z nazwą została`,
+          `karta po kroku: ${http(afterE)}, wypełnione pola kontaktowe: ${filledIn.length > 0 ? filledIn.join(', ') : 'żadne'}`,
         );
         did(
           'client_contact',
@@ -1672,9 +1923,8 @@ const fakturownia: Check = {
             one(doneE.value, 'client_card', 'retained', 1) &&
             sameBill,
           'record',
-          sameBill
-            ? 'faktura po zmianie karty bez zmian'
-            : 'faktura wygląda inaczej albo jej nie ma',
+          'program sam przeczytał kartę i potwierdził zmianę; faktura bez zmian',
+          sameBill ? 'faktura bez zmian' : 'faktura wygląda inaczej albo jej nie ma',
         );
         did(
           'invoice',
@@ -1691,7 +1941,7 @@ const fakturownia: Check = {
 
         // ---- F and G: two cards with one address. The address alone decides nothing.
         const byAddress = { email: f.email };
-        const askF = await during(own, async () => (await plugin.precheck?.(byAddress)) ?? []);
+        const askF = await ask(byAddress);
         const copyF = await copyOf(byAddress);
         const doneF = await erase(byAddress, false);
         const both =
@@ -1734,11 +1984,12 @@ const fakturownia: Check = {
           'record',
           numberF.error ??
             'po numerze ze sklepu usunięta jedna karta; druga z tym samym adresem policzona i zostawiona',
+          `karta F: ${http(goneF)}, karta G: ${http(stayedG)}`,
         );
 
         // ---- nobody: a number and an address that no card has.
         const idX = who({ email: inventedEmail(env, `${run.tag}-x`) }, 'x');
-        const askX = await during(own, async () => (await plugin.precheck?.(idX)) ?? []);
+        const askX = await ask(idX);
         const copyX = await copyOf(idX);
         const doneX = await erase(idX, false);
         did(
@@ -1747,7 +1998,8 @@ const fakturownia: Check = {
           askX.value?.length === 0 &&
             copyX.value?.records.length === 0 &&
             copyX.value.undecided === 0 &&
-            one(doneX.value, 'client_card', 'no_match', 0) &&
+            // a search of a list that finds nobody is not proof that nobody is there
+            notSure(doneX.value, 'client_card') &&
             notLinked(doneX.value) &&
             (doneX.value?.note ?? '').startsWith('nie znaleziono karty') &&
             writes([...askX.sent, ...copyX.sent, ...doneX.sent]).length === 0,
@@ -1755,7 +2007,7 @@ const fakturownia: Check = {
           askX.error ??
             copyX.error ??
             doneX.error ??
-            'nieznana osoba: znaleziono kartę albo coś zmieniono',
+            'nieznana osoba: program nikogo nie znalazł, niczego nie zmienił i nie twierdzi, że jej nie ma',
         );
 
         // ---- H: a proforma whose card is gone. The connector cannot find it, and has to say so.
@@ -1766,9 +2018,9 @@ const fakturownia: Check = {
             'invoice_not_linked',
             'manual',
             notLinked(doneH.value) &&
-              one(doneH.value, 'client_card', 'no_match', 0) &&
-              // no invoice under a card of hers: the one that stands has no card any more
-              one(doneH.value, 'invoice', 'no_match', 0) &&
+              // no card was found, so nothing is claimed about a card or about invoices under it
+              notSure(doneH.value, 'client_card') &&
+              notSure(doneH.value, 'invoice') &&
               writes(doneH.sent).length === 0 &&
               keepsOpen(plugin, doneH.value, 'invoice_not_linked', []) === true &&
               obj(billAfterH.body).buyer_name === h.name,
@@ -2212,10 +2464,14 @@ function everyOperation(run: Run): ConnectorSeen[] {
   );
 }
 
-const beside = (run: Run): Pick<ContractResult, 'remarksPl' | 'leftPl' | 'connector'> => ({
+const beside = (
+  run: Run,
+): Pick<ContractResult, 'remarksPl' | 'leftPl' | 'connector' | 'connectorSaid' | 'answers'> => ({
   ...(run.remarks.length > 0 ? { remarksPl: [...run.remarks] } : {}),
   ...(run.left.length > 0 ? { leftPl: [...run.left] } : {}),
   ...(run.ops === null ? {} : { connector: everyOperation(run) }),
+  ...(run.said.length > 0 ? { connectorSaid: [...run.said] } : {}),
+  ...(run.shapes.length > 0 ? { answers: [...run.shapes] } : {}),
 });
 
 /** 0: something was seen and nothing differs. 1: a difference, also in what the connector did, or a record was left. 2: nothing checked. */
@@ -2251,6 +2507,31 @@ export function contractSummaryPl(r: ContractResult): string {
       );
     const not = r.connector.filter((x) => x.result === 'not_checked').map(name);
     if (not.length > 0) lines.push(`    nieuruchomione: ${not.join(', ')}`);
+  }
+  if (r.connectorSaid !== undefined) {
+    lines.push('  co odpowiedział sam program, wywołanie po wywołaniu:');
+    for (const s of r.connectorSaid) lines.push(`    ${saidPl(s)}`);
+  }
+  if (r.answers !== undefined) {
+    lines.push('  kształt odpowiedzi usługi na zapytania sprawdzenia (bez wartości):');
+    for (const a of r.answers)
+      lines.push(
+        `    ${a.step}: ${a.request}: HTTP ${a.status}, ${
+          a.kind === 'array'
+            ? `lista, wierszy: ${a.rows ?? 0}`
+            : a.kind === 'object'
+              ? 'obiekt'
+              : a.kind === 'none'
+                ? 'bez treści'
+                : 'inna treść'
+        }${
+          a.ours === undefined
+            ? ''
+            : a.ours.present
+              ? `; wymyślony wpis jest na liście (external_id: ${a.ours.number ?? '?'}; email: ${a.ours.email ?? '?'})`
+              : '; wymyślonego wpisu NIE MA na liście'
+        }${a.keys === undefined ? '' : `; pola: ${a.keys.join(', ')}`}`,
+      );
   }
   for (const remark of r.remarksPl ?? []) lines.push(`  uwaga: ${remark}`);
   for (const one of r.leftPl ?? []) lines.push(`  MOGŁO ZOSTAĆ U DOSTAWCY: ${one}`);

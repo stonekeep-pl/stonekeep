@@ -172,7 +172,9 @@ describe('Fakturownia: the program’s own connector on a trial account', () => 
     fa.cardChangesInvoice = true;
     const r = await check();
     expect(names(r, 'differs').sort()).toEqual(['client_contact.confirm', 'invoice.search']);
-    expect(op(r, 'client_contact.confirm')?.note).toBe('faktura wygląda inaczej albo jej nie ma');
+    expect(op(r, 'client_contact.confirm')?.note).toContain(
+      'sprawdzenie odczytało: faktura wygląda inaczej albo jej nie ma',
+    );
     expect(contractExitCode(r)).toBe(1);
     expect(fa.clients).toEqual([]);
     expect(fa.invoices).toEqual([]);
@@ -197,6 +199,149 @@ describe('Fakturownia: the program’s own connector on a trial account', () => 
     expect(r.remarksPl?.join(' ')).toContain('przypadku faktury bez karty nie sprawdzono');
     expect(fa.clients).toEqual([]);
     expect(fa.invoices).toEqual([]);
+  });
+
+  // The owner's run of 2026-12-27 on the real trial account: the connector sent two reading
+  // calls for every person and found nobody, while every card was there. The file does not say
+  // which search came back empty, so each reading of it has its stand-in here.
+  describe('an account on which the search of the connector misses cards that are there', () => {
+    const withPaging = (q: URLSearchParams): boolean => q.has('per_page');
+    const longNumber = (q: URLSearchParams): boolean => (q.get('external_id') ?? '').includes('-');
+    const said = (r: ContractResult, step: string, call: string) =>
+      r.connectorSaid?.find((s) => s.step === step && s.call === call);
+    const row = (r: ContractResult, step: string, call: string, resource: string) =>
+      said(r, step, call)?.coverage?.filter((c) => c.resource === resource);
+
+    it.each([
+      ['with paging', withPaging],
+      ['for a number with hyphens', longNumber],
+    ])(
+      'the search by the number comes back empty %s, the one by the address works: her card is found by the number on it',
+      async (_n, fails) => {
+        fa.numberSearchFails = fails;
+        const r = await check();
+        expect(names(r, 'differs')).toEqual([]);
+        expect(names(r, 'seen').sort()).toEqual([...FA_OPERATIONS, ...FA_NOTHING].sort());
+        expect(r).toMatchObject({ checked: true, cleanedUp: true });
+        expect(row(r, 'D', 'erase', 'client_card')).toEqual([
+          {
+            resource: 'client_card',
+            state: 'executed',
+            reason: 'acknowledged_by_system',
+            count: 1,
+          },
+        ]);
+        expect([fa.clients, fa.invoices]).toEqual([[], []]);
+        silent(r, [TOKEN]);
+      },
+    );
+
+    it('both searches come back empty: the connector never says that she is not there, and every note says only what was seen', async () => {
+      fa.numberSearchFails = withPaging;
+      fa.addressSearchFails = withPaging;
+      const r = await check();
+      // the connector could do nothing: a missing function, shown as a difference
+      expect(names(r, 'differs')).toContain('client_card.erase');
+      expect(contractExitCode(r)).toBe(1);
+      // what it said about the card that was there: not sure, never "not found"
+      for (const call of ['erase (na próbę)', 'erase']) {
+        expect(said(r, 'D', call)?.sent).toEqual(['GET /clients.json', 'GET /clients.json']);
+        expect(row(r, 'D', call, 'client_card')).toEqual([
+          {
+            resource: 'client_card',
+            state: 'unknown',
+            reason: 'search_not_conclusive',
+            count: null,
+          },
+        ]);
+        for (const resource of ['client_contact', 'invoice', 'other_client'])
+          expect(
+            row(r, 'D', call, resource)?.map((c) => c.state),
+            resource,
+          ).toEqual(['unknown']);
+      }
+      expect(said(r, 'D', 'export')).toMatchObject({ records: {}, undecided: 0 });
+      expect(JSON.stringify(r.connectorSaid)).not.toContain('no_match');
+      // no note repeats the expected course
+      const notes = (r.connector ?? [])
+        .filter((o) => o.result === 'differs')
+        .map((o) => o.note ?? '');
+      expect(notes.length).toBeGreaterThan(0);
+      for (const note of notes) {
+        expect(note).not.toContain('usunięta');
+        expect(note).not.toContain('karta znaleziona');
+        expect(note).not.toContain('potwierdził');
+        expect(note).toContain('zapytania programu:');
+      }
+      expect(op(r, 'client_card.erase')?.note).toContain(
+        'sprawdzenie odczytało: karta po kroku: HTTP 200',
+      );
+      expect(op(r, 'client_card.erase')?.note).toContain(
+        'D, erase: client_card unknown/search_not_conclusive ?',
+      );
+      // the shapes end the question which search missed her
+      const shape = (request: string) => r.answers?.find((a) => a.request === request);
+      expect(shape('GET /clients.json ?external_id')).toMatchObject({
+        ...{ step: 'D', status: 200, kind: 'array', rows: 1 },
+        ours: { present: true, number: 'tekst, taki sam', email: 'tekst, taki sam' },
+      });
+      expect(shape('GET /clients.json ?external_id&per_page&page')).toMatchObject({
+        ...{ status: 200, kind: 'array', rows: 0 },
+        ours: { present: false },
+      });
+      expect(shape('GET /clients.json ?email&per_page&page')).toMatchObject({ rows: 0 });
+      expect(shape('GET /clients.json ?email')).toMatchObject({ rows: 1, ours: { present: true } });
+      expect(shape('GET /clients.json ?per_page&page')).toMatchObject({ rows: 4 });
+      expect(shape('GET /clients.json ?email')?.keys).toEqual([
+        'email',
+        'external_id',
+        'id',
+        'name',
+      ]);
+      expect(shape('GET /clients.json ?email')?.types).toMatchObject({
+        id: 'number',
+        email: 'string',
+      });
+      expect(shape('GET /clients/{id}.json')).toMatchObject({ status: 200, kind: 'object' });
+      const text = contractSummaryPl(r);
+      expect(text).toContain('co odpowiedział sam program, wywołanie po wywołaniu:');
+      expect(text).toContain('wymyślonego wpisu NIE MA na liście');
+      expect(text).toContain(
+        'wymyślony wpis jest na liście (external_id: tekst, taki sam; email: tekst, taki sam)',
+      );
+      // everything is removed all the same, and nothing of a person or the key is in the result
+      expect(r.cleanedUp).toBe(true);
+      expect([fa.clients, fa.invoices]).toEqual([[], []]);
+      silent(r, [TOKEN]);
+    });
+
+    it('rows of the list without the number, and the search by the number empty: a card with her address is named and left', async () => {
+      fa.numberSearchFails = withPaging;
+      fa.rowsCarryNumber = false;
+      const r = await check();
+      expect(row(r, 'D', 'erase', 'client_card')).toEqual([
+        { resource: 'client_card', state: 'unknown', reason: 'search_not_conclusive', count: null },
+      ]);
+      expect(row(r, 'D', 'erase', 'other_client')).toEqual([
+        {
+          resource: 'other_client',
+          state: 'unknown',
+          reason: 'not_measured',
+          cause: 'other_records',
+          count: 1,
+        },
+      ]);
+      expect(
+        fa.calls.filter((c) => c.startsWith('PUT ') || c.startsWith('DELETE ')).length,
+      ).toBeGreaterThan(0);
+      expect(r.answers?.find((a) => a.request === 'GET /clients.json ?email')?.ours).toEqual({
+        present: true,
+        number: 'brak pola',
+        email: 'tekst, taki sam',
+      });
+      expect(r.cleanedUp).toBe(true);
+      expect([fa.clients, fa.invoices]).toEqual([[], []]);
+    });
   });
 
   it('a service that takes no second client with one address: stopped, said, cleaned up', async () => {
@@ -239,7 +384,9 @@ describe('Fakturownia: the program’s own connector on a trial account', () => 
     expect(names(r, 'differs')).toEqual(
       expect.arrayContaining(['client_contact.erase', 'client_contact.confirm']),
     );
-    expect(op(r, 'client_contact.erase')?.note).toBe('program przerwał: brak odpowiedzi');
+    expect(op(r, 'client_contact.erase')?.note).toContain(
+      'E, erase: program przerwał: brak odpowiedzi',
+    );
     expect(names(r, 'seen')).toEqual(
       expect.arrayContaining(['client_card.erase', 'other_client.search']),
     );
