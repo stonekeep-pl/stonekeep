@@ -81,6 +81,18 @@ describe('pr in a project without a schema', () => {
     expect(r.out).toContain('W projekcie nie ma pliku schematu');
   });
 
+  it('a schema that the settings leave out is named, not said to be missing', async () => {
+    const p = project(
+      { 'db/001.sql': SCHEMA, 'stonekeep.config.json': '{"exclude":["db/**"],"flows":{}}\n' },
+      { 'src/wyslij.ts': SEND },
+    );
+    const r = await p.run('pr', '--base', 'main');
+    expect(r.out).toContain('db/001.sql');
+    expect(r.out).toContain('„exclude”');
+    expect(r.out).not.toContain('W projekcie nie ma pliku schematu');
+    expect(r.out).toContain('api.kredyt-partner.pl');
+  });
+
   it('PHP as well', async () => {
     const p = project(
       {},

@@ -279,11 +279,20 @@ export async function compareRevisions(root: string, options: CompareOptions): P
 
   // --- what could not be compared --------------------------------------------------------------------
   const say = textsOf('pl');
-  if (codeOnly && !lostSchema)
-    notes.push(
-      'W projekcie nie ma pliku schematu, który program czyta, więc oceniono sam kod: dane osobowe rozpoznano po nazwach. Kolumn bazy program tu nie zna. Jeśli projekt ma bazę, dodaj jej schemat (np. eksport do pliku .sql) i uruchom `stonekeep scan`.',
+  if (codeOnly && !lostSchema) {
+    // a schema that the settings leave out is there all the same, and the reader has to know it
+    const read = new Set(listFiles(config.root, config.exclude, () => undefined));
+    const hidden = listFiles(config.root, [], () => undefined).filter(
+      (f) => /\.(?:sql|prisma)$/i.test(f) && !read.has(f) && !within(ignored, f),
     );
-  else if (checked.nothingRead) gaps.push('Nie odczytano żadnego schematu bazy danych');
+    const byNames =
+      'oceniono sam kod: dane osobowe rozpoznano po nazwach. Kolumn bazy program tu nie zna.';
+    notes.push(
+      hidden.length > 0
+        ? `Schemat jest w plikach, które ustawienia pomijają („exclude” w ${CONFIG_FILENAME}): ${someFiles(hidden)}. Dlatego ${byNames} Jeśli to schemat tej bazy, usuń wpis z „exclude” i uruchom \`stonekeep scan\`.`
+        : `W projekcie nie ma pliku schematu, który program czyta, więc ${byNames} Jeśli projekt ma bazę, dodaj jej schemat (np. eksport do pliku .sql) i uruchom \`stonekeep scan\`.`,
+    );
+  } else if (checked.nothingRead) gaps.push('Nie odczytano żadnego schematu bazy danych');
   if (options.allowIncomplete !== true && (!codeOnly || lostSchema))
     for (const item of checked.incomplete.slice(0, 20)) gaps.push(unreadSchema(item));
   for (const n of [...(base.notes ?? [])]) {
