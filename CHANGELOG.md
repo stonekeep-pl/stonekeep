@@ -1224,14 +1224,18 @@ PostgreSQL, MySQL and MariaDB.
   service (PayU, Przelewy24, Fakturownia, BaseLinker) and the key, hides the key, keeps it in memory only and runs the
   contract check on a test account. Without a terminal it calls nothing. The steps for each service, and how to close
   the account: [konta-testowe.md](packages/docs/konta-testowe.md).
-- **Fakturownia was seen on a real trial account on 27 December 2026, clients only**: six assumptions held (search by
-  the whole address and by number, change, deletion of a client without invoices), none differed. The check sent the
-  requests, not the connector itself. The part about invoices is switched on separately, on a test account without any
-  invoice: two invented clients and two proformas, read as the connector reads them and removed at the end. It sends no
-  e-mail and calls nothing about KSeF. What could not be removed is listed with its place in the panel, and the next
-  run recognises what a broken one left.
-- The table of integrations names what was seen at PayU and Fakturownia; `verified` of the operations stays "stand-in
-  only".
+- **Fakturownia was seen on a real trial account on 27 December 2026**: 18 assumptions held, for clients and for
+  invoices, none differed. Proformas only; no VAT invoice, no KSeF, no e-mail. A proforma stays, with the buyer's data,
+  after its client is deleted, and the connector says so. The part about invoices is switched on separately and works
+  only on a test account without any invoice; what it added it removes, and what could not be removed is listed with
+  its place in the panel, also by a later run.
+- **The check can run the program's own connector** on a test account (Fakturownia, PayU's sandbox, BaseLinker) and
+  reports per operation what it did there. `verified` of an operation rises only from the result file of such a run
+  (`scripts/record-connector-run.mjs`), and only for operations done on a record that existed. At PayU the connector
+  logged in and read an empty list of stored cards; the deletion of a real card token is still not proved.
+- **PayU: every list of tokens in the answer counts.** Stored bank tokens (`pexTokens`) become a manual step; a list
+  of tokens that the documentation does not name keeps the request open and is named by its field, never by a value.
+  Before, a request could be closed while such a token remained.
 - InPost ShipX has a sandbox at an address of its own; the check does not call it, and now says so.
 
 ### `stonekeep statystyki`: what the program stopped and what waits for people, in Polish
