@@ -43,7 +43,12 @@ import {
   surroundingsOf,
 } from './sqlite-catalog.js';
 import { defineFunctions, FUNCTIONS, render } from './sqlite-sql.js';
-import { CONFIRMED_BY_RUN, type ErasureCheck, type ScopeFinding } from './types.js';
+import {
+  CONFIRMED_BY_RUN,
+  type ErasureCheck,
+  type ScopeFinding,
+  type UncoveredTable,
+} from './types.js';
 import type { Unseen } from './ways-out.js';
 
 /**
@@ -415,6 +420,19 @@ export class SqliteConnector extends PostgresConnector {
     return surroundingsOf(await readWorld(client));
   }
   /**
+   * Other SQLite files in the folder: a database the application attaches (ATTACH) is seen only by the
+   * connection that attached it, and a copy of the file holds her rows as well. Nobody here opens them, so a
+   * copy does not call itself whole and a plan names them.
+   */
+  private beside(): UncoveredTable[] {
+    const files = sqliteFilesBeside(this.url);
+    return files > 0 ? [{ table: '*', reason: 'not_readable', rows: files }] : [];
+  }
+  protected override blind(): Promise<UncoveredTable[]> {
+    return Promise.resolve(this.beside());
+  }
+
+  /**
    * `=` of SQLite finds `WAS@x` for `was@x` in a column with NOCASE, and the number 7 for the text `7`. A row
    * that is only similar is nobody, and two similar rows are too many.
    */
@@ -459,7 +477,11 @@ export class SqliteConnector extends PostgresConnector {
     if (changes && !this.proved) throw new StonekeepError('SAFETY', WRITES_REFUSED);
     this.writing = changes;
     try {
-      return await super.delete(...args);
+      const result = await super.delete(...args);
+      const beside = this.beside();
+      return beside.length === 0
+        ? result
+        : { ...result, uncovered: [...(result.uncovered ?? []), ...beside] };
     } finally {
       this.writing = false;
     }

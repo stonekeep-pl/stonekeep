@@ -400,6 +400,30 @@ describe.each(DRIVERS)('SQLite engine on %s: reading', (driver) => {
     });
   });
 
+  // A database that the application attaches (ATTACH) is seen only by the connection that attached it, and a
+  // backup beside the file holds her rows too. A copy or a plan made from the one file must not call itself
+  // whole: a version that reads only the address would close her request with her rows next door.
+  it('another SQLite file in the folder keeps a copy incomplete and is named in the plan', async () => {
+    const file = newFile(shopSql());
+    const alone = await connector(file, driver).export('1', { dryRun: true });
+    expect(alone.complete).toBe(true);
+    const second = open(join(dirname(file), 'archiwum.db'));
+    second.exec(
+      "CREATE TABLE stare_zamowienia (email TEXT); INSERT INTO stare_zamowienia VALUES ('alice.liddell@wonderland-mail.net')",
+    );
+    second.close();
+    const whole = { table: '*', reason: 'not_readable', rows: 1 };
+    const copy = await connector(file, driver).export('1', { dryRun: true });
+    expect(copy.complete).toBe(false);
+    expect(copy.uncovered).toContainEqual(whole);
+    const plan = await connector(file, driver).delete('1', 'delete');
+    expect(plan.uncovered).toContainEqual(whole);
+    // The rows of the plan are the same: the other file is not opened and changes nothing else.
+    expect(plan.steps).toEqual(
+      (await connector(newFile(shopSql()), driver).delete('1', 'delete')).steps,
+    );
+  });
+
   it('counts other SQLite files in the folder, by their first bytes', () => {
     const file = newFile(shopSql());
     expect(sqliteFilesBeside(file)).toBe(0);

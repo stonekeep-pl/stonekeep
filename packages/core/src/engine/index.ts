@@ -42,6 +42,7 @@ export {
 } from './bundle.js';
 export { PostgresConnector, type PostgresConnectorOptions } from './postgres.js';
 export { MysqlConnector, TESTED_SERVERS, type TestedServer } from './mysql.js';
+export { sqliteDrivers } from '../optional.js';
 export {
   SqliteConnector,
   sqliteFilesBeside,
