@@ -75,6 +75,11 @@ export const NODE_EXITS: Readonly<
     opens: /^(?:exec|execFile|spawn|fork)(?:Sync)?$/,
     isNow: /^(?:exec|execFile|spawn|fork)(?:Sync)?$/,
   },
+  // the package `execa`: the same as `child_process`, with the command as a text or as words
+  execa: {
+    opens: /^(?:execa|execaSync|execaCommand|execaCommandSync)$/,
+    isNow: /^(?:execa|execaSync|execaCommand|execaCommandSync)$/,
+  },
   dns: { opens: /^(?:lookup|resolve\w*|reverse)$/, isNow: /^(?:lookup|resolve\w*|reverse)$/ },
 };
 /** What writes to such a stream. */

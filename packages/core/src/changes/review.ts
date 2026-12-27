@@ -975,7 +975,15 @@ function answersFor(
     : undefined;
 }
 
-const at = ({ file, line }: Location): Location => ({ file, line });
+const at = ({
+  file,
+  line,
+  ...more
+}: Location & { step?: string | undefined }): Location & { step?: string } => ({
+  file,
+  line,
+  ...(more.step !== undefined && { step: more.step }),
+});
 const files = (t: Transfer): string => [...new Set(placesInCode(t).map((p) => p.file))].join(', ');
 /** Paths in the code come first: they say where to look. */
 const order = (t: Transfer): number => (t.origin === 'code' ? 0 : 1);

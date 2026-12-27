@@ -169,6 +169,41 @@ and the audit stand on them, there is a connector for BaseLinker, and one page c
   was listed twice. Now there is one line under the new name with what the code holds beside it, unless the other line
   is stricter: an outside host that the change calls the company's own service still stops grave data.
 
+### `stonekeep pr` reads what leaves beside the code
+
+Personal data also leave through files that are no application code. `pr` now reads four kinds of them and reports
+the same thing as for code: the field, the recipient, the file and line, and for a scenario the name of the step.
+`stonekeep flows` does not read them yet. The guide is in
+[zmiany.md](packages/docs/zmiany.md#dane-które-wychodzą-obok-kodu).
+
+- **n8n workflows and Make blueprints kept as JSON**, known by their content. The program follows the connections
+  from a step that reads (database, form, webhook, shop) to a step that sends (HTTP request, mail, sheet, chat, CRM,
+  language model) and reads `{{ $json.email }}`, `$node["…"]`, `$('…')` and `{{1.email}}`. A column of a query is a
+  field of the data map and can stop a change; a key of a form is known by its name only and is asked about. A step
+  of an unknown kind that is given a personal field is asked about by its name. The keys of both formats are from the
+  n8n source (read 2026-12-27, node packages 3.8.0) and the Make API reference; the names of node types, modules and
+  their parameters are from memory, and no scenario was checked on a real n8n or Make account.
+- **Shell scripts and the `run`/`script` steps of GitHub Actions, GitLab CI and CircleCI**: `psql`, `mysql`,
+  `pg_dump`, `mysqldump`, `mongoexport` joined by a pipe, a file, a variable, `$(…)` or a here-document to `curl`,
+  `wget`, HTTPie, `mail`, `mutt`, `scp`, `rsync`, `ssh`, `sftp`, `nc`. Cloud tools (`aws s3`, `gsutil`, `rclone`) and
+  own hosts are asked about. Nothing is run. The list of unread files now says what is read of a shell script.
+- **`curl`, `wget` and HTTPie started from the code**: the recipient is the host of the command, not
+  `child_process.exec`, in `exec`, `execFile`, `spawn`, the package `execa` and in PHP `exec`, `shell_exec`, `system`,
+  `passthru`, `proc_open`.
+- **The address behind a variable**: when `.env.example` (and `.sample`, `.dist`, `.template`), `docker-compose.yml`,
+  `ENV`/`ARG` of a `Dockerfile` or `env`/`variables` of a CI file give `PARTNER_URL` the address of an outside
+  company, that host is the recipient, and grave data stop the change as for an address written in the code. Before,
+  `pr` only asked about the name of the variable. A changed value in such a file is a change of recipient. An example
+  value (`example.com`, `localhost`, a service of compose, an inner address, `twoja-domena.pl`) proves nothing, and a
+  variable that a server `.env` sets is left to that file. Only the name of the variable and the host are shown,
+  never the rest of the address, a password or a key.
+- **Visible change**: a project that sends grave data to `process.env.X` and names an outside host for `X` in one of
+  these files gets a stop where it had a question. A project with scenarios or scripts in the repository gets new
+  questions on the first change that touches them.
+- Still not read: Kubernetes and Helm files, hosting panels, PowerShell and `.bat`, a script that is given its
+  address or file as an argument, mail and pipes inside a command written in the code, a variable holding a bare host
+  without `https://`, scenarios of Zapier, Pipedream and Power Automate.
+
 ## 0.10.0 (2026-12-25)
 
 ### In short, for a project on 0.9.0

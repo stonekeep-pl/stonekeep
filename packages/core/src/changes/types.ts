@@ -37,6 +37,8 @@ export interface Place extends Location {
   certain: boolean;
   /** Written down by a person and not found in the code. */
   isDeclared?: true | undefined;
+  /** The step of a scenario of automation (n8n, Make) that hands the field over, by its name. */
+  step?: string | undefined;
 }
 
 /** One field that goes to one recipient, wherever that happens. */
@@ -235,7 +237,8 @@ export interface ChangeItem {
   sink?: Sink | undefined;
   ai?: true | undefined;
   recipient?: string | undefined;
-  location?: Location | undefined;
+  /** `step`: see {@link Place.step}. */
+  location?: (Location & { step?: string | undefined }) | undefined;
   /** Category, recipient, date, field id, protection or a setting. Never free text of people. */
   before?: string | undefined;
   after?: string | undefined;

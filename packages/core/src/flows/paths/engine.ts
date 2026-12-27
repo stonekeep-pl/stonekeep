@@ -1713,7 +1713,8 @@ export class Engine {
       }
       if (p.k === 'lit' && v.mask === true) mask = true;
       // only the beginning of an address says where it leads
-      if (i === 0) names ??= v.names;
+      // … or the value that the address of a command begins with: `curl -d … ${PARTNER_URL}/v1`
+      if (i === 0 || i === e.address?.[0]) names ??= v.names;
       for (const one of this.scalar(withStep(this.scalar(v, at), step(kind, at, frame)), at).t ??
         [])
         t.push(one);
