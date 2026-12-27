@@ -3,34 +3,39 @@
 `stonekeep mongo` reads a MongoDB database: its collections and the names of their fields, the documents
 of one person, and a copy of those documents. It only reads. Deletion is refused.
 
-> **Not checked on a real server.** No MongoDB server was at hand. What was done instead: the code was read
-> against the official `mongodb` driver 8.0.0 and is run with it in the tests, over a socket, against a local
-> imitation of the wire protocol. That imitation is a test helper of a few hundred lines and **not a
-> server**: it shows that the driver takes every call of the command and sends only readings, and nothing
-> about how a server answers. The drivers 6 and 7 are taken too and were never run. Every output of the
-> command says so:
+> **Checked on one real server.** On 2026-12-27 the command ran against MongoDB 8.3.18 with the official
+> drivers `mongodb` 8.0.0, 7.10.1 and 6.22.0, with invented data: see
+> [what was run, and what was not](#what-was-run-and-what-was-not). **Not shown:** other versions of the
+> server, a replica set of several members, failover, sharding, `mongodb+srv` addresses, Atlas. Every
+> output of the command says both:
 >
-> „Uwaga: tej części nie sprawdzono na prawdziwym serwerze MongoDB. Testy przeszła z oficjalnym sterownikiem
-> mongodb 8 na lokalnej imitacji protokołu, która serwerem nie jest, a wersji 6 i 7 sterownika nie
-> uruchomiono, więc pierwszy wynik porównaj ręcznie z bazą.”
+> „Uwaga: tę część sprawdzono na jednym prawdziwym serwerze, MongoDB 8.3.18 (27.12.2026), ze sterownikami
+> mongodb 8.0.0, 7.10.1 i 6.22.0. Nie sprawdzono innych wersji serwera, zestawu replik z kilku węzłów,
+> przełączenia na inny węzeł po awarii, shardingu, adresów mongodb+srv ani usługi Atlas, więc tam pierwszy
+> wynik porównaj ręcznie z bazą.”
 >
-> In JSON the same stands in the field `checked`, beside `driverWrittenFor: [6, 7, 8]` and
-> `driverRunWith: [8]`:
+> A server that says another version gets one sentence more: „Ten serwer podaje wersję 7.0.14, a
+> sprawdzono tylko 8.3.18.”
 >
-> „nie sprawdzono na prawdziwym serwerze; sprawdzono z oficjalnym sterownikiem mongodb 8 na lokalnej imitacji
-> protokołu, a wersji 6 i 7 sterownika nie uruchomiono”
+> In JSON the same stands in the field `checked`, beside `checkedServer: "8.3.18"`, `serverVersion`,
+> `driverWrittenFor: [6, 7, 8]` and `driverRunWith: [6, 7, 8]`:
 >
-> Until somebody has gone through [the first run against a real server](#the-first-run-against-a-real-server),
-> for which there is [one command](#one-command), treat a result as a help for a person who checks it, not
-> as proof.
+> „odczyt sprawdzono na prawdziwym serwerze MongoDB 8.3.18 (27.12.2026) ze sterownikami mongodb 8.0.0,
+> 7.10.1 i 6.22.0; nie sprawdzono innych wersji serwera, zestawu replik z kilku węzłów, przełączenia na
+> inny węzeł po awarii, shardingu, adresów mongodb+srv ani usługi Atlas”
+>
+> On anything from the second list, treat a result as a help for a person who checks it, not as proof, and
+> go through [the steps by hand](#by-hand-on-a-copy-of-your-own-database).
 
 ## What it is, and what it is not
 
-Two things follow from "not checked" and are kept by the program itself. The manifest of every copy made from
-MongoDB carries the same `checked` as the JSON above. And where `stonekeep.mongo.yaml` lies in
-the folder of the project, no assessment of a request reads as closable: `stonekeep delete` (also with
-`--require-closable`, which then ends with 4) and `stonekeep request-status` say "Wniosku nie można jeszcze
-zamknąć" and add that the documents in MongoDB are removed by the administrator and confirmed by a person.
+The manifest of every copy made from MongoDB carries the same `checked` as the JSON above. And where
+`stonekeep.mongo.yaml` lies in the folder of the project, no assessment of a request reads as closable:
+`stonekeep delete` (also with `--require-closable`, which then ends with 4) and `stonekeep request-status`
+say "Wniosku nie można jeszcze zamknąć" and add that the documents in MongoDB are removed by the
+administrator and confirmed by a person. **That `mongo delete` refuses and that no request closes because
+of MongoDB is a decision, not a missing test:** the reading was checked on a server, and there is no
+deletion from MongoDB.
 
 MongoDB stands beside the relational engine, not inside it. `discover`, `export`, `delete` and `mask` know
 nothing of it, `stonekeep.connector.yaml` has no entry for it, and nothing in Stonekeep marks a request as
@@ -58,15 +63,16 @@ npm install mongodb@8
 Versions 6, 7 and 8 are taken. Any other major version is refused before it is loaded, a newer one too:
 nobody has looked at it yet.
 
-| Driver      | Node.js it needs                     | How far it was checked                                               |
-| ----------- | ------------------------------------ | -------------------------------------------------------------------- |
-| `mongodb@8` | 22.24 or newer (its own `engines`)   | Run in the tests, 8.0.0, against the local imitation of the protocol |
-| `mongodb@7` | 20.19 or newer (its documentation)   | Written for from its documentation. Never run                        |
-| `mongodb@6` | 16.20.1 or newer (its documentation) | Written for from its documentation. Never run                        |
+| Driver      | Node.js it needs (its own `engines`) | Run against a real server                              |
+| ----------- | ------------------------------------ | ------------------------------------------------------ |
+| `mongodb@8` | 22.24 or newer                       | 8.0.0 on Node.js 24.22.3; also the tests, on imitation |
+| `mongodb@7` | 20.19 or newer                       | 7.10.1 on Node.js 22.23.5                              |
+| `mongodb@6` | 16.20.1 or newer                     | 6.22.0 on Node.js 22.23.5                              |
 
-Stonekeep itself runs on Node.js 20.19, 22.13 and 24 or newer, and the driver 8 does not run on all of
-them: on Node.js 20, and on 22 before 22.24, install `mongodb@7`. The program reads the Node.js the installed
-driver asks for and refuses before it loads it:
+One release of each major ran, against MongoDB 8.3.18; other releases did not. Stonekeep itself runs on
+Node.js 20.19, 22.13 and 24 or newer, and the driver 8 does not run on all of them: on Node.js 20, and on 22
+before 22.24, install `mongodb@7`. The program reads the Node.js the installed driver asks for and refuses
+before it loads it:
 
 „W projekcie jest mongodb 8.0.0, które wymaga Node.js 22.24.0 lub nowszego, a tu działa Node.js 22.13.1.
 Niczego nie odczytano. Uruchom Stonekeep na nowszym Node.js albo zainstaluj starszy sterownik: npm install
@@ -77,7 +83,7 @@ Without the driver the command reads nothing and names the newest one that runs 
 „Brakuje pakietu mongodb. Niczego nie odczytano. Stonekeep nie pobiera go sam, bo potrzebuje go tylko
 polecenie „stonekeep mongo”. Zainstaluj go w projekcie: npm install mongodb@8, potem uruchom to samo
 polecenie jeszcze raz. Adapter napisano dla wersji 6, 7 i 8 sterownika (wersja 8 wymaga Node.js 22.24 lub
-nowszego) i nie sprawdzono na prawdziwym serwerze.”
+nowszego).”
 
 ## The config
 
@@ -181,7 +187,9 @@ into the ZIP of `export`, which is the copy the person asked for:
 ## What the search never does
 
 Each of these is shown by a test, against the stand-in. The shop of these tests is also read with the
-official driver through the imitation of the protocol, and gives the same result to the last count:
+official driver through the imitation of the protocol, and gives the same result to the last count. On the
+server, the script checked the shared order, the id kept as text, the other spelling and the collection
+that was not searched.
 
 - **A document that also names somebody else is never taken as hers alone.** Two customers on one order,
   her order with another person as the recipient, a line that names an order of hers and one of somebody
@@ -220,8 +228,8 @@ JSON (`{"$oid": …}`, `{"$date": …}`, `{"$numberDecimal": …}`, `{"$numberLo
 the driver hands them out as one type, and the copy cannot tell them apart. The
 manifest says `complete`, `missing` (collections not searched), `leftOut` (shared documents that are not
 in the copy) and `alsoOthers` (shared documents that are, to be read before the copy is given out).
-An existing file is never written over. The manifest says how far the adapter was checked (`checked`), and so
-does the output of the command.
+An existing file is never written over. The manifest says how far the adapter was checked (`checked`), with
+the version of this server where it is another one, and so does the output of the command.
 
 ## What is refused
 
@@ -229,14 +237,15 @@ does the output of the command.
 exit code 5:
 
 „Stonekeep nie usuwa jeszcze danych z MongoDB, więc niczego w tej bazie nie zmienił i wniosku osoby nie
-może dla niej zamknąć: dokumenty tej osoby musi usunąć administrator bazy.”
+może dla niej zamknąć: dokumenty tej osoby musi usunąć administrator bazy. To decyzja, a nie brak testu:
+odczyt sprawdzono na prawdziwym serwerze, a usuwania z MongoDB program nie ma.”
 
 „Co działa: „stonekeep mongo find” pokaże kolekcje i liczby dokumentów tej osoby, a „stonekeep mongo
 export” zapisze same dokumenty do pliku, z którym administrator może je odszukać.”
 
-`find` and `export` repeat the first sentence, and their JSON has `"deletion": "refused"`. A request for
+`find` and `export` repeat the first paragraph, and their JSON has `"deletion": "refused"`. A request for
 erasure that covers a MongoDB database is closed by a person, after the administrator removed the
-documents by hand; `stonekeep request-status` knows nothing of MongoDB and must not be read as covering it.
+documents by hand; `stonekeep request-status` judges nothing in MongoDB and must not be read as covering it.
 
 ## The interface, the stand-in and the imitation
 
@@ -251,7 +260,8 @@ with `readPreference`, `serverSelectionTimeoutMS`, `connectTimeoutMS`, `socketTi
 types**, so the code cannot call one, and the tests show that the only methods that reach the driver are
 these readings.
 
-There are two things the tests run against, and neither is a server.
+There are two things the tests of the repository run against, and neither is a server. What was run on a
+server is in [its own section](#the-run-against-a-real-server).
 
 **The stand-in** (`packages/core/test/mongo-standin.ts`) is these calls over documents in memory, with BSON
 classes that carry the `_bsontype` mark, equality by type as the manual describes it (ObjectId against
@@ -304,6 +314,12 @@ documentation. All are corrected:
   `MongoClientClosedError`, `MongoServerClosedError` and others): such an error was reported as "error"
   without its class. Every error class that 8.0.0 exports is now known, and a test compares the list.
 - **The driver 8 needs Node.js 22.24.** See [the driver](#the-driver).
+- **What had been assumed of the drivers 6 and 7 held in the releases that ran.** With 6.22.0 and 7.10.1 the
+  whole script passed on the server, the check of a 64-bit number beyond 2^53 „to the last digit” and of
+  the type `long` among them, so `useBigInt64` and every other call are taken by both. The Node.js they need
+  is no longer from memory: their own `engines` say 16.20.1 (6.0.0 and 6.22.0) and 20.19.0 (7.0.0 and
+  7.10.1). The run itself shows only that both work on Node.js 22.23.5, not where their minimum lies, and
+  no older release of either was run.
 - **The driver says two things for itself**: a greeting in the old framing (`ismaster`) when it opens a
   connection, and sometimes `endSessions` when it closes, without waiting for the answer. Neither reads or
   writes a document.
@@ -329,23 +345,49 @@ What the tests with the official driver show (`mongo-real.test.ts`, `mongo-real-
 - The program's own loader, placed in a project that has the driver, finds it, reads its version and the
   Node.js it needs, and loads it.
 
-What they do not show, because the imitation is not a server: whether a server finds the same documents
-for the same filter (equality by type, arrays, `null`), what `$sample` returns, how views, time series and
-capped collections answer, what `estimatedDocumentCount` says on a view, when a server really ends a
-reading at `maxTimeMS`, what the role `read` allows on a server, TLS, replica sets (the read preference is
-given to the driver, and against a single imitation nothing depends on it), `mongodb+srv` addresses,
-sharding, and anything of the drivers 6 and 7. The main points where a server may differ from the stand-in
-are listed at the top of `mongo-standin.ts`: a collection with a collation of its own compares texts by
-that collation; `$sample` may use another plan and is random; documents come in no promised order;
-`maxTimeMS` counts all batches together and can end a reading in the middle.
+What these tests do not show, because the imitation is not a server: whether a server finds the same
+documents for the same filter (equality by type, arrays, `null`), what `$sample` returns, how views and time
+series answer, when a server really ends a reading at `maxTimeMS`, what a role allows, TLS, and the read
+preference on a replica set. Those were looked at on a server once, see
+[what was run](#what-was-run-and-what-was-not); the tests of the repository still do not repeat them. The
+points where a server may differ from the stand-in are listed at the top of `mongo-standin.ts`: a collection
+with a collation of its own compares texts by that collation; `$sample` may use another plan and is random;
+documents come in no promised order; `maxTimeMS` counts all batches together and can end a reading in the
+middle.
 
-## The first run against a real server
+## The run against a real server
+
+### What was run, and what was not
+
+On 2026-12-27 the script below ran on a disposable cloud machine against **MongoDB 8.3.18** (the image
+`mongo:8`), started with access control, with invented data:
+
+| Driver           | Node.js | Result          |
+| ---------------- | ------- | --------------- |
+| `mongodb` 8.0.0  | 24.22.3 | 34 of 34 checks |
+| `mongodb` 7.10.1 | 22.23.5 | 34 of 34 checks |
+| `mongodb` 6.22.0 | 22.23.5 | 34 of 34 checks |
+
+`ALL 34 CHECKS PASSED on MongoDB 8.3.18 with mongodb 8.0.0, Node.js 24.22.3, 2026-12-27.`
+
+On the same server, beside the script and also with invented data, these held: fields with several types,
+`null` against a missing field, an ObjectId kept as text, `$sample`, views, time series, a collection with
+a validator, `maxTimeMS` ending a reading of 1.5 million documents („Wynik jest niepełny”), a role without
+the right to one collection (the run stops with code 13 and copies nothing), a replica set of one member
+with each `readPreference`, TLS with a certificate authority of its own, a document of 16 MB whole in the
+copy, and field names with dots and dollars.
+
+**Not shown:** other versions of the server, a replica set of several members, failover, sharding,
+`mongodb+srv` addresses, and Atlas. Nor does the record of that day name a collection with a collation of
+its own, or any release of a driver other than the three above. The command reads the version of the server
+it talks to, and where that is not 8.3.18 it says so in every output: „Ten serwer podaje wersję 7.0.14, a
+sprawdzono tylko 8.3.18.”
 
 ### One command
 
 `tools/mongo-proof/run.mjs` does the run on a **disposable** server with invented data and says what it
-found. Nobody has run it against a server yet: it was run only against the imitation, where it goes through
-all of its 34 checks, says that this is no server, and ends with 3.
+found. It is here for a server or a driver that is not in the list above. Against the imitation of the tests
+it goes through all of its 34 checks, says that this is no server, and ends with 3.
 
 ```bash
 pnpm install && pnpm build
@@ -389,7 +431,7 @@ SERVER_URL='mongodb://root:<that password>@127.0.0.1:27017/' STONEKEEP_MONGODB_D
   node tools/mongo-proof/run.mjs
 ```
 
-Repeat it with `mongodb@7` and `mongodb@6` in two more folders: it is the only way these two get run at all.
+Run it again with `mongodb@7` and `mongodb@6` in two more folders, as was done on 2026-12-27.
 
 ### By hand, on a copy of your own database
 
@@ -421,8 +463,9 @@ with the role `read`, and somebody who can look into the database with `mongosh`
     moment before is found.
 12. Repeat 1, 5 and 9 with `mongodb@7` and `mongodb@6`.
 
-Write down the server version, the driver version and the day. Only then may the sentence "not checked on
-a real server" be changed, and only for what was checked.
+Write down the server version, the driver version and the day. A server version, a kind of deployment or a
+driver that is not in [the list of what was run](#what-was-run-and-what-was-not) is news: tell us, and until
+then the sentence of the command stays as it is.
 
 ## What is missing
 
