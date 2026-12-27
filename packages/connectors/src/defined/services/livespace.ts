@@ -19,6 +19,8 @@ export const livespace: ServiceModule = {
       tenantHost: {
         form: 'host',
         labelPl: 'adres konta Livespace z Ustawień konta, API, np. firma.livespace.io',
+        labelEn:
+          'the address of the Livespace account from the account settings, API, e.g. company.livespace.io',
       },
     },
     auth: { kind: 'header', header: 'Authorization', format: 'Bearer {secret}' },

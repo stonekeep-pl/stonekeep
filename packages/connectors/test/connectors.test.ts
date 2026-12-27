@@ -279,6 +279,7 @@ describe('registry and API key validation', () => {
       ...['brevo', 'mailerlite', 'freshdesk', 'pipedrive', 'woocommerce'],
       ...['idosell', 'smsapi', 'inpost', 'usercom', 'livespace'],
       ...['hubspot', 'klaviyo', 'zendesk', 'intercom'],
+      ...['shopify', 'sendgrid'],
     ]);
   });
 

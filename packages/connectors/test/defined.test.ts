@@ -71,6 +71,7 @@ describe('a description is checked before anything is asked', () => {
       'woocommerce',
       ...['idosell', 'smsapi', 'inpost', 'usercom', 'livespace'],
       ...['hubspot', 'klaviyo', 'zendesk', 'intercom'],
+      ...['shopify', 'sendgrid'],
     ]);
     const registry = createDefaultRegistry();
     for (const d of BUILTIN_DEFINITIONS) {

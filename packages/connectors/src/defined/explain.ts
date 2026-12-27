@@ -18,6 +18,12 @@ const OWN_MESSAGES: Readonly<Record<string, string>> = {
   'codeAt and code go together': 'codeAt i code podaje się razem',
   'holds no person': 'to wywołanie nie może zawierać {id} ani {value}',
   'reading back needs record.read': 'readBack: true wymaga record.read',
+  'rowsKeyed needs a list with rowsAt and rowAt':
+    'rowsKeyed: true wymaga result: list oraz pól rowsAt i rowAt',
+  'this paging is for a search read by GET':
+    'stronicowanie link działa tylko przy wyszukiwaniu metodą GET',
+  'oneOf holds a value of another form': 'oneOf zawiera wartość w innej postaci niż form',
+  reserved: 'tego nagłówka nie można ustawić w opisie',
 };
 
 function issuePl(i: ZodIssue): string {

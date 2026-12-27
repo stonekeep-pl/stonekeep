@@ -16,6 +16,7 @@ export const pipedrive: ServiceDefinitionInput = {
     domain: {
       form: 'label',
       labelPl: 'domena firmy w Pipedrive, np. firma dla firma.pipedrive.com',
+      labelEn: 'the company domain in Pipedrive, e.g. company for company.pipedrive.com',
     },
   },
   auth: { kind: 'header', header: 'x-api-token', format: '{secret}' },

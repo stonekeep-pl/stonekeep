@@ -14,7 +14,11 @@ export const woocommerce: ServiceDefinitionInput = {
   descriptionEn: 'WooCommerce: the customer account with this address',
   host: '{shopHost}',
   settings: {
-    shopHost: { form: 'host', labelPl: 'adres sklepu bez https://, np. sklep.example' },
+    shopHost: {
+      form: 'host',
+      labelPl: 'adres sklepu bez https://, np. sklep.example',
+      labelEn: 'the address of the shop without https://, e.g. shop.example',
+    },
   },
   auth: { kind: 'basic', second: true },
   // The documentation names no lighter call that needs the key and holds no person: a page of one
