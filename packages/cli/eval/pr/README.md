@@ -172,9 +172,10 @@ contact data to a new recipient is a question, and a PESEL or a tax number has t
 
 - `--part ukryte-heldout` (`cases-ukryte-heldout.mjs`): 34 safe changes, 35 violations. Written and committed
   (`d4eec6a`) before the first line of the readers, with every expectation, and not opened while they were written.
-  It ran once, on `43652f4`, and nothing in the readers was changed afterwards. Two things were done to the file
-  after its commit, neither after a run: one edit that produced broken JSON was repaired before the commit, and the
-  formatter rewrapped two lines.
+  It ran once, on `43652f4`. After the run the readers were changed in two places that the linter named and that
+  change no answer (a loop over the characters of a command, an unused parameter); the part was not run again. The
+  file itself was touched three times, never to fit an answer: one edit that produced broken JSON was repaired
+  before its commit, the formatter rewrapped two lines before the run, and an unused import was removed after it.
 - `--part ukryte` (`cases-ukryte.mjs`): 28 safe changes, 28 violations, other families. Open: the readers were written
   and repaired with these in sight, so the part guards against regressions and measures nothing.
 

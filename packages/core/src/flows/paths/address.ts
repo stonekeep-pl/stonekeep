@@ -113,7 +113,10 @@ export function commandAddress(
   const chars: { c: string; piece: number; at: number }[] = [];
   texts.forEach((t, piece) => {
     if (t === undefined) chars.push({ c: UNKNOWN, piece, at: 0 });
-    else [...t.slice(0, 4000)].forEach((c, at) => chars.push({ c, piece, at }));
+    // by the units that `slice` counts, so that the place fits a text with any characters
+    else
+      for (let at = 0; at < Math.min(t.length, 4000); at++)
+        chars.push({ c: t.charAt(at), piece, at });
   });
   let [quote, word, start, last, n] = ['', '', -1, '', 0];
   for (let i = 0; i <= chars.length; i++) {

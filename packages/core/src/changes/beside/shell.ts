@@ -184,7 +184,7 @@ function words(stage: string): Word[] {
       if (/^(?:\d|&)$/.test(current)) [current, has] = ['', false];
       end();
       let op = c;
-      while (stage[i + 1] === c) op += stage[++i];
+      while (stage[i + 1] === c) op += stage.charAt(++i);
       if (stage[i + 1] === '&') {
         // `2>&1`: no file
         i++;
@@ -403,7 +403,7 @@ class Script {
     return out;
   }
 
-  private sql(text: string, toStdout: Data[], s: Statement): void {
+  private sql(text: string, toStdout: Data[]): void {
     const holes = text.replaceAll(LITERAL_DOLLAR, '$').replace(VARIABLE, SQL_HOLE);
     for (const part of holes.split(/;\s*(?=\S)|\n(?=\s*\\)/)) {
       const query = part.trim().replace(/;$/, '');
@@ -469,7 +469,7 @@ class Script {
           ...(typed === undefined ? [] : [typed]),
           ...(name === 'sqlite3' ? rest.filter((a) => /^\s*select\b/i.test(a)) : []),
         ];
-        for (const q of queries) this.sql(q, out, s);
+        for (const q of queries) this.sql(q, out);
         const all = join(out);
         const [file] = name === 'psql' ? this.option(rest, 'o', 'output') : [];
         if (file !== undefined) {
