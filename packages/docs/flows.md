@@ -201,6 +201,21 @@ zawsze ten sam skrót, więc to nadal mogą być dane osobowe) i **usunięcie** 
 O każdym polu raport mówi, skąd wiadomo, że to dane osobowe: z mapy danych, z nazwy pola czy ze znanej
 funkcji platformy.
 
+O maskowaniu decyduje to, co zostaje z wartości, tak samo w `flows` i w `pr`:
+
+| Co robi kod                                                                                                 | Co mówi raport                          |
+| ----------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| zakrywa każdą cyfrę numeru (`replace(/\d/g, '*')`, `preg_replace('/\d/', '*', …)`) albo każdy znak wartości | nic: po osobie nic nie zostało          |
+| zostawia część: ostatnie cyfry, pierwszą literę, wszystko poza środkiem                                     | ścieżka z dopiskiem „maskowanie”        |
+| zakrywa jeden znak albo ucina najwyżej trzy znaki (`slice(1)`, `replace(/\d/, '*')`)                        | ścieżka bez maskowania: to cała wartość |
+| zakrywa cyfry w adresie e-mail albo w nazwisku                                                              | ścieżka bez maskowania                  |
+
+Numerem jest tu pole o kategorii telefonu albo o nazwie takiej jak `telefon`, `pesel`, `nip`, `iban`, `konto`,
+`karta`. Gdy ktoś zdejmie pełne zakrycie, `pr` pokaże to jako nową ścieżkę.
+
+Z adresu e-mail sama domena (`email.split('@')[1]`, `substr(strrchr($e, '@'), 1)`, `explode('@', $e)[1]`,
+`const [, domena] = email.split('@')`, `replace(/^.*@/, '')`) nie jest danymi osoby i raport o niej milczy. Część
+przed `@` (`split('@')[0]`) to nadal osoba. Stonekeep nie sprawdza, czy domena nie jest prywatna (`jan-kowalski.pl`).
 
 ## Gdzie kończy się to, co da się ustalić
 

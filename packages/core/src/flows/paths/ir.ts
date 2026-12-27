@@ -1,3 +1,4 @@
+import type { Says } from './cuts.js';
 import type { SqlRead } from './sql-read.js';
 /**
  * A small intermediate language that both front ends (TypeScript/JavaScript and PHP) lower their
@@ -29,6 +30,8 @@ export type Expr =
       /** Only mask characters (`*`, `x`, `#`, `•`). */
       mask?: boolean | undefined;
       regex?: boolean | undefined;
+      /** What it cuts or covers when a text is taken apart with it: see `Says`. */
+      says?: Says | undefined;
       /** A small whole number, e.g. how many characters `slice` keeps. */
       num?: number | undefined;
       /** `declare const x: any`: the value comes from somewhere else. */
@@ -108,7 +111,7 @@ export type Expr =
   /** A value derived from parts that carries none of them: comparisons, `!`, `typeof`, `instanceof`. */
   | { k: 'bool'; pos: Pos; parts: Expr[] }
   /** Arithmetic: the result carries its parts. */
-  | { k: 'arith'; pos: Pos; parts: Expr[] }
+  | { k: 'arith'; pos: Pos; parts: Expr[]; /** A sum, and nothing else. */ plus?: true | undefined }
   | {
       k: 'assign';
       pos: Pos;

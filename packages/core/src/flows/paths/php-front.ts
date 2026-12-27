@@ -39,6 +39,7 @@ import {
   type PhpStmt,
   type Span,
 } from './php/ast.js';
+import { phpTextSays } from './cuts.js';
 import { parsePhp } from './php/parser.js';
 import { literalFacts, type SourceText } from './ts-front.js';
 
@@ -730,6 +731,7 @@ class FileLowering {
           host: facts.host,
           open: facts.open,
           mask: x.maskLike === true || facts.mask === true || undefined,
+          says: phpTextSays(raw),
         };
       }
       case 'interpolated':
@@ -1027,6 +1029,7 @@ class FileLowering {
     }
     const both = [this.expr(x.left), this.expr(x.right)];
     if (x.op === '??') return { k: 'alt', pos, options: both };
-    return { k: COMPARISONS.has(x.op) ? 'bool' : 'arith', pos, parts: both };
+    if (COMPARISONS.has(x.op)) return { k: 'bool', pos, parts: both };
+    return { k: 'arith', pos, parts: both, ...(x.op === '+' && { plus: true as const }) };
   }
 }

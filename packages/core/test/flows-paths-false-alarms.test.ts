@@ -39,6 +39,96 @@ const TS = (body: string): string =>
 const PHP = (body: string): string =>
   `<?php\nfunction f() {\n  $e = $_POST['email'];\n  $t = $_POST['telefon'];\n${body}\n}\n`;
 
+describe('the domain of an address', () => {
+  it('is no person in TypeScript, and the part before the @ still is', async () => {
+    const { ways } = await read({
+      'a.ts': TS(`  console.log(k.email.split('@')[1]);
+  const [, domena] = k.email.split('@');
+  console.log(domena);
+  console.log(k.email.split('@').pop());
+  console.log(k.email.slice(k.email.indexOf('@') + 1));
+  console.log(k.email.replace(/^.*@/, ''));
+  console.log(k.email.split('@')[0]);
+  const [kto] = k.email.split('@');
+  console.log(kto);
+  console.log(k.email.slice(0, k.email.indexOf('@')));
+  console.log(k.email.split(',')[1]);`),
+    });
+    expect(ways).toEqual([
+      '9: email -> console',
+      '11: email -> console',
+      '12: email -> console [mask]',
+      '13: email -> console',
+    ]);
+  });
+
+  it('is not guessed once the pieces are put in another order or cut before the @', async () => {
+    const { ways } = await read({
+      'a.ts': TS(`  console.log(k.email.split('@').reverse()[1]);
+  const czesci = k.email.split('@');
+  czesci.reverse();
+  console.log(czesci[1]);
+  console.log(k.email.slice(k.email.indexOf('@') - 3));`),
+      'a.php': PHP(`  error_log(array_reverse(explode('@', $e))[1]);
+  $czesci = explode('@', $e);
+  rsort($czesci);
+  error_log($czesci[1]);
+  error_log(substr($e, strpos($e, '@') - 3));`),
+    });
+    expect(ways.map((w) => w.replace(' [mask]', ''))).toEqual([
+      '3: email -> console',
+      '5: email -> error_log',
+      '6: email -> console',
+      '7: email -> console',
+      '8: email -> error_log',
+      '9: email -> error_log',
+    ]);
+  });
+
+  it('is no person in PHP, and the part before the @ still is', async () => {
+    const { ways } = await read({
+      'a.php': PHP(`  error_log(substr(strrchr($e, '@'), 1));
+  error_log(explode('@', $e)[1]);
+  $czesci = explode('@', $e);
+  error_log(end($czesci));
+  error_log(substr($e, strpos($e, '@') + 1));
+  error_log(explode('@', $e)[0]);
+  error_log(strstr($e, '@', true));`),
+    });
+    expect(ways).toEqual(['10: email -> error_log', '11: email -> error_log']);
+  });
+});
+
+describe('a value under stars', () => {
+  it('is no path when every digit of a number is covered', async () => {
+    const { ways } = await read({
+      'a.ts': TS(`  console.log(k.telefon.replace(/\\d/g, '*'));
+  console.log(k.pesel.replace(/[0-9]/g, 'X'));
+  console.log(k.imie.replace(/./g, '*'));`),
+      'a.php': PHP(
+        `  error_log(preg_replace('/\\d/', '*', $t));\n  error_log(str_repeat('*', strlen($t)));`,
+      ),
+    });
+    expect(ways).toEqual([]);
+  });
+
+  it('is a masked value when a part stays, and the whole value when most of it stays', async () => {
+    const { ways } = await read({
+      'a.ts': TS(`  console.log(k.telefon.replace(/\\d(?=\\d{3})/g, '*'));
+  console.log('***' + k.telefon.slice(-3));
+  console.log(k.telefon.replace(/\\d/, '*'));
+  console.log(k.telefon.slice(1));
+  console.log(k.email.replace(/\\d/g, '*'));`),
+    });
+    expect(ways).toEqual([
+      '3: telefon -> console [mask]',
+      '4: telefon -> console [mask]',
+      '5: telefon -> console',
+      '6: telefon -> console',
+      '7: email -> console',
+    ]);
+  });
+});
 
 describe('a service of the company itself', () => {
   it('at an address inside is an own system and no other company', async () => {

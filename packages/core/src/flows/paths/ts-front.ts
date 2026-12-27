@@ -15,6 +15,7 @@ import { DECLARATIONS } from './files.js';
 import { ADDRESS_PROPS, OPENED } from './exits.js';
 import { own } from './own.js';
 import type ts from 'typescript';
+import { regexSays } from './cuts.js';
 import { FlowBudgetError } from '../internal.js';
 import type { TypeScript } from '../internal.js';
 import type { FlowConfigWarning } from '../types.js';
@@ -1514,6 +1515,7 @@ class FileLowering {
         k: 'lit',
         pos,
         ...literalFacts(node.text),
+        ...(node.text === '@' && { says: 'at' as const }),
         ...(/^\.{0,2}\//.test(node.text) && { start: node.text.slice(0, 4) }),
       };
     if (ts.isNumericLiteral(node)) {
@@ -1624,7 +1626,8 @@ class FileLowering {
     if (node.kind === ts.SyntaxKind.ThisKeyword)
       return { k: 'this', pos, cls: this.classes[this.classes.length - 1] };
     if (node.kind === ts.SyntaxKind.NullKeyword) return { k: 'lit', pos, nullish: true };
-    if (ts.isRegularExpressionLiteral(node)) return { k: 'lit', pos, regex: true };
+    if (ts.isRegularExpressionLiteral(node))
+      return { k: 'lit', pos, regex: true, says: regexSays(node.text) };
     if (ts.isTypeOfExpression(node) || ts.isVoidExpression(node) || ts.isDeleteExpression(node))
       return { k: 'bool', pos, parts: [this.expr(node.expression)] };
     if (ts.isClassExpression(node)) return { k: 'class', pos, cls: this.lowerClass(node) };

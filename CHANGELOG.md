@@ -172,6 +172,15 @@ nothing. Each kind has its rule in [flows.md](packages/docs/flows.md#co-jest-śl
   without an owner; so is a constant that only ever holds such an address, and `flows --init` proposes `own_service`
   for it. The path stays listed: personal data still move. `pr` asks as before what that system needs the field for.
   An entry in `flows.targets` still wins, also one that an earlier `flows --init` wrote as `external_service`.
+- **The domain of an e-mail address is no person.** `email.split('@')[1]`, `const [, d] = email.split('@')`,
+  `.pop()`, `slice(indexOf('@') + 1)`, `replace(/^.*@/, '')`, and in PHP `substr(strrchr($e, '@'), 1)`,
+  `explode('@', $e)[1]`, `end(explode(…))`, `strstr($e, '@')`. The part before the `@` is reported as before.
+- **A mask is judged by what stays.** A number with every digit covered (`replace(/\d/g, '*')`,
+  `preg_replace('/\d/', '*', …)`) or a value with every character covered is no path, in `flows` and in `pr`. A mask
+  that keeps a part is listed with "maskowanie" as before. One that covers a single character or cuts at most three
+  (`slice(1)`) is the whole value and is listed without a mask; before it counted as masked. Removing a full cover is
+  a new path for `pr`. The label of one case of the flows evaluation said `[mask]` for a fully covered phone number
+  and is `EXPECT-NONE` now (`control-1/js-cjs-legacy-orders/orders.js:14`).
 
 ## 0.10.0 (2026-12-25)
 

@@ -1496,7 +1496,8 @@ export class Engine {
           regex: e.regex,
           nullish: e.nullish,
         });
-        const text = this.options.askIn && isOpen(v) && e.ambient !== true ? TEXT : v;
+        const open = this.options.askIn && isOpen(v) && e.ambient !== true ? TEXT : v;
+        const text = e.says === undefined ? open : { ...open, says: e.says };
         return OWN_PATH.test(e.start ?? '') ? { ...text, isPath: true } : text;
       }
       case 'tmpl':
