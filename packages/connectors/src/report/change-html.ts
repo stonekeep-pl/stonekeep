@@ -26,16 +26,22 @@ const STATE: Record<
   decided: {
     look: 'closed',
     shape: 'sq2',
-    word: () => 'Każda zmiana ma zapisaną decyzję',
+    word: () => 'Każda zmiana w spisie ma zapisaną decyzję',
     lead: 'Sprawdź, czy cele i osoby odpowiedzialne nadal się zgadzają.',
   },
   no_change: {
     look: 'closed',
     shape: 'sq2',
-    word: () => 'Nic się nie zmieniło',
-    lead: 'Lista danych osobowych jest taka sama jak w poprzedniej wersji.',
+    word: () => 'Spis danych osobowych się nie zmienił',
+    lead: 'Porównano tylko spis pól i zapisane decyzje.',
   },
 };
+/**
+ * Under every state. The report compares lists of fields: a phone number that the code starts to send to
+ * another firm leaves the list as it was, and "nothing has changed" was read as "nothing happened".
+ */
+const NOT_THE_CODE =
+  '<b>Ten raport nie czyta kodu.</b> Czy dane trafiają do nowej firmy albo do dziennika i czy nadal są maskowane, pokaże wynik stonekeep pr albo stonekeep wydanie: poproś o niego.';
 /** With the number of fields nobody could judge, so that no state is read as "all clear". */
 export const changeStateWord = (r: ChangeReport): string =>
   (STATE[r.state] ?? STATE.incomplete).word(r) +
@@ -80,7 +86,7 @@ export function renderChangeReportHtml(r: ChangeReport): string {
 
   const decide =
     open.length + questions.length === 0
-      ? '<p class="nil">Nic nie czeka na odpowiedź.</p>'
+      ? '<p class="nil">W spisie nic nie czeka na odpowiedź.</p>'
       : (open.length > 0
           ? table(
               ['Nowe dane', 'Pytanie', 'Gdzie w projekcie'],
@@ -150,9 +156,10 @@ export function renderChangeReportHtml(r: ChangeReport): string {
 <p class="meta"><span><b>Klient:</b> ${or(r.client, 'nie wskazano')}</span><span><b>Projekt:</b> ${or(r.project, 'nie wskazano')}</span>${r.reference ? `<span><b>Zmiana:</b> ${esc(r.reference)}</span>` : ''}<span><b>Data raportu:</b> ${dayPl(r.createdOn)}</span><span><b>Porównano z wersją:</b> ${since}</span>${sim}</p>
 </header>
 <div class="state ${st.look}" role="group" aria-label="Wynik">${shape(st.shape)}<span class="w">${changeStateWord(r)}</span><p>${st.lead}<span class="tl">${summary}</span></p></div>
+<p>${NOT_THE_CODE}</p>
 ${r.gaps.length > 0 ? section('s-gaps', 'Czego brakuje w tym raporcie', list(r.gaps, '')) : ''}
 ${section('s-open', `Co wymaga decyzji${r.openCount > 0 ? ` (${r.openCount})` : ''}`, decide)}
-${section('s-changes', 'Co się zmieniło', changed || '<p class="nil">Poza pytaniami powyżej nie ma innych zmian.</p>')}
+${section('s-changes', 'Co się zmieniło', changed || '<p class="nil">W spisie i decyzjach nie ma innych zmian.</p>')}
 ${r.toCheck.total > 0 ? section('s-unsure', `Sprawdź sam (${r.toCheck.total})`, lookYourself) : ''}
 ${r.notRead.total > 0 ? section('s-unread', `Nie odczytano (${r.notRead.total})`, notRead) : ''}
 ${section('s-scope', 'Czego nie sprawdzono', list(r.scope.notChecked, 'Raport nie wymienia zakresu pominiętego. To nie znaczy, że wszystko sprawdzono.'))}

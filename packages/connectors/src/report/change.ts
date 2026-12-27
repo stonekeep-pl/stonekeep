@@ -327,6 +327,7 @@ function scopeOf(input: ChangeReportInput, added: readonly ChangedField[]): Chan
   return {
     checked: ['Nazwy pól w plikach schematu', 'Zapisane decyzje: cel, odpowiedzialny, odbiorcy'],
     notChecked: [
+      'Kod programu: czy dane zaczęły trafiać do innej firmy, do usługi AI albo do dziennika i czy nadal są maskowane. Sprawdza to stonekeep pr (jedna zmiana) albo stonekeep wydanie (cała wersja), gdy projekt ma sekcję flows (stonekeep flows --init)',
       ...(input.review.notes?.some((n) => n.code === 'base-is-head')
         ? ['Zmiany zapisane już w repozytorium: porównano wersję z nią samą']
         : []),
@@ -345,7 +346,7 @@ function scopeOf(input: ChangeReportInput, added: readonly ChangedField[]): Chan
           ]
         : []),
       'Pola, o które program nie pyta, np. techniczne: oceniono je tylko po nazwie',
-      'Kod programu, dzienniki zdarzeń, poczta, arkusze i kopie zapasowe',
+      'Treść dzienników zdarzeń, poczta, arkusze i kopie zapasowe',
       'Czy decyzja jest zgodna z prawem i kto ją zatwierdził: raport pokazuje tylko, co zapisano',
     ],
   };

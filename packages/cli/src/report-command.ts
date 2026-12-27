@@ -201,7 +201,8 @@ function createChange(flags: ReportFlags, io: Io): number {
     },
   );
   io.stdout(
-    `Raport zmiany: ${relative(io.cwd, resolve(io.cwd, out)) || out}\n${changeStateWord(report)}\n`,
+    `Raport zmiany: ${relative(io.cwd, resolve(io.cwd, out)) || out}\n${changeStateWord(report)}\n` +
+      'Porównano spis pól i decyzje, nie kod. Czy dane trafiają w nowe miejsce i czy nadal są maskowane, sprawdza stonekeep pr albo stonekeep wydanie z tym samym --base; projekt musi mieć sekcję flows (stonekeep flows --init).\n',
   );
   for (const gap of report.gaps) io.stdout(`  brakuje: ${printable(gap)}\n`);
   for (const f of report.added)

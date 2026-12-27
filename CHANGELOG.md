@@ -1571,6 +1571,11 @@ nothing. Each kind has its rule in [flows.md](packages/docs/flows.md#co-jest-śl
 - `report create --client <name> --base <ref>` makes a report of a change in the schema without a case: what
   came, what went, who answers for it and since when, what is undecided and what was not checked. Two files
   with a manifest, checked by `report verify`.
+- **The report of a change says what it compared.** Its heading was "Nic się nie zmieniło" also for a change that `pr`
+  and `wydanie` stop because the code starts to send a telephone number to another firm: the list of fields was the same.
+  Now it says "Spis danych osobowych się nie zmienił", and under every state that it does not read the code and that
+  `stonekeep pr` or `stonekeep wydanie` does, when the project has a `flows` section. The page podglad.html uses the
+  same words. A report made by an earlier build opens there with the note that its page looks different.
 - `init --from <config>` takes over the detection rules and the blocking rules of another project. Decisions,
   notes, excluded folders and rules that may name the other client stay there.
 - `packages/site/podglad.html`: opens a report folder or schema files in the browser, without sending them.

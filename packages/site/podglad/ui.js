@@ -314,7 +314,7 @@ function zmianyJako(z) {
     'div',
     el(
       'h3',
-      ile === 0 ? 'Nic się nie zmieniło od zapisanej mapy' : `Zmiany od zapisanej mapy: ${ile}`,
+      ile === 0 ? 'Spis pól jest taki jak w zapisanej mapie' : `Zmiany od zapisanej mapy: ${ile}`,
     ),
     ile > 0 &&
       prosta([
@@ -502,8 +502,8 @@ function stanSprawy(r) {
 const STAN_ZMIANY = {
   incomplete: 'Raport jest niepełny',
   to_decide: 'Do decyzji',
-  decided: 'Każda zmiana ma zapisaną decyzję',
-  no_change: 'Nic się nie zmieniło',
+  decided: 'Każda zmiana w spisie ma zapisaną decyzję',
+  no_change: 'Spis danych osobowych się nie zmienił',
 };
 function decyzja(d) {
   const komu =
@@ -536,6 +536,7 @@ function trescZmiany(r) {
       'h3',
       `${STAN_ZMIANY[r.state]}${r.state === 'to_decide' ? `: ${r.openCount}` : ''}${r.toCheck.total > 0 ? `. Nierozpoznane pola: ${r.toCheck.total}` : ''}`,
     ),
+    el('p', 'Ten raport nie czyta kodu.'),
     r.simulation && el('p.uwaga', 'Przykład albo próba, nie prawdziwa zmiana.'),
     el(
       'p',

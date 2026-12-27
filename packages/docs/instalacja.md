@@ -47,7 +47,7 @@ Od wersji 0.10.0.
 npx @stonekeep/cli report create --client "Gabinet Wisła" --base main -o raport
 ```
 
-Raport mówi, jakie dane doszły (z plikiem i linią), co zniknęło, kto za nie odpowiada i od kiedy, co czeka na decyzję i czego nie sprawdzono. Osobno, dla całego projektu, wymienia pola nierozpoznane i miejsca nieodczytane: ich liczba stoi w nagłówku, ale nie są decyzją do podjęcia. Nie potrzebuje numeru sprawy. Odpowiedzi klienta zapisz w `stonekeep.policy.yaml` (`stonekeep policy --init` tworzy plik) i przygotuj raport jeszcze raz. Datę decyzji program bierze z historii Git, nazwiska autora nie podaje. `stonekeep report verify raport` sprawdza, czy ktoś nie zmienił plików.
+Raport mówi, jakie dane doszły (z plikiem i linią), co zniknęło, kto za nie odpowiada i od kiedy, co czeka na decyzję i czego nie sprawdzono. Osobno, dla całego projektu, wymienia pola nierozpoznane i miejsca nieodczytane: ich liczba stoi w nagłówku, ale nie są decyzją do podjęcia. Raport porównuje spis pól i decyzje, **nie kod**: gdy telefon, który był w bazie od dawna, zaczyna trafiać do nowej firmy, spis się nie zmienia i raport mówi tylko tyle. Nowych odbiorców, dziennik i maskowanie sprawdza `stonekeep pr --base main` (jedna zmiana) albo `stonekeep wydanie` (cała wersja), gdy projekt ma sekcję `flows`. Nie potrzebuje numeru sprawy. Odpowiedzi klienta zapisz w `stonekeep.policy.yaml` (`stonekeep policy --init` tworzy plik) i przygotuj raport jeszcze raz. Datę decyzji program bierze z historii Git, nazwiska autora nie podaje. `stonekeep report verify raport` sprawdza, czy ktoś nie zmienił plików.
 
 ### Gdy instalacja została przerwana
 

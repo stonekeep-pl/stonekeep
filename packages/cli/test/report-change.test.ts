@@ -157,7 +157,7 @@ describe('report create --base without a case', () => {
     commit('decyzje');
     const r = await create();
     expect(model().state).toBe('decided');
-    expect(r.out).toContain('Każda zmiana ma zapisaną decyzję');
+    expect(r.out).toContain('Każda zmiana w spisie ma zapisaną decyzję');
     expect(r.out).not.toMatch(/zamknięt/i);
   });
 
@@ -165,7 +165,59 @@ describe('report create --base without a case', () => {
     git('switch', '-q', 'main');
     const r = await create();
     expect(model().state).toBe('no_change');
-    expect(r.out).toContain('Nic się nie zmieniło');
+    expect(r.out).toContain('Spis danych osobowych się nie zmienił');
+  });
+
+  it('a phone number that newly goes to another firm: pr and wydanie speak, this report says it did not look', async () => {
+    git('switch', '-q', 'main');
+    const code = (body: string) =>
+      write(
+        'kurier.ts',
+        `import { PrismaClient } from '@prisma/client';\nconst prisma = new PrismaClient();\nexport async function wyslij(id: number) {\n  const klient = await prisma.klienci.findUnique({ where: { id } });\n  await fetch('https://api.kurier-baltyk.pl/przesylki', { method: 'POST', body: JSON.stringify(${body}) });\n}\n`,
+      );
+    code('{ paczka: id }');
+    // the client said: a new recipient stops a change
+    write(
+      'stonekeep.change-policy.yaml',
+      'version: 1\nrevision: "1"\ndecisions: { new-recipient: zablokuj }\n',
+    );
+    write('stonekeep.config.json', '{ "flows": {} }');
+    commit('kurier bez danych');
+    git('switch', '-q', '-c', 'telefon');
+    code('{ paczka: id, tel: klient.telefon }');
+    commit('telefon do kuriera');
+
+    const pr = await run('pr', '--base', 'main');
+    expect(pr.code).toBe(1);
+    // stopped for the phone and its recipient, not for something that could not be compared
+    expect(pr.out).toMatch(/klienci\.telefon.*kurier-baltyk/s);
+    expect(pr.out).not.toContain('porównanie jest niepełne');
+    const wydanie = await run(
+      'wydanie',
+      '--client',
+      'Gabinet Wisła',
+      '--base',
+      'main',
+      '-o',
+      'raport-wydania',
+    );
+    expect(wydanie.code).toBe(1);
+    expect(wydanie.out).toContain('Wersja zatrzymana');
+
+    const r = await create();
+    expect(r.code).toBe(0);
+    const m = model();
+    expect(m.state).toBe('no_change'); // the list is the same, and that is all this report compares
+    const html = read('raport-zmiany.html');
+    for (const text of [r.out, html]) {
+      expect(text).toContain('Spis danych osobowych się nie zmienił');
+      expect(text).not.toContain('Nic się nie zmieni');
+      // the terminal names the command as it was started: `stonekeep.cmd pr` on Windows
+      expect(text).toMatch(/stonekeep(?:\.cmd)? pr .*stonekeep(?:\.cmd)? wydanie/);
+    }
+    expect(r.out).toContain('nie kod');
+    expect(html).toContain('Ten raport nie czyta kodu.');
+    expect(m.scope.notChecked[0]).toContain('czy dane zaczęły trafiać do innej firmy');
   });
 
   it('names what nobody could judge or read, without making it a decision', async () => {
@@ -184,7 +236,7 @@ describe('report create --base without a case', () => {
     ]);
     expect(m.notRead.places[0]).toMatchObject({ file: 'migracje/003.sql', line: 2 });
     expect(m.notRead.places[0]?.what).toContain('widok „raport”');
-    expect(r.out).toContain('Nic się nie zmieniło. Nierozpoznane pola: 1');
+    expect(r.out).toContain('Spis danych osobowych się nie zmienił. Nierozpoznane pola: 1');
     expect(r.out).toContain('sprawdź sam: klienci.uwagi');
     expect(r.out).toContain('nie odczytano: migracje/003.sql:2');
   });

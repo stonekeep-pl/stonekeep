@@ -161,7 +161,7 @@ describe('the model of a change', () => {
     const r = build({}, { unsure });
     expect(r.openCount).toBe(0);
     expect(r.state).toBe('no_change');
-    expect(changeStateWord(r)).toBe('Nic się nie zmieniło. Nierozpoznane pola: 2');
+    expect(changeStateWord(r)).toBe('Spis danych osobowych się nie zmienił. Nierozpoznane pola: 2');
     expect(r.toCheck).toEqual({
       total: 2,
       fields: [
@@ -197,7 +197,7 @@ describe('the model of a change', () => {
     expect(r.toCheck.fields.length).toBeLessThan(450);
     expect(renderChangeReportHtml(r)).toMatch(/i jeszcze \d+/);
     const none = build({});
-    expect(changeStateWord(none)).toBe('Nic się nie zmieniło');
+    expect(changeStateWord(none)).toBe('Spis danych osobowych się nie zmienił');
     expect(none.scope.notChecked.join()).toContain('oceniono je tylko po nazwie');
   });
 
@@ -232,6 +232,27 @@ describe('the model of a change', () => {
 });
 
 describe('the page of a change', () => {
+  it('says under every state that the code was not read, and never that nothing happened', () => {
+    const is = [PESEL];
+    const decided = policy({ 'users.pesel': { purpose: 'Umowa', owner: 'zespół' } });
+    const states = {
+      no_change: build({}),
+      decided: build({ is, findings: ADDED, policy: decided }),
+      to_decide: build({ is, findings: ADDED }),
+      incomplete: build({ notes: [{ code: 'map-outdated', items: ['users.nip'] }] }),
+    };
+    for (const [state, r] of Object.entries(states)) {
+      expect(r.state).toBe(state);
+      expect(r.scope.notChecked[0]).toMatch(/^Kod programu: .*stonekeep pr .*stonekeep wydanie/);
+      const html = renderChangeReportHtml(r);
+      expect(html).not.toMatch(/Nic się nie zmieni|Każda zmiana ma|nie ma innych zmian poza/);
+      const said = html.indexOf('Ten raport nie czyta kodu.');
+      // before the first section: the reader of the first lines has to meet it
+      expect(said).toBeGreaterThan(html.indexOf('class="state'));
+      expect(said).toBeLessThan(html.indexOf('Co wymaga decyzji'));
+    }
+  });
+
   const ZLE = '<img src=x onerror=alert(1)>"\'`</style><script>alert(1)</script>';
 
   it('escapes every text, has no script and asks for nothing', () => {
