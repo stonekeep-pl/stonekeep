@@ -27,6 +27,8 @@ import {
 
 const MAX_ROWS = 25;
 const MAX_LISTED = 10;
+/** A report in text is read by a person in a terminal or in the log of a build. */
+export const MAX_TEXT_ITEMS = 200;
 /** The same words in the result of a change and in the report for a client. */
 export const RECORD_COLUMNS = 'Nowe kwoty, daty i podobne kolumny w tabelach o ludziach';
 
@@ -557,9 +559,14 @@ export function renderChangeText(r: ChangeReview): string {
     changeResult(r),
   ];
   for (const g of r.gaps) out.push(`  [${isDoubt(g) ? 'zakaz' : 'brakuje'}] ${printable(g)}`);
-  for (const i of r.items)
+  // the strictest come first, so what is cut is never stricter than what is shown
+  for (const i of r.items.slice(0, MAX_TEXT_ITEMS))
     out.push(
       `  [${DECISION_PL[i.decision]}] ${changeMessage(i)}${i.location ? `  ${printable(place(i))}` : ''}`,
+    );
+  if (r.items.length > MAX_TEXT_ITEMS)
+    out.push(
+      `  Pokazano ${MAX_TEXT_ITEMS} z ${r.items.length} pozycji, najpierw najsurowsze. Wszystkie zawiera wynik JSON i SARIF (--format json, --format sarif).`,
     );
   if (r.history.problems.length > 0) {
     out.push('Było już wcześniej, nie blokuje tej zmiany:');

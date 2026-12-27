@@ -135,6 +135,16 @@ const eachHost = (f: PathFindingV2): PathFindingV2[] => {
   ];
 };
 
+/** `Order`, `orders` and `shop.orders` are one table: the code names the model, the map the table. */
+const tableForms = (name: string): string[] => {
+  const low = (name.split('.').pop() ?? name).replace(/[_-]/g, '').toLowerCase();
+  const out = [low];
+  if (/(?:ss|x|ch|sh)es$/.test(low)) out.push(low.slice(0, -2));
+  else if (/ies$/.test(low)) out.push(`${low.slice(0, -3)}y`);
+  else if (/[^s]s$/.test(low)) out.push(low.slice(0, -1));
+  return out;
+};
+
 /** The whole answer of a query that was not read: nobody knows its columns. */
 export const UNREAD_ANSWER = 'cały wynik zapytania SQL, którego nie udało się odczytać';
 
@@ -154,6 +164,10 @@ export function transfersFromPaths(
     if (list) list.push(f);
     else byName.set(plain(f.field), [f]);
   }
+  const ofTable = (name: string): ((f: DataMap['fields'][number]) => boolean) => {
+    const forms = new Set(tableForms(name));
+    return (f) => tableForms(f.entity).some((form) => forms.has(form));
+  };
   const sinkOf = ({ kind, recipient }: PathFindingV2['sink']): Sink => {
     // `const ADRES = 'https://api.firma.example'`: the code says who that is, the constant hides nothing
     if (recipient.kind === 'unnamed' && recipient.host !== undefined && !isOwnHost(recipient.host))
@@ -178,7 +192,10 @@ export function transfersFromPaths(
             : ('none' as const);
         // one entry for each table that fits: an exception and a decision are about one field
         const meant = source.field === '*' ? [] : (source.fieldIds ?? []);
-        const guess = meant.length > 0 ? [] : (byName.get(plain(source.field)) ?? []);
+        const named = meant.length > 0 ? [] : (byName.get(plain(source.field)) ?? []);
+        // a row written to a table can only be a column of that table, whatever others have the name
+        const written = sink.kind === 'storage' ? named.filter(ofTable(sink.recipient.name)) : [];
+        const guess = written.length > 0 ? written : named;
         const ids = meant.length > 0 ? meant : guess.map((f) => f.id);
         // the answer of a query that was not read has no table: the field is named, and where it came from
         const own =
