@@ -23,11 +23,13 @@ import { createDataMap, parseDataMap } from './datamap.js';
 import { CONNECTOR_CONFIG_FILENAME } from './engine/config.js';
 import { StonekeepError, errorMessage } from './errors.js';
 import { failed, git, type GitFailure } from './git.js';
+import { GRAVE_CATEGORIES } from './changes/types.js';
 import { fieldFinder, identityKey, matchMap } from './identity.js';
 import { parseJsonText, readOwnBytes } from './json-text.js';
 import { normalizeName } from './normalize.js';
 import { POLICY_FILENAME, parsePolicy, policyFieldLines } from './policy.js';
 import { DEFAULT_EXCLUDED_DIRS, listFiles } from './files.js';
+import { isInnerAddress } from './flows/paths/address.js';
 import { parsePrisma } from './parsers/prisma.js';
 import { parseSchemaDocument } from './parsers/schema.js';
 import { parseSql } from './parsers/sql.js';
@@ -165,7 +167,7 @@ export function loadSnapshot(
   return {
     ...snapshot,
     files,
-    ...(against && { hidden: hiddenFields(version, snapshot, found, against) }),
+    ...(against && hiddenFields(version, snapshot, found, against)),
     ...(notes.length > 0 && { notes }),
   };
 }
@@ -527,6 +529,13 @@ function readSettings(
       `overrides.${id}`,
       { digest: canonical(o), shown: o.ignore === true ? 'ignore' : o.category },
     ]),
+    // a service of the company itself is only asked about, so who is one is a rule of the check
+    ...Object.entries({ ...config.flows?.http?.targets, ...config.flows?.targets })
+      .filter(([name, t]) => t.kind === 'own_service' && !isInnerAddress(name))
+      .map(([name, t]): [string, ScanSetting] => [
+        `flows.targets.${name}`,
+        { digest: canonical(t), shown: t.name },
+      ]),
   ];
   return {
     found: exists(file),
@@ -574,7 +583,7 @@ function hiddenFields(
   head: ReviewSnapshot,
   found: readonly DataMapField[],
   { base, config }: ReviewAgainst,
-): HiddenField[] {
+): Pick<ReviewSnapshot, 'hidden' | 'graveBefore'> {
   const asBefore: ResolvedConfig = { ...config, ...base.scanRules };
   const before = new Map(Object.entries(base.settings ?? {}));
   const after = new Map(Object.entries(head.settings ?? {}));
@@ -588,8 +597,11 @@ function hiddenFields(
   );
   const seen = found.filter((f) => !decided.has(f.id));
   const known = new Set([...head.map.fields, ...seen].map((f) => f.id));
-  const left = classifyFields(collectSchemaFields(asBefore).fields, asBefore).filter(
-    (f) => !known.has(f.id),
+  const byBase = classifyFields(collectSchemaFields(asBefore).fields, asBefore);
+  const left = byBase.filter((f) => !known.has(f.id));
+  const byHead = new Map(found.map((f) => [f.id, f.category]));
+  const graveBefore = byBase.filter(
+    (f) => GRAVE_CATEGORIES.has(f.category) && !GRAVE_CATEGORIES.has(byHead.get(f.id) ?? ''),
   );
   const lazily = (get: (path: string) => string | undefined) => {
     const cache = new Map<string, string | undefined>();
@@ -602,7 +614,7 @@ function hiddenFields(
   const earlier = lazily((path) => base.readFile(path));
   let markedFiles: string[] | undefined;
   const markedBefore = (): string[] => (markedFiles ??= base.markedFiles());
-  return left.flatMap((field): HiddenField[] => {
+  const hidden = left.flatMap((field): HiddenField[] => {
     const { file, line } = field.location;
     if (!hasMarker(now(file), line)) return [{ field, by: 'settings' }];
     const marked = (path: string, text: string | undefined): boolean =>
@@ -618,6 +630,7 @@ function hiddenFields(
       markedBefore().some((path) => marked(path, earlier(path)) && !marked(path, now(path)));
     return old ? [] : [{ field, by: 'marker' }];
   });
+  return { hidden, ...(graveBefore.length > 0 && { graveBefore }) };
 }
 
 // ---------------------------------------------------------------------------

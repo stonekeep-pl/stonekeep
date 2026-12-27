@@ -16,6 +16,7 @@ import { unreadCount, unreadReason } from './unread.js';
 import { CHANGE_POLICY_FILENAME, DECISION_PL } from './policy-file.js';
 import {
   CHANGE_KINDS,
+  GRAVE_CATEGORIES,
   type ChangeItem,
   type ChangeKind,
   type ChangeReview,
@@ -180,6 +181,11 @@ const CONTROL: readonly [RegExp, (m: RegExpExecArray, i: ChangeItem) => string][
   [/^prohibition:(.+)$/, (m) => `zakaz ${m[1] ?? ''}`],
   [/^exception:(.+)$/, (m) => `wyjątek ${m[1] ?? ''}`],
   [/^ai-recipient:(.+)$/, (m) => `odbiorca AI ${m[1] ?? ''}`],
+  [
+    /^config:flows\.targets\.(.+)$/,
+    (m) => `własna usługa ${m[1] ?? ''} w stonekeep.config.json (flows.targets)`,
+  ],
+  [/^config:(.+)$/, (m) => `ustawienie ${m[1] ?? ''} w stonekeep.config.json`],
   [/^rules:file$/, () => `plik ${CHANGE_POLICY_FILENAME}`],
   [/^rules:(?:organization|project)$/, () => 'zasady innego klienta lub projektu'],
 ];
@@ -250,9 +256,11 @@ function beforeAfter(i: ChangeItem, quote: Quote): string {
       : i.kind === 'meaning-changed'
         ? dataCategoryLabel('pl', v)
         : quote(v);
-  if (i.answer !== undefined)
+  if (i.answer !== undefined && i.kind === 'meaning-changed')
     return `typ pola zmienił się od odpowiedzi: ${typeName(i.before, quote)} → ${typeName(i.after, quote)}; wcześniejsza odpowiedź: ${quote(i.answer)}`;
   if (i.kind === 'exception-ended') return i.before ? `wyjątek był do ${i.before}` : '';
+  if (i.kind === 'control-changed' && i.before === undefined && i.after === undefined)
+    return 'zmieniono treść';
   if (i.kind === 'control-changed')
     return `było: ${i.before ? word(i.before) : 'brak'}, jest: ${i.after ? word(i.after) : 'brak'}`;
   if (i.before === undefined) return '';
@@ -290,8 +298,20 @@ function why(i: ChangeItem, quote: Quote): string {
   ];
   if (v.grave === true && i.decision === 'block')
     out.push(
-      `dane tej kategorii nie idą do nowego odbiorcy bez zapisanej decyzji; wpisz odbiorcę przy tym polu w stonekeep.policy.yaml (recipients, razem z celem i osobą odpowiedzialną) albo zapisz wyjątek w ${CHANGE_POLICY_FILENAME}: rule: ${i.kind}, to pole, ten odbiorca, osoba, powód i termin`,
+      `dane tej kategorii nie idą do nowego odbiorcy bez zapisanej decyzji; przy tym polu w stonekeep.policy.yaml wpisz cel (purpose), osobę odpowiedzialną (owner) i dokładnie takiego odbiorcę w recipients${i.recipient === undefined ? '' : `: ${quote(i.recipient)}`}; sam odbiorca nie wystarczy. Możesz też zapisać wyjątek w ${CHANGE_POLICY_FILENAME}: rule: ${i.kind}, to pole, ten odbiorca, osoba, powód i termin; wyjątek działa dopiero wtedy, gdy jest w wersji, z którą porównujesz`,
     );
+  if (i.answer !== undefined && i.kind !== 'meaning-changed')
+    out.push(
+      `decyzja w stonekeep.policy.yaml${i.isNewAnswer === true ? ', zapisana w tej samej zmianie' : i.isNewAnswer ? ' była wcześniej, a tego odbiorcę dopisano do niej dopiero w tej zmianie' : ''}: ${quote(i.answer)}`,
+    );
+  // the same data to an address in the code would stop: who approves this has to know why it did not
+  if (
+    i.sink === 'unknown' &&
+    i.decision === 'review' &&
+    v.because === i.kind &&
+    GRAVE_CATEGORIES.has(i.category ?? '')
+  )
+    out.push('z kodu nie widać, jaki to adres, więc program tylko pyta, a nie zatrzymuje');
   const e = i.accepted.exception ?? i.proposed.exception;
   if (e?.state === 'valid' && i.decision === 'show')
     out.push(`wyjątek do ${e.expiresOn}, odpowiada: ${quote(e.owner)}`);

@@ -2077,11 +2077,14 @@ export class Engine {
     const constant =
       declared?.by ??
       own.find((n) => /^[\p{L}_$][\p{L}\p{N}_$.]*$/u.test(n) && ADDRESS_NAME.test(n));
-    const host = left[0] ?? (hosts.length === 1 ? hosts[0] : undefined);
+    const outside = [...new Set(hosts.filter((h) => !isOwnHost(h)))];
+    const host =
+      left[0] ?? (hosts.length === 1 ? hosts[0] : outside.length === 1 ? outside[0] : undefined);
     return constant !== undefined
       ? {
           name: constant,
           ...(host && { host }),
+          ...(host === undefined && outside.length > 1 && { hosts: outside }),
           ...(declared && { declared: declared.name }),
           kind: 'unnamed',
           basis: 'constant_name',

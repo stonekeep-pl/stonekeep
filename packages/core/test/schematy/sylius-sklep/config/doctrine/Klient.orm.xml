@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping
+                                      http://doctrine-project.org/schemas/orm/doctrine-mapping.xsd">
+    <!-- Klient sklepu: rozszerza klienta Sylius o polskie numery. -->
+    <entity name="App\Entity\Customer\Klient" table="sylius_customer">
+        <field name="pesel" type="string" length="11" nullable="true">
+            <options>
+                <option name="comment">PESEL klienta, potrzebny do umowy ratalnej</option>
+            </options>
+        </field>
+        <field name="nip" column="nip" type="string" length="10" nullable="true"/>
+        <field name="numerKartyStalegoKlienta" column="nr_karty" type="string" length="16" nullable="true"/>
+        <embedded name="daneDoFaktury" class="App\Entity\Customer\FakturaDane" column-prefix="faktura_"/>
+        <one-to-many field="reklamacje" target-entity="App\Entity\Order\Reklamacja" mapped-by="klient"/>
+    </entity>
+</doctrine-mapping>

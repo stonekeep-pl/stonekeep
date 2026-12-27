@@ -1,4 +1,5 @@
 import { auth0Plugin } from './plugins/auth0.js';
+import { baselinkerPlugin } from './plugins/baselinker.js';
 import { fakturowniaPlugin } from './plugins/fakturownia.js';
 import { getresponsePlugin } from './plugins/getresponse.js';
 import { mailchimpPlugin } from './plugins/mailchimp.js';
@@ -54,6 +55,12 @@ export {
 } from './plugins/mailchimp.js';
 export { auth0Plugin, auth0ConfigSchema, type Auth0Config } from './plugins/auth0.js';
 export {
+  BASELINKER_READ_METHODS,
+  baselinkerPlugin,
+  baselinkerConfigSchema,
+  type BaselinkerConfig,
+} from './plugins/baselinker.js';
+export {
   getresponsePlugin,
   getresponseConfigSchema,
   type GetresponseConfig,
@@ -86,7 +93,8 @@ export function createDefaultRegistry(): ConnectorRegistry {
     .register(przelewy24Plugin)
     .register(mailchimpPlugin)
     .register(getresponsePlugin)
-    .register(fakturowniaPlugin);
+    .register(fakturowniaPlugin)
+    .register(baselinkerPlugin);
 }
 
 /** Instantiate the `saas:` entries of a connector config with env/file secrets. */

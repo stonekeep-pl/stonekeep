@@ -35,6 +35,8 @@ export interface Place extends Location {
   protection: Protection;
   /** Every step was followed. False: a function or a key on the way could not be read. */
   certain: boolean;
+  /** Written down by a person and not found in the code. */
+  isDeclared?: true | undefined;
 }
 
 /** One field that goes to one recipient, wherever that happens. */
@@ -239,9 +241,12 @@ export interface ChangeItem {
   after?: string | undefined;
   /**
    * For `meaning-changed` by the type of the column, with the types in `before` and `after`: the answer that
-   * was about the earlier type, in the words of `stonekeep.policy.yaml`.
+   * was about the earlier type, in the words of `stonekeep.policy.yaml`. For a new recipient of grave data:
+   * the purpose and the owner that let it pass, so that a reviewer sees what was written.
    */
   answer?: string | undefined;
+  /** This change wrote the answer, or only added the recipient to an answer that was there. */
+  isNewAnswer?: true | 'recipient' | undefined;
   /** False: part of the way could not be read. */
   certain?: boolean | undefined;
   /** For `unread-file`: why nobody has read it. */

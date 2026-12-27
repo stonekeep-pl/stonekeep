@@ -36,6 +36,7 @@ import {
   configSchema,
   copyBaseFiles,
   createDataMap,
+  fieldFinder,
   dateInZone,
   changedEnvAddresses,
   decodeSource,
@@ -423,7 +424,7 @@ export async function compareRevisions(root: string, options: CompareOptions): P
     notes.push(
       'Nowe pola do sprawdzenia rozstrzyga się tabelami, jednym wierszem w „overrides” na tabelę. Gotowe wiersze z nazwami kolumn pokazuje: stonekeep scan --dry-run --pytania. Wiersz dotyczy tylko kolumn, które wymienia, a nowa kolumna wróci jako pytanie.',
     );
-  const code = await codeTransfers(config, base, head.map, scope, changed, {
+  const code = await codeTransfers(config, base, head, scope, changed, {
     fields: checked.toCheck,
     tables: checked.notAssessed,
   });
@@ -790,7 +791,7 @@ interface CodeResult {
 async function codeTransfers(
   config: ResolvedConfig,
   base: ReviewWithVersions['base'],
-  headMap: DataMap,
+  head: ReviewWithVersions['head'],
   scope: Scope,
   changed: readonly ChangedFile[],
   unassessed: Unassessed,
@@ -830,8 +831,14 @@ async function codeTransfers(
       ],
     };
   const different = [...new Map(settings.map((s) => [JSON.stringify(s), s])).values()];
+  // what this change stops to call grave stays that until the change is accepted
+  const grave = head.graveBefore ?? [];
+  const isGrave = fieldFinder(grave);
+  const overrides = Object.fromEntries(
+    Object.entries(config.overrides).filter(([name]) => isGrave(name).length === 0),
+  );
   const map = createDataMap([
-    ...new Map([...base.map.fields, ...headMap.fields].map((f) => [f.id, f])).values(),
+    ...new Map([...base.map.fields, ...head.map.fields, ...grave].map((f) => [f.id, f])).values(),
   ]);
   let temp: string | undefined;
   try {
@@ -920,7 +927,7 @@ async function codeTransfers(
           noSchema: map.fields.length === 0,
           unassessed,
           ruleSet: config.ruleSet,
-          overrides: config.overrides,
+          overrides,
           exclude,
           first: first[side],
           always: first[side],

@@ -187,7 +187,7 @@ export const PL: ScanTexts = {
   passedRecord: (tables) =>
     `Kwoty, daty i podobne kolumny w tabelach o ludziach: ${tables}. Nie trzeba o nich decydować. Należą do osoby, której dotyczy wiersz, więc obejmuje je kopia danych i usunięcie. Jeśli któraś mówi coś więcej, nadaj jej kategorię w „overrides”.`,
   nothingRead:
-    'Nie odczytano żadnego schematu. Stonekeep czyta migracje SQL (.sql), Prismę (.prisma), encje TypeORM (.ts), JSON Schema i OpenAPI (.json, .yaml). Nie czyta modeli Django, Rails, Laravel ani Hibernate, ani Liquibase XML. Sprawdź ścieżkę i „exclude” w ustawieniach albo wyeksportuj schemat do SQL, dodaj go do projektu i uruchom polecenie jeszcze raz, np. „pg_dump --schema-only”, w Laravelu „php artisan schema:dump”, „manage.py sqlmigrate” albo „liquibase update-sql”',
+    'Nie odczytano żadnego schematu. Stonekeep czyta migracje SQL (.sql), Prismę (.prisma), encje TypeORM (.ts), Drizzle (.ts), migracje Laravela i encje Doctrine (.php), JSON Schema i OpenAPI (.json, .yaml). Nie czyta modeli Django, Rails ani Hibernate, ani Liquibase XML. Sprawdź ścieżkę i „exclude” w ustawieniach albo wyeksportuj schemat do SQL, dodaj go do projektu i uruchom polecenie jeszcze raz, np. „pg_dump --schema-only”, „manage.py sqlmigrate” albo „liquibase update-sql”',
   notWhole:
     'Skan nie obejmuje całego repozytorium: popraw pliki wymienione wyżej albo wpisz je w „exclude”. Do tego czasu „stonekeep scan” kończy się kodem 4, a „stonekeep check” błędem (z --allow-incomplete oba kodem 0).',
   partialMap: (kept) =>

@@ -1,0 +1,35 @@
+import { char, date, index, integer, pgEnum, pgTable, serial, text, varchar } from 'drizzle-orm/pg-core';
+import { klasy } from './klasy';
+import { znaczniki } from './wspolne';
+
+export const plec = pgEnum('plec', ['k', 'm']);
+
+// export const stara = pgTable('zakomentowana', { pesel: char('pesel', { length: 11 }) });
+
+export const uczniowie = pgTable(
+  'uczniowie',
+  {
+    id: serial('id').primaryKey(),
+    imie: varchar('imie', { length: 80 }).notNull(),
+    nazwisko: varchar('nazwisko', { length: 120 }).notNull(),
+    pesel: char('pesel', { length: 11 }).notNull().unique(),
+    dataUrodzenia: date('data_urodzenia'),
+    plec: plec('plec'),
+    adresZamieszkania: text('adres_zamieszkania'),
+    klasaId: integer('klasa_id').references(() => klasy.id),
+    orzeczenieONiepelnosprawnosci: text('orzeczenie_o_niepelnosprawnosci'),
+    ...znaczniki,
+  },
+  (t) => [index('uczniowie_nazwisko_idx').on(t.nazwisko)],
+);
+
+export const opiekunowie = pgTable('opiekunowie', (t) => ({
+  id: t.serial().primaryKey(),
+  uczenId: t
+    .integer('uczen_id')
+    .notNull()
+    .references(() => uczniowie.id, { onDelete: 'cascade' }),
+  imieINazwisko: t.varchar('imie_i_nazwisko', { length: 200 }),
+  telefon: t.varchar({ length: 20 }),
+  email: t.text(),
+}));

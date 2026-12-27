@@ -336,9 +336,11 @@ export function closeAudit(
       ? { by: file.closed.by, on: file.closed.on, results: file.closed.results }
       : file.previous;
   const next = { ...kept, ...(earlier !== undefined ? { previous: earlier } : {}) };
+  // one role, one spelling: the closing carries the role as the record of processing writes it
+  const signed = { ...who, by: typeof decides === 'string' ? decides : who.by };
   return {
     ...next,
-    closed: { ...who, covers: coversOf({ ...next, closed: who }), results: resultsOf(next) },
+    closed: { ...signed, covers: coversOf({ ...next, closed: signed }), results: resultsOf(next) },
   };
 }
 

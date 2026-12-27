@@ -137,11 +137,11 @@ Opis polecenia i źródeł prawa: [`packages/docs/dpia.md`](../../packages/docs/
 
 ## 6. Audyt
 
-Ten sam projekt ma też audyt ochrony danych: 56 punktów kontrolnych z RODO i z polskich ustaw oraz jeden
+Ten sam projekt ma też audyt ochrony danych: 58 punktów kontrolnych z RODO i z polskich ustaw oraz jeden
 punkt własny sklepu, przy każdym fakty z projektu i wynik podany przez człowieka. W przykładzie ocenia
 inspektor (rola `IOD`). Trzy punkty o samym inspektorze ocenia właściciel sklepu, żeby inspektor nie
 oceniał własnej pozycji. Właściciel odpowiada też raz na pytanie o zakres: sklep nie przetwarza danych
-dla innych firm, więc sześć dalszych punktów tego obszaru dostaje wynik „nie dotyczy” bez pytania.
+dla innych firm, więc osiem dalszych punktów tego obszaru dostaje wynik „nie dotyczy” bez pytania.
 Audyt kończy właściciel, bo to jego rolę rejestr czynności nazywa jako decydującą
 (`controller.decisionRole`); inspektorowi polecenie odmawia. Odpowiedzi są zmyślone tak samo jak firma.
 
@@ -153,31 +153,37 @@ stonekeep audyt ocen iod-pozycja spelnione --dowod "Inspektor opiniuje nowych do
 stonekeep audyt wlasny zlecenia-papierowe "Czy papierowe zlecenia NFZ leżą w zamkniętej szafie i czy są niszczone po okresie przechowywania?" --dlaczego "Umowa z oddziałem funduszu wymaga ochrony dokumentacji papierowej. Program widzi bazę danych, papieru nie." --zrodlo "umowa z oddziałem NFZ (przykład), część o ochronie dokumentacji" --role IOD
 stonekeep audyt ocen rola-przetwarzajacego nie-dotyczy --reason "Sklep przetwarza tylko dane własnych klientów i pacjentów; nie prowadzi systemów innych firm i nie ma dostępu do cudzych baz." --role "właściciel sklepu"
 stonekeep audyt ocen umowy-powierzenia niespelnione --role IOD
-stonekeep audyt ustalenie umowy-powierzenia "Dostawca hostingu przetwarza dane sklepu, a nie ma go wśród odbiorców w rejestrze i nie ma z nim umowy powierzenia." --waga duza --dzialanie "Zawrzeć umowę powierzenia z dostawcą hostingu i dopisać go do rejestru czynności." --odpowiada "właściciel sklepu" --termin 2027-01-31 --role IOD
+stonekeep audyt ustalenie umowy-powierzenia "Dostawca hostingu przetwarza dane sklepu, a nie ma go wśród odbiorców w rejestrze i nie ma z nim umowy powierzenia." --waga duza --dzialanie "Zawrzeć umowę powierzenia z dostawcą hostingu i dopisać go do rejestru czynności." --odpowiada "właściciel sklepu" --termin 2027-03-15 --role IOD
 # ... pozostałe punkty; pełna lista kroków jest w packages/cli/test/audyt-example.test.ts
 stonekeep audyt zakoncz --role "właściciel sklepu"
 stonekeep audyt przeglad --do 2027-12-22 --role "właściciel sklepu"
-# trzy tygodnie później: działanie wykonane, punkt oceniony ponownie, audyt zakończony jeszcze raz
-stonekeep audyt wykonano polityki-1 --dowod "Dokument zasad w wersji z 12 stycznia 2027 r. ma dzień przeglądu i wskazuje kierownika sklepu." --role IOD
-stonekeep audyt ocen polityki spelnione --dowod "Dokument „Zasady ochrony danych w sklepie” w wersji z 12 stycznia 2027 r.: dostęp, uprawnienia, naruszenia, żądania osób, dzień przeglądu i rola odpowiedzialna." --role IOD
+# pięć dni później: działanie wykonane, punkt oceniony ponownie, audyt zakończony jeszcze raz
+stonekeep audyt wykonano polityki-1 --dowod "Dokument zasad w wersji z 24 grudnia 2026 r. ma dzień przeglądu i wskazuje kierownika sklepu." --role IOD
+stonekeep audyt ocen polityki spelnione --dowod "Dokument „Zasady ochrony danych w sklepie” w wersji z 24 grudnia 2026 r.: dostęp, uprawnienia, naruszenia, żądania osób, dzień przeglądu i rola odpowiedzialna." --role IOD
 stonekeep audyt zakoncz --role "właściciel sklepu"
 stonekeep audyt raport -o audyt.html
 ```
 
 Raport ([`projekt/audyt.md`](projekt/audyt.md)) zaczyna się od jednego ekranu: co jest otwarte, które
 działania są po terminie, które punkty są niespełnione albo spełnione częściowo (pytaniem, nie kodem), kto
-audytował i kiedy. Nagłówek brzmi „Przegląd zakończony 2027-01-15, 2 działania w toku” i zaraz dodaje,
+audytował i kiedy. Nagłówek brzmi „Przegląd zakończony 2026-12-27, niespełnione: 1, działania w toku: 2” i zaraz dodaje,
 że to własny przegląd firmy, nie certyfikat. Nie ma w nim punktacji ani procentów. Dwa punkty mają wynik
-inny niż „spełnione” i działanie z terminem; osiem nie dotyczy sklepu, z uzasadnieniem, a sześć bierze
+inny niż „spełnione” i działanie z terminem; osiem nie dotyczy sklepu, z uzasadnieniem, a osiem bierze
 ten wynik z odpowiedzi o zakresie. Raport mówi też, że dróg danych w kodzie nie sprawdzono, bo nie podano
 raportu `stonekeep flows`, i porównuje wyniki z zakończeniem z 22 grudnia 2026 r.: jeden punkt jest
 lepiej, reszta bez zmian.
 
-Po zmianie z kroku 5 `stonekeep audyt sprawdz` kończy się kodem `1`: wynik z 5 marca 2027 r. jest
+Po zmianie z kroku 5 `stonekeep audyt sprawdz` kończy się kodem `1`: wynik z 20 marca 2027 r. jest
 w [`po-zmianie-audyt.txt`](po-zmianie-audyt.txt). Trzynaście odpowiedzi opiera się na faktach, które się
-zmieniły (nowe pole o zdrowiu, nowa kategoria danych, ocena skutków do przejrzenia), 44 zostają aktualne,
+zmieniły (nowe pole o zdrowiu, nowa kategoria danych, ocena skutków do przejrzenia), 46 zostaje aktualnych,
 a działanie `umowy-powierzenia-1` jest po terminie. Polecenie mówi też, że odpowiedź „spełnione” na
 punkt o wykonaniu oceny skutków stoi teraz wbrew faktowi. Raport nie mówi już „Przegląd zakończony”.
+
+Wpisy przykładu mają daty z grudnia 2026 r., więc `stonekeep audyt sprawdz` w katalogu `projekt` kończy się
+kodem `0` także na zegarze komputera, bez `--date`. Od 16 marca 2027 r. pokaże działanie
+`umowy-powierzenia-1` jako spóźnione (termin 15 marca 2027 r.), a po 31 marca 2027 r. także środek z oceny
+skutków: tak ma być, bo terminy w przykładzie są prawdziwymi dniami. Stan z dnia zakończenia odtwarza
+`stonekeep audyt sprawdz --date 2026-12-27`.
 
 Test `packages/cli/test/audyt-example.test.ts` wykonuje te polecenia i porównuje wynik z plikami przykładu.
 Opis polecenia i źródeł prawa: [`packages/docs/audyt.md`](../../packages/docs/audyt.md).

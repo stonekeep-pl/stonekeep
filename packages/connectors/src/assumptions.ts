@@ -29,6 +29,7 @@ const PU = 'https://developers.payu.com/europe';
 const P24 = 'https://developers.przelewy24.pl/index.php?en';
 const MC = 'https://mailchimp.com/developer/marketing';
 const GR = 'https://apireference.getresponse.com/open-api.json';
+const BL = 'https://api.baselinker.com/index.php';
 const FA = 'https://github.com/fakturownia/API/blob/master/README.md';
 
 type Row = [id: string, verdict: Verdict, source: string, text: string, note?: string];
@@ -779,6 +780,161 @@ export const ASSUMPTIONS: Readonly<Record<string, readonly Assumption[]>> = {
       'https://pomoc.fakturownia.pl/',
       'The help describes a function for erasing the data of a client',
       'The search of the help did not answer the question',
+    ],
+  ]),
+  baselinker: rows([
+    [
+      'address',
+      'confirmed',
+      BL,
+      'One address for everything: POST https://api.baselinker.com/connector.php with the form fields method and parameters (JSON)',
+    ],
+    [
+      'token_header',
+      'confirmed',
+      BL,
+      'The token goes into the header X-BLToken; a token in the body is deprecated',
+    ],
+    [
+      'token_reach',
+      'not_documented',
+      BL,
+      'A token can be limited to reading or to chosen methods',
+      'No page says so, so the token is taken to open everything: the connector sends three reading methods and a test fails on any other',
+    ],
+    [
+      'account',
+      'not_documented',
+      BL,
+      'A method says whose account the token belongs to',
+      'There is none in the index: the account stays unconfirmed',
+    ],
+    [
+      'no_sandbox',
+      'not_documented',
+      BL,
+      'There is no test address',
+      'The contract check only reads, and only an address made for it',
+    ],
+    ['limit', 'confirmed', BL, '100 requests a minute'],
+    [
+      'over_limit',
+      'not_documented',
+      BL,
+      'What the API answers above the limit',
+      'Any refusal stops the run and is shown with its code',
+    ],
+    [
+      'answer',
+      'confirmed',
+      BL,
+      'Every answer has status SUCCESS or ERROR; an error has error_code and error_message',
+    ],
+    [
+      'error_codes',
+      'not_documented',
+      BL,
+      'The codes for a wrong token, an unknown method and too many requests',
+      'No code is read as a meaning: every error stops the run',
+    ],
+    [
+      'sources',
+      'confirmed',
+      `${BL}?method=getOrderSources`,
+      "getOrderSources takes nothing and returns sources: shops and accounts, nobody's order",
+    ],
+    [
+      'by_email',
+      'confirmed',
+      `${BL}?method=getOrdersByEmail`,
+      'getOrdersByEmail takes email and returns orders with order_id',
+    ],
+    [
+      'by_email_reach',
+      'not_documented',
+      `${BL}?method=getOrdersByEmail`,
+      'It returns every order: unconfirmed and archived ones too, however many',
+      'Nothing found is never "nothing there", and the orders it may miss are a manual step',
+    ],
+    [
+      'address_compare',
+      'not_documented',
+      `${BL}?method=getOrders`,
+      'filter_email and getOrdersByEmail compare the whole address, whatever the letters',
+      'The address is searched as written and in small letters, and every order is compared here',
+    ],
+    [
+      'orders',
+      'confirmed',
+      `${BL}?method=getOrders`,
+      'getOrders takes filter_email, order_id, date_confirmed_from and get_unconfirmed_orders, and returns at most 100 orders',
+    ],
+    [
+      'paging',
+      'confirmed',
+      `${BL}?method=getOrders`,
+      'After a full page the next one starts at the last date_confirmed plus one second',
+    ],
+    [
+      'paging_same_second',
+      'not_documented',
+      `${BL}?method=getOrders`,
+      'A full page never ends inside one second',
+      'A full page from one second stops the run',
+    ],
+    [
+      'one_order',
+      'not_documented',
+      `${BL}?method=getOrders`,
+      'order_id returns that order whatever its state',
+      'An answer without exactly that order stops the run',
+    ],
+    [
+      'order_fields',
+      'confirmed',
+      `${BL}?method=getOrders`,
+      'An order holds email, phone, user_login, delivery_fullname, invoice_fullname and the addresses',
+    ],
+    [
+      'delete_orders',
+      'confirmed',
+      `${BL}?method=deleteOrders`,
+      'deleteOrders takes order_ids and returns deleted_order_ids; the connector never calls it',
+    ],
+    [
+      'delete_effect',
+      'not_documented',
+      `${BL}?method=deleteOrders`,
+      'Deleting an order is final and removes its invoice, receipt and shipment',
+      'Nothing is deleted: a manual step, and the request stays open',
+    ],
+    [
+      'overwrite',
+      'confirmed',
+      `${BL}?method=setOrderFields`,
+      'setOrderFields overwrites single personal fields of an order (email, phone, names, addresses, comments); only the fields sent are changed',
+      'A possible later step: emptying her data in an order that has to stay. Not built: that an empty value empties a field is said for custom fields only',
+    ],
+    [
+      'invoices',
+      'confirmed',
+      `${BL}?method=getInvoices`,
+      'An invoice is found by order_id and holds the name and address of the buyer; the index has no method that deletes one',
+      'Not read by the connector: a manual step',
+    ],
+    [
+      'returns',
+      'confirmed',
+      `${BL}?method=getOrderReturns`,
+      'A return is found by order_id and holds contact data and a bank account; no method deletes a return',
+      'Not read by the connector: a manual step',
+    ],
+    [
+      'crm',
+      'not_readable',
+      `${BL}?method=getCrmClients`,
+      'The CRM client methods and what they hold',
+      'Their pages were not read; named in the manual step',
     ],
   ]),
 };

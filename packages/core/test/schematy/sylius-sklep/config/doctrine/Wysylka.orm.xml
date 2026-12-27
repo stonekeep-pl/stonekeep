@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE doctrine-mapping [
+    <!ENTITY wspolne SYSTEM "wspolne-pola.xml">
+]>
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping">
+    <entity name="App\Entity\Order\Wysylka" table="app_wysylka">
+        <id name="id" type="integer"/>
+        &wspolne;
+        <field name="telefonOdbiorcy" type="string" length="20"/>
+    </entity>
+</doctrine-mapping>

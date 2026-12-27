@@ -64,6 +64,7 @@ export const EVIDENCE_KEYS = [
   'luki',
   'przetwarzajacy',
   'drogi',
+  'ai',
 ] as const;
 export type EvidenceKey = (typeof EVIDENCE_KEYS)[number];
 
@@ -93,8 +94,11 @@ export interface Control {
    * beside the answer; the person still decides.
    */
   against?: readonly (EvidenceKey | `${EvidenceKey}:${string}`)[];
-  /** Kinds of facts whose entries speak against "nie dotyczy": the thing is there. */
-  present?: readonly EvidenceKey[];
+  /**
+   * Kinds of facts whose entries speak against "nie dotyczy": the thing is there. `key:mark` takes
+   * only the entries of that mark (an activity that rests on consent).
+   */
+  present?: readonly (EvidenceKey | `${EvidenceKey}:${string}`)[];
   /**
    * The point is about the data protection officer. When the officer answers it, the officer judges
    * the officer's own position, and the report says so (Art. 38(6)).
@@ -146,6 +150,7 @@ export const CONTROLS: readonly Control[] = [
     evidence:
       'Zapis chwili i treści zgody (na przykład pole z datą zgody i wersją treści), link do wypisania w każdej wiadomości, opis tego, co dzieje się z danymi po wycofaniu.',
     facts: ['podstawy'],
+    present: ['podstawy:zgoda'],
     notApplicable: 'gdy żadna czynność nie opiera się na zgodzie',
   },
   {
@@ -159,6 +164,7 @@ export const CONTROLS: readonly Control[] = [
     evidence:
       'Widok formularzy ze zgodą: osobne pole wyboru dla każdej zgody, niezaznaczone z góry, z treścią obok; potwierdzenie, że zamówienie albo konto da się założyć bez zgody marketingowej.',
     facts: ['podstawy'],
+    present: ['podstawy:zgoda'],
     notApplicable: 'gdy żadna czynność nie opiera się na zgodzie',
   },
   {
@@ -209,7 +215,7 @@ export const CONTROLS: readonly Control[] = [
     legal: 'art. 24 ust. 1 i 2 RODO',
     question:
       'Czy macie spisane zasady ochrony danych w zakresie proporcjonalnym do tego, co przetwarzacie, i czy są one przeglądane?',
-    why: 'Administrator wdraża odpowiednie środki techniczne i organizacyjne, żeby przetwarzanie odbywało się zgodnie z rozporządzeniem i żeby móc to wykazać; środki te są w razie potrzeby poddawane przeglądom i uaktualniane. Polityki ochrony danych są wymagane, jeżeli jest to proporcjonalne w stosunku do czynności przetwarzania.',
+    why: 'Administrator wdraża odpowiednie środki techniczne i organizacyjne, żeby przetwarzanie odbywało się zgodnie z rozporządzeniem i żeby móc to wykazać, uwzględniając charakter, zakres, kontekst i cele przetwarzania oraz ryzyko naruszenia praw lub wolności osób o różnym prawdopodobieństwie i wadze zagrożenia; środki te są w razie potrzeby poddawane przeglądom i uaktualniane. To te okoliczności wyznaczają skalę: mały sklep nie potrzebuje tego samego co szpital. Polityki ochrony danych są wymagane, jeżeli jest to proporcjonalne w stosunku do czynności przetwarzania.',
     evidence:
       'Dokument z zasadami (kto ma dostęp, jak nadaje się uprawnienia, co robić przy naruszeniu, jak odpowiadać na żądania) z dniem ostatniego przeglądu.',
     facts: ['kategorie'],
@@ -382,10 +388,34 @@ export const CONTROLS: readonly Control[] = [
     kind: 'obowiazek',
     legal: 'art. 28 ust. 3 lit. a i ust. 10 RODO',
     question:
-      'Czy dane klientów przetwarzacie wyłącznie na ich udokumentowane polecenie i czy umiecie pokazać, skąd wynika każda operacja na tych danych?',
-    why: 'Umowa powierzenia przewiduje, że podmiot przetwarzający przetwarza dane wyłącznie na udokumentowane polecenie administratora. Podmiot przetwarzający, który sam określa cele i sposoby przetwarzania z naruszeniem rozporządzenia, jest uznawany za administratora tego przetwarzania. Gdy jego zdaniem polecenie narusza przepisy o ochronie danych, niezwłocznie informuje o tym administratora.',
+      'Czy dane klientów przetwarzacie wyłącznie na ich udokumentowane polecenie, także gdy dane mają trafić poza Europejski Obszar Gospodarczy, i czy umiecie pokazać, skąd wynika każda operacja na tych danych?',
+    why: 'Umowa powierzenia przewiduje, że podmiot przetwarzający przetwarza dane wyłącznie na udokumentowane polecenie administratora, co dotyczy też przekazywania danych do państwa trzeciego lub organizacji międzynarodowej, chyba że obowiązek taki nakłada na niego prawo Unii lub państwa członkowskiego; wtedy przed rozpoczęciem przetwarzania informuje administratora o tym obowiązku, o ile prawo tego nie zabrania. Podmiot przetwarzający, który sam określa cele i sposoby przetwarzania z naruszeniem rozporządzenia, jest uznawany za administratora tego przetwarzania. Narzędzie z serwerem poza EOG, do którego trafiają dane klienta (na przykład zewnętrzny system zgłoszeń albo usługa AI), to także przekazanie, które wymaga polecenia.',
     evidence:
-      'Umowy z klientami z zakresem powierzenia, zgłoszenia albo zlecenia, z których wynikają operacje na danych (na przykład numer zgłoszenia przy każdym wejściu na bazę produkcyjną), i zasada, co robi pracownik, gdy polecenia brakuje.',
+      'Umowy z klientami z zakresem powierzenia, zgłoszenia albo zlecenia, z których wynikają operacje na danych (na przykład numer zgłoszenia przy każdym wejściu na bazę produkcyjną), zasada, co robi pracownik, gdy polecenia brakuje, i lista narzędzi spoza EOG, do których trafiają dane klientów, z poleceniem albo zgodą klienta przy każdym.',
+    facts: ['przetwarzajacy'],
+  },
+  {
+    id: 'tajemnica-osob',
+    area: 'przetwarzajacy',
+    kind: 'obowiazek',
+    legal: 'art. 28 ust. 3 lit. b RODO',
+    question:
+      'Czy każda osoba, która u was ma dostęp do danych klientów, zobowiązała się do zachowania tajemnicy albo podlega ustawowemu obowiązkowi jej zachowania?',
+    why: 'Podmiot przetwarzający zapewnia, by osoby upoważnione do przetwarzania danych osobowych zobowiązały się do zachowania tajemnicy lub by podlegały odpowiedniemu ustawowemu obowiązkowi zachowania tajemnicy. Dotyczy to także współpracowników na umowach cywilnych i podwykonawców jednoosobowych, nie tylko pracowników.',
+    evidence:
+      'Lista osób z dostępem do danych klientów i przy każdej podpisane zobowiązanie do zachowania tajemnicy (albo zapis w umowie) z dniem; sposób, w jaki zobowiązanie podpisuje nowa osoba, zanim dostanie dostęp.',
+    facts: ['przetwarzajacy'],
+  },
+  {
+    id: 'audyt-klienta',
+    area: 'przetwarzajacy',
+    kind: 'obowiazek',
+    legal: 'art. 28 ust. 3 lit. h i akapit drugi RODO',
+    question:
+      'Czy umiecie pokazać klientowi, że spełniacie obowiązki podmiotu przetwarzającego, i umożliwić mu audyt, a gdy jego polecenie waszym zdaniem narusza przepisy, czy mu o tym mówicie?',
+    why: 'Podmiot przetwarzający udostępnia administratorowi wszelkie informacje niezbędne do wykazania spełnienia obowiązków z art. 28 oraz umożliwia administratorowi lub audytorowi upoważnionemu przez administratora przeprowadzanie audytów, w tym inspekcji, i przyczynia się do nich. W związku z tym obowiązkiem niezwłocznie informuje administratora, jeżeli jego zdaniem wydane mu polecenie stanowi naruszenie rozporządzenia lub innych przepisów Unii lub państwa członkowskiego o ochronie danych.',
+    evidence:
+      'Zestaw informacji, które dostaje klient na żądanie (opis środków, lista podwykonawców, wynik ostatniego przeglądu); tryb i warunki audytu u was zapisane w umowach; zasada, kto i jak zgłasza klientowi polecenie, które wygląda na niezgodne z przepisami, z przykładem albo wzorem takiej wiadomości.',
     facts: ['przetwarzajacy'],
   },
   {
@@ -525,7 +555,9 @@ export const CONTROLS: readonly Control[] = [
     why: 'Osoba ma prawo nie podlegać takiej decyzji. Zakaz nie ma zastosowania tylko w trzech przypadkach: decyzja jest niezbędna do zawarcia lub wykonania umowy z tą osobą (lit. a), jest dozwolona prawem Unii lub państwa członkowskiego, które przewiduje właściwe środki ochrony (lit. b), albo opiera się na wyraźnej zgodzie (lit. c). Prawnie uzasadniony interes takim wyjątkiem nie jest. Przy lit. a i c administrator zapewnia co najmniej prawo do interwencji ludzkiej, do wyrażenia własnego stanowiska i do zakwestionowania decyzji; przy lit. b środki ochrony przewiduje przepis. Decyzje te nie mogą opierać się na danych szczególnych kategorii, chyba że zachodzi art. 9 ust. 2 lit. a lub g.',
     evidence:
       'Lista decyzji podejmowanych bez udziału człowieka (na przykład automatyczna odmowa płatności odroczonej, blokada konta) z wyjątkiem z art. 22 ust. 2 przy każdej i opisem, jak osoba może poprosić o sprawdzenie przez człowieka; albo zapis sprawdzenia, że takich decyzji nie ma.',
-    facts: [],
+    // data that the code sends to an AI service decides nothing by itself; it is where such decisions start
+    facts: ['ai'],
+    present: ['ai'],
     notApplicable: 'gdy sprawdzono, że firma nie podejmuje takich decyzji',
   },
 
@@ -768,6 +800,7 @@ export const CONTROLS: readonly Control[] = [
     evidence:
       'Dla każdego dostawcy: państwo przetwarzania i podstawa przekazania (decyzja Komisji, standardowe klauzule z dniem zawarcia) albo zapis, że dane nie opuszczają EOG.',
     facts: ['przekazania', 'odbiorcy', 'drogi'],
+    present: ['przekazania'],
     against: ['przekazania'],
   },
 

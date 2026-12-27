@@ -80,11 +80,12 @@ async function answerAll(except: readonly string[] = [], role = 'IOD'): Promise<
 const close = (role = 'właściciel sklepu') => audyt('zakoncz', '--role', role);
 
 describe('the catalogue', () => {
-  it('has 56 points, each with a provision, a reason and what counts as evidence', () => {
+  it('has 58 points, each with a provision, a reason and what counts as evidence', () => {
     // 48 of the second round; two about the officer's contact became one with the third; ten came:
     // the firm as a processor, purpose limitation, bundled consent, objection, prior consultation,
     // production data in tests
-    expect(ids.length).toBe(56);
+    // and two of the processor's side: people bound to confidentiality, letting the client audit
+    expect(ids.length).toBe(58);
     expect(ids).not.toContain('iod-zawiadomienie-uodo');
     expect(ids).not.toContain('iod-dane-na-stronie');
     // one point of scope at most in an area, and it comes first
@@ -457,7 +458,7 @@ describe('finishing', () => {
     const report = (await audyt('raport')).out;
     // the headline is a day and what is still being done, with the sentence that it is no certificate
     expect(report).toContain(
-      '**Przegląd zakończony 2026-12-22, 1 działanie w toku.** To własny przegląd firmy, nie certyfikat i nie poświadczenie zgodności z przepisami.',
+      '**Przegląd zakończony 2026-12-22, niespełnione: 0, działania w toku: 1.** To własny przegląd firmy, nie certyfikat i nie poświadczenie zgodności z przepisami.',
     );
     expect(report).not.toContain('Audyt zakończony');
     const html = (await audyt('raport', '--format', 'html')).out;
@@ -465,9 +466,13 @@ describe('finishing', () => {
     expect(html).toContain('<div class="fin"');
     expect(html).not.toContain('class="state');
     expect(html).toContain('To własny przegląd firmy, nie certyfikat');
-    expect(audit.openWords(0)).toBe('bez działań w toku');
-    expect(audit.openWords(3)).toBe('3 działania w toku');
-    expect(audit.openWords(5)).toBe('5 działań w toku');
+    // a review can be finished with points that are not met: the headline counts them
+    expect(audit.finishedWord('2026-12-22', 15, 30, 0)).toBe(
+      'Przegląd zakończony 2026-12-22, niespełnione: 15, działania w toku: 30',
+    );
+    expect(audit.finishedWord('2026-12-22', 2, 3, 1)).toBe(
+      'Przegląd zakończony 2026-12-22, ale 1 działanie naprawcze jest po terminie; niespełnione: 2, działania w toku: 3',
+    );
   });
 
   it('is closed by the role that decides for the controller, as the record names it', async () => {
@@ -1000,13 +1005,12 @@ describe('the first screen of the report', () => {
     await finding('okresy', 'srednia', '2027-01-10');
     await close();
     expect((await on('2027-01-10', 'raport')).out).toContain(
-      '**Przegląd zakończony 2026-12-22, 1 działanie w toku.**',
+      '**Przegląd zakończony 2026-12-22, niespełnione: 1, działania w toku: 1.**',
     );
     const md = (await on('2027-01-11', 'raport')).out;
     expect(md).toContain(
-      '**Przegląd zakończony 2026-12-22, ale 1 działanie naprawcze jest po terminie.**',
+      '**Przegląd zakończony 2026-12-22, ale 1 działanie naprawcze jest po terminie; niespełnione: 1, działania w toku: 0.**',
     );
-    expect(md).not.toContain('działanie w toku.**');
     expect(md).toContain(
       '- **Po terminie:** 1 działanie naprawcze jest po terminie\n  - Naprawić okresy.',
     );
@@ -1112,15 +1116,24 @@ describe('who judges whom', () => {
       'Inspektor ochrony danych',
       'inspektorka ochrony danych',
       'DPO',
-      // the reading is the one of `stonekeep dpia` (stamps.ts): any spelling, and wide on purpose,
-      // so an inspector of another kind is taken for the officer rather than the officer for nobody
+      // the reading is the one of `stonekeep dpia` (stamps.ts): any spelling of a clear form
       'I.O.D.',
       'I O D',
+      'IODO',
+      'inspektor danych osobowych',
       'Data Protection Officer',
-      'inspektor BHP',
     ])
       expect(audit.isOfficerRole(role), role).toBe(true);
-    for (const role of ['właściciel sklepu', 'audytor', 'periodyk', 'kierownik działu IODyny'])
+    // an inspector of another kind is not the officer, and the bare word is not known to be
+    for (const role of [
+      'właściciel sklepu',
+      'audytor',
+      'periodyk',
+      'kierownik działu IODyny',
+      'inspektor BHP',
+      'kierownik i inspektor BHP',
+      'inspektor',
+    ])
       expect(audit.isOfficerRole(role), role).toBe(false);
     const about = audit.CONTROLS.filter((c) => c.aboutOfficer === true).map((c) => c.id);
     expect(about).toEqual(['iod-wyznaczenie', 'iod-kontakt', 'iod-pozycja']);
@@ -1268,7 +1281,7 @@ describe('points of the firm', () => {
     expect((await close()).code).toBe(0);
     const md = (await audyt('raport')).out;
     expect(md).toContain('### Punkty własne firmy');
-    expect(md).toContain('57, w tym własnych 1');
+    expect(md).toContain('59, w tym własnych 1');
     // an answered point stays in the audit
     const gone = await audyt('wlasny', 'kopie-papierowe', '--usun', '--role', 'IOD');
     expect(gone.code).toBe(2);
@@ -1401,7 +1414,7 @@ describe('the audit before this one', () => {
     // before the new closing the comparison is with the last closing
     const open = (await on(D2, 'raport')).out;
     expect(open).toContain(
-      'z dnia 2026-12-22: lepiej 1, gorzej 1, nowe 1, zmiana zakresu 1, bez zmian 53',
+      'z dnia 2026-12-22: lepiej 1, gorzej 1, nowe 1, zmiana zakresu 1, bez zmian 55',
     );
     expect(await on(D2, 'zakoncz', '--role', 'właściciel sklepu')).toMatchObject({ code: 0 });
     const md = (await on(D2, 'raport')).out;
@@ -1414,7 +1427,7 @@ describe('the audit before this one', () => {
     expect(md).toMatch(
       /\*\*Zmiana zakresu[^\n]*\n\n- [^\n]*\(cookies\): z „nie dotyczy” na „spełnione”/,
     );
-    expect(md).toContain('Bez zmiany wyniku: 53.');
+    expect(md).toContain('Bez zmiany wyniku: 55.');
     const json = JSON.parse((await on(D2, 'sprawdz', '--json')).out) as {
       comparison: { base: { on: string }; better: string[]; worse: string[]; new: string[] };
     };
@@ -1611,7 +1624,7 @@ describe('days of entries', () => {
     const early = await on('2020-01-01', 'zakoncz', '--role', 'właściciel sklepu');
     // seen from that day every answer lies in the future: nothing to close, and the message says why
     expect(early.code).toBe(4);
-    expect(early.err).toContain('odpowiedzi z datą późniejszą niż dzień polecenia (56)');
+    expect(early.err).toContain('odpowiedzi z datą późniejszą niż dzień polecenia (58)');
     expect(early.err).not.toContain('starsze niż projekt');
     expect(read()).not.toContain('closed:');
     const done = await on(
@@ -2073,7 +2086,7 @@ describe('the firm as a processor', () => {
   );
 
   it('a shop answers once: "not applicable" at the first point of the area answers the others', async () => {
-    expect(others).toHaveLength(6);
+    expect(others).toHaveLength(8);
     const scope = await audyt(
       'ocen',
       'rola-przetwarzajacego',
@@ -2098,7 +2111,7 @@ describe('the firm as a processor', () => {
     expect((await close()).code).toBe(0);
     const report = (await audyt('raport')).out;
     expect(report).toContain(
-      'Wynik „nie dotyczy” z jednej odpowiedzi o zakresie (rola-przetwarzajacego) ma 6 z nich',
+      'Wynik „nie dotyczy” z jednej odpowiedzi o zakresie (rola-przetwarzajacego) ma 8 z nich',
     );
     expect(report).toContain(
       'z odpowiedzi na punkt `rola-przetwarzajacego`, która dotyczy całego obszaru',
@@ -2130,7 +2143,7 @@ describe('the firm as a processor', () => {
     );
     const check = await audyt('sprawdz');
     expect(check.code).not.toBe(0);
-    expect(check.out).toContain('Brak odpowiedzi (5)');
+    expect(check.out).toContain('Brak odpowiedzi (7)');
   });
 
   it('the guide asks the question of scope first and does not ask the rest', async () => {
@@ -2144,7 +2157,7 @@ describe('the firm as a processor', () => {
     expect(r.code).toBe(0);
     expect(r.asked).toHaveLength(typed.length);
     expect(r.out).toContain(
-      'odpowiedź „nie dotyczy” zamyka pozostałe 6 punktów obszaru, czyli 12 pytań mniej',
+      'odpowiedź „nie dotyczy” zamyka pozostałe 8 punktów obszaru, czyli 16 pytań mniej',
     );
     expect(r.out).toContain('O nie program już nie zapyta');
   });
@@ -2183,9 +2196,12 @@ describe('the format of the file', () => {
       'konsultacje-uprzednie',
       'dane-produkcyjne-w-testach',
     ];
+    expect(now.controls['decyzje-automatyczne']?.seen).toHaveProperty('ai');
     const seenV1 = (seen: Record<string, string>) =>
       Object.fromEntries(
-        Object.entries(seen).filter(([key]) => key !== 'nierozpoznane' && key !== 'drogi'),
+        Object.entries(seen).filter(
+          ([key]) => key !== 'nierozpoznane' && key !== 'drogi' && key !== 'ai',
+        ),
       );
     const controls = Object.fromEntries(
       Object.entries(now.controls)
@@ -2274,5 +2290,199 @@ describe('the format of the file', () => {
     const newer = await audyt('sprawdz');
     expect(newer.code).toBe(2);
     expect(newer.err).toContain('ma format 3, a ta wersja programu czyta formaty 1 i 2');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The last round
+
+describe('"not applicable" against what the project shows', () => {
+  it('a transfer in the record, an activity on consent and data sent to an AI service are named', async () => {
+    put(
+      'stonekeep.ropa.yaml',
+      read('stonekeep.ropa.yaml').replace(
+        'recipients: []\n',
+        'recipients: [Platforma mailingowa]\n    transfers:\n      - country: USA\n        safeguard: standardowe klauzule umowne\n',
+      ),
+    );
+    const transfer = await audyt(
+      'ocen',
+      'przekazania',
+      'nie-dotyczy',
+      '--reason',
+      'Dane nie opuszczają Europejskiego Obszaru Gospodarczego.',
+      '--role',
+      'IOD',
+    );
+    expect(transfer.code).toBe(0);
+    expect(transfer.err).toContain(
+      'wynik „nie dotyczy”, a fakty z projektu (przekazania do państw trzecich w rejestrze) pokazują: „newsletter: USA; zabezpieczenie: standardowe klauzule umowne”',
+    );
+    for (const id of ['zgoda', 'zgoda-oddzielona']) {
+      const consent = await audyt(
+        'ocen',
+        id,
+        'nie-dotyczy',
+        '--reason',
+        'Sklep nie zbiera zgód od klientów.',
+        '--role',
+        'IOD',
+      );
+      expect(consent.code, id).toBe(0);
+      expect(consent.err, id).toContain(
+        'wynik „nie dotyczy”, a fakty z projektu (cele i podstawy prawne w rejestrze) pokazują: „newsletter: wysyłka newslettera; podstawa:',
+      );
+      // only the activity that rests on consent is named, not every activity
+      expect(consent.err, id).not.toContain('zamowienia:');
+    }
+    const path = (kind: string, name: string) => ({
+      sink: { recipient: { kind, name }, location: { file: 'src/ocena.js', line: 12 } },
+      source: { fieldIds: ['klienci.email'], entity: 'klienci', field: 'email' },
+    });
+    put(
+      'drogi.json',
+      JSON.stringify({
+        kind: 'possible_paths',
+        findings: [path('ai_service', 'Model językowy'), path('external_service', 'Kurier')],
+        coverage: { unread: [], unsupported: [], gaps: [] },
+      }),
+    );
+    const why = ['--reason', 'Każdą decyzję o kliencie podejmuje pracownik.', '--role', 'IOD'];
+    // without the report the program knows nothing about the code, and says nothing against
+    const blind = await audyt('ocen', 'decyzje-automatyczne', 'nie-dotyczy', ...why);
+    expect(blind.err).not.toContain('fakty z projektu');
+    const seen = await audyt(
+      'ocen',
+      'decyzje-automatyczne',
+      'nie-dotyczy',
+      ...why,
+      '--drogi',
+      'drogi.json',
+    );
+    expect(seen.code).toBe(0);
+    expect(seen.err).toContain(
+      'wynik „nie dotyczy”, a fakty z projektu (dane wysyłane z kodu do usług sztucznej inteligencji) pokazują: „klienci.email -> ai_service: Model językowy”',
+    );
+    expect(seen.err).not.toContain('Kurier');
+    const point = (await audyt('punkt', 'decyzje-automatyczne', '--drogi', 'drogi.json')).out;
+    expect(point).toContain('Fakt: Dane wysyłane z kodu do usług sztucznej inteligencji (1):');
+    const report = (await audyt('raport', '--drogi', 'drogi.json')).out;
+    expect(report).toMatch(/\*\*Odpowiedzi wbrew faktom z projektu:\*\* 4\./);
+    // a way to a courier is no reason to ask about automated decisions again; a second AI service is
+    put(
+      'drogi2.json',
+      JSON.stringify({
+        kind: 'possible_paths',
+        findings: [
+          path('ai_service', 'Model językowy'),
+          path('external_service', 'Kurier'),
+          path('external_service', 'Drugi kurier'),
+        ],
+        coverage: { unread: [], unsupported: [], gaps: [] },
+      }),
+    );
+    const courier = (await audyt('sprawdz', '--tylko-zmiany', '--drogi', 'drogi2.json')).out;
+    expect(courier).not.toContain('! decyzje-automatyczne');
+    put(
+      'drogi3.json',
+      JSON.stringify({
+        kind: 'possible_paths',
+        findings: [path('ai_service', 'Model językowy'), path('ai_service', 'Ocena ryzyka')],
+        coverage: { unread: [], unsupported: [], gaps: [] },
+      }),
+    );
+    const ai = await audyt('sprawdz', '--tylko-zmiany', '--drogi', 'drogi3.json');
+    expect(ai.code).toBe(1);
+    expect(ai.out).toContain('! decyzje-automatyczne');
+    // the answers that fit the facts get no such word
+    cpSync(join(example, 'stonekeep.ropa.yaml'), join(dir, 'stonekeep.ropa.yaml'));
+    const none = await audyt(
+      'ocen',
+      'przekazania',
+      'nie-dotyczy',
+      '--reason',
+      'Dane nie opuszczają Europejskiego Obszaru Gospodarczego.',
+      '--role',
+      'IOD',
+    );
+    expect(none.err).not.toContain('fakty z projektu');
+  });
+});
+
+describe('an inspector of another kind', () => {
+  it('is not the data protection officer: no warning and no sentence about judging oneself', async () => {
+    const answer = (role: string) =>
+      audyt(
+        'ocen',
+        'iod-pozycja',
+        'spelnione',
+        '--dowod',
+        'Opis pozycji inspektora.',
+        '--role',
+        role,
+      );
+    const bhp = await answer('kierownik i inspektor BHP');
+    expect(bhp).toMatchObject({ code: 0, err: '' });
+    expect((await audyt('raport')).out).not.toContain('ocenił sam inspektor');
+    // the bare word: written, with a warning that says what the program cannot tell; the report claims nothing
+    const bare = await answer('inspektor');
+    expect(bare.code).toBe(0);
+    expect(bare.err).toContain('rola „inspektor” nie mówi, czego inspektor');
+    expect((await audyt('raport')).out).not.toContain('ocenił sam inspektor');
+    const officer = await answer('inspektor danych osobowych');
+    expect(officer.err).toContain('To ocena własnej pozycji');
+    expect((await audyt('raport')).out).toContain('art. 38 ust. 6');
+  });
+
+  it('may be the role that decides; the data protection officer may not, the bare word with a warning', async () => {
+    const decides = (role: string) => run(['dpia', 'decyduje', role]);
+    const bhp = await decides('kierownik i inspektor BHP');
+    expect(bhp).toMatchObject({ code: 0, err: '' });
+    expect(read('stonekeep.ropa.yaml')).toContain('decisionRole: kierownik i inspektor BHP');
+    for (const role of ['IODO', 'inspektor ochrony danych', 'Inspektor Danych Osobowych']) {
+      const refused = await decides(role);
+      expect(refused.code, role).toBe(2);
+      expect(refused.err, role).toContain('to inspektor ochrony danych');
+    }
+    expect(read('stonekeep.ropa.yaml')).toContain('decisionRole: kierownik i inspektor BHP');
+    const bare = await decides('inspektor');
+    expect(bare.code).toBe(0);
+    expect(bare.err).toContain('rola „inspektor” nie mówi, czego inspektor');
+  });
+});
+
+describe('the role of a closing', () => {
+  it('is written as the record of processing spells it, however it was typed', async () => {
+    await answerAll();
+    const closed = await close('WŁAŚCICIEL   sklepu');
+    expect(closed.code).toBe(0);
+    expect(closed.out).toContain('Przegląd zakończony (właściciel sklepu, 2026-12-22)');
+    expect(read()).toMatch(/closed:\n\s+by: właściciel sklepu\n/);
+    expect((await audyt('sprawdz')).code).toBe(0);
+    expect((await audyt('raport')).out).toContain('Zakończenie: właściciel sklepu, 2026-12-22');
+  });
+});
+
+describe('the processor area after the last round', () => {
+  it('has points for confidentiality and for the audit by the client, worded from the article', () => {
+    const by = (id: string) => audit.CONTROLS.find((c) => c.id === id);
+    expect(by('tajemnica-osob')).toMatchObject({
+      area: 'przetwarzajacy',
+      kind: 'obowiazek',
+      legal: 'art. 28 ust. 3 lit. b RODO',
+    });
+    expect(by('audyt-klienta')?.legal).toBe('art. 28 ust. 3 lit. h i akapit drugi RODO');
+    // the duty to say that an instruction is unlawful stands with (h), not with (a)
+    expect(by('audyt-klienta')?.why).toContain(
+      'niezwłocznie informuje administratora, jeżeli jego zdaniem',
+    );
+    expect(by('polecenia-klienta')?.why).not.toContain('jego zdaniem');
+    expect(by('polecenia-klienta')?.why).toContain(
+      'co dotyczy też przekazywania danych do państwa trzeciego lub organizacji międzynarodowej',
+    );
+    // what scales the measures of Art. 24(1) for a small firm
+    expect(by('polityki')?.why).toContain(
+      'uwzględniając charakter, zakres, kontekst i cele przetwarzania oraz ryzyko naruszenia praw lub wolności osób',
+    );
   });
 });

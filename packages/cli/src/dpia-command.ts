@@ -25,6 +25,7 @@ import {
   readDataMap,
   readPolicy,
   readRopaFile,
+  stamps,
   transparency as t,
   writeFileAtomic,
   type PathReport,
@@ -1012,6 +1013,8 @@ function cmdDecides(c: Ctx, args: readonly string[]): number {
   const text = readFileSync(path, 'utf8');
   const before = /^ {2}decisionRole:\s*['"]?([^'"\n#]+?)['"]?\s*(?:#.*)?$/m.exec(text)?.[1];
   writeFileAtomic(path, d.withDecisionRole(text, args[0] ?? '', path));
+  // the bare word may or may not be the data protection officer: written, and said
+  if (stamps.isBareInspector(args[0] ?? '')) c.io.stderr(`uwaga: ${stamps.BARE_INSPECTOR_PL}\n`);
   c.io.stdout(
     `Zapisano w ${shown(c, path)} (controller.decisionRole): w imieniu administratora decyduje rola „${(args[0] ?? '').trim()}”.\n` +
       (before !== undefined

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   dayProblem,
   dayProblemPl,
+  isBareInspector,
   isOfficerRole,
   newestDay,
   roleKey,
@@ -30,18 +31,36 @@ describe('roles', () => {
       'DPO',
       'd.p.o',
       'ABI',
-      'inspektor',
+      'IODO',
       'Inspektor Ochrony Danych',
       'inspektorka ochrony danych',
+      'zastępca inspektora ochrony danych',
+      'inspektor danych osobowych',
+      'inspektor ds. ochrony danych',
       'Data Protection Officer',
       'data-protection-officer',
       'Datenschutzbeauftragter',
       'Datenschutzbeauftragte',
-      'Inspector',
     ])
       expect(isOfficerRole(role), role).toBe(true);
     for (const role of ['właściciel sklepu', 'zarząd', 'kierownik apteki', 'programista', 'period'])
       expect(isOfficerRole(role), role).toBe(false);
+  });
+
+  it('an inspector of another kind is the officer of nobody, and the bare word is only a doubt', () => {
+    for (const role of [
+      'inspektor BHP',
+      'kierownik i inspektor BHP',
+      'inspektor nadzoru budowlanego',
+      'inspektor baz danych',
+      'inspektor',
+      'Inspector',
+    ])
+      expect(isOfficerRole(role), role).toBe(false);
+    for (const role of ['inspektor', 'Inspektorka', ' INSPEKTOR ', 'Inspector'])
+      expect(isBareInspector(role), role).toBe(true);
+    for (const role of ['inspektor BHP', 'IOD', 'inspektor ochrony danych', 'właściciel'])
+      expect(isBareInspector(role), role).toBe(false);
   });
 });
 

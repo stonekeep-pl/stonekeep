@@ -442,9 +442,9 @@ describe('policyGaps', () => {
     const policy = parsePolicy(
       `version: 1
 fields:
-  users.old: {purpose: x, owner: y, activity: brak}
-  users.email: {purpose: x, owner: y, activity: konta}
-  users.phone: {purpose: x, activity: zniknela}
+  users.old: {purpose: dostawa, owner: sklep, activity: brak}
+  users.email: {purpose: dostawa, owner: sklep, activity: konta}
+  users.phone: {purpose: dostawa, activity: zniknela}
 exceptions:
   - {field: users.ghost, rule: field-added, reason: r, approvedBy: zespół, expiresOn: 2026-12-31}
   - {field: users.gone, rule: field-removed, reason: r, approvedBy: zespół, expiresOn: 2026-12-31}

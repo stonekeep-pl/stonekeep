@@ -147,8 +147,40 @@ fields:
     );
     const { code, out } = await first.run('pr', '--base', 'start');
     expect(out).not.toContain('[zablokuj] Nowy odbiorca danych: „klienci.pesel”');
-    expect(out).toContain('„klienci.pesel”');
+    // who reads only the output sees what let it pass, and that the same change wrote it
+    expect(out).toContain(
+      'decyzja w stonekeep.policy.yaml, zapisana w tej samej zmianie: „cel: weryfikacja wieku, odpowiada: właścicielka sklepu”',
+    );
+    expect(out).toMatch(
+      /„klienci\.pesel”[^\n]*api\.analityka-probna\.example[^\n]*src\/analityka\.ts:5/,
+    );
     expect(code).toBe(0);
+  });
+
+  it.each([
+    ['alone', ''],
+    ['with an empty purpose and owner', '    purpose:\n    owner:\n'],
+    ['with a purpose and no owner', '    purpose: dostawa\n    owner:\n'],
+    ['with answers that decide nothing', '    purpose: nie ustalono\n    owner: nie ustalono\n'],
+    ['with a sign', '    purpose: "-"\n    owner: "?"\n'],
+    ['with a letter', '    purpose: x\n    owner: xxx\n'],
+    ['with a character that nobody sees', '    purpose: "\\u200b"\n    owner: "\\u200b"\n'],
+    ['with n/d', '    purpose: n/d\n    owner: nd\n'],
+    ['with TODO', '    purpose: TODO\n    owner: do ustalenia\n'],
+    ['with another way to say nothing', '    purpose: Nie ustalono jeszcze\n    owner: nie wiem\n'],
+  ])('the recipient %s is no decision: it still stops', async (_, answers) => {
+    first.write(
+      'stonekeep.policy.yaml',
+      `version: 1
+fields:
+  klienci.pesel:
+${answers}    recipients: [api.analityka-probna.example]
+`,
+    );
+    const { code, out } = await first.run('pr', '--base', 'start');
+    expect(out).toContain('[zablokuj] Nowy odbiorca danych: „klienci.pesel”');
+    expect(out).toContain('sam odbiorca nie wystarczy');
+    expect(code).toBe(1);
   });
 
   it('an exception in the rules of the base for this field and this recipient lets it through', async () => {
@@ -171,6 +203,181 @@ fields:
     const { code, out } = await r.run('pr', '--base', 'start');
     expect(code).toBe(1);
     expect(out).toContain('[zablokuj] Nowy odbiorca danych: „klienci.pesel”');
+  }, 120_000);
+});
+
+describe('ways round the stop that one person can take', () => {
+  const HOST = 'api.analityka-probna.example';
+  const STOP = '[zablokuj] Nowy odbiorca danych: „klienci.pesel”';
+  const after = async (files: Record<string, string>, before: Record<string, string> = {}) => {
+    const r = await shop(before);
+    for (const [path, text] of Object.entries(files)) r.write(path, text);
+    await r.run('scan');
+    r.commit('zmiana');
+    return r.run('pr', '--base', 'start');
+  };
+  const settings = (more: object): string =>
+    JSON.stringify({ minConfidence: 0.5, exclude: [], overrides: {}, flows: {}, ...more });
+  const BARE = `version: 1\nfields:\n  klienci.pesel:\n    recipients: [${HOST}]\n`;
+
+  it.each([
+    [
+      'an own function with the address as a parameter',
+      {
+        'src/http.ts': `export async function wyslij(url: string, dane: unknown): Promise<void> {
+  await fetch(url, { method: 'POST', body: JSON.stringify(dane) });
+}
+`,
+        'src/analityka.ts': ANALYTICS.replace(
+          "import { pool } from './db';",
+          "import { pool } from './db';\nimport { wyslij } from './http';",
+        ).replace(
+          /await fetch\('([^']+)', \{[\s\S]*?\n {2}\}\);/,
+          "await wyslij('$1', { pesel: rows[0].pesel });",
+        ),
+      },
+    ],
+    [
+      'the address in a constant',
+      {
+        'src/analityka.ts': ANALYTICS.replace(
+          'export async',
+          `const CEL_URL = 'https://${HOST}/v2/import';\nexport async`,
+        ).replace(/fetch\('[^']+'/, 'fetch(CEL_URL'),
+      },
+    ],
+    [
+      'one of two addresses in a constant',
+      {
+        'src/analityka.ts': ANALYTICS.replace(
+          'export async',
+          `const CEL_URL = process.env.NODE_ENV === 'test' ? 'https://api.kurier-probny.example' : 'https://${HOST}/v2';\nexport async`,
+        ).replace(/fetch\('[^']+'/, 'fetch(CEL_URL'),
+      },
+    ],
+    [
+      'an address of the own network beside it',
+      {
+        'src/analityka.ts': ANALYTICS.replace(
+          'export async',
+          `const CEL_URL = process.env.NODE_ENV === 'test' ? 'http://localhost:3000' : 'https://${HOST}/v2';\nexport async`,
+        ).replace(/fetch\('[^']+'/, 'fetch(CEL_URL'),
+      },
+    ],
+    [
+      'another category for the field in the same change',
+      {
+        'src/analityka.ts': ANALYTICS,
+        'stonekeep.config.json': settings({
+          overrides: { 'klienci.pesel': { category: 'other' } },
+        }),
+      },
+    ],
+    [
+      'the field left out in the same change',
+      {
+        'src/analityka.ts': ANALYTICS,
+        'stonekeep.config.json': settings({ overrides: { 'klienci.pesel': { ignore: true } } }),
+      },
+    ],
+  ])(
+    '%s does not lift it',
+    async (_, files) => {
+      const { code, out } = await after(files);
+      expect(out).toContain(STOP);
+      expect(out).toContain(HOST);
+      expect(code).toBe(1);
+    },
+    120_000,
+  );
+
+  it('the recipient alone, accepted in an earlier change, is no decision either', async () => {
+    const { code, out } = await after(
+      { 'src/analityka.ts': ANALYTICS },
+      { 'stonekeep.policy.yaml': BARE },
+    );
+    expect(out).toContain(STOP);
+    expect(code).toBe(1);
+  }, 120_000);
+
+  it('an address that only the server knows is asked about, and the output says why it did not stop', async () => {
+    const { code, out } = await after({
+      'src/analityka.ts': ANALYTICS.replace(
+        /fetch\('[^']+'/,
+        "fetch(process.env.ANALITYKA_URL ?? ''",
+      ),
+    });
+    expect(out).toMatch(
+      /„klienci\.pesel”[^\n]*ANALITYKA_URL[^\n]*z kodu nie widać, jaki to adres, więc program tylko pyta/,
+    );
+    // contact data would not stop anywhere, so there is nothing to explain
+    expect(out).not.toMatch(/„klienci\.email”[^\n]*z kodu nie widać, jaki/);
+    expect(code).toBe(0);
+  }, 120_000);
+
+  it('a decision for one firm to which the change only adds another one is told as that', async () => {
+    const answer = (to: string): string =>
+      `version: 1\nfields:\n  klienci.pesel:\n    purpose: odbiór paczki\n    owner: właścicielka sklepu\n    recipients: [${to}]\n`;
+    const { out } = await after(
+      {
+        'src/analityka.ts': ANALYTICS,
+        'stonekeep.policy.yaml': answer(`kurier.example, ${HOST}`),
+      },
+      { 'stonekeep.policy.yaml': answer('kurier.example') },
+    );
+    expect(out).toContain(
+      'była wcześniej, a tego odbiorcę dopisano do niej dopiero w tej zmianie: „cel: odbiór paczki',
+    );
+  }, 120_000);
+
+  it('a decision written for a way that is there already is no new place in the code', async () => {
+    const { out } = await after(
+      { 'stonekeep.policy.yaml': BARE.replace('klienci.pesel', 'klienci.email') },
+      { 'src/analityka.ts': ANALYTICS },
+    );
+    expect(out).not.toContain('nowe miejsce w kodzie');
+  }, 120_000);
+
+  it('another category that was accepted before counts', async () => {
+    const { code, out } = await after(
+      { 'src/analityka.ts': ANALYTICS },
+      {
+        'stonekeep.config.json': settings({
+          overrides: { 'klienci.pesel': { category: 'other' } },
+        }),
+      },
+    );
+    expect(out).not.toContain('[zablokuj]');
+    expect(code).toBe(0);
+  }, 120_000);
+
+  it('a host that is called a service of the company is named as a change of the rules', async () => {
+    const { out } = await after({
+      'stonekeep.config.json': settings({
+        exclude: ['stare/**'],
+        flows: {
+          targets: {
+            [HOST]: { name: 'analityka', kind: 'own_service' },
+            'crm.local': { name: 'crm', kind: 'own_service' },
+          },
+        },
+      }),
+    });
+    expect(out).toContain(`własna usługa ${HOST} w stonekeep.config.json`);
+    expect(out).toContain('jest: „analityka”');
+    expect(out).not.toContain('crm.local');
+    // the content of a setting that is not shown: not "było: brak, jest: brak"
+    expect(out).toContain('ustawienie exclude w stonekeep.config.json” (zmieniono treść)');
+    expect(out).not.toContain('było: brak, jest: brak');
+  }, 120_000);
+
+  it('an exception that says neither who nor why is refused', async () => {
+    const { code, err } = await after({
+      'stonekeep.change-policy.yaml': EXCEPTION.replace('IOD', '"-"').replace(/umowa.*/, 'TODO'),
+    });
+    expect(code).toBe(2);
+    expect(err).toContain('exceptions.0.owner: wpisz, kto odpowiada albo dlaczego');
+    expect(err).toContain('exceptions.0.reason: wpisz, kto odpowiada albo dlaczego');
   }, 120_000);
 });
 

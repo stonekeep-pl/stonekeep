@@ -142,22 +142,16 @@ const STATE_WORD: Readonly<Record<Exclude<AuditState, 'zakonczony'>, string>> = 
   'do-przejrzenia': 'Do ponownego przejrzenia',
 };
 
-/** `1 działanie w toku`, `3 działania w toku`, `5 działań w toku`. */
-export function openWords(count: number): string {
-  const few = count % 10 >= 2 && count % 10 <= 4 && (count % 100 < 12 || count % 100 > 14);
-  return count === 0
-    ? 'bez działań w toku'
-    : `${count} ${count === 1 ? 'działanie' : few ? 'działania' : 'działań'} w toku`;
-}
-
 /**
- * The headline of a finished review: the day and what is still being done. No "audit passed" and no
- * mark that could be taken for a seal.
+ * The headline of a finished review: the day, how many points are not met and what is still being
+ * done, as two counts that read the same for 1 and for 30. No "audit passed" and no mark that could be
+ * taken for a seal: a review can be finished with fifteen points not met.
  */
-export function finishedWord(on: string, open: number, late: number): string {
+export function finishedWord(on: string, unmet: number, open: number, late: number): string {
+  const counts = `niespełnione: ${unmet}, działania w toku: ${open}`;
   return late > 0
-    ? `Przegląd zakończony ${on}, ale ${lateWords(late)}${open > 0 ? `, a ${openWords(open)}` : ''}`
-    : `Przegląd zakończony ${on}, ${openWords(open)}`;
+    ? `Przegląd zakończony ${on}, ale ${lateWords(late)}; ${counts}`
+    : `Przegląd zakończony ${on}, ${counts}`;
 }
 
 const FACT_LIMIT = 60;
@@ -522,7 +516,12 @@ export function buildAuditReport(status: AuditStatus, controller: string | undef
     state: status.state,
     stateWord:
       status.state === 'zakonczony'
-        ? finishedWord(status.closed?.on ?? '', pending, late.length)
+        ? finishedWord(
+            status.closed?.on ?? '',
+            status.controls.filter((c) => c.answer?.result === 'niespelnione').length,
+            pending,
+            late.length,
+          )
         : STATE_WORD[status.state],
     alert: status.state === 'zakonczony' && late.length > 0,
     stateLead: lead[status.state],

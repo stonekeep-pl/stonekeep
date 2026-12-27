@@ -15,9 +15,46 @@ compliance, not a replacement for them.
   that need their context, money, health in everyday words and device identifiers are the weakest. How
   it does on real projects is not measured. See
   [`packages/core/eval/README.md`](../core/eval/README.md).
-- **It does not read every kind of schema.** Django, SQLAlchemy, Rails, Laravel, Doctrine, Hibernate,
-  Liquibase, Entity Framework, Drizzle, Mongoose, Sequelize, Knex, MikroORM, GraphQL and Protocol
+- **It does not read every kind of schema.** Django, SQLAlchemy, Rails, Hibernate,
+  Liquibase, Entity Framework, Mongoose, Sequelize, Knex, MikroORM, GraphQL and Protocol
   Buffers are named as "not checked" and not read. SQL inside functions is named as well.
+- **It does not run a migration to see what it does.** Laravel migrations are read as text. A table or
+  column whose name is made at run time (a prefix from the configuration, a loop over names), a macro
+  or a package method on the Blueprint, a method that comes from a trait or a parent class, SQL put
+  together from variables, and a removal under a condition are named under "not checked" with file and
+  line, and the columns behind them are missing from the map. `down()` is not read. Another connection
+  (`Schema::connection`) and a table prefix are not told apart. `constrained()` without a table gets the
+  English plural that Laravel would take, and `foreignIdFor` without a column the name Laravel would
+  take; the model is not read, and the second is said.
+- **It reads Doctrine entities from attributes, annotations and XML mappings.** A mapping in YAML, a
+  mapping written as PHP code (`loadMetadata`), an XML mapping with a DOCTYPE or an entity of its own,
+  overrides of the columns of a parent (`attribute-overrides`) and documents of MongoDB ODM are named
+  under "not checked" and not read. So are a parent class, a trait and an embedded class that
+  come from a package, which is the usual case in Sylius (`class Customer extends BaseCustomer`):
+  their columns are missing from the entity, and appear only if a migration of the
+  project creates them. The naming strategy is not read: a column whose name the mapping does not say
+  is listed by its property, and the column of an embedded class gets the prefix Doctrine takes by
+  default. The join table of a many-to-many relation is not listed. With single table inheritance the
+  columns of a child class are listed under the child. Whether a column may be empty is not recorded,
+  for no kind of schema.
+- **It reads Drizzle from the text of the schema files.** Only files that import `drizzle-orm/*-core`
+  themselves are read; a table made with a `pgTable` that comes from another module is named under "not
+  checked". So are a table whose name is made at run time, a table whose columns come from a variable or
+  a function no read file defines, columns spread from a package, a column given by a variable (it is
+  listed under its key) and views. A table made by `pgTableCreator` is listed under the name as written
+  and the place is named, because the function changes the real name. A column is listed under its key in the
+  code (`fullName`), with the name of the column beside it (`full_name`). The option `casing` of the
+  Drizzle configuration is not read: for a column without a name no column name is recorded. Relations
+  (`relations()`) and indexes are not columns and are not listed.
+- **The commands of the database do not use a field known from a Doctrine entity or a Drizzle table
+  alone.** The same holds for Drizzle as for Doctrine below.
+- **The commands of the database do not use a field known from a Doctrine entity alone.** `delete`,
+  `anonymize`, `export` and `mask` match the fields of SQL, Prisma and TypeORM to the columns of the
+  database. A field that only an entity gives (a project without migrations and without a dump, or a
+  column no migration made yet) is not matched: its column is judged by the rules alone, by its name in
+  the database, so a column that is personal data only by its comment or by a decision in the map may
+  be left out. The commands print a warning that names such fields. Commit the migrations or a schema
+  dump and the map gets the columns of the database.
 - **It does not tell apart tables of the same name.** The data map has one entry per table and field. Two
   projects in one repository, or two schemas of one database (`auth.users`, `app.users`), share the
   entry `users.email`: accepting the field for one accepts it for the other. No field is lost, and a
@@ -32,7 +69,7 @@ compliance, not a replacement for them.
   indication, not a legal verdict; it knows no list of operations exempt under Art. 35(5), sees no change
   in the number of people or at a supplier, and the scale of four steps is its own convention. The
   document is a draft for a person. See [dpia](dpia.md).
-- **It does not audit a firm and certifies nothing.** `audyt` holds a list of 56 control points of its own
+- **It does not audit a firm and certifies nothing.** `audyt` holds a list of 58 control points of its own
   choosing, shows the facts of the project next to each and records what a person answered. It gives no
   score, opens no contract, policy or breach register and does not check that the named evidence exists.
   Of Polish law it knows six points from three acts, read as published in Dziennik Ustaw and not checked

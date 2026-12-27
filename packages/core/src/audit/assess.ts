@@ -188,9 +188,12 @@ function factsAgainst(control: Control, result: Result, evidence: ProjectEvidenc
         );
     }
   if (result === 'nie-dotyczy')
-    for (const key of control.present ?? []) {
+    for (const spec of control.present ?? []) {
+      const [key, mark] = spec.split(':') as [keyof ProjectEvidence, string | undefined];
       const e = evidence[key];
-      const there = e.entries.filter((x) => x.none !== true);
+      const there = e.entries.filter(
+        (x) => x.none !== true && (mark === undefined || x.mark === mark),
+      );
       if (there.length > 0)
         out.push(
           `wynik „nie dotyczy”, a fakty z projektu (${e.label.toLowerCase()}) pokazują: ${quoted(there.map((x) => x.text))}`,

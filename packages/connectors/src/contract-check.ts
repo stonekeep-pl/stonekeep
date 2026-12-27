@@ -671,7 +671,56 @@ const fakturownia: Check = {
   },
 };
 
+// -------------------------------------------------------------- BaseLinker
+
+const baselinker: Check = {
+  provider: 'baselinker',
+  env: [`${PREFIX}BASELINKER_TOKEN`, `${PREFIX}BASELINKER_ACCOUNT`],
+  accountPl:
+    'BaseLinker nie ma sandboksu i żadna metoda nie mówi, czyje jest konto. Potrzebne jest osobne konto testowe i jego token API; że to konto testowe, potwierdzasz sam, wpisując STONEKEEP_CONTRACT_BASELINKER_ACCOUNT=test. Uwaga: token otwiera wszystkie metody konta, także zapisujące. Sprawdzenie wysyła tylko trzy metody odczytu, szuka wymyślonego adresu i niczego nie tworzy ani nie zmienia.',
+  async run(run, env, options) {
+    const v = need(env, this.env);
+    if (v.BASELINKER_ACCOUNT !== 'test')
+      throw new Refused(
+        `${PREFIX}BASELINKER_ACCOUNT musi mieć wartość test: tak potwierdzasz, że token jest z konta testowego`,
+      );
+    const base = options.standInBaseUrl ?? 'https://api.baselinker.com';
+    const post = run.client(base, () => ({ 'x-bltoken': v.BASELINKER_TOKEN ?? '' }));
+    // Reading methods only. The type keeps any other name out of this function.
+    const call = (
+      method: 'getOrderSources' | 'getOrdersByEmail' | 'getOrders',
+      parameters: Record<string, unknown>,
+    ): Promise<Answer> =>
+      post({
+        method: 'POST',
+        path: '/connector.php',
+        readsOnly: true,
+        form: { method, parameters: JSON.stringify(parameters) },
+      });
+    const ok = (a: Answer): boolean => a.status === 200 && obj(a.body).status === 'SUCCESS';
+    const none = (a: Answer): boolean => {
+      const orders = obj(a.body).orders;
+      return ok(a) && Array.isArray(orders) && orders.length === 0;
+    };
+
+    const sources = await call('getOrderSources', {});
+    const first = ok(sources) && typeof obj(sources.body).sources === 'object';
+    for (const id of ['address', 'token_header', 'sources']) run.mark(id, first, http(sources));
+    run.mark('answer', typeof obj(sources.body).status === 'string');
+    if (!first) return base;
+
+    // Nobody has this address, so no order of anybody is read.
+    const email = inventedEmail(env, run.tag);
+    const byEmail = await call('getOrdersByEmail', { email });
+    run.mark('by_email', none(byEmail), http(byEmail));
+    const orders = await call('getOrders', { filter_email: email, get_unconfirmed_orders: true });
+    run.mark('orders', none(orders), http(orders));
+    return base;
+  },
+};
+
 const CHECKS: readonly Check[] = [
+  baselinker,
   stripe,
   auth0,
   payu,

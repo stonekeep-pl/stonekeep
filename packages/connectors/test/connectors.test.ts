@@ -272,7 +272,10 @@ describe('registry and API key validation', () => {
       createDefaultRegistry()
         .list()
         .map((p) => p.type),
-    ).toEqual(['stripe', 'auth0', 'payu', 'przelewy24', 'mailchimp', 'getresponse', 'fakturownia']);
+    ).toEqual([
+      ...['stripe', 'auth0', 'payu', 'przelewy24', 'mailchimp', 'getresponse', 'fakturownia'],
+      'baselinker',
+    ]);
   });
 
   it.each([

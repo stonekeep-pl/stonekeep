@@ -335,6 +335,8 @@ async function guide(host: AuditGuideHost, draft: string[]): Promise<number> {
       say(
         '  Uwaga: to punkt o inspektorze ochrony danych, a twoja rola to inspektor. To ocena własnej pozycji (art. 38 ust. 6 RODO o konflikcie interesów). Lepiej, żeby ocenił go ktoś inny: p = pomiń. Jeśli odpowiesz, raport to pokaże.',
       );
+    else if (k.aboutOfficer === true && stamps.isBareInspector(who.by))
+      say(`  Uwaga: to punkt o inspektorze ochrony danych, a ${stamps.BARE_INSPECTOR_PL}`);
     if (s.state === 'ok' && s.needsFinding) {
       say(`  Wynik: ${a.RESULT_PL[s.answer?.result ?? 'niespelnione']}. Brakuje ustalenia.`);
       await askFinding(k.id);

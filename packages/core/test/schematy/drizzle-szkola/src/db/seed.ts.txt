@@ -1,0 +1,8 @@
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { uczniowie } from './schema/uczniowie';
+
+// Invented rows. No table is defined here.
+export async function seed(url: string): Promise<void> {
+  const db = drizzle(url);
+  await db.insert(uczniowie).values({ imie: 'Jan', nazwisko: 'Testowy', pesel: '00000000000' });
+}

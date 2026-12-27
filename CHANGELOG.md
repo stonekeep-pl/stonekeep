@@ -115,12 +115,12 @@ Officer`, `Datenschutzbeauftragter`) and never decides. "Nie wyznaczono inspekto
 
 ### Data protection audit
 
-- **`stonekeep audyt`: 56 control points, facts of the project next to the answer of a person, findings with
+- **`stonekeep audyt`: 58 control points, facts of the project next to the answer of a person, findings with
   a deadline.** Thirteen areas of the GDPR for a small shop or software house and one of Polish law: telling
   UODO about the data protection officer (act of 10 May 2018, Art. 10 and 11), consent for commercial
   messages and for cookies (Prawo komunikacji elektronicznej, Art. 398 to 400), data of candidates and
   monitoring of employees (Kodeks pracy, Art. 22(1) to 22(3)). One area is the firm as a processor
-  (Art. 28(3) and (10), Art. 30(2)): a shop answers its first point once and the other six take
+  (Art. 28(3) and (10), Art. 30(2)): a shop answers its first point once and the other eight take
   "nie dotyczy" from it. Four points are marked as good practice, not
   as a duty; a firm adds its own points with `audyt wlasny`, marked as its own and held to the same rules. At each point the program shows what it sees in the data map, the register, the
   DPIA file and the record of a processor, with file and line, and says "nie sprawdzono" where a file is
@@ -138,18 +138,22 @@ Officer`, `Datenschutzbeauftragter`) and never decides. "Nie wyznaczono inspekto
   what is open with every count, what is late, the points that are not fulfilled named by their question,
   who audited and when, whether one role did everything, tables with personal data outside the register,
   what the program did not check. No percentage and no verdict; it says that Stonekeep certifies nothing.
-  The headline of a finished audit is "Przegląd zakończony <day>, N działań w toku", without a frame, next
+  The headline of a finished audit is "Przegląd zakończony <day>, niespełnione: N, działania w toku: M", without a frame, next
   to the sentence that it is the firm's own review and no certificate. It stands only while every answer
   is current and the closing fits the file; a late action changes it, and a closing written by hand, an
   answer changed after it, or a changed role, day or day of the next audit is shown.
 - **What the program does not see is said.** A table that the data map leaves out and a foreign key joins
   to personal data is listed as "nie rozpoznano, sprawdź"; a field the scanner only suspects is a
   question; an unlimited text column such as a CV is called a free text. An answer against a fact of the
-  project is kept, said to the person who gives it and repeated on the first screen. A DPIA file this
+  project (also "nie dotyczy" for transfers, consent or automated decisions while the register or the
+  code shows otherwise) is kept, said to the person who gives it and repeated on the first screen. A DPIA file this
   version cannot read is "nie odczytano", never "none". With `--drogi` a new way out of the system makes
   seven points stale, the gaps of the flows report are listed, and its age is read from its `sources`.
 - **Who closes, and when.** Only the role named in `controller.decisionRole` of the register (the entry of
-  `stonekeep dpia decyduje`) closes an audit. No entry is dated after the day of the command, no closing
+  `stonekeep dpia decyduje`) closes an audit, and the closing carries the spelling of the register. Only
+  clear forms count as the data protection officer (IOD, IODO, DPO, "inspektor ochrony danych",
+  "inspektor danych osobowych"); "inspektor BHP" is somebody else, and the bare word "inspektor" is
+  taken with a warning, in `dpia` and in `audyt` alike. No entry is dated after the day of the command, no closing
   before its newest answer, no acceptance before its finding. Texts under 10 characters are refused; the
   name of an inbox such as "rodo@" passes. `stonekeep.audyt.yaml` is now format 2; format 1 is still
   read, with a note for everything that was not carried over.
@@ -158,6 +162,71 @@ Officer`, `Datenschutzbeauftragter`) and never decides. "Nie wyznaczono inspekto
 - **`stonekeep audyt` without a subcommand leads a person through**, one area at a time if wanted. It says
   how many questions wait, saves every answer at once, and Enter answers no question of judgement.
   See [audyt.md](packages/docs/audyt.md); the example is `examples/sklep-rumianek`.
+
+### Schemas written in PHP
+
+- Laravel migrations are read. `scan`, `check`, `pr`, the map, the register and the reports get the tables of
+  `Schema::create` and `Schema::table`: column methods with their types, `comment()`, primary keys, `foreignId`,
+  `constrained`, `foreign()->references()->on()`, `dropColumn`, `renameColumn`, `rename`, `drop`, and SQL in
+  `DB::statement`, each with its file and line. The files are replayed in one history with the `.sql` files of the
+  project; the PHP is never run and `down()` is not read.
+- What a migration does not fix in its own text is named under "not checked" with file and line and is not guessed: a
+  name made at run time, a macro, a method of a trait, SQL put together from variables, a removal under a condition.
+- A schema dump of Laravel (`database/schema/*-schema.sql`) comes first, and the migrations it names are not run a
+  second time. Any other SQL file beside the migrations follows the rule for two SQL files.
+- The message of a project without a schema no longer sends a Laravel shop to `php artisan schema:dump`.
+- Entities of Doctrine ORM are read, as Symfony projects write them: PHP attributes (`#[ORM\Column]`) and annotations
+  in docblocks (`@ORM\Column`). An entity gets its properties with the table and column names the mapping says, types,
+  `options: comment`, primary keys and `ManyToOne`/`OneToOne` relations, and the columns of its mapped parents, traits
+  and embedded classes, each with its file and line. Doctrine migrations (`addSql`) are replayed like SQL files.
+- Where the SQL of the same project (migrations, a dump) has a column that a property maps, the field of the SQL
+  stays as it was and the property is not listed beside it. The entities add what the SQL does not know. A project
+  that was read from its SQL keeps every field under the same name.
+- XML mappings of Doctrine (`*.orm.xml`, the form Sylius uses) are read too: `entity`, `mapped-superclass`,
+  `embeddable`, `id`, `field` with its comment, `many-to-one`, `one-to-one`, `embedded`. The parent of a class comes from
+  its PHP file. The reader of XML is our own and strict: a file with a DOCTYPE or an entity of its own is named and not
+  read, nothing is expanded, and no other file is opened.
+- Named under "not checked" and not guessed: a parent, a trait or an embedded class that no file of the project
+  defines (the base classes of Sylius lie in its packages), an attribute that cannot be read, a mapping in YAML or PHP
+  code, an XML mapping with a DOCTYPE, overrides of the columns of a parent, documents of MongoDB ODM.
+- The data map may now hold fields with the source `doctrine`. A map written by this version with such fields is not
+  read by an older version. `delete`, `anonymize`, `export` and `mask` do not take these fields from the map: they
+  go on by the fields of the SQL, by the rules and by the columns of the database itself. When the map has such fields,
+  these commands say so and name them.
+- A project without PHP gets the same result as before.
+
+### Drizzle
+
+- Schemas of Drizzle ORM are read: `pgTable`, `mysqlTable`, `sqliteTable`, `singlestoreTable` and
+  `pgSchema().table`, in the object form and in the callback form, with column types, lengths, primary keys,
+  references and columns spread from a shared object, each with its file and line. Nothing is run.
+- Named under "not checked" and not guessed: a table name made at run time, a name changed by `pgTableCreator`,
+  columns from a variable or a package, a column given by a variable, views, and a `pgTable` that the file does not
+  import from `drizzle-orm` itself.
+- Where the SQL migrations of the same project have a column, the field of the SQL stays and the table of Drizzle
+  is not listed beside it. Fields with the new source `drizzle` are not taken from the map by `delete`, `anonymize`,
+  `export` and `mask`; these commands say so and name them.
+
+### SQL files
+
+- An SQL file with a megabyte inside one column definition (a very long comment, a long run of blanks) is read in
+  about a second. It took minutes before, because the cut of the column type tried every blank as a start.
+
+## Not released yet
+
+### New
+
+- **A connector for BaseLinker (`type: baselinker`) that finds and copies, and erases nothing.** It finds the orders
+  with the e-mail of a person (`getOrdersByEmail`, `getOrders`) and puts her data from them into her copy
+  (`export --with-providers`). The address alone does not decide whose an order is: the name has to fit, or a person
+  names the orders (`baselinker.orderIds`, `baselinker.notOrderIds`). The erasure is a manual step: the documentation
+  does not say what deleting an order does to its invoice, its shipment and the copy at a marketplace, so the report
+  gives the number of her orders and the request stays open until a person confirms. Orders that the search may not
+  return (archive, unconfirmed), returns, invoices and the CRM card are named as steps for a person as well.
+- **Before you enter the token:** a BaseLinker token opens every method of the account, the writing ones too; the
+  documentation describes no token that only reads. The connector sends three reading methods and a test fails on any
+  other name.
+- `contract-check.mjs baselinker` reads with an invented address and changes nothing.
 
 ## 0.10.0 (2026-12-25)
 
@@ -218,10 +287,16 @@ Without a decision of the client about new recipients, `pr` and `wydanie` stop a
 change (exit code 1) in which the code sends a number of the state (PESEL, NIP, a document number), health or another
 special category, financial data or a credential to a new recipient. In earlier builds of 0.10.0 this was a question,
 and committing the data map turned a stopped change into one that only asked. It stops until the recipient is
-written at the field in `stonekeep.policy.yaml` (`recipients`, with purpose and owner) or an exception with
+written at the field in `stonekeep.policy.yaml` (`recipients`, with purpose and owner; the recipient alone, also with
+`nie ustalono`, a sign or `TODO`, is no decision) or an exception with
 `rule: new-recipient` is in the rules of the base. A project that has its own decision for `new-recipient` or
 `new-ai-transfer` in `stonekeep.change-policy.yaml` keeps it, milder or not. Contact data still only ask, and so does
 a way that the code does not show whole, a table guessed from a name, and a service of the company itself.
+
+The purpose and the owner that let such a change pass are printed, with a note when the same change wrote them. An
+address in a constant or in a parameter of an own function counts as the recipient that it is. A category or an
+`ignore` for the field written in the same change does not lift the stop. A host that `flows.targets` starts to call a
+service of the company is named as a change of the rules. An exception without a real owner and reason is refused.
 
 ### Flows read more
 

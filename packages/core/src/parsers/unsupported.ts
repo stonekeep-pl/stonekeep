@@ -2,6 +2,11 @@
  * Schema definitions in a form Stonekeep does not read. Finding them matters as much as reading the
  * others: a project with one `.sql` file and forty Django migrations would otherwise look checked.
  *
+ * Read, and so not listed here: SQL, Prisma, TypeORM, JSON Schema, OpenAPI, the migrations of Laravel
+ * and of Doctrine (`php-migrations.ts`) and entities of Doctrine mapped with attributes or annotations
+ * (`doctrine.ts`) or in XML (`doctrine-xml.ts`), and tables of Drizzle in files that import
+ * `drizzle-orm` themselves (`drizzle.ts`; the form below names the others). A mapping of Doctrine in YAML is not read.
+ *
  * Paths decide which files are opened at all, so ordinary code costs nothing.
  */
 interface Form {
@@ -26,12 +31,13 @@ const FORMS: readonly Form[] = [
     path: /(?:^|\/)(?:db\/schema|db\/migrate\/[^/]+)\.rb$/,
     text: /\b(?:create_table|add_column|change_table)\b/,
   },
+  { name: 'Doctrine MongoDB ODM', path: /\.php$/, text: /\bDoctrine\\ODM\\\w+\\Mapping\b/ },
+  { name: 'Doctrine MongoDB ODM', path: /\.xml$/, text: /<doctrine-mongo-mapping[\s>]/ },
   {
-    name: 'Laravel',
-    path: /(?:^|\/)migrations\/[^/]+\.php$/,
-    text: /\bSchema::(?:create|table)\s*\(/,
+    name: 'Doctrine YAML mapping',
+    path: /\.(?:orm|dcm)\.ya?ml$/,
+    text: /^\s+type:\s*(?:entity|mappedSuperclass|embeddable)\b/m,
   },
-  { name: 'Doctrine', path: /\.php$/, text: /#\[ORM\\(?:Entity|Column)|@ORM\\(?:Entity|Column)/ },
   {
     name: 'Hibernate (JPA)',
     path: /\.(?:java|kt)$/,
