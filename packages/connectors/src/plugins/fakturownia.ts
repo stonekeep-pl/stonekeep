@@ -235,6 +235,11 @@ class FakturowniaConnector implements SaasConnector {
     for (const form of emailForms(identity.email))
       for (const [id, c] of await this.list('/clients.json', { email: form }))
         if (addressesOf(c).includes(email)) all.set(id, c);
+    // The number is read on the card itself too. On a real account (2026-12-27) the search by the
+    // number did not bring cards that were there, and a card that the search by the address brings
+    // and that carries her number is her card by the same evidence.
+    if (externalId)
+      for (const [id, c] of all) if (String(c.external_id) === externalId) byNumber.set(id, c);
     return { byNumber, all };
   }
 
@@ -483,26 +488,35 @@ class FakturowniaConnector implements SaasConnector {
       );
     else {
       const byNumber = identity.externalId !== undefined || identity.clientIds !== undefined;
+      // "No such card" is said only of a card asked for by its own id in Fakturownia: that call is
+      // documented to answer 404. The search by the number of the shop is a filter of a list, and
+      // on a real account (2026-12-27) it missed cards that were there, so an empty answer of it
+      // is not proof.
+      const askedById = identity.clientIds !== undefined;
       if (
         deleted > 0 ||
         (cardsLeft === 0 &&
           cardsUnsure === 0 &&
           kept.length === 0 &&
-          (cards.length > 0 || byNumber))
+          (cards.length > 0 || askedById))
       )
         coverage.push(coverageOfFound('client_card', deleted, dryRun));
       if (cardsLeft > 0) coverage.push(open('client_card', 'still_there', cardsLeft));
       if (cardsUnsure > 0) coverage.push(unsure('client_card', cardsUnsure));
       if (kept.length > 0) coverage.push(stays('client_card', kept.length));
       // An address is not proof of who it is. A number the shop gave, or a person named, is.
-      if (found.missing > 0 || (!identity.externalId && !identity.clientIds))
+      if (
+        found.missing > 0 ||
+        (!identity.clientIds && (!identity.externalId || cards.length === 0))
+      )
         coverage.push({
           resource: 'client_card',
           state: 'unknown',
           reason: 'search_not_conclusive',
           count: null,
         });
-      if (emptied > 0 || contactLeft === 0)
+      // Without a card the rows below say what the search for the card allows to say.
+      if (cards.length > 0 && (emptied > 0 || contactLeft === 0))
         coverage.push(coverageOfFound('client_contact', emptied, dryRun));
       if (contactLeft > 0) coverage.push(open('client_contact', 'still_there', contactLeft));
       if (cards.length > 0 || byNumber || found.others + found.decided > 0)
@@ -534,7 +548,13 @@ class FakturowniaConnector implements SaasConnector {
       : found.undecided > 0
         ? `nie wiadomo, która karta klienta należy do tej osoby${whyPl(found)}; niczego nie zmieniono${decidedPl(found.decided)}`
         : cards.length === 0
-          ? `nie znaleziono karty tej osoby w Fakturowni; ${LETTERS_PL}${decidedPl(found.decided)}`
+          ? `nie znaleziono karty tej osoby w Fakturowni${
+              identity.externalId !== undefined && found.others > 0
+                ? ` pod numerem ze sklepu, ale są karty z jej adresem e-mail (${found.others}), których nie ruszono: sprawdź je w panelu`
+                : identity.externalId !== undefined
+                  ? ' pod numerem ze sklepu; to wyszukiwanie nie dowodzi, że karty nie ma'
+                  : ''
+            }; ${LETTERS_PL}${decidedPl(found.decided)}`
           : kept.length > 0
             ? `faktur nie zmieniamy ani nie usuwamy; karta klienta z fakturami też zostaje, ${dryRun ? 'znikną' : 'znikają'} z niej tylko dane kontaktowe`
             : undefined;
