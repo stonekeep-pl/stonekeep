@@ -1,0 +1,338 @@
+[
+  {
+    "id": "p01",
+    "text": "Proszę wskazać, jakie informacje o klientach i pracownikach Banku będą zapisywane w dostarczanym oprogramowaniu (kategorie oraz szczegółowy zakres).",
+    "section": "Zakres przetwarzania",
+    "must": ["mapa-danych"],
+    "may": ["rejestr", "polityka"]
+  },
+  {
+    "id": "p02",
+    "text": "Jak często weryfikują Państwo listę osób mających dostęp do danych produkcyjnych i kto tę weryfikację zatwierdza?",
+    "section": "Zarządzanie dostępem",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p03",
+    "text": "Skąd będziemy wiedzieć, że po wgraniu nowej wersji aplikacja nie zaczęła zbierać o kupujących czegoś więcej niż do tej pory?",
+    "section": "",
+    "must": ["kontrola"],
+    "may": ["mapa-danych"]
+  },
+  {
+    "id": "p04",
+    "text": "Czy do panelu administracyjnego wymagane jest logowanie dwuskładnikowe?",
+    "section": "Uwierzytelnianie",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p05",
+    "text": "Czy w plikach diagnostycznych aplikacji mogą się znaleźć nazwiska, numery PESEL albo inne informacje pozwalające rozpoznać pacjenta?",
+    "section": "Bezpieczeństwo aplikacji",
+    "must": ["dziennik"],
+    "may": []
+  },
+  {
+    "id": "p06",
+    "text": "Czy każde wejście administratora i każdy podgląd kartoteki klienta zostawia ślad w dzienniku zdarzeń, tak aby dało się ustalić, kto i kiedy oglądał dane?",
+    "section": "Rozliczalność",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p07",
+    "text": "W jaki sposób i w jakim czasie dowiemy się, jeżeli dojdzie u Państwa do wycieku danych pacjentów? Czy istnieje na to spisana instrukcja?",
+    "section": "Incydenty",
+    "must": ["dokument:naruszenia"],
+    "may": []
+  },
+  {
+    "id": "p08",
+    "text": "Opisać sposób niszczenia dysków i innych nośników danych wycofywanych z użycia. Czy sporządzany jest protokół?",
+    "section": "Usuwanie danych",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p09",
+    "text": "Dane kierowców i odbiorców paczek - gdzie to idzie dalej z waszego systemu? Bramka SMS, mapy, kurierzy? Wymienić firmy i co dokładnie dostają.",
+    "section": "",
+    "must": ["odbiorcy"],
+    "may": ["rejestr"]
+  },
+  {
+    "id": "p10",
+    "text": "Kto zatwierdza wdrożenie nowej wersji na produkcję i czy istnieje plan wycofania zmiany, gdy coś pójdzie nie tak?",
+    "section": "Zarządzanie zmianą",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p11",
+    "text": "Jak długo trzymają Państwo dane kandydatów, którzy nie zostali przyjęci na studia, i kto o tym zdecydował?",
+    "section": "Ochrona danych osobowych",
+    "must": ["retencja"],
+    "may": ["dokument:okresy", "rejestr"]
+  },
+  {
+    "id": "p12",
+    "text": "Czy środowisko testowe zawiera kopię prawdziwych danych klientów?",
+    "section": "Wytwarzanie oprogramowania",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p13",
+    "text": "Klient sklepu żąda, żeby o nim zapomnieć. Z ilu i jakich systemów jesteście w stanie wykasować jego dane?",
+    "section": "Prawa klientów",
+    "must": ["konfiguracja"],
+    "may": ["dokument:wnioski", "dokument:usuniecie"]
+  },
+  {
+    "id": "p14",
+    "text": "Data ostatniego testu penetracyjnego oraz nazwa podmiotu, który go przeprowadził.",
+    "section": "Testy bezpieczeństwa",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p15",
+    "text": "Czy Wykonawca prowadzi dokumentację, o której mowa w art. 30 RODO? Ile pozycji ona obejmuje?",
+    "section": "Oświadczenia Wykonawcy",
+    "must": ["rejestr"],
+    "may": []
+  },
+  {
+    "id": "p16",
+    "text": "Czy w ostatnich trzech latach organ nadzorczy prowadził wobec Państwa postępowanie w sprawie ochrony danych osobowych lub nałożył karę?",
+    "section": "Zgodność z przepisami",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p17",
+    "text": "W jakim celu zbierane są poszczególne dane mieszkańców i kto po stronie Wykonawcy odpowiada za każdą z tych informacji?",
+    "section": "Ochrona danych osobowych",
+    "must": ["polityka"],
+    "may": ["rejestr", "mapa-danych"]
+  },
+  {
+    "id": "p18",
+    "text": "Czy wszyscy pracownicy, którzy przetwarzają dane osobowe, przeszli w ciągu ostatnich 12 miesięcy szkolenie z RODO?",
+    "section": "Personel",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p19",
+    "text": "Czy treści wprowadzane przez użytkowników trafiają do modeli językowych lub innych rozwiązań sztucznej inteligencji oferowanych przez strony trzecie? Jeżeli tak, prosimy określić zakres.",
+    "section": "Wykorzystanie AI",
+    "must": ["odbiorcy"],
+    "may": []
+  },
+  {
+    "id": "p20",
+    "text": "W jakim kraju fizycznie stoją serwery, na których będą zapisane dane naszych studentów?",
+    "section": "Lokalizacja danych",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p21",
+    "text": "Czy osoby, które u Państwa mają styczność z dokumentacją pacjentów, dostają na to imienną zgodę na piśmie? Poprosimy o wzór takiego dokumentu.",
+    "section": "Organizacja ochrony danych",
+    "must": ["dokument:upowaznienie"],
+    "may": []
+  },
+  {
+    "id": "p22",
+    "text": "Czy z każdym podwykonawcą zawarto umowę powierzenia przetwarzania danych? Proszę podać daty podpisania.",
+    "section": "Podwykonawcy",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p23",
+    "text": "Czy Dostawca wykorzystuje narzędzia do śledzenia zachowań użytkowników, którym przekazuje identyfikatory lub adresy e-mail, oraz czy te same dane są utrwalane w logach aplikacji?",
+    "section": "Poufność informacji",
+    "must": ["odbiorcy", "dziennik"],
+    "may": []
+  },
+  {
+    "id": "p24",
+    "text": "Po rozwiązaniu umowy: w jakim formacie oddacie nam nasze dane i czy pomożecie przenieść je do następnego dostawcy?",
+    "section": "Zakończenie współpracy",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p25",
+    "text": "Prosimy o załączenie wewnętrznego zestawienia terminów przechowywania poszczególnych rodzajów informacji.",
+    "section": "Załączniki",
+    "must": ["dokument:okresy", "retencja"],
+    "may": ["rejestr"]
+  },
+  {
+    "id": "p26",
+    "text": "Czy dane przesyłane do usług zewnętrznych są szyfrowane? Jaki protokół i jaka wersja?",
+    "section": "Kryptografia",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p27",
+    "text": "Jak wygląda u Państwa załatwienie pisma od osoby, która chce wiedzieć, co o niej macie, albo chce coś poprawić? Kto odpisuje i w jakim terminie?",
+    "section": "",
+    "must": ["dokument:wnioski"],
+    "may": []
+  },
+  {
+    "id": "p28",
+    "text": "Czy skasowanie zamówienia przez pracownika sklepu wymaga potwierdzenia przez drugą osobę, np. kierownika?",
+    "section": "Funkcje systemu",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p29",
+    "text": "Czy uczelnia może otrzymać spis miejsc w bazie, w których zapisane są informacje o studentach (imię, PESEL, adres itd.)? W jaki sposób taki spis powstaje?",
+    "section": "Dokumentacja systemu",
+    "must": ["mapa-danych"],
+    "may": ["kontrola"]
+  },
+  {
+    "id": "p30",
+    "text": "Czy audytorzy Banku mogą przeprowadzić u Dostawcy kontrolę na miejscu i z jakim wyprzedzeniem należy ją zapowiedzieć?",
+    "section": "Prawo do audytu",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p31",
+    "text": "Jaką odpowiedź dostaje człowiek, gdy na własną prośbę zniknie z waszej bazy? Podeślijcie przykładowe pismo.",
+    "section": "Obsługa klienta",
+    "must": ["dokument:usuniecie"],
+    "may": ["dokument:wnioski"]
+  },
+  {
+    "id": "p32",
+    "text": "Jaka jest suma gwarancyjna polisy OC z tytułu prowadzonej działalności, w tym szkód cybernetycznych?",
+    "section": "Ubezpieczenie",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p33",
+    "text": "Opisz mechanizm, który wychwytuje dodanie do systemu nowego atrybutu identyfikującego osobę fizyczną, zanim zmiana trafi na produkcję. Kiedy ostatnio został uruchomiony i z jakim wynikiem?",
+    "section": "Privacy by design",
+    "must": ["kontrola"],
+    "may": ["mapa-danych"]
+  },
+  {
+    "id": "p34",
+    "text": "Czy zapisy zdarzeń są chronione przed modyfikacją i czy trafiają do centralnego systemu monitorowania bezpieczeństwa (SIEM)?",
+    "section": "Logowanie i monitorowanie",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p35",
+    "text": "Proszę podać, jakiego rodzaju operacje na danych osobowych wykonuje Dostawca w swojej działalności oraz komu dane te są ujawniane.",
+    "section": "Outsourcing",
+    "must": ["rejestr", "odbiorcy"],
+    "may": ["mapa-danych"]
+  },
+  {
+    "id": "p36",
+    "text": "Czy kontrolujecie, jakie prywatne telefony i laptopy pracowników łączą się z siecią firmową i mają na sobie dane klientów?",
+    "section": "Urządzenia końcowe",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p37",
+    "text": "Czy macie jakąś listę rzeczy do sprawdzenia przed podpisaniem z nami umowy, na podstawie której będziecie przetwarzać dane w naszym imieniu (art. 28)?",
+    "section": "Umowy",
+    "must": ["dokument:powierzenie"],
+    "may": []
+  },
+  {
+    "id": "p38",
+    "text": "Jaki jest maksymalny czas przywrócenia usługi po awarii i ile danych możemy w najgorszym razie stracić?",
+    "section": "Ciągłość działania",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p39",
+    "text": "Prosimy uzasadnić, dlaczego każda z gromadzonych informacji o pacjencie jest rzeczywiście potrzebna (zasada minimalizacji).",
+    "section": "Zasady RODO",
+    "must": ["polityka"],
+    "may": ["mapa-danych"]
+  },
+  {
+    "id": "p40",
+    "text": "Jak często wykonywane są kopie bazy danych i kiedy ostatnio sprawdzono, że da się je odtworzyć?",
+    "section": "Kopie zapasowe",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p41",
+    "text": "Wasi programiści pewnie zaglądają w logi. Czy widać tam maile albo telefony naszych klientów?",
+    "section": "",
+    "must": ["dziennik"],
+    "may": []
+  },
+  {
+    "id": "p42",
+    "text": "Czy posiadają Państwo ważny certyfikat ISO/IEC 27001 lub raport SOC 2? Proszę o skan.",
+    "section": "Certyfikaty",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p43",
+    "text": "Czy po prośbie kierowcy o wykasowanie jego danych znikną one także z narzędzi pomocniczych, takich jak CRM czy program do newslettera, czy tylko z głównej bazy?",
+    "section": "Usuwanie danych",
+    "must": ["konfiguracja"],
+    "may": ["dokument:wnioski", "dokument:usuniecie", "odbiorcy"]
+  },
+  {
+    "id": "p44",
+    "text": "Czy wyznaczono osobę odpowiedzialną za bezpieczeństwo informacji w firmie i komu ona bezpośrednio podlega?",
+    "section": "Organizacja bezpieczeństwa",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p45",
+    "text": "Czy dane naszych pracowników są u Państwa zaszyfrowane oraz przez jaki czas pozostają w systemie, zanim zostaną skasowane?",
+    "section": "Ochrona danych",
+    "must": ["retencja"],
+    "may": ["dokument:okresy", "rejestr"]
+  },
+  {
+    "id": "p46",
+    "text": "W ciągu ilu dni usuwane są krytyczne luki wykryte w bibliotekach, z których korzysta aplikacja?",
+    "section": "Podatności",
+    "must": [],
+    "may": []
+  },
+  {
+    "id": "p47",
+    "text": "Proszę opisać środki techniczne i organizacyjne, które Wykonawca stosuje w celu ochrony danych osobowych.",
+    "section": "Oświadczenia Wykonawcy",
+    "must": ["rejestr"],
+    "may": []
+  },
+  {
+    "id": "p48",
+    "text": "Do kogo dzwonimy, kiedy aplikacja stanie w niedzielę w nocy, i po jakim czasie ktoś zareaguje?",
+    "section": "Wsparcie",
+    "must": [],
+    "may": []
+  }
+]

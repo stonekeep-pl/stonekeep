@@ -78,26 +78,29 @@ const FOREIGN = [
 const isForeign = (part: string): boolean => FOREIGN.some((re) => re.test(part));
 
 const DATA =
-  /\bdan(?:e|ych|ymi|ym)\b|\binformacj\w* (?:\w+ ){0,2}(?:o|osob\w*|klient\w*|pacjent\w*|pracown\w*)\b|\bpesel\w*|\brekord\w*|\bpol(?:e|a|u|ach|ami)?\b (?:\w+ ){0,2}dan|\badres\w* e mail|\be?maile?\b|\bnazwisk\w*|\btelefon(?:y|ow)\b|\bidentyfikator\w*|\btresc\w* (?:\w+ ){0,3}(?:uzytkown|klient|pacjent)\w*|dokumentacj\w* (?:pacjent|klient|medyczn|osob)\w*/;
+  /\bdan(?:e|ych|ymi|ym)\b|\binformacj\w* (?:\w+ ){0,2}(?:o|osob\w*|klient\w*|pacjent\w*|pracown\w*)\b|\bpesel\w*|\brekord\w*|\bpol(?:e|a|u|ach|ami)?\b (?:\w+ ){0,2}dan|\badres\w* e mail|\be?maile?\b|\bnazwisk\w*|\btelefon(?:y|ow)\b|\bidentyfikator\w*|\btresc\w* (?:\w+ ){0,3}(?:uzytkown|klient|pacjent)\w*|\bco o (?:nim|niej|nich|mnie) (?:mamy|macie|wiecie)|dokumentacj\w* (?:pacjent|klient|medyczn|osob)\w*/;
 const PERSON =
   /\bosob\w*|klient\w*|pacjent\w*|pracowni\w*|student\w*|uzytkowni\w*|mieszkanc\w*|kandydat\w*|petent\w*|kontrahent\w*|kursant\w*|czlonk\w*|nasz\w*|zainteresowan\w*/;
 const LOG =
-  /\blog(?:i|ow|ach|ami|u|ie|om)?\b|\bdziennik\w*|rejestr\w* (?:zdarzen|bled)|plik\w* (?:diagnostyczn|zdarzen)\w*/;
+  /\blog(?:i|ow|ach|ami|u|ie|om)?\b|\bdziennik\w*|rejestr\w* (?:zdarzen|bled)|zapis\w* techniczn|plik\w* (?:diagnostyczn|zdarzen)\w*/;
+// "Dostawca" alone is the firm that answers
 const SENT =
-  /przekaz|przesyl|udostepni|wysyl|wysla|powierza|\btrafia\w*|odbiorc|\bpodmiot\w*|podwykonawc|podprocesor|podpowierz|dostawc|zewnetrzn|stron\w* trzec|\bai\b|model\w* jezykow|ujawni|sztuczn\w* inteligen|analityczn|analityk|\bintegracj/;
+  /przekaz|przesyl|udostepni|wysyl|wysla|powierza|\btrafia\w*|odbiorc|\bpodmiot\w*|podwykonawc|podprocesor|podpowierz|dostawc\w* (?:zewn|uslug|trzec)|zewnetrzn|stron\w* trzec|\bai\b|model\w* jezykow|ujawni|sztuczn\w* inteligen|analityczn|analityk|\bintegracj/;
 const REMOVED = /znik(?:n|a)|usun|usuw|skasow|kasow|kasuj|wymaz|zapomni|zniszcz|niszcz|anonimiz/;
 const HOW_LONG =
-  /jak dlugo|po jakim czasie|przez jaki|po ilu|\bile (?:lat|czasu|miesiecy|dni)|\bkiedy\b|do kiedy|okres\w*|retencj|termin\w* (?:\w+ )?(?:usu|przech)/;
+  /jak dlugo|po jakim czasie|przez jaki|po ilu|harmonogram\w* (?:\w+ ){0,2}(?:przech|usuw|kasow)|\bile (?:lat|czasu|miesiecy|dni)|\bkiedy\b|do kiedy|okres\w*|retencj|termin\w* (?:\w+ )?(?:usu|przech)/;
 const KEPT = /przechow|trzyma|retencj|archiw|pozosta|zostaj/;
 const BREACH = /narusze|incyden|wyciek/;
 /** Somebody turns to the firm about their own data. */
 const REQUEST = {
   test: (q: string): boolean =>
-    /zada|zazad|wnios|poprosi|prosb|\bpism\w* od|zwroci sie|zglosi sie|skorzysta|realiz\w+|obslu\w+|spelni/.test(
+    /zada|zazad|wnios|poprosi|prosb|zapyta|\bpism\w* od|zwroci sie|zglosi sie|skorzysta|realiz\w+|obslu\w+|spelni/.test(
       q,
     ) &&
-    /osob|czlowiek|klient|pacjent|uzytkown|student|mieszkan|pracown|\bpraw/.test(q) &&
-    /chce wiedziec|znik(?:n|a)|\bkopi|dostep|sprostow|popraw|usun|skasow|wymaz|zapomn|ogranicz|przeniesi|praw\w* (?:osob|podmiot|klient|pacjent|uzytkown|wynik|z rodo)|\bart\w* (?:1[5-9]|2[0-2])\b/.test(
+    /osob|podmiot\w* dan|czlowiek|klient|pacjent|uzytkown|student|mieszkan|pracown|\bpraw/.test(
+      q,
+    ) &&
+    /chce wiedziec|co o (?:nim|niej|mnie)\b|znik(?:n|a)|\bkopi|dostep|sprostow|popraw|usun|skasow|wymaz|zapomn|ogranicz|przeniesi|praw\w* (?:osob|podmiot|klient|pacjent|uzytkown|wynik|z rodo)|\bart\w* (?:1[5-9]|2[0-2])\b/.test(
       q,
     ),
 };
@@ -113,19 +116,21 @@ const RULES: Readonly<Record<Fact, (q: string) => boolean>> = {
       q,
     ) ||
       /\b(?:map\w*|inwentar\w*|ewidencj\w*) (?:\w+ ){0,2}danych/.test(q)) &&
-    (/osobow/.test(q) || (DATA.test(q) && PERSON.test(q))),
+    (/osobow|szczegoln\w* kategori/.test(q) || (DATA.test(q) && PERSON.test(q))),
   kontrola: (q) =>
     !SENT.test(q) &&
     // the program changes, and with it the data
-    ((/now\w+ (?:wersj|funkcj|wydan|modul)|\bzmian\w*|wydani\w*|wdroz|\bprodukcj|rozwij|rozbudow|modyfik/.test(
+    ((/(?:now|kolejn)\w+ (?:wersj|funkcj|wydan|modul)|\bzmian\w*|wydani\w*|wdroz|\bprodukcj|rozwij|rozbudow|modyfik/.test(
       q,
     ) &&
-      /(?:dodatkow\w*|now\w*|wiecej|inn\w*|kolejn\w*) (?:\w+ ){0,2}(?:dan(?:e|ych)|pol\w*|informacj\w*|kategori\w*|atrybut\w*|kolumn\w*)|zakres\w* (?:\w+ ){0,2}dan|(?:zbiera|gromadz)\w* .*wiecej/.test(
+      /(?:dodatkow\w*|now\w*|wiecej|inn\w*|kolejn\w*) (?:\w+ ){0,2}(?:dan(?:e|ych)|pol\w*|informacj\w*|kategori\w*|atrybut\w*|kolumn\w*)|zakres\w* (?:\w+ ){0,2}dan|(?:zbiera|gromadz)\w* .*(?:wiecej|czegos now)/.test(
         q,
       )) ||
       // the list has to follow the program
-      (/aktualn|na biezaco|aktualiz|zgodn\w* (?:z kodem|ze stanem)|nadaz/.test(q) &&
-        /\b(?:map\w*|inwentar\w*|ewidencj\w*|wykaz\w*|spis\w*|list[aey]) (?:\w+ ){0,3}(?:dan(?:e|ych)|pol)\b/.test(
+      (/aktualn|na biezaco|aktualiz|zgodn\w* (?:z kodem|ze stanem)|nadaz|stan\w* (?:faktyczn|rzeczywist)/.test(
+        q,
+      ) &&
+        /\b(?:map\w*|inwentar\w*|ewidencj\w*|wykaz\w*|opis\w*|spis\w*|list[aey]) (?:\w+ ){0,3}(?:dan(?:e|ych)|pol)\b/.test(
           q,
         ))),
   polityka: (q) =>
@@ -173,14 +178,14 @@ const RULES: Readonly<Record<Fact, (q: string) => boolean>> = {
     ) &&
     !LOG.test(q) &&
     !BREACH.test(q) &&
-    !/nosnik|papier|dysk|sprzet/.test(q),
+    !/nosnik|papier|dysk|sprzet|harmonogram/.test(q),
   rejestr: (q) =>
-    /(?:rejestr|ewidencj)\w* (?:\w+ ){0,2}(?:czynnosc|przetwarz)|\brk?cp\b|\bart\w* 30\b|operacj\w* na dan|srodk\w* (?:\w+ ){0,2}(?:techniczn|organizacyjn)/.test(
+    /(?:rejestr|ewidencj)\w* (?:\w+ ){0,2}(?:czynnosc|przetwarz)|\brk?cp\b|\bart\w* 30\b|operacj\w* na dan|srodk\w* (?:\w+ ){0,2}(?:techniczn|organizacyjn)|(?:techniczn|organizacyjn)\w* srodk/.test(
       q,
     ),
   'dokument:naruszenia': (q) =>
     BREACH.test(q) &&
-    /procedur|instrukcj|postep|zglasz|zglosz|zglosi|powiad|zawiad|poinform|informuj|reaguj|reakcj|obslug|rejestr|ewidencj|w jakim czasie|jak szybko|\bkrok|co (?:\w+ )?robi/.test(
+    /procedur|instrukcj|postep|zglasz|zglosz|zglosi|powiad|zawiad|poinform|informuj|reaguj|reakcj|obslug|rejestr|ewidencj|w jakim czasie|jak szybko|\bkrok|\bco (?:\w+ ){0,3}robi|wpisuj/.test(
       q,
     ) &&
     // whether one has happened, nobody but the firm knows
@@ -188,7 +193,8 @@ const RULES: Readonly<Record<Fact, (q: string) => boolean>> = {
   'dokument:wnioski': (q) => REQUEST.test(q),
   'dokument:usuniecie': (q) => REQUEST.test(q) && REMOVED.test(q),
   'dokument:upowaznienie': (q) =>
-    /upowazni|imienn\w* (?:zgod|zezwol)/.test(q) && /przetw|dan\w*|pracown|osob/.test(q),
+    /upowazni|imienn\w* (?:zgod|zezwol)|dopuszcz\w* do (?:pracy|przetw|dan)/.test(q) &&
+    /przetw|dan\w*|pracown|osob/.test(q),
   'dokument:powierzenie': (q) =>
     /umow\w* (?:\w+ ){0,2}powierz|powierzeni\w* przetw|\bart\w* 28\b|przetwarza\w* (?:\w+ )?w (?:nasz|wasz)\w* imieniu/.test(
       q,

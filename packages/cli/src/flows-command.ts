@@ -218,7 +218,7 @@ function whatIsSent(report: PathReport): string {
  * The rules of the client may say that a recipient runs a model (`aiRecipients`). `pr` and the report for
  * the client call it AI, so `flows` does too. The id of a path is made before and stays.
  */
-function withAi(report: PathReport, root: string): PathReport {
+export function withAi(report: PathReport, root: string): PathReport {
   const file = join(root, CHANGE_POLICY_FILENAME);
   if (!existsSync(file)) return report;
   const ai = new Set(parseChangePolicy(readFileSync(file, 'utf8')).aiRecipients.map(recipientKey));
@@ -344,7 +344,7 @@ async function runFirstEngine(config: Loaded, format: string, io: Io): Promise<n
 }
 
 /** A plugin of a shop has no schema of its own. Where there is one, the map has to be made first. */
-function mapOf(
+export function mapOf(
   config: Loaded,
   isNamed: boolean,
 ): Pick<AnalysePathsOptions, 'map' | 'noSchema' | 'unassessed'> {

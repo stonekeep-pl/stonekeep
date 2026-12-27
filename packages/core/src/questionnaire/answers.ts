@@ -255,6 +255,9 @@ export function nextEvidenceId(q: QuestionnaireFile): string {
   return `E-${String(max + 1).padStart(3, '0')}`;
 }
 
+/** Topic of a fact that only repeats a form: it may be attached by a person and is offered to no question. */
+export const NOT_CONFIRMED = 'niepotwierdzone';
+
 export type EvidenceDraft = Omit<Evidence, 'id'>;
 
 /**
@@ -336,6 +339,7 @@ export function proposeEvidence(q: QuestionnaireFile, ctx: TimeContext): Questio
           e.origin === 'narzędzie' &&
           e.validUntil >= asOf &&
           !next.evidence.some((other) => other.supersedes === e.id) &&
+          !e.topics.includes(NOT_CONFIRMED) &&
           asked.has(factOf(e)),
       )
       .map((e) => e.id);

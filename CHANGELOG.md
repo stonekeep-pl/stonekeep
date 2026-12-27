@@ -1593,6 +1593,16 @@ nothing. Each kind has its rule in [flows.md](packages/docs/flows.md#co-jest-śl
   of the person; they are "Nie było danych" now (`nothing` in the JSON). In a trial the word is "Wykonane w próbie".
 - **`--issuer`** for `report create` and `wydanie`: firm, role and contact of whoever made the report, at its top. Without it the
   page says that nobody is named. It may hold an address or a telephone number, and no PESEL, key or password.
+- **`ankieta zaproponuj` offers a fact only to a question that asks for it.** A shared word was enough before, so a question about
+  the second factor of a login got a list of purposes. On 60 invented questions that nobody had seen, 3 got a wrong
+  offer (29 with the earlier rules), 17 only right ones, 10 none although a fact fits, and all 30 that no fact answers
+  stayed without one. See [`packages/core/eval/ankieta`](packages/core/eval/ankieta/README.md). Each offer names its reason, and
+  the command says how many questions it has nothing for.
+- **`ankieta` knows two facts from the code**: who can get which data, and which data a log can hold, in a project with a `flows`
+  section. Without one it says that nobody read the code.
+- **A form is no evidence.** An untouched `stonekeep.ropa.yaml` was offered as a register with "1 środek bezpieczeństwa", the text
+  "TODO: np. szyfrowanie". Registers, policies and documents that are still templates are notes now. A file
+  `stonekeep.ankieta.json` with the two new kinds of evidence is not read by an older version.
 - `init --from <config>` takes over the detection rules and the blocking rules of another project. Decisions,
   notes, excluded folders and rules that may name the other client stay there.
 - `packages/site/podglad.html`: opens a report folder or schema files in the browser, without sending them.

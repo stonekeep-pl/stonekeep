@@ -11,7 +11,7 @@ import { ROPA_FILENAME, readRopaFile, todoPlaces } from '../ropa.js';
 import { VERSION } from '../version.js';
 import { parseYamlText } from '../yaml-text.js';
 import { addDays, dayOf, sha256Of } from './model.js';
-import type { EvidenceDraft } from './answers.js';
+import { NOT_CONFIRMED, type EvidenceDraft } from './answers.js';
 
 /** How long a fact that the tool found stays valid when nobody says otherwise. */
 export const DEFAULT_VALIDITY_DAYS = 180;
@@ -221,27 +221,26 @@ export function collectSourceEvidence(options: SourceOptions): SourceResult {
         .sort()[0];
       if (confirmed === 0)
         notes.push(
-          `Reguły przechowywania (${rel}) to na razie wzór: żadnej z ${rules.length} nie potwierdziła osoba. Nie są dowodem.`,
+          `Reguł przechowywania (${rel}) nie potwierdziła jeszcze żadna osoba. Są zapisane jako ustalenie, ale nie są proponowane do pytań.`,
         );
-      else
-        fileDraft(path, {
-          origin: 'narzędzie',
-          kind: 'retencja',
-          title: 'Reguły przechowywania i usuwania',
-          fact: `Plan przechowywania ma ${rules.length} ${plural(rules.length, 'regułę', 'reguły', 'reguł')}: potwierdzonych przez osobę ${confirmed}, przykładowych (niepotwierdzonych) ${example}.`,
-          version: 'reguły przechowywania',
-          role: role('iod'),
-          scope:
-            'Reguły zapisane w pliku. Narzędzie nie ocenia, czy okresy są zgodne z prawem; potwierdza je osoba po sprawdzeniu źródła.',
-          topics: ['retencja', 'usuwanie'],
-          ...(earliest !== undefined ? { validUntil: earliest } : {}),
-          ...(confirmed < rules.length
-            ? {
-                limitation:
-                  'Nie wszystkie reguły są potwierdzone przez osobę. Przykładowe okresy nie są dowodem.',
-              }
-            : {}),
-        });
+      fileDraft(path, {
+        origin: 'narzędzie',
+        kind: 'retencja',
+        title: 'Reguły przechowywania i usuwania',
+        fact: `Plan przechowywania ma ${rules.length} ${plural(rules.length, 'regułę', 'reguły', 'reguł')}: potwierdzonych przez osobę ${confirmed}, przykładowych (niepotwierdzonych) ${example}.`,
+        version: 'reguły przechowywania',
+        role: role('iod'),
+        scope:
+          'Reguły zapisane w pliku. Narzędzie nie ocenia, czy okresy są zgodne z prawem; potwierdza je osoba po sprawdzeniu źródła.',
+        topics: ['retencja', 'usuwanie', ...(confirmed === 0 ? [NOT_CONFIRMED] : [])],
+        ...(earliest !== undefined ? { validUntil: earliest } : {}),
+        ...(confirmed < rules.length
+          ? {
+              limitation:
+                'Nie wszystkie reguły są potwierdzone przez osobę. Przykładowe okresy nie są dowodem.',
+            }
+          : {}),
+      });
     } catch (error) {
       notes.push(`Reguł przechowywania (${rel}) nie odczytano: ${errorMessage(error)}`);
     }
