@@ -793,6 +793,14 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   number of the record, or with `wszystkie` for all of them. A name may stand in two columns (`identity.firstName`,
   `identity.lastName`). The dry run says why each record is taken for hers, and the code of the plan covers the records. Without `identity.name` every such record is asked about. Answers "not hers" stay in
   `stonekeep.contacts.json` as marks with a slow key (scrypt) and protect the record in every later case.
+- **An answer of a service that was not asked for is never acted on.** Found by an independent attack on local
+  stand-ins, before any release. Stripe and Auth0: a record returned for a search by e-mail that carries another address
+  (or none) was taken for hers when the full name matched, and was anonymised or deleted; now it is never changed and the
+  request stays open. Stripe: a list of invoices, subscriptions or payments with an `error` member, without
+  `object: "list"`, or with a row of another customer hid an active subscription; now it stops the run. Mailchimp: any
+  404 was read as "not on this audience"; now only Mailchimp's own error document titled "Resource Not Found" is, and a
+  page of a proxy or another body is "nie wiadomo, sprawdź ręcznie". PayU and the Mailchimp list of audiences: an empty
+  list beside `error`, `errors`, `success: false` or a status other than success is unknown, not "nothing there".
 - **`stonekeep panel plik` finds the person in more spellings:** names in every case of Polish grammar, invisible
   characters, look-alike letters, a phone with words between its digits, a long number in every field. The company's own
   data are let through only when `stonekeep.config.json` names exactly that value and a reason (`panel.allow`); the

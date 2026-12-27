@@ -135,7 +135,10 @@ async function stripe(
   const live = (o.key ?? LIVE) === LIVE;
   const customers = o.customers ?? [{ id: 'cus_1', email: 'anna@x.pl', name: 'Anna' }];
   const cards = [{ id: 'pm_1', customer: 'cus_1' as string | null }];
-  const list = (data: unknown[]): Reply => ({ status: 200, body: { data, has_more: false } });
+  const list = (data: unknown[]): Reply => ({
+    status: 200,
+    body: { object: 'list', data, has_more: false },
+  });
   const shown = (c: Customer) => ({ livemode: live, ...c });
   const server = await serve((c) => {
     const special = o.over?.(c);
@@ -482,11 +485,25 @@ async function mailchimp(
     members?: string[];
     write?: () => Reply;
     lists?: (c: Call) => Reply;
+    over?: (c: Call) => Reply;
   } = {},
 ) {
   const members = new Set(o.members ?? ['a1b2c3d4e5']);
+  /** The error document of the errors page, with the title that page gives for 404. */
+  const gone: Reply = {
+    status: 404,
+    body: {
+      type: 'https://mailchimp.com/developer/marketing/docs/errors/',
+      title: 'Resource Not Found',
+      status: 404,
+      detail: 'The requested resource could not be found.',
+      instance: '00000000-0000-4000-8000-000000000000',
+    },
+  };
   const all = ['a1b2c3d4e5', 'f6f7f8f9f0', '0011223344'];
   const server = await serve((c) => {
+    const special = o.over?.(c);
+    if (special) return special;
     if (c.path === '/3.0/lists') {
       const from = Number(c.query.get('offset'));
       // Two per page, although more were asked for.
@@ -500,9 +517,8 @@ async function mailchimp(
     const [, list = '', hash, action] =
       /^\/3\.0\/lists\/(\w+)(?:\/members\/(\w+)(\/actions\/delete-permanent)?)?$/.exec(c.path) ??
       [];
-    if (hash === undefined)
-      return all.includes(list) ? { status: 200, body: { id: list } } : undefined;
-    if (hash !== HASH || !members.has(list)) return undefined;
+    if (hash === undefined) return all.includes(list) ? { status: 200, body: { id: list } } : gone;
+    if (hash !== HASH || !members.has(list)) return gone;
     const merge_fields = { FNAME: 'Anna', LNAME: 'Nowak' };
     if (action === undefined)
       return { status: 200, body: { id: hash, status: 'subscribed', merge_fields } };
@@ -551,7 +567,14 @@ describe('Mailchimp: audiences that are not in the config', () => {
   });
 });
 
-async function auth0(o: { write?: () => Reply; token?: () => Reply; users?: string[] } = {}) {
+async function auth0(
+  o: {
+    write?: () => Reply;
+    token?: () => Reply;
+    users?: string[];
+    byEmail?: (email: string | null) => unknown[];
+  } = {},
+) {
   const users = new Set(o.users ?? ['auth0|1']);
   const server = await serve((c) => {
     if (c.path === '/oauth/token')
@@ -560,7 +583,10 @@ async function auth0(o: { write?: () => Reply; token?: () => Reply; users?: stri
       return {
         status: 200,
         body:
-          c.query.get('email') === 'anna@x.pl' ? [...users].map((user_id) => ({ user_id })) : [],
+          o.byEmail?.(c.query.get('email')) ??
+          (c.query.get('email') === 'anna@x.pl'
+            ? [...users].map((user_id) => ({ user_id, email: 'anna@x.pl' }))
+            : []),
       };
     const id = c.path.replace('/api/v2/users/', '');
     if (!users.has(id)) return { status: 404, body: { errorCode: 'inexistent_user' } };
@@ -608,7 +634,9 @@ describe('Auth0: a second account of the same person', () => {
 });
 
 const CARD = { email: 'anna@x.pl', extCustomerId: '1' };
-async function payu(o: { write?: () => Reply; environment?: string } = {}) {
+async function payu(
+  o: { write?: () => Reply; environment?: string; methods?: Record<string, unknown> } = {},
+) {
   const cards = new Set(['TOK_1', 'TOK_2']);
   const server = await serve((c) => {
     if (c.path.endsWith('/authorize')) return { status: 200, body: { access_token: 't' } };
@@ -619,6 +647,7 @@ async function payu(o: { write?: () => Reply; environment?: string } = {}) {
           cardTokens: [...cards].map((value) => ({ value })),
           blikTokens: [],
           status: { statusCode: 'SUCCESS' },
+          ...o.methods,
         },
       };
     if (c.method !== 'DELETE') return undefined;
@@ -650,5 +679,141 @@ describe('PayU', () => {
     const { request } = await judge((await payu({ environment: 'sandbox' })).connector, CARD);
     expect(request.decision).toBe('open');
     expect(stateOf(request, 'live_data')).toMatchObject([{ cause: 'test_mode' }]);
+  });
+});
+
+// ------------------------------------------------------------------ an answer that was not asked for
+
+describe('a row that was not asked for is never changed', () => {
+  const HER = { email: 'anna@x.pl', name: 'Anna Nowak' };
+
+  it('Stripe: a customer with another address and her name stays as it is, and the request is open', async () => {
+    const other = { id: 'cus_7', email: 'bogna@x.pl', name: 'Anna Nowak' };
+    const s = await stripe({
+      customers: [other],
+      over: (c) =>
+        c.path === '/v1/customers'
+          ? { status: 200, body: { object: 'list', data: [other], has_more: false } }
+          : undefined,
+    });
+    const { request, error } = await judge(s.connector, HER);
+    expect(request.decision).toBe('open');
+    expect(error?.message).toContain('nie wiadomo, sprawdź ręcznie');
+    expect(s.writes()).toEqual([]);
+    expect(other).toMatchObject({ email: 'bogna@x.pl', name: 'Anna Nowak' });
+  });
+
+  it('Stripe: a customer with her address, in other letters too, is still found', async () => {
+    const hers = { id: 'cus_1', email: 'Anna@X.pl', name: 'Anna Nowak' };
+    const s = await stripe({ customers: [hers] });
+    const { error } = await judge(s.connector, { email: 'Anna@X.pl', name: 'Anna Nowak' });
+    expect(error).toBeUndefined();
+    expect(s.writes()).toContain('/v1/customers/cus_1');
+    expect(hers.name).toBeNull();
+  });
+
+  it('Auth0: an account with another address and her name stays, and the request is open', async () => {
+    const a = await auth0({
+      users: ['auth0|7'],
+      byEmail: () => [{ user_id: 'auth0|7', email: 'bogna@x.pl', name: 'Anna Nowak' }],
+    });
+    const { request } = await judge(a.connector, HER);
+    expect(request.decision).toBe('open');
+    expect([...a.users]).toEqual(['auth0|7']);
+  });
+
+  it('Auth0: an account without any address in the answer is not hers either', async () => {
+    const a = await auth0({ byEmail: () => [{ user_id: 'auth0|1', name: 'Anna Nowak' }] });
+    const { request } = await judge(a.connector, HER);
+    expect(request.decision).toBe('open');
+    expect(a.users.size).toBe(1);
+  });
+});
+
+describe('Stripe: a list of invoices, subscriptions or payments in another form', () => {
+  const active = { subscriptions: [{ id: 'sub_1', customer: 'cus_1', status: 'active' }] };
+
+  it.each([
+    [
+      'an error beside an empty list',
+      { object: 'list', data: [], has_more: false, error: { type: 'api_error' } },
+    ],
+    ['a list that does not say that it is one', { data: [], has_more: false }],
+  ])('%s hides no active subscription: open, nobody changed', async (_n, body) => {
+    const s = await stripe({
+      lists: active,
+      over: (c) => (c.path === '/v1/subscriptions' ? { status: 200, body } : undefined),
+    });
+    const { request } = await judge(s.connector, ANNA);
+    expect(request.decision).toBe('open');
+    expect(s.writes()).toEqual([]);
+    expect(s.customers[0]?.name).toBe('Anna');
+  });
+
+  it.each(['invoices', 'subscriptions', 'charges', 'payment_intents'])(
+    'a row of another customer among her %s: open, nobody changed',
+    async (which) => {
+      const row = { id: 'x_9', customer: 'cus_OTHER', status: 'canceled' };
+      const s = await stripe({
+        over: (c) =>
+          c.path === `/v1/${which}`
+            ? { status: 200, body: { object: 'list', data: [row], has_more: false } }
+            : undefined,
+      });
+      const { request } = await judge(s.connector, ANNA);
+      expect(request.decision).toBe('open');
+      expect(s.writes()).toEqual([]);
+    },
+  );
+});
+
+describe('Mailchimp: only its own 404 says that she is not on the audience', () => {
+  it.each<[string, Reply]>([
+    ['a page of a proxy', { status: 404, raw: '<html>Not Found</html>' }],
+    ['an empty object', { status: 404, body: {} }],
+    ['another message', { status: 404, body: { title: 'Not Found', status: 404 } }],
+    ['the title of another error', { status: 404, body: { title: 'Forbidden', status: 403 } }],
+  ])('%s: open, and she stays subscribed', async (_n, reply) => {
+    const m = await mailchimp({
+      over: (c) => (c.method === 'GET' && c.path.includes('/members/') ? reply : undefined),
+    });
+    const { request } = await judge(m.connector, MAIL);
+    expect(request.decision).toBe('open');
+    expect([...m.members]).toEqual(['a1b2c3d4e5']);
+  });
+
+  it('the documented 404 on every audience: she is on none, the request can be closed', async () => {
+    const m = await mailchimp({ members: [] });
+    expect((await judge(m.connector, MAIL)).request.decision).toBe('closable');
+  });
+
+  it.each([
+    ['error', { lists: [], total_items: 0, error: 'backend unavailable' }],
+    ['errors', { lists: [], total_items: 0, errors: [{ message: 'x' }] }],
+    [
+      'an error document',
+      { lists: [], total_items: 0, title: 'Internal Server Error', status: 500 },
+    ],
+  ])('an empty list of audiences beside %s is not "no other audience"', async (_n, body) => {
+    const m = await mailchimp({ lists: () => ({ status: 200, body }) });
+    expect((await judge(m.connector, MAIL)).request.decision).toBe('open');
+  });
+});
+
+describe('PayU: a 200 that carries an error is not "no cards"', () => {
+  it.each([
+    ['error', { cardTokens: [], error: 'INTERNAL' }],
+    ['status: "error"', { cardTokens: [], status: 'error' }],
+    ['success: false', { cardTokens: [], success: false }],
+    ['a status that is not SUCCESS', { cardTokens: [], status: { statusCode: 'BUSINESS_ERROR' } }],
+    ['a status without a code', { cardTokens: [], status: {} }],
+  ])('%s: open', async (_n, methods) => {
+    const { request } = await judge((await payu({ methods })).connector, CARD);
+    expect(request.decision).toBe('open');
+  });
+
+  it('the documented answer without cards: the request can be closed', async () => {
+    const p = await payu({ methods: { cardTokens: [] } });
+    expect((await judge(p.connector, CARD)).request.decision).toBe('closable');
   });
 });

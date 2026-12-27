@@ -15,7 +15,7 @@ import {
   type SaasPlugin,
   type SubjectIdentity,
 } from '../types.js';
-import { TEST_DATA, sandboxStaysSandbox } from './shared.js';
+import { TEST_DATA, sandboxStaysSandbox, saysError } from './shared.js';
 
 const HOSTS = { production: 'https://secure.payu.com', sandbox: 'https://secure.snd.payu.com' };
 
@@ -86,8 +86,13 @@ function readTokens(
   return {
     count: raw.length,
     values,
+    // The documented answer names `status.statusCode: SUCCESS`. An error beside the list, or any
+    // other status, is not "no tokens".
     recognised:
-      status === 200 && (code === undefined || code === 'SUCCESS') && values.length === raw.length,
+      status === 200 &&
+      !saysError(b) &&
+      (b.status === undefined || code === 'SUCCESS') &&
+      values.length === raw.length,
   };
 }
 

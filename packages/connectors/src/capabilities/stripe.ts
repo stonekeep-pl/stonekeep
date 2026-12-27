@@ -239,6 +239,7 @@ export const stripeCapabilities: PluginCapabilities = {
   ],
   limitsPl: [
     'Wszystkie testy działają na lokalnej atrapie Stripe, nie na prawdziwym Stripe.',
+    'Klient z odpowiedzi na wyszukiwanie po adresie musi mieć ten adres, a faktura, subskrypcja i płatność muszą należeć do klienta, o którego pytano. Inna odpowiedź, także lista z polem błędu, kończy się wynikiem „nie wiadomo, sprawdź ręcznie” i niczego nie zmienia.',
     'Klient nie jest usuwany. Stonekeep czyści imię, e-mail, telefon, opis, adresy i metadane, a identyfikator klienta, historia i dane w fakturach mogą zostać w Stripe. To, co zostaje, nadal może być danymi osobowymi.',
     'Pola „nazwa osoby” (individual_name) i „nazwa firmy” (business_name) są czyszczone, gdy są wypełnione.',
     'Dokumentacja Stripe nie mówi, że pusta wartość czyści pola klienta inne niż metadane. Dlatego zmiana liczy się dopiero wtedy, gdy odpowiedź Stripe pokazuje te pola puste.',

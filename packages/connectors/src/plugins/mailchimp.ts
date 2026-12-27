@@ -27,6 +27,7 @@ import {
   idList,
   open,
   restOf,
+  saysError,
   unlessForbidden,
   whose,
   whyPl,
@@ -145,7 +146,15 @@ class MailchimpConnector implements SaasConnector {
       params: { list, hash },
       allowStatus: [404],
     });
-    if (r.status === 404) return undefined;
+    if (r.status === 404) {
+      // Only Mailchimp's own "Resource Not Found" says that she is not on this audience. A proxy, a
+      // wrong address or a retired version answers 404 as well, and then nobody knows.
+      if (isNotFound(r.body)) return undefined;
+      throw new StonekeepError(
+        'IO',
+        `${this.name}: GET ${path} answered 404 in a form that Mailchimp does not document (odpowiedź 404 w postaci, której Mailchimp nie opisuje: nie wiadomo, czy ta osoba jest na liście, sprawdź ręcznie)`,
+      );
+    }
     const names = r.body?.merge_fields;
     if (r.body?.id === hash)
       return { id: list, name: [fullName(names?.['FNAME'], names?.['LNAME'])] };
@@ -164,6 +173,8 @@ class MailchimpConnector implements SaasConnector {
           query: { fields: 'lists.id,total_items', count: LISTS_PER_PAGE, offset: read },
         }),
       );
+      // an error beside the lists: the account was not read
+      if (saysError(page?.body) || isProblem(page?.body)) return undefined;
       const lists = page?.body?.lists;
       const total = page?.body?.total_items;
       if (!Array.isArray(lists) || typeof total !== 'number') return undefined;
@@ -252,6 +263,12 @@ class MailchimpConnector implements SaasConnector {
           query: { fields: 'id' },
           allowStatus: [404],
         });
+        // an audience that is not there in Mailchimp's own words, or an answer about another one
+        if (audience.status === 404 && !isNotFound(audience.body))
+          throw new StonekeepError(
+            'IO',
+            `${this.name}: GET /3.0/lists/{list} answered 404 in a form that Mailchimp does not document (nie wiadomo, sprawdź ręcznie)`,
+          );
         if (audience.status === 404 || audience.body?.id !== listId) unknownAudience = true;
         continue;
       }
@@ -344,3 +361,17 @@ export const mailchimpPlugin: SaasPlugin<MailchimpConfig> = {
     return new MailchimpConnector(config, value, match[1], ctx);
   },
 };
+
+/**
+ * Mailchimp's error document (https://mailchimp.com/developer/marketing/docs/errors/, read
+ * 2026-12-27): `title`, `status`, `detail`, `instance`. For 404 the page names "Resource Not Found".
+ */
+function isProblem(body: unknown): boolean {
+  if (typeof body !== 'object' || body === null) return false;
+  const b = body as Record<string, unknown>;
+  return typeof b['title'] === 'string' && typeof b['status'] === 'number';
+}
+function isNotFound(body: unknown): boolean {
+  const b = body as { title?: unknown; status?: unknown } | null | undefined;
+  return isProblem(body) && b?.status === 404 && b.title === 'Resource Not Found';
+}
