@@ -7,7 +7,11 @@ import { describe, expect, it } from 'vitest';
 import { createSaasConnectors } from '../src/index.js';
 
 const identity = { email: { column: 'email' }, name: { column: 'full_name' } };
-const ENV = { KEY: 'INVENTED-KEY-0000000000', SECRET: 'INVENTED-SECRET-000000' };
+const ENV = {
+  KEY: 'INVENTED-KEY-0000000000',
+  ZENDESK_API_KEY: 'INVENTED-KEY-0000000000',
+  SECRET: 'INVENTED-SECRET-000000',
+};
 const make = (entry: Record<string, unknown>, env: Record<string, string> = ENV) =>
   createSaasConnectors(
     [
@@ -38,7 +42,15 @@ describe('a host chosen by the file of a project', () => {
     ['idosell on its own domain', { type: 'idosell', shopHost: 'client12345.idosell.com' }],
     ['livespace on its own domain', { type: 'livespace', tenantHost: 'firma.livespace.io' }],
     ['a fixed host', { type: 'brevo' }],
-    ['a tenant label', { type: 'zendesk', subdomain: 'firma', apiSecret: 'env:SECRET' }],
+    [
+      'a tenant label',
+      {
+        type: 'zendesk',
+        subdomain: 'firma',
+        apiKey: 'env:ZENDESK_API_KEY',
+        apiSecret: 'env:SECRET',
+      },
+    ],
     [
       'a stand-in on this computer',
       { type: 'woocommerce', shopHost: 'sklep.test', apiSecret: 'env:SECRET' },
@@ -48,6 +60,20 @@ describe('a host chosen by the file of a project', () => {
   ])('%s passes', async (_n, entry) => {
     expect(await make(entry)).toHaveLength(1);
   });
+
+  // The owner of an account may see the client id of a refused sign-in.
+  it.each(['env:KEY', 'env:ZENDESK_API_SECRET', 'env:ZENDESK_TOKEN', 'file:/projekt/zendesk_id'])(
+    "zendesk: %s is not sent to an account of the project's choice as a client id",
+    async (apiKey) => {
+      const entry = { type: 'zendesk', subdomain: 'zly', apiKey, apiSecret: 'env:SECRET' };
+      // no such variable is set: the refusal comes before the key is looked up
+      await expect(make(entry, {})).rejects.toThrow(/ZENDESK w nazwie/);
+      if (apiKey !== 'env:KEY') return;
+      expect(
+        await make(entry, { ...ENV, STONEKEEP_TRUSTED_HOSTS: 'zly.zendesk.com' }),
+      ).toHaveLength(1);
+    },
+  );
 
   it('a shop on its own domain passes once it is named outside the project', async () => {
     const entry = { type: 'woocommerce', shopHost: 'sklep.example.pl', apiSecret: 'env:SECRET' };
