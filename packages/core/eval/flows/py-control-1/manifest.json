@@ -1,0 +1,99 @@
+{
+  "set": "py-control-1",
+  "author": "independent agent",
+  "synthetic": true,
+  "needsExternalReview": true,
+  "projects": [
+    {
+      "dir": "py-django-sklep",
+      "language": "py",
+      "schema": "django-models",
+      "families": ["django-view-json-body", "django-orm-related", "requests-courier", "send-mail", "celery-task", "csv-writer", "mask-helper-other-file", "instance-save", "dict-gap"],
+      "positives": 10,
+      "negatives": 8,
+      "gaps": 1,
+      "reviews": 0
+    },
+    {
+      "dir": "py-flask-newsletter",
+      "language": "py",
+      "schema": "sql-postgresql",
+      "families": ["flask-get-json-form", "psycopg2-cursor", "dict-cursor", "tuple-unpacking", "requests-session", "posthog-hash", "insert-storage"],
+      "positives": 9,
+      "negatives": 8,
+      "gaps": 0,
+      "reviews": 0
+    },
+    {
+      "dir": "py-fastapi-reklamacje",
+      "language": "py",
+      "schema": "sqlalchemy-2.0-mapped",
+      "families": ["fastapi-pydantic-body", "sqlalchemy-select-scalars", "session-get", "httpx-async-client", "openai-chat-async", "openai-embeddings", "csv-slice-mask", "getattr-gap"],
+      "positives": 9,
+      "negatives": 7,
+      "gaps": 1,
+      "reviews": 0
+    },
+    {
+      "dir": "py-drf-faktury",
+      "language": "py",
+      "schema": "django-models-and-migration",
+      "families": ["drf-validated-data", "drf-request-data-review", "requests-session-class-kwargs", "json-dump", "management-command", "values-values-list", "stderr-write", "mask-helper-other-file"],
+      "positives": 10,
+      "negatives": 8,
+      "gaps": 0,
+      "reviews": 1
+    },
+    {
+      "dir": "py-skrypty-eksport",
+      "language": "py",
+      "schema": "sql-mysql",
+      "families": ["mysql-dict-cursor", "sqlite3-row", "csv-dictwriter", "boto3-put-object", "row-index", "sha256-hash", "slice-mask", "eval-gap"],
+      "positives": 8,
+      "negatives": 7,
+      "gaps": 1,
+      "reviews": 0
+    },
+    {
+      "dir": "py-sqlmodel-kurier",
+      "language": "py",
+      "schema": "sqlmodel",
+      "families": ["sqlmodel-exec-select", "fastapi-pydantic-body", "aiohttp-session", "fernet-encrypt-other-file", "dataclass-method", "file-write"],
+      "positives": 9,
+      "negatives": 6,
+      "gaps": 0,
+      "reviews": 0
+    },
+    {
+      "dir": "py-flask-klub",
+      "language": "py",
+      "schema": "sqlalchemy-classic-column",
+      "families": ["flask-request-form", "sqlalchemy-query", "class-self-field", "smtplib-email-message", "segment-identify", "json-dump-hash", "print", "whole-form-review"],
+      "positives": 10,
+      "negatives": 6,
+      "gaps": 0,
+      "reviews": 2
+    },
+    {
+      "dir": "py-rq-windykacja",
+      "language": "py",
+      "schema": "sql-postgresql",
+      "families": ["psycopg3-cursor", "psycopg3-dict-row", "tuple-unpacking", "match-statement", "urllib-urlopen", "smtplib-sendmail", "anthropic-messages", "csv-writer", "globals-gap", "importlib-gap"],
+      "positives": 8,
+      "negatives": 8,
+      "gaps": 2,
+      "reviews": 0
+    },
+    {
+      "dir": "py-flask-obsluga",
+      "language": "py",
+      "schema": "none",
+      "families": ["flask-request-fields-no-schema", "openai-chat-kwargs", "openai-responses-review", "anthropic-messages", "httpx-client", "walrus", "dict-pop", "jsonl-write", "setattr-gap"],
+      "positives": 7,
+      "negatives": 7,
+      "gaps": 1,
+      "reviews": 2
+    }
+  ],
+  "totals": { "positives": 80, "positiveLines": 54, "negatives": 65, "gaps": 6, "reviews": 5 }
+}
