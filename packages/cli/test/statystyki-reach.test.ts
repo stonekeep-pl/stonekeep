@@ -241,8 +241,16 @@ describe('2. how many changes are judged', () => {
     // whole code of today, so the count of things to do leaves nothing out and gives no cut as a reason.
     expect(kinds(s)).not.toContain('history-cut');
     expect(cell(page, 'k-teraz')).not.toContain('policzono tylko wśród zmian');
-    expect(s?.standing).toMatchObject({ items: [], complete: true });
-    expect(read(changes)).toContain('To cały dzisiejszy kod, nie tylko policzone zmiany');
+    // this project has a schema and no code: so there is no number of things in the code, and the reason
+    // given is that no code was read, never the limit
+    expect(s?.standing).toMatchObject({
+      missing: true,
+      why: expect.stringContaining('nie przeczytał tu żadnego pliku kodu') as string,
+    });
+    expect(read(changes)).toContain(
+      'Dziś w kodzie bez decyzji: brak danych, bo program nie przeczytał tu żadnego pliku kodu',
+    );
+    expect(read(changes)).not.toMatch(/bez decyzji: \d/);
     if (s === undefined) throw new Error('no project');
     for (const period of s.periods)
       if (!isMissing(period.changes)) expect(period.changes.previous).toBeUndefined();

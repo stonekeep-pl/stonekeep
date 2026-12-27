@@ -623,9 +623,24 @@ fields:
     recipients: [Kurier Bałtyk]
 `;
 
-  it('C1 Python, or no section flows: recipients are "wpisani w decyzjach", code not read', async () => {
+  it('C1 Ruby, Go, or no section flows: recipients are "wpisani w decyzjach", and the code against the rules is "brak danych"', async () => {
     for (const [name, config, code] of [
-      ['python', CONFIG, ['app/wyslij.py', 'import requests\n']],
+      [
+        'ruby',
+        CONFIG,
+        [
+          'app/wyslij.rb',
+          "require 'net/http'\nNet::HTTP.post(URI(ENV['ASYSTENT_URL']), klient.telefon)\n",
+        ],
+      ],
+      [
+        'go',
+        CONFIG,
+        [
+          'cmd/wyslij.go',
+          'package main\n\nimport "net/http"\n\nfunc main() { http.Get("https://asystent.example.test") }\n',
+        ],
+      ],
       [
         'bez-flows',
         '{ "project": "Sklep Brzoza", "datamap": "stonekeep-datamap.json" }\n',
@@ -650,14 +665,27 @@ fields:
       expect(five, name).toContain('Kodu program nie czytał.');
       expect(five, name).toContain('Odbiorcy wpisani w decyzjach');
       expect(five, name).not.toContain('Kto może dostać dane');
-      // and the count of things against the rules says that it saw no code
-      expect(read(cell(page, 'k-teraz')), name).toContain('Kodu program nie czytał');
-      // the zero of the cell of changes does not stand alone either
-      expect(read(cell(page, 'k-zmiany')), name).toContain(
-        'Dziś w kodzie bez decyzji: 0. Kodu nie czytano.',
+      // No code was read: there is no number of things that stand in the code, in the JSON either
+      expect(s.standing, name).toEqual({
+        missing: true,
+        why: 'program nie przeczytał tu żadnego pliku kodu (nie ma kodu w języku, który czyta, ani sekcji flows)',
+      });
+      expect(JSON.stringify(s.standing), name).not.toContain('items');
+      expect(read(cell(page, 'k-teraz')), name).toContain(
+        'Bez miejsc w kodzie, które łamią zakaz albo regułę: brak danych, bo program nie przeczytał tu żadnego pliku kodu',
       );
+      const changes = read(cell(page, 'k-zmiany'));
+      expect(changes, name).toContain(
+        'Dziś w kodzie bez decyzji: brak danych, bo program nie przeczytał tu żadnego pliku kodu',
+      );
+      expect(changes, name).not.toMatch(/bez decyzji: \d/);
+      const two = read(section(page, 2));
+      expect(two, name).toContain(
+        'W dzisiejszym kodzie, bez zapisanej decyzji: brak danych, bo program nie przeczytał tu żadnego pliku kodu',
+      );
+      expect(two, name).not.toMatch(/bez zapisanej decyzji: \d/);
     }
-  }, 180_000);
+  }, 300_000);
 
   it('C2 code that was read: the cell says how many files', async () => {
     const p = await shop('czytany', { ai: false, bank: true, rules: false });

@@ -65,8 +65,10 @@ to samo pole, a nie przypis:
 - program nie przeczytał żadnego pliku kodu: bez odbiorców w decyzjach „Odbiorcy” to „brak danych”,
   a obok stoi liczba odbiorców wpisanych w rejestrze czynności; z odbiorcami w decyzjach pole mówi
   „odbiorcy wpisani w decyzjach; kodu program nie czytał”, a nie „mogą dostać dane”; liczba spraw do
-  zrobienia mówi wtedy, że nie wiadomo, czy dane wychodzą w kodzie wbrew zakazowi albo regule; gdy
-  poza tym nic nie czeka, pole mówi „nie wiadomo”, a nie zero;
+  zrobienia mówi wtedy, że nie ma w niej miejsc w kodzie wbrew zakazowi albo regule; „Dziś w kodzie
+  bez decyzji” to wtedy „brak danych, bo program nie przeczytał tu żadnego pliku kodu”, nigdy zero,
+  a w JSON `standing` projektu ma `missing: true` i powód (`why`), bez listy i bez liczby; gdy poza
+  tym nic nie czeka, pole „Do zrobienia teraz” mówi „nie wiadomo”, a nie zero;
 - ocena skutków ma odpowiedzi nieaktualne po zmianie w projekcie: dużą liczbą jest liczba odpowiedzi
   do ponownej oceny, a liczba ryzyk z oceną 3 lub 4 stoi za nią jako „według dawnych odpowiedzi”;
   gdy są ryzyka bez oceny, dużą liczbą jest ich liczba; gdy ocena nie opisuje żadnego ryzyka, liczby

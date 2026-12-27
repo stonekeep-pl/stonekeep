@@ -1810,9 +1810,8 @@
         }
       ],
       "standing": {
-        "items": [],
-        "complete": true,
-        "codeFiles": 0
+        "missing": true,
+        "why": "program nie przeczytał tu żadnego pliku kodu (nie ma kodu w języku, który czyta, ani sekcji flows)"
       },
       "codeFiles": 0,
       "unreadable": [],

@@ -212,8 +212,8 @@ export function standingLine(
     parts.length === 0 ? '' : ` (${parts.map(([w, n]) => `${w}: ${n}`).join('; ')})`
   }.${whose}${
     known.some((s) => !s.complete)
-        ? ' Części kodu, schematu albo zasad program nie odczytał, więc lista może być niepełna.'
-        : ' To cały dzisiejszy kod, nie tylko policzone zmiany.'
+      ? ' Części kodu, schematu albo zasad program nie odczytał, więc lista może być niepełna.'
+      : ' To cały dzisiejszy kod, nie tylko policzone zmiany.'
   }${missing}`;
 }
 
@@ -330,10 +330,10 @@ function nowCell(d: PanelData): string {
           `${who}bez miejsc w kodzie, które łamią zakaz albo regułę: brak danych, bo ${esc(standing.why)}.`,
         ];
       return standing.complete
-          ? []
-          : [
-              `${who}części kodu, schematu albo zasad program nie odczytał, więc miejsc w kodzie wbrew zakazowi albo regule może być więcej.`,
-            ];
+        ? []
+        : [
+            `${who}części kodu, schematu albo zasad program nie odczytał, więc miejsc w kodzie wbrew zakazowi albo regule może być więcej.`,
+          ];
     })
     .map((text) => `<p class="kuwaga">${text.charAt(0).toUpperCase()}${text.slice(1)}</p>`)
     .join('');
@@ -517,9 +517,7 @@ function recipientsCell(d: PanelData): string {
       'Odbiorcy',
       `<p class="kbrak"><b>brak danych</b></p><p class="kpod">Kodu program nie czytał (nie ma kodu w języku, który czyta, ani sekcji flows) i w decyzjach nie ma wpisanego odbiorcy, więc nie wiadomo, dokąd dane wychodzą.</p>${leftOut(d.left.recipients)}<p class="dalej">Kto, ile pól i od kiedy</p>`,
     );
-  const partly = d.standings.some(
-    ({ standing }) => !isMissing(standing) && !standing.complete,
-  );
+  const partly = d.standings.some(({ standing }) => !isMissing(standing) && !standing.complete);
   return cell(
     'k-odb',
     href,

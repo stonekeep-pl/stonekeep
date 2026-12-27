@@ -296,7 +296,10 @@ and the audit stand on them, there is a connector for BaseLinker, and one page c
   any, or with the risks that have no assessment; the row of the audit says "9 z 22 punktów audytu z aktualną
   odpowiedzią" when no action is open but points have no answer of today; the survey leads with "1 z 20 pytań ankiety
   z odpowiedzią"; with no field in the map, purpose and owner are "brak danych"; with no code read and nothing else
-  waiting, the first cell says "nie wiadomo".
+  waiting, the first cell says "nie wiadomo". With no file of code read (Ruby, Go, no section `flows`), "Dziś w kodzie
+  bez decyzji" is "brak danych, bo program nie przeczytał tu żadnego pliku kodu", and `standing` in the JSON is
+  `{ missing, why }` with no list and no number; it used to be a zero with "Kodu nie czytano". A period without any
+  change says "nie było zmian", not "0 of 0".
 - Plainer words on the page: "do decyzji człowieka" (was "z pytaniem do człowieka"), "do sprawdzenia, czy to dane
   osobowe" (was "do rozstrzygnięcia"), "dozwolone pisemną decyzją", "wpisane do mapy danych", "dane wrażliwe (art. 9),
   których rejestr czynności jeszcze nie opisuje". The count of today's code names whose rule it is: a ban from the

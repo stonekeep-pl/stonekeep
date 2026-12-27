@@ -65,8 +65,16 @@ test('strona i liczby przykładu powstają od nowa takie same', { timeout: 900_0
     assert.equal(wisla.periods.at(-1).changes.fates.open, 1);
     assert.equal(wisla.codeFiles, 10);
     // Rumianek: kodu program nie czytał, więc dróg w kodzie wbrew zasadom nie zna, i mówi to
-    assert.deepEqual(rumianek.standing, { items: [], complete: true, codeFiles: 0 });
-    assert.ok(made.html.includes('Kodu program nie czytał'));
+    // nie ma tam więc liczby, także zera: jest „brak danych” z powodem
+    assert.deepEqual(rumianek.standing, {
+      missing: true,
+      why: 'program nie przeczytał tu żadnego pliku kodu (nie ma kodu w języku, który czyta, ani sekcji flows)',
+    });
+    assert.ok(
+      made.html.includes(
+        'Dziś w kodzie bez decyzji: <b>brak danych</b>, bo program nie przeczytał tu żadnego pliku kodu',
+      ),
+    );
     // żaden plik przykładu nie jest nieodczytany
     assert.deepEqual([...wisla.unreadable, ...rumianek.unreadable], []);
     // ankieta: pięć statusów, tak jak w stonekeep ankieta status. Jedyną ocenioną odpowiedź program sam
