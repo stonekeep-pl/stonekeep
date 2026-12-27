@@ -17,7 +17,8 @@ const P = 'STONEKEEP_CONTRACT_';
 
 /**
  * `intro`: at most four sentences on which test account is needed and where its key stands.
- * `ask`: what is typed; `hidden` fields are never shown. `fixed`: what the dialog fills in itself.
+ * `ask`: what is typed; `hidden` fields are never shown. A `yesNo` field is a question: „tak” sets
+ * the variable to `yes`, „nie” or nothing leaves it out, and any other word is asked again.
  */
 export const SERVICES = [
   {
@@ -63,6 +64,16 @@ export const SERVICES = [
         label: 'nazwa konta, czyli część adresu przed .fakturownia.pl',
       },
       { env: 'FAKTUROWNIA_TOKEN', label: 'kod autoryzacyjny API (token)', hidden: true },
+      {
+        env: 'FAKTUROWNIA_INVOICES',
+        yesNo: true,
+        label:
+          'Czy sprawdzić też faktury? Program doda dwie wymyślone faktury i je usunie. Wpisz tak albo nie',
+        told: [
+          'Będą to dwie faktury proforma na wymyślonych klientów. Proformy Fakturownia nie wysyła do KSeF, a program niczego nie wysyła e-mailem.',
+          'Działa tylko na koncie, na którym nie ma żadnej faktury. Gdyby sprawdzenie zostało przerwane, uruchom je jeszcze raz: program rozpozna swoje rekordy i je usunie.',
+        ],
+      },
     ],
   },
   {
@@ -106,6 +117,21 @@ const MEANS = {
     client_calls: 'zmiana i odczyt danych klienta',
     delete_answer: 'odpowiedź na usunięcie klienta',
     missing_client: 'usunięty klient naprawdę znika (odpowiedź 404)',
+    host: 'konto ma własny adres w domenie fakturownia.pl',
+    client_fields:
+      'pola kontaktowe karty klienta, które program czyści, istnieją i dają się zapisać',
+    categories: 'lista kategorii, na której program sprawdza token, nie czytając niczyich danych',
+    invoices_of_client: 'lista faktur jednego klienta zawiera tylko jego faktury, z pozycjami',
+    invoice_rows: 'faktura na liście podaje numer, klienta i dane nabywcy',
+    paging: 'lista faktur dzieli się na strony tak, jak zakłada program',
+    no_search_by_buyer: 'faktur nie da się wyszukać po adresie e-mail nabywcy',
+    validation_error: 'odrzucona zmiana kończy się odpowiedzią 422 z polem code: error',
+    other_errors: 'zły token kończy się odpowiedzią 401, a brak faktury odpowiedzią 404',
+    invoice_calls: 'usunięcie faktury istnieje w API (program go nie używa poza tym sprawdzeniem)',
+    invoice_after_anonymise:
+      'wyczyszczenie danych kontaktowych na karcie nie zmienia faktur tego klienta',
+    invoice_after_client_delete:
+      'faktura zachowuje dane nabywcy także wtedy, gdy ktoś usunie kartę klienta',
   },
   baselinker: {
     address: 'adres API BaseLinkera jest taki, jak zakłada program',
@@ -130,8 +156,10 @@ const NEVER = {
   payu: 'Usunięcie prawdziwego tokenu karty zostaje niesprawdzone: zapisanej karty nie da się utworzyć bez przeglądarki i płatności testowej.',
   przelewy24:
     'Sprawdzono tylko logowanie, bo program niczego więcej do Przelewy24 nie wysyła i niczego tam nie usuwa.',
-  fakturownia:
-    'Faktury zostają niesprawdzone: sprawdzenie pracuje tylko na jednym wymyślonym kliencie.',
+  fakturownia: (result) =>
+    result.assumptions.some((a) => a.id === 'invoices_of_client' && a.result !== 'not_checked')
+      ? 'Sprawdzono na fakturach proforma. Zwykłej faktury VAT, wysyłki e-mailem i KSeF sprawdzenie nie dotyka, więc one zostają niesprawdzone.'
+      : 'Faktury zostają niesprawdzone: w tym uruchomieniu sprawdzenie pracowało tylko na jednym wymyślonym kliencie.',
   baselinker:
     'Zapis i usuwanie zostają niesprawdzone: sprawdzenie tylko czyta, a program w BaseLinkerze niczego nie usuwa.',
 };
@@ -214,10 +242,28 @@ export function wynikPl(service, result) {
   const differs = of('differs');
   const rest = of('not_checked');
   const lines = [''];
+  const beside = () => {
+    const out = [];
+    if ((result.remarksPl ?? []).length > 0)
+      out.push('', 'Uwagi:', ...result.remarksPl.map((r) => `  * ${r}.`));
+    if ((result.leftPl ?? []).length > 0)
+      out.push(
+        '',
+        'UWAGA: w usłudze mogło zostać to, co niżej. Uruchom sprawdzenie jeszcze raz, a jeśli to nie pomoże, usuń ręcznie w panelu:',
+        ...result.leftPl.map((r) => `  ! ${r}`),
+      );
+    else if (result.cleanedUp === false)
+      out.push(
+        '',
+        'UWAGA: rekord testowy mógł zostać w usłudze. Poszukaj w panelu nazwy „stonekeep-contract” albo „Contract Check” i usuń go ręcznie.',
+      );
+    return out;
+  };
   if (result.host === null) {
     lines.push(
       `${service.label}: NICZEGO NIE SPRAWDZONO. To nie jest wynik pozytywny.`,
       `Powód: ${result.reasonPl ?? 'nieznany'}.`,
+      ...beside(),
     );
     return lines.join('\n');
   }
@@ -239,12 +285,8 @@ export function wynikPl(service, result) {
     `Niesprawdzone (${rest.length}): tych założeń to sprawdzenie nie dotknęło, więc nadal opierają się tylko na dokumentacji.`,
   );
   const never = NEVER[service.id];
-  if (never) lines.push(`  ${never}`);
-  if (result.cleanedUp === false)
-    lines.push(
-      '',
-      'UWAGA: rekord testowy mógł zostać w usłudze. Poszukaj w panelu nazwy „stonekeep-contract” albo „Contract Check” i usuń go ręcznie.',
-    );
+  if (never) lines.push(`  ${typeof never === 'function' ? never(result) : never}`);
+  lines.push(...beside());
   return lines.join('\n');
 }
 
@@ -303,6 +345,21 @@ export async function rozmowa(io, lib) {
     for (const sentence of service.intro) say(`  ${sentence}`);
     say('');
     for (const field of service.ask) {
+      if (field.yesNo === true) {
+        say('');
+        for (const sentence of field.told ?? []) say(`  ${sentence}`);
+        for (;;) {
+          const answer = (await read.line(field.label, false)).toLowerCase();
+          if (answer === 'tak' || answer === 't' || answer === 'yes')
+            env[`${P}${field.env}`] = 'yes';
+          else if (answer !== 'nie' && answer !== 'n' && answer !== 'no' && answer !== '') {
+            say('Wpisz tak albo nie.');
+            continue;
+          }
+          break;
+        }
+        continue;
+      }
       const value = await read.line(`Podaj: ${field.label}`, field.hidden === true);
       if (field.hidden === true && value !== '') secrets.push(value);
       env[`${P}${field.env}`] = value;

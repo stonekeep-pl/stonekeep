@@ -27,6 +27,7 @@ if (args.length === 0 || args.includes('--list') || args.includes('--help')) {
   out('Klucze tylko ze zmiennych środowiskowych. Tylko konta testowe.');
   for (const c of CONTRACT_CHECKS) {
     out(`\n${c.provider}\n  zmienne: ${c.env.join(', ')}\n  konto: ${c.accountPl}`);
+    for (const o of c.optional ?? []) out(`  dodatkowo ${o.env}: ${o.pl}`);
   }
   process.exit(2);
 }

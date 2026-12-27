@@ -779,6 +779,20 @@ export const ASSUMPTIONS: Readonly<Record<string, readonly Assumption[]>> = {
       'Calls that delete or cancel an invoice exist; the connector has none of them',
     ],
     [
+      'invoice_after_anonymise',
+      'not_documented',
+      FA,
+      'Emptying the contact fields of a card changes nothing on its invoices, and the buyer stays on them',
+      'The invoices are compared before and after, and they are reported as kept',
+    ],
+    [
+      'invoice_after_client_delete',
+      'not_documented',
+      FA,
+      'An invoice keeps the data of the buyer when its client is deleted, or the deletion is refused',
+      'A card with invoices is never deleted here; invoices without a card are named as out of reach in every report',
+    ],
+    [
       'no_sandbox',
       'not_documented',
       FA,
