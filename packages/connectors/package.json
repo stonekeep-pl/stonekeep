@@ -31,7 +31,7 @@
   },
   "dependencies": {
     "@stonekeep/core": "workspace:*",
-    "zod": "^3.25.76"
+    "zod": "3.25.76"
   },
   "keywords": [
     "gdpr",
