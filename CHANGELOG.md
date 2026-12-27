@@ -146,6 +146,15 @@ and the audit stand on them, there is a connector for BaseLinker, and one page c
   files. Exports are not opened. The impact assessment, the audit and the survey are read by their own commands.
 - The history is read in a few starts of git: 21 changes of the example took 37.6 s before and 8.5 s after, with the
   same result for every change.
+- **A zero on the first screen only when the program has looked at everything.** Every change of the counted months is
+  judged (`--zmiany` limits it; progress goes to stderr). A history that is cut, by a shallow copy, by `--zmiany` or by
+  the time, is said in the cell itself with the day the changes begin and, for a shallow copy, `git fetch --unshallow`;
+  there is no comparison with an earlier period then. A case file that is refused for a phone number in a text is
+  counted from its days, and one that cannot be read at all is a thing to do. A recipient that lost the data and gets
+  them again is new once more ("ponownie od ..., wcześniej do ..."). A project whose code the program has not read has
+  "brak danych" for recipients, with the number from the record beside it. The survey says answers and questions
+  without one apart, as `stonekeep ankieta status` does. Fields without a purpose say how many have one in the record
+  of processing. The command for saving results of `stonekeep pr` names a base that the repository has.
 
 ### Review of changes
 

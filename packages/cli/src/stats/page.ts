@@ -11,9 +11,12 @@ import { dataCategoryLabel } from '@stonekeep/core';
 import {
   categoryShort,
   isMissing,
+  undecidedNext,
+  NO_CODE,
   type ChangeRecord,
   type DataState,
   type Fate,
+  type HistoryFacts,
   type ItemRecord,
   type Missing,
   type PeriodStats,
@@ -25,7 +28,7 @@ import {
 } from './model.js';
 import { barsChart, trendChart, CHART_CSS, CHART_DEFS } from './chart.js';
 import { cmd, esc, nb, span } from './html.js';
-import { overview, PANEL_CSS, type PanelData } from './overview.js';
+import { asideOf, overview, PANEL_CSS, unseenOf, type PanelData } from './overview.js';
 import {
   counted,
   dayPl,
@@ -144,6 +147,21 @@ function folded(items: readonly string[], tag: 'ol' | 'ul', cls: string, shown =
 
 // --- 1. what needs somebody now -----------------------------------------------------------------------
 
+/** Above the things to do: which stopped changes the list cannot hold, and why. */
+function outsideNote(h: Missing | HistoryFacts, project?: string): string {
+  const who = project === undefined ? '' : ` (${esc(project)})`;
+  if (isMissing(h))
+    return `<p class="uciete"><b>Bez zmian zatrzymanych przez program${who}.</b> ${esc(h.why.charAt(0).toUpperCase() + h.why.slice(1))}. Sprawy poniżej pochodzą z plików projektu na dziś.</p>`;
+  const u = unseenOf(h);
+  return u === undefined
+    ? ''
+    : `<p class="uciete"><b>Historia zmian jest niepełna${who}.</b> ${u.html} Zmian zatrzymanych wcześniej nie ma w liczbach na tej stronie.${
+        u.command === undefined
+          ? ''
+          : ` Pełną historię da:<span class="cmdl">${cmd(u.command)}</span>`
+      }</p>`;
+}
+
 function waitingSection(
   w: Missing | WaitingGroup[],
   project?: (g: WaitingGroup, i: number) => string,
@@ -159,7 +177,7 @@ function waitingSection(
         i.owner !== undefined ? ` <span class="kto">odpowiada: ${esc(i.owner)}</span>` : ''
       }</li>`;
     return `<div class="sprawa ${g.kind}${g.level === 'now' ? ' teraz' : ''}">
-<h3><span class="ile">${g.items.length}</span> ${esc(g.title)}</h3>
+<h3><span class="ile">${g.items.length}</span> ${esc(g.title)}${esc(asideOf(g))}</h3>
 ${folded(g.items.map(item), 'ul', '')}
 <p class="krok"><b>Następny krok:</b> ${esc(g.next)} ${cmd(g.command)}</p>
 </div>`;
@@ -182,8 +200,8 @@ function tallyRows(t: Tally, previous: Tally | undefined): string {
   return [
     row(t.checked, lab(t.checked, 'changesChecked'), delta(t.checked, previous?.checked)),
     row(t.stopped, lab(t.stopped, 'stopped'), delta(t.stopped, previous?.stopped), 'stop'),
-    row(t.asked, 'z pytaniem do człowieka', delta(t.asked, previous?.asked), 'ask'),
-    row(t.clean, 'bez uwag', delta(t.clean, previous?.clean), 'ok'),
+    row(t.asked, lab(t.asked, 'changesAsked'), delta(t.asked, previous?.asked), 'ask'),
+    row(t.clean, lab(t.clean, 'changesClean'), delta(t.clean, previous?.clean), 'ok'),
     ...(t.incomplete > 0 || (previous?.incomplete ?? 0) > 0
       ? [
           row(
@@ -213,6 +231,8 @@ interface Scope {
   records: { r: ChangeRecord; project?: string }[];
   period: PeriodStats;
   program: string;
+  /** What the judged history does not hold, said before any number of it. */
+  cut: string;
 }
 
 function stoppedSection(s: Scope): string {
@@ -226,6 +246,7 @@ function stoppedSection(s: Scope): string {
     );
   const blocked = of('block').reverse();
   const asked = of('review').reverse();
+  const askedIn = inside.filter((x) => x.r.items.some((i) => i.decision === 'review')).length;
   const lead =
     c.checked === 0
       ? 'W tym okresie w historii nie ma żadnej zmiany.'
@@ -246,7 +267,7 @@ function stoppedSection(s: Scope): string {
     .filter((f) => c.fates[f] > 0)
     .map((f) => `<li><span class="n">${c.fates[f]}</span> ${chip(f)}</li>`)
     .join('');
-  return `<p class="lead">${lead}</p>
+  return `${s.cut}<p class="lead">${lead}</p>
 ${ledger(tallyRows(c, c.previous), p.from === p.to ? `Zmiany w dniu ${dayPl(p.from)}` : `Zmiany w okresie ${dayPl(p.from)} – ${dayPl(p.to)}`)}
 ${
   c.previous !== undefined
@@ -265,7 +286,7 @@ ${folded(blocked, 'ol', 'rzeczy')}`
 ${
   asked.length === 0
     ? ''
-    : `<details class="pytania"><summary>Pytania do człowieka w tym okresie (${c.askedThings})</summary><p class="zrodlo">Program pyta i niczego nie rozstrzyga. Czy ktoś przejrzał zmianę, widać tylko wtedy, gdy odpowiedź trafiła do plików projektu.</p>${folded(asked, 'ol', 'rzeczy')}</details>`
+    : `<details class="pytania"><summary>Pytania do człowieka w tym okresie: ${counted(c.askedThings, 'rzecz', 'rzeczy', 'rzeczy')} w ${counted(askedIn, 'zmianie', 'zmianach', 'zmianach')}</summary><p class="zrodlo">Liczba wyżej („z pytaniem do człowieka”) liczy zmiany, a ta lista rzeczy: jedna zmiana może mieć kilka pytań, a zmiana zatrzymana, która ma także pytania, jest liczona jako zatrzymana. Program pyta i niczego nie rozstrzyga. Czy ktoś przejrzał zmianę, widać tylko wtedy, gdy odpowiedź trafiła do plików projektu.</p>${folded(asked, 'ol', 'rzeczy')}</details>`
 }`;
 }
 
@@ -282,9 +303,13 @@ function replayNote(p: ProjectStats, program: string): string {
     h.failed > 0
       ? ` Wersji, których nie udało się odczytać: ${h.failed}; pominięto je i nie zgadywano wyniku.`
       : ''
-  }${h.shallow ? ' Repozytorium jest płytką kopią (git clone --depth), więc starszych zmian tu nie ma.' : ''}${
-    h.ms !== undefined ? ` Czas liczenia: ${(h.ms / 1000).toFixed(1)} s.` : ''
-  }</p>`;
+  }${
+    h.shallowCut
+      ? ' Repozytorium jest płytką kopią (git clone --depth) i kończy się w policzonych miesiącach, więc starszych zmian tu nie ma. Pełną historię pobiera git fetch --unshallow.'
+      : h.shallow
+        ? ' Repozytorium jest płytką kopią (git clone --depth), ale sięga dalej niż policzone miesiące.'
+        : ''
+  }${h.ms !== undefined ? ` Czas liczenia: ${(h.ms / 1000).toFixed(1)} s.` : ''}</p>`;
 }
 
 function collectedNote(p: ProjectStats): string {
@@ -365,17 +390,26 @@ function projectView(p: ProjectStats, program: string, asOf: string): string {
   const months = !isMissing(p.history) ? barsChart(p.replayed, p.history.from, asOf) : '';
   const trend = trendChart(p.points, asOf);
   const recipients = isMissing(p.recipients)
-    ? missing(p.recipients)
+    ? missing(p.recipients) +
+      (p.recipients.why === NO_CODE
+        ? '<p class="zrodlo">Program czyta kod TypeScript, JavaScript i PHP, gdy projekt ma sekcję flows w stonekeep.config.json. Tu takiego kodu nie ma albo tej sekcji brakuje. To, co wpisano w rejestrze czynności, jest niżej; to deklaracja, a nie to, co robi kod.</p>'
+        : '')
     : p.recipients.length === 0
       ? '<p>W najnowszej wersji kod nie przekazuje nikomu pól z danymi osobowymi, które program umie prześledzić.</p>'
-      : `<table class="lista"><caption>Kto może dostać dane w najnowszej wersji</caption><thead><tr><th scope="col">Odbiorca</th><th scope="col">Pól</th><th scope="col">Pierwszy raz w policzonej historii</th><th scope="col">W rejestrze czynności</th></tr></thead><tbody>${p.recipients
+      : `<table class="lista"><caption>Kto może dostać dane w najnowszej wersji</caption><thead><tr><th scope="col">Odbiorca</th><th scope="col">Pól</th><th scope="col">Od kiedy, w policzonej historii</th><th scope="col">W rejestrze czynności</th></tr></thead><tbody>${p.recipients
           .map(
             (r) =>
-              `<tr><th scope="row">${esc(r.name)}</th><td class="n">${r.fields}</td><td>${r.since === undefined ? 'przed pierwszą policzoną zmianą' : nb(r.since)}</td><td>${r.inRecord === undefined ? '<span class="nil">nie dotyczy albo brak rejestru</span>' : r.inRecord ? 'jest' : '<b>nie ma</b>'}</td></tr>`,
+              `<tr><th scope="row">${esc(r.name)}</th><td class="n">${r.fields}</td><td>${
+                r.since === undefined
+                  ? 'przed pierwszą policzoną zmianą'
+                  : r.earlierUntil === undefined
+                    ? nb(r.since)
+                    : `ponownie od ${nb(r.since)}, wcześniej do ${nb(r.earlierUntil)}`
+              }</td><td>${r.inRecord === undefined ? '<span class="nil">nie dotyczy albo brak rejestru</span>' : r.inRecord ? 'jest' : '<b>nie ma</b>'}</td></tr>`,
           )
           .join(
             '',
-          )}</tbody></table><p class="zrodlo"><b>Skąd te liczby:</b> drogi w kodzie i odbiorcy wpisani w decyzjach, w najnowszej wersji z historii git. Droga w kodzie nie dowodzi, że dane wysłano.</p>`;
+          )}</tbody></table><p class="zrodlo"><b>Skąd te liczby:</b> drogi w kodzie i odbiorcy wpisani w decyzjach, w najnowszej wersji z historii git. Droga w kodzie nie dowodzi, że dane wysłano. „Ponownie” znaczy, że odbiorca dostawał dane, w jednej z wersji przestał dostawać jakiekolwiek, a potem znów je dostaje; taki odbiorca jest liczony jako nowy w okresie, na którego początku nic nie dostawał.</p>`;
   const panel: PanelData = {
     view: p.id,
     asOf,
@@ -385,7 +419,9 @@ function projectView(p: ProjectStats, program: string, asOf: string): string {
     records: p.replayed,
     from: isMissing(p.history) ? undefined : p.history.from,
     points: p.points,
+    histories: [{ history: p.history }],
     recipients: p.recipients,
+    declared: p.declared,
     requests: p.requests,
     dpia: p.dpia,
     audit: p.audit,
@@ -394,11 +430,15 @@ function projectView(p: ProjectStats, program: string, asOf: string): string {
   };
   return `${overview(panel)}
 ${sections(p.id, [
-  ['Co wymaga reakcji teraz', 'Stan plików projektu na dziś.', waitingSection(p.waiting)],
+  [
+    'Co wymaga reakcji teraz',
+    'Stan plików projektu na dziś.',
+    outsideNote(p.history) + waitingSection(p.waiting),
+  ],
   [
     'Co program zatrzymał',
     'Zmiany w kodzie i w schemacie, ocenione według zasad klienta.',
-    `${periodViews((period) => stoppedSection({ records: p.replayed.map((r) => ({ r })), period, program }))}
+    `${periodViews((period) => stoppedSection({ records: p.replayed.map((r) => ({ r })), period, program, cut: outsideNote(p.history) }))}
 ${months}
 ${replayNote(p, program)}
 ${collectedNote(p)}`,
@@ -439,12 +479,14 @@ function requestsSection(r: ProjectStats['requests']): string {
     ? missing(c)
     : `<p class="lead">${
         c.open === 0
-          ? 'Żaden wniosek nie jest otwarty.'
+          ? `Żaden wniosek nie jest otwarty${r.casesUnread > 0 ? `, nie licząc ${counted(r.casesUnread, 'nieodczytanego pliku sprawy', 'nieodczytanych plików spraw', 'nieodczytanych plików spraw')}` : ''}.`
           : `${form(c.open, 'Otwarty jest', 'Otwarte są', 'Otwartych jest')} <b>${counted(c.open, 'wniosek', 'wnioski', 'wniosków')}</b>${c.overdue > 0 ? `, z tego <b>${c.overdue} po terminie</b>` : ''}.`
       }</p>
 ${counts(
   [
     count(c.total, 'casesInFiles'),
+    count(r.casesRefused, 'casesRefused', { cls: 'ask' }),
+    count(r.casesUnread, 'casesUnread', { cls: 'stop' }),
     count(c.open, 'casesOpen'),
     count(c.overdue, 'casesOverdue', { cls: 'stop', keep: true }),
     count(c.closed, 'casesClosed'),
@@ -550,11 +592,22 @@ function riskSection(p: ProjectStats): string {
     : `${counts(
         [
           row(`${d.assessed} z ${d.activities}`, 'czynności z rozpoczętą oceną skutków'),
-          count(d.risks.described, 'risksDescribed'),
-          count(d.risks.highBefore, 'risksHighBefore'),
-          count(d.risks.highToday, 'risksHighToday', { cls: 'stop' }),
-          count(d.risks.highAfter, 'risksHighAfter'),
-          count(d.risks.notAssessed, 'risksNotAssessed'),
+          // without a described risk a zero of high risks says nothing, and with stale answers it may be old
+          ...(d.risks.described === 0
+            ? [row('\u2013', 'ocena nie opisuje jeszcze żadnego ryzyka, więc nie ma czego liczyć')]
+            : [
+                count(d.risks.described, 'risksDescribed'),
+                count(d.risks.highBefore, 'risksHighBefore'),
+                count(d.risks.highToday, 'risksHighToday', {
+                  cls: 'stop',
+                  ...(d.stale > 0 && {
+                    keep: true,
+                    tail: `; ${counted(d.stale, 'odpowiedź oceny jest nieaktualna', 'odpowiedzi oceny są nieaktualne', 'odpowiedzi oceny jest nieaktualnych')}, więc ta liczba może nie odpowiadać projektowi`,
+                  }),
+                }),
+                count(d.risks.highAfter, 'risksHighAfter'),
+                count(d.risks.notAssessed, 'risksNotAssessed'),
+              ]),
           count(d.measuresOpen, 'measures'),
           count(d.measuresOverdue, 'measuresLate', { cls: 'stop', keep: true }),
           count(d.stale, 'stale', { cls: 'ask' }),
@@ -607,7 +660,7 @@ ${
 <p class="zrodlo"><b>Skąd te liczby:</b> stonekeep.audyt.yaml${a.answers === undefined ? '; odpowiedzi nie udało się porównać z plikami projektu, więc policzono tylko działania' : ', porównany z plikami projektu na dziś'}. Szczegóły, punkty przejęte z innych odpowiedzi i dowody pokazuje ${cmd('stonekeep audyt sprawdz')}</p>`;
   const surveyPart = isMissing(q)
     ? missing(q)
-    : `${counts(
+    : `<p>Pytań w ankiecie: <b>${q.questions}</b>, z oceną: <b>${q.questions - q.unanswered}</b>, bez oceny: <b>${q.unanswered}</b>. Dowód może mieć tylko oceniona odpowiedź.</p>${counts(
         [
           count(q.questions, 'questions'),
           count(q.withEvidence, 'withEvidence', { cls: 'ok' }),
@@ -679,6 +732,11 @@ function allView(s: Statistics): string {
           groups.set(key, { g: { ...g, items: [...g.items] }, owners: g.items.map(() => p.name) });
         else {
           known.g.items.push(...g.items);
+          if (g.kind === 'undecided') {
+            const inRecord = (known.g.purposeInRecord ?? 0) + (g.purposeInRecord ?? 0);
+            if (inRecord > 0) known.g.purposeInRecord = inRecord;
+            known.g.next = undecidedNext(inRecord, known.g.items.length);
+          }
           // a command with a version of one project is no command for the other
           if (known.g.command !== g.command) {
             known.g.command = undefined;
@@ -689,6 +747,7 @@ function allView(s: Statistics): string {
       }
   const owners = new Map([...groups.values()].map((x) => [x.g, x.owners]));
   const waiting =
+    ps.map((p) => outsideNote(p.history, p.name)).join('') +
     waitingByProject(ps) +
     (ps.some((p) => !isMissing(p.waiting))
       ? waitingSection([...owners.keys()], (g, i) => owners.get(g)?.[i] ?? '')
@@ -762,6 +821,7 @@ function allView(s: Statistics): string {
           .sort((a, b) => (a.r.date < b.r.date ? -1 : 1)),
         period,
         program: s.program,
+        cut: ps.map((p) => outsideNote(p.history, p.name)).join(''),
       })}${perProject}</div>`;
     })
     .join('');
@@ -812,6 +872,8 @@ function allView(s: Statistics): string {
       : {
           files: withRequests.reduce((n, r) => n + r.files, 0),
           leftOut: withRequests.reduce((n, r) => n + r.leftOut, 0),
+          casesUnread: withRequests.reduce((n, r) => n + r.casesUnread, 0),
+          casesRefused: withRequests.reduce((n, r) => n + r.casesRefused, 0),
           // a median of medians is no median: the days of closing stay in the view of each project
           cases: isMissing(sumCases)
             ? sumCases
@@ -872,6 +934,7 @@ function allView(s: Statistics): string {
       'Działania po audycie otwarte',
       'Po terminie',
       'Ankieta: z dowodem',
+      'Ankieta: pytania bez oceny',
     ],
     (p) => [
       isMissing(p.dpia) ? gap : p.dpia.risks.highToday,
@@ -879,7 +942,10 @@ function allView(s: Statistics): string {
       isMissing(p.dpia) ? gap : p.dpia.measuresOverdue,
       isMissing(p.audit) ? gap : p.audit.findings.open + p.audit.findings.overdue,
       isMissing(p.audit) ? gap : p.audit.findings.overdue,
-      isMissing(p.survey) ? gap : `${p.survey.withEvidence} z ${p.survey.questions}`,
+      isMissing(p.survey)
+        ? gap
+        : `${p.survey.withEvidence} z ${p.survey.questions - p.survey.unanswered} ocenionych`,
+      isMissing(p.survey) ? gap : `${p.survey.unanswered} z ${p.survey.questions}`,
     ],
   )}<p class="zrodlo"><b>Skąd te liczby:</b> stonekeep.dpia.yaml, stonekeep.audyt.yaml i stonekeep.ankieta.json każdego projektu, na dziś. „Brak danych” znaczy, że projekt nie ma takiego pliku; polecenie, które go zakłada, jest w widoku projektu.</p>`;
   const panel: PanelData = {
@@ -896,9 +962,14 @@ function allView(s: Statistics): string {
     records: ps.flatMap((p) => p.replayed),
     from: starts[0],
     points: [],
+    histories: ps.map((p) => ({ project: p.name, history: p.history })),
     recipients: ps.some((p) => !isMissing(p.recipients))
       ? everyone
-      : { missing: true, why: 'żaden projekt nie ma historii git' },
+      : { missing: true, why: 'w żadnym projekcie program nie przeczytał kodu z historii git' },
+    declared: totalOf(
+      ps.map((p) => p.declared),
+      'żaden projekt nie ma rejestru czynności',
+    ),
     requests: allRequests,
     dpia: totalOf(
       ps.map((p) => p.dpia),
@@ -997,6 +1068,7 @@ section{scroll-margin-top:8px}
 .zrodlo{font-size:13.5px;line-height:1.5;color:#4b4e46;max-width:78ch;margin-top:10px}
 .zrodlo b{color:#111517;font-weight:600}
 .brak{border:1px dashed #111517;padding:12px 14px;max-width:78ch;background:repeating-linear-gradient(135deg,transparent 0 7px,#1115170f 7px 8px)}
+.uciete{border-left:4px double #9c2b1a;padding:6px 0 6px 14px;margin:0 0 16px;max-width:78ch}
 .spokoj{font-size:17px;display:flex;gap:10px;align-items:baseline;max-width:60ch}
 .sh{display:inline-block;flex:none;margin-right:6px;vertical-align:-1px}
 .sh.ok{width:12px;height:12px;background:#c8f560;border:1.5px solid #111517;border-radius:50%}

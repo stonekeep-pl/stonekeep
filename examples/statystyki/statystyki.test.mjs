@@ -29,6 +29,33 @@ test('strona i liczby przykładu powstają od nowa takie same', { timeout: 900_0
     const fates = new Set(wisla.replayed.flatMap((r) => r.items.map((i) => i.fate)));
     for (const f of ['removed', 'accepted', 'mapped', 'open']) assert.ok(fates.has(f), f);
     assert.equal(rumianek.replayed.length, 1);
+    // odbiorca, który stracił dane 24 lipca i dostał je znowu 9 grudnia, jest znowu nowy
+    const fala = wisla.recipients.find((r) => r.name === 'Asystent Fala');
+    assert.deepEqual(
+      { since: fala.since, earlierUntil: fala.earlierUntil, newIn: fala.newIn },
+      { since: '2026-12-09', earlierUntil: '2026-07-24', newIn: ['30', '90'] },
+    );
+    assert.ok(
+      made.html.includes(
+        'ponownie od 9&nbsp;grudnia&nbsp;2026, wcześniej do 24&nbsp;lipca&nbsp;2026',
+      ),
+    );
+    assert.deepEqual(wisla.recipients.find((r) => r.name === 'Kurier Bałtyk').newIn, []);
+    // Rumianek nie ma kodu, który program czyta: odbiorcy to brak danych, a nie zero; rejestr ma pięciu
+    assert.equal(rumianek.recipients.missing, true);
+    assert.equal(rumianek.declared.named, 5);
+    assert.ok(made.html.includes('W rejestrze czynności wpisanych odbiorców: <b>5</b>.'));
+    // pola bez celu w odpowiedziach, których cel jest w rejestrze czynności: wszystkie 13 i wszystkie 4
+    const bezCelu = (p) => p.waiting.find((g) => g.kind === 'undecided');
+    assert.equal(bezCelu(rumianek).items.length, 13);
+    assert.equal(bezCelu(rumianek).purposeInRecord, 13);
+    assert.equal(bezCelu(wisla).purposeInRecord, 4);
+    // ankieta: jedna oceniona odpowiedź, dziewiętnaście pytań bez oceny
+    assert.equal(wisla.survey.unanswered, 19);
+    assert.ok(made.html.includes('pytań bez oceny: 19 z 20'));
+    // cała historia jest policzona, więc strona nie mówi nigdzie, że coś ucięto
+    assert.equal(stats.limits.changes, null);
+    assert.ok(!made.html.includes('class="kuciete"') && !made.html.includes('class="uciete"'));
     // wnioski pochodzą z plików prawdziwego przebiegu, ocena skutków i audyt z przykładu Rumianek
     assert.equal(wisla.requests.runs.real, 3);
     assert.equal(wisla.requests.cases.open, 1);

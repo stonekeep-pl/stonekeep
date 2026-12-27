@@ -113,6 +113,8 @@ export interface Compared {
   review: ReviewWithVersions;
   changes: ChangeReview;
   proposed?: LoadedChangePolicy | undefined;
+  /** Files of code that were read in the checked version. 0: the program has seen no code at all. */
+  codeFiles: number;
 }
 
 export interface CompareOptions {
@@ -543,7 +545,7 @@ export async function compareRevisions(root: string, options: CompareOptions): P
     notes,
     today,
   });
-  return { config, checked, review, changes, proposed };
+  return { config, checked, review, changes, proposed, codeFiles: code.filesRead };
 }
 
 /** Files that the scan of this version names as not read and that are there: their fields are not gone. */
@@ -799,6 +801,8 @@ interface CodeResult {
   unfinished: ReadonlySet<string>;
   /** Files of this change with syntax errors. */
   broken: ReadonlySet<string>;
+  /** Files of code of the new version that were read. */
+  filesRead: number;
 }
 
 /**
@@ -824,6 +828,7 @@ async function codeTransfers(
     skipped: new Set(),
     unfinished: new Set(),
     broken: new Set(),
+    filesRead: 0,
   };
   const settings: CodeSettings[] = [];
   const baseText = base.readFile(CONFIG_FILENAME);
@@ -1122,6 +1127,7 @@ async function codeTransfers(
         now: lostIn(lostWays.now, new Set(first.now), new Map(), scope, map),
       },
       gaps,
+      filesRead,
       network: [
         ...network.calls.map((c) => (isPlain(c) ? { ...c, isPlain: true as const } : c)),
         ...elsewhere.values(),

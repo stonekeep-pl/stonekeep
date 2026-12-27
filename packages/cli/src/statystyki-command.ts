@@ -29,8 +29,10 @@ Opcje:
   --json                 Wypisz te same liczby jako JSON zamiast zapisywać stronę
   --zapisz json=<plik>   Zapisz liczby jako JSON obok strony
   --miesiace <n>         Ile miesięcy historii czytać (domyślnie 12, najwyżej 36)
-  --zmiany <n>           Ile najnowszych zmian ocenić na nowo w każdym projekcie (domyślnie 60)
-  --limit-czasu <s>      Ile sekund wolno liczyć historię, razem (domyślnie 60)
+  --zmiany <n>           Oceń na nowo tylko tyle najnowszych zmian w każdym projekcie. Domyślnie
+                         każdą zmianę z czytanych miesięcy; strona mówi, gdy coś zostało ucięte
+  --limit-czasu <s>      Ile sekund wolno liczyć historię, razem (domyślnie 600). Jedna zmiana to
+                         od 0,15 do 0,6 s; postęp jest wypisywany na stderr
   --przeglady <folder>   Folder w projekcie z zapisanymi wynikami stonekeep pr --format json
                          (domyślnie stonekeep-przeglady); data z początku nazwy pliku: RRRR-MM-DD
   --wnioski <folder>     Folder w projekcie z raportami wniosków osób: raporty stonekeep delete
@@ -46,8 +48,8 @@ const OPTIONS = {
   json: { type: 'boolean', default: false },
   zapisz: { type: 'string' },
   miesiace: { type: 'string', default: '12' },
-  zmiany: { type: 'string', default: '60' },
-  'limit-czasu': { type: 'string', default: '60' },
+  zmiany: { type: 'string' },
+  'limit-czasu': { type: 'string', default: '600' },
   przeglady: { type: 'string', default: 'stonekeep-przeglady' },
   wnioski: { type: 'string', default: 'stonekeep-wnioski' },
   help: { type: 'boolean', short: 'h', default: false },
@@ -83,8 +85,9 @@ export async function runStatisticsCommand(args: readonly string[], io: Io): Pro
     return 0;
   }
   const number = (name: 'miesiace' | 'zmiany' | 'limit-czasu', min: number, max: number) => {
-    const n = Number(values[name]);
-    if (!/^\d{1,5}$/.test(values[name]) || n < min || n > max)
+    const given = values[name] ?? '';
+    const n = Number(given);
+    if (!/^\d{1,5}$/.test(given) || n < min || n > max)
       throw new StonekeepError('CONFIG', `--${name} wymaga liczby od ${min} do ${max}`);
     return n;
   };
@@ -119,7 +122,8 @@ export async function runStatisticsCommand(args: readonly string[], io: Io): Pro
     const stats = await collect(roots, {
       today: today(io),
       windowMonths: number('miesiace', 1, 36),
-      maxChanges: number('zmiany', 0, 500),
+      ...(values.zmiany !== undefined && { maxChanges: number('zmiany', 0, 2000) }),
+      progress: (line) => io.stderr(`statystyki: ${printableText(line)}\n`),
       seconds: number('limit-czasu', 1, 3600),
       reviewsFolder: values.przeglady,
       requestsFolder: values.wnioski,

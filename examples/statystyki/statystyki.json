@@ -5,7 +5,7 @@
   "asOf": "2026-12-30",
   "windowMonths": 12,
   "limits": {
-    "changes": 60,
+    "changes": null,
     "seconds": 900
   },
   "projects": [
@@ -45,6 +45,7 @@
         "changesInWindow": 21,
         "failed": 0,
         "shallow": false,
+        "shallowCut": false,
         "cut": "none",
         "dirty": false
       },
@@ -1099,7 +1100,7 @@
       "collected": {
         "missing": true,
         "why": "projekt nie zapisuje wyników stonekeep pr, więc nie wiadomo, co program powiedział wtedy, gdy zmiany powstawały",
-        "command": "stonekeep pr --base origin/main --zapisz json=stonekeep-przeglady/<data>-<wersja>.json"
+        "command": "stonekeep pr --base HEAD~1 --zapisz json=stonekeep-przeglady/<data>-<wersja>.json"
       },
       "waiting": [
         {
@@ -1133,22 +1134,23 @@
           "kind": "undecided",
           "level": "now",
           "title": "Pola bez zapisanego celu albo osoby odpowiedzialnej",
+          "purposeInRecord": 4,
           "items": [
             {
-              "text": "invoices.numer: brak celu i osoby odpowiedzialnej"
+              "text": "invoices.numer: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)"
             },
             {
-              "text": "invoices.wystawiona: brak celu i osoby odpowiedzialnej"
+              "text": "invoices.wystawiona: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)"
             },
             {
-              "text": "orders.alergie_klienta: brak celu i osoby odpowiedzialnej",
+              "text": "orders.alergie_klienta: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)",
               "since": "2026-11-09"
             },
             {
-              "text": "orders.kwota: brak celu i osoby odpowiedzialnej"
+              "text": "orders.kwota: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)"
             }
           ],
-          "next": "Osoba odpowiedzialna za dane wpisuje cel i właściciela każdego pola w stonekeep.policy.yaml."
+          "next": "Cel tych pól jest już w rejestrze czynności (stonekeep.ropa.yaml) i nie trzeba go wymyślać: osoba odpowiedzialna za dane przenosi go do stonekeep.policy.yaml i dopisuje, kto za pole odpowiada."
         },
         {
           "kind": "question",
@@ -1183,18 +1185,25 @@
         {
           "name": "Asystent Fala",
           "fields": 2,
-          "since": "2026-07-22",
+          "since": "2026-12-09",
+          "earlierUntil": "2026-07-24",
+          "newIn": [
+            "30",
+            "90"
+          ],
           "inRecord": false
         },
         {
           "name": "Kurier Bałtyk",
           "fields": 3,
+          "newIn": [],
           "inRecord": true
         },
         {
           "name": "Raty Odra",
           "fields": 1,
           "since": "2026-09-16",
+          "newIn": [],
           "inRecord": false
         }
       ],
@@ -1344,6 +1353,8 @@
       "requests": {
         "files": 4,
         "leftOut": 0,
+        "casesUnread": 0,
+        "casesRefused": 0,
         "cases": {
           "total": 1,
           "open": 1,
@@ -1446,6 +1457,7 @@
         "changesInWindow": 1,
         "failed": 0,
         "shallow": false,
+        "shallowCut": false,
         "cut": "none",
         "dirty": false
       },
@@ -1548,7 +1560,7 @@
       "collected": {
         "missing": true,
         "why": "projekt nie zapisuje wyników stonekeep pr, więc nie wiadomo, co program powiedział wtedy, gdy zmiany powstawały",
-        "command": "stonekeep pr --base origin/main --zapisz json=stonekeep-przeglady/<data>-<wersja>.json"
+        "command": "stonekeep pr --base HEAD~1 --zapisz json=stonekeep-przeglady/<data>-<wersja>.json"
       },
       "waiting": [
         {
@@ -1648,54 +1660,58 @@
           "kind": "undecided",
           "level": "now",
           "title": "Pola bez zapisanego celu albo osoby odpowiedzialnej",
+          "purposeInRecord": 13,
           "items": [
             {
-              "text": "klienci.email: brak celu i osoby odpowiedzialnej"
+              "text": "klienci.email: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)"
             },
             {
-              "text": "klienci.haslo_hash: brak celu i osoby odpowiedzialnej"
+              "text": "klienci.haslo_hash: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)"
             },
             {
-              "text": "klienci.imie: brak celu i osoby odpowiedzialnej"
+              "text": "klienci.imie: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)"
             },
             {
-              "text": "klienci.nazwisko: brak celu i osoby odpowiedzialnej"
+              "text": "klienci.nazwisko: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)"
             },
             {
-              "text": "klienci.telefon: brak celu i osoby odpowiedzialnej"
+              "text": "klienci.telefon: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)"
             },
             {
-              "text": "newsletter.email: brak celu i osoby odpowiedzialnej"
+              "text": "newsletter.email: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)"
             },
             {
-              "text": "zamowienia.adres_dostawy: brak celu i osoby odpowiedzialnej"
+              "text": "zamowienia.adres_dostawy: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)"
             },
             {
-              "text": "zamowienia.telefon_kontaktowy: brak celu i osoby odpowiedzialnej"
+              "text": "zamowienia.telefon_kontaktowy: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)"
             },
             {
-              "text": "zlecenia_nfz.imie_nazwisko_pacjenta: brak celu i osoby odpowiedzialnej"
+              "text": "zlecenia_nfz.imie_nazwisko_pacjenta: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)"
             },
             {
-              "text": "zlecenia_nfz.numer_rachunku_bankowego: brak celu i osoby odpowiedzialnej",
+              "text": "zlecenia_nfz.numer_rachunku_bankowego: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)",
               "since": "2026-12-03"
             },
             {
-              "text": "zlecenia_nfz.pesel_pacjenta: brak celu i osoby odpowiedzialnej"
+              "text": "zlecenia_nfz.pesel_pacjenta: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)"
             },
             {
-              "text": "zlecenia_nfz.rozpoznanie_choroby: brak celu i osoby odpowiedzialnej"
+              "text": "zlecenia_nfz.rozpoznanie_choroby: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)"
             },
             {
-              "text": "zlecenia_nfz.stopien_niepelnosprawnosci: brak celu i osoby odpowiedzialnej",
+              "text": "zlecenia_nfz.stopien_niepelnosprawnosci: brak celu i osoby odpowiedzialnej (cel jest w rejestrze czynności)",
               "since": "2026-12-03"
             }
           ],
-          "next": "Osoba odpowiedzialna za dane wpisuje cel i właściciela każdego pola w stonekeep.policy.yaml.",
+          "next": "Cel tych pól jest już w rejestrze czynności (stonekeep.ropa.yaml) i nie trzeba go wymyślać: osoba odpowiedzialna za dane przenosi go do stonekeep.policy.yaml i dopisuje, kto za pole odpowiada.",
           "command": "stonekeep policy --init"
         }
       ],
-      "recipients": [],
+      "recipients": {
+        "missing": true,
+        "why": "program nie przeczytał tu żadnego pliku kodu, więc nie wie, dokąd dane wychodzą"
+      },
       "periods": [
         {
           "key": "30",

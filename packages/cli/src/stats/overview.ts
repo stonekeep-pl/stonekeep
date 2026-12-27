@@ -7,6 +7,7 @@ import {
   isMissing,
   type ChangeRecord,
   type DataState,
+  type HistoryFacts,
   type Missing,
   type PeriodStats,
   type Point,
@@ -15,7 +16,13 @@ import {
 import { miniBars, sparkLine } from './chart.js';
 import { cmd, esc, nb, span } from './html.js';
 import { dayPl, form, inTablesPl, lab, ofCheckedPl } from './words.js';
-import type { AuditStats, DpiaStats, RequestStats, SurveyStats } from './sources.js';
+import type {
+  AuditStats,
+  DeclaredRecipients,
+  DpiaStats,
+  RequestStats,
+  SurveyStats,
+} from './sources.js';
 
 export interface PanelData {
   /** The view the panel stands in: its sections are `<view>-s1` and so on. */
@@ -28,7 +35,12 @@ export interface PanelData {
   /** The first day of the history that was judged again. */
   from?: string | undefined;
   points: readonly Point[];
-  recipients: Missing | readonly { name: string; fields: number; since?: string | undefined }[];
+  /** The history of each project in the view, with its name where the view holds several. */
+  histories: readonly { project?: string | undefined; history: Missing | HistoryFacts }[];
+  recipients:
+    Missing | readonly { name: string; fields: number; newIn: readonly PeriodStats['key'][] }[];
+  /** What the record of processing names: said beside the recipients, and alone where no code was read. */
+  declared: Missing | DeclaredRecipients;
   requests: Missing | RequestStats;
   dpia: Missing | DpiaStats;
   audit: Missing | AuditStats;
@@ -101,7 +113,66 @@ const SHORT_KIND: Readonly<Record<WaitingGroup['kind'], [string, string, string]
     'odpowiedzi w audycie do przejrzenia',
     'odpowiedzi w audycie do przejrzenia',
   ],
+  'history-cut': ['historia zmian ucięta', 'historie zmian ucięte', 'historii zmian uciętych'],
+  'request-unread': [
+    'plik sprawy nieodczytany',
+    'pliki spraw nieodczytane',
+    'plików spraw nieodczytanych',
+  ],
 };
+
+/** The part of a count that needs less work than the rest: `, w tym 13 z celem w rejestrze czynności`. */
+export const asideOf = (g: WaitingGroup | undefined): string =>
+  g?.purposeInRecord === undefined
+    ? ''
+    : `, w tym ${g.purposeInRecord} z celem w rejestrze czynności`;
+
+/**
+ * What of the counted months the judged history does not hold, as a sentence, with the command that
+ * completes it. Nothing when every change was judged: only then is a zero of stopped changes a zero.
+ */
+export function unseenOf(
+  h: Missing | HistoryFacts,
+): { html: string; command?: string | undefined } | undefined {
+  if (isMissing(h)) return undefined;
+  const from = nb(h.from);
+  if (h.cut === 'time')
+    return {
+      html: `Zabrakło czasu: oceniono ${h.replayed} z ${h.changesInWindow} zmian, tylko od ${from}.`,
+      command: 'stonekeep statystyki --limit-czasu 1800',
+    };
+  if (h.cut === 'count')
+    return {
+      html:
+        h.replayed < h.changesInWindow
+          ? `Oceniono ${h.replayed} najnowszych z ${h.changesInWindow} zmian, tylko od ${from}: tyle pozwala --zmiany.`
+          : `Oceniono ${h.replayed} najnowszych zmian, tylko od ${from}; w policzonych miesiącach jest ich więcej.`,
+    };
+  if (h.shallowCut)
+    return {
+      html: `Historia jest ucięta: to płytka kopia repozytorium i są w niej tylko zmiany od ${from}.`,
+      command: 'git fetch --unshallow',
+    };
+  if (h.failed > 0)
+    return {
+      html: `Bez ${h.failed} ${form(h.failed, 'wersji, której', 'wersji, których', 'wersji, których')} nie udało się odczytać.`,
+    };
+  return undefined;
+}
+/** The same for a panel: one line for each history that is not whole. */
+const cutNotes = (d: PanelData): string =>
+  d.histories
+    .flatMap(({ project, history }) => {
+      const u = unseenOf(history);
+      return u === undefined
+        ? []
+        : [
+            `<p class="kuciete"><b>Niepełne${project === undefined ? '' : `, ${esc(project)}`}.</b> ${u.html}${
+              u.command === undefined ? '' : ` <span class="kcmd">${cmd(u.command)}</span>`
+            }</p>`,
+          ];
+    })
+    .join('');
 
 const BEFORE: Readonly<Record<string, string>> = {
   '30': 'w poprzednich 30 dniach',
@@ -143,14 +214,31 @@ function nowCell(d: PanelData): string {
   const count = now.reduce((n, g) => n + g.items.length, 0);
   const first = now.slice(0, 4);
   const more = now.length - first.length;
+  // what the count cannot hold: stopped changes of a history that is missing or not whole
+  const said = now.some((g) => g.kind === 'history-cut');
+  const outside = d.histories
+    .flatMap(({ project, history }) => {
+      const who = project === undefined ? '' : `${esc(project)}: `;
+      if (isMissing(history))
+        return [`${who}bez zmian zatrzymanych przez program, bo ${esc(history.why)}.`];
+      return unseenOf(history) === undefined || said
+        ? []
+        : [
+            `${who}zmiany zatrzymane i nadal w kodzie policzono tylko wśród zmian od ${nb(history.from)}.`,
+          ];
+    })
+    .map((text) => `<p class="kuciete">${text.charAt(0).toUpperCase()}${text.slice(1)}</p>`)
+    .join('');
   const body =
     count === 0
-      ? `<p class="wielka"><span class="sh ok" aria-hidden="true"></span>0</p><p class="kpod">Nic nie jest po terminie i nic nie czeka dziś na decyzję.</p>`
-      : `<div class="kn"><p class="wielka">${count}</p><p class="kpod">${lab(count, 'waiting')} na człowieka, stan plików na ${nb(d.asOf)}</p></div>
+      ? `<p class="wielka">${outside === '' ? '<span class="sh ok" aria-hidden="true"></span>' : ''}0</p><p class="kpod">Nic nie jest po terminie i nic nie czeka dziś na decyzję.</p>${outside}`
+      : `<div class="kn"><p class="wielka">${count}</p><p class="kpod">${lab(count, 'waiting')} na człowieka, stan plików na ${nb(d.asOf)}</p></div>${outside}
 <ol class="pilne">${first
           .map((g, n) => {
             const one = g.items[0];
-            return `<li${n === 3 ? ' class="czwarta"' : ''}><b>${g.items.length}</b><span>${esc(form(g.items.length, ...SHORT_KIND[g.kind]))}${
+            return `<li${n === 3 ? ' class="czwarta"' : ''}><b>${g.items.length}</b><span>${esc(form(g.items.length, ...SHORT_KIND[g.kind]))}${esc(
+              asideOf(g),
+            )}${
               one === undefined
                 ? ''
                 : `<small>${g.items.length > 1 ? 'np. ' : ''}${esc(one.text.split(': ')[0] ?? '')}${
@@ -185,6 +273,13 @@ function changesCell(d: PanelData): string {
           p.key === 'all' ? '' : ', wybrany okres podkreślony, wcześniejsze miesiące jaśniej'
         }</p></div>`;
   };
+  const cut = cutNotes(d);
+  // what "still in the code" was compared with: the newest version, and how far back the changes go
+  const whole = d.histories.flatMap(({ history }) => (isMissing(history) ? [] : [history]));
+  const looked =
+    whole.length !== 1 || whole[0] === undefined
+      ? ''
+      : ` Porównano z wersją z dnia ${nb(whole[0].to)}${cut === '' ? '' : `, tylko zmiany od ${nb(whole[0].from)}`}.`;
   const body = perPeriod(d.periods, (p) => {
     if (isMissing(p.changes)) return none(p.changes);
     const c = p.changes;
@@ -192,13 +287,15 @@ function changesCell(d: PanelData): string {
     const part = (cls: string, n: number, label: string): string =>
       `<li>${cls ? `<span class="wz ${cls}" aria-hidden="true"></span>` : ''}<b>${n}</b><span>${esc(label)}</span></li>`;
     return `<div class="kdwa"><div class="kgl"><p class="wielka">${c.stopped}</p><p class="kpod">${lab(c.stopped, 'changesStopped')} ${ofCheckedPl(c.checked)}, ${span(p.from, p.to)}</p></div>${chartOf(p)}</div>
-<ul class="trojka">${part('', c.checked, lab(c.checked, 'checked'))}${part('ask', c.asked, 'z pytaniem do człowieka')}${part('ok', c.clean, 'bez uwag')}</ul>
+${cut}<ul class="trojka">${part('', c.checked, lab(c.checked, 'changesChecked'))}${part('ask', c.asked, lab(c.asked, 'changesAsked'))}${part('ok', c.clean, lab(c.clean, 'changesClean'))}</ul>
 <p class="por">${
       c.previous !== undefined && than !== undefined
         ? `Zatrzymanych: ${compared(c.stopped, c.previous.stopped, than)}.<span class="por2"> Sprawdzonych: ${compared(c.checked, c.previous.checked, than)}.</span>`
         : p.key === 'all'
           ? 'Cała policzona historia, bez okresu do porównania.'
-          : 'Bez porównania: policzona historia nie sięga poprzedniego okresu.'
+          : cut !== ''
+            ? 'Bez porównania z wcześniejszym okresem: historia jest niepełna.'
+            : 'Bez porównania: policzona historia nie sięga poprzedniego okresu.'
     }</p>${
       c.stoppedThings === 0
         ? ''
@@ -213,7 +310,7 @@ function changesCell(d: PanelData): string {
           )
             .filter(([k]) => c.fates[k] > 0)
             .map(([k, w]) => `<b>${c.fates[k]}</b> ${w}`)
-            .join(', ')}.</p>`
+            .join(', ')}.${looked}</p>`
     }`;
   });
   return cell(
@@ -231,6 +328,7 @@ function dataCell(d: PanelData): string {
   const line = (n: number, label: string): string =>
     `<li><b>${n}</b><span>${esc(label)}</span></li>`;
   const spark = sparkLine(d.points, d.asOf);
+  const aside = isMissing(d.waiting) ? '' : asideOf(d.waiting.find((g) => g.kind === 'undecided'));
   return cell(
     'k-dane',
     href,
@@ -238,7 +336,7 @@ function dataCell(d: PanelData): string {
     `<div class="kdwa"><div><p class="wielka">${t.fields}</p><p class="kpod">${form(t.fields, 'pole', 'pola', 'pól')} z danymi osobowymi ${inTablesPl(t.tables)}</p></div>${
       spark === '' ? '' : `<div class="kwykres">${spark}</div>`
     }</div>
-<ul class="wiersze">${line(t.special, lab(t.special, 'specialShort'))}${line(t.outsideMap, 'poza mapą danych')}${line(t.inMap - t.decided, 'bez celu albo osoby odpowiedzialnej')}${line(t.questions + t.tablesNotAssessed, lab(t.questions + t.tablesNotAssessed, 'openNamesShort'))}</ul>
+<ul class="wiersze">${line(t.special, lab(t.special, 'specialShort'))}${line(t.outsideMap, 'poza mapą danych')}${line(t.inMap - t.decided, `bez celu albo osoby odpowiedzialnej${aside}`)}${line(t.questions + t.tablesNotAssessed, lab(t.questions + t.tablesNotAssessed, 'openNamesShort'))}</ul>
 ${perPeriod(d.periods, (p) =>
   p.dataBefore === undefined
     ? '<p class="por">Bez porównania: historia nie ma punktu sprzed tego okresu.</p>'
@@ -250,7 +348,18 @@ const dayPlain = (iso: string): string => nb(iso).replace(/&nbsp;/g, '\u00a0');
 
 function recipientsCell(d: PanelData): string {
   const href = `${d.view}-s5`;
-  if (isMissing(d.recipients)) return cell('k-odb', href, 'Odbiorcy', none(d.recipients));
+  // no code was read: what the record names is all that is known, and it is no count of recipients
+  if (isMissing(d.recipients))
+    return cell(
+      'k-odb',
+      href,
+      'Odbiorcy',
+      `${none(d.recipients)}${
+        isMissing(d.declared)
+          ? ''
+          : `<p class="kpod">W rejestrze czynności wpisanych odbiorców: <b>${d.declared.named}</b>.</p>`
+      }<p class="dalej">Rejestr czynności</p>`,
+    );
   const r = d.recipients;
   const names = r.slice(0, 3).map((x) => esc(x.name));
   return cell(
@@ -261,7 +370,7 @@ function recipientsCell(d: PanelData): string {
 ${names.length > 0 ? `<p class="knazwy">${names.join(', ')}${r.length > names.length ? ` i ${r.length - names.length} więcej` : ''}</p>` : ''}
 ${perPeriod(d.periods, (p) => {
   if (p.key === 'all') return '';
-  const fresh = r.filter((x) => x.since !== undefined && x.since >= p.from).length;
+  const fresh = r.filter((x) => x.newIn.includes(p.key)).length;
   return `<p class="por"><span class="znak" aria-hidden="true">${fresh === 0 ? '=' : `+${fresh}`}</span> ${
     fresh === 0 ? 'żadnego nowego w tym okresie' : `${fresh} ${lab(fresh, 'recipientsNew')}`
   }</p>`;
@@ -279,14 +388,21 @@ function requestsCell(d: PanelData): string {
   const r = d.requests;
   if (isMissing(r)) return cell('k-wnioski', href, 'Wnioski osób', none(r));
   const c = r.cases;
-  const head = isMissing(c)
-    ? isMissing(r.runs)
+  const unread = r.casesUnread + r.leftOut;
+  const without =
+    unread === 0
       ? ''
-      : `<div class="kn"><p class="wielka">${r.runs.real}</p><p class="kpod">${lab(r.runs.real, 'runsReal')} w raportach; terminów nie ma, bo w folderze nie ma plików spraw</p></div>`
-    : `<div class="kn"><p class="wielka">${c.open}</p><p class="kpod">${lab(c.open, 'requestsOpen')} z ${c.total} w plikach spraw</p></div>`;
+      : `, bez ${unread} ${form(unread, 'nieodczytanego pliku', 'nieodczytanych plików', 'nieodczytanych plików')}`;
+  const head = isMissing(c)
+    ? r.casesUnread > 0
+      ? `<p class="kbrak"><b>brak danych</b></p><p class="kpod">${esc(c.why)}</p>`
+      : isMissing(r.runs)
+        ? ''
+        : `<div class="kn"><p class="wielka">${r.runs.real}</p><p class="kpod">${lab(r.runs.real, 'runsReal')} w raportach; terminów nie ma, bo w folderze nie ma plików spraw</p></div>`
+    : `<div class="kn"><p class="wielka">${c.open}</p><p class="kpod">${lab(c.open, 'requestsOpen')} z ${c.total} w plikach spraw${without}</p></div>`;
   const rows: string[] = [];
   if (!isMissing(c)) {
-    rows.push(line(c.overdue, 'po terminie odpowiedzi'));
+    rows.push(line(c.overdue, `po terminie odpowiedzi${without}`));
     if (c.daysToClose !== undefined)
       rows.push(
         line(
@@ -326,11 +442,18 @@ function riskCell(d: PanelData): string {
   const rows: string[] = [];
   if (isMissing(d.dpia)) rows.push(lacking('ocena skutków'));
   else {
+    // a zero of an assessment that describes no risk, or that the project has outgrown, is no good news
+    const stale =
+      d.dpia.stale === 0
+        ? ''
+        : `; ${d.dpia.stale} ${form(d.dpia.stale, 'odpowiedź oceny jest nieaktualna', 'odpowiedzi oceny są nieaktualne', 'odpowiedzi oceny jest nieaktualnych')}`;
     rows.push(
-      line(
-        d.dpia.risks.highToday,
-        `${lab(d.dpia.risks.highToday, 'risksHighCell')}, po środkach: ${d.dpia.risks.highAfter}`,
-      ),
+      d.dpia.risks.described === 0
+        ? `<li class="nil"><b>\u2013</b><span>ocena skutków nie opisuje jeszcze żadnego ryzyka${esc(stale)}</span></li>`
+        : line(
+            d.dpia.risks.highToday,
+            `${lab(d.dpia.risks.highToday, 'risksHighCell')}, po środkach: ${d.dpia.risks.highAfter}${stale}`,
+          ),
     );
     if (d.dpia.measuresOpen > 0)
       rows.push(
@@ -349,13 +472,22 @@ function riskCell(d: PanelData): string {
       ),
     );
   if (isMissing(d.survey)) rows.push(lacking('ankieta'));
-  else
+  else {
+    // answers and questions nobody has answered are two things: `ankieta status` calls the latter "bez oceny"
+    const q = d.survey;
+    const answered = q.questions - q.unanswered;
     rows.push(
-      line(
-        d.survey.withEvidence,
-        `z ${d.survey.questions} odpowiedzi w ankiecie ${lab(d.survey.withEvidence, 'hasEvidence')}, bez dowodu: ${d.survey.withoutEvidence}`,
-      ),
+      answered === 0
+        ? line(
+            0,
+            `ocenionych odpowiedzi w ankiecie; pytań bez oceny: ${q.unanswered} z ${q.questions}`,
+          )
+        : line(
+            q.withEvidence,
+            `z ${answered} ${form(answered, 'ocenionej odpowiedzi', 'ocenionych odpowiedzi', 'ocenionych odpowiedzi')} w ankiecie ${lab(q.withEvidence, 'hasEvidence')}, bez dowodu: ${q.withoutEvidence}; pytań bez oceny: ${q.unanswered} z ${q.questions}`,
+          ),
     );
+  }
   return cell(
     'k-ryzyko',
     `${d.view}-s6`,
@@ -400,6 +532,10 @@ export const PANEL_CSS = `
 .m4{display:none}
 .wkrotce{margin-top:10px}.wkrotce b{color:#f5f2ea;font-weight:600}
 .kbez{font-size:12.5px;color:#4b4e46;margin:6px 0 0}
+.kuciete{font-size:13px;line-height:1.4;margin:0 0 8px;padding:5px 0 5px 10px;border-left:4px double #9c2b1a;max-width:60ch}
+.kuciete b{font-weight:700}
+.kuciete .kcmd{display:block;margin-top:4px}
+.k-teraz .kuciete{border-left-color:#f5f2ea;color:#f5f2ea}
 .kdwa{display:flex;gap:14px 20px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap}
 .kgl{flex:1 1 220px;min-width:0}
 .kwykres{flex:0 1 250px;min-width:0}

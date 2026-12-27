@@ -48,6 +48,12 @@ export const LABELS = {
   changesStopped: ['zmiana zatrzymana', 'zmiany zatrzymane', 'zmian zatrzymanych'],
   stopped: ['zatrzymana', 'zatrzymane', 'zatrzymanych'],
   checked: ['sprawdzona', 'sprawdzone', 'sprawdzonych'],
+  changesAsked: [
+    'zmiana z pytaniem do człowieka',
+    'zmiany z pytaniem do człowieka',
+    'zmian z pytaniem do człowieka',
+  ],
+  changesClean: ['zmiana bez uwag', 'zmiany bez uwag', 'zmian bez uwag'],
   incomplete: ['porównanie niepełne', 'porównania niepełne', 'porównań niepełnych'],
   fields: ['pole z danymi osobowymi', 'pola z danymi osobowymi', 'pól z danymi osobowymi'],
   inMap: ['pole w mapie danych', 'pola w mapie danych', 'pól w mapie danych'],
@@ -78,6 +84,16 @@ export const LABELS = {
   stoppedThings: ['zatrzymanej rzeczy', 'zatrzymanych rzeczy', 'zatrzymanych rzeczy'],
   requestsOpen: ['wniosek otwarty', 'wnioski otwarte', 'wniosków otwartych'],
   casesInFiles: ['sprawa w plikach', 'sprawy w plikach', 'spraw w plikach'],
+  casesRefused: [
+    'sprawa policzona z dat, choć polecenia spraw odrzucą jej plik: w opisie jest adres albo długi numer',
+    'sprawy policzone z dat, choć polecenia spraw odrzucą ich pliki: w opisie jest adres albo długi numer',
+    'spraw policzonych z dat, choć polecenia spraw odrzucą ich pliki',
+  ],
+  casesUnread: [
+    'plik sprawy nieodczytany: tego wniosku nie ma w liczbach poniżej',
+    'pliki spraw nieodczytane: tych wniosków nie ma w liczbach poniżej',
+    'plików spraw nieodczytanych',
+  ],
   casesOpen: ['sprawa otwarta', 'sprawy otwarte', 'spraw otwartych'],
   casesOverdue: [
     'wniosek po terminie odpowiedzi',

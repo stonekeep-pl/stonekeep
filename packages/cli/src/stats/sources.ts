@@ -11,9 +11,11 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   audit,
+  buildRopa,
   dateInZone,
   daysUntil,
   dpia,
+  looksPersonal,
   parseCase,
   parseJsonText,
   POLICY_FILENAME,
@@ -25,6 +27,7 @@ import {
   readRopaFile,
   ROPA_FILENAME,
   viewCase,
+  type DataMap,
 } from '@stonekeep/core';
 import { createDefaultRegistry, judgeRun } from '@stonekeep/connectors';
 import { auditStatusOf } from '../audyt-command.js';
@@ -34,6 +37,16 @@ export interface RequestStats {
   /** Files read as a case or as the report of a run. */
   files: number;
   leftOut: number;
+  /**
+   * Files that are a case by their shape and could not be read even for their days: such a request is in
+   * no number here, open and overdue included. Named on the terminal with the cause.
+   */
+  casesUnread: number;
+  /**
+   * Cases counted from their days although the commands of cases refuse the file: a text in it holds an
+   * address or a long number. They are in `cases`.
+   */
+  casesRefused: number;
   cases:
     | Missing
     | {
@@ -121,6 +134,41 @@ function jsonFiles(folder: string): string[] {
   return out;
 }
 
+const LEFT_OUT_TEXT = 'tekst pominięty przez statystyki';
+
+/**
+ * The same case with every text that looks like data of a person replaced, and the names of the keys where
+ * that was done. A case is refused for such a text; its days are still its days.
+ */
+function withoutPersonalTexts(json: Rec): { copy: Rec; keys: string[] } {
+  const keys = new Set<string>();
+  const walk = (v: unknown, key: string): unknown => {
+    if (typeof v === 'string')
+      return key !== 'at' && !/^\d{4}-\d{2}-\d{2}(?:T|$)/.test(v) && looksPersonal(v)
+        ? (keys.add(key), LEFT_OUT_TEXT)
+        : v;
+    if (Array.isArray(v)) return v.map((x) => walk(x, key));
+    const r = rec(v);
+    return r === undefined
+      ? v
+      : Object.fromEntries(Object.entries(r).map(([k, x]) => [k, walk(x, k)]));
+  };
+  const copy = walk({ ...json, id: undefined }, '') as Rec;
+  const id = json['id'];
+  copy['id'] = typeof id === 'string' && looksPersonal(id) ? (keys.add('id'), 'sprawa') : id;
+  return { copy, keys: [...keys].filter((k) => /^[A-Za-z]{1,30}$/.test(k)).sort() };
+}
+
+/** Why a case was refused, in the words of the reader of cases; never a value from the file. */
+function refusal(error: unknown): string {
+  const lines = (error instanceof Error ? error.message : '')
+    .split('\n')
+    .map((l) => printable(l).trim())
+    .filter((l) => l !== '' && !looksPersonal(l));
+  const [head = '', ...rest] = lines;
+  return [head.replace(/:$/, ''), ...rest.slice(0, 2)].join('; ').slice(0, 300);
+}
+
 export function requestsOf(
   folder: string,
   shown: string,
@@ -137,6 +185,15 @@ export function requestsOf(
   const views: { view: ReturnType<typeof viewCase>; closedOn?: string | undefined }[] = [];
   const runs: Rec[] = [];
   let leftOut = 0;
+  let casesUnread = 0;
+  let casesRefused = 0;
+  const add = (parsed: ReturnType<typeof parseCase>): void => {
+    const closing = parsed.events.find((e) => e.type === 'closed');
+    views.push({
+      view: viewCase(parsed, today),
+      closedOn: closing === undefined ? undefined : dateInZone(closing.at),
+    });
+  };
   for (const path of jsonFiles(folder)) {
     const name = printable(path.slice(folder.length + 1).replace(/\\/g, '/'));
     let json: Rec | undefined;
@@ -171,30 +228,41 @@ export function requestsOf(
       json['kind'] === undefined
     ) {
       try {
-        const parsed = parseCase(json);
-        const closing = parsed.events.find((e) => e.type === 'closed');
-        views.push({
-          view: viewCase(parsed, today),
-          closedOn: closing === undefined ? undefined : dateInZone(closing.at),
-        });
-      } catch {
-        leftOut++;
-        warn(
-          `pominięto ${name}: plik sprawy jest uszkodzony albo w wersji, której program nie zna`,
-        );
+        add(parseCase(json));
+      } catch (error) {
+        // a text with a phone number makes the file refused; the request and its days are still there
+        const { copy, keys } = withoutPersonalTexts(json);
+        try {
+          if (keys.length === 0) throw error;
+          add(parseCase(copy));
+          casesRefused++;
+          warn(
+            `${name}: plik sprawy ma w polu ${keys.map((k) => `„${k}”`).join(', ')} adres e-mail albo długi numer (na przykład telefon), więc polecenia spraw go odrzucą, dopóki tekst nie będzie odwołaniem do dowodu. Wniosek policzono z dat wpisów`,
+          );
+        } catch (second) {
+          casesUnread++;
+          warn(
+            `nie odczytano pliku sprawy ${name}, więc tego wniosku nie ma w żadnej liczbie: ${refusal(keys.length === 0 ? error : second) || 'plik jest uszkodzony albo w wersji, której program nie zna'}`,
+          );
+        }
       }
     }
     // every other file (an assessment, a manifest, a file for the panel) is no source of these numbers
   }
-  if (views.length === 0 && runs.length === 0 && leftOut === 0)
+  if (views.length === 0 && runs.length === 0 && leftOut === 0 && casesUnread === 0)
     return none(`w folderze ${shown} nie ma raportu przebiegu ani pliku sprawy`, how);
 
   let cases: RequestStats['cases'];
   if (views.length === 0)
-    cases = none(
-      'w folderze nie ma plików spraw, więc nie wiadomo, ile wniosków jest otwartych, ile po terminie i ile dni trwały',
-      'stonekeep report create --case-file <sprawa.json>',
-    );
+    cases =
+      casesUnread > 0
+        ? none(
+            'żadnego pliku sprawy z folderu nie udało się odczytać, więc nie wiadomo, ile wniosków jest otwartych i ile po terminie; powód każdego wypisano w terminalu',
+          )
+        : none(
+            'w folderze nie ma plików spraw, więc nie wiadomo, ile wniosków jest otwartych, ile po terminie i ile dni trwały',
+            'stonekeep report create --case-file <sprawa.json>',
+          );
   else {
     const open = views.filter((v) => !v.view.closed);
     const days = views
@@ -291,7 +359,14 @@ export function requestsOf(
       to: days.at(-1),
     };
   }
-  return { files: views.length + runs.length, leftOut, cases, runs: ran };
+  return {
+    files: views.length + runs.length,
+    leftOut,
+    casesUnread,
+    casesRefused,
+    cases,
+    runs: ran,
+  };
 }
 
 // --- impact assessment, audit, survey ---------------------------------------------------------------
@@ -361,6 +436,12 @@ export interface DeclaredRecipients {
   activities: number;
   toFill: number;
   transfers: number;
+}
+/** What the record says beyond its numbers, for the other sources of one project. */
+export interface RecordFacts extends DeclaredRecipients {
+  names: Set<string>;
+  /** Fields of the map that an activity with a purpose in words covers. */
+  withPurpose: Set<string>;
 }
 
 const missingFile = (file: string, command: string): Missing =>
@@ -540,8 +621,9 @@ export const sameName = (text: string): string =>
 
 export function declaredOf(
   root: string,
+  map: DataMap | undefined,
   warn: (line: string) => void,
-): Missing | (DeclaredRecipients & { names: Set<string> }) {
+): Missing | RecordFacts {
   const path = join(root, ROPA_FILENAME);
   if (!existsSync(path)) return missingFile(ROPA_FILENAME, 'stonekeep ropa');
   try {
@@ -550,8 +632,18 @@ export function declaredOf(
     const toFill = all.filter((r) => /^\s*TODO\b/i.test(r)).length;
     const names = new Set(all.filter((r) => !/^\s*TODO\b/i.test(r)).map(sameName));
     names.delete('');
+    const withPurpose = new Set<string>();
+    if (map !== undefined)
+      try {
+        for (const a of buildRopa(ropa, map, { asOf: '2000-01-01' }).activities)
+          if (a.purposes.some((p) => !/^\s*TODO\b/i.test(p)))
+            for (const c of a.dataCategories) for (const f of c.fields) withPurpose.add(f);
+      } catch {
+        // the record does not fit the map: then no field is said to have its purpose there
+      }
     return {
       names,
+      withPurpose,
       named: names.size,
       activities: ropa.activities.length,
       toFill,
