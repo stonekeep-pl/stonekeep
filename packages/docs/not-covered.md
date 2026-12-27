@@ -15,7 +15,7 @@ compliance, not a replacement for them.
   that need their context, money, health in everyday words and device identifiers are the weakest. How
   it does on real projects is not measured. See
   [`packages/core/eval/README.md`](../core/eval/README.md).
-- **It does not read every kind of schema.** Django, SQLAlchemy, Rails, Hibernate,
+- **It does not read every kind of schema.** Rails, Hibernate,
   Liquibase, Entity Framework, Mongoose, Sequelize, Knex, MikroORM, GraphQL and Protocol
   Buffers are named as "not checked" and not read. SQL inside functions is named as well.
 - **It does not run a migration to see what it does.** Laravel migrations are read as text. A table or
@@ -26,6 +26,21 @@ compliance, not a replacement for them.
   (`Schema::connection`) and a table prefix are not told apart. `constrained()` without a table gets the
   English plural that Laravel would take, and `foreignIdFor` without a column the name Laravel would
   take; the model is not read, and the second is said.
+- **It reads schemas written in Python as text, and only what the file itself says.** Models of Django,
+  classes of SQLAlchemy (with `Column`, with `Mapped`, through Flask-SQLAlchemy, `Table(…)` of Core), tables
+  of SQLModel and the migrations of Django and Alembic are read with a parser of our own; no Python is run.
+  A table that a model defines is taken from the model and its migrations are not replayed; migrations
+  give the tables no model was read for. Named under "not checked" and not read: `RunSQL`, `RunPython` and
+  `SeparateDatabaseAndState` of Django, `op.execute` of Alembic, an Alembic change whose table or column is
+  not written as a text, a model or a table whose name is made at run time, a migration whose operations
+  are not in the list `operations` or the function `upgrade`, a statement the parser did not understand.
+  Not read and not named: the columns of a parent model that comes from a package (`AbstractUser`: its
+  `email` and names are missing from the table), the table Django makes for a `ManyToManyField`, an app
+  label other than the name of the folder (`Meta.app_label`, `AppConfig.label`), `AlterField` (the type
+  stays as first written), column names from a `naming_convention`, imperative mapping
+  (`map_imperatively`), and two heads of Alembic (`down_revision` is followed, a merge is not understood).
+  A field class of your own is listed as a text when its name ends in `Field`; under another name it is
+  not listed. The database commands treat these fields as they treat those of Doctrine, below.
 - **It reads Doctrine entities from attributes, annotations and XML mappings.** A mapping in YAML, a
   mapping written as PHP code (`loadMetadata`), an XML mapping with a DOCTYPE or an entity of its own,
   overrides of the columns of a parent (`attribute-overrides`) and documents of MongoDB ODM are named
@@ -46,8 +61,9 @@ compliance, not a replacement for them.
   code (`fullName`), with the name of the column beside it (`full_name`). The option `casing` of the
   Drizzle configuration is not read: for a column without a name no column name is recorded. Relations
   (`relations()`) and indexes are not columns and are not listed.
-- **The commands of the database do not use a field known from a Doctrine entity or a Drizzle table
-  alone.** The same holds for Drizzle as for Doctrine below.
+- **The commands of the database do not use a field known from a Doctrine entity, a Drizzle table or a
+  model written in Python alone.** The same holds for Drizzle and for Django, SQLAlchemy and SQLModel as
+  for Doctrine below.
 - **The commands of the database do not use a field known from a Doctrine entity alone.** `delete`,
   `anonymize`, `export` and `mask` match the fields of SQL, Prisma and TypeORM to the columns of the
   database. A field that only an entity gives (a project without migrations and without a dump, or a
@@ -60,7 +76,7 @@ compliance, not a replacement for them.
   entry `users.email`: accepting the field for one accepts it for the other. No field is lost, and a
   warning names the files. Scan each project folder on its own; for two schemas there is no way round
   it yet.
-- **It does not prove what was sent.** `flows` reads TypeScript, JavaScript and PHP code and shows possible
+- **It does not prove what was sent.** `flows` reads TypeScript, JavaScript, PHP and Python code and shows possible
   paths of personal data to logs, AI services, analytics, HTTP recipients and files. It runs nothing and
   sees no traffic. Names built at run time, unknown functions and SQL written in code are counted under
   "zakres analizy" and not followed; code in other languages is not read. See [flows](flows.md).
