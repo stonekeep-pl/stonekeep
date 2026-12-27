@@ -2,198 +2,134 @@
 
 ## Not released yet (after 0.10.0)
 
-### Risk analysis and impact assessment (Art. 35), the record of a processor (Art. 30(2))
+In the order of use: the scan reads more schemas, the record of processing has two new forms, the impact assessment
+and the audit stand on them, and there is a connector for BaseLinker. The details are in
+[not-covered.md](packages/docs/not-covered.md), [dpia.md](packages/docs/dpia.md) and
+[audyt.md](packages/docs/audyt.md); the example of the last two is `examples/sklep-rumianek`.
 
-- **`stonekeep dpia`: is a data protection impact assessment needed, risks to people, the assessment
-  (GDPR Art. 35), in Polish.** The facts (fields, tables, recipients, transfers, retention) come from the data
-  map, the record of processing and the field policy, each with its source. People answer only what the
-  project does not show, with a role and a day, in `stonekeep.dpia.yaml`. The pre-check goes through
-  Art. 35(3), the list of the President of UODO (M.P. 2019 poz. 666) and WP 248 rev.01 and says "wskazuje na
-  potrzebę", "nie wskazuje" or "brak odpowiedzi"; the decision is a person's. Risks are proposed from the
-  facts; likelihood and severity are chosen by a person on a scale of four steps, and nothing is multiplied.
-  The document (Markdown or one HTML file) has the parts of Art. 35(7), lists open questions first and
-  cannot say "zakończona" while an answer is missing (`dpia zakoncz` ends with 4). It opens with one screen of
-  summary and one table of all risks; the lists of the pre-check are an annex.
-- **`stonekeep dpia` without a subcommand leads a person through.** On a terminal: one question at a time,
-  each answer saved at once, `k` or Ctrl+C stops and the next start goes on; Enter never answers a question of
-  judgement. In a pipe or CI: the state of every activity and the next command.
-- **A day of the next review and measures with a deadline.** `dpia przeglad --do <day>` sets the day
-  (Art. 35(11)); after it the review asks what no file shows (number of people, a new use of the same data, a
-  new supplier), and a "yes" sends the answers that rest on it back. A measure may carry `--termin` and
-  `--odpowiada`; `dpia sprawdz` ends with 1 when a review day or a measure deadline has passed.
-- **`stonekeep dpia sprawdz` for CI.** After a change of the data or of the recipients it names the answers
-  that are older than the project, with the reason, and leaves the others valid: exit code 1. A renamed
-  table makes nothing older. An activity that left the record says where its fields are now.
-  See [dpia.md](packages/docs/dpia.md); the example is `examples/sklep-rumianek`.
-- **The controller assesses and decides, the officer advises.** No decision (`potrzeba`, `stanowisko`,
-  `konsultacje`, `zakoncz`) is written in the role of the data protection officer, and the role that decided
-  cannot give the officer's advice (Art. 35(1) and (2), 38(6), 39(1)(c)). `dpia stanowisko` records whether
-  the controller follows the advice, with the reason when not; the document prints it and says who assessed.
-- **A measure that does not work yet lowers nothing today.** Such a risk has two residual values, today and
-  after the measure; the summary follows today's, and the assessment can only be closed conditionally
-  ("Ocena zakończona warunkowo: ... do <day>"). A deadline needs a responsible role. The state of measures and
-  the author of an entry are part of the fingerprints: a hand edit ends `dpia sprawdz` with 1. A fingerprint
-  is no signature; git history is what shows who wrote.
-- **Personal data that no activity names.** `dpia sprawdz` lists tables with personal data outside the record
-  and ends with 1; a table joined by a foreign key to an assessed activity sends that assessment back.
-- **More asked, less typed.** A "yes" to scoring or automated decisions proposes two risks and asks which
-  exception of Art. 22(2) applies. The condition of Art. 9(2) is printed, and (h) asks who is bound by
-  secrecy (Art. 9(3)). Without a complete `flows` report a person says what was checked in the code. The
-  risks end with "Czy są inne ryzyka dla osób?". Every residual severity of 4 is named beside the Art. 36
-  question. A "does not occur" whose facts changed is answered anew. Criteria of the UODO list and of WP 248
-  are counted together, equal ones once. In the guide a clean pass of the example is 69 prompts, was about 84.
-- **`stonekeep dpia`: one role decides, and the record of processing names it.**
-  `stonekeep dpia decyduje "<rola>"` writes `controller.decisionRole` into `stonekeep.ropa.yaml` once; only
-  this role records `potrzeba`, `stanowisko`, `konsultacje` and `zakoncz`. A record without the entry: the
-  decisions are refused with the command to add it, and the guide asks for it at the start. The role of the
-  officer is known by its letters (`I.O.D.`, `I O D`, full-width letters, `inspektor`, `Data Protection
-Officer`, `Datenschutzbeauftragter`) and never decides. "Nie wyznaczono inspektora" is refused when the
-  record has `dpo:`.
-- **`stonekeep dpia`: days of entries.** No entry is dated after the day of the command, and no decision
-  before the newest answer it covers: refused on writing (2), named by `dpia sprawdz` (1) when written by
-  hand. `--date` follows the same rule. The rules of roles and days are in `core/src/stamps.ts` (`stamps`
-  in the API), for other commands that keep entries of people.
-- **`stonekeep flows --format json` says which code it read.** A new field `sources` holds one SHA-256
-  over the hashes of the paths and contents of the analysed files, and their number; no path, no line.
-  `stonekeep dpia --drogi` compares it with the code of today: an older report sends the answer about the
-  ways in the code back, and a report without the field is of unknown age, not fresh.
-- **`stonekeep dpia`: what leaves an assessment leaves a trace.** A table taken out of the `entities` of an
-  activity is listed by `dpia sprawdz` (`rejestr:usunieta:<table>`, 1) until a person says what became of
-  it (`dpia potwierdz … --reason`). An own risk is removed with `dpia ryzyko … --usun --reason`; the reason
-  stands in the document, and a risk cut out of the file by hand after the closing is named.
-- **`stonekeep dpia`: smaller repairs.** The controller's answer to the officer's advice is `tak`,
-  `czesciowo` or `nie`, the last two with a reason. The sentence about the officer follows the entries: when
-  the officer's role also wrote an answer or a risk, the document says so, also in "W skrócie". A table
-  outside the record whose fields the scanner only suspects (below 0.80) is printed as a question and no
-  longer ends `dpia sprawdz` with 1 (`outsideQuestions` in JSON). The guide marks today's values of 3 and 3
-  and every severity of 4 before the Art. 36 question, shows the parts of the work with the number of open
-  points and takes one part at a time (the example: 65 prompts and 8 choices of a part). Criterion 9 of the
-  UODO list carries its examples (job offers, whistleblowing), and no article is printed twice.
-- **`stonekeep ropa`: a transfer without a named safeguard is advice, no longer an open point.**
-  Art. 30(1)(e) asks the record for documented safeguards only for transfers under the second subparagraph
-  of Art. 49(1); mark such a transfer `art49Second: true`, and only then a missing `safeguard` is an open
-  point for `--strict`, for `advise` (high) and for `dpia`. Any other transfer without `safeguard` is said
-  as "wskazówka", listed under its own heading in the document, and is a medium point of `advise`. The
-  record in JSON has a new list `advice`.
-- **`stonekeep ropa przetwarzajacy`: the record of a processor (Art. 30(2)), in Polish.** A person writes
-  `stonekeep.ropa-processor.yaml` (`--init` gives a start); the command prints the record with the four parts
-  of the paragraph for every controller and, with `--strict`, ends with 1 while a part is left open. Safeguards of a
-  transfer are required only for transfers under the second subparagraph of Art. 49(1) (`art49Second: true`).
+### Scan: more schemas are read
 
-### Data protection audit
+- **Laravel migrations**: `Schema::create` and `Schema::table` with column methods, `comment()`, keys, `foreignId`,
+  `constrained`, `foreign()->references()->on()`, `dropColumn`, `renameColumn`, `rename`, `drop` and SQL in
+  `DB::statement`, replayed in one history with the `.sql` files. The PHP is never run, `down()` is not read. A schema
+  dump (`database/schema/*-schema.sql`) comes first and its migrations are not run again; a project without a schema
+  is no longer sent to `php artisan schema:dump`.
+- **Doctrine ORM** (Symfony, Sylius): attributes, docblock annotations and XML mappings (`*.orm.xml`), with table and
+  column names, types, comments, keys, `ManyToOne`/`OneToOne`, and the columns of mapped parents, traits and embedded
+  classes; migrations with `addSql` are replayed like SQL. The XML reader is our own and strict: a DOCTYPE or an own
+  entity is named and not read, nothing is expanded, no other file is opened.
+- **Drizzle ORM**: `pgTable`, `mysqlTable`, `sqliteTable`, `singlestoreTable`, `pgSchema().table`, object and callback
+  form, with types, lengths, keys, references and columns spread from a shared object.
+- **Every field has its file and line, and what a file does not fix in its own text is named under "not checked",
+  never guessed**: names made at run time, macros, traits, SQL built from variables, a removal under a condition; a
+  parent, trait or embedded class outside the project (the base classes of Sylius), an unreadable attribute, YAML or
+  PHP-code mappings, column overrides, MongoDB ODM; `pgTableCreator`, columns from a variable or a package, views, a
+  `pgTable` not imported from `drizzle-orm`.
+- **One column, one field.** Where the SQL of the project has a column that an entity or a Drizzle table also
+  describes, the field of the SQL stays under its name and the other is not listed beside it. A project without PHP
+  and Drizzle gets the same result as before.
+- **The data map may hold the sources `doctrine` and `drizzle`**; an older version does not read such a map. `delete`,
+  `anonymize`, `export` and `mask` do not take these fields from the map, say so and name them: they go on by the
+  fields of the SQL, the rules and the columns of the database.
+- An SQL file with a megabyte inside one column definition is read in about a second; it took minutes.
+- The page `podglad.html` does not carry these readers: such a file picked there is named as one that the program
+  reads (`stonekeep scan`), not as "no table" and not as "nothing found".
 
-- **`stonekeep audyt`: 58 control points, facts of the project next to the answer of a person, findings with
-  a deadline.** Thirteen areas of the GDPR for a small shop or software house and one of Polish law: telling
-  UODO about the data protection officer (act of 10 May 2018, Art. 10 and 11), consent for commercial
-  messages and for cookies (Prawo komunikacji elektronicznej, Art. 398 to 400), data of candidates and
-  monitoring of employees (Kodeks pracy, Art. 22(1) to 22(3)). One area is the firm as a processor
-  (Art. 28(3) and (10), Art. 30(2)): a shop answers its first point once and the other eight take
-  "nie dotyczy" from it. Four points are marked as good practice, not
-  as a duty; a firm adds its own points with `audyt wlasny`, marked as its own and held to the same rules. At each point the program shows what it sees in the data map, the register, the
-  DPIA file and the record of a processor, with file and line, and says "nie sprawdzono" where a file is
-  missing instead of "nothing found". A fact never answers a point: the result (spełnione, częściowo,
-  niespełnione, nie dotyczy with a reason) comes from a person with a role and a day, in
-  `stonekeep.audyt.yaml`. A result below "spełnione" needs a finding with a corrective action, a
-  responsible role, a deadline and a weight that a person gives in a word (duża, średnia, mała; no number,
-  no default); an action that is not accepted as done does not let the point be "spełnione". When the
-  officer answers a point about the officer, the report names it with Art. 38(6).
-- **An answer goes out of date with the project.** `audyt sprawdz` names the answers whose facts changed
-  (a new recipient, a new health field, a changed retention period), actions past their deadline and a
-  passed day of the next audit, and ends with 1; 4 means nothing is old but the audit is not finished.
-  "Nie dotyczy" cannot be confirmed after a change, only given again.
-- **A report without a score.** `audyt raport` (Markdown, or one HTML file with `-o`) opens with one screen:
-  what is open with every count, what is late, the points that are not fulfilled named by their question,
-  who audited and when, whether one role did everything, tables with personal data outside the register,
-  what the program did not check. No percentage and no verdict; it says that Stonekeep certifies nothing.
-  The headline of a finished audit is "Przegląd zakończony <day>, niespełnione: N, działania w toku: M", without a frame, next
-  to the sentence that it is the firm's own review and no certificate. It stands only while every answer
-  is current and the closing fits the file; a late action changes it, and a closing written by hand, an
-  answer changed after it, or a changed role, day or day of the next audit is shown.
-- **What the program does not see is said.** A table that the data map leaves out and a foreign key joins
-  to personal data is listed as "nie rozpoznano, sprawdź"; a field the scanner only suspects is a
-  question; an unlimited text column such as a CV is called a free text. An answer against a fact of the
-  project (also "nie dotyczy" for transfers, consent or automated decisions while the register or the
-  code shows otherwise) is kept, said to the person who gives it and repeated on the first screen. A DPIA file this
-  version cannot read is "nie odczytano", never "none". With `--drogi` a new way out of the system makes
-  seven points stale, the gaps of the flows report are listed, and its age is read from its `sources`.
-- **Who closes, and when.** Only the role named in `controller.decisionRole` of the register (the entry of
-  `stonekeep dpia decyduje`) closes an audit, and the closing carries the spelling of the register. Only
-  clear forms count as the data protection officer (IOD, IODO, DPO, "inspektor ochrony danych",
-  "inspektor danych osobowych"); "inspektor BHP" is somebody else, and the bare word "inspektor" is
-  taken with a warning, in `dpia` and in `audyt` alike. No entry is dated after the day of the command, no closing
-  before its newest answer, no acceptance before its finding. Texts under 10 characters are refused; the
-  name of an inbox such as "rodo@" passes. `stonekeep.audyt.yaml` is now format 2; format 1 is still
-  read, with a note for everything that was not carried over.
-- **What changed since the last closing.** A closing keeps the bare results of its day; the next one says
-  which points are better, worse, new or changed scope. Texts of old answers stay in git, not in the file.
-- **`stonekeep audyt` without a subcommand leads a person through**, one area at a time if wanted. It says
-  how many questions wait, saves every answer at once, and Enter answers no question of judgement.
-  See [audyt.md](packages/docs/audyt.md); the example is `examples/sklep-rumianek`.
+### Record of processing (Art. 30)
 
-### Schemas written in PHP
+- **`stonekeep ropa przetwarzajacy`: the record of a processor (Art. 30(2)), in Polish**, from
+  `stonekeep.ropa-processor.yaml` (`--init` gives a start): the four parts of the paragraph for every controller;
+  `--strict` ends with 1 while a part is open.
+- **A transfer without a named safeguard is advice, no longer an open point.** The record must document safeguards
+  only for transfers under the second subparagraph of Art. 49(1): mark them `art49Second: true`, and only then a
+  missing `safeguard` is an open point (`--strict`, `advise` high, `dpia`). Any other one is a "wskazówka" under its
+  own heading, a medium point of `advise`, and in the new list `advice` of the JSON.
+- **`stonekeep flows --format json` says which code it read**: `sources` is one SHA-256 over the hashes of paths and
+  contents of the analysed files, and their number; no path, no line.
 
-- Laravel migrations are read. `scan`, `check`, `pr`, the map, the register and the reports get the tables of
-  `Schema::create` and `Schema::table`: column methods with their types, `comment()`, primary keys, `foreignId`,
-  `constrained`, `foreign()->references()->on()`, `dropColumn`, `renameColumn`, `rename`, `drop`, and SQL in
-  `DB::statement`, each with its file and line. The files are replayed in one history with the `.sql` files of the
-  project; the PHP is never run and `down()` is not read.
-- What a migration does not fix in its own text is named under "not checked" with file and line and is not guessed: a
-  name made at run time, a macro, a method of a trait, SQL put together from variables, a removal under a condition.
-- A schema dump of Laravel (`database/schema/*-schema.sql`) comes first, and the migrations it names are not run a
-  second time. Any other SQL file beside the migrations follows the rule for two SQL files.
-- The message of a project without a schema no longer sends a Laravel shop to `php artisan schema:dump`.
-- Entities of Doctrine ORM are read, as Symfony projects write them: PHP attributes (`#[ORM\Column]`) and annotations
-  in docblocks (`@ORM\Column`). An entity gets its properties with the table and column names the mapping says, types,
-  `options: comment`, primary keys and `ManyToOne`/`OneToOne` relations, and the columns of its mapped parents, traits
-  and embedded classes, each with its file and line. Doctrine migrations (`addSql`) are replayed like SQL files.
-- Where the SQL of the same project (migrations, a dump) has a column that a property maps, the field of the SQL
-  stays as it was and the property is not listed beside it. The entities add what the SQL does not know. A project
-  that was read from its SQL keeps every field under the same name.
-- XML mappings of Doctrine (`*.orm.xml`, the form Sylius uses) are read too: `entity`, `mapped-superclass`,
-  `embeddable`, `id`, `field` with its comment, `many-to-one`, `one-to-one`, `embedded`. The parent of a class comes from
-  its PHP file. The reader of XML is our own and strict: a file with a DOCTYPE or an entity of its own is named and not
-  read, nothing is expanded, and no other file is opened.
-- Named under "not checked" and not guessed: a parent, a trait or an embedded class that no file of the project
-  defines (the base classes of Sylius lie in its packages), an attribute that cannot be read, a mapping in YAML or PHP
-  code, an XML mapping with a DOCTYPE, overrides of the columns of a parent, documents of MongoDB ODM.
-- The data map may now hold fields with the source `doctrine`. A map written by this version with such fields is not
-  read by an older version. `delete`, `anonymize`, `export` and `mask` do not take these fields from the map: they
-  go on by the fields of the SQL, by the rules and by the columns of the database itself. When the map has such fields,
-  these commands say so and name them.
-- A project without PHP gets the same result as before.
+### `stonekeep dpia`: impact assessment (Art. 35), in Polish
 
-### Drizzle
+- **Is an assessment needed, the risks to people, the document.** Facts come from the data map, the record and the
+  field policy, each with its source; people answer only what the project does not show, with a role and a day, in
+  `stonekeep.dpia.yaml`. The pre-check (Art. 35(3), the UODO list M.P. 2019 poz. 666, WP 248 rev.01; equal criteria
+  counted once) says "wskazuje na potrzebę", "nie wskazuje" or "brak odpowiedzi", and a person decides. Risks are
+  proposed from the facts; likelihood and severity are chosen on four steps, nothing is multiplied. The document
+  (Markdown or one HTML file) has the parts of Art. 35(7), opens with a summary and one table of risks, and cannot say
+  "zakończona" while an answer is missing (`dpia zakoncz` ends with 4).
+- **Without a subcommand it leads a person through**, one part and one question at a time, every answer saved at once;
+  `k` or Ctrl+C stops, and Enter never answers a question of judgement. In a pipe or CI it prints the state and the
+  next command. The example takes 65 prompts and 8 choices of a part, was about 84.
+- **More asked, less typed**: scoring or automated decisions propose two risks and ask for the exception of Art.
+  22(2); the condition of Art. 9(2) is printed and (h) asks who is bound by secrecy (Art. 9(3)); criterion 9 of the
+  UODO list carries its examples; without a complete `flows` report a person says what was checked in the code; the
+  risks end with "Czy są inne ryzyka dla osób?"; a "does not occur" whose facts changed is asked anew; values of 3 and
+  3 and every severity of 4 are marked before the Art. 36 question.
+- **The controller decides, the officer advises.** `dpia decyduje "<rola>"` writes `controller.decisionRole` into
+  `stonekeep.ropa.yaml`; only this role records `potrzeba`, `stanowisko`, `konsultacje` and `zakoncz`. The role of the
+  officer (told by its letters, also `I.O.D.`, full-width, `Data Protection Officer`, `Datenschutzbeauftragter`) never
+  decides, and who decided cannot give the officer's advice (Art. 35(2), 38(6), 39(1)(c)). "Nie wyznaczono inspektora"
+  is refused when the record has `dpo:`. `dpia stanowisko` records whether the advice is followed (`tak`, `czesciowo`,
+  `nie`; the last two with a reason), and the document says who assessed.
+- **Days.** No entry after the day of the command, no decision before the newest answer it covers: refused on writing
+  (2), named by `dpia sprawdz` (1) when written by hand. The rules are `stamps` in the API.
+- **A measure that does not work yet lowers nothing today**: two residual values, the summary follows today's, the
+  closing is conditional ("Ocena zakończona warunkowo: ... do <day>"). Measures take `--termin` and `--odpowiada`; a
+  deadline needs a responsible role.
+- **`dpia sprawdz` for CI** ends with 1 for: an answer older than the project (named with the reason; a renamed table
+  makes nothing older), a passed review day (`dpia przeglad --do <day>`, Art. 35(11)) or measure deadline, a hand edit
+  (fingerprints cover measures and authors; they are no signature), personal data that no activity names, a table
+  taken out of an activity (`rejestr:usunieta:<table>`, until `dpia potwierdz … --reason`). A table joined by a
+  foreign key to an assessed activity sends that assessment back, and an activity that left the record says where its
+  fields are now. A table the scanner only suspects (below 0.80) is a question, not a 1 (`outsideQuestions`). After
+  the review day it asks what no file shows (number of people, a new use, a new supplier).
+- An own risk is removed with `dpia ryzyko … --usun --reason`; the reason stands in the document, and a risk cut out
+  of the file by hand after the closing is named. `dpia --drogi` compares the `sources` of the flows report with
+  today's code: an older report sends the answer about the ways in the code back, one without the field is of unknown
+  age.
 
-- Schemas of Drizzle ORM are read: `pgTable`, `mysqlTable`, `sqliteTable`, `singlestoreTable` and
-  `pgSchema().table`, in the object form and in the callback form, with column types, lengths, primary keys,
-  references and columns spread from a shared object, each with its file and line. Nothing is run.
-- Named under "not checked" and not guessed: a table name made at run time, a name changed by `pgTableCreator`,
-  columns from a variable or a package, a column given by a variable, views, and a `pgTable` that the file does not
-  import from `drizzle-orm` itself.
-- Where the SQL migrations of the same project have a column, the field of the SQL stays and the table of Drizzle
-  is not listed beside it. Fields with the new source `drizzle` are not taken from the map by `delete`, `anonymize`,
-  `export` and `mask`; these commands say so and name them.
+### `stonekeep audyt`: data protection audit, in Polish
 
-### SQL files
+- **58 control points, the facts of the project next to the answer of a person.** Thirteen areas of the GDPR for a
+  small shop or software house and one of Polish law (the officer told to UODO, act of 10 May 2018 Art. 10 and 11;
+  consent for commercial messages and cookies, Prawo komunikacji elektronicznej Art. 398 to 400; candidates and
+  monitoring of employees, Kodeks pracy Art. 22(1) to 22(3)). In the area "the firm as a processor" (Art. 28(3) and
+  (10), Art. 30(2)) a shop answers one point and the other eight take "nie dotyczy" from it. Four points are good
+  practice, not a duty; `audyt wlasny` adds a firm's own points.
+- **A fact never answers a point.** The program shows what it sees in the data map, the register, the DPIA file and
+  the record of a processor, with file and line, and "nie sprawdzono" where a file is missing. The result (spełnione,
+  częściowo, niespełnione, nie dotyczy with a reason) comes from a person with a role and a day, in
+  `stonekeep.audyt.yaml` (format 2; format 1 is read, with notes). Below "spełnione" it needs a finding with an
+  action, a responsible role, a deadline and a weight in a word (duża, średnia, mała); an action not accepted as done
+  keeps the point open.
+- **Without a subcommand it leads a person through**, one area at a time if wanted, as `dpia` does.
+- **What the program does not see is said**: a table outside the map joined to personal data ("nie rozpoznano,
+  sprawdź"), a suspected field (a question), an unlimited text column (free text), a DPIA file it cannot read ("nie
+  odczytano"). An answer against a fact of the project is kept, said at once and repeated on the first screen. With
+  `--drogi` a new way out of the system makes seven points stale and the gaps of the flows report are listed.
+- **`audyt sprawdz` for CI**: 1 for answers whose facts changed, actions past their deadline and a passed day of the
+  next audit; 4 when nothing is old but the audit is not finished. "Nie dotyczy" is given again, not confirmed.
+- **Who closes, and when.** Only the role in `controller.decisionRole`, in the spelling of the register. Only clear
+  forms count as the officer (IOD, IODO, DPO, "inspektor ochrony danych", "inspektor danych osobowych"); "inspektor
+  BHP" is somebody else, the bare "inspektor" is taken with a warning, in `dpia` too; the officer answering a point
+  about the officer is named with Art. 38(6). Days as in `dpia`; no acceptance before its finding; texts under 10
+  characters are refused, the name of an inbox such as "rodo@" passes.
+- **A report without a score.** `audyt raport` (Markdown, or HTML with `-o`) opens with one screen: what is open, late
+  and unfulfilled, who audited, whether one role did everything, what was not checked. No percentage, no verdict, no
+  certificate: "Przegląd zakończony <day>, niespełnione: N, działania w toku: M" stands only while every answer is
+  current and the closing fits the file. A closing written by hand or an answer, role or day changed after it is
+  shown. The next closing says which points are better, worse, new or changed scope; texts of old answers stay in git.
 
-- An SQL file with a megabyte inside one column definition (a very long comment, a long run of blanks) is read in
-  about a second. It took minutes before, because the cut of the column type tried every blank as a start.
+### A connector for BaseLinker (`type: baselinker`): finds and copies, erases nothing
 
-## Not released yet
-
-### New
-
-- **A connector for BaseLinker (`type: baselinker`) that finds and copies, and erases nothing.** It finds the orders
-  with the e-mail of a person (`getOrdersByEmail`, `getOrders`) and puts her data from them into her copy
+- It finds the orders with the e-mail of a person (`getOrdersByEmail`, `getOrders`) and puts her data into her copy
   (`export --with-providers`). The address alone does not decide whose an order is: the name has to fit, or a person
-  names the orders (`baselinker.orderIds`, `baselinker.notOrderIds`). The erasure is a manual step: the documentation
-  does not say what deleting an order does to its invoice, its shipment and the copy at a marketplace, so the report
-  gives the number of her orders and the request stays open until a person confirms. Orders that the search may not
-  return (archive, unconfirmed), returns, invoices and the CRM card are named as steps for a person as well.
-- **Before you enter the token:** a BaseLinker token opens every method of the account, the writing ones too; the
-  documentation describes no token that only reads. The connector sends three reading methods and a test fails on any
-  other name.
-- `contract-check.mjs baselinker` reads with an invented address and changes nothing.
+  names the orders (`baselinker.orderIds`, `baselinker.notOrderIds`).
+- The erasure is a manual step, because the documentation does not say what deleting an order does to its invoice,
+  shipment and marketplace copy: the report gives the number of orders and the request stays open until a person
+  confirms. Archived and unconfirmed orders, returns, invoices and the CRM card are steps for a person too.
+- **Before you enter the token:** it opens every method of the account, the writing ones too; BaseLinker describes no
+  token that only reads. The connector sends three reading methods, and a test fails on any other name.
+  `contract-check.mjs baselinker` reads with an invented address and changes nothing.
 
 ## 0.10.0 (2026-12-25)
 
