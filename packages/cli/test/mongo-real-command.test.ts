@@ -5,9 +5,10 @@
  * Runs where `STONEKEEP_MONGODB_DRIVER` names a folder in which `npm install mongodb@8` was run, and is
  * skipped everywhere else.
  */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { strFromU8, unzipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SKIPPED, realDriver, toReal } from '../../core/test/mongo-real.js';
@@ -130,6 +131,31 @@ describe.skipIf(!real)(
         '"$numberDecimal": "129.90"',
       );
       readOnlyAndClean(r);
+    });
+
+    it('the loader of the program itself, placed in a project that has the driver, finds it and loads it', async () => {
+      // The built loader, copied beside the `node_modules` of the driver: there it resolves `mongodb` as
+      // it does in the project of a user. In this repository it finds none, on purpose.
+      const dist = fileURLToPath(new URL('../../core/dist/', import.meta.url));
+      const project = mkdtempSync(join(real.folder, 'stonekeep-loader-'));
+      try {
+        mkdirSync(join(project, 'mongo'));
+        writeFileSync(join(project, 'package.json'), '{ "type": "module" }\n');
+        // without the line that names a source map, which is not copied
+        for (const file of ['errors.js', 'mongo/driver.js'])
+          writeFileSync(
+            join(project, file),
+            readFileSync(join(dist, file), 'utf8').replace(/^\/\/# sourceMappingURL=.*$/m, ''),
+          );
+        const loader = (await import(
+          pathToFileURL(join(project, 'mongo/driver.js')).href
+        )) as typeof mongo;
+        const loaded = await loader.loadMongoDriver();
+        expect(loaded.MongoClient).toBe(real.module.MongoClient);
+        expect(loaded.ObjectId).toBe(real.module.ObjectId);
+      } finally {
+        rmSync(project, { recursive: true, force: true, maxRetries: 3 });
+      }
     });
 
     it('delete is refused before the driver is loaded: nothing arrives at the other side at all', async () => {

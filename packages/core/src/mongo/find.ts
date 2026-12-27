@@ -119,11 +119,14 @@ function retyped(value: unknown, as: KeyType, driver: FindInput['driver']): unkn
       ? value
       : now === 'objectId'
         ? (keyOf(value) ?? '').slice(2)
-        : now === 'number' || typeof value === 'bigint'
+        : now === 'number'
           ? String(value)
-          : undefined;
+          : now === 'long'
+            ? // a 64-bit integer, as `bigint` or as the class of the driver: its digits
+              (keyOf(value) ?? '').slice(2)
+            : undefined;
   if (as === 'number')
-    return now === 'number' || typeof value === 'bigint'
+    return now === 'number' || now === 'long'
       ? value
       : now === 'string' && NUMBER.test(value as string)
         ? Number(value)

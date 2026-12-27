@@ -23,7 +23,7 @@ import {
   shop,
   shopConfig,
 } from './mongo-shop.js';
-import { oid, standIn, type StandInCollection } from './mongo-standin.js';
+import { Long, oid, standIn, type StandInCollection } from './mongo-standin.js';
 
 const rules = judging();
 type Data = Record<string, StandInCollection | Doc[]>;
@@ -230,6 +230,38 @@ collections: { wpisy: { person: [{ path: osoba }] } }
     expect(found.hers.get('osoby')?.map((d) => d['nazwa'])).toEqual(['pierwsza']);
     expect(found.hers.get('wpisy')?.map((d) => d['_id'])).toEqual([1]);
     expect(kinds(found)).toEqual(['other_type osoby._id 1', 'other_type wpisy.osoba 1']);
+  });
+
+  it('a 64-bit number of hers that another collection keeps as text is asked about, as bigint and as the class of the driver', async () => {
+    const data = (): Data => ({
+      osoby: [{ _id: 7, karta: new Long('9007199254740993') }],
+      karty: [
+        { _id: 1, numer: new Long('9007199254740993') },
+        { _id: 2, numer: '9007199254740993' },
+        { _id: 3, numer: new Long('9007199254740992') },
+      ],
+    });
+    const config = shopConfig(
+      () => `version: 1
+connection: { database: sklep }
+subject: { collection: osoby, keys: [{ field: _id, type: number }] }
+collections: { karty: { person: [{ path: numer, equals: karta }] } }
+`,
+    );
+    // without `useBigInt64` the driver hands out its class for a number this large
+    const asClass = await find({ data: data(), config, subject: '7' });
+    // with it, as the adapter opens every connection, a bigint
+    const stand = standIn({ sklep: data() });
+    const asBigint = await withMongo(
+      stand.driver,
+      config,
+      { STONEKEEP_MONGO_URL: 'mongodb://localhost/' },
+      (db) => findPerson({ config, db, driver: stand.driver, subject: '7', judging: rules }),
+    );
+    for (const found of [asClass, asBigint]) {
+      expect(found.hers.get('karty')?.map((d) => d['_id'])).toEqual([1]);
+      expect(kinds(found)).toEqual(['other_type karty.numer 1']);
+    }
   });
 
   it('other letter case, or spaces around the address: asked about, not taken and not passed by', async () => {
