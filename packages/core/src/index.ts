@@ -348,3 +348,5 @@ export { SIGNATURE_FILES } from './signing/names.js';
 export { PILOT, VERSION } from './version.js';
 export * from './changes/index.js';
 export * as questionnaire from './questionnaire/index.js';
+/** MongoDB beside the relational engine: reads only, and was not run against a real server. */
+export * as mongo from './mongo/index.js';
