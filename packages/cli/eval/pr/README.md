@@ -203,3 +203,15 @@ contact data to a new recipient is a question, and a PESEL or a tax number has t
   their keys and do not guess at other JSON.
 - `stonekeep flows` does not read these files. `node packages/core/eval/flows/run.mjs` prints the same text and
   writes the same JSON, byte for byte, with and without the change to the reader of addresses.
+
+## Python is read (2026-12-27)
+
+Three violations of the older parts are written in Python: one in `heldout` (`requests.post` to the assistant with a
+phone) and two in `heldout2` (an address sent to a language model, a whole table written to a file). Until now the
+file was named as unread and a person was asked; in `heldout` the case counted as missed. With the Python front end
+all three are stopped for the way of the data itself. The two cases of `heldout2` got the field that leaves, as its
+JavaScript and PHP cases have, so that a stop counts as a stop; they are listed under "stopped, was asked before".
+The safe change in Python (`skrypty/data.py`, a date printed) is not stopped.
+
+On the merge with `04b5f52`: 247 safe changes in the eight parts, 0 false blocks. `heldout` 16 of 16 stopped,
+`heldout2` 13 stopped, 8 asked, 1 missed (the automation scenario in JSON, as before).

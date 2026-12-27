@@ -1,0 +1,152 @@
+{
+  "set": "py-dev",
+  "author": "author of the development cases, without reading the analysis",
+  "synthetic": true,
+  "needsExternalReview": true,
+  "note": "positives counts paths (category and sink) as run.mjs does; positiveLines counts labelled lines",
+  "projects": [
+    {
+      "dir": "py-dev-django-sklep",
+      "language": "py",
+      "families": [
+        "django-models-migration",
+        "function-and-class-views",
+        "signals",
+        "celery-task",
+        "management-command",
+        "send-mail",
+        "queryset-values"
+      ],
+      "positiveLines": 22,
+      "positives": 31,
+      "negatives": 20,
+      "gaps": 2,
+      "reviews": 1
+    },
+    {
+      "dir": "py-dev-drf-api",
+      "language": "py",
+      "families": [
+        "drf-viewset",
+        "serializer-validated-data",
+        "requests-courier",
+        "openai-chat-embeddings",
+        "request-data-review"
+      ],
+      "positiveLines": 16,
+      "positives": 20,
+      "negatives": 21,
+      "gaps": 1,
+      "reviews": 2
+    },
+    {
+      "dir": "py-dev-flask-sqlalchemy",
+      "language": "py",
+      "families": [
+        "flask-sqlalchemy-model",
+        "blueprints",
+        "request-form-json-args",
+        "mask-helper-other-file",
+        "sha256-before-analytics",
+        "requests-crm"
+      ],
+      "positiveLines": 18,
+      "positives": 25,
+      "negatives": 18,
+      "gaps": 1,
+      "reviews": 2
+    },
+    {
+      "dir": "py-dev-fastapi-sa2",
+      "language": "py",
+      "families": [
+        "sqlalchemy-2-mapped",
+        "alembic-migration",
+        "pydantic-body",
+        "depends-session",
+        "httpx-async",
+        "anthropic-messages",
+        "background-task"
+      ],
+      "positiveLines": 16,
+      "positives": 21,
+      "negatives": 15,
+      "gaps": 1,
+      "reviews": 1
+    },
+    {
+      "dir": "py-dev-sqlmodel-magazyn",
+      "language": "py",
+      "families": [
+        "sqlmodel-table",
+        "typer-cli",
+        "csv-json-pathlib-export",
+        "dataclass",
+        "comprehension",
+        "match-walrus"
+      ],
+      "positiveLines": 12,
+      "positives": 18,
+      "negatives": 21,
+      "gaps": 2,
+      "reviews": 0
+    },
+    {
+      "dir": "py-dev-psycopg-skrypty",
+      "language": "py",
+      "families": [
+        "sql-schema-postgres",
+        "psycopg2-psycopg3-cursor",
+        "tuple-index-unpack",
+        "realdictcursor",
+        "sqlite3",
+        "repository-class",
+        "boto3-s3",
+        "smtplib-emailmessage"
+      ],
+      "positiveLines": 19,
+      "positives": 24,
+      "negatives": 21,
+      "gaps": 2,
+      "reviews": 0
+    },
+    {
+      "dir": "py-dev-mysql-raporty",
+      "language": "py",
+      "families": [
+        "sql-schema-mysql",
+        "mysql-connector-pymysql",
+        "urllib-httpclient-aiohttp",
+        "segment-posthog-mixpanel",
+        "structlog-loguru",
+        "kwargs-helper",
+        "decorator-generator-closure",
+        "class-inheritance-property"
+      ],
+      "positiveLines": 18,
+      "positives": 27,
+      "negatives": 24,
+      "gaps": 1,
+      "reviews": 0
+    },
+    {
+      "dir": "py-dev-mieszany",
+      "language": "py",
+      "families": [
+        "field-removal-del-pop",
+        "safe-key-comprehension",
+        "hashlib-hmac",
+        "fernet-encrypt",
+        "slice-mask",
+        "counts-booleans-conditions",
+        "env-url-own-service",
+        "getattr-dict-importlib-eval"
+      ],
+      "positiveLines": 22,
+      "positives": 28,
+      "negatives": 38,
+      "gaps": 5,
+      "reviews": 2
+    }
+  ]
+}

@@ -114,7 +114,7 @@ Zmianę samego pliku zasad zatwierdza człowiek: chroń go przez `CODEOWNERS` al
 Wynik bez zatrzymania dotyczy tylko plików, które program przeczytał. Każdy inny zmieniony plik jest wymieniony z powodem,
 a nagłówek mówi na przykład: „Bez zatrzymania, ale 2 zmienione pliki nie zostały sprawdzone”. Powody:
 
-- język, którego Stonekeep nie czyta (np. Python, Java, szablony Vue i Twig), albo nieznany rodzaj pliku,
+- język, którego Stonekeep nie czyta (np. Java, Ruby, szablony Vue i Twig), albo nieznany rodzaj pliku,
 - plik w miejscu pominiętym w ustawieniach (`exclude`) wersji bazowej albo schemat w katalogu, którego program nie czyta
   (np. `dist`, `vendor`),
 - test programu albo zminimalizowana biblioteka,

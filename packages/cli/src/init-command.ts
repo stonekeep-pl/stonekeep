@@ -93,7 +93,7 @@ const T = {
     title: 'Stonekeep: konfiguracja projektu',
     dryRun: 'Tryb próbny: nic nie zostanie zapisane.',
     noSchemas:
-      'Nie odczytano żadnego schematu. Nie znaleziono plików schematów, które Stonekeep zna (migracje SQL, Prisma, TypeORM, Drizzle, migracje Laravela, encje Doctrine, JSON Schema, OpenAPI), albo nie ma w nich tabel ani modeli. Niczego nie zapisano.\nModeli Django, Rails i Hibernate ani plików XML Liquibase Stonekeep nie czyta. Zapisz schemat jako SQL, np. `pg_dump --schema-only`, `manage.py sqlmigrate` albo `liquibase update-sql`, i uruchom ponownie.\nUruchom `stonekeep init` w katalogu projektu albo podaj ścieżkę: `stonekeep init ./backend`.',
+      'Nie odczytano żadnego schematu. Nie znaleziono plików schematów, które Stonekeep zna (migracje SQL, Prisma, TypeORM, Drizzle, migracje Laravela, encje Doctrine, modele i migracje Django, SQLAlchemy, SQLModel i Alembic, JSON Schema, OpenAPI), albo nie ma w nich tabel ani modeli. Niczego nie zapisano.\nModeli Rails i Hibernate ani plików XML Liquibase Stonekeep nie czyta. Zapisz schemat jako SQL, np. `pg_dump --schema-only` albo `liquibase update-sql`, i uruchom ponownie.\nUruchom `stonekeep init` w katalogu projektu albo podaj ścieżkę: `stonekeep init ./backend`.',
     waiting: (n: number) =>
       `Tabele, które czekają na decyzję człowieka: ${n}. Na jedną tabelę wystarcza jedna.`,
     scanned: (files: number, fields: number, pii: number, open: number, unread: number) =>
@@ -201,7 +201,7 @@ const T = {
     title: 'Stonekeep: project setup',
     dryRun: 'Dry run: nothing will be written.',
     noSchemas:
-      'No schema was read: no schema files Stonekeep knows (SQL migrations, Prisma, TypeORM, Drizzle, Laravel migrations, Doctrine entities, JSON Schema, OpenAPI), or they define no table or model. Nothing was written.\nDjango, Rails and Hibernate models and Liquibase XML are not read. Export the schema to SQL, e.g. `pg_dump --schema-only`, `manage.py sqlmigrate` or `liquibase update-sql`, and run again.\nRun `stonekeep init` in your project folder or pass a path: `stonekeep init ./backend`.',
+      'No schema was read: no schema files Stonekeep knows (SQL migrations, Prisma, TypeORM, Drizzle, Laravel migrations, Doctrine entities, models and migrations of Django, SQLAlchemy, SQLModel and Alembic, JSON Schema, OpenAPI), or they define no table or model. Nothing was written.\nRails and Hibernate models and Liquibase XML are not read. Export the schema to SQL, e.g. `pg_dump --schema-only` or `liquibase update-sql`, and run again.\nRun `stonekeep init` in your project folder or pass a path: `stonekeep init ./backend`.',
     waiting: (n: number) =>
       `Tables that wait for a decision of a person: ${n}. One decision is enough for a table.`,
     scanned: (files: number, fields: number, pii: number, open: number, unread: number) =>
