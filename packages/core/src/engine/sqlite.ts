@@ -274,6 +274,8 @@ export class SqliteConnector extends PostgresConnector {
   private readonly proved: boolean;
   /** Set only while a run that may change the file is open. */
   private writing = false;
+  /** The run in the words of a stop: an anonymization that was rolled back is not called a deletion. */
+  private what: 'deletion' | 'anonymization' = 'deletion';
   /** Before the first change: every table with its number of rows, and what SQLite counted so far. */
   private before: { total: number; rows: Map<string, number> } | undefined;
   /** The rows of the plan that go or change, by table, as the engine handed them over before the gate. */
@@ -356,7 +358,11 @@ export class SqliteConnector extends PostgresConnector {
       this.session = session;
       return await fn(client);
     } catch (error) {
-      throw sanitizeDbError(sqliteError(error), context);
+      // Always a word for what was being done, also for a caller that gave none.
+      throw sanitizeDbError(
+        sqliteError(error),
+        typeof (context as unknown) === 'string' && context !== '' ? context : 'reading the file',
+      );
     } finally {
       this.session = undefined;
       try {
@@ -497,8 +503,16 @@ export class SqliteConnector extends PostgresConnector {
   override async delete(
     ...args: Parameters<PostgresConnector['delete']>
   ): ReturnType<PostgresConnector['delete']> {
-    const [, , options = {}] = args;
+    const [, mode, options = {}] = args;
+    // A caller without types may leave the mode out. Nothing is planned for a run nobody named, and no
+    // message is built around a missing word ("… during undefined").
+    if ((mode as unknown) !== 'delete' && (mode as unknown) !== 'anonymize')
+      throw new StonekeepError(
+        'CONFIG',
+        'Say what the run does: the mode is "delete" or "anonymize". Nothing was read.',
+      );
     const changes = options.dryRun === false;
+    this.what = mode === 'anonymize' ? 'anonymization' : 'deletion';
     // Before the file is opened at all.
     if (changes && !this.proved) throw new StonekeepError('SAFETY', WRITES_REFUSED);
     this.writing = changes;
@@ -726,7 +740,7 @@ export class SqliteConnector extends PostgresConnector {
       if (explained)
         throw new EngineStop(
           'unplanned_change',
-          `The deletion also added rows outside the plan, through a trigger: ${strange.map((g) => `${g.table} (${g.rows})`).join(', ')}. Everything was rolled back.`,
+          `The ${this.what} also added rows outside the plan, through a trigger: ${strange.map((g) => `${g.table} (${g.rows})`).join(', ')}. Everything was rolled back.`,
           strange.map((g) => ({ ...g, cause: 'unplanned_change' })),
         );
       const tables = [
@@ -737,7 +751,7 @@ export class SqliteConnector extends PostgresConnector {
       ].sort();
       throw new EngineStop(
         'unplanned_change',
-        `The deletion changed ${found} rows and the plan explains ${expected}, probably through a trigger or a cascade of: ${tables.join(', ')}. Everything was rolled back.`,
+        `The ${this.what} changed ${found} rows and the plan explains ${expected}, probably through a trigger or a cascade of: ${tables.join(', ')}. Everything was rolled back.`,
         tables.map((table) => ({ table, cause: 'unplanned_change', rows: found - expected })),
       );
     });

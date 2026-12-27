@@ -7,7 +7,12 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { open, shopSql, shopYaml } from '../../core/test/integration/sqlite-harness.js';
+import {
+  open,
+  otherProcess,
+  shopSql,
+  shopYaml,
+} from '../../core/test/integration/sqlite-harness.js';
 import {
   knownFromEntitiesOnly,
   refusedOnSqlite,
@@ -195,6 +200,43 @@ describe('stonekeep on an SQLite file', () => {
     );
     expect(plan.stdout).not.toContain('Wniosek można zamknąć');
     expect(bytes(file)).toBe(before);
+  });
+
+  it('a plan on a file that another process holds says so in Polish, and no sentence has "undefined" in it', async () => {
+    const { dir, file } = project();
+    const env = { STONEKEEP_DATABASE_URL: file };
+    const yamlPath = join(dir, 'stonekeep.connector.yaml');
+    // A short wait, so that the test does not take a minute.
+    writeFileSync(
+      yamlPath,
+      readFileSync(yamlPath, 'utf8').replace(
+        /^connection:\n/m,
+        'connection:\n  lockTimeoutMs: 300\n',
+      ),
+    );
+    expect(readFileSync(yamlPath, 'utf8')).toContain('lockTimeoutMs: 300');
+    const holder = await otherProcess(file);
+    try {
+      await holder.exec('BEGIN EXCLUSIVE');
+      for (const argv of [
+        ['delete', '--subject', '1'],
+        ['delete', '--subject', '1', '--mode', 'anonymize'],
+        ['export', '--subject', '1', '--dry-run'],
+        ['discover'],
+      ]) {
+        const r = await run(dir, argv, env);
+        expect(r.code, argv.join(' ')).not.toBe(EXIT_OK);
+        expect(`${r.stdout}${r.stderr}`, argv.join(' ')).toContain(
+          'Plik SQLite jest zajęty przez inny program',
+        );
+        expect(`${r.stdout}${r.stderr}`, argv.join(' ')).not.toMatch(/undefined/);
+      }
+      const json = await run(dir, ['delete', '--subject', '1', '--json'], env);
+      expect(json.stdout).toContain('SQLITE_BUSY during delete');
+      expect(`${json.stdout}${json.stderr}`).not.toMatch(/undefined/);
+    } finally {
+      await holder.close();
+    }
   });
 
   it('another SQLite file in the folder is named by discover, by a plan and by a copy', async () => {

@@ -103,6 +103,15 @@ const sklep = (extra = '') => ({
   writes: true,
 });
 
+/** The same shop, with a short wait for a lock. */
+const quickly = () => ({
+  ...sklep(),
+  config: (c: ReturnType<typeof parseConnectorConfig>['config']) => ({
+    ...c,
+    connection: { ...c.connection, lockTimeoutMs: 300 },
+  }),
+});
+
 describe.each(DRIVERS)('SQLite write path on %s (behind the refusal)', (driver) => {
   const apply = (
     file: string,
@@ -358,8 +367,54 @@ describe.each(DRIVERS)('SQLite write path on %s (behind the refusal)', (driver) 
       const before = snapshot(file);
       const f = await failure(apply(file, '7'));
       expect(f.stop).toBe('unplanned_change');
+      expect(f.text).toMatch(/The deletion changed \d+ rows and the plan explains \d+/);
       expect(snapshot(file)).toEqual(before);
       expect(count(file, 'adresy')).toBe(3);
+    });
+
+    // Catches: a stop that calls every run a deletion. Nothing was to be deleted here.
+    it('the same in an anonymization: taken back, and the stop names an anonymization', async () => {
+      const file = newFile(`${SKLEP}
+        CREATE TRIGGER przepisz AFTER UPDATE ON klienci
+        BEGIN UPDATE adresy SET ulica = 'ul. Zmieniona 9, Hel' WHERE klient_id = 8; END;`);
+      const before = snapshot(file);
+      const f = await failure(apply(file, '7', 'anonymize'));
+      expect(f.stop).toBe('unplanned_change');
+      expect(f.text).toMatch(/The anonymization changed \d+ rows and the plan explains \d+/);
+      expect(f.text).not.toMatch(/deletion/);
+      expect(snapshot(file)).toEqual(before);
+    });
+
+    // Catches: a message built around a word nobody gave. A caller without types can leave the mode out.
+    it('a run without a mode is refused before the file is opened, and no message ends in "undefined"', async () => {
+      const file = newFile(SKLEP);
+      const before = readFileSync(file);
+      for (const writes of [true, false]) {
+        const c = connector(file, driver, { ...sklep(), writes });
+        const run = (c.delete as (subject: string) => Promise<unknown>).call(c, '7');
+        const f = await failure(run);
+        expect(f.text).toMatch(/the mode is "delete" or "anonymize"/);
+        expect(f.text).not.toMatch(/undefined/);
+      }
+      expect(readFileSync(file).equals(before)).toBe(true);
+    });
+
+    // Catches: the same on a file that is locked, where the message names what was being done.
+    it('a plan on a file that another process holds: SQLITE_BUSY during the run it was, never "undefined"', async () => {
+      const file = newFile(SKLEP);
+      const holder = await otherProcess(file);
+      try {
+        await holder.exec('BEGIN EXCLUSIVE');
+        for (const mode of ['delete', 'anonymize'] as const) {
+          const f = await failure(
+            connector(file, driver, { ...quickly(), writes: false }).delete('7', mode),
+          );
+          expect(f.text).toMatch(new RegExp(`SQLITE_BUSY during ${mode}`));
+          expect(f.text).not.toMatch(/undefined/);
+        }
+      } finally {
+        await holder.close();
+      }
     });
 
     // Catches: an error of a trigger that is swallowed, with the rest committed.

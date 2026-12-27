@@ -70,7 +70,7 @@ const SENTENCES: readonly (readonly [RegExp, (m: RegExpExecArray, variable: stri
     [
       /^Database error SQLITE_READONLY\b/,
       () =>
-        'SQLite odmówił zapisu: program otwiera plik tylko do odczytu (SQLITE_READONLY). Niczego nie zmieniono.',
+        'SQLite odmówił zapisu (SQLITE_READONLY). Program otwiera plik tylko do odczytu. Jeśli plik pracuje w trybie WAL, a w jego folderze nie wolno tworzyć plików, SQLite nie może go nawet odczytać, bo potrzebuje obok pliku -shm: uruchom wtedy program z konta, które może pisać w tym folderze, albo na kopii pliku razem z plikiem -wal. Niczego nie zmieniono.',
     ],
   ];
 
