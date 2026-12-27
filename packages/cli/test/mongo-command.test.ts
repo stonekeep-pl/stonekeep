@@ -1,6 +1,7 @@
 /**
- * `stonekeep mongo`, against the stand-in driver of core/test/mongo-standin.ts. No MongoDB server and no
- * `mongodb` package were here: what these tests show, they show for the stand-in.
+ * `stonekeep mongo`, against the stand-in driver of core/test/mongo-standin.ts. No MongoDB server was here:
+ * what these tests show, they show for the stand-in. The same command with the official driver, over a
+ * local imitation of the protocol, is in mongo-real-command.test.ts.
  */
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -15,7 +16,10 @@ import { main } from '../src/index.js';
 import { MONGO_DELETE_REFUSED, runMongoCommand } from '../src/mongo-commands.js';
 
 const NOT_CHECKED_PL =
-  'Uwaga: tej części nie sprawdzono na prawdziwym serwerze MongoDB. Testy przeszła tylko na atrapie sterownika, więc pierwszy wynik porównaj ręcznie z bazą.';
+  'Uwaga: tej części nie sprawdzono na prawdziwym serwerze MongoDB. Testy przeszła z oficjalnym sterownikiem mongodb 8 na lokalnej imitacji protokołu, która serwerem nie jest, a wersji 6 i 7 sterownika nie uruchomiono, więc pierwszy wynik porównaj ręcznie z bazą.';
+/** The field `checked` of every JSON and of the manifest: what was checked, and what was not. */
+const CHECKED =
+  'nie sprawdzono na prawdziwym serwerze; sprawdzono z oficjalnym sterownikiem mongodb 8 na lokalnej imitacji protokołu, a wersji 6 i 7 sterownika nie uruchomiono';
 const URL_ = `mongodb://czytelnik:${SECRETS.password}@db.sklep.example.pl:27017/`;
 
 let dir: string;
@@ -88,7 +92,7 @@ describe('stonekeep mongo delete', () => {
     expect(r.code).toBe(5);
     expect(JSON.parse(r.out)).toEqual({
       adapter: 'mongodb',
-      checked: 'nie sprawdzono na prawdziwym serwerze',
+      checked: CHECKED,
       deletion: 'refused',
       changed: false,
       closable: false,
@@ -137,6 +141,7 @@ describe('stonekeep mongo schema', () => {
     const json = JSON.parse(r.out) as {
       checked: string;
       driverWrittenFor: number[];
+      driverRunWith: number[];
       serverVersion: string;
       collections: {
         collection: string;
@@ -147,8 +152,9 @@ describe('stonekeep mongo schema', () => {
         fields?: { path: string }[];
       }[];
     };
-    expect(json.checked).toBe('nie sprawdzono na prawdziwym serwerze');
-    expect(json.driverWrittenFor).toEqual([6, 7]);
+    expect(json.checked).toBe(CHECKED);
+    expect(json.driverWrittenFor).toEqual([6, 7, 8]);
+    expect(json.driverRunWith).toEqual([8]);
     const by = Object.fromEntries(json.collections.map((c) => [c.collection, c]));
     expect(by['system.views']).toEqual({
       collection: 'system.views',
@@ -213,7 +219,7 @@ describe('stonekeep mongo find', () => {
     const json = JSON.parse(r.out) as Record<string, unknown>;
     expect(json).toMatchObject({
       adapter: 'mongodb',
-      checked: 'nie sprawdzono na prawdziwym serwerze',
+      checked: CHECKED,
       subjectDocuments: 1,
       complete: false,
       deletion: 'refused',
@@ -284,7 +290,7 @@ describe('stonekeep mongo export', () => {
       generatedAt: '2026-12-27T10:00:00.000Z',
       missing: [{ table: 'logi_logowania' }],
       // the copy itself says how far the reading of MongoDB was checked
-      checked: 'nie sprawdzono na prawdziwym serwerze',
+      checked: CHECKED,
     });
     expect(strFromU8(zip['data/klienci.json'] ?? new Uint8Array())).toContain(SECRETS.email);
     expect(Object.keys(zip).join(' ')).not.toMatch(/opinie|logi/);
@@ -365,7 +371,10 @@ describe('the command itself', () => {
     });
     expect(code).toBe(2);
     expect(io.err).toMatch(/Brakuje pakietu mongodb\. Niczego nie odczytano\./);
-    expect(io.err).toContain('npm install mongodb@7');
+    // the newest driver that runs on this Node.js: 8 needs 22.24
+    const [major = 0, minor = 0] = process.versions.node.split('.').map(Number);
+    const driver = major > 22 || (major === 22 && minor >= 24) ? 8 : 7;
+    expect(io.err).toContain(`npm install mongodb@${String(driver)}, potem`);
     expect(leaked(io.err)).toEqual([]);
   });
 });
