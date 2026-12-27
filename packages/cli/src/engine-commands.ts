@@ -1606,13 +1606,14 @@ async function runDelete(
   const { target } = database;
   assertDatabase(flags, target);
   // Nobody could say which database this is, so nobody can agree to change it.
-  if (flags.apply && target === undefined)
+  if (flags.apply && target === undefined) {
+    io.stderr(
+      'Niczego nie zmieniono: baza nie podała swojej nazwy, więc nie wiadomo, co miałoby się zmienić.\n',
+    );
     throw unanswered instanceof Error
       ? unanswered
-      : new StonekeepError(
-          'DATABASE',
-          'Niczego nie zmieniono: baza nie podała swojej nazwy, więc nie wiadomo, co miałoby się zmienić. Uruchom polecenie jeszcze raz.',
-        );
+      : new StonekeepError('DATABASE', 'Baza nie odpowiedziała. Uruchom polecenie jeszcze raz.');
+  }
   const marks: NoteMarks = {
     person: database.finishCode(subject, 'run-note'),
     key: database.finishCode('', 'run-note key'),
