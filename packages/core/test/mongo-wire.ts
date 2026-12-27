@@ -12,7 +12,8 @@
  *
  * What it is not: the queries are answered by `matches` of the stand-in (`mongo-standin.ts`), so the meaning
  * of a filter, collations, `$sample`, views, the order of documents, the roles of a server, TLS, replica
- * sets and sharding are no closer to a server here than they are there.
+ * sets and sharding are no closer to a server here than they are there. Its `buildInfo` says
+ * `stonekeepImitation: true`, which no server says.
  *
  * It listens on 127.0.0.1 only, on a port the system picks.
  */
@@ -55,8 +56,17 @@ export const READ_COMMANDS = [
 export interface WireOptions {
   bson: BsonLib;
   databases: Record<string, Record<string, WireCollection | Doc[]>>;
-  /** With users, every command but the handshake needs a login. `read`: only `READ_COMMANDS` are allowed. */
-  users?: Record<string, { password: string; role: 'read' | 'nothing' }>;
+  /**
+   * With users, every command but the handshake needs a login. `read`: only `READ_COMMANDS` are allowed.
+   * `root`: everything the imitation knows.
+   */
+  users?: Record<string, { password: string; role: 'read' | 'nothing' | 'root' }>;
+  /**
+   * The imitation also takes the few writes with which `tools/mongo-proof/run.mjs` prepares a database of
+   * its own (insert, create, createUser, dropUser, dropDatabase), and answers `dbHash` and `profile`.
+   * Only the test of that tool turns this on. Without it a write is an unknown command, or refused.
+   */
+  writable?: boolean;
   /**
    * How many documents a batch of a cursor holds when the driver does not say. A server: 101 in the first
    * one and as many as fit into 16 MB in the next ones; here the next ones hold all the rest by default.
@@ -78,6 +88,8 @@ export interface WireCommand {
   name: string;
   db: string;
   command: Doc;
+  /** The name the client of this connection gave itself (`appName`). */
+  app?: string;
   /** `OP_QUERY`: only the first `hello` of a connection may come so. */
   legacy: boolean;
   /** The driver does not wait for an answer: an unacknowledged write would come so. */
@@ -111,6 +123,8 @@ interface Cursor {
 
 interface Connection {
   id: number;
+  /** The name the client gave itself in its first greeting. */
+  app?: string;
   user?: string;
   scram?: { user: string; authMessage: string; nonce: string; salt: Buffer };
 }
@@ -124,6 +138,9 @@ const error = (code: number, codeName: string, errmsg: string): Doc => ({
 
 export async function wire(options: WireOptions): Promise<Wire> {
   const { bson, databases } = options;
+  /** Without users at the start nobody has to log in, as on a server started without access control. */
+  const enforced = options.users !== undefined;
+  const users: NonNullable<WireOptions['users']> = { ...options.users };
   const commands: WireCommand[] = [];
   const chunks: Buffer[] = [];
   const cursors = new Map<bigint, Cursor>();
@@ -134,7 +151,87 @@ export async function wire(options: WireOptions): Promise<Wire> {
 
   const specOf = (db: string, name: string): WireCollection | undefined => {
     const raw = databases[db]?.[name];
-    return Array.isArray(raw) ? { docs: raw } : raw;
+    const spec = Array.isArray(raw) ? { docs: raw } : raw;
+    const viewOn = spec?.type === 'view' ? spec.options?.['viewOn'] : undefined;
+    // a view shows the documents of its collection whole: its pipeline is not run
+    return spec !== undefined && typeof viewOn === 'string'
+      ? { ...spec, docs: specOf(db, viewOn)?.docs ?? [] }
+      : spec;
+  };
+
+  /** What a profiler of a server would have written down for this database, as far as the tool reads it. */
+  const profiled = (db: string): Doc[] =>
+    commands
+      .filter((c) => c.db === db && !c.legacy)
+      .map((c) => ({ op: 'command', ns: `${db}.$cmd`, command: c.command, appName: c.app ?? '' }));
+
+  /** The writes of the tool that prepares its own database. Not one of them is ever sent by the adapter. */
+  const write = (name: string, db: string, command: Doc): Doc | undefined => {
+    // a database is there from the first thing made in it, not from a question about it
+    const here = databases[db] ?? {};
+    if (name === 'insert' || name === 'create' || command['profile'] === 2) databases[db] = here;
+    switch (name) {
+      case 'insert': {
+        const collection = String(command['insert']);
+        const raw = here[collection];
+        const spec: WireCollection = Array.isArray(raw) ? { docs: raw } : (raw ?? { docs: [] });
+        here[collection] = spec;
+        const documents = (command['documents'] as Doc[] | undefined) ?? [];
+        spec.docs.push(...documents);
+        return { n: documents.length, ok: 1 };
+      }
+      case 'create': {
+        const { viewOn, pipeline, capped, size } = command;
+        here[String(command['create'])] = {
+          docs: [],
+          type: typeof viewOn === 'string' ? 'view' : 'collection',
+          options:
+            typeof viewOn === 'string'
+              ? { viewOn, pipeline }
+              : capped === true
+                ? { capped, size }
+                : {},
+        };
+        return { ok: 1 };
+      }
+      case 'dropDatabase':
+        Reflect.deleteProperty(databases, db);
+        return { dropped: db, ok: 1 };
+      case 'createUser': {
+        const [first] = command['roles'] as { role?: string }[];
+        users[String(command['createUser'])] = {
+          password: String(command['pwd']),
+          role: first?.role === 'read' ? 'read' : 'root',
+        };
+        return { ok: 1 };
+      }
+      case 'dropUser':
+        Reflect.deleteProperty(users, String(command['dropUser']));
+        return { ok: 1 };
+      case 'profile':
+        // a server keeps what it saw in a collection of its own, which then shows among the others
+        if (command['profile'] === 2) here['system.profile'] = { docs: [] };
+        return { was: 0, slowms: 100, sampleRate: 1, ok: 1 };
+      case 'dbHash': {
+        const md5 = (docs: Doc[]): string => {
+          const hash = createHash('md5');
+          for (const doc of docs) hash.update(bson.serialize(doc));
+          return hash.digest('hex');
+        };
+        const collections = Object.fromEntries(
+          Object.keys(here)
+            .filter((collection) => specOf(db, collection)?.type !== 'view')
+            .map((collection) => [collection, md5(specOf(db, collection)?.docs ?? [])]),
+        );
+        return {
+          collections,
+          md5: createHash('md5').update(JSON.stringify(collections)).digest('hex'),
+          ok: 1,
+        };
+      }
+      default:
+        return undefined;
+    }
   };
 
   /** The next documents of a cursor, or error 50 where its collection is slow from there on. */
@@ -185,7 +282,7 @@ export async function wire(options: WireOptions): Promise<Wire> {
     const bare = payload.replace(/^n,,/, '');
     const user = /(?:^|,)n=([^,]*)/.exec(bare)?.[1] ?? '';
     const clientNonce = /(?:^|,)r=([^,]*)/.exec(bare)?.[1] ?? '';
-    const known = options.users?.[user];
+    const known = users[user];
     if (command['mechanism'] !== 'SCRAM-SHA-256' || known === undefined)
       return error(18, 'AuthenticationFailed', 'Authentication failed.');
     const salt = randomBytes(28);
@@ -209,7 +306,7 @@ export async function wire(options: WireOptions): Promise<Wire> {
     const withoutProof = payload.slice(0, proofAt);
     const proof = Buffer.from(payload.slice(proofAt + 3), 'base64');
     if (/(?:^|,)r=([^,]*)/.exec(payload)?.[1] !== state.nonce) return refused;
-    const password = options.users?.[state.user]?.password ?? '';
+    const password = users[state.user]?.password ?? '';
     const salted = pbkdf2Sync(password, state.salt, 4096, 32, 'sha256');
     const hmac = (key: Buffer, text: string): Buffer =>
       createHmac('sha256', key).update(text).digest();
@@ -248,7 +345,7 @@ export async function wire(options: WireOptions): Promise<Wire> {
         maxWireVersion: 21,
         readOnly: false,
         // a `speculativeAuthenticate` of the driver is left unanswered: it then starts SCRAM in the open
-        ...(user !== undefined && options.users?.[user] !== undefined
+        ...(user !== undefined && users[user] !== undefined
           ? { saslSupportedMechs: ['SCRAM-SHA-256'] }
           : {}),
         ok: 1,
@@ -258,13 +355,14 @@ export async function wire(options: WireOptions): Promise<Wire> {
     if (name === 'saslContinue') return scramContinue(connection, command);
     const refusal = options.refuses?.(name, command);
     if (refusal !== undefined) return error(refusal.code, refusal.codeName, refusal.errmsg);
-    if (options.users !== undefined) {
+    if (enforced) {
       if (connection.user === undefined)
         return error(13, 'Unauthorized', `command ${name} requires authentication`);
-      const role = options.users[connection.user]?.role;
+      const role = users[connection.user]?.role;
       // a login without any role may still ask who the server is, as on a server
       const open = name === 'ping' || name === 'buildInfo' || name === 'endSessions';
-      if (!open && (role !== 'read' || !READ_COMMANDS.some((allowed) => allowed === name)))
+      const may = role === 'root' || (role === 'read' && READ_COMMANDS.some((r) => r === name));
+      if (!open && !may)
         // a server repeats the command in this text, values and all
         return error(
           13,
@@ -274,13 +372,23 @@ export async function wire(options: WireOptions): Promise<Wire> {
           )}`,
         );
     }
+    if (options.writable === true) {
+      const written = write(name, db, command);
+      if (written !== undefined) return written;
+    }
     switch (name) {
       case 'ping':
       case 'endSessions':
         return { ok: 1 };
       case 'buildInfo': {
         const version = options.version ?? '7.0.14';
-        return { version, versionArray: version.split('.').map(Number), ok: 1 };
+        // no server says this of itself: a program that reads it knows it talks to the imitation
+        return {
+          version,
+          versionArray: version.split('.').map(Number),
+          stonekeepImitation: true,
+          ok: 1,
+        };
       }
       case 'listCollections': {
         if (Object.keys((command['filter'] as Doc | undefined) ?? {}).length > 0)
@@ -316,9 +424,11 @@ export async function wire(options: WireOptions): Promise<Wire> {
         if (odd.length > 0) return error(9, 'FailedToParse', `find: ${odd.join(', ')}`);
         let docs: Doc[];
         try {
-          docs = (specOf(db, collection)?.docs ?? []).filter((doc) =>
-            matches(doc, (command['filter'] as Doc | undefined) ?? {}),
-          );
+          const all =
+            options.writable === true && collection === 'system.profile'
+              ? profiled(db)
+              : (specOf(db, collection)?.docs ?? []);
+          docs = all.filter((doc) => matches(doc, (command['filter'] as Doc | undefined) ?? {}));
         } catch (thrown) {
           const { code, codeName, message } = thrown as {
             code?: number;
@@ -445,17 +555,25 @@ export async function wire(options: WireOptions): Promise<Wire> {
       const end = message.length - ((flags & 1) !== 0 ? 4 : 0);
       let at = 20;
       let body: Doc | undefined;
+      const sequences: Record<string, Doc[]> = {};
       while (at < end) {
         const kind = message.readUInt8(at);
         if (kind === 0) {
           body = read(at + 1);
           at += 1 + message.readInt32LE(at + 1);
         } else {
-          // a sequence of documents beside the command; this driver was not seen to send one
-          at += 1 + message.readInt32LE(at + 1);
+          // A sequence of documents beside the command, under the name of its field: the driver sends
+          // the documents of `insertMany` so. They are put where a server puts them.
+          const size = message.readInt32LE(at + 1);
+          const nameEnd = message.indexOf(0, at + 5);
+          const docs: Doc[] = [];
+          for (let inner = nameEnd + 1; inner < at + 1 + size; inner += message.readInt32LE(inner))
+            docs.push(read(inner));
+          sequences[message.toString('utf8', at + 5, nameEnd)] = docs;
+          at += 1 + size;
         }
       }
-      command = body ?? {};
+      command = { ...body, ...sequences };
       db = String(command['$db']);
     } else {
       commands.push({
@@ -470,7 +588,18 @@ export async function wire(options: WireOptions): Promise<Wire> {
       return;
     }
     const name = Object.keys(command)[0] ?? '';
-    commands.push({ name, db, command, legacy, unacknowledged, connection: connection.id });
+    const app = (command['client'] as { application?: { name?: unknown } } | undefined)?.application
+      ?.name;
+    if (typeof app === 'string') connection.app = app;
+    commands.push({
+      name,
+      db,
+      command,
+      ...(connection.app !== undefined ? { app: connection.app } : {}),
+      legacy,
+      unacknowledged,
+      connection: connection.id,
+    });
     if (options.hangs?.(name, command) === true) return;
     if (options.drops?.(name, command) === true) {
       socket.destroy();
