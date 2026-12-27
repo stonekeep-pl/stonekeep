@@ -32,7 +32,7 @@ sources:
                   field: pacjent_id
           - name: termin
           - name: rozpoznanie_icd10
-            description: "kod rozpoznania, np. J06"
+            description: 'kod rozpoznania, np. J06'
       - name: slownik_gabinetow
 
 models:

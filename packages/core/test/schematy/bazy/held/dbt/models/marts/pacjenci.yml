@@ -10,10 +10,10 @@ models:
         data_type: bigint
         constraints:
           - type: primary_key
-      - { name: imie_i_nazwisko, data_type: string, description: "imię i nazwisko razem" }
+      - { name: imie_i_nazwisko, data_type: string, description: 'imię i nazwisko razem' }
       - { name: miasto, data_type: string }
       - { name: kod_pocztowy, data_type: string }
-      - name: "Data Pierwszej Wizyty"
+      - name: 'Data Pierwszej Wizyty'
         quote: true
         data_type: date
       - name: liczba_wizyt

@@ -12,7 +12,10 @@
         "przelozony": { "bsonType": "objectId" },
         "badaniaLekarskie": {
           "bsonType": "array",
-          "items": { "bsonType": "object", "properties": { "data": { "bsonType": "date" }, "wynik": { "bsonType": "string" } } }
+          "items": {
+            "bsonType": "object",
+            "properties": { "data": { "bsonType": "date" }, "wynik": { "bsonType": "string" } }
+          }
         }
       }
     }
