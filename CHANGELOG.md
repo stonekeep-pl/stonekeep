@@ -181,6 +181,10 @@ nothing. Each kind has its rule in [flows.md](packages/docs/flows.md#co-jest-śl
   (`slice(1)`) is the whole value and is listed without a mask; before it counted as masked. Removing a full cover is
   a new path for `pr`. The label of one case of the flows evaluation said `[mask]` for a fully covered phone number
   and is `EXPECT-NONE` now (`control-1/js-cjs-legacy-orders/orders.js:14`).
+- **Code that never runs is not read.** A branch under a constant with one value in the code: `const X = false` in the
+  same file or imported, a member of `Object.freeze({…})` or `{…} as const`, a PHP `const`, `define()` or class
+  constant. Never an environment variable, a setting, `let`, a member of a plain object or a constant of the server
+  such as `WP_DEBUG`. Changing the constant shows the paths under it as new in `pr`.
 
 ## 0.10.0 (2026-12-25)
 

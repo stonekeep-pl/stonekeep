@@ -22,6 +22,7 @@ import {
 } from './apis.js';
 import { callGlobal, callLib, callPhp, construct } from './calls.js';
 import type { Arg, Cls, Expr, Fn, Param, ParamHint, Pattern, Pos, Program, Stmt } from './ir.js';
+import { Consts } from './consts.js';
 import { NAMES_ADDRESS, OWN_ADDRESS, hostOf, isOwnHost, nameWithHost } from './address.js';
 import { ADDRESS_PROPS, INSIDE, SOCKETS } from './exits.js';
 import { isContainer } from './fix.js';
@@ -308,8 +309,12 @@ export class Engine {
   private isSettled = false;
   private entry = '';
 
+  /** Conditions that the code itself settles. */
+  private readonly consts: Consts;
+
   constructor(readonly options: EngineOptions) {
     this.program = options.program;
+    this.consts = new Consts(options.program);
   }
 
   run(): ReturnType<Engine['result']> {
@@ -1426,6 +1431,9 @@ export class Engine {
         return this.exec(s.body, frame);
       case 'if': {
         this.tested(this.eval(s.test, frame), s.test.pos);
+        // a constant settles it: the other branch never runs
+        const settled = this.consts.truth(s.test);
+        if (settled !== undefined) return this.exec(settled ? s.then : s.else, frame);
         const before = frame.env;
         frame.env = new Map(before);
         const a = this.exec(s.then, frame);
@@ -1597,10 +1605,11 @@ export class Engine {
         return { fns: [{ fn: e.fn, env: frame }] };
       case 'alt': {
         for (const x of e.evaluated ?? []) this.tested(this.eval(x, frame), x.pos);
-        const options = e.options.map((o, i) => {
+        const live = this.liveOptions(e);
+        const options = live.map((o, i) => {
           const v = this.eval(o, frame);
           // `a ?? b`, `a || b`: a decides which one it is
-          if (!e.evaluated && i < e.options.length - 1) this.tested(v, o.pos);
+          if (!e.evaluated && i < live.length - 1) this.tested(v, o.pos);
           return v;
         });
         const chosen = mergeAll(options);
@@ -1677,6 +1686,20 @@ export class Engine {
         return this.opaque(mergeAll(e.parts.map((x) => this.eval(x, frame))), e.pos, frame);
       }
     }
+  }
+
+  /** `A && f()`, `A ? f() : g()`, `A || f()`: what can run when a constant settles A. */
+  private liveOptions(e: Extract<Expr, { k: 'alt' }>): readonly Expr[] {
+    const [test] = e.evaluated ?? [];
+    const [a, b] = e.options;
+    if (e.isMatch === true || e.options.length > 2) return e.options;
+    if (test) {
+      const settled = this.consts.truth(test);
+      if (settled === undefined) return e.options;
+      if (e.options.length === 1) return settled ? e.options : [];
+      return settled ? (a ? [a] : []) : b ? [b] : [];
+    }
+    return a && b && this.consts.truth(a) === true ? [a] : e.options;
   }
 
   private template(e: Extract<Expr, { k: 'tmpl' }>, frame: Frame): Val {

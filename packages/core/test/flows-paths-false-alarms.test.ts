@@ -130,6 +130,57 @@ describe('a value under stars', () => {
   });
 });
 
+describe('code that never runs', () => {
+  it('is skipped under a constant of the same file or an imported one', async () => {
+    const { ways } = await read({
+      'flagi.ts':
+        'export const DIAGNOSTYKA = false;\nexport const TRYB = { szczegoly: false } as const;\n',
+      'a.ts': `import { DIAGNOSTYKA, TRYB } from './flagi';
+const WLACZONE = false;
+interface Klient { email: string }
+export function f(k: Klient) {
+  if (WLACZONE) console.log(k.email);
+  if (DIAGNOSTYKA) console.log(k.email);
+  if (TRYB.szczegoly) console.log(k.email);
+  if (!WLACZONE) console.log('nic'); else console.log(k.email);
+  WLACZONE && console.log(k.email);
+  return;
+  console.log(k.email);
+}
+`,
+      'a.php': `<?php\nconst WLACZONE = false;\ndefine('SZCZEGOLY', false);\nfunction f() {\n  if (WLACZONE) { error_log($_POST['email']); }\n  if (SZCZEGOLY) { error_log($_POST['email']); }\n}\n`,
+    });
+    expect(ways).toEqual([]);
+  });
+
+  it('is read where the value can change: a variable of the server, a setting, `let`', async () => {
+    const { ways } = await read({
+      'a.ts': `const Z_SERWERA = process.env.DIAGNOSTYKA === '1';
+let zmienne = false;
+const ustawienia = { szczegoly: false };
+const PRAWDA = true;
+interface Klient { email: string }
+export function wlacz() { zmienne = true; ustawienia.szczegoly = true; }
+export function f(k: Klient) {
+  if (Z_SERWERA) console.log(k.email);
+  if (zmienne) console.log(k.email);
+  if (ustawienia.szczegoly) console.log(k.email);
+  if (PRAWDA) console.log(k.email);
+}
+`,
+      'a.php': `<?php\nfunction f() {\n  if (WP_DEBUG) { error_log($_POST['email']); }\n  if (getenv('DIAGNOSTYKA')) { error_log($_POST['email']); }\n}\n`,
+    });
+    expect(ways).toEqual([
+      '3: email -> error_log',
+      '4: email -> error_log',
+      '8: email -> console',
+      '9: email -> console',
+      '10: email -> console',
+      '11: email -> console',
+    ]);
+  });
+});
+
 describe('a service of the company itself', () => {
   it('at an address inside is an own system and no other company', async () => {
     const { report } = await read({

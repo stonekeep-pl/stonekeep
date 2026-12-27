@@ -217,6 +217,12 @@ Z adresu e-mail sama domena (`email.split('@')[1]`, `substr(strrchr($e, '@'), 1)
 `const [, domena] = email.split('@')`, `replace(/^.*@/, '')`) nie jest danymi osoby i raport o niej milczy. Część
 przed `@` (`split('@')[0]`) to nadal osoba. Stonekeep nie sprawdza, czy domena nie jest prywatna (`jan-kowalski.pl`).
 
+**Kod, który się nie wykona.** Stonekeep pomija gałąź pod stałą, która w kodzie ma jedną wartość: `const WLACZONE =
+false` w tym samym pliku albo zaimportowana, pole `Object.freeze({ … })` i `{ … } as const`, `const X = false`,
+`define('X', false)` i stała klasy w PHP. Nie pomija niczego, co może się zmienić bez zmiany kodu: zmiennej
+środowiskowej, ustawienia z pliku albo bazy, `let`, pola zwykłego obiektu, stałych serwera takich jak `WP_DEBUG`. Kod
+po `return` i `throw` też się nie wykona. Gdy ktoś zmieni stałą na `true`, ścieżki spod niej są dla `pr` nowe.
+
 ## Gdzie kończy się to, co da się ustalić
 
 Raport ma część „Zakres analizy”. Wymienia w niej, z liczbą i miejscem w kodzie:
@@ -281,7 +287,8 @@ oraz PrestaShop z nazwy, a raport napisze, że samego sklepu nie czytał.
 Gdy trafia gdzieś cały obiekt i nie wiadomo, co w nim jest, np. `logger.info(req.body)`, raport pyta
 o to człowieka w części „Do sprawdzenia przez człowieka”.
 
-Analiza nie zestawia warunków ze sobą, więc może pokazać drogę, którą program nigdy nie pójdzie. Nie czyta
+Analiza nie zestawia warunków ze sobą, więc może pokazać drogę, którą program nigdy nie pójdzie. Wyjątkiem jest
+warunek, który jest stałą o jednej wartości w kodzie (zob. „Kod, który się nie wykona”). Nie czyta
 kodu bibliotek, szablonów Blade, Twig i Smarty ani konfiguracji serwera. Nie wie też, co odbiorca robi
 z danymi dalej.
 

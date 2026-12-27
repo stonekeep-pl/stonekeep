@@ -383,6 +383,7 @@ class FileLowering {
         cls.fields.push({
           name: m.name,
           isStatic: m.isStatic || m.member === 'const',
+          ...(m.member === 'const' && { isConst: true as const }),
           value: m.value ? this.expr(m.value) : undefined,
           hint,
         });
@@ -766,8 +767,9 @@ class FileLowering {
           : { k: 'lit', pos };
       }
       case 'const':
-        if (/^(?:null|true|false)$/i.test(x.name))
-          return { k: 'lit', pos, nullish: x.name.toLowerCase() === 'null' || undefined };
+        if (/^(?:true|false)$/i.test(x.name))
+          return { k: 'lit', pos, truth: x.name.toLowerCase() === 'true' };
+        if (/^null$/i.test(x.name)) return { k: 'lit', pos, nullish: true };
         if (x.name.toUpperCase() === '__CLASS__') return { k: 'lit', pos, str: this.className() };
         return { k: 'global', pos, name: x.name };
       case 'array':
@@ -863,7 +865,7 @@ class FileLowering {
         const e = this.expr(x.expr);
         if (x.op === 'yield' || x.op === 'yield from')
           return { k: 'yield', pos, e, all: x.op === 'yield from' || undefined };
-        if (x.op === '!') return { k: 'bool', pos, parts: [e] };
+        if (x.op === '!') return { k: 'bool', pos, parts: [e], not: true };
         if (x.op === '-' && e.k === 'lit' && e.num !== undefined)
           return { k: 'lit', pos, num: -e.num };
         if (/^include|^require/.test(x.op)) return { k: 'bool', pos, parts: [e] };
@@ -909,6 +911,7 @@ class FileLowering {
         return {
           k: 'alt',
           pos,
+          isMatch: true,
           evaluated: [this.expr(x.subject)],
           options: x.arms.map((a) => this.expr(a.body)),
         };

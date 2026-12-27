@@ -30,6 +30,8 @@ export type Expr =
       /** Only mask characters (`*`, `x`, `#`, `•`). */
       mask?: boolean | undefined;
       regex?: boolean | undefined;
+      /** `true` or `false` as the code writes it. */
+      truth?: boolean | undefined;
       /** What it cuts or covers when a text is taken apart with it: see `Says`. */
       says?: Says | undefined;
       /** A small whole number, e.g. how many characters `slice` keeps. */
@@ -103,13 +105,21 @@ export type Expr =
         | undefined;
     }
   | { k: 'new'; pos: Pos; callee: Expr; args: Arg[]; cls?: string | undefined }
-  | { k: 'obj'; pos: Pos; props: ObjProp[] }
+  /** `frozen`: `{ … } as const`, which nothing may change. */
+  | { k: 'obj'; pos: Pos; props: ObjProp[]; frozen?: true | undefined }
   | { k: 'arr'; pos: Pos; items: Arg[] }
   | { k: 'fn'; pos: Pos; fn: string }
   /** One of several values: `a ?? b`, `a || b`, `c ? a : b`. */
-  | { k: 'alt'; pos: Pos; options: Expr[]; evaluated?: Expr[] | undefined }
+  | {
+      k: 'alt';
+      pos: Pos;
+      options: Expr[];
+      evaluated?: Expr[] | undefined;
+      /** `match ($x) { … }`: the arms are chosen by a value and not by a condition. */
+      isMatch?: true | undefined;
+    }
   /** A value derived from parts that carries none of them: comparisons, `!`, `typeof`, `instanceof`. */
-  | { k: 'bool'; pos: Pos; parts: Expr[] }
+  | { k: 'bool'; pos: Pos; parts: Expr[]; /** `!x` */ not?: true | undefined }
   /** Arithmetic: the result carries its parts. */
   | { k: 'arith'; pos: Pos; parts: Expr[]; /** A sum, and nothing else. */ plus?: true | undefined }
   | {
@@ -167,7 +177,8 @@ export type Pattern =
   | { k: 'default'; pattern: Pattern; value: Expr; pos: Pos };
 
 export type Stmt =
-  | { k: 'let'; pos: Pos; pattern: Pattern; value?: Expr | undefined }
+  /** `isConst`: declared with `const`, so nothing gives it another value. */
+  | { k: 'let'; pos: Pos; pattern: Pattern; value?: Expr | undefined; isConst?: true | undefined }
   | { k: 'expr'; pos: Pos; e: Expr }
   | { k: 'ret'; pos: Pos; e?: Expr | undefined }
   | { k: 'del'; pos: Pos; target: Expr }
@@ -289,6 +300,8 @@ export interface Cls {
     name: string;
     value?: Expr | undefined;
     isStatic: boolean;
+    /** A constant of the class: `const X = …` in PHP, `static readonly X = …`. */
+    isConst?: true | undefined;
     typeName?: string | undefined;
     hint?: ParamHint | undefined;
   }[];
