@@ -60,6 +60,19 @@ and the audit stand on them, there is a connector for BaseLinker, and one page c
   [not-covered.md](packages/docs/not-covered.md) and [flows.md](packages/docs/flows.md); the numbers are in
   [`packages/core/eval/flows/README.md`](packages/core/eval/flows/README.md#python). The names of PyPI packages were
   written from memory and not compared with the index.
+- **Repairs after a sealed set of 30 Python cases** (flows found 16 of 18 with none false, `pr` stopped 17 of 18 and
+  2 of 12 safe ones): a DRF serializer or a model form shows the fields of its `class Meta` (`fields`, `exclude`,
+  `"__all__"`) and no longer every column of the model; a pydantic model nested in the body of a FastAPI request gives
+  its fields, whole or by a part; `put` and `get` of one `queue.Queue`, `asyncio.Queue` or `multiprocessing.Queue`
+  are joined across functions and threads; an OpenAI or Anthropic client whose `base_url` is an inner address written
+  in the code is an own system, so `pr` asks and does not stop.
+- **`pr` no longer multiplies a write to a table by every table with columns of the same name.** A value from a request
+  has no table, so its field was guessed by the name in the whole map: `Klient.objects.create(email=…)` in a project
+  of 30 models gave 30 items for each column. The guess is now narrowed to the table that the code writes, for Django
+  (`create`, `update`, `save`, `bulk_create`), SQLAlchemy `session.add`, `INSERT` in a query text, and equally for
+  Prisma and TypeORM, where the same happened. A table that the map does not have keeps every guess. Other ways out
+  (a log, another firm) still name every table that has the name. The text format of `pr` shows at most 200 items,
+  the strictest first, and says how many there are; JSON and SARIF hold all of them.
 - **The lean start grows**: a scan loads six more files (the reader of Python schemas and its parser), because the
   scanner is synchronous. The front end of the code analysis is loaded only for a project that has Python.
 

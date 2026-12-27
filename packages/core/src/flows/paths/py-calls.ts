@@ -32,6 +32,8 @@ const PY = 'py:';
 const PY_BUILTINS = 'py:builtins';
 const PY_MODEL = 'py:@model';
 const PY_FORM = 'py:@form';
+const PY_FORM_ONLY = '@fields:';
+const PY_FORM_OMIT = '@exclude:';
 /** What `select(Klient)` gives, and what a session gives for it. */
 const PY_SELECT = 'py:@select';
 const PY_RESULT = 'py:@result';
@@ -365,6 +367,56 @@ function listed(v: Val | undefined): string[] | undefined {
 
 const without = (eng: Engine, v: Val, keys: readonly string[]): Val =>
   keys.reduce((all, key) => eng.removeProp(all, key), v);
+
+/**
+ * `queue.Queue()`, `asyncio.Queue()`, `multiprocessing.Queue()`: a queue inside of the program. What one
+ * place puts on it, another place takes, and only the object says that the two belong together. So each
+ * queue is known by the place that makes it, and `get` gives all that any `put` of the project hands it.
+ */
+const QUEUE_MARK = '@queue:';
+function inProcessQueue(
+  eng: Engine,
+  l: Lib,
+  last: string,
+  e: CallExpr,
+  first: Val,
+): Val | undefined {
+  const { path } = l;
+  if (!path.includes('()'))
+    return /^(?:Simple|Lifo|Priority|Joinable)?Queue$/.test(last)
+      ? {
+          lib: [{ pkg: l.pkg, path: [...path, `${QUEUE_MARK}${e.pos.file}:${e.pos.start}`, '()'] }],
+        }
+      : undefined;
+  const mark = path.find((x) => x.startsWith(QUEUE_MARK));
+  if (mark === undefined) return undefined;
+  const key = `py ${mark}`;
+  if (/^(?:put|put_nowait)$/.test(last)) {
+    eng.addHook(key, compact({ ...first, lib: undefined }));
+    return EMPTY;
+  }
+  if (/^(?:get|get_nowait)$/.test(last)) return eng.hook(key) ?? EMPTY;
+  return EMPTY;
+}
+
+/** `fields` and `exclude` of `class Meta`: see `shown` in the front. */
+function formFields(eng: Engine, given: Val, path: readonly string[]): Val {
+  const mark = (prefix: string): string[] | undefined =>
+    path
+      .find((p) => p.startsWith(prefix))
+      ?.slice(prefix.length)
+      .split(',')
+      .filter(Boolean);
+  const only = mark(PY_FORM_ONLY);
+  const omit = mark(PY_FORM_OMIT);
+  const one = (v: Val): Val => (only ? eng.keepOnly(v, only) : omit ? without(eng, v, omit) : v);
+  if (!only && !omit) return given;
+  // `many=True`: a list of rows, each of them with the same fields
+  return compact({
+    ...one(compact({ ...given, elem: undefined })),
+    elem: given.elem ? one(given.elem) : undefined,
+  });
+}
 
 const strings = (args: readonly Val[]): string[] =>
   args.flatMap((a) => (a.str !== undefined ? [a.str] : []));
@@ -970,12 +1022,14 @@ export function pyLibCall(
     );
   }
   if (pkg === PY_FORM) {
-    if (path.length === 1) {
+    if (!path.includes('@inst')) {
       const given = arg(e, args, 'data', 0) ?? arg(e, args, 'instance') ?? EMPTY;
+      const shown = formFields(eng, given, path);
       const props = new Map<string, Val>();
-      for (const key of ['cleaned_data', 'validated_data', 'data', 'initial_data', 'instance'])
-        props.set(key, given);
-      return { props, lib: [{ pkg, path: [...path, '@inst'] }] };
+      // what came in and the row itself are whole; what the form lets through is its fields
+      for (const key of ['initial_data', 'instance']) props.set(key, given);
+      for (const key of ['cleaned_data', 'validated_data', 'data']) props.set(key, shown);
+      return { props, lib: [{ pkg, path: [path[0] ?? 'form', '@inst'] }] };
     }
     const given = receiver.props?.get('data') ?? EMPTY;
     if (last === 'is_valid' || last === 'full_clean' || last === 'validate') return EMPTY;
@@ -1314,9 +1368,12 @@ export function pyLibCall(
     case 'argparse':
     case 'inspect':
     case 'unittest':
-    case 'pytest':
+    case 'pytest': {
+      const queued = inProcessQueue(eng, l, last, e, first);
+      if (queued) return queued;
       runGiven(eng, e, args, frame);
       return made();
+    }
     default:
       break;
   }
@@ -1324,6 +1381,12 @@ export function pyLibCall(
   const ai = aiProvider(names);
   if (ai !== undefined) {
     const named = eng.httpSink(ai, l.names ?? [], []).recipient;
+    // `OpenAI(base_url="http://127.0.0.1:11434/v1")`: a model on a machine of the firm itself. The data
+    // still move, so the path stays, but to no other company: a system of its own, as any inner address
+    if (named.kind === 'own_service' && named.basis === 'written_address') {
+      eng.sink({ kind: 'http', api: ai, recipient: named }, payload(e.args, args), e.pos, frame);
+      return EMPTY;
+    }
     const recipient = named.basis === 'configuration' ? named : sdk(ai, 'ai_service');
     eng.sink({ kind: 'ai', api: ai, recipient }, payload(e.args, args), e.pos, frame);
     return EMPTY;
