@@ -90,6 +90,7 @@ export interface PathFindingV2 {
     recipient: {
       name: string;
       host?: string | undefined;
+      hosts?: readonly string[] | undefined;
       constant?: string | undefined;
       declared?: string | undefined;
       kind: string;
@@ -101,6 +102,15 @@ export interface PathFindingV2 {
   certainty: 'followed' | 'uncertain' | 'needs_review';
   limits?: readonly string[] | undefined;
 }
+
+/** An address that is one of several: each of them can get the data, so each one is a recipient. */
+const eachHost = (f: PathFindingV2): PathFindingV2[] =>
+  f.sink.recipient.host === undefined && f.sink.recipient.hosts !== undefined
+    ? f.sink.recipient.hosts.map((host) => ({
+        ...f,
+        sink: { ...f.sink, recipient: { ...f.sink.recipient, host } },
+      }))
+    : [f];
 
 /** The whole answer of a query that was not read: nobody knows its columns. */
 export const UNREAD_ANSWER = 'cały wynik zapytania SQL, którego nie udało się odczytać';
@@ -132,70 +142,73 @@ export function transfersFromPaths(
     return kind;
   };
   return merge(
-    findings.flatMap(({ source, transformations, sink, alsoAt, certainty, limits }) => {
-      const to = sinkOf(sink);
-      const protection = transformations.some((t) => t.kind !== 'mask')
-        ? ('hashed' as const)
-        : transformations.length > 0
-          ? ('masked' as const)
-          : ('none' as const);
-      // one entry for each table that fits: an exception and a decision are about one field
-      const meant = source.field === '*' ? [] : (source.fieldIds ?? []);
-      const guess = meant.length > 0 ? [] : (byName.get(plain(source.field)) ?? []);
-      const ids = meant.length > 0 ? meant : guess.map((f) => f.id);
-      // the answer of a query that was not read has no table: the field is named, and where it came from
-      const own =
-        source.entity === ''
-          ? source.field
-          : source.entity === QUERY_RESULT
-            ? source.field === '*'
-              ? UNREAD_ANSWER
-              : `${source.field} (z wyniku zapytania)`
-            : `${source.entity}.${source.field}`;
-      const names = ids.length > 0 ? ids : [own];
-      const constant =
-        sink.recipient.host === undefined ? sink.recipient.constant : sink.recipient.name;
-      const places = [sink.location, ...alsoAt];
-      return places.flatMap(({ file, line }) =>
-        names.map((fieldId) => ({
-          origin: 'code' as const,
-          scope,
-          fieldId,
-          ...(ids.length > 1 && { maybe: ids }),
-          ...(source.model !== undefined && { model: source.model }),
-          ...(guess.length > 0 && { likely: true as const }),
-          ...(source.unassessed && { unassessed: true as const }),
-          ...(certainty === 'needs_review' &&
-            limits?.includes('origin_guessed') === true && { untyped: true as const }),
-          category: guess.find((f) => f.id === fieldId)?.category ?? source.category,
-          sink: to,
-          ...(to !== 'log' &&
-            sink.recipient.kind !== 'unknown' && {
-              recipient: sink.recipient.host ?? sink.recipient.name,
+    findings
+      .flatMap(eachHost)
+      .flatMap(({ source, transformations, sink, alsoAt, certainty, limits }) => {
+        const to = sinkOf(sink);
+        const protection = transformations.some((t) => t.kind !== 'mask')
+          ? ('hashed' as const)
+          : transformations.length > 0
+            ? ('masked' as const)
+            : ('none' as const);
+        // one entry for each table that fits: an exception and a decision are about one field
+        const meant = source.field === '*' ? [] : (source.fieldIds ?? []);
+        const guess = meant.length > 0 ? [] : (byName.get(plain(source.field)) ?? []);
+        const ids = meant.length > 0 ? meant : guess.map((f) => f.id);
+        // the answer of a query that was not read has no table: the field is named, and where it came from
+        const own =
+          source.entity === ''
+            ? source.field
+            : source.entity === QUERY_RESULT
+              ? source.field === '*'
+                ? UNREAD_ANSWER
+                : `${source.field} (z wyniku zapytania)`
+              : `${source.entity}.${source.field}`;
+        const names = ids.length > 0 ? ids : [own];
+        const constant =
+          sink.recipient.host === undefined ? sink.recipient.constant : sink.recipient.name;
+        const places = [sink.location, ...alsoAt];
+        return places.flatMap(({ file, line }) =>
+          names.map((fieldId) => ({
+            origin: 'code' as const,
+            scope,
+            fieldId,
+            ...(ids.length > 1 && { maybe: ids }),
+            ...(source.model !== undefined && { model: source.model }),
+            ...(guess.length > 0 && { likely: true as const }),
+            ...(source.unassessed && { unassessed: true as const }),
+            ...(certainty === 'needs_review' &&
+              limits?.includes('origin_guessed') === true && { untyped: true as const }),
+            category: guess.find((f) => f.id === fieldId)?.category ?? source.category,
+            sink: to,
+            ...(to !== 'log' &&
+              sink.recipient.kind !== 'unknown' && {
+                recipient: sink.recipient.host ?? sink.recipient.name,
+              }),
+            ...(constant !== undefined && {
+              aliases: [constant, sink.recipient.declared ?? []].flat(),
+              inCode: constant,
             }),
-          ...(constant !== undefined && {
-            aliases: [constant, sink.recipient.declared ?? []].flat(),
-            inCode: constant,
-          }),
-          ...((sink.recipient.host !== undefined || sink.recipient.basis === 'written_address') && {
-            isHost: true as const,
-          }),
-          ...(sink.recipient.host === undefined &&
-            sink.recipient.basis === 'constant_name' && { isName: true as const }),
-          ...((sink.kind === 'ai' || sink.recipient.kind === 'ai_service') && {
-            ai: true as const,
-          }),
-          place: {
-            file,
-            line,
-            protection,
-            // the question is what is in the field, and not how it got there
-            certain:
-              certainty === 'followed' || (source.unassessed === true && limits?.length === 0),
-          },
-        })),
-      );
-    }),
+            ...((sink.recipient.host !== undefined ||
+              sink.recipient.basis === 'written_address') && {
+              isHost: true as const,
+            }),
+            ...(sink.recipient.host === undefined &&
+              sink.recipient.basis === 'constant_name' && { isName: true as const }),
+            ...((sink.kind === 'ai' || sink.recipient.kind === 'ai_service') && {
+              ai: true as const,
+            }),
+            place: {
+              file,
+              line,
+              protection,
+              // the question is what is in the field, and not how it got there
+              certain:
+                certainty === 'followed' || (source.unassessed === true && limits?.length === 0),
+            },
+          })),
+        );
+      }),
   );
 }
 

@@ -39,7 +39,7 @@ export function isUndetermined(answer: string | undefined): boolean {
 
 /** What people write into a field only to get past the question, letters and digits alone. */
 const EMPTY_WORDS =
-  /^(?:(.)\1*|to ?do(?: .*)?|fixme(?: .*)?|tb[ad]|n a|none|null|unknown|test|brak(?: danych)?|nie (?:wiem|wiadomo|dotyczy)|nie ?ustal\S*(?: .*)?|do (?:ustalenia|uzupełnienia|uzupelnienia|wpisania|zrobienia)(?: .*)?)$/;
+  /^(?:(.)\1*|to ?do(?: .*)?|fixme(?: .*)?|tb[ad]|n ?[ad]|none|null|unknown|test|brak(?: danych)?|nie (?:wiem|wiadomo|dot(?:yczy)?)|nie ?ustal\S*(?: .*)?|do (?:ustalenia|uzupełnienia|uzupelnienia|wpisania|zrobienia)(?: .*)?)$/;
 
 /** No purpose and no owner: empty, `nie ustalono`, a sign, characters that nobody sees, or `TODO`. */
 export function saysNothing(answer: string | undefined): boolean {

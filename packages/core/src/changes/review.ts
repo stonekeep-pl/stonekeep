@@ -11,7 +11,7 @@
  * rule is listed, and it does not block. One case does: an exception that was accepted until a day
  * and the day is over. Renewing it is possible in a pull request that changes nothing else.
  */
-import type { ReviewFinding, ReviewResult, ReviewSnapshot } from '../review-types.js';
+import type { FieldPolicy, ReviewFinding, ReviewResult, ReviewSnapshot } from '../review-types.js';
 import { holdsMore, isList, openness, staysShort } from '../normalize.js';
 import { saysNothing } from '../review-types.js';
 import { fieldFinder, type FieldIdentity } from '../identity.js';
@@ -234,6 +234,13 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
   ]);
   const meantBy = (name: string): string[] => find(name).map((f) => f.id);
 
+  /** A purpose that was agreed for one firm says nothing about the next one: the reader is told. */
+  const sinceWhen = (raw: Raw, answered: string): ChangeItem['isNewAnswer'] => {
+    const was = own(base.snapshot.policy?.fields ?? {}, raw.fieldId);
+    if (answersFor(base.snapshot, raw.fieldId, raw.recipient) === answered) return undefined;
+    return was && answerOf(was) === answered ? 'recipient' : true;
+  };
+
   const judge = (raw: Raw): ChangeItem => {
     const members = membersOf(raw.fieldId);
     const categories = raw.categories ?? (members && [...new Set(members.map((f) => f.category))]);
@@ -278,10 +285,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       before: raw.before,
       after: raw.after,
       answer: raw.answer ?? (letIn ? answered : undefined),
-      isNewAnswer:
-        letIn && answersFor(base.snapshot, raw.fieldId, raw.recipient) !== answered
-          ? true
-          : undefined,
+      isNewAnswer: letIn ? sinceWhen(raw, answered) : undefined,
       certain: raw.certain,
       unread: raw.unread,
       via: raw.via,
@@ -611,7 +615,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
     }
     kept.push(t);
     const count = (x: Transfer, open: boolean): number =>
-      x.places.filter((p) => (p.protection === 'none') === open).length;
+      placesInCode(x).filter((p) => (p.protection === 'none') === open).length;
     const lost = count(t, true) > count(was, true) && count(t, false) < count(was, false);
     // every masked place is still there, and the open one is in a file that had none
     const isElsewhere =
@@ -630,9 +634,12 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
         // the words are about a new place then: nobody took a mask away
         ...(isElsewhere && !lost && { elsewhere: true as const }),
       });
-    } else if (t.places.length > was.places.length) {
-      const old = new Set(was.places.map((p) => p.file));
-      const added = t.places.find((p) => !old.has(p.file));
+    } else if (
+      placesInCode(t).length > placesInCode(was).length ||
+      (t.origin === 'code' && was.origin === 'schema')
+    ) {
+      const old = new Set(placesInCode(was).map((p) => p.file));
+      const added = placesInCode(t).find((p) => !old.has(p.file));
       raws.push({ kind: 'new-place', ...about(t), ...(added && { location: at(added) }) });
     } else if (t.origin === 'code' && files(t) !== files(was)) {
       raws.push({ kind: 'moved', ...about(t), before: files(was), after: files(t) });
@@ -890,27 +897,31 @@ function unsettledGaps(items: readonly ChangeItem[]): string[] {
   return [...out];
 }
 
+/** Purpose and owner in one line, when both say something. */
+function answerOf(a: Pick<FieldPolicy, 'purpose' | 'owner'> | undefined): string | undefined {
+  if (saysNothing(a?.purpose) || saysNothing(a?.owner)) return undefined;
+  const short = (x = ''): string => {
+    const flat = x.replace(/\s+/g, ' ').trim();
+    return flat.length > 50 ? `${flat.slice(0, 49)}…` : flat;
+  };
+  return `cel: ${short(a?.purpose)}, odpowiada: ${short(a?.owner)}`;
+}
+
 /** Purpose and owner of the field, when somebody wrote both and named this recipient with them. */
 function answersFor(
   snapshot: ReviewSnapshot,
   id: string,
   recipient: string | undefined,
 ): string | undefined {
-  const a =
-    snapshot.policy && Object.hasOwn(snapshot.policy.fields, id)
-      ? snapshot.policy.fields[id]
-      : undefined;
-  if (recipient === undefined || saysNothing(a?.purpose) || saysNothing(a?.owner)) return undefined;
-  if (!a?.recipients?.some((r) => recipientKey(r) === recipientKey(recipient))) return undefined;
-  const short = (x = ''): string => {
-    const flat = x.replace(/\s+/g, ' ').trim();
-    return flat.length > 50 ? `${flat.slice(0, 49)}…` : flat;
-  };
-  return `cel: ${short(a.purpose)}, odpowiada: ${short(a.owner)}`;
+  const a = own(snapshot.policy?.fields ?? {}, id);
+  return recipient !== undefined &&
+    a?.recipients?.some((r) => recipientKey(r) === recipientKey(recipient))
+    ? answerOf(a)
+    : undefined;
 }
 
 const at = ({ file, line }: Location): Location => ({ file, line });
-const files = (t: Transfer): string => [...new Set(t.places.map((p) => p.file))].join(', ');
+const files = (t: Transfer): string => [...new Set(placesInCode(t).map((p) => p.file))].join(', ');
 /** Paths in the code come first: they say where to look. */
 const order = (t: Transfer): number => (t.origin === 'code' ? 0 : 1);
 const weakestHidden = (t: Transfer): string =>

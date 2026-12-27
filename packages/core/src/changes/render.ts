@@ -16,6 +16,7 @@ import { unreadCount, unreadReason } from './unread.js';
 import { CHANGE_POLICY_FILENAME, DECISION_PL } from './policy-file.js';
 import {
   CHANGE_KINDS,
+  GRAVE_CATEGORIES,
   type ChangeItem,
   type ChangeKind,
   type ChangeReview,
@@ -301,8 +302,16 @@ function why(i: ChangeItem, quote: Quote): string {
     );
   if (i.answer !== undefined && i.kind !== 'meaning-changed')
     out.push(
-      `decyzja w stonekeep.policy.yaml${i.isNewAnswer ? ', zapisana w tej samej zmianie' : ''}: ${quote(i.answer)}`,
+      `decyzja w stonekeep.policy.yaml${i.isNewAnswer === true ? ', zapisana w tej samej zmianie' : i.isNewAnswer ? ' była wcześniej, a tego odbiorcę dopisano do niej dopiero w tej zmianie' : ''}: ${quote(i.answer)}`,
     );
+  // the same data to an address in the code would stop: who approves this has to know why it did not
+  if (
+    i.sink === 'unknown' &&
+    i.decision === 'review' &&
+    v.because === i.kind &&
+    GRAVE_CATEGORIES.has(i.category ?? '')
+  )
+    out.push('z kodu nie widać, jaki to adres, więc program tylko pyta, a nie zatrzymuje');
   const e = i.accepted.exception ?? i.proposed.exception;
   if (e?.state === 'valid' && i.decision === 'show')
     out.push(`wyjątek do ${e.expiresOn}, odpowiada: ${quote(e.owner)}`);

@@ -245,8 +245,8 @@ export interface ChangeItem {
    * the purpose and the owner that let it pass, so that a reviewer sees what was written.
    */
   answer?: string | undefined;
-  /** The answer was written or changed in this change. */
-  isNewAnswer?: true | undefined;
+  /** This change wrote the answer, or only added the recipient to an answer that was there. */
+  isNewAnswer?: true | 'recipient' | undefined;
   /** False: part of the way could not be read. */
   certain?: boolean | undefined;
   /** For `unread-file`: why nobody has read it. */
