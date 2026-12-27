@@ -2,9 +2,10 @@
  * `stonekeep mongo`: the collections of a MongoDB database and the names of their fields, the documents of
  * one person, a copy of them. Reads only. Deletion is refused before anything is opened.
  *
- * Not run against a real server: every output says so, and says what it was run against (the official
- * driver 8 over a local imitation of the protocol). Nothing printed here holds a value of a document
- * or the key of the person: names of collections and fields, words for types, counts.
+ * Every output says what the reading was checked on (one real server, MongoDB 8.3.18, with the drivers
+ * 8.0.0, 7.10.1 and 6.22.0), what was not checked, and that the server at hand is another version where
+ * it says so. Nothing printed here holds a value of a document or the key of the person: names of
+ * collections and fields, words for types, counts.
  */
 import { existsSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
@@ -29,7 +30,7 @@ export interface MongoDeps {
 
 const HELP = `stonekeep mongo: baza MongoDB obok baz SQL. Tylko czyta: kolekcje i nazwy pól, dokumenty jednej osoby, ich kopia.
 
-${mongo.NOT_CHECKED_PL}
+${mongo.CHECKED_PL}
 
 Użycie:
   stonekeep mongo schema                      Kolekcje, nazwy i typy pól z próbki dokumentów (alias: schemat)
@@ -56,7 +57,13 @@ Kody wyjścia: 0 w porządku; 2 błąd; 4 wynik jest niepełny albo są pytania;
 
 /** One sentence, before any file is read or any connection is opened. */
 export const MONGO_DELETE_REFUSED =
-  'Stonekeep nie usuwa jeszcze danych z MongoDB, więc niczego w tej bazie nie zmienił i wniosku osoby nie może dla niej zamknąć: dokumenty tej osoby musi usunąć administrator bazy.';
+  'Stonekeep nie usuwa jeszcze danych z MongoDB, więc niczego w tej bazie nie zmienił i wniosku osoby nie może dla niej zamknąć: dokumenty tej osoby musi usunąć administrator bazy. To decyzja, a nie brak testu: odczyt sprawdzono na prawdziwym serwerze, a usuwania z MongoDB program nie ma.';
+
+/** The sentence of every output, and one more where the server at hand is not the version that was checked. */
+const checkedPl = (serverVersion: string | undefined): string => {
+  const other = mongo.otherServerPl(serverVersion);
+  return other === undefined ? mongo.CHECKED_PL : `${mongo.CHECKED_PL} ${other}`;
+};
 const INSTEAD =
   'Co działa: „stonekeep mongo find” pokaże kolekcje i liczby dokumentów tej osoby, a „stonekeep mongo export” zapisze same dokumenty do pliku, z którym administrator może je odszukać.';
 
@@ -189,7 +196,8 @@ async function schema(
       `${JSON.stringify(
         {
           adapter: 'mongodb',
-          checked: mongo.CHECKED,
+          checked: mongo.checkedFor(read.serverVersion),
+          checkedServer: mongo.CHECKED_SERVER,
           driverWrittenFor: mongo.WRITTEN_FOR,
           driverRunWith: mongo.RUN_WITH,
           database: config.connection.database,
@@ -244,7 +252,7 @@ async function schema(
       '',
     );
   }
-  lines.push(mongo.NOT_CHECKED_PL);
+  lines.push(checkedPl(read.serverVersion));
   io.stdout(`${lines.join('\n')}\n`);
   return 0;
 }
@@ -306,9 +314,10 @@ async function person(
 
   const driver = await deps.loadDriver();
   const judging = loadConfig(root);
-  const found = await mongo.withMongo(driver, config, io.env, (db) =>
-    mongo.findPerson({ config, db, driver, subject, keyField: values.key, judging }),
-  );
+  const found = await mongo.withMongo(driver, config, io.env, async (db, server) => ({
+    ...(await mongo.findPerson({ config, db, driver, subject, keyField: values.key, judging })),
+    ...(server.version === undefined ? {} : { serverVersion: server.version }),
+  }));
   const { result } = found;
   const several = result.questions.some((q) => q.kind === 'subject_not_unique');
   const total = result.collections.reduce((sum, c) => sum + c.documents, 0);
@@ -329,10 +338,12 @@ async function person(
       `${JSON.stringify(
         {
           adapter: 'mongodb',
-          checked: mongo.CHECKED,
+          checked: mongo.checkedFor(found.serverVersion),
+          checkedServer: mongo.CHECKED_SERVER,
           driverWrittenFor: mongo.WRITTEN_FOR,
           driverRunWith: mongo.RUN_WITH,
           database: config.connection.database,
+          ...(found.serverVersion === undefined ? {} : { serverVersion: found.serverVersion }),
           ...result,
           ...(command === 'export' ? { written, dryRun } : {}),
           // a request for erasure cannot be closed for this database, whatever was found
@@ -386,7 +397,7 @@ async function person(
             ? `Próba (--dry-run): do kopii trafiłoby ${documents(total)}. Niczego nie zapisano.`
             : 'Kopii nie zapisano, bo nie ma czego zapisać.'),
     );
-  lines.push('', `Usuwanie: ${MONGO_DELETE_REFUSED}`, '', mongo.NOT_CHECKED_PL);
+  lines.push('', `Usuwanie: ${MONGO_DELETE_REFUSED}`, '', checkedPl(found.serverVersion));
   io.stdout(`${lines.join('\n')}\n`);
   return code;
 }
@@ -423,7 +434,7 @@ export async function runMongoCommand(
       io.stdout(
         `${JSON.stringify({ adapter: 'mongodb', checked: mongo.CHECKED, deletion: 'refused', changed: false, closable: false }, null, 2)}\n`,
       );
-    io.stderr(`error: ${MONGO_DELETE_REFUSED}\n${INSTEAD}\n${mongo.NOT_CHECKED_PL}\n`);
+    io.stderr(`error: ${MONGO_DELETE_REFUSED}\n${INSTEAD}\n${mongo.CHECKED_PL}\n`);
     return 5;
   }
   try {

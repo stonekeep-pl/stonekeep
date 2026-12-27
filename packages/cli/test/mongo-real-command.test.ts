@@ -100,9 +100,16 @@ describe.skipIf(!real)(
       expect(r.code).toBe(0);
       expect(r.out).toContain('Baza MongoDB „sklep” (serwer 7.0.14): 9 kolekcji.');
       expect(r.out).toContain('klienci: kolekcja, osoby; obejrzano wszystkie dokumenty (3)');
-      expect(r.out.trimEnd().endsWith(mongo.NOT_CHECKED_PL)).toBe(true);
-      expect(mongo.NOT_CHECKED_PL).toContain(
-        'z oficjalnym sterownikiem mongodb 8 na lokalnej imitacji protokołu, która serwerem nie jest',
+      // the imitation says 7.0.14 of itself, so the output says that only 8.3.18 was checked
+      expect(
+        r.out
+          .trimEnd()
+          .endsWith(
+            `${mongo.CHECKED_PL} Ten serwer podaje wersję 7.0.14, a sprawdzono tylko 8.3.18.`,
+          ),
+      ).toBe(true);
+      expect(mongo.CHECKED_PL).toContain(
+        'sprawdzono na jednym prawdziwym serwerze, MongoDB 8.3.18 (27.12.2026), ze sterownikami mongodb 8.0.0, 7.10.1 i 6.22.0',
       );
       readOnlyAndClean(r);
     });
@@ -123,7 +130,8 @@ describe.skipIf(!real)(
       const manifest = JSON.parse(strFromU8(a?.['manifest.json'] ?? new Uint8Array())) as {
         checked: string;
       };
-      expect(manifest.checked).toBe(mongo.CHECKED);
+      expect(manifest.checked).toBe(mongo.checkedFor('7.0.14'));
+      expect(manifest.checked).not.toBe(mongo.CHECKED);
       const klienci = strFromU8(a?.['data/klienci.json'] ?? new Uint8Array());
       expect(klienci).toContain(SECRETS.email);
       expect(klienci).toContain('"$oid": "000000000000000000000001"');

@@ -15,11 +15,13 @@ import { generalHelp } from '../src/help.js';
 import { main } from '../src/index.js';
 import { MONGO_DELETE_REFUSED, runMongoCommand } from '../src/mongo-commands.js';
 
-const NOT_CHECKED_PL =
-  'Uwaga: tej części nie sprawdzono na prawdziwym serwerze MongoDB. Testy przeszła z oficjalnym sterownikiem mongodb 8 na lokalnej imitacji protokołu, która serwerem nie jest, a wersji 6 i 7 sterownika nie uruchomiono, więc pierwszy wynik porównaj ręcznie z bazą.';
+const CHECKED_PL =
+  'Uwaga: tę część sprawdzono na jednym prawdziwym serwerze, MongoDB 8.3.18 (27.12.2026), ze sterownikami mongodb 8.0.0, 7.10.1 i 6.22.0. Nie sprawdzono innych wersji serwera, zestawu replik z kilku węzłów, przełączenia na inny węzeł po awarii, shardingu, adresów mongodb+srv ani usługi Atlas, więc tam pierwszy wynik porównaj ręcznie z bazą.';
 /** The field `checked` of every JSON and of the manifest: what was checked, and what was not. */
 const CHECKED =
-  'nie sprawdzono na prawdziwym serwerze; sprawdzono z oficjalnym sterownikiem mongodb 8 na lokalnej imitacji protokołu, a wersji 6 i 7 sterownika nie uruchomiono';
+  'odczyt sprawdzono na prawdziwym serwerze MongoDB 8.3.18 (27.12.2026) ze sterownikami mongodb 8.0.0, 7.10.1 i 6.22.0; nie sprawdzono innych wersji serwera, zestawu replik z kilku węzłów, przełączenia na inny węzeł po awarii, shardingu, adresów mongodb+srv ani usługi Atlas';
+/** The stand-in says it is 7.0.14 unless told otherwise, and that is not the version that was checked. */
+const OTHER = 'Ten serwer podaje wersję 7.0.14, a sprawdzono tylko 8.3.18.';
 const URL_ = `mongodb://czytelnik:${SECRETS.password}@db.sklep.example.pl:27017/`;
 
 let dir: string;
@@ -80,9 +82,9 @@ describe('stonekeep mongo delete', () => {
     expect(r.calls).toEqual([]);
     expect(r.out).toBe('');
     expect(r.err).toBe(
-      'error: Stonekeep nie usuwa jeszcze danych z MongoDB, więc niczego w tej bazie nie zmienił i wniosku osoby nie może dla niej zamknąć: dokumenty tej osoby musi usunąć administrator bazy.\n' +
+      'error: Stonekeep nie usuwa jeszcze danych z MongoDB, więc niczego w tej bazie nie zmienił i wniosku osoby nie może dla niej zamknąć: dokumenty tej osoby musi usunąć administrator bazy. To decyzja, a nie brak testu: odczyt sprawdzono na prawdziwym serwerze, a usuwania z MongoDB program nie ma.\n' +
         'Co działa: „stonekeep mongo find” pokaże kolekcje i liczby dokumentów tej osoby, a „stonekeep mongo export” zapisze same dokumenty do pliku, z którym administrator może je odszukać.\n' +
-        `${NOT_CHECKED_PL}\n`,
+        `${CHECKED_PL}\n`,
     );
     expect(MONGO_DELETE_REFUSED).not.toMatch(/[—–]/);
   });
@@ -125,11 +127,11 @@ describe('stonekeep mongo schema', () => {
     expect(r.out).toMatch(
       /logi_logowania: kolekcja, poza konfiguracją;[\s\S]*Tej kolekcji nie ma w stonekeep\.mongo\.yaml: „stonekeep mongo find” jej nie przeszuka i powie o tym\./,
     );
-    expect(r.out.trimEnd().endsWith(NOT_CHECKED_PL)).toBe(true);
+    expect(r.out.trimEnd().endsWith(`${CHECKED_PL} ${OTHER}`)).toBe(true);
     expect(r.out).not.toMatch(/[—–]/);
   });
 
-  it('as JSON: the same, with the mark that it was not checked on a real server', async () => {
+  it('as JSON: the same, with what it was checked on and that this server is another version', async () => {
     const data = shop();
     data['system.views'] = [{ _id: 'sklep.v', viewOn: 'klienci' }];
     data['sesje'] = [
@@ -140,6 +142,7 @@ describe('stonekeep mongo schema', () => {
     clean(r);
     const json = JSON.parse(r.out) as {
       checked: string;
+      checkedServer: string;
       driverWrittenFor: number[];
       driverRunWith: number[];
       serverVersion: string;
@@ -152,9 +155,11 @@ describe('stonekeep mongo schema', () => {
         fields?: { path: string }[];
       }[];
     };
-    expect(json.checked).toBe(CHECKED);
+    expect(json.checked).toBe(`${CHECKED}. ${OTHER}`);
+    expect(json.checkedServer).toBe('8.3.18');
+    expect(json.serverVersion).toBe('7.0.14');
     expect(json.driverWrittenFor).toEqual([6, 7, 8]);
-    expect(json.driverRunWith).toEqual([8]);
+    expect(json.driverRunWith).toEqual([6, 7, 8]);
     const by = Object.fromEntries(json.collections.map((c) => [c.collection, c]));
     expect(by['system.views']).toEqual({
       collection: 'system.views',
@@ -208,7 +213,7 @@ describe('stonekeep mongo find', () => {
       'Wynik jest niepełny: dopóki zostaje coś do wyjaśnienia, dane tej osoby mogą być także gdzie indziej.',
     );
     expect(r.out).toContain(`Usuwanie: ${MONGO_DELETE_REFUSED}`);
-    expect(r.out.trimEnd().endsWith(NOT_CHECKED_PL)).toBe(true);
+    expect(r.out.trimEnd().endsWith(`${CHECKED_PL} ${OTHER}`)).toBe(true);
     expect(r.out).not.toMatch(/[—–]/);
   });
 
@@ -219,7 +224,9 @@ describe('stonekeep mongo find', () => {
     const json = JSON.parse(r.out) as Record<string, unknown>;
     expect(json).toMatchObject({
       adapter: 'mongodb',
-      checked: CHECKED,
+      checked: `${CHECKED}. ${OTHER}`,
+      checkedServer: '8.3.18',
+      serverVersion: '7.0.14',
       subjectDocuments: 1,
       complete: false,
       deletion: 'refused',
@@ -289,8 +296,8 @@ describe('stonekeep mongo export', () => {
       complete: false,
       generatedAt: '2026-12-27T10:00:00.000Z',
       missing: [{ table: 'logi_logowania' }],
-      // the copy itself says how far the reading of MongoDB was checked
-      checked: CHECKED,
+      // the copy itself says how far the reading of MongoDB was checked, and that this server is another
+      checked: `${CHECKED}. ${OTHER}`,
     });
     expect(strFromU8(zip['data/klienci.json'] ?? new Uint8Array())).toContain(SECRETS.email);
     expect(Object.keys(zip).join(' ')).not.toMatch(/opinie|logi/);
@@ -335,11 +342,52 @@ describe('stonekeep mongo export', () => {
   });
 });
 
+describe('the version of the server at hand', () => {
+  it('the checked version, or none said: the sentence alone, in words, as JSON and in the copy', async () => {
+    for (const server of [{ version: '8.3.18' }, { refusesBuildInfo: true }]) {
+      const schema = await run(['schema'], { server });
+      expect(schema.code).toBe(0);
+      expect(schema.out.trimEnd().endsWith(CHECKED_PL)).toBe(true);
+      expect(schema.out).not.toContain('Ten serwer podaje');
+      const found = await run(['find', '--subject-env', 'OSOBA'], { server });
+      expect(found.out.trimEnd().endsWith(CHECKED_PL)).toBe(true);
+      const json = JSON.parse(
+        (await run(['find', '--subject-env', 'OSOBA', '--json'], { server })).out,
+      ) as Record<string, unknown>;
+      expect(json['checked']).toBe(CHECKED);
+      expect(json['checkedServer']).toBe('8.3.18');
+      expect(json['serverVersion']).toBe(server.version);
+      const name = `w-${server.version ?? 'brak'}.zip`;
+      await run(['export', '--subject-env', 'OSOBA', '--out', name], { server });
+      const manifest = JSON.parse(
+        strFromU8(unzipSync(readFileSync(join(dir, name)))['manifest.json'] ?? new Uint8Array()),
+      ) as { checked: string };
+      expect(manifest.checked).toBe(CHECKED);
+    }
+  });
+
+  it('any other version, a patch away too: one sentence more, everywhere', async () => {
+    const server = { version: '8.3.19' };
+    const other = 'Ten serwer podaje wersję 8.3.19, a sprawdzono tylko 8.3.18.';
+    for (const argv of [['schema'], ['find', '--subject-env', 'OSOBA']]) {
+      const r = await run(argv, { server });
+      expect(r.out.trimEnd().endsWith(`${CHECKED_PL} ${other}`)).toBe(true);
+      const json = JSON.parse((await run([...argv, '--json'], { server })).out) as Record<
+        string,
+        unknown
+      >;
+      expect(json['checked']).toBe(`${CHECKED}. ${other}`);
+      expect(json['serverVersion']).toBe('8.3.19');
+    }
+  });
+});
+
 describe('the command itself', () => {
   it('has a Polish help that carries the sentence, and a line in the general help', async () => {
     const r = await run(['--help']);
     expect(r.code).toBe(0);
-    expect(r.out).toContain(NOT_CHECKED_PL);
+    expect(r.out).toContain(CHECKED_PL);
+    expect(r.out).not.toContain('Ten serwer podaje');
     expect(r.out).toContain('npm install mongodb');
     expect(r.out).not.toMatch(/[—–]/);
     expect(generalHelp()).toMatch(/^ {2}mongo schema\|find\|export {2}Baza MongoDB: /m);

@@ -4,6 +4,7 @@
  */
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { mongo } from '@stonekeep/core';
 
 const PACKAGES = ['mongodb', 'mongoose', '@typegoose/typegoose', '@nestjs/mongoose'];
 const PRISMA = ['prisma/schema.prisma', 'schema.prisma'];
@@ -43,6 +44,6 @@ export function mongoSigns(root: string, english = false): string[] {
 const DOC = 'https://github.com/stonekeep-pl/stonekeep/blob/main/packages/docs/mongodb.md';
 
 export const mongoSeenPl = (signs: readonly string[]): string =>
-  `W projekcie widać bazę MongoDB (${signs.join(', ')}). Schematy Mongoose, walidatory i modele Prismy czyta zwykły skan. Samą bazę czyta osobne polecenie „stonekeep mongo”: pokazuje kolekcje i nazwy pól, znajduje dokumenty jednej osoby i robi ich kopię. Niczego w bazie nie usuwa. Tej części nie sprawdzono na prawdziwym serwerze MongoDB. Opis: ${DOC}`;
+  `W projekcie widać bazę MongoDB (${signs.join(', ')}). Schematy Mongoose, walidatory i modele Prismy czyta zwykły skan. Samą bazę czyta osobne polecenie „stonekeep mongo”: pokazuje kolekcje i nazwy pól, znajduje dokumenty jednej osoby i robi ich kopię. Niczego w bazie nie usuwa. Tę część sprawdzono na jednym prawdziwym serwerze, MongoDB ${mongo.CHECKED_SERVER}; czego nie sprawdzono, mówi opis: ${DOC}`;
 export const mongoSeenEn = (signs: readonly string[]): string =>
-  `The project seems to use MongoDB (${signs.join(', ')}). Mongoose schemas, validators and Prisma models are read by the ordinary scan. The database itself is read by a command of its own, "stonekeep mongo": it shows collections and field names, finds the documents of one person and makes a copy of them. It deletes nothing in the database. This part was not checked on a real MongoDB server. More: ${DOC}`;
+  `The project seems to use MongoDB (${signs.join(', ')}). Mongoose schemas, validators and Prisma models are read by the ordinary scan. The database itself is read by a command of its own, "stonekeep mongo": it shows collections and field names, finds the documents of one person and makes a copy of them. It deletes nothing in the database. This part was checked on one real server, MongoDB ${mongo.CHECKED_SERVER}; what was not checked is in the description: ${DOC}`;

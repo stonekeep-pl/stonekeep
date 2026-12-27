@@ -147,7 +147,11 @@ describe('stonekeep delete: request status', () => {
       expect(r.stdout).not.toContain('Wniosek można zamknąć');
       expect(r.stdout).toContain('Wniosek: Wniosku nie można jeszcze zamknąć');
       expect(r.stdout).toContain('MongoDB: w tym folderze jest stonekeep.mongo.yaml');
-      expect(r.stdout).toContain('nie sprawdzono na prawdziwym serwerze');
+      // not closable by decision: the reading was checked on a server, and there is no deletion
+      expect(r.stdout).toContain(
+        'Stonekeep niczego w niej nie usuwa. To decyzja, a nie brak testu: odczyt sprawdzono na prawdziwym serwerze MongoDB 8.3.18 (27.12.2026), a usuwania z MongoDB program nie ma. Program nie uzna więc wniosku za zamknięty:',
+      );
+      expect(r.stdout).not.toContain('nie sprawdzono na prawdziwym serwerze');
       // The saved report, judged again: the same, in words and as JSON.
       const again = await main(['request-status', 'z-mongo.json'], {
         stdout: () => undefined,
@@ -166,7 +170,11 @@ describe('stonekeep delete: request status', () => {
       expect(JSON.parse(out)).toMatchObject({
         canConfirm: false,
         decision: 'open',
-        mongodb: { covered: false, checked: 'nie sprawdzono na prawdziwym serwerze' },
+        mongodb: {
+          covered: false,
+          deletion: 'by_administrator',
+          checked: 'odczyt sprawdzono na prawdziwym serwerze MongoDB 8.3.18 (27.12.2026)',
+        },
       });
       // Without the file the saved report closes, as it did before.
       rmSync(mongoYaml);

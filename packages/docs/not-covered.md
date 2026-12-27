@@ -30,9 +30,11 @@ compliance, not a replacement for them.
   `delete --apply` was checked on those two systems and is refused on every other, macOS included; it does not
   erase the bytes of deleted rows from the file, which takes `VACUUM` and a checkpoint that a person runs
   ([sqlite.md](sqlite.md)). `stonekeep mongo` reads collections, field names and one person's
-  documents through the driver the user installs; it was written against a stand-in and **not checked on a real
-  MongoDB server**, has no deletion, no sharded clusters, change streams, GridFS, field-level encryption or
-  collations, and no request can be closed through it ([mongodb.md](mongodb.md)).
+  documents through the driver the user installs. It was **checked on one real server, MongoDB 8.3.18**
+  (2026-12-27, drivers 8.0.0, 7.10.1 and 6.22.0), and not on other server versions, a replica set of several
+  members, failover, sharding, `mongodb+srv` or Atlas. It has no deletion, and nothing for sharded clusters,
+  change streams, GridFS, field-level encryption or collations. No request can be closed through it, which is
+  a decision and not a missing test ([mongodb.md](mongodb.md)).
 - **It does not connect to SQL Server, Snowflake or BigQuery.** Only their schema files are read. The plan for
   SQL Server and its size: [sqlserver.md](sqlserver.md). Oracle, DynamoDB, Redshift and others: nothing.
 - **It does not run a migration to see what it does.** Laravel migrations are read as text. A table or

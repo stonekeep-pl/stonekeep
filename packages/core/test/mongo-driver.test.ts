@@ -6,13 +6,18 @@
 import { describe, expect, it } from 'vitest';
 import {
   CHECKED,
+  CHECKED_DATE,
+  CHECKED_DRIVERS,
+  CHECKED_PL,
+  CHECKED_SERVER,
+  CHECKED_SHORT,
   MissingMongoDriverError,
-  NOT_CHECKED,
-  NOT_CHECKED_PL,
   RUN_WITH,
   WRITTEN_FOR,
+  checkedFor,
   isTimeLimit,
   loadMongoDriver,
+  otherServerPl,
   type Doc,
 } from '../src/mongo/index.js';
 import { leaked, SECRETS } from './mongo-shop.js';
@@ -28,7 +33,7 @@ const notFound = (name: string): Error =>
 
 describe('the driver of the user', () => {
   const missing = (major: number): string =>
-    `Brakuje pakietu mongodb. Niczego nie odczytano. Stonekeep nie pobiera go sam, bo potrzebuje go tylko polecenie „stonekeep mongo”. Zainstaluj go w projekcie: npm install mongodb@${String(major)}, potem uruchom to samo polecenie jeszcze raz. Adapter napisano dla wersji 6, 7 i 8 sterownika (wersja 8 wymaga Node.js 22.24 lub nowszego) i nie sprawdzono na prawdziwym serwerze.`;
+    `Brakuje pakietu mongodb. Niczego nie odczytano. Stonekeep nie pobiera go sam, bo potrzebuje go tylko polecenie „stonekeep mongo”. Zainstaluj go w projekcie: npm install mongodb@${String(major)}, potem uruchom to samo polecenie jeszcze raz. Adapter napisano dla wersji 6, 7 i 8 sterownika (wersja 8 wymaga Node.js 22.24 lub nowszego).`;
 
   it('is not among the packages of Stonekeep, and the real loader says what to install on this Node.js', async () => {
     const error = await loadMongoDriver().catch((e: unknown) => e);
@@ -154,16 +159,43 @@ describe('the driver of the user', () => {
   });
 
   it('the sentence that goes into every output', () => {
-    expect(NOT_CHECKED).toBe('nie sprawdzono na prawdziwym serwerze');
-    expect(NOT_CHECKED_PL).toBe(
-      'Uwaga: tej części nie sprawdzono na prawdziwym serwerze MongoDB. Testy przeszła z oficjalnym sterownikiem mongodb 8 na lokalnej imitacji protokołu, która serwerem nie jest, a wersji 6 i 7 sterownika nie uruchomiono, więc pierwszy wynik porównaj ręcznie z bazą.',
+    // the one run on a real server: which server, which day, which drivers, and what stays open beside it
+    expect(CHECKED_PL).toBe(
+      'Uwaga: tę część sprawdzono na jednym prawdziwym serwerze, MongoDB 8.3.18 (27.12.2026), ze sterownikami mongodb 8.0.0, 7.10.1 i 6.22.0. Nie sprawdzono innych wersji serwera, zestawu replik z kilku węzłów, przełączenia na inny węzeł po awarii, shardingu, adresów mongodb+srv ani usługi Atlas, więc tam pierwszy wynik porównaj ręcznie z bazą.',
     );
-    expect(NOT_CHECKED_PL).not.toMatch(/[—–]/);
-    // what a program reads: never less than "not on a real server", and which driver was run at all
+    expect(CHECKED_PL).not.toMatch(/[—–]/);
+    // what a program reads, and the short form of it
     expect(CHECKED).toBe(
-      'nie sprawdzono na prawdziwym serwerze; sprawdzono z oficjalnym sterownikiem mongodb 8 na lokalnej imitacji protokołu, a wersji 6 i 7 sterownika nie uruchomiono',
+      'odczyt sprawdzono na prawdziwym serwerze MongoDB 8.3.18 (27.12.2026) ze sterownikami mongodb 8.0.0, 7.10.1 i 6.22.0; nie sprawdzono innych wersji serwera, zestawu replik z kilku węzłów, przełączenia na inny węzeł po awarii, shardingu, adresów mongodb+srv ani usługi Atlas',
     );
-    expect(RUN_WITH).toEqual([8]);
+    expect(CHECKED_SHORT).toBe(
+      'odczyt sprawdzono na prawdziwym serwerze MongoDB 8.3.18 (27.12.2026)',
+    );
+    expect(CHECKED.startsWith(CHECKED_SHORT)).toBe(true);
+    expect([CHECKED_SERVER, CHECKED_DATE, [...CHECKED_DRIVERS]]).toEqual([
+      '8.3.18',
+      '2026-12-27',
+      ['8.0.0', '7.10.1', '6.22.0'],
+    ]);
+    // every major that is taken was run, each in one release
+    expect(RUN_WITH).toEqual([6, 7, 8]);
+    expect(CHECKED_DRIVERS.map((v) => Number.parseInt(v, 10)).sort()).toEqual([...RUN_WITH]);
+  });
+
+  it('a server of another version is told that only one version was checked', () => {
+    for (const version of ['7.0.14', '8.3.17', '8.3.19', '8.4.0', '9.0.0']) {
+      expect(otherServerPl(version)).toBe(
+        `Ten serwer podaje wersję ${version}, a sprawdzono tylko 8.3.18.`,
+      );
+      expect(checkedFor(version)).toBe(
+        `${CHECKED}. Ten serwer podaje wersję ${version}, a sprawdzono tylko 8.3.18.`,
+      );
+    }
+    // the checked version, and a server that did not say its version: nothing is added, nothing is claimed
+    for (const version of ['8.3.18', undefined]) {
+      expect(otherServerPl(version)).toBeUndefined();
+      expect(checkedFor(version)).toBe(CHECKED);
+    }
   });
 
   it('a time limit is told from other errors by its number or name, never by its text', () => {

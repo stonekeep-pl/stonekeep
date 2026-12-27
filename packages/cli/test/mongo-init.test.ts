@@ -56,7 +56,7 @@ describe('init and MongoDB', () => {
     expect(mongoSigns(folder({ 'package.json': '{ mongoose' }))).toEqual([]);
   });
 
-  it('says what the program does with MongoDB, that it was not checked on a real server, and nothing new elsewhere', async () => {
+  it('says what the program does with MongoDB, on which real server it was checked, and nothing new elsewhere', async () => {
     const withMongo = folder({
       'schema.sql': SQL,
       'package.json': JSON.stringify({ name: 'sklep', dependencies: { mongoose: '^8.0.0' } }),
@@ -66,7 +66,9 @@ describe('init and MongoDB', () => {
     expect(r.stdout).toContain('W projekcie widać bazę MongoDB (pakiet mongoose).');
     expect(r.stdout).toContain('stonekeep mongo');
     expect(r.stdout).toContain('Niczego w bazie nie usuwa.');
-    expect(r.stdout).toContain('nie sprawdzono na prawdziwym serwerze MongoDB');
+    expect(r.stdout).toContain(
+      'Tę część sprawdzono na jednym prawdziwym serwerze, MongoDB 8.3.18; czego nie sprawdzono, mówi opis: https://github.com/stonekeep-pl/stonekeep/blob/main/packages/docs/mongodb.md',
+    );
 
     const without = folder({
       'schema.sql': SQL,
