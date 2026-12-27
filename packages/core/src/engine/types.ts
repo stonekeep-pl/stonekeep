@@ -564,7 +564,9 @@ export type UnsupportedReason =
    * MySQL and MariaDB: a trigger writes into a view, a table without transactions or something this login does
    * not see. Nobody can tell what happens there, and accepting the trigger does not change that.
    */
-  | 'beyond';
+  | 'beyond'
+  /** SQLite: a virtual table or a table behind one, a table whose rows cannot be told apart, or a broken key. */
+  | 'sqlite_table';
 export type ScopeCause =
   /** ON DELETE CASCADE into a table the plan does not name. Refused. */
   | 'cascade_outside_plan'

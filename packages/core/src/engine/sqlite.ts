@@ -1,0 +1,642 @@
+/**
+ * The engine on an SQLite file. Every decision about rows is made by the same code as for PostgreSQL; here is
+ * only what a file does differently from a server. The evidence is in `test/integration/sqlite-*.int.test.ts`,
+ * which run on `node:sqlite` and on `better-sqlite3`.
+ *
+ * What works: `discover`, the search for one person, `export`, and `delete` or `anonymize` without `--apply`.
+ * The file is opened read-only for all of them. Changing the file is written and proved in the tests, and is
+ * refused in every run of the program until somebody else has gone through those proofs: see `PROOF`.
+ */
+import {
+  closeSync,
+  existsSync,
+  openSync,
+  readdirSync,
+  readSync,
+  realpathSync,
+  statSync,
+} from 'node:fs';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type pg from 'pg';
+import { CommitUnknownError, StonekeepError } from '../errors.js';
+import { normalizeName } from '../normalize.js';
+import { openSqliteFile, type SqliteDriver, type SqliteFile } from '../optional.js';
+import { getColumn, type Catalog, type TableInfo } from './catalog.js';
+import { valueKind } from './coltypes.js';
+import type { Dialect } from './dialect.js';
+import {
+  PostgresConnector,
+  type Gate,
+  type PostgresConnectorOptions,
+  type Types,
+} from './postgres.js';
+import { EngineStop, subjectNotUnique, type Surroundings } from './scope.js';
+import { exportTypes, q, qt, sanitizeDbError } from './sql.js';
+import {
+  catalogOf,
+  codeOf,
+  MAIN,
+  readWorld,
+  schemaMarkSqlite,
+  sqlite,
+  surroundingsOf,
+} from './sqlite-catalog.js';
+import { defineFunctions, FUNCTIONS, render } from './sqlite-sql.js';
+import { CONFIRMED_BY_RUN, type ErasureCheck, type ScopeFinding } from './types.js';
+import type { Unseen } from './ways-out.js';
+
+/**
+ * The switch of the tests. A run that changes a file is refused unless the connector was made with this very
+ * object, and nothing of the program passes it: `createPostgresConnector` has no way to, the module is not an
+ * entry of the package, and no flag, variable or config is ever read for it.
+ */
+export const PROOF: unique symbol = Symbol('stonekeep sqlite write path under review');
+
+/** Said by the engine; the command line says the same in Polish before it loads anything. */
+export const WRITES_REFUSED =
+  'Changing an SQLite file is not released yet: the write path has not passed an independent review. Nothing was changed. The plan without --apply and the export work.';
+
+interface Answer {
+  rows: Record<string, unknown>[];
+  rowCount: number;
+}
+
+/** Primary result codes of SQLite, for the driver that gives a number. */
+const CODES: Readonly<Record<number, string>> = {
+  1: 'SQLITE_ERROR',
+  5: 'SQLITE_BUSY',
+  6: 'SQLITE_LOCKED',
+  8: 'SQLITE_READONLY',
+  9: 'SQLITE_INTERRUPT',
+  10: 'SQLITE_IOERR',
+  11: 'SQLITE_CORRUPT',
+  13: 'SQLITE_FULL',
+  14: 'SQLITE_CANTOPEN',
+  19: 'SQLITE_CONSTRAINT',
+  20: 'SQLITE_MISMATCH',
+  23: 'SQLITE_AUTH',
+  26: 'SQLITE_NOTADB',
+};
+const CONSTRAINTS: Readonly<Record<number, string>> = {
+  275: 'SQLITE_CONSTRAINT_CHECK',
+  787: 'SQLITE_CONSTRAINT_FOREIGNKEY',
+  1299: 'SQLITE_CONSTRAINT_NOTNULL',
+  1555: 'SQLITE_CONSTRAINT_PRIMARYKEY',
+  1811: 'SQLITE_CONSTRAINT_TRIGGER',
+  2067: 'SQLITE_CONSTRAINT_UNIQUE',
+};
+
+/**
+ * What a driver threw, as the engine reads an error of PostgreSQL: a code, and the name of a table or column
+ * where SQLite itself names one. The text of SQLite is not kept: `RAISE(ABORT, …)` of a trigger puts whatever
+ * the file says into it.
+ */
+export function sqliteError(error: unknown): Error {
+  if (error instanceof StonekeepError) return error;
+  const {
+    code,
+    errcode,
+    message = '',
+  } = error as {
+    code?: unknown;
+    errcode?: unknown;
+    message?: string;
+  };
+  let name =
+    typeof errcode === 'number'
+      ? (CONSTRAINTS[errcode] ?? CODES[errcode & 0xff] ?? 'SQLITE_ERROR')
+      : typeof code === 'string' && /^SQLITE_[A-Z_]+$/.test(code)
+        ? code
+        : undefined;
+  if (name === undefined) return new Error('database driver error');
+  // What the catalog named a moment ago is not there any more: the codes by which the engine knows that.
+  if (/^no such table: /.test(message)) name = '42P01';
+  else if (/^no such column: /.test(message)) name = '42703';
+  const failed =
+    /^(?:UNIQUE|NOT NULL) constraint failed: ([\p{L}_][\p{L}\p{N}_$]*)\.([\p{L}_][\p{L}\p{N}_$]*)$/u.exec(
+      message,
+    );
+  return Object.assign(new Error('database error'), {
+    code: name,
+    severity: 'ERROR',
+    ...(failed ? { table: failed[1], column: failed[2] } : {}),
+  });
+}
+
+/** A value of SQLite as the text the driver of PostgreSQL would give: digits, a text, bytes as `\x…`. */
+const asText = (value: unknown): string | null => {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'string') return value;
+  if (typeof value === 'bigint') return value.toString();
+  if (typeof value === 'number') return Number.isInteger(value) ? value.toFixed(1) : String(value);
+  if (value instanceof Uint8Array) return `\\x${Buffer.from(value).toString('hex')}`;
+  return typeof value === 'boolean' ? String(value) : null;
+};
+
+const WRITES = /^\s*(?:INSERT|UPDATE|DELETE|REPLACE)\b/i;
+
+/**
+ * One open file that answers like the driver of PostgreSQL: text values, `$1`, `rowCount`. It also counts what
+ * its own statements changed, for the comparison before COMMIT.
+ */
+export class SqliteSession {
+  /** Rows changed by the statements of this session since the transaction began, without triggers and cascades. */
+  changed = 0;
+  constructor(readonly file: SqliteFile) {}
+
+  query(
+    input: string | { text: string; values?: unknown[] },
+    params: readonly unknown[] = [],
+  ): Promise<Answer> {
+    try {
+      return Promise.resolve(this.run(input, params));
+    } catch (error) {
+      return Promise.reject(sqliteError(error));
+    }
+  }
+
+  /** Rows with the values as SQLite keeps them (numbers, texts, bytes), for a copy. */
+  natural(text: string, params: readonly unknown[]): Record<string, unknown>[] {
+    try {
+      return this.file.prepare(render(text, params)).all();
+    } catch (error) {
+      throw sqliteError(error);
+    }
+  }
+
+  private run(
+    input: string | { text: string; values?: unknown[] },
+    params: readonly unknown[],
+  ): Answer {
+    const { text, values = params } = typeof input === 'string' ? { text: input } : input;
+    const statement = this.file.prepare(render(text, values));
+    if (!statement.reader) {
+      const { changes } = statement.run();
+      if (WRITES.test(text)) this.changed += changes;
+      return { rows: [], rowCount: WRITES.test(text) ? changes : 0 };
+    }
+    const rows = statement.all();
+    return {
+      rows: rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, asText(v)]))),
+      rowCount: rows.length,
+    };
+  }
+}
+
+/**
+ * Where the file is. The variable holds a path or a `file:` URL of a file on this computer. A database in
+ * memory is nobody's data, and a URL with options (`?mode=`, `?immutable=`) would decide how the file is opened
+ * instead of the engine.
+ */
+export function sqlitePath(address: string, cwd = process.cwd()): string {
+  const refuse = (why: string): never => {
+    throw new StonekeepError(
+      'CONFIG',
+      `${why} Give the path of the SQLite file, or a file: URL without options. Nothing was read.`,
+    );
+  };
+  const text = address.trim();
+  if (text === '' || /^(?:file:)?:memory:/i.test(text) || /^file::memory:/i.test(text))
+    return refuse('A database in memory cannot be read.');
+  if (/^[a-z][a-z0-9+.-]{1,}:/i.test(text) && !/^file:/i.test(text) && !/^[a-z]:[\\/]/i.test(text))
+    return refuse('This address is not a file.');
+  if (/^file:/i.test(text)) {
+    if (/[?#]/.test(text)) return refuse('A file: URL with options is not taken.');
+    try {
+      return fileURLToPath(text);
+    } catch {
+      return refuse('This file: URL names no file of this computer.');
+    }
+  }
+  return isAbsolute(text) ? text : resolve(cwd, text);
+}
+
+/** The first bytes of every SQLite file. */
+const MAGIC = Buffer.from('SQLite format 3\u0000', 'latin1');
+
+/**
+ * Other SQLite files in the folder of this one, by their first bytes: a second database that the application
+ * attaches (ATTACH), a copy, a backup. Nothing here opens them. Only their number is told.
+ */
+export function sqliteFilesBeside(address: string): number {
+  let path: string;
+  try {
+    path = realpathSync(sqlitePath(address));
+  } catch {
+    return 0;
+  }
+  const folder = dirname(path);
+  let found = 0;
+  for (const name of readdirSync(folder)) {
+    const file = join(folder, name);
+    if (file === path || /-(?:wal|shm|journal)$/.test(name)) continue;
+    try {
+      if (!statSync(file).isFile()) continue;
+      const head = Buffer.alloc(MAGIC.length);
+      const fd = openSync(file, 'r');
+      try {
+        readSync(fd, head, 0, MAGIC.length, 0);
+      } finally {
+        closeSync(fd);
+      }
+      if (head.equals(MAGIC)) found += 1;
+    } catch {
+      // a file nobody may read is not counted
+    }
+  }
+  return found;
+}
+
+const notProven = (): EngineStop =>
+  new EngineStop(
+    'changes_not_counted',
+    'SQLite did not say how many rows this run changed, so nobody could notice an unplanned change. Nothing was changed.',
+  );
+
+export class SqliteConnector extends PostgresConnector {
+  protected override readonly sql: Dialect = sqlite;
+  private session: SqliteSession | undefined;
+  private readonly driver: SqliteDriver | undefined;
+  private readonly proved: boolean;
+  /** Set only while a run that may change the file is open. */
+  private writing = false;
+  /** Before the first change: every table with its number of rows, and what SQLite counted so far. */
+  private before: { total: number; rows: Map<string, number> } | undefined;
+
+  constructor(
+    options: PostgresConnectorOptions,
+    internal: { driver?: SqliteDriver; writes?: typeof PROOF } = {},
+  ) {
+    super({
+      ...options,
+      config: {
+        ...options.config,
+        // `public` is the default for PostgreSQL. A file has one database, and SQLite calls it `main`.
+        connection: { ...options.config.connection, schema: MAIN },
+      },
+    });
+    if (!['public', MAIN].includes(options.config.connection.schema))
+      throw new StonekeepError(
+        'CONFIG',
+        `connection.schema: an SQLite file has one database, "main". Leave the line out. Nothing was read.`,
+      );
+    this.driver = internal.driver;
+    this.proved = internal.writes === PROOF;
+  }
+
+  /** The file, checked before anything is opened: it is there, and it is a file. */
+  private path(): string {
+    const path = sqlitePath(this.url);
+    if (!existsSync(path) || !statSync(path).isFile())
+      throw new StonekeepError(
+        'DATABASE',
+        'The SQLite file of the address does not exist. Nothing was created, read or changed.',
+      );
+    return path;
+  }
+
+  protected override async withClient<T>(
+    context: string,
+    _types: Types,
+    fn: (client: pg.Client) => Promise<T>,
+  ): Promise<T> {
+    const writes = this.writing;
+    if (writes && !this.proved) throw new StonekeepError('SAFETY', WRITES_REFUSED);
+    let file: SqliteFile | undefined;
+    try {
+      file = openSqliteFile(this.path(), {
+        readOnly: !writes,
+        timeoutMs: this.config.connection.lockTimeoutMs,
+        ...(this.driver ? { driver: this.driver } : {}),
+      });
+      // Views and triggers of the file may not call the functions defined below, or any other of a program.
+      file.exec('PRAGMA trusted_schema = OFF');
+      if (writes) {
+        // The declared keys decide what a deletion takes along, so they have to work in this connection,
+        // whatever the programs that write the file do.
+        file.exec('PRAGMA foreign_keys = ON');
+        file.exec('PRAGMA recursive_triggers = OFF');
+      } else file.exec('PRAGMA query_only = ON');
+      defineFunctions(file);
+      const session = new SqliteSession(file);
+      const client = session as unknown as pg.Client;
+      const asked = writes ? 'foreign_keys' : 'query_only';
+      const set = new SqliteSession(file).query(`SELECT ${asked} AS v FROM pragma_${asked}`);
+      if ((await set).rows[0]?.['v'] !== '1')
+        throw new StonekeepError(
+          'DATABASE',
+          `SQLite did not take the setting ${asked}. Nothing was read or changed.`,
+        );
+      this.session = session;
+      return await fn(client);
+    } catch (error) {
+      throw sanitizeDbError(sqliteError(error), context);
+    } finally {
+      this.session = undefined;
+      try {
+        // An open transaction ends here without COMMIT.
+        file?.close();
+      } catch {
+        // already closed
+      }
+    }
+  }
+
+  protected override async transaction<T>(
+    client: pg.Client,
+    begin: string,
+    fn: () => Promise<T>,
+    unchanged: () => boolean = () => false,
+  ): Promise<T> {
+    const readOnly = begin.includes('READ ONLY');
+    if (!readOnly && !this.writing) throw new StonekeepError('SAFETY', WRITES_REFUSED);
+    // A write takes the file at once: nobody else writes until the end, and a busy file is said now.
+    await client.query(readOnly ? 'BEGIN DEFERRED' : 'BEGIN IMMEDIATE');
+    // The first read fixes what a read-only transaction sees until its end.
+    await client.query('SELECT 1 FROM main.sqlite_schema LIMIT 1');
+    if (this.session) this.session.changed = 0;
+    this.before = undefined;
+    try {
+      const result = await fn();
+      if (readOnly || unchanged()) await client.query('ROLLBACK').catch(() => undefined);
+      else
+        await client.query('COMMIT').catch(async (error: unknown) => {
+          const { code = '' } = error as { code?: string };
+          // A busy file or a key that is checked at the end: SQLite keeps the transaction open, and the
+          // rollback below ends it. After any other error nobody knows what is in the file.
+          if (!/^SQLITE_(?:BUSY|CONSTRAINT)/.test(code))
+            throw new CommitUnknownError('the deletion');
+          await client.query('ROLLBACK').catch(() => {
+            throw new CommitUnknownError('the deletion');
+          });
+          throw error;
+        });
+      return result;
+    } catch (error) {
+      if (!(error instanceof CommitUnknownError))
+        await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    }
+  }
+
+  /** The file itself: where it lies and which file of the disk it is. A copy of it is another database. */
+  protected override serverMark(): Promise<string | undefined> {
+    try {
+      const path = realpathSync(this.path());
+      const { dev, ino, birthtimeMs } = statSync(path);
+      const { table, key } = this.config.subject;
+      return Promise.resolve(JSON.stringify([path, dev, ino, birthtimeMs, MAIN, table, key]));
+    } catch {
+      return Promise.resolve(undefined);
+    }
+  }
+  protected override planMark(): Promise<string | undefined> {
+    return this.serverMark();
+  }
+  /** A file does not remember what became of a transaction: see `CONFIRMED_BY_RUN`. */
+  protected override transactionId(): Promise<undefined> {
+    return Promise.resolve(undefined);
+  }
+  override async checkErasure(subject: string, transactionId: string): Promise<ErasureCheck> {
+    return this.withClient('erasure check', exportTypes, async (client) => ({
+      server: await this.serverMark(),
+      subjectFound: await this.onePerson(client, subject),
+      ...(transactionId === CONFIRMED_BY_RUN
+        ? { transaction: 'committed' as const, byRun: true as const }
+        : { transaction: 'unknown' as const }),
+    }));
+  }
+
+  protected override async introspect(client: pg.Client): Promise<Catalog> {
+    return catalogOf(await readWorld(client), sqlite);
+  }
+  protected override async surroundings(client: pg.Client): Promise<Surroundings> {
+    return surroundingsOf(await readWorld(client));
+  }
+  /**
+   * `=` of SQLite finds `WAS@x` for `was@x` in a column with NOCASE, and the number 7 for the text `7`. A row
+   * that is only similar is nobody, and two similar rows are too many.
+   */
+  protected override async onePerson(client: pg.Client, subject: string): Promise<boolean> {
+    const { table, key } = this.config.subject;
+    const r = await client.query<{ same: string }>(
+      `SELECT ${sqlite.eq(q(key), '$1')} AS same FROM ${qt(MAIN, table)} WHERE ${q(key)} = $1 LIMIT 2`,
+      [subject],
+    );
+    if (r.rows.length > 1) throw subjectNotUnique();
+    return String(r.rows[0]?.same) === '1';
+  }
+  protected override async schemaText(client: pg.Client): Promise<string> {
+    return codeOf(await readWorld(client));
+  }
+  /** A file publishes nothing. Copies of the file itself (backups, a replica made by a tool) nobody sees from here. */
+  protected override copies(): ReturnType<PostgresConnector['copies']> {
+    return Promise.resolve({ refusals: [], sideEffects: [] });
+  }
+  /** Bytes lie in the row itself and go with it. */
+  protected override largeObjects(): ReturnType<PostgresConnector['largeObjects']> {
+    return Promise.resolve({ hers: new Map(), shared: [], blind: false });
+  }
+  protected override schemaMark(client: pg.Client): Promise<string> {
+    return schemaMarkSqlite(client);
+  }
+  /**
+   * A trigger of SQLite is SQL of the file and nothing else: it can call no program, and a function it names
+   * that is not built into SQLite does not exist in this connection, so its statement ends with an error and
+   * the run with a rollback. What a trigger changes is counted before COMMIT (`watch`).
+   */
+  protected override unseen(): Promise<Unseen> {
+    return Promise.resolve({ refused: [], trusted: [] });
+  }
+
+  override async delete(
+    ...args: Parameters<PostgresConnector['delete']>
+  ): ReturnType<PostgresConnector['delete']> {
+    const [, , options = {}] = args;
+    const changes = options.dryRun === false;
+    // Before the file is opened at all.
+    if (changes && !this.proved) throw new StonekeepError('SAFETY', WRITES_REFUSED);
+    this.writing = changes;
+    try {
+      return await super.delete(...args);
+    } finally {
+      this.writing = false;
+    }
+  }
+
+  override async canonicalKey(subject: string): Promise<string> {
+    return this.withClient('subject key', exportTypes, async (client) => {
+      const { table, key } = this.config.subject;
+      const info = (await this.introspect(client)).tables.get(table);
+      const type = info && getColumn(info, key)?.udtName;
+      return type === 'int8' && /^\s*[+-]?\d+\s*$/.test(subject)
+        ? BigInt(subject.trim().replace(/^\+/, '')).toString()
+        : subject;
+    });
+  }
+
+  override async mentionsPerson(subject: string, text: string): Promise<boolean> {
+    return this.withClient('reason check', exportTypes, async (client) => {
+      const { table, key } = this.config.subject;
+      const info = (await this.introspect(client)).tables.get(table);
+      const columns = (info?.columns ?? []).filter((c) => valueKind(c) === 'text');
+      const r = await client.query<Record<string, string | null>>(
+        `SELECT ${[key, ...columns.map((c) => c.name)].map((c) => `CAST(${q(c)} AS TEXT) AS ${q(c)}`).join(', ')} FROM ${qt(MAIN, table)} WHERE ${q(key)} = $1 LIMIT 1`,
+        [subject],
+      );
+      const words = (value: string): string[] =>
+        normalizeName(value)
+          .split('_')
+          .filter(
+            (w) => w.length >= 4 && !/^(?:true|false|null|aktywny|active|klient|user)$/.test(w),
+          );
+      const said = new Set(words(text));
+      return columns.some((c) => words(r.rows[0]?.[c.name] ?? '').some((w) => said.has(w)));
+    });
+  }
+
+  /** The values as the file keeps them: a number as a number, a text as a text, bytes as `\x…`. */
+  protected override async readRows(
+    client: pg.Client,
+    info: TableInfo,
+    from: string,
+    params: unknown[],
+  ): Promise<Record<string, unknown>[]> {
+    const rows = await Promise.resolve(
+      (client as unknown as SqliteSession).natural(
+        `SELECT ${info.columns.map((c) => q(c.name)).join(', ')} FROM ${from}`,
+        params,
+      ),
+    );
+    const value = (v: unknown): unknown => {
+      if (typeof v === 'bigint')
+        return v >= BigInt(Number.MIN_SAFE_INTEGER) && v <= BigInt(Number.MAX_SAFE_INTEGER)
+          ? Number(v)
+          : v.toString();
+      return v instanceof Uint8Array ? `\\x${Buffer.from(v).toString('hex')}` : (v ?? null);
+    };
+    return rows.map((r) => Object.fromEntries(info.columns.map((c) => [c.name, value(r[c.name])])));
+  }
+
+  /** The clock of the database is the clock of this computer. */
+  protected override sameDay(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  override assessBreach(): Promise<never> {
+    return Promise.reject(
+      new StonekeepError('CONFIG', '`breach` works only with PostgreSQL. Nothing was read.'),
+    );
+  }
+
+  // ------------------------------------------------------------- may it run?
+
+  protected override async gate(client: pg.Client, run: Gate): Promise<ScopeFinding[]> {
+    const out = await super.gate(client, run);
+    const world = await readWorld(client);
+    const no = (table: string): void => {
+      if (!out.some((f) => f.table === table && f.why === 'sqlite_table'))
+        out.push({ table, cause: 'not_supported', rows: null, why: 'sqlite_table' });
+    };
+    const identities = await sqlite.other?.identities(client, run.catalog);
+    for (const table of [...run.changing].sort()) {
+      const real = world.tables.get(table);
+      // A virtual table and the tables behind it are changed by its module, in ways no count here follows.
+      if (real?.kind !== 'table') no(table);
+      // Without a key and without a rowid two equal rows cannot be told apart.
+      if (identities?.get(table)?.types[0] === 'digest') no(table);
+      // SQLite refuses every change of a table whose key names no unique columns of its parent.
+      if (world.keys.some((k) => k.broken && (k.table === table || k.parent === table))) no(table);
+    }
+    // The file's own rules would be read with the functions of this program.
+    const own = new RegExp(`\\b(?:${FUNCTIONS.join('|')})\\s*\\(`, 'i');
+    const texts = [
+      ...[...world.tables.values()].map((t) => t.sql),
+      ...world.triggers.map((t) => t.sql),
+      ...world.indexes.map((i) => i.sql),
+    ];
+    if (run.changing.size > 0 && texts.some((sql) => own.test(sql))) no(run.config.subject.table);
+    return out;
+  }
+
+  // ----------------------------------------------------------- what changed?
+
+  private async count(client: pg.Client, sql: string): Promise<number> {
+    const n = Number((await client.query<{ n: string }>(sql)).rows[0]?.n);
+    if (!Number.isSafeInteger(n)) throw notProven();
+    return n;
+  }
+  private async sizes(client: pg.Client): Promise<Map<string, number>> {
+    const out = new Map<string, number>();
+    for (const t of (await readWorld(client)).tables.values())
+      if (t.kind !== 'view' && !t.unreadable)
+        out.set(t.name, await this.count(client, `SELECT count(*) AS n FROM ${qt(MAIN, t.name)}`));
+    return out;
+  }
+
+  /**
+   * `total_changes()` counts every row that a statement of this connection inserted, changed or deleted, also
+   * inside a trigger and by the action of a foreign key. Before the first change it is read once, with the
+   * number of rows of every table.
+   */
+  protected override async countsChanges(client: pg.Client): Promise<void> {
+    this.before = {
+      total: await this.count(client, 'SELECT total_changes() AS n'),
+      rows: await this.sizes(client),
+    };
+    if (this.session) this.session.changed = 0;
+  }
+
+  /**
+   * After the last change: SQLite has to have counted exactly the rows of the plan, and every table has to hold
+   * exactly as many rows as the plan leaves. A difference is explained only by rows that a trigger added to a
+   * table a person accepted; anything else ends with a rollback.
+   */
+  protected override watch(client: pg.Client): ReturnType<PostgresConnector['watch']> {
+    return Promise.resolve(async ({ done, effects }, accepts) => {
+      const { before, session } = this;
+      if (!before || !session) throw notProven();
+      const own = session.changed;
+      const cascades = [...effects.values()];
+      const expected = own + cascades.reduce<number>((n, x) => n + (x ?? 0), 0);
+      const found = (await this.count(client, 'SELECT total_changes() AS n')) - before.total;
+      const after = await this.sizes(client);
+      // Table by table: more or fewer rows than the plan leaves. A table that a key of the plan reaches is
+      // counted by `effects`, which does not say whether its rows went or lost a link.
+      const off: { table: string; rows: number }[] = [];
+      for (const table of new Set([...before.rows.keys(), ...after.keys()])) {
+        if (effects.has(table)) continue;
+        const rows =
+          (after.get(table) ?? 0) - (before.rows.get(table) ?? 0) + (done.get(table)?.deleted ?? 0);
+        if (rows !== 0) off.push({ table, rows });
+      }
+      if (found === expected && off.length === 0 && !cascades.includes(null)) return [];
+      const explained =
+        !cascades.includes(null) &&
+        off.length > 0 &&
+        off.every((g) => g.rows > 0) &&
+        off.reduce((n, g) => n + g.rows, 0) === found - expected;
+      const strange = off.filter((g) => !accepts(g.table));
+      if (explained && strange.length === 0)
+        return off.map((g) => ({ ...g, cause: 'trigger_table' as const }));
+      if (explained)
+        throw new EngineStop(
+          'unplanned_change',
+          `The deletion also added rows outside the plan, through a trigger: ${strange.map((g) => `${g.table} (${g.rows})`).join(', ')}. Everything was rolled back.`,
+          strange.map((g) => ({ ...g, cause: 'unplanned_change' })),
+        );
+      const tables = [
+        ...new Set([
+          ...[...done].filter(([, d]) => d.deleted + d.updated > 0).map(([t]) => t),
+          ...off.map((g) => g.table),
+        ]),
+      ].sort();
+      throw new EngineStop(
+        'unplanned_change',
+        `The deletion changed ${found} rows and the plan explains ${expected}, probably through a trigger or a cascade of: ${tables.join(', ')}. Everything was rolled back.`,
+        tables.map((table) => ({ table, cause: 'unplanned_change', rows: found - expected })),
+      );
+    });
+  }
+}

@@ -336,6 +336,8 @@ const UNSUPPORTED_PL: Readonly<Record<UnsupportedReason, string>> = {
   versioned: 'tabela zachowuje usunięte wiersze (WITH SYSTEM VERSIONING), więc dane by zostały',
   beyond:
     'wyzwalacz zapisuje do widoku, do tabeli bez transakcji albo do miejsca, którego to konto nie widzi. Co dzieje się dalej, tego program nie sprawdzi, a wycofanie tego nie cofnie, więc zatwierdzenie wyzwalacza tu nie pomaga. Zmień wyzwalacz albo wyłącz go na czas usuwania',
+  sqlite_table:
+    'tej tabeli pliku SQLite program nie zmieni: to tabela wirtualna albo jej tabela pomocnicza, tabela bez klucza i bez rowid albo tabela z kluczem obcym, którego SQLite nie umie sprawdzić',
 };
 const CASCADE_PL =
   'baza sama usunęłaby też wiersze spoza planu (ON DELETE CASCADE); najpierw przenieś lub zabezpiecz te wiersze albo zmień klucz obcy';

@@ -7,6 +7,7 @@ import { loadConnectorConfig, type LoadedConnectorConfig } from './config.js';
 import type { PiiContext } from './pii.js';
 import { MysqlConnector } from './mysql.js';
 import { PostgresConnector } from './postgres.js';
+import { SqliteConnector } from './sqlite.js';
 import type { EngineLogger } from './types.js';
 
 export interface EngineContext {
@@ -57,11 +58,14 @@ export function createPostgresConnector(
   logger?: EngineLogger,
 ): PostgresConnector {
   const { config } = ctx.connector;
-  const Engine = config.connector === 'postgres' ? PostgresConnector : MysqlConnector;
-  return new Engine({
+  const options = {
     config,
     url: requireEnv(env, config.connection.urlEnv, 'database URL'),
     pii: ctx.pii,
     ...(logger ? { logger } : {}),
-  });
+  };
+  // Never with the switch of the tests: a run of the program cannot change an SQLite file.
+  if (config.connector === 'sqlite') return new SqliteConnector(options);
+  const Engine = config.connector === 'postgres' ? PostgresConnector : MysqlConnector;
+  return new Engine(options);
 }
