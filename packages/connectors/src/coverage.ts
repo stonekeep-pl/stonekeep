@@ -1151,7 +1151,13 @@ export const systemNamePl = (connector: string, systems: Systems): string => {
     .filter(isSystem)
     .find((s) => s.connector === connector);
   const server = found?.server ?? found?.database?.server;
-  return server === 'mysql' ? 'MySQL' : server === 'mariadb' ? 'MariaDB' : connector;
+  return server === 'mysql'
+    ? 'MySQL'
+    : server === 'mariadb'
+      ? 'MariaDB'
+      : server === 'sqlite'
+        ? 'SQLite'
+        : connector;
 };
 
 /**

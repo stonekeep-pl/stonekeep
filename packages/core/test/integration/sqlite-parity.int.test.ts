@@ -51,7 +51,8 @@ afterAll(async () => {
  */
 const INET = new Set(['users.last_login_ip', 'login_events.ip_address']);
 function shown(r: DeleteResult | ExportResult): unknown {
-  const rest = { ...(r as DeleteResult), plan: undefined };
+  // `server` names the database in a report: SQLite here, nothing on PostgreSQL.
+  const rest = { ...(r as DeleteResult), plan: undefined, server: undefined };
   return JSON.parse(
     JSON.stringify({
       ...rest,

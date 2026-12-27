@@ -31,6 +31,8 @@ import { nameOfProject } from './project-name.js';
 import { CI_PACKAGE, checkedPaths, gitlabJob, planWorkflow } from './ci.js';
 import { aheadOf, fromKit, speaking, versionFor } from './hint.js';
 import { parserProblemPl } from './parser-pl.js';
+import { sqliteSeenEn, sqliteSeenPl } from './sqlite-pl.js';
+import { sqliteSigns } from './sqlite-signs.js';
 import { decisionsLeft, openLines, unknownCategoryLines } from './scan-text.js';
 import { readTemplate, type Template } from './template-config.js';
 import type { Io } from './index.js';
@@ -744,12 +746,17 @@ function init(path: string, flags: InitFlags, io: Io): number {
   const later = flags.dryRun
     ? []
     : [t.step2(shown(join(root, ROPA_FILENAME)), at), t.step4(at), t.step5(at)];
+  const sqlite = flags.dryRun ? [] : sqliteSigns(root, lang === 'en');
   const numbered = (list: readonly string[], from: number): string =>
     list.map((s, i) => `  ${from + i}. ${s}\n`).join('');
   io.stdout(
     `\n${t.next}\n${numbered(steps, 1)}` +
       (later.length > 0 ? `\n${t.later}\n${numbered(later, steps.length + 1)}` : '') +
       (flags.dryRun ? '' : `\n${t.request(at === '' ? '' : shown(root))}\n`) +
+      // Only where SQLite is seen: for every other project the text is as it was.
+      (flags.dryRun || sqlite.length === 0
+        ? ''
+        : `\n${(lang === 'en' ? sqliteSeenEn : sqliteSeenPl)(sqlite.map(printable))}\n`) +
       `\n${t.disclaimer}\n`,
   );
   return 0;

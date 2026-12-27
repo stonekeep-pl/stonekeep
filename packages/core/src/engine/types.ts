@@ -669,7 +669,7 @@ export interface DeleteResult {
   /** As in `ExportResult`: the result says nothing about any other database of the server. */
   databases?: string[];
   /** The kind of database server, when it is not PostgreSQL. */
-  server?: 'mysql' | 'mariadb';
+  server?: 'mysql' | 'mariadb' | 'sqlite';
   /**
    * Functions of the shop that this run started: in rules a value was tried against, each accepted before, and
    * on MySQL and MariaDB those whose text nobody here can read (`why: 'hidden'`).

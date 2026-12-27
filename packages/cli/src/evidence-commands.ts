@@ -23,9 +23,11 @@ export function hasLedger(connectorPath: string): boolean {
 }
 
 /** The driver for the database of this connector config. One that cannot be read is judged later. */
-export function databaseDriver(connectorPath: string): 'pg' | 'mysql2' {
+export function databaseDriver(connectorPath: string): 'pg' | 'mysql2' | 'sqlite' {
   try {
-    return loadConnectorConfig(connectorPath).config.connector === 'postgres' ? 'pg' : 'mysql2';
+    const { connector } = loadConnectorConfig(connectorPath).config;
+    // An SQLite file needs no package where Node.js has the module itself.
+    return connector === 'postgres' ? 'pg' : connector === 'sqlite' ? 'sqlite' : 'mysql2';
   } catch {
     return 'pg';
   }

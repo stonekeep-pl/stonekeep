@@ -32,7 +32,7 @@ import type { RetainedRecords, SaasConnector, SaasStep, SubjectIdentity } from '
 /** What the orchestrator needs from the database side (PostgresConnector satisfies it). */
 export interface DatabaseConnector {
   /** MySQL or MariaDB; nothing for PostgreSQL. Names the database in every text, also when it fails. */
-  readonly server?: 'mysql' | 'mariadb' | undefined;
+  readonly server?: 'mysql' | 'mariadb' | 'sqlite' | undefined;
   lookupSubject(
     subject: string,
     columns: readonly string[],
@@ -112,7 +112,7 @@ export interface ConnectorReport {
   /** Postgres plan/result (identifiers and counts only). */
   database?: DeleteResult;
   /** For the database: MySQL or MariaDB, also when there is no result. */
-  server?: 'mysql' | 'mariadb';
+  server?: 'mysql' | 'mariadb' | 'sqlite';
   steps?: SaasStep[];
   /** Why records at the service were taken for hers, and what happens to them. */
   records?: PickedRecords[];

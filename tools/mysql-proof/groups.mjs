@@ -130,4 +130,13 @@ export const LEFT_OUT = {
       'speaks the protocol of PostgreSQL itself: "lost before" and "lost after COMMIT" in mysql.int are its counterpart',
     ]),
   ),
+  ...Object.fromEntries(
+    [
+      ...at(core, ['sqlite-read', 'sqlite-parity', 'sqlite-shop', 'sqlite-write-proof']),
+      ...at('cli/test', ['sqlite-cli']),
+    ].map((f) => [
+      f,
+      'an SQLite file read through its own connector, and compared with PGlite: no MySQL or MariaDB server takes part',
+    ]),
+  ),
 };

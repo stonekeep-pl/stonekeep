@@ -290,6 +290,11 @@ export class SqliteConnector extends PostgresConnector {
     this.proved = internal.writes === PROOF;
   }
 
+  /** Results and reports name the database: a person reads "SQLite" and not the id of the connector. */
+  override get server(): 'sqlite' {
+    return 'sqlite';
+  }
+
   /** The file, checked before anything is opened: it is there, and it is a file. */
   private path(): string {
     const path = sqlitePath(this.url);
