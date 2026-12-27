@@ -1197,8 +1197,16 @@ export function groupNextActions(actions: readonly NextAction[]): NextAction[] {
   const out: NextAction[] = [];
   const at = new Map<string, number>();
   for (const a of actions) {
+    // Only what reads the same for every place: a place nobody can search, records nobody could
+    // tell apart, a missing identifier. A line that advises a command stays one for each table.
+    const same =
+      a.cause === 'out_of_reach' ||
+      a.cause === 'several_records' ||
+      a.cause === 'owner_not_confirmed' ||
+      (a.cause === undefined &&
+        (a.code === 'provide_identifier' || a.code === 'check_with_provider'));
     const key =
-      a.connector === undefined || a.resource === undefined || a.count !== undefined
+      !same || a.connector === undefined || a.resource === undefined || a.count !== undefined
         ? undefined
         : JSON.stringify([a.code, a.connector, a.cause ?? null, a.person ?? null]);
     const i = key === undefined ? undefined : at.get(key);
