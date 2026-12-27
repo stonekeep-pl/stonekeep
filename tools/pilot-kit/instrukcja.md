@@ -10,7 +10,7 @@ Nie potrzebujesz npm ani internetu. Potrzebujesz Node.js 20.19, 22.13, 24 albo n
 - **Nie usuwaj tym danych i nie wykonuj tym wniosku osoby.** Wersja pilotażowa tylko czyta projekt i pokazuje plan.
   Polecenia, które zmieniłyby bazę albo zapisały kopię danych osoby (`delete --apply`, `mask --apply`, `export -o`),
   odmówią. Jak dojść do planu, mówi rozdział 4.
-- **Nie zaczynaj od prawdziwych danych klientów.** Do pierwszej próby weź projekt bez połączenia z bazą produkcyjną.
+- **Nie zaczynaj sam od prawdziwych danych klientów.** Do pierwszej próby weź projekt bez połączenia z bazą produkcyjną.
 
 ## 1. Sprawdź, co dostałeś
 
@@ -99,10 +99,17 @@ usunięcie albo kopia. Na planie próba się kończy. `delete --apply`, `export 
 połączą się z bazą. **Wniosku osoby tym zestawem się nie wykonuje:** plan niczego nie usuwa, nie jest dowodem
 i nie zamyka wniosku. Wniosek załatw tak jak dotąd.
 
-Rób to na bazie **testowej**, czyli na kopii ze zmyślonymi danymi, nigdy na produkcyjnej. Zestaw łączy się z bazą
-{{engines}}.
+Na której bazie:
 
-1. Plik konektora mówi programowi, w której tabeli są osoby i co do nich należy. Propozycję robi z mapy danych:
+- **sam:** na bazie testowej ze zmyślonymi danymi;
+- **w godzinie umówionej z nami:** na bazie odtworzonej z kopii, na Twoim komputerze z zaszyfrowanym dyskiem, przez konto,
+  które może tylko czytać. Bazę usuwasz tego samego dnia. Kroki są na osobnej kartce „Bezpłatna godzina”;
+- **nigdy** na bazie produkcyjnej.
+
+Zestaw łączy się z bazą {{engines}}.
+
+1. Plik konektora mówi programowi, w której tabeli są osoby i co do nich należy. Propozycję robi z mapy danych, którą
+   zapisało `stonekeep init` (rozdział 3):
 
    ```
    stonekeep setup --offline
@@ -116,7 +123,7 @@ Rób to na bazie **testowej**, czyli na kopii ze zmyślonymi danymi, nigdy na pr
    Sklep WooCommerce albo PrestaShop: zamiast `setup` ustaw najpierw adres bazy (krok 2), a potem wpisz
    `stonekeep shop config`. Polecenie rozpoznaje sklep i wypisuje gotowy plik. Zapisz go jako `stonekeep.connector.yaml`.
 
-2. Adres bazy testowej program czyta ze zmiennej środowiskowej `STONEKEEP_DATABASE_URL`. W pliku go nie zapisuj.
+2. Adres tej bazy program czyta ze zmiennej środowiskowej `STONEKEEP_DATABASE_URL`. W pliku go nie zapisuj.
 
    - Windows (PowerShell): `$env:STONEKEEP_DATABASE_URL = "postgres://uzytkownik:haslo@127.0.0.1:5432/sklep_test"`
    - Linux i macOS: `export STONEKEEP_DATABASE_URL="postgres://uzytkownik:haslo@127.0.0.1:5432/sklep_test"`
@@ -132,7 +139,7 @@ Rób to na bazie **testowej**, czyli na kopii ze zmyślonymi danymi, nigdy na pr
    ```
 
 4. Znajdź klucz osoby. Klucz to wartość kolumny z `subject` w pliku
-   konektora, np. `id` w tabeli `users`. Znajdź go sam w bazie testowej, w programie, którym ją przeglądasz:
+   konektora, np. `id` w tabeli `users`. Znajdź go sam w tej bazie, w programie, którym ją przeglądasz:
 
    ```sql
    SELECT id FROM users WHERE email = 'anna@example.test';
