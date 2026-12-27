@@ -3,7 +3,7 @@
 ## Not released yet (after 0.10.0)
 
 In the order of use: the scan reads more schemas, the record of processing has two new forms, the impact assessment
-and the audit stand on them, and there is a connector for BaseLinker. The details are in
+and the audit stand on them, there is a connector for BaseLinker, and one page counts it all. The details are in
 [not-covered.md](packages/docs/not-covered.md), [dpia.md](packages/docs/dpia.md) and
 [audyt.md](packages/docs/audyt.md); the example of the last two is `examples/sklep-rumianek`.
 
@@ -130,6 +130,28 @@ and the audit stand on them, and there is a connector for BaseLinker. The detail
 - **Before you enter the token:** it opens every method of the account, the writing ones too; BaseLinker describes no
   token that only reads. The connector sends three reading methods, and a test fails on any other name.
   `contract-check.mjs baselinker` reads with an invented address and changes nothing.
+
+### `stonekeep statystyki`: what the program stopped and what waits for people, in Polish
+
+- **One page about one or several projects.** What needs somebody now with the next step, what the program stopped and
+  what became of it, what is known about the data, recipients, requests of persons, risk, audit and survey. A filter of
+  project and period works without a script. `--json` gives the same numbers. See
+  [statystyki.md](packages/docs/statystyki.md); the example is `examples/statystyki`.
+- **Nothing is collected while people work.** The numbers come from the files of the project and from its local git
+  history. Past changes are judged again by the present version, by the rules of each version and its date, and the page
+  says so; results that `stonekeep pr` wrote then are shown apart. A missing source is "brak danych" with the command
+  that gives it, never a zero. No score, no percent of compliance, no text that a person typed, no number of a case and
+  no name of a file.
+- Requests are read from a folder (`--wnioski`, by default `stonekeep-wnioski`): reports of `stonekeep delete` and case
+  files. Exports are not opened. The impact assessment, the audit and the survey are read by their own commands.
+- The history is read in a few starts of git: 21 changes of the example took 37.6 s before and 8.5 s after, with the
+  same result for every change.
+
+### Review of changes
+
+- **A call named in the same change is one line.** A change that adds a call and writes into `flows.targets` who that is
+  was listed twice. Now there is one line under the new name with what the code holds beside it, unless the other line
+  is stricter: an outside host that the change calls the company's own service still stops grave data.
 
 ## 0.10.0 (2026-12-25)
 

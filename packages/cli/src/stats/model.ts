@@ -1,0 +1,1304 @@
+/**
+ * The numbers of `stonekeep statystyki`, counted from what a project already has on the disk: its files of
+ * today and its local git history. Nothing is collected while people work and nothing is sent.
+ *
+ * Three rules hold for every number. A source that is missing is said to be missing, with the command that
+ * would give it, and is never a zero. A number counted now from old commits says so: it is what this
+ * version of the program says about them, not what somebody saw then. And nothing here is text that a
+ * person typed: no purpose, no reason, no commit message, no name of a file of the project. Identifiers of
+ * the schema, names of recipients from the settings, roles and days only.
+ */
+import { existsSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+  CHANGE_POLICY_FILENAME,
+  POLICY_FILENAME,
+  SPECIAL_CATEGORIES,
+  VERSION,
+  addDays,
+  changeSubject,
+  changeTitle,
+  check,
+  dataCategoryLabel,
+  dateInZone,
+  daysUntil,
+  decisionDates,
+  git,
+  gitFailed,
+  isUndetermined,
+  loadConfig,
+  openPastTree,
+  parseChangePolicy,
+  parseJsonText,
+  pathInRepository,
+  printable,
+  readDataMap,
+  readOwnBytes,
+  readPolicy,
+  type ChangeItem,
+  type ChangePolicy,
+  type ChangeReview,
+  type CheckResult,
+  type DataMap,
+  type DataPolicy,
+} from '@stonekeep/core';
+import { compareRevisions } from '../changes.js';
+import { nameOfProject } from '../project-name.js';
+import {
+  auditOf,
+  declaredOf,
+  dpiaOf,
+  requestsOf,
+  sameName,
+  surveyOf,
+  type AuditStats,
+  type DeclaredRecipients,
+  type DpiaStats,
+  type RequestStats,
+  type SurveyStats,
+} from './sources.js';
+
+/** A source that is not there. `command`: what would give the numbers. */
+export interface Missing {
+  missing: true;
+  why: string;
+  command?: string | undefined;
+}
+export const isMissing = (x: unknown): x is Missing =>
+  typeof x === 'object' && x !== null && (x as { missing?: unknown }).missing === true;
+
+/** What is known about the data at one moment. Counts of fields, never a field's content. */
+export interface DataState {
+  /** Fields with personal data that the schema has: those of the map that still exist and those outside it. */
+  fields: number;
+  inMap: number;
+  outsideMap: number;
+  byCategory: Record<string, number>;
+  /** Fields of the special categories (Art. 9 GDPR), as the map names them. */
+  special: number;
+  /** Tables that hold at least one such field. */
+  tables: number;
+  tablesRead: number;
+  columnsRead: number;
+  /** Columns whose name does not say whether they are about a person. */
+  questions: number;
+  tablesNotAssessed: number;
+  /** Of the fields in the map: with an answer in stonekeep.policy.yaml. */
+  withPurpose: number;
+  withOwner: number;
+  withRetention: number;
+  /** With a purpose and an owner. */
+  decided: number;
+  /** Schema files that could not be read: the counts above may lack their fields. */
+  unreadSchemaFiles: number;
+}
+
+export interface Point {
+  date: string;
+  commit: string;
+  tags: string[];
+  state: DataState;
+}
+
+export type Outcome = 'stopped' | 'asked' | 'clean' | 'incomplete';
+/** Where a field goes, in the classes the program knows. */
+export type Target =
+  'ai' | 'log' | 'analytics' | 'external' | 'own' | 'storage' | 'export' | 'unknown' | 'none';
+/** What became of a thing that was stopped or asked about, as the files of today say. */
+export type Fate = 'removed' | 'accepted' | 'mapped' | 'open' | 'untracked';
+
+export interface ItemRecord {
+  decision: 'block' | 'review';
+  kind: string;
+  /** The title of the kind, in the words of `stonekeep pr`. */
+  title: string;
+  /** The field and where it goes, in the words of `stonekeep pr`. */
+  subject: string;
+  fieldId: string;
+  category?: string | undefined;
+  target: Target;
+  recipient?: string | undefined;
+  /** Which rule decided, in words. */
+  rule: string;
+  fate: Fate;
+  /** The day of the version in which that was first seen. */
+  fateOn?: string | undefined;
+  /** For `accepted` by an exception: who answers and until when. */
+  acceptedBy?: { owner: string; until: string } | undefined;
+}
+
+export interface ChangeRecord {
+  commit: string;
+  /** The version it was compared with: `stonekeep pr --base <this>` shows what came since. */
+  base: string;
+  date: string;
+  tags: string[];
+  outcome: Outcome;
+  items: ItemRecord[];
+  /** Changes that were only shown. */
+  shown: number;
+  /** New columns whose name does not settle what they hold. */
+  newQuestions: number;
+}
+
+export interface Tally {
+  checked: number;
+  clean: number;
+  asked: number;
+  stopped: number;
+  incomplete: number;
+}
+
+export interface PeriodStats {
+  key: '30' | '90' | 'all';
+  label: string;
+  from: string;
+  to: string;
+  changes:
+    | Missing
+    | (Tally & {
+        /** The period of the same length before this one, when the history reaches it. */
+        previous?: (Tally & { from: string; to: string }) | undefined;
+        stoppedThings: number;
+        askedThings: number;
+        fates: Record<Fate, number>;
+        byCategory: Record<string, number>;
+        byTarget: Partial<Record<Target, number>>;
+        byRule: Record<string, number>;
+      });
+  /** The fields at the start of the period, where a point of the history says it. */
+  dataBefore?: { date: string; fields: number; decided: number; special: number } | undefined;
+  /** Decisions written into stonekeep.policy.yaml in the period, from `git blame`. */
+  answers: Missing | { written: number };
+}
+
+export interface WaitingGroup {
+  kind:
+    | 'stopped-open'
+    | 'review-overdue'
+    | 'exception-ended'
+    | 'unmapped'
+    | 'undecided'
+    | 'question'
+    | 'unread-schema'
+    | 'review-soon'
+    | 'exception-soon'
+    | 'request-overdue'
+    | 'request-soon'
+    | 'finding-overdue'
+    | 'measure-overdue'
+    | 'dpia-stale'
+    | 'audit-stale';
+  level: 'now' | 'soon';
+  title: string;
+  /** One line per thing: an identifier with what is missing, a day, a role. */
+  items: {
+    text: string;
+    owner?: string | undefined;
+    due?: string | undefined;
+    since?: string | undefined;
+  }[];
+  /** What to do, as a sentence; `command` is what to type. */
+  next: string;
+  command?: string | undefined;
+}
+
+export interface CollectedReviews {
+  files: number;
+  /** Files that are no result of `stonekeep pr` of a version this program knows. Named on the terminal. */
+  leftOut: number;
+  undated: number;
+  tally: Tally;
+  from?: string | undefined;
+  to?: string | undefined;
+  stoppedThings: number;
+}
+
+export interface HistoryFacts {
+  /** Commits of the main line in the window, with a parent or not. */
+  commits: number;
+  from: string;
+  to: string;
+  /** Changes judged again, and how many of the window that is. */
+  replayed: number;
+  changesInWindow: number;
+  /** Versions that could not be read or compared. */
+  failed: number;
+  shallow: boolean;
+  /** The window or the time ended before the history did. */
+  cut: 'none' | 'count' | 'time';
+  /** How long the history took. Left out where the result has to be the same on every run. */
+  ms?: number | undefined;
+  /** Files changed and not committed: `today` sees them, the history does not. */
+  dirty: boolean;
+}
+
+export interface ProjectStats {
+  id: string;
+  name: string;
+  /** The state of the files on the disk. */
+  today: Missing | DataState;
+  history: Missing | HistoryFacts;
+  points: Point[];
+  /** Past changes judged now by this version of the program. Never mixed with `collected`. */
+  replayed: ChangeRecord[];
+  /** Results that `stonekeep pr` wrote when the changes were made, when a folder keeps them. */
+  collected: Missing | CollectedReviews;
+  waiting: Missing | WaitingGroup[];
+  /** Who can get which fields in the newest commit. */
+  recipients:
+    | Missing
+    | {
+        name: string;
+        fields: number;
+        since?: string | undefined;
+        /** The record of processing names it. Absent where there is no record or for the log. */
+        inRecord?: boolean | undefined;
+      }[];
+  periods: PeriodStats[];
+  /** Requests of persons, from the reports and case files in a folder of the project. */
+  requests: Missing | RequestStats;
+  /** Recipients the record of processing names: what was declared, beside what the code does. */
+  declared: Missing | DeclaredRecipients;
+  dpia: Missing | DpiaStats;
+  audit: Missing | AuditStats;
+  survey: Missing | SurveyStats;
+  notes: string[];
+}
+
+export interface Statistics {
+  version: 1;
+  kind: 'stonekeep-statistics';
+  program: string;
+  asOf: string;
+  windowMonths: number;
+  limits: { changes: number; seconds: number };
+  projects: ProjectStats[];
+}
+
+export interface CollectOptions {
+  today: string;
+  windowMonths: number;
+  maxChanges: number;
+  /** When the work has to end, as `Date.now()`. */
+  deadline: number;
+  /** Ask git every question anew: for the test that the answers kept in memory are the same. */
+  plainGit?: boolean | undefined;
+  /** Write how long it took into the result. */
+  timed: boolean;
+  reviewsFolder: string;
+  /** The folder in the project with reports of requests and case files. */
+  requestsFolder: string;
+  /** Names of input files that were left out go here, never into the result. */
+  warn: (line: string) => void;
+}
+
+const HIDDEN_ROLE = 'osoba wpisana w zasadach (nie pokazano)';
+/**
+ * A role as the rules name it. The files ask for a role, and somebody may have typed a person: a text with
+ * an address, a long number or two capitalised words in a row is not shown.
+ */
+export function roleShown(text: string | undefined): string | undefined {
+  const t = printable(text ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (t === '') return undefined;
+  if (/@|\d{5,}/.test(t) || /\p{Lu}[\p{Ll}]+[\s-]+\p{Lu}[\p{Ll}]+/u.test(t) || t.length > 60)
+    return HIDDEN_ROLE;
+  return t;
+}
+
+const TAG_SHOWN = /^(?:v|wydanie-)?\d[\w.-]{0,18}$/i;
+const id = (text: string): string => printable(text).slice(0, 120);
+const answered = (text: string | undefined): boolean =>
+  text !== undefined && text.trim() !== '' && !isUndetermined(text);
+
+export function dataState(
+  checked: CheckResult,
+  map: DataMap,
+  policy: DataPolicy | undefined,
+): DataState {
+  const stale = new Set(checked.stale.map((f) => f.id));
+  const mapped = map.fields.filter((f) => !stale.has(f.id));
+  const all = [...mapped, ...checked.unmapped];
+  const byCategory: Record<string, number> = {};
+  for (const f of all) byCategory[f.category] = (byCategory[f.category] ?? 0) + 1;
+  const decision = (fieldId: string) => policy?.fields[fieldId];
+  const count = (has: (fieldId: string) => boolean): number =>
+    mapped.filter((f) => has(f.id)).length;
+  return {
+    fields: all.length,
+    inMap: mapped.length,
+    outsideMap: checked.unmapped.length,
+    byCategory: Object.fromEntries(Object.entries(byCategory).sort(([a], [b]) => (a < b ? -1 : 1))),
+    special: all.filter((f) => SPECIAL_CATEGORIES.has(f.category)).length,
+    tables: new Set(all.map((f) => f.id.slice(0, f.id.length - f.field.length - 1))).size,
+    tablesRead: new Set(
+      checked.identities.map((f) => f.id.slice(0, f.id.length - f.field.length - 1)),
+    ).size,
+    columnsRead: checked.identities.length,
+    questions: checked.toCheck.length,
+    tablesNotAssessed: checked.notAssessed.length,
+    withPurpose: count((f) => answered(decision(f)?.purpose)),
+    withOwner: count((f) => answered(decision(f)?.owner)),
+    withRetention: count((f) => answered(decision(f)?.retention)),
+    decided: count((f) => answered(decision(f)?.purpose) && answered(decision(f)?.owner)),
+    unreadSchemaFiles: checked.incomplete.length,
+  };
+}
+
+interface DiskState {
+  checked: CheckResult;
+  map: DataMap;
+  policy: DataPolicy | undefined;
+}
+
+/** The files of one folder, read as `stonekeep check` reads them. Throws what that command would say. */
+function readFolder(root: string): DiskState | Missing {
+  const config = loadConfig(root);
+  if (!existsSync(config.datamapPath))
+    return {
+      missing: true,
+      why: 'projekt nie ma mapy danych',
+      command: 'stonekeep scan',
+    };
+  const map = readDataMap(config.datamapPath);
+  const checked = check(config, map, { allowIncomplete: true });
+  const policyFile = join(config.root, POLICY_FILENAME);
+  const policy = existsSync(policyFile) ? readPolicy(policyFile) : undefined;
+  return { checked, map, policy };
+}
+
+const TARGET_OF = (i: ChangeItem): Target =>
+  i.ai
+    ? 'ai'
+    : i.sink === undefined
+      ? 'none'
+      : i.sink === 'log' || i.sink === 'analytics' || i.sink === 'external' || i.sink === 'own'
+        ? i.sink
+        : i.sink === 'storage' || i.sink === 'export'
+          ? i.sink
+          : 'unknown';
+
+/** Which rule gave the decision, in words. Ids of rules are the client's own labels. */
+function ruleWords(i: ChangeItem): string {
+  const v = i.accepted.because === i.because ? i.accepted : i.proposed;
+  if (i.kind === 'unmapped-field') return 'pole poza mapą danych';
+  if (v.grave === true && i.decision === 'block')
+    return 'dane tej wagi nie idą do nowego odbiorcy bez zapisanej decyzji';
+  if (i.because.startsWith('stonekeep.policy.yaml:'))
+    return `reguła „${id(i.because.slice(i.because.indexOf(':') + 1))}” w ${POLICY_FILENAME}`;
+  if (i.because === i.kind) return `zasada dla: ${changeTitle(i.kind).toLowerCase()}`;
+  return `zakaz klienta „${id(i.because)}”`;
+}
+
+const SHORT_CATEGORY: Readonly<Record<string, string>> = {
+  contact: 'dane kontaktowe',
+  identity: 'dane identyfikacyjne',
+  location: 'dane adresowe',
+  government_id: 'numery i dokumenty',
+  health: 'dane o zdrowiu',
+  financial: 'dane finansowe',
+  credential: 'dane logowania',
+  demographic: 'dane demograficzne',
+  special_category: 'szczególne kategorie',
+  other: 'inne dane o osobie',
+};
+/** A category in two words, for lists. Its full name with examples stands once, in the table of categories. */
+export const categoryShort = (category: string): string =>
+  SHORT_CATEGORY[category] ??
+  dataCategoryLabel('pl', category)
+    .replace(/\s*\(.*$/, '')
+    .toLowerCase();
+
+/** The words of `stonekeep pr` for a thing, with the short name of its category. */
+function shortSubject(i: ChangeItem): string {
+  const words = changeSubject(i);
+  return i.category === undefined
+    ? words
+    : words.replace(` (${dataCategoryLabel('pl', i.category)})`, ` (${categoryShort(i.category)})`);
+}
+
+function recordOf(commit: Commit, review: ChangeReview): ChangeRecord {
+  const judged = review.items.filter((i) => i.decision !== 'show');
+  return {
+    commit: commit.id.slice(0, 10),
+    base: (commit.parent ?? '').slice(0, 10),
+    date: commit.date,
+    tags: commit.tags,
+    outcome:
+      review.decision === 'block'
+        ? 'stopped'
+        : !review.complete
+          ? 'incomplete'
+          : review.decision === 'review'
+            ? 'asked'
+            : 'clean',
+    items: judged.map((i) => ({
+      decision: i.decision === 'block' ? 'block' : 'review',
+      kind: i.kind,
+      title: changeTitle(i.kind),
+      subject: shortSubject(i),
+      fieldId: id(i.fieldId),
+      ...(i.category !== undefined && !i.unassessed && { category: i.category }),
+      target: TARGET_OF(i),
+      ...(i.recipient !== undefined && { recipient: id(i.recipient) }),
+      rule: ruleWords(i),
+      fate: 'untracked',
+    })),
+    shown: review.items.length - judged.length,
+    newQuestions: review.unchecked.filter(
+      (u) => u.isNew && (u.kind === 'field' || u.kind === 'table'),
+    ).length,
+  };
+}
+
+interface Commit {
+  id: string;
+  parent?: string | undefined;
+  date: string;
+  tags: string[];
+}
+
+const text = (out: Buffer): string => out.toString('utf8');
+
+/** The main line of the history inside the window, newest first. */
+function listCommits(
+  root: string,
+  since: string,
+  max: number,
+): { commits: Commit[]; shallow: boolean; more: boolean; dirty: boolean } | Missing {
+  if (pathInRepository(root) === undefined)
+    return {
+      missing: true,
+      why: 'folder nie jest repozytorium git, więc nie ma historii do policzenia',
+      command: 'git init',
+    };
+  const log = git(root, [
+    'log',
+    '--first-parent',
+    `--format=%H%x1f%P%x1f%cI%x1f%D`,
+    '-n',
+    String(max + 1),
+    `--since=${since}T00:00:00`,
+    'HEAD',
+    '--',
+    '.',
+  ]);
+  if (gitFailed(log))
+    return {
+      missing: true,
+      why: /does not have any commits|bad revision|unknown revision/.test(log.stderr)
+        ? 'repozytorium nie ma jeszcze żadnej zapisanej wersji (commita)'
+        : 'git nie odczytał historii tego repozytorium',
+      command: 'git log',
+    };
+  const commits: Commit[] = [];
+  for (const row of text(log).split('\n')) {
+    const [hash = '', parents = '', when = '', refs = ''] = row.split('\x1f');
+    if (!/^[0-9a-f]{40,64}$/.test(hash)) continue;
+    let date: string;
+    try {
+      date = dateInZone(new Date(when).toISOString());
+    } catch {
+      continue;
+    }
+    const parent = parents.split(' ')[0];
+    commits.push({
+      id: hash,
+      ...(parent ? { parent } : {}),
+      date,
+      tags: refs
+        .split(', ')
+        .filter((r) => r.startsWith('tag: '))
+        .map((r) => r.slice(5))
+        .filter((t) => TAG_SHOWN.test(t)),
+    });
+  }
+  if (commits.length === 0)
+    return {
+      missing: true,
+      why: `w ostatnich miesiącach nie ma w historii żadnej wersji tego folderu (od ${since})`,
+    };
+  const shallow = git(root, ['rev-parse', '--is-shallow-repository']);
+  const status = git(root, ['status', '--porcelain', '--', '.']);
+  return {
+    commits: commits.slice(0, max),
+    more: commits.length > max,
+    shallow: !gitFailed(shallow) && text(shallow).trim() === 'true',
+    dirty: !gitFailed(status) && text(status).trim() !== '',
+  };
+}
+
+/** What one judged version held, as far as the fate of an earlier thing needs it. */
+interface Snap {
+  date: string;
+  /** Recipient ('' is the log) -> fields it can get. */
+  receives: Map<string, Set<string>>;
+  fields: Set<string>;
+  unmapped: Set<string>;
+  decided: Set<string>;
+}
+
+function snapOf(date: string, review: ChangeReview, state: DiskState): Snap {
+  const stale = new Set(state.checked.stale.map((f) => f.id));
+  const mapped = state.map.fields.filter((f) => !stale.has(f.id)).map((f) => f.id);
+  const unmapped = state.checked.unmapped.map((f) => id(f.id));
+  return {
+    date,
+    receives: new Map(
+      review.receives.map((r) => [
+        r.recipient === null ? '' : id(r.recipient),
+        new Set(r.fields.map(id)),
+      ]),
+    ),
+    fields: new Set([...mapped.map(id), ...unmapped]),
+    unmapped: new Set(unmapped),
+    decided: new Set(
+      mapped
+        .filter((f) => {
+          const d = state.policy?.fields[f];
+          return answered(d?.purpose) && answered(d?.owner);
+        })
+        .map(id),
+    ),
+  };
+}
+
+const sameThing = (
+  a: { fieldId: string; recipient?: string | undefined },
+  b: ChangeItem,
+): boolean =>
+  a.fieldId === id(b.fieldId) &&
+  (a.recipient ?? '') === (b.recipient === undefined ? '' : id(b.recipient));
+
+const LEAVES = /^(?:new-recipient|new-ai-transfer|new-path|new-place|masking-removed)$/;
+
+/**
+ * What became of the things of past changes, read from the versions after each of them and from the rules
+ * of today. `records` and `snaps` are in the same order, oldest first.
+ */
+function settleFates(
+  records: ChangeRecord[],
+  snaps: readonly Snap[],
+  newest: ChangeReview | undefined,
+  policy: DataPolicy | undefined,
+  rules: ChangePolicy | undefined,
+  today: string,
+): void {
+  const problems =
+    newest === undefined
+      ? undefined
+      : [...newest.history.problems, ...newest.items.filter((i) => i.decision === 'block')];
+  records.forEach((record, k) => {
+    const later = snaps.slice(k + 1);
+    for (const item of record.items) {
+      if (item.target !== 'none') {
+        if (!LEAVES.test(item.kind)) continue;
+        const gone = later.find(
+          (s) => s.receives.get(item.recipient ?? '')?.has(item.fieldId) !== true,
+        );
+        if (gone !== undefined) {
+          item.fate = 'removed';
+          item.fateOn = gone.date;
+        } else if (problems === undefined) continue;
+        else if (problems.some((p) => sameThing(item, p))) item.fate = 'open';
+        else if (item.decision === 'block') {
+          item.fate = 'accepted';
+          const e = rules?.exceptions.find(
+            (x) =>
+              id(x.field) === item.fieldId &&
+              (x.recipient === undefined || id(x.recipient) === item.recipient) &&
+              x.expiresOn >= today,
+          );
+          const owner = roleShown(e?.owner);
+          if (e !== undefined && owner !== undefined)
+            item.acceptedBy = { owner, until: e.expiresOn };
+        } else if (decidedRecipient(policy, item)) item.fate = 'accepted';
+        continue;
+      }
+      if (item.kind !== 'new-field' && item.kind !== 'unmapped-field') continue;
+      item.fate = 'open';
+      for (const s of later) {
+        if (!s.fields.has(item.fieldId)) item.fate = 'removed';
+        else if (item.kind === 'unmapped-field' && !s.unmapped.has(item.fieldId))
+          item.fate = 'mapped';
+        else if (item.kind === 'new-field' && s.decided.has(item.fieldId)) item.fate = 'accepted';
+        else continue;
+        item.fateOn = s.date;
+        break;
+      }
+    }
+  });
+}
+
+/** The answers name this recipient for this field: somebody wrote that it may get it. */
+function decidedRecipient(policy: DataPolicy | undefined, item: ItemRecord): boolean {
+  const d = Object.entries(policy?.fields ?? {}).find(([k]) => id(k) === item.fieldId)?.[1];
+  return (d?.recipients ?? []).some((r) => id(r) === item.recipient);
+}
+
+const tallyOf = (records: readonly { outcome: Outcome }[]): Tally => ({
+  checked: records.length,
+  clean: records.filter((r) => r.outcome === 'clean').length,
+  asked: records.filter((r) => r.outcome === 'asked').length,
+  stopped: records.filter((r) => r.outcome === 'stopped').length,
+  incomplete: records.filter((r) => r.outcome === 'incomplete').length,
+});
+
+const within = (date: string, from: string, to: string): boolean => date > from && date <= to;
+
+function periodsOf(
+  today: string,
+  history: Missing | HistoryFacts,
+  records: readonly ChangeRecord[],
+  points: readonly Point[],
+  written: Missing | (string | null)[],
+): PeriodStats[] {
+  const start = isMissing(history) ? today : addDays(history.from, -1);
+  const spans: [PeriodStats['key'], string, string][] = [
+    ['30', 'ostatnie 30 dni', addDays(today, -30)],
+    ['90', 'ostatnie 90 dni', addDays(today, -90)],
+    ['all', 'cały policzony okres', start],
+  ];
+  return spans.map(([key, label, from]): PeriodStats => {
+    const inside = records.filter((r) => within(r.date, from, today));
+    const items = inside.flatMap((r) => r.items);
+    const blocked = items.filter((i) => i.decision === 'block');
+    const days = daysUntil(today, from);
+    const before = addDays(from, -days);
+    const reaches =
+      !isMissing(history) &&
+      key !== 'all' &&
+      history.from <= addDays(before, 1) &&
+      history.cut === 'none';
+    const tallyBy = <K extends string>(of: (i: ItemRecord) => K | undefined): Record<K, number> => {
+      const out: Partial<Record<K, number>> = {};
+      for (const i of blocked) {
+        const k = of(i);
+        if (k !== undefined) out[k] = (out[k] ?? 0) + 1;
+      }
+      return out as Record<K, number>;
+    };
+    const fates: Record<Fate, number> = {
+      removed: 0,
+      accepted: 0,
+      mapped: 0,
+      open: 0,
+      untracked: 0,
+    };
+    for (const i of blocked) fates[i.fate]++;
+    const then = [...points].reverse().find((p) => p.date <= from);
+    return {
+      key,
+      label,
+      from: addDays(from, 1),
+      to: today,
+      changes: isMissing(history)
+        ? history
+        : {
+            ...tallyOf(inside),
+            ...(reaches && {
+              previous: {
+                ...tallyOf(records.filter((r) => within(r.date, before, from))),
+                from: addDays(before, 1),
+                to: from,
+              },
+            }),
+            stoppedThings: blocked.length,
+            askedThings: items.length - blocked.length,
+            fates,
+            byCategory: tallyBy((i) => i.category),
+            byTarget: tallyBy((i) => i.target),
+            byRule: tallyBy((i) => i.rule),
+          },
+      ...(then !== undefined &&
+        key !== 'all' && {
+          dataBefore: {
+            date: then.date,
+            fields: then.state.fields,
+            decided: then.state.decided,
+            special: then.state.special,
+          },
+        }),
+      answers: isMissing(written)
+        ? written
+        : { written: written.filter((d) => d !== null && within(d, from, today)).length },
+    };
+  });
+}
+
+function waitingOf(
+  disk: DiskState,
+  rules: ChangePolicy | undefined,
+  records: readonly ChangeRecord[],
+  today: string,
+): WaitingGroup[] {
+  const out: WaitingGroup[] = [];
+  const { checked, map, policy } = disk;
+  const stale = new Set(checked.stale.map((f) => f.id));
+  const mapped = map.fields.filter((f) => !stale.has(f.id));
+
+  const open = records.flatMap((r) =>
+    r.items.filter((i) => i.decision === 'block' && i.fate === 'open').map((i) => ({ r, i })),
+  );
+  if (open.length > 0)
+    out.push({
+      kind: 'stopped-open',
+      level: 'now',
+      title: 'Zatrzymane przez program i nadal w kodzie, bez zapisanej decyzji',
+      items: open.map(({ r, i }) => ({ text: `${i.subject}: ${i.rule}`, since: r.date })),
+      next: `Usuń pole z tego miejsca w kodzie albo zapisz decyzję klienta jako wyjątek w ${CHANGE_POLICY_FILENAME} (pole, odbiorca, osoba odpowiedzialna, powód i termin). Polecenie porównuje dzisiejszy kod z wersją sprzed najstarszej z tych zmian, więc pokazuje każdą z nich.`,
+      // the version before the oldest of them: compared with it, each is still new
+      command: `stonekeep pr --base ${open[0]?.r.base ?? 'HEAD~1'}`,
+    });
+
+  const overdue = Object.entries(policy?.fields ?? {})
+    .filter(([, d]) => d.reviewBy !== undefined && d.reviewBy < today)
+    .sort(([, a], [, b]) => ((a.reviewBy ?? '') < (b.reviewBy ?? '') ? -1 : 1));
+  if (overdue.length > 0)
+    out.push({
+      kind: 'review-overdue',
+      level: 'now',
+      title: 'Decyzje po terminie przeglądu',
+      items: overdue.map(([field, d]) => ({
+        text: id(field),
+        owner: roleShown(d.owner),
+        due: d.reviewBy,
+      })),
+      next: `Osoba odpowiedzialna czyta decyzję jeszcze raz i wpisuje nowy termin (reviewBy) w ${POLICY_FILENAME}.`,
+      command: 'stonekeep check',
+    });
+
+  const ended = [
+    ...(policy?.exceptions ?? []).map((e) => ({
+      field: e.field,
+      owner: e.approvedBy,
+      on: e.expiresOn,
+      file: POLICY_FILENAME,
+    })),
+    ...(rules?.exceptions ?? []).map((e) => ({
+      field: e.recipient === undefined ? e.field : `${e.field} → ${e.recipient}`,
+      owner: e.owner,
+      on: e.expiresOn,
+      file: CHANGE_POLICY_FILENAME,
+    })),
+  ].sort((a, b) => (a.on < b.on ? -1 : 1));
+  const past = ended.filter((e) => e.on < today);
+  if (past.length > 0)
+    out.push({
+      kind: 'exception-ended',
+      level: 'now',
+      title: 'Wyjątki, których termin minął',
+      items: past.map((e) => ({ text: id(e.field), owner: roleShown(e.owner), due: e.on })),
+      next: 'Zasada znów obowiązuje. Osoba, która przyjęła wyjątek, przedłuża go z nowym terminem albo dane przestają tam trafiać.',
+      command: 'stonekeep pr --base HEAD~1',
+    });
+
+  if (checked.unmapped.length > 0)
+    out.push({
+      kind: 'unmapped',
+      level: 'now',
+      title: 'Pola z danymi osobowymi, których nie ma w mapie danych',
+      items: checked.unmapped.map((f) => ({ text: id(f.id) })),
+      next: 'Odśwież mapę i dodaj ją do repozytorium razem ze zmianą.',
+      command: 'stonekeep scan',
+    });
+
+  const undecided = mapped
+    .map((f) => {
+      const d = policy?.fields[f.id];
+      const lacks = [
+        ...(answered(d?.purpose) ? [] : ['celu']),
+        ...(answered(d?.owner) ? [] : ['osoby odpowiedzialnej']),
+      ];
+      return { f, d, lacks };
+    })
+    .filter((x) => x.lacks.length > 0);
+  if (undecided.length > 0)
+    out.push({
+      kind: 'undecided',
+      level: 'now',
+      title: 'Pola bez zapisanego celu albo osoby odpowiedzialnej',
+      items: undecided.map(({ f, d, lacks }) => ({
+        text: `${id(f.id)}: brak ${lacks.join(' i ')}`,
+        owner: roleShown(answered(d?.owner) ? d?.owner : undefined),
+        since: records.find((r) =>
+          r.items.some((i) => i.kind === 'new-field' && i.fieldId === id(f.id)),
+        )?.date,
+      })),
+      next: `Osoba odpowiedzialna za dane wpisuje cel i właściciela każdego pola w ${POLICY_FILENAME}.`,
+      command: policy === undefined ? 'stonekeep policy --init' : undefined,
+    });
+
+  const questions = [
+    ...checked.toCheck.map((f) => ({ text: `pole ${id(f.id)}` })),
+    ...checked.notAssessed.map((t) => ({ text: `tabela ${id(t.table)}` })),
+  ];
+  if (questions.length > 0)
+    out.push({
+      kind: 'question',
+      level: 'now',
+      title: 'Kolumny i tabele, których nazwa nie mówi, czy są o ludziach',
+      items: questions,
+      next: 'Programista rozstrzyga je tabelami: polecenie pokazuje gotowy wpis do ustawień.',
+      command: 'stonekeep scan --dry-run --pytania',
+    });
+
+  if (checked.incomplete.length > 0)
+    out.push({
+      kind: 'unread-schema',
+      level: 'now',
+      title: 'Pliki schematu, których nie udało się odczytać',
+      items: [{ text: `plików: ${checked.incomplete.length}; liczby pól mogą być za małe` }],
+      next: 'Polecenie wymienia te pliki i mówi, dlaczego ich nie odczytało.',
+      command: 'stonekeep check',
+    });
+
+  const soon = addDays(today, 30);
+  const reviews = Object.entries(policy?.fields ?? {})
+    .filter(([, d]) => d.reviewBy !== undefined && d.reviewBy >= today && d.reviewBy <= soon)
+    .sort(([, a], [, b]) => ((a.reviewBy ?? '') < (b.reviewBy ?? '') ? -1 : 1));
+  if (reviews.length > 0)
+    out.push({
+      kind: 'review-soon',
+      level: 'soon',
+      title: 'Decyzje do przeglądu w ciągu 30 dni',
+      items: reviews.map(([field, d]) => ({
+        text: id(field),
+        owner: roleShown(d.owner),
+        due: d.reviewBy,
+      })),
+      next: `Termin (reviewBy) jest w ${POLICY_FILENAME}.`,
+    });
+  const ending = ended.filter((e) => e.on >= today && e.on <= soon);
+  if (ending.length > 0)
+    out.push({
+      kind: 'exception-soon',
+      level: 'soon',
+      title: 'Wyjątki, które kończą się w ciągu 30 dni',
+      items: ending.map((e) => ({ text: id(e.field), owner: roleShown(e.owner), due: e.on })),
+      next: 'Po terminie zasada znów obowiązuje.',
+    });
+  return out;
+}
+
+/** Results of `stonekeep pr --format json` that a folder keeps, by the day in the name of each file. */
+function collectedOf(
+  folder: string,
+  command: string,
+  warn: (line: string) => void,
+): Missing | CollectedReviews {
+  const none: Missing = {
+    missing: true,
+    why: 'projekt nie zapisuje wyników stonekeep pr, więc nie wiadomo, co program powiedział wtedy, gdy zmiany powstawały',
+    command,
+  };
+  if (!statSync(folder, { throwIfNoEntry: false })?.isDirectory()) return none;
+  const names = readdirSync(folder)
+    .filter((n) => n.toLowerCase().endsWith('.json'))
+    .sort();
+  if (names.length === 0) return none;
+  const seen: { outcome: Outcome; date?: string | undefined; blocked: number }[] = [];
+  let leftOut = 0;
+  for (const name of names) {
+    let review: Partial<ChangeReview>;
+    try {
+      review = parseJsonText(
+        readOwnBytes(join(folder, name)).toString('utf8'),
+      ) as Partial<ChangeReview>;
+    } catch {
+      review = {};
+    }
+    if (
+      review.kind !== 'change-review' ||
+      review.version !== 1 ||
+      !Array.isArray(review.items) ||
+      typeof review.complete !== 'boolean'
+    ) {
+      leftOut++;
+      warn(
+        `pominięto ${printable(name)}: to nie jest wynik „stonekeep pr --format json” w wersji, którą ten program zna, albo plik jest uszkodzony`,
+      );
+      continue;
+    }
+    const day = /^(\d{4}-\d{2}-\d{2})(?!\d)/.exec(name)?.[1];
+    seen.push({
+      outcome:
+        review.decision === 'block'
+          ? 'stopped'
+          : !review.complete
+            ? 'incomplete'
+            : review.decision === 'review'
+              ? 'asked'
+              : 'clean',
+      date: day,
+      blocked: review.items.filter((i) => (i as Partial<ChangeItem>).decision === 'block').length,
+    });
+  }
+  const dated = seen.flatMap((s) => (s.date === undefined ? [] : [s.date])).sort();
+  return {
+    files: seen.length,
+    leftOut,
+    undated: seen.length - dated.length,
+    tally: tallyOf(seen),
+    from: dated[0],
+    to: dated.at(-1),
+    stoppedThings: seen.reduce((n, s) => n + s.blocked, 0),
+  };
+}
+
+const slugOf = (index: number): string => `p${index + 1}`;
+
+/** Everything about one project. Never throws for a broken file: it names what is missing. */
+/** What the reports, the assessment and the audit leave for a person, each with its day and role. */
+function waitingOfSources(
+  requests: Missing | RequestStats,
+  assessment: Missing | DpiaStats,
+  findings: Missing | AuditStats,
+): WaitingGroup[] {
+  const out: WaitingGroup[] = [];
+  if (!isMissing(requests) && !isMissing(requests.cases)) {
+    const late = requests.cases.due.filter((d) => d.daysLeft < 0);
+    const soon = requests.cases.due.filter((d) => d.daysLeft >= 0 && d.daysLeft <= 7);
+    if (late.length > 0)
+      out.push({
+        kind: 'request-overdue',
+        level: 'now',
+        title: 'Wnioski osób po terminie odpowiedzi',
+        items: late.map((d) => ({ text: 'wniosek bez ostatecznej odpowiedzi', due: d.on })),
+        next: 'Osoba prowadząca sprawę wysyła odpowiedź i zapisuje ją w pliku sprawy. Polecenie pokazuje, co w raporcie przebiegu jest jeszcze otwarte.',
+        command: 'stonekeep request-status --report <raport.json>',
+      });
+    if (soon.length > 0)
+      out.push({
+        kind: 'request-soon',
+        level: 'soon',
+        title: 'Wnioski osób z terminem w ciągu 7 dni',
+        items: soon.map((d) => ({ text: 'wniosek otwarty', due: d.on })),
+        next: 'Termin jest w pliku sprawy.',
+        command: 'stonekeep request-status --report <raport.json>',
+      });
+  }
+  if (!isMissing(findings) && findings.late.length > 0)
+    out.push({
+      kind: 'finding-overdue',
+      level: 'now',
+      title: 'Działania po audycie po terminie',
+      items: findings.late.map((f) => ({
+        text: `działanie naprawcze, waga: ${SEVERITY_PL[f.severity] ?? 'nieznana'}`,
+        due: f.due,
+        owner: f.owner,
+      })),
+      next: 'Osoba odpowiedzialna wykonuje działanie, a ktoś inny przyjmuje je na podstawie dowodu; albo termin zostaje zmieniony z powodem.',
+      command: 'stonekeep audyt sprawdz',
+    });
+  if (!isMissing(findings) && findings.answers !== undefined && findings.answers.stale > 0)
+    out.push({
+      kind: 'audit-stale',
+      level: 'now',
+      title: 'Odpowiedzi w audycie do ponownego przejrzenia po zmianie w projekcie',
+      items: findings.answers.staleIds.map((id) => ({ text: id })),
+      next: 'Polecenie pokazuje przy każdym punkcie, co się zmieniło; nowa ocena: stonekeep audyt ocen <punkt>, a gdy odpowiedź nadal jest prawdziwa: stonekeep audyt potwierdz <punkt> --role <rola>.',
+      command: 'stonekeep audyt sprawdz',
+    });
+  if (!isMissing(assessment)) {
+    const late = assessment.measures.filter((m) => m.overdue);
+    if (late.length > 0)
+      out.push({
+        kind: 'measure-overdue',
+        level: 'now',
+        title: 'Środki z oceny skutków po terminie',
+        items: late.map((m) => ({
+          text: 'środek ograniczający ryzyko',
+          due: m.due,
+          owner: m.owner,
+        })),
+        next: 'Osoba odpowiedzialna wdraża środek albo zapisuje nowy termin. Do tego czasu ryzyko jest takie jak dziś, a nie takie jak po środkach.',
+        command: 'stonekeep dpia sprawdz',
+      });
+    if (assessment.stale > 0)
+      out.push({
+        kind: 'dpia-stale',
+        level: 'now',
+        title: 'Odpowiedzi w ocenie skutków, które pliki projektu wyprzedziły',
+        items: assessment.staleKeys.map((key) => ({ text: key })),
+        next: 'Polecenie pokazuje, co się zmieniło przy każdej z nich; osoba, która ją pisała, potwierdza ją albo pisze od nowa.',
+        command: 'stonekeep dpia sprawdz',
+      });
+  }
+  return out;
+}
+const SEVERITY_PL: Readonly<Record<string, string>> = {
+  duza: 'duża',
+  srednia: 'średnia',
+  mala: 'mała',
+};
+
+const shownRole = (text: string): string => roleShown(text) ?? 'nie wpisano';
+
+export async function collectProject(
+  root: string,
+  index: number,
+  o: CollectOptions,
+): Promise<ProjectStats> {
+  const notes: string[] = [];
+  let name = `projekt ${index + 1}`;
+  let today: Missing | DataState;
+  let disk: DiskState | undefined;
+  const broken = (error: unknown, what: string): Missing => {
+    o.warn(`${what}: ${error instanceof Error ? (error.message.split('\n')[0] ?? '') : ''}`);
+    return {
+      missing: true,
+      why: `${what} nie dały się odczytać; szczegóły wypisano w terminalu`,
+      command: 'stonekeep check',
+    };
+  };
+  try {
+    name = id(nameOfProject(loadConfig(root)).name);
+    const read = readFolder(root);
+    if (isMissing(read)) today = read;
+    else {
+      disk = read;
+      today = dataState(read.checked, read.map, read.policy);
+    }
+  } catch (error) {
+    today = broken(error, 'pliki projektu');
+  }
+
+  let rules: ChangePolicy | undefined;
+  const rulesFile = join(root, CHANGE_POLICY_FILENAME);
+  if (existsSync(rulesFile))
+    try {
+      rules = parseChangePolicy(readOwnBytes(rulesFile).toString('utf8'), CHANGE_POLICY_FILENAME);
+    } catch (error) {
+      o.warn(
+        `${CHANGE_POLICY_FILENAME}: ${error instanceof Error ? (error.message.split('\n')[0] ?? '') : ''}`,
+      );
+      notes.push(
+        `Plik ${CHANGE_POLICY_FILENAME} jest uszkodzony, więc pominięto wyjątki i ich terminy. Szczegóły wypisano w terminalu.`,
+      );
+    }
+
+  // --- the history ---------------------------------------------------------------------------------
+  const started = Date.now();
+  const since = addDays(o.today, -Math.round(o.windowMonths * 30.44));
+  const listed = listCommits(root, since, 2000);
+  let history: Missing | HistoryFacts;
+  const points: Point[] = [];
+  const replayed: ChangeRecord[] = [];
+  let newest: { review: ChangeReview; state: DiskState } | undefined;
+  /** Who got anything in each judged version, oldest first once the walk is over. */
+  const snaps: Snap[] = [];
+  if (isMissing(listed)) history = listed;
+  else {
+    const { commits } = listed;
+    const withParent = commits.filter((c) => c.parent !== undefined);
+    const judged = new Set(withParent.slice(0, o.maxChanges).map((c) => c.id));
+    // the last version of each month, so that the trend reaches further back than the judged changes
+    const monthEnds = new Set<string>();
+    const months = new Set<string>();
+    for (const c of commits) {
+      const month = c.date.slice(0, 7);
+      if (!months.has(month)) monthEnds.add(c.id);
+      months.add(month);
+    }
+    // a release is a point too: the newest ones, so that a project of many tags stays within its time
+    const tagged = new Set(
+      commits
+        .filter((c) => c.tags.length > 0)
+        .slice(0, 24)
+        .map((c) => c.id),
+    );
+    const wanted = commits.filter(
+      (c) => judged.has(c.id) || monthEnds.has(c.id) || tagged.has(c.id),
+    );
+    let failed = 0;
+    let cut: HistoryFacts['cut'] =
+      withParent.length > o.maxChanges || listed.more ? 'count' : 'none';
+    const sub = pathInRepository(root) ?? '';
+    const tree = openPastTree(root, { plain: o.plainGit === true });
+    if ('stderr' in tree)
+      history = { missing: true, why: 'git nie odczytał historii tego repozytorium' };
+    else {
+      let done = 0;
+      try {
+        // the whole history in a few starts of git; where that fails, git is asked commit by commit
+        tree.readAhead(wanted.flatMap((c) => (c.parent === undefined ? [c.id] : [c.id, c.parent])));
+        for (const c of wanted) {
+          const left = o.deadline - Date.now();
+          if (left <= 0) {
+            cut = 'time';
+            break;
+          }
+          const shown = tree.show(c.id, left);
+          if (shown !== undefined) {
+            if (Date.now() >= o.deadline) {
+              cut = 'time';
+              break;
+            }
+            failed++;
+            continue;
+          }
+          const folder = sub === '' ? tree.top : join(tree.top, ...sub.split('/'));
+          try {
+            let state: DiskState | Missing;
+            if (judged.has(c.id) && c.parent !== undefined) {
+              const compared = await compareRevisions(folder, { base: c.parent, today: c.date });
+              state = {
+                checked: compared.checked,
+                map: compared.review.head.map,
+                policy: compared.review.head.policy,
+              };
+              replayed.push(recordOf(c, compared.changes));
+              snaps.push(snapOf(c.date, compared.changes, state));
+              if (c === commits[0]) newest = { review: compared.changes, state };
+              done++;
+            } else state = readFolder(folder);
+            if (!isMissing(state))
+              points.push({
+                date: c.date,
+                commit: c.id.slice(0, 10),
+                tags: c.tags,
+                state: dataState(state.checked, state.map, state.policy),
+              });
+          } catch {
+            // that version cannot be read by this program: named as a count, never guessed
+            failed++;
+          }
+        }
+      } finally {
+        tree.close();
+      }
+      points.reverse();
+      replayed.reverse();
+      snaps.reverse();
+      history = {
+        commits: commits.length,
+        from: commits.at(-1)?.date ?? o.today,
+        to: commits[0]?.date ?? o.today,
+        replayed: done,
+        changesInWindow: withParent.length,
+        failed,
+        shallow: listed.shallow,
+        cut,
+        ...(o.timed && { ms: Date.now() - started }),
+        dirty: listed.dirty,
+      };
+      if (cut !== 'none' && replayed.length > 0) history.from = replayed[0]?.date ?? history.from;
+    }
+  }
+  settleFates(replayed, snaps, newest?.review, disk?.policy, rules, o.today);
+
+  let written: Missing | (string | null)[];
+  try {
+    written =
+      disk?.policy === undefined
+        ? {
+            missing: true,
+            why: `projekt nie ma pliku ${POLICY_FILENAME}`,
+            command: 'stonekeep policy --init',
+          }
+        : isMissing(history)
+          ? history
+          : [...decisionDates(root).values()];
+  } catch {
+    written = { missing: true, why: 'git nie odczytał historii pliku z decyzjami' };
+  }
+
+  // a recipient that the oldest judged version already had is older than the window says
+  const firstSeen = new Map<string, string | undefined>();
+  snaps.forEach((snap, i) => {
+    for (const n of snap.receives.keys())
+      if (!firstSeen.has(n)) firstSeen.set(n, i === 0 ? undefined : snap.date);
+  });
+  const requests = requestsOf(join(root, o.requestsFolder), o.requestsFolder, o.today, o.warn);
+  let assessment: Missing | DpiaStats;
+  try {
+    assessment = dpiaOf(root, loadConfig(root).datamapPath, o.today, shownRole, o.warn);
+  } catch (error) {
+    assessment = broken(error, 'ustawienia projektu');
+  }
+  const findings = auditOf(root, o.today, shownRole, o.warn);
+  const record = declaredOf(root, o.warn);
+  const inRecord = (name: string): boolean | undefined =>
+    isMissing(record) ? undefined : record.names.has(sameName(name));
+  const fromSources = waitingOfSources(requests, assessment, findings);
+  const fromFiles: Missing | WaitingGroup[] =
+    disk === undefined ? (today as Missing) : waitingOf(disk, rules, replayed, o.today);
+  const order = (groups: WaitingGroup[]): WaitingGroup[] => [
+    ...groups.filter((g) => g.level === 'now'),
+    ...groups.filter((g) => g.level === 'soon'),
+  ];
+  return {
+    id: slugOf(index),
+    name,
+    today,
+    history,
+    points,
+    replayed,
+    collected: collectedOf(
+      join(root, o.reviewsFolder),
+      `stonekeep pr --base origin/main --zapisz json=${o.reviewsFolder}/<data>-<wersja>.json`,
+      o.warn,
+    ),
+    waiting: isMissing(fromFiles)
+      ? fromSources.length > 0
+        ? order(fromSources)
+        : fromFiles
+      : order([...fromSources, ...fromFiles]),
+    recipients:
+      newest === undefined
+        ? {
+            missing: true,
+            why: isMissing(history)
+              ? history.why
+              : 'najnowszej wersji nie udało się porównać z poprzednią',
+            command: 'stonekeep pr --base HEAD~1',
+          }
+        : newest.review.receives.map((r) => ({
+            name: r.recipient === null ? 'dziennik aplikacji' : id(r.recipient),
+            fields: r.fields.length,
+            since: firstSeen.get(r.recipient === null ? '' : id(r.recipient)),
+            ...(r.recipient !== null &&
+              inRecord(r.recipient) !== undefined && { inRecord: inRecord(r.recipient) }),
+          })),
+    periods: periodsOf(o.today, history, replayed, points, written),
+    requests,
+    declared: isMissing(record)
+      ? record
+      : {
+          named: record.named,
+          activities: record.activities,
+          toFill: record.toFill,
+          transfers: record.transfers,
+        },
+    dpia: assessment,
+    audit: findings,
+    survey: surveyOf(root, `${o.today}T12:00:00.000Z`, o.warn),
+    notes,
+  };
+}
+
+export async function collect(
+  roots: readonly string[],
+  o: Omit<CollectOptions, 'deadline'> & { seconds: number },
+): Promise<Statistics> {
+  const end = Date.now() + o.seconds * 1000;
+  const projects: ProjectStats[] = [];
+  for (const [i, root] of roots.entries()) {
+    // each project gets its share of the time that is left, so the first cannot use it all
+    // whole milliseconds: git takes no half of one as its limit
+    const deadline = Math.floor(Date.now() + Math.max(0, end - Date.now()) / (roots.length - i));
+    projects.push(await collectProject(root, i, { ...o, deadline }));
+  }
+  return {
+    version: 1,
+    kind: 'stonekeep-statistics',
+    program: VERSION,
+    asOf: o.today,
+    windowMonths: o.windowMonths,
+    limits: { changes: o.maxChanges, seconds: o.seconds },
+    projects,
+  };
+}

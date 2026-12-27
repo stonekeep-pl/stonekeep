@@ -812,8 +812,17 @@ describe('a constant that the settings explain', () => {
     expect(await to(files, { 'stonekeep.config.json': settings(partner) })).toEqual([
       'review new-recipient Partner',
     ]);
-    // the declaration that comes with the change says nothing yet
-    expect(await to({ ...files, 'stonekeep.config.json': settings(partner) })).toContain(ASKED);
+    // the declaration that comes with the change hides nothing: one question, under the new name, and
+    // the host that the code holds stays beside it
+    const withName = { ...files, 'stonekeep.config.json': settings(partner) };
+    expect(await to(withName)).toEqual(['review new-recipient Partner']);
+    const { items } = await (await shop({ ...own }, withName)).review();
+    expect(items.filter((i) => i.kind === 'new-recipient').map((i) => i.inCode)).toEqual([
+      'api.partner.example',
+    ]);
+    expect((await (await shop({ ...own }, withName)).run('pr', '--base', 'main')).out).toContain(
+      '„Partner” (w kodzie: „api.partner.example”)',
+    );
     expect(
       await to({ ...adresy('process.env.CRM_URL!'), 'src/a.ts': imported + send('t: k.telefon') }),
     ).toEqual(['review new-recipient CRM']);

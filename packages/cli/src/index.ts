@@ -732,7 +732,16 @@ export const COMMAND_NAMES: readonly string[] = [
   ...['shop', 'sklep', 'help'],
 ];
 
-const REPOSITORY_COMMANDS = new Set(['pr', 'zmiany', 'wydanie', 'release', 'report', 'init']);
+const REPOSITORY_COMMANDS = new Set([
+  'pr',
+  'zmiany',
+  'wydanie',
+  'release',
+  'report',
+  'init',
+  'statystyki',
+  'stats',
+]);
 /** Every option of the commands that do not parse their own arguments. The help has to name each. */
 export const OPTIONS = {
   config: { type: 'string', short: 'c' },
@@ -890,6 +899,10 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
   if (argv[0] === 'wydanie' || argv[0] === 'release') {
     const { runReleaseCommand } = await import('./release-command.js');
     return runReleaseCommand(argv.slice(1), io);
+  }
+  if (argv[0] === 'statystyki' || argv[0] === 'stats') {
+    const { runStatisticsCommand } = await import('./statystyki-command.js');
+    return runStatisticsCommand(argv.slice(1), io);
   }
   if (argv[0] === 'panel') {
     const { runPanelCommand } = await import('./panel-command.js');

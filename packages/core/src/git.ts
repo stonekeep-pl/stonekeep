@@ -25,6 +25,7 @@ import {
 } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { StonekeepError } from './errors.js';
+import { answerFromPast, readPastObjects, type PastObjects } from './past-objects.js';
 import { makeTemporary, removeTemporary, sweepTemporary } from './temp-folders.js';
 
 const MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
@@ -198,12 +199,17 @@ function linkedGitDir(dotGit: string, folder: string): string | undefined {
   return undefined;
 }
 
+/** Folders of ours that hold the files of an earlier commit, see `openPastTree`. No `.git` lies in them. */
+const pastTrees = new Map<string, Repository>();
+
 /**
  * The repository of a folder, found without asking git: only a `.git` folder or file counts, never a folder
  * laid out as a repository by itself. Undefined outside of any.
  */
 function repositoryOf(root: string): Repository | undefined {
   for (let folder = resolve(root); ; folder = dirname(folder)) {
+    const past = pastTrees.get(folder);
+    if (past !== undefined) return past;
     const dotGit = join(folder, '.git');
     const found = lstatSync(dotGit, { throwIfNoEntry: false });
     if (found?.isDirectory()) {
@@ -412,7 +418,15 @@ interface Prepared {
   folder: string;
   /** Answers about refs and commits; in a run they cannot change, so each question is asked once. */
   answers?: Map<string, Buffer | GitFailure>;
+  /**
+   * For a working tree of the program itself (`openPastTree`): nobody else writes there, so between two
+   * commits every question has one answer, and the objects read ahead answer most of them.
+   */
+  past?: { head: string; objects?: PastObjects | undefined; quick: boolean };
 }
+
+/** The git folders of the working trees of `openPastTree`, each kept until its tree is closed. */
+const pastRuns = new Map<string, Prepared>();
 
 /** Questions whose answer depends only on the refs and objects of the run, not on the working tree. */
 const SETTLED = new Set(['rev-parse', 'merge-base', 'ls-tree']);
@@ -566,7 +580,7 @@ export function git(
   if (place === undefined)
     return { stderr: 'fatal: not a git repository (or any of the parent directories): .git' };
   const key = `${place.gitDir}\0${place.top}`;
-  let own = held.current?.get(key);
+  let own = pastRuns.get(key) ?? held.current?.get(key);
   const once = own === undefined && held.current === undefined;
   if (own === undefined) {
     const made = prepare(place);
@@ -575,8 +589,16 @@ export function git(
     if (held.current) held.current.set(key, { ...own, answers: new Map() });
     own = held.current?.get(key) ?? own;
   }
+  const past = own.past?.quick === true ? own.past : undefined;
+  if (past?.objects !== undefined) {
+    const answer = answerFromPast(past.objects, past.head, args, input);
+    if (answer !== undefined) return answer;
+  }
+  // a fresh tree of one commit holds no file that git does not know
+  if (past !== undefined && input === undefined && args[0] === 'ls-files' && args[1] === '--others')
+    return Buffer.alloc(0);
   const question =
-    own.answers && input === undefined && SETTLED.has(args[0] ?? '')
+    own.answers && input === undefined && (past !== undefined || SETTLED.has(args[0] ?? ''))
       ? `${root}\0${args.join('\0')}`
       : undefined;
   const known = question === undefined ? undefined : own.answers?.get(question);
@@ -649,4 +671,93 @@ function run(args: readonly string[], options: RunOptions): Buffer | GitFailure 
     }
     return { stderr: e.stderr?.toString('utf8').trim() ?? '' };
   }
+}
+
+/** The files of earlier commits of a repository, one commit at a time, in a folder of the program. */
+export interface PastTree {
+  /** The top of the working tree with the files. The repository itself is never written to. */
+  top: string;
+  /** Puts the files of this commit there, in place of those of the commit before. */
+  show(commit: string, limitMs?: number): GitFailure | undefined;
+  /**
+   * Reads these commits ahead, in a few starts of git for all of them, so that questions about them are
+   * answered from memory. Best effort: false when they were not read, and then git is asked as before.
+   */
+  readAhead(commits: readonly string[]): boolean;
+  close(): void;
+}
+
+/**
+ * A working tree of our own for commands that read a project as it was at an earlier commit and need git
+ * to answer there too (what changed since the parent, the rules of the base). The folder and a git folder
+ * with HEAD and an index are temporary; the objects, the refs and the config are those of the repository,
+ * read once when the tree is opened and never written. Moving to the next commit rewrites only the
+ * changed files.
+ *
+ * `plain` asks git every question anew, as a command in a real working tree does: for the test that the
+ * answers from memory are the same.
+ */
+export function openPastTree(
+  root: string,
+  options: { plain?: boolean } = {},
+): PastTree | GitFailure {
+  const place = repositoryOf(resolve(root));
+  if (place === undefined)
+    return { stderr: 'fatal: not a git repository (or any of the parent directories): .git' };
+  const top = resolve(makeTemporary('stonekeep-base-'));
+  const stand = makeTemporary('stonekeep-git-');
+  const repo: Repository = { top, gitDir: stand, common: place.common };
+  const key = `${repo.gitDir}\0${repo.top}`;
+  writeFileSync(join(stand, 'HEAD'), `${'0'.repeat(40)}\n`);
+  pastTrees.set(top, repo);
+  let made: Prepared | undefined;
+  const ready = (): Prepared | GitFailure => {
+    if (made !== undefined) return made;
+    const fresh = prepare(repo);
+    if (broken(fresh)) return fresh;
+    made = { ...fresh, answers: new Map(), past: { head: '', quick: options.plain !== true } };
+    pastRuns.set(key, made);
+    return made;
+  };
+  return {
+    top,
+    show(commit, limitMs = GIT_LIMIT_MS) {
+      if (!/^[0-9a-f]{40,64}$/.test(commit)) return { stderr: 'not a full commit id' };
+      const own = ready();
+      if (broken(own)) return own;
+      // the answers were those of the commit before; where the tree stands does not change
+      for (const question of own.answers?.keys() ?? [])
+        if (!question.endsWith('\0rev-parse\0--show-toplevel')) own.answers?.delete(question);
+      if (own.past) own.past.head = '';
+      const out = run([...own.args, '--no-pager', 'read-tree', '-u', '--reset', commit], {
+        env: own.env,
+        cwd: own.folder,
+        limitMs,
+      });
+      if (failed(out)) return out;
+      writeFileSync(join(own.folder, 'HEAD'), `${commit}\n`);
+      if (own.past) own.past.head = commit;
+      return undefined;
+    },
+    readAhead(commits) {
+      const own = ready();
+      if (broken(own) || own.past === undefined || !own.past.quick) return false;
+      own.past.objects = readPastObjects((args, input) => {
+        const out = run([...own.args, '--no-pager', ...args], {
+          env: own.env,
+          cwd: own.folder,
+          input,
+        });
+        return failed(out) ? undefined : out;
+      }, commits);
+      return own.past.objects !== undefined;
+    },
+    close() {
+      if (made !== undefined) removeTemporary(made.folder);
+      pastRuns.delete(key);
+      pastTrees.delete(top);
+      removeTemporary(top);
+      removeTemporary(stand);
+    },
+  };
 }
