@@ -79,14 +79,7 @@ const OCENY_BQ = [
   'wystawil.imie_i_nazwisko',
   'wystawiono',
 ];
-const ADRES_PRISMA = [
-  'ulica',
-  'nrDomu',
-  'kodPocztowy',
-  'miasto',
-  'geo.szerokosc',
-  'geo.dlugosc',
-];
+const ADRES_PRISMA = ['ulica', 'nrDomu', 'kodPocztowy', 'miasto', 'geo.szerokosc', 'geo.dlugosc'];
 const under = (prefix: string, names: readonly string[]): string[] =>
   names.map((n) => `${prefix}${n}`);
 
@@ -269,16 +262,7 @@ const SETS: Record<string, Record<'dev' | 'held', Truth>> = {
         ],
         sesje: ['token', 'klient_id', 'adres_ip', 'przegladarka', 'wygasa'],
         ustawienia: ['klucz', 'wartosc', 'zmienil'],
-        faktury: [
-          'id',
-          'zamowienie_id',
-          'nip',
-          'nazwa_nabywcy',
-          'netto',
-          'vat',
-          'brutto',
-          'plik',
-        ],
+        faktury: ['id', 'zamowienie_id', 'nip', 'nazwa_nabywcy', 'netto', 'vat', 'brutto', 'plik'],
         opinie: ['id', 'klient_id', 'autor', 'tresc', 'ocena'],
         opinie_szukaj: ['tresc', 'autor'],
         opinie_szukaj_data: ['id', 'block'],
@@ -894,23 +878,20 @@ const PARTS: readonly ('dev' | 'held')[] =
   ONLY === 'dev' || ONLY === 'held' ? [ONLY] : ['dev', 'held'];
 
 describe.each(Object.keys(SETS))('%s', (kind) => {
-  it.each(PARTS)(
-    '%s: every field found once, none invented, every unread place named',
-    (part) => {
-      const { got, m } = run(kind, part);
-      measured[`${kind}/${part}`] = m;
-      if (MEASURE !== undefined) {
-        writeFileSync(MEASURE, JSON.stringify(measured, null, 1));
-        return;
-      }
-      expect(m.missed).toEqual([]);
-      expect(m.wrong).toEqual([]);
-      expect(m.found).toBe(`${SIZES[kind]?.[part] ?? 0} of ${SIZES[kind]?.[part] ?? 0}`);
-      expect(m.notNamed).toEqual([]);
-      expect(m.wrongComments).toEqual([]);
-      expect(m.otherSource).toEqual([]);
-      expect(got.incomplete).toEqual([]);
-      expect(new Set(got.ids).size).toBe(got.ids.length);
-    },
-  );
+  it.each(PARTS)('%s: every field found once, none invented, every unread place named', (part) => {
+    const { got, m } = run(kind, part);
+    measured[`${kind}/${part}`] = m;
+    if (MEASURE !== undefined) {
+      writeFileSync(MEASURE, JSON.stringify(measured, null, 1));
+      return;
+    }
+    expect(m.missed).toEqual([]);
+    expect(m.wrong).toEqual([]);
+    expect(m.found).toBe(`${SIZES[kind]?.[part] ?? 0} of ${SIZES[kind]?.[part] ?? 0}`);
+    expect(m.notNamed).toEqual([]);
+    expect(m.wrongComments).toEqual([]);
+    expect(m.otherSource).toEqual([]);
+    expect(got.incomplete).toEqual([]);
+    expect(new Set(got.ids).size).toBe(got.ids.length);
+  });
 });
