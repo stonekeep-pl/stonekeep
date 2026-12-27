@@ -253,7 +253,8 @@ saas:
     contacts = [{ contactId: 'k1', email: 'anna@example.test', name: 'Anna Testowa' }];
     const r = await run(...ALL);
     expect(r.code).toBe(2);
-    expect(r.stderr).toContain('stonekeep uslugi zatwierdz moj-crm');
+    // on Windows the program writes its own name as stonekeep.cmd
+    expect(r.stderr).toMatch(/stonekeep(\.cmd)? uslugi zatwierdz moj-crm/);
     expect(r.stderr).not.toContain('demo-key-not-real');
     expect(existsSync(file)).toBe(false);
   });
@@ -274,12 +275,13 @@ saas:
     use(own);
     contacts = [{ contactId: 'k1', email: 'anna@example.test', name: 'Anna Testowa' }];
     const r = await runWith(['tak'], ...ALL);
-    // the approval stands: the second run asks nobody
-    expect((await run(...ALL)).code).toBe(4);
     expect(r.code).toBe(4);
     expect(r.stdout).toContain('moj-crm');
     expect(r.stdout).toContain('To własna definicja usługi, dopisana przez użytkownika');
     expect(saved()).toMatchObject({ complete: false, providers: [{ state: 'copied' }] });
+    // the approval stands: a second run without a terminal is not refused
+    for (const f of [zip, file]) rmSync(f, { force: true });
+    expect((await run(...ALL)).code).toBe(4);
   });
 
   it.each([

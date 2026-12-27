@@ -103,11 +103,16 @@ async function check(files: readonly string[], io: Io): Promise<number> {
           `  Sekret we wpisie: env:${c.ownSecretPrefix(id)}KEY (nazwa zmiennej musi zaczynać się od ${c.ownSecretPrefix(id)}).\n` +
           `  Zanim usługa zadziała, zatwierdź ją w terminalu: ${c.approveCommand(id)}\n`,
       );
+      if (verdict.warningsPl.length > 0) {
+        io.stdout('  Uwagi (opis przechodzi, ale sprawdź, czy o to chodziło):\n');
+        for (const w of verdict.warningsPl) io.stdout(`  - ${w}\n`);
+      }
       continue;
     }
     if (code === 0) code = 1;
     io.stdout(`${shown}: błędów: ${problems.length}\n`);
     for (const p of problems) io.stdout(`  - ${c.oneLine(p)}\n`);
+    if (verdict.notePl !== undefined) io.stdout(`  ${verdict.notePl}\n`);
   }
   return code;
 }

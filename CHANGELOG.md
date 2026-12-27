@@ -7,6 +7,25 @@ and the audit stand on them, there is a connector for BaseLinker, and one page c
 [not-covered.md](packages/docs/not-covered.md), [dpia.md](packages/docs/dpia.md) and
 [audyt.md](packages/docs/audyt.md); the example of the last two is `examples/sklep-rumianek`.
 
+### Services of a project: approval, exact answers
+
+- **An own service runs only after a person on this computer approved it.** A cloned project could describe a service
+  of its own, name any secret of this computer in `stonekeep.connector.yaml` and have it sent, with a person's address,
+  to a host it chose, already in a dry run. Now `delete` and `export` refuse such a service until
+  `stonekeep uslugi zatwierdz <id>` was answered with a yes in a terminal. The approval lies outside the project, is
+  tied to the description file, the entry and the folder, and shows the address, the names of the secrets and the data
+  that go there. **Breaking for own services:** the secret has to be a variable named `USLUGA_<ID>_...`; `file:` and
+  other variables are refused.
+- **A shop on its own domain has to be named outside the project** also for the described services: WooCommerce, and
+  IdoSell or Livespace outside `idosell.com` and `livespace.io`, need `STONEKEEP_TRUSTED_HOSTS`. BaseLinker joins the
+  same rule.
+- "Nobody found" is said only for the documented form of an empty answer. A 404 without the documented body, a record
+  without a readable address, an error inside a 200 and a total that differs from what was read end as "nie wiadomo,
+  sprawdź ręcznie". `export` no longer prints "nie ma danych tej osoby".
+- Texts of a description must be one line; addresses are compared composed and with the domain in ASCII; a miss for a
+  nine-digit number says that it was read as a Polish one.
+- New command `stonekeep uslugi sprawdz <plik>`: the check of a description, with what each field allows.
+
 ### The check of a change in a project without a schema
 
 - `stonekeep pr` judges the code of a service, plugin or front end that has no schema of its own, by names, with or
