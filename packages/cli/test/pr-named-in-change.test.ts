@@ -149,6 +149,45 @@ describe('a call that the same change names in flows.targets', () => {
     120_000,
   );
 
+  const LINE = 'body: JSON.stringify({ pesel: rows[0].pesel }) });';
+  it('two addresses at one line with the same name: both are told', async () => {
+    const files = {
+      'src/raty.ts': code(
+        `${FROM_SERVER}\nconst ODRA_URL = 'https://${SECOND}/v1';\nconst WARTA_URL = process.env.WARTA_URL ?? '';`,
+      ).replace(
+        LINE,
+        `${LINE} await fetch(ODRA_URL, { method: 'POST', ${LINE} await fetch(WARTA_URL, { method: 'POST', ${LINE}`,
+      ),
+    };
+    const { code: exit, lines } = await review(files, {
+      RATY_URL: { name: 'Partner', kind: 'external_service' },
+      ODRA_URL: { name: 'Partner', kind: 'external_service' },
+      WARTA_URL: { name: 'Partner', kind: 'external_service' },
+    });
+    for (const address of ['RATY_URL', SECOND, 'WARTA_URL'])
+      expect(lines.join('\n')).toContain(address);
+    expect(exit).toBe(1);
+  }, 120_000);
+
+  it.each(['external_service', 'ai_service'])(
+    'a constant named like the AI service at the line of a call of that service (%s): two lines',
+    async (kind) => {
+      const files = {
+        'src/raty.ts': `import OpenAI from 'openai';\nconst openai = new OpenAI();\n${code(
+          FROM_SERVER,
+        ).replace(
+          LINE,
+          `${LINE} await openai.chat.completions.create({ model: 'm', messages: [{ role: 'user', content: rows[0].pesel }] });`,
+        )}`,
+      };
+      const { code: exit, lines } = await review(files, { RATY_URL: { name: 'openai', kind } });
+      expect(lines.filter((l) => l.includes('usługi AI')).length).toBeGreaterThan(0);
+      expect(lines.filter((l) => l.includes('Nowy odbiorca danych')).join()).toContain('RATY_URL');
+      expect(exit).toBe(1);
+    },
+    120_000,
+  );
+
   it('another recipient at the same line keeps its own line', async () => {
     const { lines } = await review(
       {

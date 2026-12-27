@@ -134,7 +134,9 @@ type Raw = Subject &
  * A call that this change both adds and names in the settings is found twice: as the settings of the base
  * see it (a constant, a host) and under its new name. One of the two lines stays: the named one, unless
  * the other is stricter. The named line keeps what the code itself holds (`w kodzie: …`), so a name
- * that nobody has accepted yet hides no address. A host that the change calls the company's own service
+ * that nobody has accepted yet hides no address: a line can hold one of them, so a second address with
+ * the same name keeps its own line, and so does a call of another kind (a constant that is named like the
+ * AI service beside a call of that service). A host that the change calls the company's own service
  * still stops grave data, and that line says which host; the new name is in the line about the changed
  * settings.
  */
@@ -152,7 +154,7 @@ function oncePerCall(items: ChangeItem[], named: Readonly<Record<string, string>
     const twin = items.find(
       (i) =>
         i !== plain &&
-        WAYS.has(i.kind) &&
+        i.kind === plain.kind &&
         i.fieldId === plain.fieldId &&
         i.location?.file === plain.location?.file &&
         i.location?.line === plain.location?.line &&
@@ -161,6 +163,8 @@ function oncePerCall(items: ChangeItem[], named: Readonly<Record<string, string>
         recipientKey(i.recipient) === recipientKey(name),
     );
     if (twin === undefined || dropped.has(twin)) continue;
+    const shown = held.get(twin) ?? twin.inCode;
+    if (shown !== undefined && shown !== plain.recipient) continue;
     if (stricter(twin.decision, plain.decision) !== twin.decision) dropped.add(twin);
     else {
       dropped.add(plain);
