@@ -1198,6 +1198,21 @@ PostgreSQL, MySQL and MariaDB.
   account, a search for an invented address) and needs `STONEKEEP_CONTRACT_<SERVICE>_ACCOUNT=test`.
 - See [integracje.md](packages/docs/integracje.md).
 
+### PayU as its sandbox answers, and a dialog for test accounts
+
+- **PayU was checked against its real sandbox on 27 December 2026**, on the public point of sale of its documentation:
+  an invented customer, no order, no card. Six assumptions held after the repairs below, ten were not checked. The
+  deletion of a real card token was not seen.
+- **A customer without BLIK tokens no longer keeps a request open.** PayU leaves `blikTokens` out when there are none,
+  as in the example of its page on stored cards; that was read as "unknown". Left out beside a list of cards it now
+  means none; anything else in its place, or an answer without the list of cards, is still unknown.
+- PayU gives a token also for a customer it does not know, and refuses the deletion of a token that is not hers with 403. The assumptions, the check and the stand-ins say so.
+- **`node packages/connectors/scripts/sprawdz-konta.mjs`**, in Polish, for a person who does not program: asks for the
+  service (PayU, Przelewy24, Fakturownia, BaseLinker) and the key, hides the key, keeps it in memory only and runs the
+  contract check on a test account. Without a terminal it calls nothing. The steps for each service, and how to close
+  the account: [konta-testowe.md](packages/docs/konta-testowe.md).
+- InPost ShipX has a sandbox at an address of its own; the check does not call it, and now says so.
+
 ### `stonekeep statystyki`: what the program stopped and what waits for people, in Polish
 
 - **One page about one or several projects.** What needs somebody now with the next step, what the program stopped and
