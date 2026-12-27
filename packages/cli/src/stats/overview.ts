@@ -430,6 +430,7 @@ export const PANEL_CSS = `
 .kbrak{margin:4px 0 6px}
 .kbrak b{display:inline-block;font:600 13px/1.2 Consolas,"Liberation Mono",Menlo,monospace;letter-spacing:.06em;text-transform:uppercase;border:1px dashed currentColor;padding:5px 8px;background:repeating-linear-gradient(135deg,transparent 0 7px,#1115170f 7px 8px)}
 .kcmd{position:relative;z-index:1;margin:0 0 6px}
+.kcmd .cmd{font-size:12px}.kcmd .cmd span{white-space:normal;overflow-wrap:anywhere}
 .dalej{position:absolute;left:18px;right:18px;bottom:10px;margin:0;font-size:12px;line-height:1.3;color:#4b4e46;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dalej::after{content:" \\2193"}
 .k-teraz .dalej{color:#cfccc3}

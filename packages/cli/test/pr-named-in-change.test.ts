@@ -126,6 +126,29 @@ describe('a call that the same change names in flows.targets', () => {
     expect(exit).toBe(1);
   }, 120_000);
 
+  // the program told both hosts apart before: a name for the constant or for one of them hides no address
+  const SECOND = 'api.odra-zapas.example';
+  const TWO = `const RATY_URL = process.env.NODE_ENV === 'test' ? 'https://${HOST}/v1' : 'https://${SECOND}/v1';`;
+  it.each([
+    ['the constant', 'RATY_URL', 'external_service'],
+    ['the constant, as an own service', 'RATY_URL', 'own_service'],
+    ['the first host', HOST, 'external_service'],
+    ['the second host', SECOND, 'external_service'],
+  ])(
+    'two hosts in a constant and a name for %s: both hosts are told, and it stops',
+    async (_, key, kind) => {
+      const { code: exit, lines } = await review(
+        { 'src/raty.ts': code(TWO) },
+        { [key]: { name: 'Raty Odra', kind } },
+      );
+      const stops = lines.filter((l) => l.includes('[zablokuj]')).join('\n');
+      expect(stops).toContain(HOST);
+      expect(stops).toContain(SECOND);
+      expect(exit).toBe(1);
+    },
+    120_000,
+  );
+
   it('another recipient at the same line keeps its own line', async () => {
     const { lines } = await review(
       {
