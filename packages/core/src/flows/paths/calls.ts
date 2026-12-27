@@ -54,6 +54,7 @@ import {
   type Frame,
   type SinkTarget,
 } from './engine.js';
+import { channelCall, openQueue } from './channels.js';
 import { PIECES, isEmail, isNumber, piecesAt, without } from './cuts.js';
 import type { Expr, Pos } from './ir.js';
 import { pyLibCall, pyMethod, pyPackage, type PyHelpers } from './py-calls.js';
@@ -393,6 +394,23 @@ export function callLib(
     leave(eng, 'postMessage', args[1]?.names ?? [], payload(e.args, args).slice(0, 1), e, frame);
     return EMPTY;
   }
+  if (!php) {
+    const joined = channelCall(eng, receiver, method, e, args, frame);
+    if (joined) return joined;
+  }
+  // Laravel: `Job::dispatch($email)` makes the job; its `handle()` runs later with what it was made of
+  const queued = php ? /^dispatch(?:Sync|Now|AfterResponse|(If|Unless))?$/.exec(method) : null;
+  if (queued && receiver.cls?.length) {
+    const from = queued[1] === undefined ? 0 : 1;
+    for (const c of receiver.cls) eng.make(c, args.slice(from), e.args.slice(from), e.pos, frame);
+    return EMPTY;
+  }
+  // `$bus->dispatch(new Message(…))`, `Queue::push(new Job(…))`: the object waits in the queue of the
+  // company for its handler, which reads the fields it was made with
+  const isBus = receiver.lib?.some(
+    (l) => l.pkg === 'php' && /^(?:queue|bus|event)$/.test(shortName(l.path[0] ?? '')),
+  );
+  if (php && (/^dispatch/.test(method) || isBus === true) && areJobs(args)) return EMPTY;
   if (receiver.lib?.length) {
     const out: Val[] = [];
     for (const l of receiver.lib) {
@@ -1095,6 +1113,8 @@ function coveredBy(eng: Engine, text: Val, says: string | undefined, pos: Pos): 
   const flat = eng.scalar(text, pos);
   if (says === 'all') return without(flat, () => true);
   if (says === 'digits') return without(flat, isNumber);
+  // `/\D/`: of a number every digit is left, which is the number
+  if (says === 'not_digits') return flat.t?.every(isNumber) === true ? flat : undefined;
   return says === 'narrow' ? flat : undefined;
 }
 
@@ -1228,7 +1248,9 @@ function valueMethod(
         return without(eng.scalar(receiver, pos), isEmail);
       if (args[1]?.mask === true || args[1]?.str === '0') {
         const says = method === 'replaceAll' && first.says === 'narrow' ? 'wide' : first.says;
-        const covered = coveredBy(eng, receiver, first.regex === true ? says : undefined, pos);
+        // a written text is looked for as it stands: `replace('\\d', '*')` covers no digit
+        const literal = e.args[0]?.e.k === 'lit' ? 'narrow' : undefined;
+        const covered = coveredBy(eng, receiver, first.regex === true ? says : literal, pos);
         return covered ?? eng.transform(receiver, 'mask', method, pos);
       }
       return replacedHost(
@@ -1364,6 +1386,8 @@ export function construct(
   }
   const socket = socketOf(l);
   if (socket !== undefined) return openSocket(eng, socket, e, args, frame);
+  const queue = openQueue(eng, l, e, args);
+  if (queue) return queue;
   if (l.pkg === 'js') {
     if (own(SOCKETS, name)) return openSocket(eng, name, e, args, frame);
     if (/^(?:Audio|(?:Shared)?Worker)$/.test(name)) sendTo(eng, name, e, args, frame);
@@ -1441,6 +1465,11 @@ function hookValues(eng: Engine, hook: string, pos: Pos): Val[] | undefined {
   });
 }
 
+/** Objects of classes of the project, and nothing else that carries data: jobs, messages, events. */
+const areJobs = (args: readonly Val[]): boolean =>
+  args.some((a) => a.inst?.length) &&
+  args.every((a) => !a.t?.length && !a.src?.length && !a.props && !a.elem);
+
 export function callPhp(
   eng: Engine,
   fullName: string,
@@ -1465,6 +1494,8 @@ export function callPhp(
   const sent = (from = 0): { v: Val; pos: Pos }[] => payload(e.args, args).slice(from);
   const all = (): Val => eng.scalar(mergeAll(args), pos);
 
+  // Laravel: `dispatch(new Job(…))`, `event(new Event(…))` hand the object to its handler
+  if (/^(?:dispatch|dispatch_sync|dispatch_now|event)$/.test(name) && areJobs(args)) return EMPTY;
   const service = fullName.includes('\\') ? serviceOfClass(fullName) : undefined;
   if (service) {
     toService(eng, service, name, e, args, frame);
@@ -1500,6 +1531,19 @@ export function callPhp(
     // what an unknown hook gives is not known: the function is then read on its own
     if (values) eng.callback(callback, values, pos, frame);
     else if (second.fns) eng.callback(callback, [], pos, frame);
+    return EMPTY;
+  }
+  // Action Scheduler: the hook runs later, with the values of the list
+  const later =
+    /^as_(?:enqueue_async|schedule_single|schedule_recurring|schedule_cron)_action$/.exec(name);
+  if (later) {
+    const at =
+      name === 'as_enqueue_async_action' ? 0 : name === 'as_schedule_single_action' ? 1 : 2;
+    const hook = args[at];
+    const list = args[at + 1];
+    const values = [...(list?.props ?? [])].filter(([k]) => /^\d+$/.test(k)).map(([, v]) => v);
+    if (hook?.str === undefined) eng.gap('dynamic_hook', pos, list ? [list] : []);
+    else eng.callback(eng.hook(hook.str), list?.elem ? [list.elem] : values, pos, frame);
     return EMPTY;
   }
   if (name === 'do_action' || name === 'apply_filters') {
@@ -1644,13 +1688,15 @@ export function callPhp(
       return without(eng.scalar(subject, pos), isEmail);
     if (second.mask === true || second.str === '0') {
       // a fourth argument is the number of places to cover
-      const says = !isPattern ? undefined : e.args.length > 3 ? 'narrow' : first.says;
+      // `str_replace('\d', '*', …)` looks for that text as it stands and covers no digit
+      const literal = e.args[0]?.e.k === 'lit' ? 'narrow' : undefined;
+      const says = !isPattern ? literal : e.args.length > 3 ? 'narrow' : first.says;
       return coveredBy(eng, subject, says, pos) ?? eng.transform(subject, 'mask', name, pos);
     }
     return replacedHost(merge(eng.scalar(subject, pos), eng.scalar(second, pos)), first.str);
   }
   if (name === 'preg_replace_callback') return eng.scalar(args[2] ?? EMPTY, pos);
-  if (name === 'str_repeat') return EMPTY;
+  if (name === 'str_repeat') return first.mask === true ? { mask: true } : EMPTY;
 
   if (
     name === 'array_map' ||
@@ -1739,6 +1785,16 @@ export function callPhp(
       );
     return EMPTY;
   }
+  // `preg_match($pattern, $text, $found)`: what was found is a piece of the text
+  const found = /^preg_match(?:_all)?$/.test(name) ? e.args[2]?.e : undefined;
+  if (found) {
+    const text = eng.scalar(second, pos);
+    const piece = first.says === 'at_on' ? without(text, isEmail) : text;
+    eng.assignTo(found, { elem: name === 'preg_match' ? piece : { elem: piece } }, frame);
+    return EMPTY;
+  }
+  // `strtok($email, '@')`: the first piece, which of an address is the person
+  if (name === 'strtok') return args.length > 1 ? eng.scalar(first, pos) : EMPTY;
   if (PHP_CLEAN.has(name)) return EMPTY;
   if (PHP_PASS.has(name) || PHP_ESCAPE.has(name) || KEEPS_ADDRESS.has(name)) {
     const isWhole =

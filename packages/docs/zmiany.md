@@ -91,7 +91,9 @@ Gdy przy takim połączeniu (`unknown-recipient`) kod nie wskazuje na dane osób
 Jeśli chcesz pytania o każde nowe połączenie, wpisz `unknown-recipient: wymagaj przeglądu`.
 
 Zakaz (`prohibitions`) blokuje, gdy całą drogę widać w kodzie. Jeśli jej części nie da się odczytać, zmiana
-wymaga przeglądu. Zakaz bez `sinks` i `recipients` dotyczy samego istnienia pola.
+wymaga przeglądu. Tak samo jest ze ścieżką w funkcji, której nic w projekcie nie wywołuje: także pod zakazem `pr`
+tylko pyta, z powodem „nic w projekcie nie wywołuje tej funkcji”, a zatrzyma zmianę, gdy tylko coś zacznie tę funkcję
+wywoływać. Zakaz bez `sinks` i `recipients` dotyczy samego istnienia pola.
 
 ### Wyjątki
 
@@ -402,6 +404,13 @@ otworzy, a polecenie powie, kto według niego odpowiedział.
 - Funkcji, których nic w projekcie nie wywołuje, `pr` nie pomija. O nową ścieżkę w takiej funkcji pyta z powodem „nic
   w projekcie nie wywołuje tej funkcji” i nie zatrzymuje zmiany, także gdy ścieżka łamie zakaz. Zatrzyma ją zmiana,
   która zacznie tę funkcję wywoływać.
+- Włożenie zadania do własnej kolejki (Bull, BullMQ, Agenda, pg-boss, Laravel, Symfony Messenger, Action Scheduler)
+  nie jest dla `pr` nowym odbiorcą. Liczy się to, co z zadaniem robi worker. Workera z innego repozytorium `pr` nie
+  widzi.
+- Zadanie w kolejce i zdarzenie `pr` łączy z kodem, który je odbiera, po nazwie napisanej w kodzie (Bull, BullMQ,
+  Agenda, pg-boss, zadania Laravel, Symfony Messenger, Action Scheduler, `EventEmitter`, `@OnEvent`). Gdy nazwa powstaje
+  w trakcie działania, `pr` nie wie, który kod odbiera dane, i tej drogi nie pokazuje. Pyta tylko wtedy, gdy tak
+  znika z oczu pole objęte zakazem. Miejsce wymienia `flows` w „Zakresie analizy”.
 - Gałęzi pod stałą, która w kodzie ma wartość `false`, `pr` nie czyta. Zmiana tej stałej pokazuje ścieżki spod niej
   jako nowe.
 - Danych odłożonych do wspólnego obiektu i odczytanych w innym pliku oraz całych wierszy z `$wpdb`. Pełna lista:

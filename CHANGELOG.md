@@ -336,6 +336,61 @@ the same thing as for code: the field, the recipient, the file and line, and for
   address or file as an argument, mail and pipes inside a command written in the code, a variable holding a bare host
   without `https://`, scenarios of Zapier, Pipedream and Power Automate.
 
+### Flows: a job and its worker, an event and its listener, a whole row
+
+Three kinds of real paths that an outside reviewer found missing. The rules are in
+[flows.md](packages/docs/flows.md#co-jest-śledzone).
+
+- **A queue joins by its name.** What goes in at `queue.add('name', data)` comes out at `job.data` of the worker:
+  Bull (`process`, also by job name), BullMQ (`new Worker`), `@nestjs/bull` (`@Processor`, `@Process`,
+  `@InjectQueue`), Agenda (`define`), pg-boss (`work`). In PHP `Job::dispatch($a)` of Laravel makes the job, so
+  `handle()` sees what it was made of, and `as_enqueue_async_action('hook', [$a])` and the other functions of Action
+  Scheduler call the functions of the hook. The HTTP client that Symfony injects (`HttpClientInterface`) is an HTTP
+  sink, so a Messenger handler that sends with it is a path.
+- **An event joins by its name.** `emitter.emit('name', data)` reaches the functions of `on`, `once` and
+  `addListener`, also where the emitter is the base of a class of the project, and the methods with `@OnEvent('name')`
+  of NestJS.
+- **A queue of the company is a stop on the way, no recipient.** `queue.add(…)` of Bull and BullMQ, `agenda.now(…)`,
+  `boss.send(…)` were reported as an unknown recipient "pakiet bullmq"; in PHP `dispatch(new Job(…))`,
+  `Queue::push(…)`, `$bus->dispatch(new Message(…))` left a note about an unknown call. They are silent now: the path
+  is what the worker does. A hosted queue such as SQS stays a recipient, and so does a queue whose Redis is
+  written at the queue as a host of another company (`new Queue('x', 'rediss://kolejka.partner.example:6380')`,
+  `{ connection: { host: … } }`). A connection kept in another file or in a variable of the server is not read here,
+  and a worker in another repository is not seen.
+- **A name that the code computes is a gap, never a guess.** New places in "Zakres analizy": `dynamic_queue` ("nazwa
+  kolejki albo zadania powstaje w trakcie działania…") and `dynamic_event`.
+- **A whole row of a table without a schema is one question.** `SELECT *` from a table that no schema file describes,
+  sent whole to an AI service, analytics or another company, also through a wrapper of the project, was silent. It is
+  one entry for a person now: "cały wiersz tabeli X". A table that the schema describes gives its personal columns as
+  before, and nothing when it has none. `analysePaths` learns the tables from `unassessed.described`
+  (`describedTables(scan)`); without it nothing is asked.
+
+### Flows: covers that cover nothing, pieces that are still the person
+
+- A pattern for everything but digits (`replace(/\D/g, '*')`, `preg_replace('/\D/', '*', …)`) leaves every digit of
+  a number: listed without "maskowanie". A written text in place of a pattern (`replace('\\d', '*')`,
+  `str_replace('\d', '*', …)`) covers no digit: also without. `substr_replace($k, str_repeat('*', …), 0, -4)` is a
+  mask of a part and listed with "maskowanie"; it was listed as the whole value.
+- `strtok($email, '@')` is the part with the person; it was an unknown call. What `preg_match($pattern, $text, $m)`
+  and `preg_match_all` found is a piece of the text; `$m[0]` was nothing. A pattern that begins at the `@` finds the
+  domain.
+
+### Flows: what the code settles, across files
+
+- **A comparison of two constants settles a branch.** `if (TRYB === Tryb.Pelny)` with `const TRYB = Tryb.Cichy`, also
+  from another file; members of a TypeScript enum, written texts and numbers. A parameter or a member of an object is
+  no constant, so a mode that nothing in the project selects is still read: it may come from a database or a request.
+- **A constant copied out of a plain `module.exports`.** `const { WLACZONE } = require('./ustawienia')` with
+  `module.exports = { WLACZONE: false }` there, while no line of the project writes a member of that name.
+  `ustawienia.WLACZONE` read from the object itself stays open.
+- **PHP constants know their namespace.** `const DEBUG` in two namespaces were one name defined twice, so neither
+  settled anything: that was why `if (DEBUG)` and `if (\DEBUG)` stayed reported. `DEBUG` in a namespace is the
+  constant of that namespace when it has one, `\DEBUG` the global one.
+- **A constant inside `&&` and `||` of PHP**, `while (false)`, and code behind `continue` and `break` in the same
+  block. `do { … } while (false)` runs once.
+- **Fixed: a `case` of a `switch` is never settled by its own value.** Since the first part of this work `case 0:` and
+  `case false:` counted as a branch under a false constant and their bodies were not read.
+
 ### Flows: fewer false alarms, and nothing real dropped for them
 
 An outside reviewer ran `flows` and `pr` on projects we have not seen and named the kinds of what was reported for

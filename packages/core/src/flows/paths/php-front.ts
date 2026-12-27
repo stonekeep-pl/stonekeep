@@ -82,6 +82,19 @@ const COMPARISONS = new Set([
   '<=>',
 ]);
 
+/** Operators whose result a constant on one side may settle. */
+const LOGIC: Record<string, 'eq' | 'ne' | 'and' | 'or'> = {
+  '===': 'eq',
+  '==': 'eq',
+  '!==': 'ne',
+  '!=': 'ne',
+  '<>': 'ne',
+  '&&': 'and',
+  and: 'and',
+  '||': 'or',
+  or: 'or',
+};
+
 const short = (name: string): string => name.split('\\').pop() ?? name;
 
 export function lowerPhp(options: PhpFrontOptions): {
@@ -161,6 +174,8 @@ const PLACEHOLDER = /%(?:\d+\$)?[-+ 0]*(?:'.)?\d*(?:\.\d+)?[bcdeEfFgGosuxX]/g;
 class FileLowering {
   private readonly program: Program;
   private readonly aliases = new Map<string, string>();
+  /** The namespace of the statements that are read now. */
+  private ns = '';
   private readonly classIds = new Map<PhpClass, string>();
   private scope!: Scope;
   private cls: string | undefined;
@@ -295,6 +310,9 @@ class FileLowering {
         return { k: 'lib', pkg: 'php', path: ['WC_Logger', 'new'] };
       if (/(?:^|\\)LoggerInterface$/.test(full))
         return { k: 'lib', pkg: 'php', path: ['Psr\\Log\\LoggerInterface', 'new'] };
+      // Symfony: the client that the container gives
+      if (/(?:^|\\)HttpClientInterface$/.test(full))
+        return { k: 'lib', pkg: 'php', path: ['HttpClient', 'new'] };
       if (/^GuzzleHttp\\/.test(full))
         return { k: 'lib', pkg: 'php', path: ['GuzzleHttp\\Client', 'new'] };
     }
@@ -463,7 +481,13 @@ class FileLowering {
         return;
       case 'while':
       case 'do_while':
-        out.push({ k: 'loop', pos, head: [this.expr(s.test)], body: this.block(s.body) });
+        out.push({
+          k: 'loop',
+          pos,
+          head: [this.expr(s.test)],
+          body: this.block(s.body),
+          ...(s.kind === 'do_while' && { once: true as const }),
+        });
         return;
       case 'for':
         for (const x of s.init) out.push({ k: 'expr', pos, e: this.expr(x) });
@@ -496,6 +520,7 @@ class FileLowering {
             test: c.test ? this.expr(c.test) : { k: 'lit', pos },
             then: this.block(c.body),
             else: [],
+            isCase: true,
           });
         return;
       case 'try': {
@@ -527,9 +552,15 @@ class FileLowering {
         return;
       }
       case 'block':
-      case 'namespace':
         out.push({ k: 'block', pos, body: this.block(s.body) });
         return;
+      case 'namespace': {
+        const outer = this.ns;
+        this.ns = s.name;
+        out.push({ k: 'block', pos, body: this.block(s.body) });
+        this.ns = outer;
+        return;
+      }
       case 'function':
         this.lowerFunction(this.fnId(s), s.name, s, undefined, true);
         return;
@@ -556,7 +587,7 @@ class FileLowering {
               k: 'assign',
               pos,
               op: '=',
-              target: { k: 'global', pos, name: c.name },
+              target: { k: 'global', pos, name: c.name, ...(this.ns !== '' && { ns: this.ns }) },
               value: this.expr(c.value),
             },
           });
@@ -564,8 +595,10 @@ class FileLowering {
       case 'inline_html':
         this.html = (this.html + this.text.slice(s.start, s.end)).slice(-2000);
         return;
-      case 'use':
       case 'break':
+        if (s.leaves === true) out.push({ k: 'jump', pos });
+        return;
+      case 'use':
         return;
       case 'unknown_stmt':
         out.push({ k: 'gap', pos, reason: 'php_unsupported' });
@@ -739,6 +772,7 @@ class FileLowering {
           k: 'lit',
           pos,
           str: x.value ?? facts.str,
+          ...(raw.length <= 60 && !raw.includes('\\') && { value: raw }),
           ...(/^\.{0,2}\//.test(raw) && { start: raw.slice(0, 4) }),
           host: facts.host,
           open: facts.open,
@@ -774,7 +808,7 @@ class FileLowering {
       case 'number': {
         const n = Number(this.text.slice(x.start, x.end));
         return Number.isInteger(n) && Math.abs(n) <= 5000
-          ? { k: 'lit', pos, num: n }
+          ? { k: 'lit', pos, num: n, value: n }
           : { k: 'lit', pos };
       }
       case 'const':
@@ -782,7 +816,14 @@ class FileLowering {
           return { k: 'lit', pos, truth: x.name.toLowerCase() === 'true' };
         if (/^null$/i.test(x.name)) return { k: 'lit', pos, nullish: true };
         if (x.name.toUpperCase() === '__CLASS__') return { k: 'lit', pos, str: this.className() };
-        return { k: 'global', pos, name: x.name };
+        // `DEBUG` inside a namespace is the constant of that namespace, when it has one
+        return {
+          k: 'global',
+          pos,
+          name: x.name,
+          ...(this.ns !== '' &&
+            !this.text.slice(x.start - 1, x.end).includes('\\') && { ns: this.ns }),
+        };
       case 'array':
         return this.array(x, pos);
       case 'property':
@@ -1043,7 +1084,10 @@ class FileLowering {
     }
     const both = [this.expr(x.left), this.expr(x.right)];
     if (x.op === '??') return { k: 'alt', pos, options: both };
-    if (COMPARISONS.has(x.op)) return { k: 'bool', pos, parts: both };
+    if (COMPARISONS.has(x.op)) {
+      const op = LOGIC[x.op.toLowerCase()];
+      return { k: 'bool', pos, parts: both, ...(op && { op }) };
+    }
     return { k: 'arith', pos, parts: both, ...(x.op === '+' && { plus: true as const }) };
   }
 }

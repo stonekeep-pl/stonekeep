@@ -109,6 +109,10 @@ export const COVERAGE_TEXT: Readonly<Record<string, string>> = {
   dynamic_call: 'nazwa wywoływanej funkcji powstaje w trakcie działania',
   dynamic_variable: 'nazwa zmiennej powstaje w trakcie działania',
   dynamic_hook: 'nazwa haka lub jego funkcji powstaje w trakcie działania',
+  dynamic_queue:
+    'nazwa kolejki albo zadania powstaje w trakcie działania; nie wiadomo, który kod odbiera te dane',
+  dynamic_event:
+    'nazwa zdarzenia powstaje w trakcie działania; nie wiadomo, który kod odbiera te dane',
   dynamic_import: 'nazwa wczytywanego modułu powstaje w trakcie działania',
   unknown_call: 'dane trafiają do funkcji spoza projektu, której Stonekeep nie zna',
   depth_limit: 'zbyt długi łańcuch wywołań',
@@ -160,7 +164,11 @@ function counted(n: number, one: string, few: string, many: string): string {
 const q = escapeCode;
 const at = (l: PathLocation): string => q(`${l.file}:${l.line}:${l.column}`);
 const fieldName = (f: PathFinding): string =>
-  f.source.field === '*' ? `${f.source.entity} (całość)` : `${f.source.entity}.${f.source.field}`;
+  f.source.field === '*'
+    ? f.source.origin === 'sql'
+      ? `cały wiersz tabeli ${f.source.entity}`
+      : `${f.source.entity} (całość)`
+    : `${f.source.entity}.${f.source.field}`;
 
 /** All fields that it can be, none of them chosen. */
 function meant(f: PathFinding): string {

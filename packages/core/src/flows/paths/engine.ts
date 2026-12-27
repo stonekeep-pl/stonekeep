@@ -98,6 +98,8 @@ export interface EngineOptions {
   classify(entity: string | undefined, field: string): FieldJudgement | undefined;
   /** Personal fields of an entity of the data map. */
   fieldsOf(entity: string): readonly string[];
+  /** Does a schema that was read describe this table? Not given: nobody can say. */
+  isDescribed?: ((table: string) => boolean) | undefined;
   /** Entity of the data map for a name from the code (`order`, `orders`, `Order`). */
   entityOf(name: string, origin?: string): string | undefined;
   loggers: ReadonlySet<string>;
@@ -338,6 +340,13 @@ export class Engine {
       this.followed.clear();
       if (this.options.reuse === false) this.memo.clear();
       this.contexts.clear();
+      // `@OnEvent('x')`, `@Process('x')`: the framework calls the method, by this name
+      if (this.pass === 0)
+        for (const fn of this.program.fns.values())
+          for (const key of fn.listens ?? [])
+            this.addHook(key, {
+              fns: [{ fn: fn.id, self: fn.cls === undefined ? undefined : { inst: [fn.cls] } }],
+            });
       for (const id of this.program.modules)
         this.shielded(this.program.fns.get(id)?.file, () => this.runModule(id));
       for (const cls of this.program.classes.values())
@@ -503,6 +512,15 @@ export class Engine {
     if (this.tables.get(name)?.join() === columns.join()) return;
     this.tables.set(name, columns);
     this.bump(`t ${name}`);
+  }
+
+  /** An object of a class of the project that is an emitter of events by one of its bases. */
+  isEmitter(v: Val): boolean {
+    return [...(v.inst ?? []), ...(v.cls ?? [])].some((id) =>
+      this.bases(id).some((c) =>
+        [...c.libBases, ...c.bases].some((b) => /(?:^|:)EventEmitter\d?$/.test(b)),
+      ),
+    );
   }
 
   hook(name: string): Val | undefined {
@@ -728,7 +746,7 @@ export class Engine {
       case 'inst':
         return { inst: [hint.cls] };
       case 'lib':
-        return { lib: [{ pkg: hint.pkg, path: hint.path }] };
+        return { lib: [{ pkg: hint.pkg, path: hint.path, channel: hint.channel }] };
     }
   }
 
@@ -997,6 +1015,19 @@ export class Engine {
   }
 
   /** The personal fields of a record that is passed on whole. */
+  /** The value that is taken apart now goes to somebody outside of the company. */
+  private goesOutside = false;
+
+  /** A row of a table that no schema here describes: nobody can say which of its columns are a person. */
+  private isUnknownRow(s: SrcObj): boolean {
+    return (
+      s.kind === 'record' &&
+      s.origin === 'sql' &&
+      s.fields === undefined &&
+      this.options.isDescribed?.(s.entity) === false
+    );
+  }
+
   private readonly expand = (s: SrcObj, at: Pos | undefined): Taint[] => {
     // the whole object goes there, and its name says that it is a person or an order
     const isGuess =
@@ -1027,6 +1058,27 @@ export class Engine {
         },
       ];
     const names = this.namesOf(s);
+    // `SELECT *` from a table that no schema here describes, sent whole to somebody outside: one question
+    // about the row, since nobody can say which of its columns are a person
+    if (names.length === 0 && this.goesOutside && this.isUnknownRow(s))
+      return [
+        {
+          field: {
+            entity: s.entity,
+            model: s.model,
+            field: '*',
+            category: 'unknown',
+            basis: 'known_api',
+            origin: s.origin,
+          },
+          steps,
+          tf: [],
+          limits: ['whole_object', 'unknown_fields'],
+          review: true,
+          given: s.given,
+          objects: s.objects,
+        },
+      ];
     const out: Taint[] = [];
     for (const name of names) {
       if (s.removed?.has(name) === true || (s.only !== undefined && !s.only.has(name))) continue;
@@ -1525,10 +1577,12 @@ export class Engine {
         return true;
       case 'block':
         return this.exec(s.body, frame);
+      case 'jump':
+        return false;
       case 'if': {
         this.tested(this.eval(s.test, frame), s.test.pos);
         // a constant settles it: the other branch never runs
-        const settled = this.consts.truth(s.test);
+        const settled = s.isCase === true ? undefined : this.consts.truth(s.test);
         if (settled !== undefined) return this.exec(settled ? s.then : s.else, frame);
         const before = frame.env;
         frame.env = new Map(before);
@@ -1540,6 +1594,12 @@ export class Engine {
         return a || b;
       }
       case 'loop': {
+        // `while (false)`: the body never runs
+        const [test] = s.head;
+        if (test && !s.each && s.once !== true && this.consts.truth(test) === false) {
+          this.tested(this.eval(test, frame), test.pos);
+          return true;
+        }
         const before = new Map(frame.env);
         for (let i = 0; i < 2; i++) {
           for (const h of s.head) this.tested(this.eval(h, frame), h.pos);
@@ -2018,7 +2078,11 @@ export class Engine {
     const open = new Set<Openness>();
     const fields: SrcObj[] = [];
     const flat = flatten(v, {
-      expand: this.expand,
+      // a row that nobody can read stays a row in the text made of it: where it goes decides
+      expand: (s, where) => {
+        if (this.isUnknownRow(s) && this.namesOf(s).length === 0) fields.push(s);
+        return this.expand(s, where);
+      },
       at,
       fieldsOf: this.fieldsOf,
       onClosed: (c) => this.closed(c, at),
@@ -2373,30 +2437,35 @@ export class Engine {
           if (isLive) this.live.add(id);
         }
       };
-      collect(v, {
-        emit,
-        expand: this.expand,
-        at: arg,
-        fieldsOf: this.fieldsOf,
-        onClosed: (c) => this.closed(c, pos),
-        onOpen: this.options.askIn
-          ? (x, within) => {
-              const t = asks ? this.askedBy(lastKey(within), arg) : undefined;
-              const told =
-                t || !isOutside ? undefined : x.src?.filter((s) => s.asks && isTold(s.open));
-              if (t) emit(t, within);
-              else if (told?.length) for (const s of told) emit(this.toldBy(s), within);
-              else if (asks) {
-                const said = this.openness(x, within);
-                const from = said === 'free' && x.src?.length ? x.src.map((s) => s.written) : [];
-                // a field of a form, and no value without an origin: it counts apart
-                if (from.length > 0 && from.every((w) => w === 'form')) state.isForm = true;
-                else open.add(said);
-                if (from.length > 0 && !from.includes(undefined)) state.isWritten = true;
+      this.goesOutside = isOutside;
+      try {
+        collect(v, {
+          emit,
+          expand: this.expand,
+          at: arg,
+          fieldsOf: this.fieldsOf,
+          onClosed: (c) => this.closed(c, pos),
+          onOpen: this.options.askIn
+            ? (x, within) => {
+                const t = asks ? this.askedBy(lastKey(within), arg) : undefined;
+                const told =
+                  t || !isOutside ? undefined : x.src?.filter((s) => s.asks && isTold(s.open));
+                if (t) emit(t, within);
+                else if (told?.length) for (const s of told) emit(this.toldBy(s), within);
+                else if (asks) {
+                  const said = this.openness(x, within);
+                  const from = said === 'free' && x.src?.length ? x.src.map((s) => s.written) : [];
+                  // a field of a form, and no value without an origin: it counts apart
+                  if (from.length > 0 && from.every((w) => w === 'form')) state.isForm = true;
+                  else open.add(said);
+                  if (from.length > 0 && !from.includes(undefined)) state.isWritten = true;
+                }
               }
-            }
-          : undefined,
-      });
+            : undefined,
+        });
+      } finally {
+        this.goesOutside = false;
+      }
       // something goes there, and nobody knows what: is it perhaps data of a person?
       if (!state.isNamed && (open.size > 0 || state.isForm)) {
         // what a person wrote into a form says of whom it pleases, also in a log of the shop; in a table
@@ -2682,6 +2751,11 @@ export class Engine {
     const omitted = args.find((a) => a.props?.has('omit') === true)?.props?.get('omit')?.props;
     if (omitted) src = { ...src, removed: new Set(omitted.keys()) };
     return { src: [src] };
+  }
+
+  /** An object of a class of the project, made by a framework with these values. */
+  make(id: string, args: readonly Val[], exprs: readonly Arg[], pos: Pos, frame: Frame): Val {
+    return this.instantiate(id, args, exprs, pos, frame);
   }
 
   private instantiate(
