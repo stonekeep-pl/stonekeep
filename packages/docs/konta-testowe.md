@@ -55,7 +55,17 @@ node packages/connectors/scripts/sprawdz-konta.mjs payu
 
 ## Fakturownia
 
-**Co otworzyć.** <https://fakturownia.pl> i przycisk „Wypróbuj za darmo”. Fakturownia nie ma osobnego środowiska testowego, więc zakładasz nowe, puste konto.
+**Stan na 27 grudnia 2026:** na koncie próbnym sprawdzono część dotyczącą klientów. Zgodnych było sześć założeń, żadne się nie różniło, a wymyślony klient został usunięty. **Nie zamykaj jeszcze tego konta.** Potrzebne jest do drugiego uruchomienia, które sprawdza faktury, czyli to, czego sklep potrzebuje najbardziej. Konto próbne działa 30 dni.
+
+**Drugie uruchomienie: faktury.** Uruchom to samo polecenie co poprzednio, podaj nazwę konta i kod API, a na pytanie „Czy sprawdzić też faktury?” odpowiedz `tak`.
+
+- Program doda dwóch wymyślonych klientów i dwie wymyślone faktury proforma, przeczyta je tak, jak robi to Stonekeep, i wszystko usunie.
+- Wybraliśmy proformę, bo według dokumentacji Fakturowni proforma nie jest wysyłana do KSeF. Program niczego nie wysyła e-mailem i nie wywołuje niczego, co dotyczy KSeF. Adresy wymyślonych nabywców są w domenie, która nie istnieje.
+- Działa tylko na koncie, na którym nie ma żadnej faktury. Jeśli wystawiłeś na tym koncie fakturę na próbę, usuń ją najpierw w panelu.
+- Jeśli coś przerwie sprawdzenie, uruchom je jeszcze raz. Program rozpozna swoje rekordy po nazwie „Contract Check” i je usunie. Gdyby czegoś nie dało się usunąć, wynik poda dokładnie, co zostało i w której zakładce tego szukać.
+- Zostaje niesprawdzone: zwykła faktura VAT, wysyłka e-mailem i KSeF.
+
+**Pierwsze uruchomienie, jeśli zaczynasz od zera.** Otwórz <https://fakturownia.pl> i przycisk „Wypróbuj za darmo”. Fakturownia nie ma osobnego środowiska testowego, więc zakładasz nowe, puste konto.
 
 **Warunki według stron Fakturowni.** Okres testowy trwa 30 dni i daje dostęp do wszystkich funkcji. Po jego zakończeniu nic nie jest pobierane automatycznie: można wybrać plan płatny albo darmowy plan Micro, w którym API jest dostępne. Strony, które przeczytaliśmy, nie mówią, czy przy rejestracji trzeba podać kartę albo dane firmy.
 
@@ -73,11 +83,11 @@ node packages/connectors/scripts/sprawdz-konta.mjs payu
 node packages/connectors/scripts/sprawdz-konta.mjs fakturownia
 ```
 
-**Co program zrobi.** Doda jednego wymyślonego klienta o nazwie „Contract Check”, wyszuka go, zmieni, usunie i sprawdzi, że zniknął. Jeśli wynik powie, że rekord testowy mógł zostać, usuń tego klienta ręcznie w zakładce Klienci.
+**Co program zrobi.** Doda jednego wymyślonego klienta o nazwie „Contract Check”, wyszuka go, zmieni, usunie i sprawdzi, że zniknął. Jeśli wynik powie, że rekord testowy mógł zostać, usuń tego klienta ręcznie w zakładce Klienci. Na pytanie o faktury możesz odpowiedzieć `nie` albo `tak`; po odpowiedzi `tak` program wykona też kroki opisane wyżej.
 
 **Czas.** Około 10 minut razem z rejestracją (nasz szacunek, nie obietnica dostawcy).
 
-**Sprzątanie.** Otwórz: Ustawienia, Ustawienia konta, Twoje konto. Konto może usunąć tylko właściciel. Fakturownia wysyła e-mail z linkiem potwierdzającym, który działa 2 godziny. Przez 7 dni konto można jeszcze przywrócić, potem jest usuwane na stałe razem z dokumentami. Strony Fakturowni, które przeczytaliśmy, nie opisują osobnego unieważnienia kodu API, dlatego po testach usuń całe konto.
+**Sprzątanie.** Dopiero po sprawdzeniu faktur. Otwórz: Ustawienia, Ustawienia konta, Twoje konto. Konto może usunąć tylko właściciel. Fakturownia wysyła e-mail z linkiem potwierdzającym, który działa 2 godziny. Przez 7 dni konto można jeszcze przywrócić, potem jest usuwane na stałe razem z dokumentami. Strony Fakturowni, które przeczytaliśmy, nie opisują osobnego unieważnienia kodu API, dlatego po testach usuń całe konto.
 
 ## BaseLinker (Base.com)
 
