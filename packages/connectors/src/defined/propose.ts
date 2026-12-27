@@ -54,6 +54,8 @@ export interface ServiceProposal {
   sign: { kind: 'npm' | 'composer' | 'host' | 'env'; name: string };
   /** Lines for `stonekeep.connector.yaml`, under `saas:`. */
   snippet: string;
+  /** The same lines with English comments. */
+  snippetEn: string;
   /** The provider's page the description was written from. */
   docs: string;
 }
@@ -62,7 +64,13 @@ const SIGN_PL = { npm: 'npm', composer: 'composer', host: 'adres', env: 'zmienna
 const SAFE_NAME = /^[\w@./-]{1,80}$/;
 
 /** The entry of a described service as a person would write it. Names of variables, never values. */
-export function connectorSnippet(d: ServiceDefinition): string {
+const FORM_EN = {
+  label: 'one part of a host name',
+  host: 'a host name, without https://',
+  id: 'an id',
+} as const;
+
+export function connectorSnippet(d: ServiceDefinition, lang: 'pl' | 'en' = 'pl'): string {
   const env = d.id.toUpperCase().replace(/[^A-Z0-9]/g, '_');
   const secret = (d.auth.kind === 'basic' && d.auth.second) || d.auth.kind === 'token';
   const identity =
@@ -71,7 +79,9 @@ export function connectorSnippet(d: ServiceDefinition): string {
       : '{ email: { column: email }, name: { column: full_name } }';
   return [
     `  - type: ${d.id}`,
-    ...Object.entries(d.settings).map(([name, s]) => `    ${name}: # ${s.labelPl}`),
+    ...Object.entries(d.settings).map(
+      ([name, s]) => `    ${name}: # ${lang === 'pl' ? s.labelPl : (s.labelEn ?? FORM_EN[s.form])}`,
+    ),
     `    apiKey: env:${env}_API_KEY`,
     ...(secret ? [`    apiSecret: env:${env}_API_SECRET`] : []),
     `    identity: ${identity}`,
@@ -111,6 +121,7 @@ export function proposeServices(project: ProjectSigns): ServiceProposal[] {
       seen: `${SIGN_PL[sign.kind]}: ${sign.name}`,
       sign,
       snippet: connectorSnippet(d),
+      snippetEn: connectorSnippet(d, 'en'),
       docs: d.docs[0]?.url ?? '',
     });
   }
