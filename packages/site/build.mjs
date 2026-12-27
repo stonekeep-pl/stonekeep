@@ -51,6 +51,7 @@ const assets = [
   'znak-512.png',
   'znak-180.png',
   'og-przekroj.png',
+  'og-baza.png',
   'znak.webmanifest',
 ];
 // Only the fonts the stylesheet asks for, with their licences. fonts/fonts.css and the file names of the

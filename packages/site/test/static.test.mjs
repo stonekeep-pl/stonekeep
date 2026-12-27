@@ -301,7 +301,8 @@ describe('index.html metadata and structured data', () => {
   });
 
   it('og:image and twitter card point at the site origin', () => {
-    assert.equal(meta('og:image')?.attrs.content, `${siteUrl}/og-przekroj.png`);
+    assert.equal(meta('og:image')?.attrs.content, `${siteUrl}/og-baza.png`);
+    assert.ok(statSync(join(dist, 'og-baza.png')).size <= 150 * 1024, 'the picture of a shared link is at most 150 KB');
     assert.equal(meta('twitter:card')?.attrs.content, 'summary_large_image');
   });
 
