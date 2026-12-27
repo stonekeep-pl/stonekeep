@@ -1022,8 +1022,17 @@ PostgreSQL, MySQL and MariaDB.
   result then says that it is not whole. `stonekeep mongo delete` refuses, and no request can be closed through
   MongoDB: the manifest of such a copy carries „nie sprawdzono na prawdziwym serwerze”, and in a folder with
   `stonekeep.mongo.yaml` neither `delete --require-closable` nor `request-status` says that a request can be
-  closed. The tests ran against a stand-in driver in memory only; every output says so. See
-  [mongodb.md](packages/docs/mongodb.md).
+  closed. See [mongodb.md](packages/docs/mongodb.md).
+- **MongoDB was run with the official driver 8.0.0**, over a socket, against a local imitation of the wire protocol,
+  which is not a server. The drivers 6 and 7 are taken too and were never run; every output and the field `checked`
+  say exactly that. `schema`, `find` and `export` print what they print with the stand-in, and only readings arrive at
+  the other side. What the driver showed is corrected: a time limit given beside a command was dropped without a
+  word, nothing ended the wait for a server that went silent, 64-bit integers read as two types depending on their
+  size, and `Code`, `DBRef`, `MinKey` and `MaxKey` stood in a copy as "[object Object]".
+- The driver 8 needs Node.js 22.24: on an older Node.js it is refused before it is loaded, and the sentence about a
+  missing package names a driver that runs on the Node.js at hand (`npm install mongodb@8`, or `@7`).
+- `tools/mongo-proof/run.mjs`: one command for the first run against a real, disposable MongoDB server with invented
+  data; it shows that the database is unchanged. Not yet run against a server.
 - **SQL Server**: only its T-SQL files are read. The engine does not connect to it; the plan and the size of that
   work are in [sqlserver.md](packages/docs/sqlserver.md). The same holds for Snowflake and BigQuery, without a plan.
 - **`stonekeep init`** says one paragraph more where the project shows SQLite or MongoDB, and nothing new elsewhere.
