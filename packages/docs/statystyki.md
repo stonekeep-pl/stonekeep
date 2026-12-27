@@ -43,10 +43,11 @@ telefonu. Każde pole panelu prowadzi do swojej części niżej:
 - **Co wiemy o danych**: ile jest pól z danymi osobowymi, ile z nich to szczególne kategorie (art. 9),
   ile jest poza mapą danych, ile nie ma celu albo osoby odpowiedzialnej.
 - **Odbiorcy**: ilu ich jest i ilu przybyło w wybranym okresie.
-- **Wnioski osób**: ile wniosków jest otwartych, ile po terminie, ile dni do najbliższego terminu,
-  ile wierszy usunięto i zachowano.
-- **Ryzyko i audyt**: ryzyka z oceny skutków dziś i po środkach, działania po audycie, odpowiedzi
-  w ankiecie z dowodem.
+- **Wnioski osób**: ile wniosków jest otwartych, ile po terminie, ile dni po terminie ma najstarszy
+  z nich i ile dni zostało do najbliższego terminu, który jeszcze nie minął, ile wierszy usunięto
+  i zachowano.
+- **Ryzyko i audyt**: ryzyka z oceny skutków dziś i po środkach, działania po audycie, pięć statusów
+  ankiety.
 
 Zero stoi na pierwszym ekranie tylko wtedy, gdy program zajrzał wszędzie. Gdy czegoś nie widział, mówi
 to samo pole, a nie przypis:
@@ -54,12 +55,16 @@ to samo pole, a nie przypis:
 - historia jest ucięta (płytka kopia, `--zmiany` albo limit czasu): pole „Co program zatrzymał” mówi
   „Niepełne”, od którego dnia są policzone zmiany i jakie polecenie da resztę; porównania z poprzednim
   okresem wtedy nie ma;
-- folder nie jest repozytorium git: liczba spraw do zrobienia mówi, że nie ma w niej zmian zatrzymanych
-  przez program;
-- pliku sprawy nie udało się odczytać: jest to sprawa do zrobienia, a zero wniosków po terminie mówi
-  „bez 1 nieodczytanego pliku”;
-- program nie przeczytał żadnego pliku kodu: „Odbiorcy” to „brak danych”, a obok stoi liczba odbiorców
-  wpisanych w rejestrze czynności;
+- folder nie jest repozytorium git: liczba spraw do zrobienia mówi, że nie ma w niej rzeczy, które
+  stoją w kodzie wbrew zasadom, bo programu nie ma z czym porównać plików;
+- pliku nie udało się odczytać (odpowiedzi, zasady klienta, rejestr czynności, ocena skutków, audyt,
+  ankieta, plik sprawy, raport przebiegu): każdy taki plik jest sprawą do zrobienia z nazwą, powodem
+  i poleceniem, a liczby, które z niego pochodzą, to „brak danych, bo ...”; zero wniosków po terminie
+  mówi „bez 1 nieodczytanego pliku”, tak samo na pierwszym ekranie i w części o wnioskach;
+- program nie przeczytał żadnego pliku kodu: bez odbiorców w decyzjach „Odbiorcy” to „brak danych”,
+  a obok stoi liczba odbiorców wpisanych w rejestrze czynności; z odbiorcami w decyzjach pole mówi
+  „odbiorcy wpisani w decyzjach; kodu program nie czytał”, a nie „mogą dostać dane”; liczba spraw do
+  zrobienia mówi wtedy, że dróg danych w kodzie wbrew zasadom w niej nie ma;
 - ocena skutków nie opisuje żadnego ryzyka albo ma nieaktualne odpowiedzi: mówi to wiersz z liczbą ryzyk.
 
 Panel nie ma własnych liczb. Każda stoi jeszcze raz w swojej części, z tym, co liczy i skąd pochodzi.
@@ -105,6 +110,27 @@ stonekeep pr --base origin/main --zapisz json=stonekeep-przeglady/$(date +%F)-$G
 Strona pokazuje je w osobnej tabeli. Te dwa liczenia nigdy się nie sumują. Datę pliku program bierze
 z początku jego nazwy (`RRRR-MM-DD`); plik bez daty liczy się do sumy i jest podany jako plik bez daty.
 
+### Dzisiejszy kod wbrew zasadom to osobna liczba
+
+Historia mówi, co program zatrzymał jako zmianę. Nie mówi, co stało w kodzie, zanim historia się
+zaczęła: sklep, który wgrał cały kod pierwszym commitem, nie ma żadnej zmiany do zatrzymania, a jego kod
+może od pierwszego dnia wysyłać telefon klienta do usługi AI wbrew zakazowi. Dlatego strona liczy
+osobno dwie rzeczy:
+
+- **zatrzymane jako zmiana**: z historii, w wybranym okresie;
+- **w dzisiejszym kodzie wbrew zasadom, bez zapisanej decyzji**: cały dzisiejszy kod (pliki w folderze,
+  porównane z najnowszą wersją) oceniony według dzisiejszych zasad. Liczy się droga, która łamie zakaz
+  klienta, i droga danych dużej wagi do zewnętrznego odbiorcy, o której nikt nie zdecydował: nie ma
+  wyjątku w `stonekeep.change-policy.yaml` ani odbiorcy przy polu w `stonekeep.policy.yaml`.
+
+Ta sama rzecz nie jest liczona dwa razy. Jeśli przyniosła ją zmiana z policzonej historii, jest jedną
+pozycją z dniem tej zmiany. Gdy dnia nie widać w historii, strona mówi, dlaczego: „od początku
+historii” (jest już w pierwszej wersji repozytorium), „starsze niż policzony okres”, „sprzed
+policzonych zmian; historia jest niepełna” albo „w plikach, jeszcze w żadnej wersji”. Ta liczba nie
+zależy od `--zmiany`, płytkiej kopii ani limitu czasu. Polecenie przy liście to `stonekeep pr --base`
+z wersją sprzed najstarszej z tych zmian albo `stonekeep pr --base HEAD`, które złamane zakazy wymienia
+pod „Było już wcześniej”.
+
 ### Co stało się z zatrzymaną zmianą
 
 Dla pola poza mapą, nowego pola i nowej drogi do odbiorcy program sprawdza późniejsze wersje:
@@ -113,8 +139,8 @@ Dla pola poza mapą, nowego pola i nowej drogi do odbiorcy program sprawdza pó�
 - **przyjęte decyzją**: droga została, a w zasadach jest wyjątek dla tego pola i tego odbiorcy (strona
   podaje rolę i termin) albo pole dostało cel i osobę odpowiedzialną;
 - **dopisane do mapy**: pole poza mapą jest już w mapie;
-- **nadal w kodzie**: droga została i nadal łamie zasadę; to trafia na początek strony. Strona podaje,
-  z wersją z którego dnia to porównała, a gdy historia jest ucięta, także od którego dnia są zmiany;
+- **nadal w kodzie**: droga została i nadal łamie zasadę w plikach projektu na dziś; to trafia na
+  początek strony, razem z tym, co stoi w kodzie wbrew zasadom od dawna (patrz wyżej);
 - **bez dalszego śladu**: dla pozostałych rodzajów zmian (na przykład zmiany zasad albo okresu
   przechowywania) pliki nie mówią, czy ktoś je przejrzał, więc program tego nie zgaduje.
 
@@ -131,14 +157,17 @@ Program czyta folder `stonekeep-wnioski` w projekcie (inny: `--wnioski`), razem 
 Plik sprawy, który polecenia spraw odrzucają, bo w opisie ktoś wpisał adres e-mail albo długi numer
 (na przykład telefon), nie znika z liczb: wniosek jest policzony z dat wpisów, także jako otwarty i po
 terminie, a terminal mówi, w którym polu jest taki tekst. Plik sprawy, którego nie da się odczytać nawet
-tak, jest sprawą do zrobienia („plik sprawy nieodczytany”), a terminal podaje jego nazwę i powód.
+tak, jest sprawą do zrobienia („plik nieodczytany”) z powodem i poleceniem; jego nazwę strona podaje
+tylko wtedy, gdy nie wygląda na dane osoby, a terminal zawsze.
 
 Wiersze są policzone tak, jak podają je raporty prawdziwych przebiegów. Jeden wniosek może mieć kilka
 przebiegów, więc liczba przebiegów nie jest liczbą wniosków. Bez plików spraw terminów nie ma i strona
 mówi "brak danych". Raport w starszym formacie, raport, który nie zgadza się sam ze sobą, i uszkodzony
-plik są pomijane: ich nazwy trafiają do terminala, a strona podaje tylko ich liczbę. Eksportów danych
-program nie otwiera, bo zawierają dane osób. Na stronie nie ma numerów spraw, nazw plików ani tekstu
-powodów.
+plik są pomijane w liczbach i trafiają na listę spraw do zrobienia, każdy z powodem. Eksportów danych
+program nie otwiera, bo zawierają dane osób. Na stronie nie ma numerów spraw ani tekstu powodów
+wpisanych przez człowieka. Termin, który minął, strona podaje jako liczbę dni po terminie, a obok
+najbliższy termin, który jeszcze nie minął. Stan jednego raportu pokazuje
+`stonekeep request-status <raport.json>`.
 
 ## Odbiorcy, ocena skutków, audyt, ankieta
 
@@ -147,10 +176,18 @@ powodów.
   odbiorca, który na początku okresu nie dostawał żadnych danych osobowych, a na końcu je dostaje, także
   taki, który wraca: tabela mówi wtedy „ponownie od 9 grudnia 2026, wcześniej do 24 lipca 2026”. Gdy
   program nie przeczytał w projekcie żadnego pliku kodu (TypeScript, JavaScript, PHP z sekcją `flows`
-  w ustawieniach), odbiorców nie liczy: to „brak danych”, a nie zero.
+  w ustawieniach; Pythona i innych języków nie czyta), odbiorców z kodu nie zna. Jeśli odbiorcy są
+  wpisani w decyzjach, strona pokazuje ich jako „wpisanych w decyzjach” i mówi, że kodu nie czytała;
+  jeśli nie ma i tych, to „brak danych”, a nie zero. Gdy kod przeczytała, podaje liczbę plików.
 - **Pola bez celu**: gdy pole nie ma celu w `stonekeep.policy.yaml`, ale należy do czynności z celem
   w rejestrze czynności, strona mówi „w tym 13 z celem w rejestrze czynności”, a następnym krokiem jest
   przeniesienie tego celu, nie wymyślanie go od nowa. Samego celu strona nie pokazuje.
+- **Szczególne kategorie (art. 9)** nigdy nie wchodzą do pól „z celem w rejestrze czynności” tylko
+  dlatego, że czynność obejmuje ich tabelę. Takie pole ma własny wiersz, na przykład: „1 pole
+  szczególnej kategorii (art. 9): czynność „Realizacja zamówień” obejmuje tabelę, ale nie wymienia tego
+  pola i nie podaje wyjątku z art. 9 ust. 2”. Następny krok to dopisanie pola (`fields`) i wyjątku
+  (`specialCategoryConditions`) do czynności, a nie przepisanie celu. Pole liczy się dopiero wtedy, gdy
+  czynność wymienia je z nazwy i podaje wyjątek.
 - **Ocena skutków** (`stonekeep.dpia.yaml`): ryzyka, w których prawdopodobieństwo i waga mają co
   najmniej 3 z 4, przed środkami, dziś i po zaplanowanych środkach; środki do wdrożenia z terminem
   i rolą; odpowiedzi nieaktualne. Liczy to moduł `stonekeep dpia`, więc wynik jest taki sam jak
@@ -161,12 +198,14 @@ powodów.
   wykonane. Odpowiedzi do ponownego przejrzenia stoją też w „Co wymaga reakcji teraz”, z nazwą punktu
   z listy programu. Punkt, który firma dopisała sama, jest tam „punktem własnym firmy”, bo jego nazwę
   wpisał człowiek.
-- **Ankieta** (`stonekeep.ankieta.json`): odpowiedzi z dowodem, z dowodem na część, bez dowodu,
-  i osobno pytania bez oceny, tak jak podaje je `stonekeep ankieta status`. Odpowiedzi z dowodem są
-  liczone z ocenionych odpowiedzi, a nie ze wszystkich pytań.
+- **Ankieta** (`stonekeep.ankieta.json`): pięć statusów tymi samymi słowami i z tymi samymi liczbami,
+  które podaje `stonekeep ankieta status`: potwierdzone, częściowo, brak dowodu, wymaga przeglądu, bez
+  oceny. Razem dają liczbę pytań. „Wymaga przeglądu” to także odpowiedź, której dowód się zmienił albo
+  wygasł.
 
-Każdy z tych plików czyta jego własny moduł. Plik w nowszej wersji, niż program zna, jest pomijany
-z powodem w terminalu.
+Każdy z tych plików czyta jego własny moduł. Plik uszkodzony albo w nowszej wersji, niż program zna,
+jest pomijany w liczbach i staje się sprawą do zrobienia: z nazwą pliku, powodem i poleceniem, które
+pokaże miejsce błędu.
 
 ## Zera w jednym wierszu
 
@@ -190,6 +229,9 @@ dalej niż czytane miesiące, niczego nie ucina.
 Wersji z historii, której program nie umie odczytać, nie zgaduje: liczy ją jako nieodczytaną. Plik
 z wynikiem `stonekeep pr` w nieznanej wersji albo uszkodzony jest pominięty; jego nazwę program wypisuje
 w terminalu, a na stronie jest tylko liczba takich plików.
+
+`stonekeep pr --zapisz json=stonekeep-przeglady/...` sam zakłada brakujący folder, ale tylko wewnątrz
+projektu. Gdy folderu nie ma poza projektem, polecenie mówi to przed porównaniem i niczego nie zakłada.
 
 ## Czas i ograniczenia
 

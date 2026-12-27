@@ -324,7 +324,16 @@ export interface ChangeReview {
   /** What this change brings. */
   items: ChangeItem[];
   /** What was there before. Never blocks; `problems` break a rule of today. */
-  history: { transfers: number; problems: ChangeItem[]; questions: ChangeItem[] };
+  history: {
+    transfers: number;
+    problems: ChangeItem[];
+    questions: ChangeItem[];
+    /**
+     * Ways of grave data to an outside recipient that were there before and that no decision covers: new,
+     * each would stop. Never blocks and is not printed; present only when there is one.
+     */
+    undecidedGrave?: ChangeItem[] | undefined;
+  };
   unchecked: Unchecked[];
   /** New columns that complete the record of a person: personal, and not asked about one by one. */
   record?: string[] | undefined;

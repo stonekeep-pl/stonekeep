@@ -28,7 +28,14 @@ import {
 } from './model.js';
 import { barsChart, trendChart, CHART_CSS, CHART_DEFS } from './chart.js';
 import { cmd, esc, nb, span } from './html.js';
-import { asideOf, overview, PANEL_CSS, unseenOf, type PanelData } from './overview.js';
+import {
+  asideOf,
+  overview,
+  PANEL_CSS,
+  standingLine,
+  unseenOf,
+  type PanelData,
+} from './overview.js';
 import {
   counted,
   dayPl,
@@ -151,11 +158,11 @@ function folded(items: readonly string[], tag: 'ol' | 'ul', cls: string, shown =
 function outsideNote(h: Missing | HistoryFacts, project?: string): string {
   const who = project === undefined ? '' : ` (${esc(project)})`;
   if (isMissing(h))
-    return `<p class="uciete"><b>Bez zmian zatrzymanych przez program${who}.</b> ${esc(h.why.charAt(0).toUpperCase() + h.why.slice(1))}. Sprawy poniżej pochodzą z plików projektu na dziś.</p>`;
+    return `<p class="uciete"><b>Bez historii zmian${who}.</b> ${esc(h.why.charAt(0).toUpperCase() + h.why.slice(1))}. Sprawy poniżej pochodzą z plików projektu na dziś.</p>`;
   const u = unseenOf(h);
   return u === undefined
     ? ''
-    : `<p class="uciete"><b>Historia zmian jest niepełna${who}.</b> ${u.html} Zmian zatrzymanych wcześniej nie ma w liczbach na tej stronie.${
+    : `<p class="uciete"><b>Historia zmian jest niepełna${who}.</b> ${u.html} Zmian zatrzymanych wcześniej nie ma w liczbach zmian na tej stronie. To, co stoi w dzisiejszym kodzie wbrew zasadom, program ocenia w całym kodzie, niezależnie od historii.${
         u.command === undefined
           ? ''
           : ` Pełną historię da:<span class="cmdl">${cmd(u.command)}</span>`
@@ -175,10 +182,15 @@ function waitingSection(
         i.due !== undefined ? ` <span class="kiedy">termin: ${nb(i.due)}</span>` : ''
       }${i.since !== undefined ? ` <span class="kiedy">od ${nb(i.since)}</span>` : ''}${
         i.owner !== undefined ? ` <span class="kto">odpowiada: ${esc(i.owner)}</span>` : ''
-      }</li>`;
+      }${i.command !== undefined ? ` <span class="cmdl">${cmd(i.command)}</span>` : ''}</li>`;
+    const special = g.special ?? [];
     return `<div class="sprawa ${g.kind}${g.level === 'now' ? ' teraz' : ''}">
-<h3><span class="ile">${g.items.length}</span> ${esc(g.title)}${esc(asideOf(g))}</h3>
-${folded(g.items.map(item), 'ul', '')}
+<h3><span class="ile">${g.items.length}</span> ${esc(g.title)}${esc(asideOf(g, false))}</h3>
+${
+  special.length === 0
+    ? ''
+    : `<p class="art9"><b>${counted(special.length, 'pole', 'pola', 'pól')} szczególnej kategorii (art. 9)</b>, poza polami z celem w rejestrze czynności: ${special.map((t) => esc(t)).join('; ')}.</p>`
+}${folded(g.items.map(item), 'ul', '')}
 <p class="krok"><b>Następny krok:</b> ${esc(g.next)} ${cmd(g.command)}</p>
 </div>`;
   };
@@ -395,8 +407,12 @@ function projectView(p: ProjectStats, program: string, asOf: string): string {
         ? '<p class="zrodlo">Program czyta kod TypeScript, JavaScript i PHP, gdy projekt ma sekcję flows w stonekeep.config.json. Tu takiego kodu nie ma albo tej sekcji brakuje. To, co wpisano w rejestrze czynności, jest niżej; to deklaracja, a nie to, co robi kod.</p>'
         : '')
     : p.recipients.length === 0
-      ? '<p>W najnowszej wersji kod nie przekazuje nikomu pól z danymi osobowymi, które program umie prześledzić.</p>'
-      : `<table class="lista"><caption>Kto może dostać dane w najnowszej wersji</caption><thead><tr><th scope="col">Odbiorca</th><th scope="col">Pól</th><th scope="col">Od kiedy, w policzonej historii</th><th scope="col">W rejestrze czynności</th></tr></thead><tbody>${p.recipients
+      ? '<p>W dzisiejszym kodzie program nie znalazł drogi, którą pole z danymi osobowymi trafia do odbiorcy. Czyta TypeScript, JavaScript i PHP; innych języków ani kodu bibliotek nie.</p>'
+      : `${
+          p.codeFiles === 0
+            ? '<p class="uciete"><b>Kodu program nie czytał.</b> Projekt nie ma kodu w języku, który program czyta (TypeScript, JavaScript, PHP), albo nie ma sekcji flows w stonekeep.config.json. Odbiorcy poniżej są więc tylko wpisani w decyzjach: tak ktoś zapisał, a dokąd dane wychodzą w kodzie, nie wiadomo.</p>'
+            : ''
+        }<table class="lista"><caption>${p.codeFiles === 0 ? 'Odbiorcy wpisani w decyzjach' : 'Kto może dostać dane w dzisiejszym kodzie'}</caption><thead><tr><th scope="col">Odbiorca</th><th scope="col">Pól</th><th scope="col">Od kiedy, w policzonej historii</th><th scope="col">W rejestrze czynności</th></tr></thead><tbody>${p.recipients
           .map(
             (r) =>
               `<tr><th scope="row">${esc(r.name)}</th><td class="n">${r.fields}</td><td>${
@@ -407,9 +423,11 @@ function projectView(p: ProjectStats, program: string, asOf: string): string {
                     : `ponownie od ${nb(r.since)}, wcześniej do ${nb(r.earlierUntil)}`
               }</td><td>${r.inRecord === undefined ? '<span class="nil">nie dotyczy albo brak rejestru</span>' : r.inRecord ? 'jest' : '<b>nie ma</b>'}</td></tr>`,
           )
-          .join(
-            '',
-          )}</tbody></table><p class="zrodlo"><b>Skąd te liczby:</b> drogi w kodzie i odbiorcy wpisani w decyzjach, w najnowszej wersji z historii git. Droga w kodzie nie dowodzi, że dane wysłano. „Ponownie” znaczy, że odbiorca dostawał dane, w jednej z wersji przestał dostawać jakiekolwiek, a potem znów je dostaje; taki odbiorca jest liczony jako nowy w okresie, na którego początku nic nie dostawał.</p>`;
+          .join('')}</tbody></table><p class="zrodlo"><b>Skąd te liczby:</b> ${
+          p.codeFiles === 0
+            ? 'odbiorcy wpisani w decyzjach, w plikach projektu na dziś; plików kodu przeczytanych: 0.'
+            : `drogi w kodzie i odbiorcy wpisani w decyzjach, w plikach projektu na dziś; plików kodu przeczytanych: ${p.codeFiles ?? 0} (TypeScript, JavaScript i PHP, innych języków program nie czyta). Droga w kodzie nie dowodzi, że dane wysłano.`
+        } „Ponownie” znaczy, że odbiorca dostawał dane, w jednej z wersji przestał dostawać jakiekolwiek, a potem znów je dostaje; taki odbiorca jest liczony jako nowy w okresie, na którego początku nic nie dostawał.</p>`;
   const panel: PanelData = {
     view: p.id,
     asOf,
@@ -419,6 +437,8 @@ function projectView(p: ProjectStats, program: string, asOf: string): string {
     records: p.replayed,
     from: isMissing(p.history) ? undefined : p.history.from,
     points: p.points,
+    standings: [{ standing: p.standing }],
+    codeFiles: p.codeFiles,
     histories: [{ history: p.history }],
     recipients: p.recipients,
     declared: p.declared,
@@ -438,7 +458,8 @@ ${sections(p.id, [
   [
     'Co program zatrzymał',
     'Zmiany w kodzie i w schemacie, ocenione według zasad klienta.',
-    `${periodViews((period) => stoppedSection({ records: p.replayed.map((r) => ({ r })), period, program, cut: outsideNote(p.history) }))}
+    `<p class="stoi"><b>Dziś.</b> ${standingLine([{ standing: p.standing }])} Lista jest w części „Co wymaga reakcji teraz”. Poniżej: co program zatrzymał jako zmianę, w policzonej historii.</p>
+${periodViews((period) => stoppedSection({ records: p.replayed.map((r) => ({ r })), period, program, cut: outsideNote(p.history) }))}
 ${months}
 ${replayNote(p, program)}
 ${collectedNote(p)}`,
@@ -479,14 +500,15 @@ function requestsSection(r: ProjectStats['requests']): string {
     ? missing(c)
     : `<p class="lead">${
         c.open === 0
-          ? `Żaden wniosek nie jest otwarty${r.casesUnread > 0 ? `, nie licząc ${counted(r.casesUnread, 'nieodczytanego pliku sprawy', 'nieodczytanych plików spraw', 'nieodczytanych plików spraw')}` : ''}.`
+          ? `Żaden wniosek nie jest otwarty${r.casesUnread + r.leftOut > 0 ? `, nie licząc ${counted(r.casesUnread + r.leftOut, 'nieodczytanego pliku', 'nieodczytanych plików', 'nieodczytanych plików')}` : ''}.`
           : `${form(c.open, 'Otwarty jest', 'Otwarte są', 'Otwartych jest')} <b>${counted(c.open, 'wniosek', 'wnioski', 'wniosków')}</b>${c.overdue > 0 ? `, z tego <b>${c.overdue} po terminie</b>` : ''}.`
       }</p>
 ${counts(
   [
     count(c.total, 'casesInFiles'),
     count(r.casesRefused, 'casesRefused', { cls: 'ask' }),
-    count(r.casesUnread, 'casesUnread', { cls: 'stop' }),
+    // every file of the folder that was left out: the first screen counts the same ones
+    count(r.casesUnread + r.leftOut, 'filesUnread', { cls: 'stop' }),
     count(c.open, 'casesOpen'),
     count(c.overdue, 'casesOverdue', { cls: 'stop', keep: true }),
     count(c.closed, 'casesClosed'),
@@ -554,7 +576,7 @@ ${
       }. Wiersze są policzone tak, jak podają je raporty prawdziwych przebiegów; próby (dry run) do nich nie wchodzą. Jeden wniosek może mieć kilka przebiegów, więc przebiegów nie należy czytać jako wniosków. Eksportów danych program tu nie liczy, bo ich pliki zawierają dane osób i nie są otwierane.</p>`;
   return `${cases}<h3 class="pod">Co zrobiły przebiegi usuwania</h3>${ran}${
     r.leftOut > 0
-      ? `<p class="zrodlo">Pominięto ${r.leftOut} ${lab(r.leftOut, 'files')}, których program nie umie odczytać; ich nazwy wypisano w terminalu.</p>`
+      ? `<p class="zrodlo">Pominięto ${r.leftOut} ${lab(r.leftOut, 'files')}, których program nie umie odczytać; każdy jest na liście „Co wymaga reakcji teraz”, z powodem.</p>`
       : ''
   }`;
 }
@@ -660,7 +682,7 @@ ${
 <p class="zrodlo"><b>Skąd te liczby:</b> stonekeep.audyt.yaml${a.answers === undefined ? '; odpowiedzi nie udało się porównać z plikami projektu, więc policzono tylko działania' : ', porównany z plikami projektu na dziś'}. Szczegóły, punkty przejęte z innych odpowiedzi i dowody pokazuje ${cmd('stonekeep audyt sprawdz')}</p>`;
   const surveyPart = isMissing(q)
     ? missing(q)
-    : `<p>Pytań w ankiecie: <b>${q.questions}</b>, z oceną: <b>${q.questions - q.unanswered}</b>, bez oceny: <b>${q.unanswered}</b>. Dowód może mieć tylko oceniona odpowiedź.</p>${counts(
+    : `<p>Pytań w ankiecie: <b>${q.questions}</b>. Każde ma jeden z pięciu statusów, tych samych, które wypisuje stonekeep ankieta status; „wymaga przeglądu” to także odpowiedź, której dowód się zmienił albo wygasł.</p>${counts(
         [
           count(q.questions, 'questions'),
           count(q.withEvidence, 'withEvidence', { cls: 'ok' }),
@@ -735,7 +757,9 @@ function allView(s: Statistics): string {
           if (g.kind === 'undecided') {
             const inRecord = (known.g.purposeInRecord ?? 0) + (g.purposeInRecord ?? 0);
             if (inRecord > 0) known.g.purposeInRecord = inRecord;
-            known.g.next = undecidedNext(inRecord, known.g.items.length);
+            const special = [...(known.g.special ?? []), ...(g.special ?? [])];
+            if (special.length > 0) known.g.special = special;
+            known.g.next = undecidedNext(inRecord, known.g.items.length, special.length);
           }
           // a command with a version of one project is no command for the other
           if (known.g.command !== g.command) {
@@ -874,6 +898,7 @@ function allView(s: Statistics): string {
           leftOut: withRequests.reduce((n, r) => n + r.leftOut, 0),
           casesUnread: withRequests.reduce((n, r) => n + r.casesUnread, 0),
           casesRefused: withRequests.reduce((n, r) => n + r.casesRefused, 0),
+          unreadFiles: withRequests.flatMap((r) => r.unreadFiles),
           // a median of medians is no median: the days of closing stay in the view of each project
           cases: isMissing(sumCases)
             ? sumCases
@@ -962,6 +987,9 @@ function allView(s: Statistics): string {
     records: ps.flatMap((p) => p.replayed),
     from: starts[0],
     points: [],
+    standings: ps.map((p) => ({ project: p.name, standing: p.standing })),
+    // the sum says "written in decisions" only when no project had its code read
+    codeFiles: ps.reduce((n, p) => n + (p.codeFiles ?? 0), 0),
     histories: ps.map((p) => ({ project: p.name, history: p.history })),
     recipients: ps.some((p) => !isMissing(p.recipients))
       ? everyone
@@ -996,7 +1024,7 @@ ${sections('all', [
   [
     'Co program zatrzymał',
     'Zmiany w kodzie i w schemacie, ocenione według zasad każdego klienta.',
-    `${stopped}<p class="zrodlo"><b>Skąd te liczby:</b> lokalna historia git każdego projektu. <b>Policzone wstecz obecną wersją programu (${esc(s.program)})</b>, a nie zapisane wtedy; zakres i ograniczenia każdej historii są w widoku projektu.</p>${without((p) => !isMissing(p.history), 'o historii zmian')}`,
+    `<p class="stoi"><b>Dziś.</b> ${standingLine(ps.map((p) => ({ project: p.name, standing: p.standing })))} Lista jest w części „Co wymaga reakcji teraz”. Poniżej: co program zatrzymał jako zmianę, w policzonej historii.</p>${stopped}<p class="zrodlo"><b>Skąd te liczby:</b> lokalna historia git każdego projektu. <b>Policzone wstecz obecną wersją programu (${esc(s.program)})</b>, a nie zapisane wtedy; zakres i ograniczenia każdej historii są w widoku projektu.</p>${without((p) => !isMissing(p.history), 'o historii zmian')}`,
   ],
   [
     'Co wiemy o danych',
@@ -1014,10 +1042,10 @@ function waitingByProject(ps: readonly ProjectStats[]): string {
     isMissing(p.waiting)
       ? '<td class="nil">brak danych</td>'
       : `<td class="n">${p.waiting.filter((g) => kinds.includes(g.kind)).reduce((n, g) => n + g.items.length, 0)}</td>`;
-  return `<table class="lista"><caption>Sprawy na dziś, według projektu</caption><thead><tr><th scope="col">Projekt</th><th scope="col">Zatrzymane, nadal w kodzie</th><th scope="col">Po terminie</th><th scope="col">Bez decyzji</th><th scope="col">Do rozstrzygnięcia</th></tr></thead><tbody>${ps
+  return `<table class="lista"><caption>Sprawy na dziś, według projektu</caption><thead><tr><th scope="col">Projekt</th><th scope="col">W kodzie wbrew zasadom</th><th scope="col">Pliki nieodczytane</th><th scope="col">Decyzje po terminie</th><th scope="col">Bez decyzji</th><th scope="col">Do rozstrzygnięcia</th></tr></thead><tbody>${ps
     .map(
       (p) =>
-        `<tr><th scope="row">${esc(p.name)}</th>${count(p, ['stopped-open'])}${count(p, ['review-overdue', 'exception-ended'])}${count(p, ['undecided', 'unmapped'])}${count(p, ['question', 'unread-schema'])}</tr>`,
+        `<tr><th scope="row">${esc(p.name)}</th>${count(p, ['against-rules'])}${count(p, ['file-unread'])}${count(p, ['review-overdue', 'exception-ended'])}${count(p, ['undecided', 'unmapped'])}${count(p, ['question', 'unread-schema'])}</tr>`,
     )
     .join('')}</tbody></table>`;
 }
@@ -1089,7 +1117,9 @@ caption{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(5
 .ksiega tr.ok th::before{background:radial-gradient(#f5f2ea 1.2px,#6a8f1f 1.4px) 0 0/4px 4px}
 .sprawa{border-left:2px solid #111517;padding:2px 0 2px 16px;margin:0 0 22px;max-width:80ch}
 .sprawa.teraz{border-left-width:6px}
-.sprawa.stopped-open{border-left-color:#9c2b1a}
+.sprawa.against-rules,.sprawa.file-unread{border-left-color:#9c2b1a}
+.stoi{margin:0 0 14px;max-width:80ch}
+.art9{margin:0 0 10px;padding:6px 10px;border:1px solid currentColor;max-width:80ch}
 .sprawa h3{margin-bottom:6px}
 .sprawa .ile{display:inline-block;min-width:1.5em;font-size:24px;line-height:1}
 .sprawa ul{list-style:none;margin:0 0 8px;padding:0}

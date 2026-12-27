@@ -783,6 +783,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
   // --- what was there before -------------------------------------------------------------------------
   const onlyRules = items.every((i) => ['control-changed', 'open-question'].includes(i.kind));
   const problems: ChangeItem[] = [];
+  const undecidedGrave: ChangeItem[] = [];
   const oldSubjects: Raw[] = [
     ...kept
       .filter(
@@ -836,6 +837,8 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
         id: itemId({ ...raw, kind: 'exception-ended' }),
       });
     else if (broken) problems.push(item);
+    else if ([item.accepted, item.proposed].some((v) => v.decision === 'block' && v.grave === true))
+      undecidedGrave.push(item);
   }
 
   // An exception of the client settles one named file, when the rules of both versions have it.
@@ -908,6 +911,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       transfers: kept.length,
       problems: unique(problems),
       questions: unique(questions.map(judge)),
+      ...(undecidedGrave.length > 0 && { undecidedGrave: unique(undecidedGrave) }),
     },
     unchecked: [...(input.unchecked ?? [])],
     ...(input.record?.length && { record: [...input.record] }),
