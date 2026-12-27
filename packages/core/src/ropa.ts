@@ -256,6 +256,9 @@ function unfinished(value: unknown, path: string): string[] {
   );
 }
 
+/** The same for the whole file: a record with such places is still partly a form. */
+export const todoPlaces = (config: RopaConfig): string[] => unfinished(config, '');
+
 /** Combine the controller's activity descriptions with the datamap into an Art. 30 record. */
 export function buildRopa(
   config: RopaConfig,

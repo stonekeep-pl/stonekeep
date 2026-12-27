@@ -1,3 +1,4 @@
+import { factOf, factsAsked, type Fact } from './fit.js';
 import { StonekeepError } from '../errors.js';
 import {
   AUTO_ACTOR,
@@ -316,26 +317,29 @@ export function topicsOf(text: string, section = ''): string[] {
 }
 
 /**
- * Suggest evidence for every question from the topics they share. A suggestion is not an answer:
- * it is stored apart and counts for nothing until a person attaches it with a status.
+ * Suggest evidence for a question that asks for what the evidence states (see `fit.ts`); a shared word is no
+ * reason. A suggestion is not an answer: it is stored apart and counts for nothing until a person attaches it
+ * with a status.
  */
 export function proposeEvidence(q: QuestionnaireFile, ctx: TimeContext): QuestionnaireFile {
   const next = clone(q);
   const asOf = dayOf(ctx.now);
   next.proposals = {};
   for (const question of next.questions) {
-    const topics = new Set([...question.topics, ...topicsOf(question.text, question.section)]);
+    const asked = new Set<Fact | undefined>(factsAsked(question.text));
     const ids = next.evidence
       .filter(
         (e) =>
           e.origin === 'narzędzie' &&
           e.validUntil >= asOf &&
           !next.evidence.some((other) => other.supersedes === e.id) &&
-          e.topics.some((t) => topics.has(t)),
+          asked.has(factOf(e)),
       )
       .map((e) => e.id);
     if (ids.length > 0) next.proposals[question.id] = ids;
-    question.topics = [...topics];
+    question.topics = [
+      ...new Set([...question.topics, ...topicsOf(question.text, question.section)]),
+    ];
   }
   return next;
 }
