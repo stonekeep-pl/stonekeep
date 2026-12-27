@@ -234,8 +234,9 @@ export function validate(cfg) {
     warnings.push('analytics.src is empty: no visits or conversions are measured');
   if (!present(cfg.links?.github))
     warnings.push('links.github is empty: the free-start section has no repository link');
+  if (!present(cfg.home?.heading)) errors.push('home.heading is empty (the heading of the home page)');
   if (!present(cfg.founder?.name))
-    warnings.push('founder.name is empty: the "Kto za tym stoi" section is hidden');
+    warnings.push('founder.name is empty: "Kto za tym stoi" does not name a person');
   if (present(cfg.demoEndpoint) && !present(cfg.privacy?.forms))
     warnings.push('privacy.forms is empty: name the form backend in the privacy policy');
   if (!present(cfg.privacy?.hosting))

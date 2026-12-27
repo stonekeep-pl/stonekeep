@@ -736,17 +736,17 @@ code {
   font-size: 0.8125rem;
 }
 
-/* the stone of the brand: once, quiet, beside the person who stands behind it */
-.kamien {
+/* the portrait of the owner (config.js, founder.photo); without it the column holds only its words */
+.portret {
   display: block;
-  width: 100%;
+  width: 17.5rem;
+  max-width: 100%;
   height: auto;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 4 / 5;
   object-fit: cover;
-  object-position: 88% 50%;
 }
-.zdanie > .kamien {
-  margin-top: 1.75rem;
+.zdanie > .portret {
+  margin-top: 1.5rem;
 }
 
 .pytania {
@@ -1049,6 +1049,9 @@ code {
   .kartka .lit a::before {
     content: 'Dowód ';
   }
+  .portret {
+    width: 100%;
+  }
   .kartka #demoSubmit {
     width: 100%;
   }
@@ -1106,7 +1109,6 @@ code {
   .widoki,
   .przyciski,
   #demo,
-  .kamien,
   .dol nav {
     display: none;
   }

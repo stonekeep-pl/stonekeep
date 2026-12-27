@@ -4,10 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="google-site-verification" content="CFOmnhonMQMDTxkmDPOT_1Jha8oOHqYkNWMT-oQvzB4" />
-    <title>Stonekeep: czy dane zniknęły? Protokół usunięcia do ankiety klienta</title>
+    <title>{{home.heading}} Protokół próby usunięcia danych | Stonekeep</title>
     <meta
       name="description"
-      content="Usunięcie danych jednej osoby z bazy PostgreSQL, według planu zatwierdzonego przez człowieka. Porównanie przed i po narzędziem, które nie jest nasze, i protokół na jedną stronę."
+      content="Próba usunięcia danych jednej osoby z bazy PostgreSQL odtworzonej z kopii. Porównanie przed i po narzędziem, które nie jest nasze, i protokół na jedną stronę do ankiety klienta."
     />
     <meta name="theme-color" content="#24231f" />
     <!--if:siteUrl-->
@@ -16,10 +16,10 @@
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="pl_PL" />
     <meta property="og:site_name" content="Stonekeep" />
-    <meta property="og:title" content="Stonekeep: czy dane zniknęły?" />
+    <meta property="og:title" content="{{home.heading}} Stonekeep" />
     <meta
       property="og:description"
-      content="Dane jednej osoby usunięte z bazy, porównanie przed i po, protokół na jedną stronę do ankiety klienta."
+      content="Próba usunięcia danych jednej osoby, porównanie przed i po, protokół na jedną stronę do ankiety klienta."
     />
     <!--if:siteUrl-->
     <meta property="og:url" content="{{siteUrl}}/" />
@@ -77,7 +77,7 @@
       <section class="czesc pierwsza" id="baza" aria-labelledby="baza-h">
         <div class="zdanie">
           <p class="dla">Dla firm, które prowadzą własną aplikację na PostgreSQL</p>
-          <h1 id="baza-h">Czy dane zniknęły?</h1>
+          <h1 id="baza-h">{{home.heading}}</h1>
           <p class="lead">Duży klient pyta w ankiecie, czy umieją Państwo usunąć dane jednej osoby i jak to sprawdzają.</p>
           <p>
             Stonekeep pomaga odpowiedzieć na jednej stronie. Usuwa jedną osobę próbnie, z bazy odtworzonej z kopii, a bazę
@@ -393,12 +393,14 @@
         <div class="zdanie">
           <h2 id="kto-h">Kto za tym stoi</h2>
           <p>Proszę nie wierzyć na słowo. Prawie wszystko poniżej można sprawdzić.</p>
-          <img class="kamien" src="kadry/otwarty-16x9.webp" width="1944" height="1080" loading="lazy" decoding="async" alt="" />
+          <!--if:founder.photo-->
+          <img class="portret" src="{{founder.photo}}" width="840" height="1050" loading="lazy" decoding="async" alt="{{founder.name}}, portret" />
+          <!--/if:founder.photo-->
         </div>
         <dl class="kv">
           <!--if:founder.name-->
           <dt>Osoba</dt>
-          <dd>{{founder.name}} prowadzi Stonekeep w pojedynkę.</dd>
+          <dd><b>{{founder.name}}</b><!--if:founder.role-->, {{founder.role}}<!--/if:founder.role-->. Prowadzi Stonekeep w pojedynkę.<!--if:founder.bio--> {{founder.bio}}<!--/if:founder.bio--></dd>
           <!--/if:founder.name-->
           <dt>Od kiedy</dt>
           <dd>Pierwsza wersja: 10 listopada 2026. Nie ma jeszcze klientów. Szukamy pierwszych trzech projektów.</dd>
