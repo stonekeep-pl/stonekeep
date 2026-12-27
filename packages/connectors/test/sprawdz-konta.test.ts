@@ -550,13 +550,14 @@ describe('the part in which the program itself works on the account', () => {
     );
     expect(t.shown()).toContain('+ wyczyszczenie danych kontaktowych na karcie klienta z fakturą');
     expect(t.shown()).toContain('+ ostrzeżenie o fakturach, do których nie prowadzi żadna karta');
+    expect(t.shown()).toContain('przypomnienie o wydatkach i dokumentach magazynowych');
     expect(t.shown()).toContain('Zrobił coś innego, niż powinien (0):');
     expect(t.shown()).not.toContain('UWAGA');
     expect(t.shown()).not.toContain('@');
     expect(trial.clients).toEqual([]);
     expect(trial.invoices).toEqual([]);
     const saved = JSON.parse(t.saved[0]?.text ?? '{}') as { connector?: unknown[] };
-    expect(saved.connector).toHaveLength(11);
+    expect(saved.connector).toHaveLength(12);
     nowhere(t, TRIAL_TOKEN);
   });
 

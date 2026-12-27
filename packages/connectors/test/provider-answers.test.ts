@@ -8,6 +8,7 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   assessRequest,
+  groupNextActions,
   createSaasConnectors,
   describeError,
   describeNextActionPl,
@@ -78,18 +79,26 @@ async function connect(
 }
 
 /** What the request looks like after this connector alone, with the usual standing approvals. */
+/** What the shop decided once about data that stays. */
+const KEPT = ['invoice', 'payment', 'payment_method', 'subscription', 'order'];
+/**
+ * Places where data of hers can stay and the program cannot look. Every result names them, and
+ * each needs a decision of the shop (or a person who looked) before a request can be closed.
+ */
+const BEYOND = [
+  'guest_payment',
+  'legacy_source',
+  ...['log', 'session', 'organization_member'],
+  ...['archived_contact', 'campaign_report', 'ecommerce_customer'],
+];
+
 async function judge(
   c: SaasConnector,
   identity: SubjectIdentity,
+  /** The standing decisions of the shop. Leave places out to see what they keep open. */
+  approved: readonly string[] = [...KEPT, ...BEYOND],
 ): Promise<{ request: RequestAssessment; error?: ReturnType<typeof describeError> }> {
-  const approvals = [
-    'invoice',
-    'payment',
-    'payment_method',
-    'subscription',
-    'guest_payment',
-    'order',
-  ].map((resource) => ({
+  const approvals = approved.map((resource) => ({
     connector: c.name,
     resource,
     reference: 'ROPA-7',
@@ -194,6 +203,29 @@ describe('Stripe: the other places of one person', () => {
     expect(request.decision).toBe('closable');
     expect(s.customers[0]).toMatchObject({ name: null, email: null });
     expect(s.cards[0]?.customer).toBeNull();
+  });
+
+  it('cards and bank accounts saved the older way are named every time and keep the request open', async () => {
+    const { request } = await judge((await stripe()).connector, ANNA, [...KEPT, 'guest_payment']);
+    expect(request.decision).toBe('open');
+    expect(stateOf(request, 'legacy_source')).toMatchObject([
+      { state: 'unknown', reason: 'not_covered', cause: 'out_of_reach', count: null },
+    ]);
+    expect(request.nextActions.map((a) => a.resource)).toEqual(['legacy_source']);
+  });
+
+  it('nobody with that number: nothing hangs on a customer who is not there, and it is said', async () => {
+    const s = await stripe({ customers: [] });
+    const { request } = await judge(s.connector, { customerId: 'cus_9' });
+    for (const r of [
+      'payment_method',
+      'tax_id',
+      'invoice',
+      'subscription',
+      'payment',
+      'legacy_source',
+    ])
+      expect(stateOf(request, r), r).toMatchObject([{ state: 'no_match', count: 0 }]);
   });
 
   it.each([
@@ -547,6 +579,21 @@ describe('Mailchimp: audiences that are not in the config', () => {
     expect(m.members.size).toBe(0);
   });
 
+  it('what only the panel shows is named every time and keeps the request open', async () => {
+    const { request } = await judge((await mailchimp()).connector, MAIL, KEPT);
+    expect(request.decision).toBe('open');
+    const places = ['archived_contact', 'campaign_report', 'ecommerce_customer'];
+    for (const r of places)
+      expect(stateOf(request, r), r).toMatchObject([
+        { state: 'unknown', reason: 'not_covered', cause: 'out_of_reach' },
+      ]);
+    expect(request.nextActions.map((a) => a.resource)).toEqual(places);
+    // a person reads one line for the three
+    expect(groupNextActions(request.nextActions).map((a) => a.resource)).toEqual([
+      places.join(', '),
+    ]);
+  });
+
   it('the person is still in one on the second page: named, not changed', async () => {
     const m = await mailchimp({ members: ['a1b2c3d4e5', '0011223344'] });
     const { request } = await judge(m.connector, MAIL);
@@ -614,6 +661,32 @@ describe('Auth0: a second account of the same person', () => {
     const { request } = await judge(a.connector, { userId: 'auth0|1', email: 'anna@x.pl' });
     expect(request.decision).toBe('closable');
     expect(a.users.size).toBe(0);
+  });
+
+  it('logs, sessions and memberships are named every time and keep the request open', async () => {
+    const a = await auth0();
+    const { request } = await judge(a.connector, { userId: 'auth0|1', email: 'anna@x.pl' }, KEPT);
+    expect(a.users.size).toBe(0);
+    expect(request.decision).toBe('open');
+    const places = ['log', 'session', 'organization_member'];
+    expect(request.nextActions.map((a) => a.resource)).toEqual(places);
+    expect(groupNextActions(request.nextActions)).toEqual([
+      {
+        code: 'check_table',
+        connector: 'auth0',
+        resource: places.join(', '),
+        cause: 'out_of_reach',
+      },
+    ]);
+  });
+
+  it('an id that Auth0 does not know: no session and no membership, the logs stay a question', async () => {
+    const a = await auth0({ users: [] });
+    const { request } = await judge(a.connector, { userId: 'auth0|9' }, KEPT);
+    for (const r of ['session', 'organization_member'])
+      expect(stateOf(request, r), r).toMatchObject([{ state: 'no_match', count: 0 }]);
+    // without an address nobody looked for other accounts: that question was there before
+    expect(request.nextActions.map((a) => a.resource)).toEqual(['other_user', 'log']);
   });
 
   it('the Google account is named and left alone', async () => {
@@ -957,7 +1030,8 @@ describe('PayU: every list of tokens in the answer counts', () => {
   ])('%s that is there and empty is nothing: the request can be closed', async (key, resource) => {
     const { request } = await judge((await answer({ [key]: [] })).connector, CARD);
     expect(request.decision).toBe('closable');
-    expect(stateOf(request, resource)).toEqual([]);
+    // the answer was read, so the result says "none" instead of leaving the place out
+    expect(stateOf(request, resource)).toMatchObject([{ state: 'no_match', count: 0 }]);
   });
 
   it.each([
@@ -975,7 +1049,7 @@ describe('PayU: every list of tokens in the answer counts', () => {
   it('the ways to pay that the shop offers are not hers: they open nothing', async () => {
     const { request } = await judge((await answer({})).connector, CARD);
     expect(request.decision).toBe('closable');
-    expect(request.resources.map((r) => r.resource).sort()).not.toContain('other_token');
+    expect(stateOf(request, 'other_token')).toMatchObject([{ state: 'no_match', count: 0 }]);
   });
 
   it('a trial run counts the same and deletes nothing', async () => {

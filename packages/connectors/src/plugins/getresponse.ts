@@ -34,6 +34,9 @@ import {
   whose,
   whyPl,
   type Whose,
+  beyond,
+  everyPlace,
+  without,
 } from './shared.js';
 
 /**
@@ -83,6 +86,13 @@ const CONTACT = '/v3/contacts/{id}';
 const LIST = '/v3/campaigns/{list}';
 const LIST_CONTACTS = '/v3/campaigns/{list}/contacts';
 const codeOf = (body: unknown): unknown => (body as { code?: unknown } | null | undefined)?.code;
+
+/**
+ * Where GetResponse may keep data of hers and the program cannot look: the lists that are not in
+ * the config, the trace of a deleted contact (up to 60 days), her opens, clicks and consents, and
+ * the carts and orders of a connected shop.
+ */
+const STAYING = ['other_list', 'inactive_contact', 'contact_activity', 'shop_customer'] as const;
 
 class GetresponseConnector implements SaasConnector {
   readonly type = 'getresponse';
@@ -268,12 +278,8 @@ class GetresponseConnector implements SaasConnector {
         steps: [],
         retained: [],
         coverage: [
-          {
-            resource: 'contact',
-            state: 'missing_identifier',
-            reason: 'identifier_not_available',
-            count: null,
-          },
+          ...['contact', 'other_contact'].map(without('no_identifier', dryRun)),
+          ...STAYING.map(beyond),
         ],
         note: 'brak adresu e-mail tej osoby',
       };
@@ -311,14 +317,14 @@ class GetresponseConnector implements SaasConnector {
     // A list from the config that this account does not have: nothing was read there.
     if (found.unknownList)
       coverage.push({ resource: 'contact', state: 'unknown', reason: 'not_measured', count: null });
-    for (const resource of ['other_list', 'inactive_contact'])
-      coverage.push({
-        resource,
-        state: 'unknown',
-        reason: 'not_covered',
-        count: null,
-        cause: 'out_of_reach',
-      });
+    // Other contacts are an open question only where one was found; the row of the contact itself
+    // says how sure the search was.
+    const rest = everyPlace(coverage, [
+      undecided > 0
+        ? open('other_contact', undecided > 1 ? 'several_records' : 'owner_not_confirmed')
+        : notConclusive('other_contact'),
+      ...STAYING.map(beyond),
+    ]);
     return {
       status: 'succeeded',
       steps: [
@@ -334,7 +340,7 @@ class GetresponseConnector implements SaasConnector {
             'GetResponse trzyma usunięty kontakt jeszcze do 60 dni; szybciej usunie go tylko obsługa GetResponse',
         },
       ],
-      coverage,
+      coverage: rest,
       ...(undecided > 0
         ? {
             note: `nie wiadomo, czy kontakt z tym adresem należy do tej osoby${whyPl(found)}; żadnego nie usunięto${decidedPl(found.decided)}`,

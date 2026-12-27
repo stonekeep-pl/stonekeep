@@ -1593,6 +1593,17 @@ const fakturownia: Check = {
           'nothing',
           'zdanie o fakturach bez karty jest w wyniku i w kopii; bez zatwierdzenia sprawa zostaje otwarta',
         );
+        did(
+          'cost_invoice',
+          'manual',
+          rowsOf(doneD.value, 'cost_invoice').some(
+            (x) => x.state === 'unknown' && x.reason === 'not_covered',
+          ) &&
+            keepsOpen(plugin, doneD.value, 'cost_invoice', []) === true &&
+            keepsOpen(plugin, doneD.value, 'cost_invoice', ['cost_invoice']) === false,
+          'nothing',
+          'wydatki i dokumenty magazynowe są w wyniku jako miejsce do sprawdzenia; bez zatwierdzenia sprawa zostaje otwarta',
+        );
         const againD = await erase(idD, false);
         did(
           'client_card',
@@ -1756,7 +1767,8 @@ const fakturownia: Check = {
             'manual',
             notLinked(doneH.value) &&
               one(doneH.value, 'client_card', 'no_match', 0) &&
-              rowsOf(doneH.value, 'invoice').length === 0 &&
+              // no invoice under a card of hers: the one that stands has no card any more
+              one(doneH.value, 'invoice', 'no_match', 0) &&
               writes(doneH.sent).length === 0 &&
               keepsOpen(plugin, doneH.value, 'invoice_not_linked', []) === true &&
               obj(billAfterH.body).buyer_name === h.name,

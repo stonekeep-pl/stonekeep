@@ -17,6 +17,7 @@ import {
   DECISION_PL,
   createProjectRegistry,
   describeNextActionPl,
+  groupNextActions,
   systemNamePl,
   judgeRun,
   manualRoute,
@@ -89,10 +90,11 @@ export function printRequestAssessment(
   // Nobody has this key: no table holds anything of that person, so no table has a state or a duty.
   const resources =
     run.nobody === true ? r.resources.filter((c) => c.resource === '*') : r.resources;
-  const actions =
+  const actions = groupNextActions(
     run.nobody === true
       ? r.nextActions.filter((a) => a.code === 'check_subject_key')
-      : r.nextActions;
+      : r.nextActions,
+  );
   for (const c of resources) {
     const count = c.count === null ? 'nie policzono' : String(c.count);
     const basis = c.approval
@@ -199,11 +201,23 @@ function printManualRoute(
 ): void {
   if (steps.length === 0) return;
   io.stdout('\nKroki, które robi człowiek:\n');
+  // Places of one system with the same instruction, state and person are one step to read. Each is
+  // still confirmed under its own name.
+  const groups = new Map<string, ManualStep[]>();
   for (const s of steps) {
+    const key = JSON.stringify([
+      ...[s.connector, s.state, s.instructionPl],
+      ...[s.assignedTo ?? null, s.dueOn ?? null],
+    ]);
+    groups.set(key, [...(groups.get(key) ?? []), s]);
+  }
+  for (const group of groups.values()) {
+    const [s] = group;
+    if (!s) continue;
     const who = s.assignedTo === undefined ? '' : `, robi: ${s.assignedTo}, do ${s.dueOn ?? '?'}`;
     // The deadline comes from this day, and anybody can change it in the file.
     const from = who === '' || receivedOn === undefined ? '' : `, wniosek wpłynął ${receivedOn}`;
-    io.stdout(`  ${stepName(s)} (${STEP_PL[s.state]}${who})${from}\n`);
+    io.stdout(`  ${group.map(stepName).join(', ')} (${STEP_PL[s.state]}${who})${from}\n`);
     if (s.state !== 'confirmed')
       s.instructionPl.forEach((t, i) => io.stdout(`    ${i + 1}. ${t}\n`));
   }

@@ -79,7 +79,7 @@ describe('what a result file proves', () => {
         ...['client_contact.search', 'invoice.export', 'invoice.search'],
         ...['invoice_not_linked.manual', 'other_client.search'],
       ],
-      nothing: [],
+      nothing: ['cost_invoice.manual'],
     });
   });
 

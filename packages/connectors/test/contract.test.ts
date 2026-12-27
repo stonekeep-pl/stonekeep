@@ -66,6 +66,7 @@ describePluginContract({
   fake: () => stripeFake(),
   writes: 'erase',
   evidence: {
+    'legacy_source.manual': { coverage: { state: 'unknown', resource: 'legacy_source' } },
     'customer.search': [
       { request: { method: 'GET', path: /^\/v1\/customers\/cus_[^/]+$/ } },
       { request: { method: 'GET', path: /^\/v1\/customers$/ } },
@@ -172,6 +173,11 @@ describePluginContract({
   fake: auth0Fake,
   writes: 'erase',
   evidence: {
+    'log.manual': { coverage: { state: 'unknown', resource: 'log' } },
+    'session.manual': { coverage: { state: 'unknown', resource: 'session' } },
+    'organization_member.manual': {
+      coverage: { state: 'unknown', resource: 'organization_member' },
+    },
     'user.search': [
       { request: { method: 'GET', path: /^\/api\/v2\/users\/[^/]+$/ } },
       { request: { method: 'GET', path: /^\/api\/v2\/users-by-email$/ } },
@@ -499,6 +505,9 @@ describePluginContract({
   fake: mailchimpFake,
   writes: 'erase',
   evidence: {
+    'archived_contact.manual': { coverage: { state: 'unknown', resource: 'archived_contact' } },
+    'campaign_report.manual': { coverage: { state: 'unknown', resource: 'campaign_report' } },
+    'ecommerce_customer.manual': { coverage: { state: 'unknown', resource: 'ecommerce_customer' } },
     'subscriber.search': { request: { method: 'GET', path: /\/members\/[0-9a-f]{32}$/ } },
     'subscriber.confirm': {
       request: { method: 'GET', path: /\/members\/[0-9a-f]{32}$/, afterWrite: true },

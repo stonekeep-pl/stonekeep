@@ -6,6 +6,7 @@ import { setupServer } from 'msw/node';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   assessRequest,
+  groupNextActions,
   createSaasConnectors,
   describeError,
   retryAfterMs,
@@ -253,10 +254,19 @@ describe('GetResponse', () => {
     );
     // and somebody looks whether the address stands there in other letters
     // and on the lists that are not in the config
+    // and where only the panel shows her: opens, clicks and consents, and the shop that is connected
     expect(nextActions.map((a) => a.resource).sort()).toEqual([
+      'contact_activity',
       'inactive_contact',
       'other_contact',
       'other_list',
+      'shop_customer',
+    ]);
+    // shown to a person, the four places that nobody can search are one line
+    const shown = groupNextActions(nextActions);
+    expect(shown.map((a) => a.resource).sort()).toEqual([
+      'other_contact',
+      'other_list, inactive_contact, contact_activity, shop_customer',
     ]);
   });
 

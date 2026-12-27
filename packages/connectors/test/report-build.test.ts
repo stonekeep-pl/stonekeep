@@ -819,6 +819,8 @@ describe('closed and open agree with the tasks', () => {
       durationMs: 1,
       coverage: [
         { resource: 'customer', state: 'no_match', reason: 'not_found_by_exact_id', count: 0 },
+        // No customer, so no card of hers saved the older way either: the run says so itself.
+        { resource: 'legacy_source', state: 'no_match', reason: 'not_found_by_exact_id', count: 0 },
         // Named in every Stripe report, because nothing can look for it.
         {
           resource: 'guest_payment',

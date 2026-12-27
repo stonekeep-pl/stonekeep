@@ -1188,6 +1188,31 @@ const WITHOUT_HER: Readonly<
 /** How the texts above name the command a person runs next. */
 const SAME_COMMAND = 'to samo polecenie z --mode anonymize';
 
+/**
+ * For showing only: actions that say the same about several places of one system become one line
+ * that names the places. A person who reads five times the same sentence stops reading. The
+ * assessment keeps one action for each place, because each is approved or confirmed on its own.
+ */
+export function groupNextActions(actions: readonly NextAction[]): NextAction[] {
+  const out: NextAction[] = [];
+  const at = new Map<string, number>();
+  for (const a of actions) {
+    const key =
+      a.connector === undefined || a.resource === undefined || a.count !== undefined
+        ? undefined
+        : JSON.stringify([a.code, a.connector, a.cause ?? null, a.person ?? null]);
+    const i = key === undefined ? undefined : at.get(key);
+    const first = i === undefined ? undefined : out[i];
+    if (i !== undefined && first?.resource !== undefined && a.resource !== undefined)
+      out[i] = { ...first, resource: `${first.resource}, ${a.resource}` };
+    else {
+      if (key !== undefined) at.set(key, out.length);
+      out.push(a);
+    }
+  }
+  return out;
+}
+
 export function describeNextActionPl(
   a: NextAction,
   pilot: boolean = PILOT,

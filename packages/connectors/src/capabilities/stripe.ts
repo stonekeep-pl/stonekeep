@@ -139,6 +139,37 @@ export const stripeCapabilities: PluginCapabilities = {
       },
     },
     {
+      resource: 'legacy_source',
+      labelPl: 'Karty, rachunki bankowe i źródła płatności zapisane starszym sposobem (Sources)',
+      operations: {
+        search: {
+          api: 'documented',
+          implemented: false,
+          verified: 'none',
+          notePl:
+            'Stripe pokazuje je osobno od metod płatności (lista sources klienta). Rachunek bankowy ma tam imię i nazwisko posiadacza, a karta adres. Stonekeep tej listy nie czyta.',
+        },
+        erase: {
+          api: 'documented',
+          implemented: false,
+          verified: 'none',
+          notePl: 'Stripe pozwala je odłączyć albo usunąć, ale Stonekeep tego nie robi.',
+        },
+        manual: {
+          api: 'documented',
+          implemented: true,
+          verified: 'mock',
+          notePl:
+            'Każdy raport o kliencie wymienia je jako sprawę do sprawdzenia albo do zatwierdzenia.',
+          stepsPl: [
+            'Otwórz klienta w panelu Stripe i sprawdź sekcję metod płatności: karty, rachunki bankowe i źródła dodane starszym sposobem.',
+            'Usuń te, które należą do tej osoby. Jeśli Twój sklep nigdy nie używał Sources ani tokenów kart, osoba odpowiedzialna może to raz zatwierdzić w retentionApprovals.',
+            'Zapisz, co i kiedy sprawdzono.',
+          ],
+        },
+      },
+    },
+    {
       resource: 'guest_payment',
       labelPl: 'Płatności gości (bez obiektu Customer)',
       operations: {
@@ -213,6 +244,13 @@ export const stripeCapabilities: PluginCapabilities = {
     { url: 'https://docs.stripe.com/api/errors', checkedOn: '2026-12-26' },
     { url: 'https://docs.stripe.com/error-codes', checkedOn: '2026-12-26' },
     { url: 'https://docs.stripe.com/api/pagination', checkedOn: '2026-12-26' },
+    // Cards and bank accounts saved the older way stand in a list of their own.
+    {
+      url: 'https://docs.stripe.com/payments/payment-methods/migrate-from-legacy-cards-sources',
+      checkedOn: '2026-12-27',
+    },
+    { url: 'https://docs.stripe.com/api/customer_bank_accounts/list', checkedOn: '2026-12-27' },
+    { url: 'https://docs.stripe.com/api/cash_balance/object', checkedOn: '2026-12-27' },
     { url: 'https://docs.stripe.com/api/idempotent_requests', checkedOn: '2026-12-26' },
     { url: 'https://docs.stripe.com/api/versioning', checkedOn: '2026-12-26' },
     { url: 'https://docs.stripe.com/rate-limits', checkedOn: '2026-12-26' },

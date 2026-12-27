@@ -52,6 +52,8 @@ describePluginContract({
     },
     'other_list.manual': { coverage: { state: 'unknown', resource: 'other_list' } },
     'inactive_contact.manual': { coverage: { state: 'unknown', resource: 'inactive_contact' } },
+    'contact_activity.manual': { coverage: { state: 'unknown', resource: 'contact_activity' } },
+    'shop_customer.manual': { coverage: { state: 'unknown', resource: 'shop_customer' } },
   },
   // Nobody knows how GetResponse compares letters, so "not found" is no "not there".
   absent: { identity: { email: 'nobody@wonderland-mail.net' }, expect: 'not_executed' },
@@ -122,6 +124,7 @@ describePluginContract({
     // Declared as not implemented, so seeing this request would be an error.
     'invoice.erase': { request: { method: 'DELETE', path: /^\/invoices/ } },
     'invoice_not_linked.manual': { coverage: { state: 'unknown', resource: 'invoice_not_linked' } },
+    'cost_invoice.manual': { coverage: { state: 'unknown', resource: 'cost_invoice' } },
   },
   absent: {
     identity: { externalId: '99', email: 'nobody@wonderland-mail.net' },

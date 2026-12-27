@@ -59,6 +59,8 @@ const FA_OPERATIONS = [
   ...['client_contact.search', 'client_contact.erase', 'client_contact.confirm'],
   ...['other_client.search', 'invoice.search', 'invoice.export', 'invoice_not_linked.manual'],
 ];
+/** Named in every result, and no record of the check can stand there: seen without a record. */
+const FA_NOTHING = ['cost_invoice.manual'];
 
 describe('Fakturownia: the program’s own connector on a trial account', () => {
   const env = (more: Record<string, string> = {}): Record<string, string> => ({
@@ -109,8 +111,10 @@ describe('Fakturownia: the program’s own connector on a trial account', () => 
     const r = await check();
     expect(names(r, 'differs')).toEqual([]);
     expect(r.assumptions.filter((a) => a.result === 'differs')).toEqual([]);
-    expect(names(r, 'seen').sort()).toEqual([...FA_OPERATIONS].sort());
-    expect(r.connector?.filter((o) => o.on !== 'record')).toEqual([]);
+    expect(names(r, 'seen').sort()).toEqual([...FA_OPERATIONS, ...FA_NOTHING].sort());
+    expect(
+      r.connector?.filter((o) => o.on !== 'record').map((o) => `${o.resource}.${o.operation}`),
+    ).toEqual(FA_NOTHING);
     expect(names(r, 'not_checked')).toEqual([]);
     expect(r).toMatchObject({ checked: true, cleanedUp: true });
     expect(r.leftPl).toBeUndefined();
@@ -138,7 +142,7 @@ describe('Fakturownia: the program’s own connector on a trial account', () => 
 
   it('together with the part about invoices: both run, and the account is empty afterwards', async () => {
     const r = await check({ [`${P}FAKTUROWNIA_INVOICES`]: 'yes' });
-    expect(names(r, 'seen').sort()).toEqual([...FA_OPERATIONS].sort());
+    expect(names(r, 'seen').sort()).toEqual([...FA_OPERATIONS, ...FA_NOTHING].sort());
     expect(r.assumptions.filter((a) => a.result === 'differs')).toEqual([]);
     expect(r.assumptions.find((a) => a.id === 'invoice_after_client_delete')?.result).toBe('seen');
     expect(writesTo('/invoices').filter((c) => c.startsWith('POST'))).toHaveLength(4);
@@ -199,7 +203,7 @@ describe('Fakturownia: the program’s own connector on a trial account', () => 
     fa.sameAddress = 'refused';
     const r = await check();
     expect(names(r, 'seen')).toEqual([]);
-    expect(names(r, 'not_checked').sort()).toEqual([...FA_OPERATIONS].sort());
+    expect(names(r, 'not_checked').sort()).toEqual([...FA_OPERATIONS, ...FA_NOTHING].sort());
     expect(r.remarksPl?.join(' ')).toContain(
       'usługa nie przyjęła wymyślonego klienta; dalszych kroków z samym programem nie wykonano',
     );

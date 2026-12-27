@@ -36,6 +36,10 @@ import {
   whyPl,
   type Candidate,
   type Whose,
+  beyond,
+  everyPlace,
+  without,
+  withoutRecord,
 } from './shared.js';
 
 /**
@@ -139,6 +143,14 @@ function withoutLinks(row: Partial<Row>): Partial<Row> {
     Object.entries(row).filter(([k, v]) => !/token/i.test(k) && !isLink(v)),
   );
 }
+
+/** What a result says about a client card and what hangs on it. */
+const ON_A_CARD = ['client_card', 'client_contact', 'other_client', 'invoice'] as const;
+/**
+ * Where her data may stand and the program cannot look: invoices that name her without a client
+ * card, and expenses and warehouse documents.
+ */
+const STAYING = ['invoice_not_linked', 'cost_invoice'] as const;
 
 class FakturowniaConnector implements SaasConnector {
   readonly type = 'fakturownia';
@@ -378,14 +390,7 @@ class FakturowniaConnector implements SaasConnector {
         status: 'skipped',
         steps: [],
         retained: [],
-        coverage: [
-          {
-            resource: 'client_card',
-            state: 'missing_identifier',
-            reason: 'identifier_not_available',
-            count: null,
-          },
-        ],
+        coverage: [...ON_A_CARD.map(without('no_identifier', dryRun)), ...STAYING.map(beyond)],
         note: 'brak identyfikatora tej osoby w Fakturowni',
       };
     }
@@ -511,13 +516,19 @@ class FakturowniaConnector implements SaasConnector {
               : coverageOfFound('invoice', 0, dryRun),
         );
     }
-    coverage.push({
-      resource: 'invoice_not_linked',
-      state: 'unknown',
-      reason: 'not_covered',
-      count: null,
-      cause: 'out_of_reach',
-    });
+    // What hangs on a card: nothing of it without a card, and an open question while nobody knows
+    // which card is hers.
+    const noCard =
+      found.undecided > 0
+        ? without(
+            'undecided',
+            dryRun,
+            found.undecided > 1 || found.why === 'several'
+              ? 'several_records'
+              : 'owner_not_confirmed',
+          )
+        : withoutRecord(coverage, 'client_card', dryRun);
+    const whole = everyPlace(coverage, [...ON_A_CARD.map(noCard), ...STAYING.map(beyond)]);
     const note = invoicesDiffer
       ? 'UWAGA: faktury tej osoby wyglądają inaczej niż przed zmianą; sprawdź je od razu w panelu Fakturowni'
       : found.undecided > 0
@@ -555,7 +566,7 @@ class FakturowniaConnector implements SaasConnector {
               },
             ]
           : [],
-      coverage,
+      coverage: whole,
       ...(note !== undefined ? { note } : {}),
     };
   }

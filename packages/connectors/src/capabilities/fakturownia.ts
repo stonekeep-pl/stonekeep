@@ -123,6 +123,16 @@ export const fakturowniaDeclared: PluginCapabilities = {
       labelPl: 'Wydatki i dokumenty magazynowe',
       operations: {
         search: { api: 'documented', implemented: false, verified: 'none' },
+        manual: {
+          api: 'documented',
+          implemented: true,
+          verified: 'mock',
+          stepsPl: [
+            'Wyszukaj w panelu Fakturowni nazwisko, NIP albo adres e-mail tej osoby w zakładkach Wydatki i Magazyn. Osoba może tam być dostawcą albo odbiorcą.',
+            'Dokumenty księgowe zostają na podstawie przepisów podatkowych. Okres i podstawę zatwierdza administrator danych w retentionApprovals.',
+            'Zapisz, co i kiedy sprawdzono.',
+          ],
+        },
       },
     },
   ],
