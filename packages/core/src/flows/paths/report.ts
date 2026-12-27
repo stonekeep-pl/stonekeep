@@ -39,6 +39,8 @@ export interface PathRecipient {
   host?: string | undefined;
   /** `TEST ? 'https://a.example' : 'https://b.example'`: every host outside that the name can stand for. */
   hosts?: readonly string[] | undefined;
+  /** The other addresses of the same call, when the code picks one of several: each can get the data. */
+  others?: readonly PathRecipient[] | undefined;
   /** A constant of the configuration that leads to this known service now. */
   constant?: string | undefined;
   /** The name in the configuration that does not count here: see `hostsBefore` of `analysePaths`. */

@@ -197,7 +197,8 @@ written at the field in `stonekeep.policy.yaml` (`recipients`, with purpose and 
 a way that the code does not show whole, a table guessed from a name, and a service of the company itself.
 
 The purpose and the owner that let such a change pass are printed, with a note when the same change wrote them. An
-address in a constant or in a parameter of an own function counts as the recipient that it is. A category or an
+address in a constant or in a parameter of an own function counts as the recipient that it is; when the code picks one of several addresses, each of them is a
+recipient of its own and needs its decision. A category or an
 `ignore` for the field written in the same change does not lift the stop. A host that `flows.targets` starts to call a
 service of the company is named as a change of the rules. An exception without a real owner and reason is refused.
 
