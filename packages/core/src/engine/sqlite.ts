@@ -43,6 +43,7 @@ import {
   surroundingsOf,
   type SqliteWorld,
 } from './sqlite-catalog.js';
+import { eventsThatReach } from './sqlite-triggers.js';
 import { defineFunctions, FUNCTIONS, render } from './sqlite-sql.js';
 import {
   CONFIRMED_BY_RUN,
@@ -321,6 +322,7 @@ export class SqliteConnector extends PostgresConnector {
   /** Before the first change: every table with its number of rows, and what SQLite counted so far. */
   private before: { total: number; rows: Map<string, number> } | undefined;
   /** The rows of the plan that go or change, by table, as the engine handed them over before the gate. */
+  private does: { deleted: ReadonlySet<string>; changed: ReadonlySet<string> } | undefined;
   private planned:
     | {
         ids: Parameters<PostgresConnector['largeObjects']>[2];
@@ -533,7 +535,11 @@ export class SqliteConnector extends PostgresConnector {
     return codeOf(await readWorld(client));
   }
   /** A file publishes nothing. Copies of the file itself (backups, a replica made by a tool) nobody sees from here. */
-  protected override copies(): ReturnType<PostgresConnector['copies']> {
+  protected override copies(
+    ...[, deleted, changed]: Parameters<PostgresConnector['copies']>
+  ): ReturnType<PostgresConnector['copies']> {
+    // Asked just before `gate`, with the tables the plan deletes from and those it changes otherwise.
+    this.does = { deleted: new Set(deleted), changed: new Set(changed) };
     return Promise.resolve({ refusals: [], sideEffects: [] });
   }
   /**
@@ -583,6 +589,7 @@ export class SqliteConnector extends PostgresConnector {
     } finally {
       this.writing = false;
       this.planned = undefined;
+      this.does = undefined;
     }
   }
 
@@ -682,42 +689,21 @@ export class SqliteConnector extends PostgresConnector {
     // A trigger that keeps a virtual table in step, as a shop does with its full-text index. The module of that
     // table moves rows in tables of its own, so the count after the run can never agree with the plan: the plan
     // says already that the run would be taken back, and does not only name the trigger.
-    const reaching = new Set(
+    // Only an event the run really causes counts: a deletion fires no UPDATE trigger, and a table whose rows
+    // are only updated fires no DELETE trigger. `UPDATE OF columns` counts as every UPDATE.
+    const reach = eventsThatReach(
+      world.triggers,
       [...world.tables.values()]
         .filter((t) => t.kind === 'virtual' || t.kind === 'shadow')
-        .map((t) => fold(t.name)),
+        .map((t) => t.name),
     );
-    const names = (sql: string): boolean => {
-      const body = fold(sql.slice(sql.search(/\bbegin\b/i)));
-      return [...reaching].some((name) => {
-        for (let at = body.indexOf(name); at >= 0; at = body.indexOf(name, at + 1)) {
-          const around = `${body[at - 1] ?? ' '}${body[at + name.length] ?? ' '}`;
-          if (!/[\p{L}\p{N}_$]/u.test(around)) return true;
-        }
-        return false;
-      });
-    };
-    // Also over a step between: a view whose INSTEAD OF trigger writes into the index, or a table whose own
-    // trigger does. Whatever has a trigger that names something of the set belongs to the set.
-    for (let grown = true; grown && reaching.size > 0;) {
-      grown = false;
-      for (const trigger of world.triggers) {
-        const at = fold(trigger.table);
-        if (reaching.has(at) || !names(trigger.sql)) continue;
-        reaching.add(at);
-        grown = true;
-      }
-    }
-    for (const trigger of world.triggers) {
-      const fires = trigger.onUpdate || (run.mode === 'delete' && trigger.onDelete);
-      if (!fires || !run.changing.has(trigger.table) || !names(trigger.sql)) continue;
-      if (!out.some((f) => f.table === trigger.table && f.why === 'sqlite_trigger_virtual'))
-        out.push({
-          table: trigger.table,
-          cause: 'not_supported',
-          rows: null,
-          why: 'sqlite_trigger_virtual',
-        });
+    const { does } = this;
+    for (const table of [...run.changing].sort()) {
+      const events = reach.get(fold(table));
+      const deletes = does === undefined || does.deleted.has(table);
+      const updates = does === undefined || does.changed.has(table);
+      if (!((deletes && events?.has('delete')) || (updates && events?.has('update')))) continue;
+      out.push({ table, cause: 'not_supported', rows: null, why: 'sqlite_trigger_virtual' });
     }
     return out;
   }

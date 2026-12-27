@@ -270,7 +270,13 @@ TEXT UNIQUE COLLATE NOCASE`, `zamowienia.login REFERENCES klienci (login)`, her 
   rollback. The plan says so already, as a refusal (`sqlite_trigger_virtual`), and does not only name the
   trigger; the real run is refused before the first change. Her text stays in that index until the
   application removes it. The trigger is recognised by the name of a virtual table, or of a table behind
-  one, in its text after `BEGIN`. A step between is followed too: a view whose `INSTEAD OF` trigger
+  one, in its body after `BEGIN`, read as tokens: a comment and a text in `'…'` name nothing (a log line
+  with the word in it is not a writer of the index), and a name counts in every quoting SQLite takes
+  (`"x"`, `[x]`, `` `x` ``, and `'x'` where SQLite expects a name). Only a trigger that the run really
+  fires counts: a deletion fires no `UPDATE` trigger, and a table whose rows are only updated (emptied
+  links and anonymized rows included) fires no `DELETE` trigger. `UPDATE OF columns` counts as every
+  `UPDATE` of that table: the gate does not compare the columns, so such a shop is still refused where
+  one of its rows is updated. A step between is followed too: a view whose `INSTEAD OF` trigger
   writes into the index, or a table whose own trigger does (two tests). What is not followed: a name that
   the text of no trigger holds, for example a table reached only by the action of a foreign key that then
   fires such a trigger. That run still ends with the rollback at the end, and the plan does not say so.

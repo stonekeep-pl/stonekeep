@@ -963,6 +963,137 @@ describe.each(DRIVERS)('SQLite write path on %s (through the switch of the proof
       expect(snapshot(file)).toEqual(before);
     });
 
+    const WITH_INDEX = `${SKLEP}
+      CREATE VIRTUAL TABLE szukaj USING fts5(email);
+      INSERT INTO szukaj (rowid, email) SELECT id, email FROM klienci;
+      CREATE TABLE dziennik (id INTEGER PRIMARY KEY, co TEXT);
+      CREATE TABLE dokumenty (id INTEGER PRIMARY KEY, tresc TEXT);`;
+    const refusedFor = async (
+      file: string,
+      mode: 'delete' | 'anonymize',
+      options = sklep(),
+    ): Promise<string[]> =>
+      (
+        (await connector(file, driver, { ...options, writes: false }).delete('7', mode)).refusals ??
+        []
+      )
+        .filter((r) => r.why === 'sqlite_trigger_virtual')
+        .map((r) => r.table);
+
+    // Catches: the name of the index, or of any shadow table of it, matched as text inside a literal or a
+    // comment. An honest shop that only writes a word into its log was refused, and now runs for real.
+    it.each([
+      [`INSERT INTO dziennik (co) VALUES ('touched szukaj here');`],
+      [`INSERT INTO dziennik (co) VALUES ('szukaj'); -- DELETE FROM szukaj\n`],
+      [`INSERT INTO dziennik (co) VALUES (/* szukaj_data */ 'szukaj_data, szukaj_idx');`],
+      [`INSERT INTO dokumenty (tresc) VALUES ('usunieto z dokumenty i szukaj');`],
+    ])('a body that only says the name in a text or a comment is not refused: %s', async (sql) => {
+      const file = newFile(`${WITH_INDEX}
+        CREATE TRIGGER klienci_ad AFTER DELETE ON klienci BEGIN ${sql} END;
+        CREATE TRIGGER adresy_ad AFTER DELETE ON adresy BEGIN ${sql} END;`);
+      expect(await refusedFor(file, 'delete')).toEqual([]);
+      // No rule says what to do with the log of the shop, so the run is not tried: the plan is the proof.
+    });
+
+    // Catches: a reading that a quoting gets past. Each of these does write into the index.
+    it.each([
+      [`DELETE FROM "Szukaj" WHERE rowid = old.id;`],
+      [`DELETE FROM [szukaj] WHERE rowid = old.id;`],
+      ['DELETE FROM `szukaj` WHERE rowid = old.id;'],
+      [`DELETE FROM 'szukaj' WHERE rowid = old.id;`],
+      [
+        `INSERT INTO dziennik (co) VALUES ('x');DELETE/**/FROM/* */szukaj--\n WHERE rowid = old.id;`,
+      ],
+      [`INSERT INTO dziennik (co) VALUES ('--'); DELETE FROM szukaj WHERE rowid = old.id;`],
+      [`INSERT INTO 'szukaj'(szukaj) VALUES ('rebuild');`],
+    ])('every quoting of the name stays refused: %s', async (sql) => {
+      const file = newFile(`${WITH_INDEX}
+        CREATE TRIGGER klienci_ad AFTER DELETE ON klienci BEGIN ${sql} END;`);
+      const before = snapshot(file);
+      expect(await refusedFor(file, 'delete')).toEqual(['klienci']);
+      expect((await failure(apply(file, '7'))).stop).toBe('scope_refused');
+      expect(snapshot(file)).toEqual(before);
+    });
+
+    // Catches: an UPDATE trigger counted for a run that only deletes, and a DELETE trigger for one that only
+    // updates. The deletion below really runs, with the trigger in the file, and the index is untouched.
+    it.each([
+      [
+        'directly',
+        `CREATE TRIGGER klienci_au AFTER UPDATE ON klienci
+         BEGIN UPDATE szukaj SET email = new.email WHERE rowid = old.id; END;`,
+      ],
+      [
+        'with UPDATE OF a column',
+        `CREATE TRIGGER klienci_au AFTER UPDATE OF email ON klienci
+         BEGIN UPDATE szukaj SET email = new.email WHERE rowid = old.id; END;`,
+      ],
+      [
+        'through a view',
+        `CREATE VIEW do_szukania AS SELECT rowid AS id, email FROM szukaj;
+         CREATE TRIGGER widok_zmien INSTEAD OF UPDATE ON do_szukania
+         BEGIN UPDATE szukaj SET email = new.email WHERE rowid = old.id; END;
+         CREATE TRIGGER klienci_au AFTER UPDATE ON klienci
+         BEGIN UPDATE do_szukania SET email = new.email WHERE id = old.id; END;`,
+      ],
+      [
+        'through a table between',
+        `CREATE TABLE kolejka (id INTEGER PRIMARY KEY, klient INTEGER);
+         CREATE TRIGGER kolejka_ai AFTER INSERT ON kolejka
+         BEGIN DELETE FROM szukaj WHERE rowid = new.klient; END;
+         CREATE TRIGGER klienci_au AFTER UPDATE ON klienci
+         BEGIN INSERT INTO kolejka (klient) VALUES (old.id); END;`,
+      ],
+    ])(
+      'an UPDATE trigger that feeds the index %s: a deletion runs, an anonymization is refused',
+      async (_how, sql) => {
+        const file = newFile(`${WITH_INDEX}
+        ${sql}`);
+        expect(await refusedFor(file, 'anonymize')).toEqual(['klienci']);
+        const before = snapshot(file);
+        expect((await failure(apply(file, '7', 'anonymize'))).stop).toBe('scope_refused');
+        expect(snapshot(file)).toEqual(before);
+        expect(await refusedFor(file, 'delete')).toEqual([]);
+        const index = query(file, 'SELECT rowid, email FROM szukaj ORDER BY rowid');
+        await apply(file, '7');
+        expect(count(file, 'klienci')).toBe(2);
+        expect(count(file, 'adresy', 'klient_id = 7')).toBe(0);
+        expect(query(file, 'SELECT rowid, email FROM szukaj ORDER BY rowid')).toEqual(index);
+      },
+    );
+
+    // Catches: the same the other way, and a table whose rows the run does update in a deletion: the address
+    // of a person who goes is emptied by the rule (detach), so its UPDATE trigger does fire.
+    it('a DELETE trigger does not refuse an anonymization, and an UPDATE trigger on a detached table refuses a deletion', async () => {
+      const onDelete = newFile(`${WITH_INDEX}
+        CREATE TRIGGER klienci_ad AFTER DELETE ON klienci
+        BEGIN DELETE FROM szukaj WHERE rowid = old.id; END;`);
+      expect(await refusedFor(onDelete, 'anonymize')).toEqual([]);
+      expect(await refusedFor(onDelete, 'delete')).toEqual(['klienci']);
+      await apply(onDelete, '7', 'anonymize');
+      expect(count(onDelete, 'klienci')).toBe(3);
+      expect(count(onDelete, 'szukaj')).toBe(3);
+
+      // Her employee keeps his row and loses the link to her: that is an UPDATE of `klienci` in a deletion.
+      const detached = newFile(`${WITH_INDEX}
+        ALTER TABLE klienci ADD COLUMN opiekun INTEGER REFERENCES klienci (id) ON DELETE SET NULL;
+        UPDATE klienci SET opiekun = 7 WHERE id = 8;
+        CREATE TRIGGER klienci_au AFTER UPDATE ON klienci
+        BEGIN UPDATE szukaj SET email = new.email WHERE rowid = old.id; END;`);
+      const before = snapshot(detached);
+      const seen = await connector(detached, driver, { ...sklep(), writes: false }).delete(
+        '7',
+        'delete',
+      );
+      expect(
+        seen.steps.some((s) => s.table === 'klienci' && s.action !== 'delete' && s.rows > 0),
+        JSON.stringify(seen.steps),
+      ).toBe(true);
+      expect(await refusedFor(detached, 'delete')).toEqual(['klienci']);
+      expect((await failure(apply(detached, '7'))).stop).toBe('scope_refused');
+      expect(snapshot(detached)).toEqual(before);
+    });
+
     // Catches: a refusal for every trigger. One that writes into a plain table is counted as before, and one
     // whose text only holds the name inside a longer word is not taken for a writer of the index.
     it('a trigger that only has the name of the index inside a longer name is not refused for it', async () => {

@@ -141,6 +141,8 @@ One table for all of them, in Polish: [bazy.md](packages/docs/bazy.md). PostgreS
     person has looked. A collation that only the application defines is refused with that reason.
   - A trigger that feeds a virtual table (a full-text index kept in step), directly, through a view with an
     `INSTEAD OF` trigger or through a table between, makes the plan refuse: such a run could only be rolled back.
+    Its body is read as tokens, so a comment or a text with the name of the index in it refuses nothing, and only
+    a trigger the run really fires counts: an `UPDATE` trigger does not stop a pure deletion.
 - **`stonekeep mongo schema|find|export`: MongoDB, not checked on a real server.** Through the `mongodb` driver
   the user installs (named in no package.json of Stonekeep and never downloaded; written for versions 6 and 7): collections, names and types of fields from a sample and
   never a value, the documents of one person by the keys of `stonekeep.mongo.yaml`, and a ZIP copy. A document that
