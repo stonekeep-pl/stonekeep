@@ -55,6 +55,8 @@ export interface Transfer {
   model?: string | undefined;
   /** The value has no type in the code; only its name says which field it is. */
   likely?: true | undefined;
+  /** `likely`, and the name says the same grave category without any table: which table it is changes nothing. */
+  graveByName?: true | undefined;
   /** A column of the schema that nobody has assessed. */
   unassessed?: true | undefined;
   /** The object has no type in the code: its name says what it is. */
@@ -229,6 +231,8 @@ export interface ChangeItem {
   model?: string | undefined;
   /** Only the name of the value says that it is this field. */
   likely?: true | undefined;
+  /** See {@link Transfer.graveByName}. */
+  graveByName?: true | undefined;
   /** See {@link Transfer.untyped}. */
   untyped?: true | undefined;
   /** See {@link Transfer.unassessed}. */

@@ -11,7 +11,14 @@ import type { FlowFinding } from '../flows/types.js';
 import type { ReviewSnapshot } from '../review-types.js';
 import { compareStrings } from '../text.js';
 import type { DataMap } from '../types.js';
-import { PROTECTIONS, type Place, type Scope, type Sink, type Transfer } from './types.js';
+import {
+  GRAVE_CATEGORIES,
+  PROTECTIONS,
+  type Place,
+  type Scope,
+  type Sink,
+  type Transfer,
+} from './types.js';
 
 /** `Kurier ` and `kurier` are one recipient. */
 export const recipientKey = (name: string | undefined): string =>
@@ -81,6 +88,8 @@ export interface PathFindingV2 {
     /** Every field of the data map that is meant. Older reports do not have it. */
     fieldIds?: readonly string[] | undefined;
     severalTables?: true | undefined;
+    /** `name_rule`: the name alone says the category. */
+    basis?: string | undefined;
     category?: string | undefined;
     unassessed?: true | undefined;
   };
@@ -188,6 +197,12 @@ export function transfersFromPaths(
             ...(ids.length > 1 && { maybe: ids }),
             ...(source.model !== undefined && { model: source.model }),
             ...(guess.length > 0 && { likely: true as const }),
+            // `klient.pesel` to a new firm stops where no table has such a column, so it stops where one has
+            ...(source.basis === 'name_rule' &&
+              GRAVE_CATEGORIES.has(source.category ?? '') &&
+              guess.some((f) => f.id === fieldId && f.category === source.category) && {
+                graveByName: true as const,
+              }),
             ...(source.unassessed && { unassessed: true as const }),
             ...(certainty === 'needs_review' &&
               limits?.includes('origin_guessed') === true && { untyped: true as const }),

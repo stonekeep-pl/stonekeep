@@ -107,6 +107,37 @@ describe('pr in a project without a schema', () => {
   });
 });
 
+describe('the same code beside a schema', () => {
+  const withMap = async (code: string) => {
+    const p = project({ 'db/schema.sql': SCHEMA, 'stonekeep.config.json': '{"flows":{}}\n' }, {});
+    expect((await p.run('scan')).code).toBe(0);
+    const git = (...a: string[]) =>
+      execFileSync('git', ['-c', 'user.name=A', '-c', 'user.email=a@example.com', ...a], {
+        cwd: p.dir,
+        stdio: 'pipe',
+      });
+    git('add', '-A');
+    git('commit', '-qm', 'mapa');
+    git('branch', '-f', 'main', 'HEAD');
+    mkdirSync(join(p.dir, 'src'));
+    writeFileSync(join(p.dir, 'src/wyslij.ts'), code);
+    git('add', '-A');
+    git('commit', '-qm', 'kod');
+    return p.run('pr', '--base', 'main');
+  };
+  it('is not judged more mildly: a PESEL to a new firm stops', async () => {
+    const r = await withMap(SEND);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('klienci.pesel');
+    expect(r.out).toContain('Zmiana zatrzymana');
+  });
+  it('an e-mail of a guessed table still only asks', async () => {
+    const r = await withMap(SEND.replaceAll('pesel', 'email'));
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('prawdopodobnie to pole');
+  });
+});
+
 describe('where a map has to be made first, pr still refuses', () => {
   it('there is a schema and nobody scanned it', async () => {
     const r = await project({ 'db/schema.sql': SCHEMA }, { 'src/wyslij.ts': SEND }).run(

@@ -169,6 +169,12 @@ and the audit stand on them, there is a connector for BaseLinker, and one page c
   was listed twice. Now there is one line under the new name with what the code holds beside it, unless the other line
   is stricter: an outside host that the change calls the company's own service still stops grave data.
 
+### The same PESEL is judged the same with and without a schema
+
+A value without a type whose name alone says a grave category (`klient.pesel`) stopped a change in a project without a
+schema and only raised a question where the data map has such a column, because the table was a guess. It stops in both
+now. Which table it is still has to be settled for other categories: an e-mail of a guessed table only asks.
+
 ### `stonekeep pr` reads what leaves beside the code
 
 Personal data also leave through files that are no application code. `pr` now reads four kinds of them and reports
