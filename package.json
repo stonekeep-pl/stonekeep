@@ -4,7 +4,7 @@
   "version": "0.10.0",
   "description": "Stonekeep: automated user data compliance tooling (open core).",
   "type": "module",
-  "packageManager": "pnpm@10.18.0",
+  "packageManager": "pnpm@10.18.0+sha512.e804f889f1cecc40d572db084eec3e4881739f8dec69c0ff10d2d1beff9a4e309383ba27b5b750059d7f4c149535b6cd0d2cb1ed3aeb739239a4284a68f40cfa",
   "engines": {
     "node": "^20.19.0 || ^22.13.0 || >=24.0.0"
   },
@@ -15,7 +15,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
-    "test:tools": "node --import ./tools/test-network/local-only.mjs --test tools/action-selftest/action.test.mjs tools/agency-simulator/isolation.test.mjs examples/sklep-wisla/atrapy.test.mjs examples/sklep-wisla/demo.test.mjs examples/sklep-wisla/widok.test.mjs examples/sklep-wisla/dostawcy/scenariusz.test.mjs examples/sklep-wisla/przebieg/srodowisko.test.mjs examples/sklep-wisla/przebieg/przebieg.test.mjs examples/sklep-wisla/przebieg/init-ci.test.mjs examples/sklep-wisla/wydania.test.mjs examples/sklep-wisla/odbiorca.test.mjs examples/statystyki/statystyki.test.mjs packages/cli/eval/pr/set.test.mjs packages/site/test/static.test.mjs packages/site/test/podglad.test.mjs tools/npm-gate/registry-url.test.mjs tools/pilot-kit/zestaw.test.mjs",
+    "test:tools": "node --import ./tools/test-network/local-only.mjs --test tools/action-selftest/action.test.mjs tools/agency-simulator/isolation.test.mjs examples/sklep-wisla/atrapy.test.mjs examples/sklep-wisla/demo.test.mjs examples/sklep-wisla/widok.test.mjs examples/sklep-wisla/dostawcy/scenariusz.test.mjs examples/sklep-wisla/przebieg/srodowisko.test.mjs examples/sklep-wisla/przebieg/przebieg.test.mjs examples/sklep-wisla/przebieg/init-ci.test.mjs examples/sklep-wisla/wydania.test.mjs examples/sklep-wisla/odbiorca.test.mjs examples/statystyki/statystyki.test.mjs packages/cli/eval/pr/set.test.mjs packages/site/test/static.test.mjs packages/site/test/podglad.test.mjs tools/npm-gate/registry-url.test.mjs tools/npm-gate/pnpm.test.mjs tools/pilot-kit/zestaw.test.mjs",
     "test:watch": "vitest",
     "gate": "node tools/npm-gate/gate.mjs",
     "kit": "node tools/pilot-kit/zrob.mjs",

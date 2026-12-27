@@ -40,8 +40,8 @@
     "@stonekeep/connectors": "workspace:*",
     "@stonekeep/core": "workspace:*",
     "pg": "^8.23.1",
-    "yaml": "^2.9.1",
-    "zod": "^3.25.76"
+    "yaml": "2.9.1",
+    "zod": "3.25.76"
   },
   "keywords": [
     "gdpr",

@@ -60,9 +60,9 @@
     "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
-    "fflate": "^0.8.3",
-    "yaml": "^2.8.1",
-    "zod": "^3.25.76"
+    "fflate": "0.8.3",
+    "yaml": "2.9.1",
+    "zod": "3.25.76"
   },
   "peerDependencies": {
     "@faker-js/faker": "^10.6.0",

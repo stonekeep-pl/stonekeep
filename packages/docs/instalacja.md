@@ -81,6 +81,14 @@ npx -p @stonekeep/cli -p pg@8 -p @faker-js/faker@10 stonekeep discover
 
 **TypeScript.** Deklaracje `@stonekeep/core/engine`, `/retention` i `/recovery` używają typów pakietu `pg`, a `/consent` typów `better-sqlite3`. Projekt, który je importuje i kompiluje z `"skipLibCheck": false`, potrzebuje więc `@types/pg` lub `@types/better-sqlite3` w `devDependencies`; bez nich kompilator zgłasza TS2307. Główne wejście `@stonekeep/core` i `@stonekeep/core/scan` ich nie potrzebują.
 
+### Co przychodzi razem z programem
+
+`@stonekeep/cli` instaluje siedem pakietów: cztery nasze i trzy biblioteki: `yaml`, `zod` i `fflate`. Od wersji 0.10.0 każdy ma dokładny numer wersji, więc ta sama wersja Stonekeep to zawsze te same pakiety. Program, który usuwa dane ludzi, nie powinien zmieniać się sam.
+
+Ma to cenę: poprawka bezpieczeństwa w jednej z tych bibliotek przychodzi dopiero z naszym wydaniem, a nie sama przy instalacji. Jeśli nie chcesz czekać, npm pozwala wymusić nowszą wersję w `package.json` projektu (`overrides`). Takiego zestawu nie sprawdzaliśmy.
+
+Pakiety, które doinstalowujesz sam (`pg`, `mysql2`, `better-sqlite3`, `@faker-js/faker`), wybierasz i aktualizujesz sam.
+
 ### Jak usunąć skaner
 
 Od wersji 0.10.0 `npx @stonekeep/cli odlacz` pokaże pliki utworzone przez `init`, zapyta i usunie te, których nikt nie zmienił. Reszta: [Usunięcie Stonekeep z projektu](usuwanie.md).
