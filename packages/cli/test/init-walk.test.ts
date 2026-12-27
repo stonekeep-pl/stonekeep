@@ -453,15 +453,13 @@ describe('the CI files', () => {
     // a name of a branch never becomes a part of the script
     expect(githubWorkflow('', 'pl')).not.toContain('${{');
     // what runs does not change from one day to the next
-    // what is not pinned says so, and how to do it
-    expect(githubWorkflow('', 'pl')).toMatch(
-      /# v4 to znacznik[\s\S]*skrót commitu[\s\S]*checkout@v4/,
-    );
-    expect(githubWorkflow('', 'en')).toMatch(/# v4 is a tag[\s\S]*commit hash[\s\S]*checkout@v4/);
+    for (const lang of ['pl', 'en'] as const)
+      for (const [, uses = ''] of githubWorkflow('', lang).matchAll(/uses: (.*)/g))
+        expect(uses).toMatch(/^actions\/[a-z-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/);
     for (const text of both('')) expect(text).toMatch(/-p typescript@\d+\.\d+\.\d+ /);
     expect(githubWorkflow('', 'pl')).toMatch(/actions\/setup-node@[0-9a-f]{40} # v\d+\.\d+\.\d+\n/);
     expect(githubWorkflow('', 'pl')).toMatch(
-      /actions\/checkout@\S+\n +with:\n +persist-credentials: false/,
+      /actions\/checkout@\S+ #[^\n]*\n +with:\n +persist-credentials: false/,
     );
     expect(githubWorkflow('', 'pl')).toContain('fetch-depth: 0');
     expect(gitlabJob('')).toContain('GIT_DEPTH: 0');

@@ -17,7 +17,7 @@ import {
   loadConfig,
   printable,
 } from '@stonekeep/core';
-import { CI_PACKAGE_NAME, SETUP_NODE } from './ci.js';
+import { CHECKOUT, CI_PACKAGE_NAME, SETUP_NODE } from './ci.js';
 import { Interrupted, interrupted, typed, unexpected } from './hint.js';
 import type { Io } from './index.js';
 import { withNewNames } from './option-names.js';
@@ -871,9 +871,6 @@ const ABOUT = [
 ];
 const UNSAFE_FOLDER =
   'Nazwa folderu projektu ma znak, którego nie da się bezpiecznie wpisać do pliku zadania. Niczego nie zapisano.';
-
-/** v4.3.1. The next step holds the secret, so nobody but us may change what runs before it. */
-const CHECKOUT = 'actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1';
 
 export function githubPanelWorkflow(folder: string): string {
   if (/[\r\n'"]|\$\{\{/.test(folder)) throw config(UNSAFE_FOLDER);

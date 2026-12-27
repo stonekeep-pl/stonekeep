@@ -239,7 +239,7 @@ jobs:
   pii-check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           persist-credentials: false
       - uses: stonekeep-pl/stonekeep@v0
@@ -282,7 +282,7 @@ jobs:
   pii-check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           persist-credentials: false # the next steps need no token
           fetch-depth: 0 # pr compares with the target branch
