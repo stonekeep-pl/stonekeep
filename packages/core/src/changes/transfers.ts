@@ -97,9 +97,10 @@ export interface PathFindingV2 {
       kind: string;
       basis?: string | undefined;
     };
-    location: { file: string; line: number };
+    /** `step`: the node of a scenario of automation that hands the field over. */
+    location: { file: string; line: number; step?: string | undefined };
   };
-  alsoAt: readonly { file: string; line: number }[];
+  alsoAt: readonly { file: string; line: number; step?: string | undefined }[];
   certainty: 'followed' | 'uncertain' | 'needs_review';
   limits?: readonly string[] | undefined;
 }
@@ -179,7 +180,7 @@ export function transfersFromPaths(
         const constant =
           sink.recipient.host === undefined ? sink.recipient.constant : sink.recipient.name;
         const places = [sink.location, ...alsoAt];
-        return places.flatMap(({ file, line }) =>
+        return places.flatMap(({ file, line, ...where }) =>
           names.map((fieldId) => ({
             origin: 'code' as const,
             scope,
@@ -212,6 +213,7 @@ export function transfersFromPaths(
             place: {
               file,
               line,
+              ...('step' in where && where.step !== undefined && { step: where.step }),
               protection,
               // the question is what is in the field, and not how it got there
               certain:
