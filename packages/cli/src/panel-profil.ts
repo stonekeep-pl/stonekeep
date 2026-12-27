@@ -18,7 +18,11 @@ import {
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { StonekeepError } from '@stonekeep/core';
-import { publicKeyFingerprint, writeKeyPair } from '@stonekeep/core/signing';
+import {
+  isInsideGitWorkingTree,
+  publicKeyFingerprint,
+  writeKeyPair,
+} from '@stonekeep/core/signing';
 import type { Io } from './index.js';
 
 /** The variable of a CI that holds a whole connection: address, id and key. */
@@ -64,6 +68,13 @@ export const protectionPl = (io: Io): string =>
   platformOf(io) === 'win32'
     ? 'Windows nie zna uprawnień 600: klucz chronią prawa dostępu Twojego profilu (folder AppData), do którego inni zwykli użytkownicy tego komputera nie mają wstępu. Administrator komputera może go odczytać.'
     : 'Plik klucza ma uprawnienia 600: czyta go tylko Twoje konto (i administrator komputera).';
+
+/** Said when a key in the profile could be committed: people keep their settings folder in git. */
+export function repositoryProblem(io: Io): string | undefined {
+  return isInsideGitWorkingTree(join(profileFolder(io), 'klucz'))
+    ? `Folder profilu (${profileFolder(io)}) leży w repozytorium git, więc klucz mógłby trafić do historii. Wskaż inny folder w zmiennej ${platformOf(io) === 'win32' ? 'APPDATA' : 'XDG_CONFIG_HOME'}`
+    : undefined;
+}
 
 function sameFolder(root: string): string {
   let real = resolve(root);
@@ -140,6 +151,8 @@ export function readKept(io: Io, root: string): Connection | undefined {
  */
 export function keep(io: Io, root: string, kept: Kept, key: KeyObject): string {
   const at = paths(io, root);
+  const inGit = repositoryProblem(io);
+  if (inGit !== undefined) throw new StonekeepError('SAFETY', `${inGit} i połącz jeszcze raz.`);
   mkdirSync(profileFolder(io), { recursive: true, mode: 0o700 });
   const publicKey = createPublicKey(key);
   try {
@@ -148,12 +161,10 @@ export function keep(io: Io, root: string, kept: Kept, key: KeyObject): string {
       publicKeyPem: publicKey.export({ type: 'spki', format: 'pem' }).toString(),
       fingerprint: publicKeyFingerprint(publicKey),
     });
-  } catch (error) {
+  } catch {
     throw new StonekeepError(
-      'SAFETY',
-      error instanceof StonekeepError && /git working tree/.test(error.message)
-        ? `Folder profilu (${profileFolder(io)}) leży w repozytorium git, więc klucz mógłby trafić do historii. Wskaż inny folder w zmiennej ${platformOf(io) === 'win32' ? 'APPDATA' : 'XDG_CONFIG_HOME'} i połącz jeszcze raz.`
-        : `Nie udało się zapisać klucza w profilu (${profileFolder(io)}). Sprawdź, czy możesz tam pisać, i połącz jeszcze raz.`,
+      'IO',
+      `Nie udało się zapisać klucza w profilu (${profileFolder(io)}). Sprawdź, czy możesz tam pisać, i połącz jeszcze raz.`,
     );
   }
   try {
@@ -220,7 +231,7 @@ export function readCiSecret(
   if (value === undefined || value.trim() === '') return undefined;
   const bad = new StonekeepError(
     'CONFIG',
-    `Zmienna ${CI_VARIABLE} nie zawiera połączenia w znanej postaci. Wklej do sekretów CI dokładnie to, co wypisało polecenie stonekeep panel polacz <adres> --dla-ci, w całości i bez cudzysłowów.`,
+    `Zmienna ${CI_VARIABLE} nie zawiera połączenia w znanej postaci. Wklej do sekretów CI dokładnie to, co wypisało polecenie stonekeep panel polacz --dla-ci, w całości i bez cudzysłowów.`,
   );
   const text = value.trim();
   if (!text.startsWith(CI_PREFIX)) throw bad;

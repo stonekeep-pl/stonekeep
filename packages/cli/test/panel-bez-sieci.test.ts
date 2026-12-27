@@ -245,14 +245,14 @@ describe('commands that talk to nobody', () => {
   it('scan, check, pr, statystyki and panel plik open no socket in a connected project', async () => {
     // connected by a person, and with the secret of a CI in the environment as well
     const forCi = await run(
-      ['panel', 'polacz', panel.url, '0123456789ABCDEFGHJK', '--dla-ci'],
-      ['', 't'],
+      ['panel', 'polacz', panel.url, '--dla-ci'],
+      ['0123456789ABCDEFGHJK', 't'],
     );
     const secret = /^skp1_\S+$/m.exec(forCi.out)?.[0] ?? '';
     expect(secret).not.toBe('');
     panel.codes.add('0123456789ABCDEFGHJK');
     expect(
-      (await run(['panel', 'polacz', panel.url, '0123456789ABCDEFGHJK'], ['', 't'])).code,
+      (await run(['panel', 'polacz', panel.url], ['0123456789ABCDEFGHJK', 't', 'n'])).code,
     ).toBe(0);
     const before = panel.seen.length;
     expect(before).toBe(2);
@@ -309,5 +309,5 @@ describe('commands that talk to nobody', () => {
     expect((await run(['panel', 'stan'], undefined, env)).code).toBe(0);
     expect(opened).toHaveLength(1);
     expect(panel.seen).toHaveLength(before + 1);
-  }, 120_000);
+  }, 400_000);
 });

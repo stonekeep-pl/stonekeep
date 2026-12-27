@@ -1,7 +1,8 @@
 /**
  * `stonekeep statystyki [foldery]`: one page with what the program stopped, what waits for people and what
  * is known about the data, for one project or for all clients of an agency. Counted from the files of each
- * project and its local git history: nothing was collected while people worked, and nothing is sent.
+ * project and its local git history: nothing was collected while people worked, and this command sends
+ * nothing (`panel wyslij` sends the same JSON, when a person says so).
  */
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -17,8 +18,10 @@ import { GENERATOR, renderStatisticsHtml } from './stats/page.js';
 const HELP = `stonekeep statystyki: strona z liczbami o pracy programu (alias: stats)
 
 Liczy z tego, co projekt już ma: z plików na dysku i z lokalnej historii git. Program niczego nie zbiera
-w trakcie pracy i niczego nie wysyła. Zmiany z historii ocenia na nowo obecną wersją, według zasad
-zapisanych w każdej wersji, i mówi o tym na stronie. Brak źródła to „brak danych”, a nie zero.
+w trakcie pracy, a to polecenie niczego nie wysyła. Te same liczby wysyła agencji osobne polecenie,
+stonekeep panel wyslij, po połączeniu projektu z panelem. Zmiany z historii ocenia na nowo obecną
+wersją, według zasad zapisanych w każdej wersji, i mówi o tym na stronie. Brak źródła to „brak danych”,
+a nie zero.
 
 Użycie:
   stonekeep statystyki [folder ...] [-o <plik.html>]

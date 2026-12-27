@@ -2,7 +2,7 @@
  * The one module that talks to the panel (`panel-lacze.ts`): the signed bytes against the vectors that both
  * sides of the contract share, the address it agrees to connect to, and what it does when nobody answers.
  */
-import { createPublicKey, verify } from 'node:crypto';
+import { createHash, createPublicKey, verify } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -46,6 +46,13 @@ const vectors = JSON.parse(
 const key = keyFromSeed(Buffer.from(vectors.key.seedHex, 'hex'));
 
 describe('the signed request', () => {
+  it('the vectors are the very file that the tests of the panel read', () => {
+    const file = fileURLToPath(new URL('./most/lacze-wektory.json', import.meta.url));
+    const text = readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+    expect(createHash('sha256').update(text).digest('hex')).toBe(
+      '5f270a8654b5f970e344f892b2accf96ee7c91f41023082a3efb26799e8d916e',
+    );
+  });
   it('the test key is the one of the vectors', () => {
     expect(publicBytes(key).toString('base64url')).toBe(vectors.key.publicKey);
     expect(fingerprintOf(key)).toBe(vectors.key.fingerprint);

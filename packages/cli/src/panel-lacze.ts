@@ -196,11 +196,11 @@ function networkWords(error: unknown, panel: string): string {
   const certificate =
     /CERT|SELF_SIGNED|UNABLE_TO_VERIFY|ISSUER|ERR_TLS|ALTNAME/.test(what) &&
     'Certyfikat panelu nie przeszedł sprawdzenia, więc niczego nie wysłano. Jeśli firma ma własny urząd certyfikacji, podaj jego plik w zmiennej NODE_EXTRA_CA_CERTS. Program nigdy nie wyłącza sprawdzania certyfikatów.';
-  const proxy =
-    PROXY_NAMES.some((name) => (process.env[name] ?? '') !== '') &&
-    process.env['NODE_USE_ENV_PROXY'] !== '1'
-      ? ' W środowisku jest ustawiony serwer proxy, ale program łączył się bezpośrednio: Node.js używa proxy ze zmiennych dopiero z NODE_USE_ENV_PROXY=1.'
-      : '';
+  const proxy = !PROXY_NAMES.some((name) => (process.env[name] ?? '') !== '')
+    ? ''
+    : process.env['NODE_USE_ENV_PROXY'] === '1'
+      ? ' Połączenie mogło iść przez serwer proxy ze zmiennych środowiska: sprawdź także jego.'
+      : ' W środowisku jest ustawiony serwer proxy, ale program łączył się bezpośrednio: Node.js używa proxy ze zmiennych dopiero z NODE_USE_ENV_PROXY=1.';
   return certificate !== false
     ? `${certificate} (${what})`
     : `Panel ${host} nie odpowiedział (${what}). Sprawdź adres i połączenie z siecią.${proxy}`;
@@ -265,13 +265,15 @@ function once(target: Target, ask: Ask, tuning: Tuning): Promise<Got> {
     );
     request.on('response', (response) => {
       const status = response.statusCode ?? 0;
-      if (status >= 300 && status < 400)
-        { end(
+      if (status >= 300 && status < 400) {
+        end(
           new PanelProblem(
             'answer',
             `Panel ${url.host} odsyła pod inny adres (odpowiedź ${status}). Program nie idzie za przekierowaniem: połącz projekt z właściwym adresem panelu.`,
           ),
-        ); return; }
+        );
+        return;
+      }
       const tooLarge = (): void =>
         end(
           new PanelProblem(
@@ -279,12 +281,18 @@ function once(target: Target, ask: Ask, tuning: Tuning): Promise<Got> {
             `Odpowiedź panelu jest większa niż ${Math.round(limit / 1024)} KB, więc program jej nie przyjął.`,
           ),
         );
-      if (Number(response.headers['content-length'] ?? 0) > limit) { tooLarge(); return; }
+      if (Number(response.headers['content-length'] ?? 0) > limit) {
+        tooLarge();
+        return;
+      }
       const chunks: Buffer[] = [];
       let size = 0;
       response.on('data', (chunk: Buffer) => {
         size += chunk.length;
-        if (size > limit) { tooLarge(); return; }
+        if (size > limit) {
+          tooLarge();
+          return;
+        }
         chunks.push(chunk);
       });
       response.on('error', (error) =>
@@ -299,13 +307,15 @@ function once(target: Target, ask: Ask, tuning: Tuning): Promise<Got> {
         ),
       );
       response.on('end', () => {
-        if (!response.complete)
-          { end(
+        if (!response.complete) {
+          end(
             new PanelProblem(
               'network',
               `Połączenie z panelem ${url.host} urwało się w trakcie odpowiedzi.`,
             ),
-          ); return; }
+          );
+          return;
+        }
         const one = (name: string): string | undefined => {
           const value = response.headers[name];
           return typeof value === 'string' ? value : undefined;
@@ -344,7 +354,7 @@ const SAID: Readonly<Record<string, string>> = {
   'kod-niewazny':
     'Panel nie przyjął kodu: jest błędny, zużyty, starszy niż 24 godziny albo z innego projektu. Kod działa tylko raz. Zrób nowy na stronie projektu w panelu i połącz jeszcze raz.',
   podpis:
-    'Panel nie zna tego połączenia: zostało odwołane w panelu, jego autor stracił uprawnienia, projekt jest w archiwum albo klucz na tym komputerze jest inny. Sprawdź to na stronie projektu w panelu. Nowe połączenie: stonekeep panel rozlacz --lokalnie, potem stonekeep panel polacz <adres>.',
+    'Panel nie zna tego połączenia: zostało odwołane w panelu, jego autor stracił uprawnienia, projekt jest w archiwum albo klucz na tym komputerze jest inny. Sprawdź to na stronie projektu w panelu. Nowe połączenie: stonekeep panel rozlacz --lokalnie, potem stonekeep panel polacz.',
   powtorzone:
     'Panel widział już takie samo żądanie i odrzucił powtórkę. Niczego nie przyjął drugi raz. Uruchom polecenie jeszcze raz.',
   'za-duzy': 'Panel odmówił: plik jest większy niż 2 MB.',

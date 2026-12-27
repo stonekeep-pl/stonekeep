@@ -1,8 +1,9 @@
 # Szybki start
 
 Stonekeep pomaga małym zespołom i programistom, którzy sami odpowiadają za RODO: znajduje dane
-osobowe w kodzie, pilnuje ich w pull requestach i przygotowuje dokumenty po polsku. Działa lokalnie,
-bez konta i bez telemetrii.
+osobowe w kodzie, pilnuje ich w pull requestach i przygotowuje dokumenty po polsku. Działa na Twoim
+komputerze, bez konta i bez telemetrii. Z siecią łączą się tylko polecenia, które po to są: do Twojej bazy
+i usług, do wybranego modelu AI albo, po `stonekeep panel polacz`, do panelu agencji.
 
 > **Która wersja działa.** Ten przewodnik opisuje wersję 0.10.0. Którą wersję uruchamiasz, pokaże
 > `npx @stonekeep/cli@0.10.0 --version`, a którą ma npm: `npm view @stonekeep/cli version`. Samo `npx @stonekeep/cli`,

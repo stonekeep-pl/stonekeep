@@ -78,8 +78,9 @@ async function run(argv: string[], answers?: string[], env: Record<string, strin
   printed += out + err;
   return { code, out, err, asked };
 }
+/** Connected, and "no" to the first sending that `polacz` offers at its end. */
 const connect = (...more: string[]) =>
-  run(['panel', 'polacz', panel.url, ...more], [CODE, '', 't']);
+  run(['panel', 'polacz', panel.url, ...more], [CODE, 't', 'n']);
 
 beforeEach(async () => {
   work = mkdtempSync(join(tmpdir(), 'stonekeep-lacze-'));
@@ -98,7 +99,7 @@ afterEach(async () => {
 
 describe('panel polacz', () => {
   it('shows the agency and the client beside the local name and asks before anything is kept', async () => {
-    const r = await run(['panel', 'polacz', panel.url], ['01234-56789-abcde-fghjk', '', 't']);
+    const r = await run(['panel', 'polacz', panel.url], ['01234-56789-abcde-fghjk', 't', 'n']);
     expect(r.err).toBe('');
     expect(r.code).toBe(0);
     const question = r.out.indexOf('Czy to właściwa agencja');
@@ -126,7 +127,7 @@ describe('panel polacz', () => {
     const [held] = [...panel.connections.values()];
     expect(held).toMatchObject({ project: 'sklep-wisla', use: 'osoba', revoked: false });
     expect(held?.label).toMatch(/^połączenie z \d{4}-\d{2}-\d{2}$/);
-  });
+  }, 240_000); // the first command of the file also loads the program
 
   it('never sends the name of the computer, of the user or of the folder', async () => {
     await connect();
@@ -146,7 +147,7 @@ describe('panel polacz', () => {
   });
 
   it('a "no" ends the connection at the panel at once and keeps nothing', async () => {
-    const r = await run(['panel', 'polacz', panel.url], [CODE, 'laptop', 'n']);
+    const r = await run(['panel', 'polacz', panel.url, '--etykieta', 'laptop'], [CODE, 'n']);
     expect(r.code).toBe(2);
     expect(r.err).toContain('Połączenie zakończono w panelu i niczego nie zachowano');
     expect(profileFiles()).toEqual([]);
@@ -161,20 +162,20 @@ describe('panel polacz', () => {
       response.socket?.destroy();
       return true;
     };
-    const r = await run(['panel', 'polacz', panel.url], [CODE, 'laptop', 'n']);
+    const r = await run(['panel', 'polacz', panel.url, '--etykieta', 'laptop'], [CODE, 'n']);
     expect(r.code).toBe(2);
     expect(r.err).toContain('panel nie potwierdził zakończenia połączenia');
     expect(r.err).toMatch(/połączenie „laptop”, znak kontrolny [0-9a-f]{8}/);
     expect(calls).toBe(3);
     expect(profileFiles()).toEqual([]);
-  }, 20_000);
+  });
 
   it.each([
     ['too short', '0123456789ABCDEFGHJ'],
     ['too long', `${CODE}0`],
     ['a letter no code has', '0123456789ABCDEFGHJU'],
   ])('a code that is %s is refused before any connection', async (_, code) => {
-    const r = await run(['panel', 'polacz', panel.url, code], ['', 't']);
+    const r = await run(['panel', 'polacz', panel.url], [code, 't']);
     expect(r.code).toBe(2);
     expect(r.err).toContain('Kod z panelu ma 20 znaków');
     expect(r.err).not.toContain(code);
@@ -194,19 +195,131 @@ describe('panel polacz', () => {
   });
 
   it('without a terminal it connects nothing', async () => {
-    const r = await run(['panel', 'polacz', panel.url, CODE]);
+    const r = await run(['panel', 'polacz', panel.url]);
     expect(r.code).toBe(2);
     expect(r.err).toContain('potrzebuje terminala');
     expect(panel.seen).toEqual([]);
   });
 
-  it('only a name from the settings is sent: without one it says the line to add', async () => {
-    put('stonekeep.config.json', '{}\n');
+  it('one line of the panel is pasted: the address and the code together', async () => {
+    const line = `  ${panel.url}   01234-56789-ABCDE-FGHJK `;
+    const r = await run(['panel', 'polacz'], [line, 't', 'n']);
+    expect(r.err).not.toContain('błąd');
+    expect(r.code).toBe(0);
+    // nothing more is asked than what was pasted, the two names, and the first sending
+    expect(r.asked).toEqual([
+      'Wklej wiersz z panelu (adres i kod): ',
+      'Czy to właściwa agencja i właściwy klient? [t/N] ',
+      'Wysłać? [t/N], p pokaże całą treść: ',
+    ]);
+    expect(r.out).toContain('Projekt jest połączony. Statystyki wyślesz poleceniem');
+    expect(panel.files).toEqual([]);
+  });
+
+  it('the whole line pasted at the question about the code is taken, of another panel it is not', async () => {
+    const other = await run(
+      ['panel', 'polacz', 'https://panel.example.test'],
+      [`${panel.url} ${CODE}`, 't'],
+    );
+    expect(other.code).toBe(2);
+    expect(other.err).toContain('prowadzi do innego panelu');
+    expect(other.err).not.toContain(CODE);
+    expect(panel.seen).toEqual([]);
+    const r = await run(['panel', 'polacz', panel.url], [`${panel.url} ${CODE}`, 't', 'n']);
+    expect(r.code).toBe(0);
+  });
+
+  it.each([
+    ['nothing', ''],
+    ['a code without the address', CODE],
+    ['an address without the code', 'https://panel.example.test'],
+  ])('%s instead of the line: says where the line is, sends nothing', async (_, line) => {
+    const r = await run(['panel', 'polacz'], [line, 't']);
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('To nie jest wiersz z panelu');
+    expect(r.err).not.toContain(CODE);
+    expect(panel.seen).toEqual([]);
+  });
+
+  it('a code in the command is refused: it would stay in the history and in the process list', async () => {
+    const r = await run(['panel', 'polacz', panel.url, CODE], ['t', 't']);
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('Kodu nie podaje się w poleceniu');
+    expect(r.out + r.err).not.toContain(CODE);
+    expect(r.asked).toEqual([]);
+    expect(panel.seen).toEqual([]);
+  });
+
+  it('the first sending belongs to the same command: "p" shows every byte, "t" sends them', async () => {
+    const r = await run(['panel', 'polacz'], [`${panel.url} ${CODE}`, 't', 'p', 't']);
+    expect(r.err).not.toContain('błąd');
+    expect(r.code).toBe(0);
+    const [file] = panel.files;
+    expect(panel.files).toHaveLength(1);
+    const text = file?.bytes.toString('utf8') ?? 'x';
+    const shown = r.out.indexOf(text.trimEnd());
+    expect(shown).toBeGreaterThan(r.out.indexOf('Do wysłania'));
+    expect(r.out.lastIndexOf('Wysłać?')).toBeGreaterThan(shown);
+    expect(r.out).toContain('Panel przyjął');
+  });
+
+  it('a first sending that fails leaves the project connected and says how to repeat it', async () => {
+    panel.instead = (seen, response) => {
+      if (seen.path !== '/lacze/v1/pliki') return false;
+      response.writeHead(422, { 'content-type': 'application/json' });
+      response.end(JSON.stringify({ error: 'plik-nieczytelny', text: 'Nie da się odczytać.' }));
+      return true;
+    };
+    const r = await run(['panel', 'polacz'], [`${panel.url} ${CODE}`, 't', 't']);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain('Projekt jest połączony');
+    expect(r.err).toContain('stonekeep panel wyslij');
+    expect((await run(['panel', 'stan'])).code).toBe(0);
+  });
+
+  it('settings without a name: the person types it, and it is written there after the yes', async () => {
+    put('stonekeep.config.json', '{ "minConfidence": 0.6 }\n');
     put('package.json', '{ "name": "nazwa-z-pakietu" }\n');
+    const refused = await run(['panel', 'polacz'], [`${panel.url} ${CODE}`, '']);
+    expect(refused.code).toBe(2);
+    expect(refused.err).toContain('"project": "<nazwa>"');
+    expect(panel.seen).toEqual([]);
+
+    const no = await run(['panel', 'polacz'], [`${panel.url} ${CODE}`, 'sklep-wisla', 'n']);
+    expect(no.code).toBe(2);
+    expect(readFileSync(join(dir, 'stonekeep.config.json'), 'utf8')).toBe(
+      '{ "minConfidence": 0.6 }\n',
+    );
+
+    panel.codes.add(CODE);
+    const r = await run(['panel', 'polacz'], [`${panel.url} ${CODE}`, 'sklep-wisla', 't', 't']);
+    expect(r.err).not.toContain('błąd');
+    expect(r.code).toBe(0);
+    expect(JSON.parse(readFileSync(join(dir, 'stonekeep.config.json'), 'utf8'))).toEqual({
+      project: 'sklep-wisla',
+      minConfidence: 0.6,
+    });
+    expect(panel.files).toHaveLength(1);
+    // the name of the package is nobody's choice for this and never goes
+    expect(panel.seen.map((s) => s.body.toString('utf8')).join('\n')).not.toContain(
+      'nazwa-z-pakietu',
+    );
+  });
+
+  it('a profile that lies in a git repository: refused before the code is spent', async () => {
+    mkdirSync(join(profile, '.git'), { recursive: true });
     const r = await connect();
     expect(r.code).toBe(2);
-    expect(r.err).toContain('"project": "<nazwa>"');
+    expect(r.err).toContain('leży w repozytorium git');
+    expect(r.err).toContain(process.platform === 'win32' ? 'APPDATA' : 'XDG_CONFIG_HOME');
+    expect(r.asked).toEqual([]);
     expect(panel.seen).toEqual([]);
+    expect(profileFiles()).toEqual([]);
+    // put under git later: every look at the state says so
+    rmSync(join(profile, '.git'), { recursive: true });
+    expect((await connect()).code).toBe(0);
+    mkdirSync(join(profile, '.git'));
+    expect((await run(['panel', 'stan'])).err).toContain('leży w repozytorium git');
   });
 
   it.each([
@@ -216,7 +329,7 @@ describe('panel polacz', () => {
     ['ftp://panel.example.test', 'tylko przez https'],
     ['https://', 'To nie jest adres panelu'],
   ])('refuses the address %s', async (address, why) => {
-    const r = await run(['panel', 'polacz', address, CODE], ['', 't']);
+    const r = await run(['panel', 'polacz', address], [CODE, 't']);
     expect(r.code).toBe(2);
     expect(r.err).toContain(why);
     expect(r.out + r.err).not.toContain('haslo-tajne');
@@ -262,8 +375,8 @@ describe('panel polacz', () => {
 
   it('a label with the name of this computer is refused before any connection', async () => {
     const r = await run(
-      ['panel', 'polacz', panel.url, CODE, '--etykieta', `laptop ${hostname()}`],
-      ['t'],
+      ['panel', 'polacz', panel.url, '--etykieta', `laptop ${hostname()}`],
+      [CODE, 't'],
     );
     expect(r.code).toBe(hostname().length >= 3 ? 2 : 0);
     if (hostname().length >= 3) {
@@ -276,7 +389,7 @@ describe('panel polacz', () => {
     panel.project = 'inna-nazwa';
     const r = await connect();
     expect(r.code).toBe(0);
-    expect(r.out).toContain('panel czeka na potwierdzenie nazwy projektu');
+    expect(r.out).toContain('czeka, aż uprawniona osoba w agencji potwierdzi nową');
     const state = await run(['panel', 'stan']);
     expect(state.code).toBe(0);
     expect(state.out).toContain('Panel czeka na potwierdzenie nazwy projektu');
@@ -287,7 +400,7 @@ describe('panel polacz', () => {
   });
 
   it('--dla-ci keeps nothing and prints one secret, which no later command repeats', async () => {
-    const r = await run(['panel', 'polacz', panel.url, CODE, '--dla-ci'], ['', 't']);
+    const r = await run(['panel', 'polacz', panel.url, '--dla-ci'], [CODE, 't']);
     expect(r.code).toBe(0);
     expect(profileFiles()).toEqual([]);
     const secrets = r.out.match(/^skp1_[A-Za-z0-9_-]+$/gm) ?? [];
@@ -302,7 +415,7 @@ describe('panel polacz', () => {
     printed = '';
     const env = { [CI_VARIABLE]: secret };
     const sent = await run(['panel', 'wyslij', '--tak'], undefined, env);
-    expect(sent.err).not.toContain('error');
+    expect(sent.err).not.toContain('błąd');
     expect(sent.code).toBe(0);
     expect(panel.files.map((f) => f.kind)).toEqual(['statystyki']);
     expect((await run(['panel', 'stan'], undefined, env)).code).toBe(0);
@@ -348,7 +461,7 @@ describe('panel wyslij', () => {
     expect(JSON.parse(preview.out)).toMatchObject({ kind: 'stonekeep-statistics' });
 
     const r = await run(['panel', 'wyslij'], ['t']);
-    expect(r.err).not.toContain('error');
+    expect(r.err).not.toContain('błąd');
     expect(r.code).toBe(0);
     for (const line of [
       'projekt:   sklep-wisla (1)',
@@ -363,7 +476,7 @@ describe('panel wyslij', () => {
     expect(r.out).toContain(
       `Dokąd: ${panel.url} (agencja „Agencja Bursztyn”, klient „Sklep Wisła sp. z o.o.”`,
     );
-    expect(r.asked).toEqual(['Wysłać? [t/N] ']);
+    expect(r.asked).toEqual(['Wysłać? [t/N], p pokaże całą treść: ']);
     expect(r.out.indexOf('Wysłać?')).toBeGreaterThan(r.out.indexOf('rozmiar:'));
     expect(r.out).toContain('Panel przyjął');
     expect(r.out).toContain(`w panelu: ${panel.url}/o/bursztyn/p/sklep-wisla/pliki/`);
@@ -537,7 +650,7 @@ describe('panel wyslij', () => {
     expect(broken.err).toContain('błędem 500 bez zrozumiałej treści');
     expect(broken.err).not.toContain('Internal');
     expect(panel.files).toEqual([]);
-  }, 20_000);
+  });
 
   it('a connection that breaks: three tries, then code 2 and what is not known', async () => {
     let tries = 0;
@@ -552,7 +665,7 @@ describe('panel wyslij', () => {
     expect(r.err).toContain('nie odpowiedział');
     expect(r.err).toContain('Nie wiadomo, czy panel zdążył przyjąć plik');
     expect(r.out).not.toContain('Panel przyjął');
-  }, 20_000);
+  });
 
   it.each([
     [
@@ -684,7 +797,7 @@ describe('without a connection', () => {
     ]) {
       const r = await run(argv);
       expect(r.code).toBe(2);
-      expect(r.err).toContain('stonekeep panel polacz <adres panelu>');
+      expect(r.err).toContain('stonekeep panel polacz');
     }
     const state = await run(['panel', 'stan']);
     expect(state.code).toBe(0);
@@ -706,7 +819,7 @@ describe('without a connection', () => {
       const r = await run(['panel', command, '--help']);
       expect(r.code).toBe(0);
       for (const word of [
-        'polacz <adres> [kod]',
+        'stonekeep panel polacz  ',
         'wyslij',
         '--pokaz',
         '--dla-ci',
@@ -770,7 +883,7 @@ describe('panel stan', () => {
     expect(r.err).toContain('nie odpowiedział (ECONNREFUSED)');
     expect(r.out).not.toContain('Co ma panel');
     panel = await startFakePanel();
-  }, 20_000);
+  });
 
   it.each([
     ['a number as text', { answers: '3' }],
@@ -1084,7 +1197,7 @@ describe('panel rozlacz', () => {
     expect((await run(['panel', 'rozlacz', '--lokalnie'])).out).toContain(
       'nie ma połączenia tego projektu',
     );
-  }, 20_000);
+  });
 
   it('a connection that was revoked in the panel already: the key goes, and that is done', async () => {
     for (const c of panel.connections.values()) c.revoked = true;

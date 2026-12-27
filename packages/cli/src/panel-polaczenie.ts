@@ -9,7 +9,14 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import { hostname, userInfo } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { StonekeepError, VERSION, errorMessage, loadConfig, printable } from '@stonekeep/core';
+import {
+  CONFIG_FILENAME,
+  StonekeepError,
+  VERSION,
+  errorMessage,
+  loadConfig,
+  printable,
+} from '@stonekeep/core';
 import { CI_PACKAGE_NAME, SETUP_NODE } from './ci.js';
 import { Interrupted, interrupted, typed, unexpected } from './hint.js';
 import type { Io } from './index.js';
@@ -24,6 +31,7 @@ import {
   protectionPl,
   readCiSecret,
   readKept,
+  repositoryProblem,
   type Connection,
   type Kept,
 } from './panel-profil.js';
@@ -39,9 +47,10 @@ Bez połączenia i bez Twojego polecenia program niczego do panelu nie wysyła. 
 kodem z panelu. Potem każde wysłanie to osobne polecenie: Twoje albo Twojego CI. Panel nigdy nie łączy się
 z Twoim komputerem i nie każe programowi niczego uruchamiać. Pliki nadal można przenosić ręcznie.
 
-  stonekeep panel polacz <adres> [kod]   Połącz ten projekt z panelem. Kod robi agencja albo programista na
-                                         stronie projektu w panelu; działa raz, przez 24 godziny. Program
-                                         pokaże agencję i klienta i zapyta, czy to oni, zanim cokolwiek zachowa
+  stonekeep panel polacz                 Połącz ten projekt z panelem. Program poprosi o wklejenie jednego
+                                         wiersza, który agencja kopiuje ze strony „Połączenie” w panelu (adres
+                                         i kod; działa raz, przez 24 godziny). Pokaże agencję i klienta, zapyta,
+                                         czy to oni, i od razu zaproponuje pierwsze wysłanie
   stonekeep panel wyslij                 Policz statystyki (tak jak stonekeep statystyki --json), pokaż, co
                                          wyjdzie, i zapytaj „Wysłać? [t/N]”
   stonekeep panel wyslij <plik ...>      To samo dla plików z polecenia stonekeep panel plik
@@ -170,7 +179,7 @@ function connectionHere(io: Io, net: Lacze, project: Project): Connection | unde
 }
 
 const NOT_CONNECTED =
-  'Ten projekt nie jest połączony z panelem. Połącz go raz: stonekeep panel polacz <adres panelu>. Kod do połączenia robi agencja albo programista na stronie projektu w panelu.';
+  'Ten projekt nie jest połączony z panelem. Połącz go raz: stonekeep panel polacz. Program poprosi o wiersz z panelu, który daje agencja (strona „Połączenie” projektu).';
 
 const target = (c: Connection) => ({ panel: c.panel, connection: c.connection, key: c.key });
 
@@ -215,34 +224,87 @@ function labelFrom(typedLabel: string, fallback: string): string {
   return label;
 }
 
-async function polacz(positionals: string[], flags: Flags, io: Io): Promise<number> {
-  const [address, givenCode, ...rest] = positionals;
-  if (address === undefined || rest.length > 0)
+/** `<address> <code>`, the one line the panel shows to copy. Both come in one paste. */
+const LINE = /^(\S+)\s+(\S.*)$/;
+
+/**
+ * The address and the code. The code is asked for and never taken from the command: a command stays in the
+ * history of the terminal and stands in the list of processes for everybody on this computer.
+ */
+async function pasted(
+  address: string | undefined,
+  net: Lacze,
+  ask: NonNullable<Io['ask']>,
+): Promise<{ panel: string; code: string }> {
+  if (address === undefined) {
+    const line = LINE.exec((await ask('Wklej wiersz z panelu (adres i kod): ')).trim());
+    if (line?.[1] === undefined || line[2] === undefined)
+      throw config(
+        'To nie jest wiersz z panelu. Ma adres i kod, oddzielone spacją. Skopiuj go ze strony „Połączenie” projektu w panelu albo z wiadomości od agencji i uruchom polecenie jeszcze raz. Niczego nie wysłano.',
+      );
+    return { panel: net.panelAddress(line[1]), code: codeFrom(line[2]) };
+  }
+  const panel = net.panelAddress(address);
+  const typedCode = (await ask('Wklej kod z panelu (20 znaków): ')).trim();
+  // the whole line pasted here is fine too, when it is the line of the same panel
+  const line = typedCode.includes('://') ? LINE.exec(typedCode) : null;
+  if (line?.[1] === undefined || line[2] === undefined) return { panel, code: codeFrom(typedCode) };
+  if (net.panelAddress(line[1]) !== panel)
     throw config(
-      'Podaj adres panelu: stonekeep panel polacz <adres> [kod]. Adres to ten, pod którym otwierasz panel w przeglądarce. Kod wpisz bez spacji albo z myślnikami.',
+      `Wklejony wiersz prowadzi do innego panelu (${net.panelAddress(line[1])}) niż adres w poleceniu (${panel}). Sprawdź u agencji, który jest właściwy. Niczego nie wysłano.`,
+    );
+  return { panel, code: codeFrom(line[2]) };
+}
+
+/** The name the agency sees, typed by a person when the settings have none. By the rule of the settings. */
+async function askName(ask: NonNullable<Io['ask']>): Promise<string> {
+  const name = (
+    await ask('Nazwa projektu, którą zobaczy agencja (najlepiej taka, jak podała w wiadomości): ')
+  ).trim();
+  if (name === '' || name.length > 120 || name.includes('@') || printable(name) !== name)
+    throw config(
+      'Projekt potrzebuje nazwy: od 1 do 120 zwykłych znaków, bez @. Możesz ją też wpisać w stonekeep.config.json jako "project": "<nazwa>". Program nie wysyła nazwy folderu ani nazwy z package.json. Niczego nie wysłano, więc kod nadal działa.',
+    );
+  return name;
+}
+
+/** Write the name into the settings, where every later command reads it. The rest of the file stays. */
+function saveName(root: string, name: string): void {
+  const file = join(root, CONFIG_FILENAME);
+  const now: unknown = existsSync(file)
+    ? JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''))
+    : {};
+  writeFileSync(file, `${JSON.stringify({ project: name, ...(now as Json) }, null, 2)}\n`);
+}
+
+async function polacz(positionals: string[], flags: Flags, io: Io): Promise<number> {
+  const [address, inCommand] = positionals;
+  if (inCommand !== undefined)
+    throw config(
+      'Kodu nie podaje się w poleceniu: zostałby w historii terminala i na liście procesów. Uruchom samo stonekeep panel polacz i wklej wiersz z panelu, gdy program o niego zapyta. Niczego nie wysłano, więc kod nadal działa. Jeśli ktoś mógł go zobaczyć, cofnij go w panelu i zrób nowy.',
     );
   const net = await lacze();
-  const panel = net.panelAddress(address);
-  const project = projectHere(io);
+  if (address !== undefined) net.panelAddress(address);
+  const { root, project: written } = loadConfig(io.cwd);
   const forCi = flags['dla-ci'] === true;
-  const present = forCi ? undefined : readKept(io, project.root);
+  const present = forCi ? undefined : readKept(io, root);
   if (present !== undefined)
     throw config(
       `Ten projekt jest już połączony z panelem ${present.panel} (agencja ${q(present.agency)}, klient ${q(present.client)}). Stan: stonekeep panel stan. Żeby połączyć inaczej, najpierw: stonekeep panel rozlacz`,
     );
+  // before the code is asked for: it works once and must not be spent on a connection that cannot be kept
+  const inGit = forCi ? undefined : repositoryProblem(io);
+  if (inGit !== undefined)
+    throw config(`${inGit} i uruchom polecenie jeszcze raz. Niczego nie wysłano.`);
   const { ask } = io;
   if (ask === undefined)
     throw config(
-      'To polecenie zadaje pytania, więc potrzebuje terminala: pokazuje agencję i klienta i pyta, czy to oni. Uruchom je w terminalu. Dla CI: stonekeep panel polacz <adres> --dla-ci, też w terminalu. Niczego nie wysłano.',
+      'To polecenie zadaje pytania, więc potrzebuje terminala: pokazuje agencję i klienta i pyta, czy to oni. Uruchom je w terminalu. Dla CI: stonekeep panel polacz --dla-ci, też w terminalu. Niczego nie wysłano.',
     );
-  const code = codeFrom(givenCode ?? (await ask('Kod z panelu (20 znaków): ')));
   const today = new Date().toISOString().slice(0, 10);
-  const fallback = forCi ? `CI, ${today}` : `połączenie z ${today}`;
-  const label = labelFrom(
-    flags.etykieta ??
-      (await ask(`Krótka nazwa tego połączenia, którą zobaczy agencja [${fallback}]: `)),
-    fallback,
-  );
+  const label = labelFrom(flags.etykieta ?? '', forCi ? `CI, ${today}` : `połączenie z ${today}`);
+  const { panel, code } = await pasted(address, net, ask);
+  const project: Project = { root, name: written ?? (await askName(ask)) };
 
   const { privateKey: key } = generateKeyPairSync('ed25519');
   const got = await net.connect(panel, key, {
@@ -271,11 +333,8 @@ async function polacz(positionals: string[], flags: Flags, io: Io): Promise<numb
     `Panel:    ${panel}\n` +
       `Agencja:  ${q(net.shown(got.agency))}\n` +
       `Klient:   ${q(net.shown(got.client))} (adres projektu w panelu: ${net.shown(got.slug)})\n` +
-      `Projekt na tym komputerze: ${q(project.name)} (stonekeep.config.json)\n` +
-      `Znak kontrolny klucza: ${got.check} (ten sam pokazuje strona projektu w panelu)\n` +
-      (got.state === 'czeka-na-nazwe'
-        ? 'Uwaga: panel czeka na potwierdzenie nazwy projektu. Dopóki uprawniona osoba nie potwierdzi jej na stronie projektu w panelu, panel nie przyjmie plików.\n'
-        : ''),
+      `Projekt na tym komputerze: ${q(project.name)}\n` +
+      `Znak kontrolny klucza: ${got.check} (ten sam pokazuje strona projektu w panelu)\n`,
   );
   let agreed: boolean;
   try {
@@ -286,6 +345,16 @@ async function polacz(positionals: string[], flags: Flags, io: Io): Promise<numb
   }
   if (!agreed) return undo('Nie potwierdzono agencji i klienta.');
 
+  if (written === undefined) {
+    try {
+      saveName(root, project.name);
+    } catch {
+      return undo(`Nie udało się zapisać nazwy projektu w ${CONFIG_FILENAME}.`);
+    }
+    io.stdout(
+      `Nazwę projektu zapisano w ${CONFIG_FILENAME}. Dodaj tę zmianę do repozytorium${forCi ? ': CI bierze nazwę stamtąd' : ''}.\n`,
+    );
+  }
   const kept: Kept = {
     panel,
     connection: got.connection,
@@ -298,6 +367,10 @@ async function polacz(positionals: string[], flags: Flags, io: Io): Promise<numb
     accepts: got.accepts,
     connectedAt: net.wireTime(new Date()),
   };
+  const waits =
+    got.state === 'czeka-na-nazwe'
+      ? 'Panel zna ten projekt pod inną nazwą i czeka, aż uprawniona osoba w agencji potwierdzi nową na stronie „Połączenie”. Do tego czasu nie przyjmie plików.\n'
+      : '';
   if (forCi) {
     io.stdout(
       '\nPołączenie dla CI jest gotowe. Program niczego nie zachował. Sekret poniżej widzisz jeden raz:\n' +
@@ -305,23 +378,54 @@ async function polacz(positionals: string[], flags: Flags, io: Io): Promise<numb
         `${ciSecret(kept, net.seedOf(key))}\n\n` +
         'Kto ma ten sekret, może dodawać pliki do tego projektu w panelu i czytać jego odpowiedzi. Niczego więcej.\n' +
         'Gdy wycieknie, odwołaj połączenie na stronie projektu w panelu.\n' +
+        waits +
         'Następny krok: stonekeep panel automat --github (albo --gitlab)\n',
     );
     return 0;
   }
   let keyFile: string;
   try {
-    keyFile = keep(io, project.root, kept, key);
+    keyFile = keep(io, root, kept, key);
   } catch (error) {
     return undo(errorMessage(error));
   }
   io.stdout(
     `\nPołączono. Klucz jest w Twoim profilu, poza repozytorium: ${keyFile}\n` +
       `${protectionPl(io)}\n` +
-      'Do tej pory wysłano tylko kod, nazwę projektu, nazwę połączenia, wersję programu i klucz publiczny. Nic więcej nie wyjdzie bez Twojego polecenia.\n' +
-      'Następny krok: stonekeep panel wyslij (najpierw pokaże, co wyjdzie)\n',
+      'Do tej pory wysłano tylko kod, nazwę projektu, nazwę połączenia, wersję programu i klucz publiczny. Nic więcej nie wyjdzie bez Twojego „t”.\n',
   );
-  return 0;
+  if (waits !== '' || !got.accepts.includes('statystyki')) {
+    io.stdout(
+      `${waits}Następny krok${waits === '' ? '' : ', gdy agencja potwierdzi nazwę'}: stonekeep panel wyslij\n`,
+    );
+    return 0;
+  }
+  io.stdout('\nMożesz od razu wysłać pierwsze statystyki. Program właśnie je liczy.\n');
+  return firstSending(net, project, { ...kept, key, from: 'profil' }, io);
+}
+
+/** The offer that ends `polacz`. Whatever happens here, the project is connected, and that is said. */
+async function firstSending(
+  net: Lacze,
+  project: Project,
+  connection: Connection,
+  io: Io,
+): Promise<number> {
+  const later = 'Projekt jest połączony. Statystyki wyślesz poleceniem: stonekeep panel wyslij';
+  try {
+    const code = await deliver([], {}, io, net, project, connection);
+    if (code === 'no') {
+      io.stdout(`${later}\n`);
+      return 0;
+    }
+    if (code !== 0) io.stderr(`${typed(later, io.env)}\n`);
+    return code;
+  } catch (error) {
+    if (error instanceof Interrupted) return interrupted(io, `Niczego nie wysłano. ${later}`);
+    if (!(error instanceof StonekeepError)) throw error;
+    io.stderr(`error: ${typed(`${error.message}\n${later}`, io.env)}\n`);
+    return 2;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -372,6 +476,7 @@ function statisticsLines(value: Json): string[] {
   const tables = [...fields].map((f) => f.split('.').slice(0, -1).join('.')).filter(Boolean);
   const days = [...(by.get('date') ?? [])].sort();
   const count = (key: string): number => by.get(key)?.size ?? 0;
+  const noMap = projects.some((p) => isObject(p['today']) && p['today']['missing'] === true);
   return [
     `projekt:   ${some(projects.map((p) => String(p['name'])))}`,
     `okres:     ${String(value['windowMonths'])} mies. do dnia ${printable(String(value['asOf']))}` +
@@ -384,6 +489,11 @@ function statisticsLines(value: Json): string[] {
     `odbiorcy:  ${some(recipients)}`,
     `także:     skróty wersji z git (${count('commit')}), nazwy znaczników (${count('tags')}), role osób odpowiedzialnych (${count('owner')}), zdania programu o tym, co czeka`,
     'nie ma tu: kodu, wierszy z bazy, danych osób, treści commitów ani nazw plików z kodem',
+    ...(noMap
+      ? [
+          'uwaga:     projekt nie ma jeszcze mapy danych, więc agencja nie zobaczy pól ani tabel. Najpierw: stonekeep scan',
+        ]
+      : []),
   ];
 }
 
@@ -452,7 +562,20 @@ async function wyslij(files: string[], flags: Flags, io: Io): Promise<number> {
     );
     return 2;
   }
+  const code = await deliver(files, flags, io, net, project, connection);
+  return code === 'no' ? 2 : code;
+}
 
+/** Make the parcels, say what goes and where, ask, send. 'no': the person did not agree and nothing went. */
+async function deliver(
+  files: readonly string[],
+  flags: Flags,
+  io: Io,
+  net: Lacze,
+  project: Project,
+  connection: Connection,
+): Promise<number | 'no'> {
+  const { ask } = io;
   const parcels: Parcel[] = [];
   if (files.length === 0) {
     const { json } = await statisticsJson(
@@ -510,9 +633,17 @@ async function wyslij(files: string[], flags: Flags, io: Io): Promise<number> {
   io.stdout(
     `${summary}Dokąd: ${to}\nDokładna treść, bajt w bajt: stonekeep panel wyslij${files.map((f) => ` ${printable(f)}`).join('')} --pokaz\n`,
   );
-  if (!flags.tak && !yes((await ask?.('Wysłać? [t/N] ')) ?? '')) {
-    io.stdout('Niczego nie wysłano.\n');
-    return 2;
+  if (!flags.tak) {
+    let answer = '';
+    do {
+      answer = (await ask?.('Wysłać? [t/N], p pokaże całą treść: ')) ?? '';
+      if (/^p$/i.test(answer.trim()))
+        for (const p of parcels) io.stdout(`\n${p.bytes.toString('utf8').trimEnd()}\n\n`);
+    } while (/^p$/i.test(answer.trim()));
+    if (!yes(answer)) {
+      io.stdout('Niczego nie wysłano.\n');
+      return 'no';
+    }
   }
 
   let sent = 0;
@@ -559,7 +690,7 @@ async function stan(flags: Flags, io: Io): Promise<number> {
       flags.json
         ? `${JSON.stringify({ connected: false, project: project.name }, null, 2)}\n`
         : `Projekt ${q(project.name)} nie jest połączony z żadnym panelem. Program niczego nie wysyła.\n` +
-            'Następny krok, jeśli agencja prowadzi panel: stonekeep panel polacz <adres panelu>\n',
+            'Następny krok, jeśli agencja prowadzi panel: stonekeep panel polacz\n',
     );
     return 0;
   }
@@ -582,6 +713,9 @@ async function stan(flags: Flags, io: Io): Promise<number> {
             `  połączenie ${q(connection.label)} z ${dayOf(connection.connectedAt)}, znak kontrolny ${connection.check}\n` +
             `  klucz: ${profileFolder(io)}\n`),
     );
+  const inGit = connection.from === 'ci' ? undefined : repositoryProblem(io);
+  if (inGit !== undefined)
+    io.stderr(`uwaga: ${inGit}, połącz projekt od nowa i usuń stary klucz.\n`);
   const at = await net.panelState(target(connection));
   if (flags.json) {
     io.stdout(`${JSON.stringify({ ...local, atPanel: at }, null, 2)}\n`);
@@ -804,7 +938,7 @@ function automat(flags: Flags, io: Io): number {
   if (what === 'cron') {
     io.stdout(
       'Wiersz dla crona (crontab -e), poniedziałek 7:05. Program niczego nie zainstalował.\n' +
-        'Cron używa połączenia z Twojego profilu, więc najpierw: stonekeep panel polacz <adres>\n\n' +
+        'Cron używa połączenia z Twojego profilu, więc najpierw: stonekeep panel polacz\n\n' +
         `5 7 * * 1 cd '${root.replaceAll("'", "'\\''")}' && stonekeep panel wyslij --tak >> "$HOME/stonekeep-panel.log" 2>&1\n`,
     );
     return 0;
@@ -812,7 +946,7 @@ function automat(flags: Flags, io: Io): number {
   if (what === 'windows') {
     io.stdout(
       'Polecenie dla Harmonogramu zadań Windows, poniedziałek 7:05. Program niczego nie zainstalował: wklej je sam w wierszu polecenia.\n' +
-        'Zadanie używa połączenia z Twojego profilu, więc najpierw: stonekeep panel polacz <adres>\n\n' +
+        'Zadanie używa połączenia z Twojego profilu, więc najpierw: stonekeep panel polacz\n\n' +
         `schtasks /Create /SC WEEKLY /D MON /ST 07:05 /TN "Stonekeep panel" /TR "cmd /c cd /d \\"${root}\\" && stonekeep.cmd panel wyslij --tak"\n`,
     );
     return 0;
@@ -826,8 +960,8 @@ function automat(flags: Flags, io: Io): number {
   const shownFile = printable(relative(io.cwd, file) || file);
   const after =
     what === 'github'
-      ? `Teraz: 1) stonekeep panel polacz <adres> --dla-ci, 2) wklej sekret w GitHub: Settings > Secrets and variables > Actions, nazwa ${CI_VARIABLE}, 3) wyślij ten plik do repozytorium.\n`
-      : `Teraz: 1) stonekeep panel polacz <adres> --dla-ci, 2) dodaj zmienną ${CI_VARIABLE} (chronioną i maskowaną), 3) dopisz w .gitlab-ci.yml:\n  include:\n    - local: stonekeep-panel.gitlab-ci.yml\n4) ustaw harmonogram w Build > Pipeline schedules.\n`;
+      ? `Teraz: 1) stonekeep panel polacz --dla-ci, 2) wklej sekret w GitHub: Settings > Secrets and variables > Actions, nazwa ${CI_VARIABLE}, 3) wyślij ten plik do repozytorium.\n`
+      : `Teraz: 1) stonekeep panel polacz --dla-ci, 2) dodaj zmienną ${CI_VARIABLE} (chronioną i maskowaną), 3) dopisz w .gitlab-ci.yml:\n  include:\n    - local: stonekeep-panel.gitlab-ci.yml\n4) ustaw harmonogram w Build > Pipeline schedules.\n`;
   if (existsSync(file)) {
     if (readFileSync(file, 'utf8').replace(/\r\n/g, '\n') === content) {
       io.stdout(`${shownFile} już jest i ma tę samą treść. Niczego nie zmieniono.\n${after}`);

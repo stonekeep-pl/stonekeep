@@ -73,6 +73,10 @@ Pliki, które już istnieją, zostają bez zmian. Powstaje nowy plik CI i lista 
 - Mapa zapisana przez taki niepełny skan ma pole `"incomplete": true`. Zachowuje pola poprzedniej mapy, których skan tym razem nie potwierdził, a `ropa`, `porady`, `dokumenty`, `policy --init`, `pr`, `wydanie` i `report` piszą, że jest niepełna. Wersja 0.9.0 odrzuca taką mapę kodem 2, tak jak mapę w wersji 2. Pełny skan zapisuje mapę bez tego pola.
 - Projekt w TypeScript, który importuje `@stonekeep/core/engine`, `/retention`, `/recovery` albo `/consent` i kompiluje z `"skipLibCheck": false`, potrzebuje pakietów `@types/pg` i `@types/better-sqlite3`. W 0.9.0 dotyczyło to `/engine` i `/consent`. Główne wejście `@stonekeep/core` i `/scan` ich nie potrzebują.
 
+## Co nowego łączy się z siecią
+
+Wersja 0.9.0 nie ma poleceń `stonekeep panel`. Wersja 0.10.0 ma `panel plik` i `panel odpowiedzi <plik>`, które niczego nie wysyłają, oraz połączenie z panelem agencji: `panel polacz`, `wyslij`, `stan`, `odpowiedzi --pobierz`, `automat` i `rozlacz`. Sama aktualizacja niczego nie włącza: dopóki nikt nie połączy projektu poleceniem `stonekeep panel polacz`, program niczego do żadnego panelu nie wysyła. `scan`, `check`, `pr`, `statystyki` i `panel plik` nie łączą się z siecią także w połączonym projekcie. Opis: [Połączenie z panelem agencji](panel-polaczenie.md).
+
 ## Jak wrócić
 
 - **Mapa danych:** przywróć ją z repozytorium. Jeśli `scan` zapisał wersję 2, to samo zrobi `npx @stonekeep/cli@0.10.0 migracja --undo`, dopóki nikt nie zmienił nowej mapy. Mapę w wersji 1 wersja 0.9.0 czyta także bez tego: pola, których nie zna, wypisuje jako ostrzeżenie, a `check` kończy się kodem 0.
@@ -80,6 +84,7 @@ Pliki, które już istnieją, zostają bez zmian. Powstaje nowy plik CI i lista 
 - **Rejestr zgód:** samo czytanie go nie zmienia. Pierwszy nowy wpis dodaje kolumny, a obok zostaje kopia z dopiskiem `.kopia-0.9.0`. Wersja 0.9.0 sprawdzi też zmieniony rejestr, chyba że są w nim wpisy z `eventId`, których nie zna.
 - **Baner zgód (`@stonekeep/react`):** Twój serwer musi odpowiadać na `POST` nowym stanem albo kodem `204`. Inna odpowiedź, np. `{ "ok": true }`, nie potwierdza zapisu i odwiedzający zobaczy błąd. Na `GET` bez identyfikatora odpowiedz `{ "purposes": {} }`. Baner ma teraz rolę `region`, a nie `dialog`. Szczegóły: [consent.md](consent.md).
 - **CI:** przywróć plik albo wpisz w nim `@stonekeep/cli@0.9.0`.
+- **Połączenie z panelem:** przed powrotem zakończ je poleceniem `stonekeep panel rozlacz` w wersji 0.10.0. Wersja 0.9.0 nie zna tego polecenia, więc później zostaje odwołanie połączenia na stronie projektu w panelu i ręczne usunięcie folderu `stonekeep/panel` z profilu.
 - **Nowe pliki:** `stonekeep-files.json`, `stonekeep-mapa-kopia.json` i kopie `.kopia-1` możesz usunąć. Wersja 0.9.0 ich nie czyta.
 
 Po powrocie nie uruchamiaj `delete --apply` ani `export` w wersji 0.9.0 na danych, które są Ci potrzebne.

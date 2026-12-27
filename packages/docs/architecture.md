@@ -72,7 +72,10 @@ Limits: `flows` and the transparency links still name a table without its schema
 ## Invariants
 
 - Stonekeep never reads, stores or logs data values. Only identifiers and paths appear in output.
-- There's no network I/O and no telemetry.
+- The scanner does no network I/O, and no command sends telemetry. Commands that exist to talk to
+  something (your database and services, an AI provider, a connected agency panel) are the only ones
+  that open a connection; in the CLI and core that code is one file, `panel-lacze.ts`, and a test
+  reads every other source file for it.
 - `scan` only writes the datamap. `--dry-run` writes nothing.
 - Exit codes: `0` ok, `1` unmapped PII or an incomplete check (policy failure), `2` usage or
   configuration error, `4` a scan that did not read every schema file (unless `--allow-incomplete`).
