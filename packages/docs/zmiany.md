@@ -55,7 +55,10 @@ w tej samej zmianie. Zmiana kategorii pola albo jego pominięcie (`overrides`, `
 działa od następnej. O tym, że host dopisano do `flows.targets` jako własną usługę (`own_service`), program mówi osobno.
 Kategorię rozpoznaje po nazwie kolumny: numer PESEL w kolumnie `nr_ewidencyjny` nie zostanie uznany za numer dokumentu,
 dopóki nie wpiszesz jego kategorii.
-Stonekeep pyta, a nie zatrzymuje, gdy części drogi w kodzie nie da się odczytać, gdy tabela jest tylko odgadnięta
+Gdy kod wybiera jeden z kilku adresów (`TEST ? 'https://a…' : 'https://b…'`), każdy z nich jest osobnym odbiorcą
+i każdy wymaga decyzji.
+Stonekeep pyta, a nie zatrzymuje, gdy części drogi w kodzie nie da się odczytać (na przykład adres zna tylko serwer,
+bo jest w zmiennej środowiskowej), gdy tabela jest tylko odgadnięta
 z nazwy albo gdy odbiorcą jest własna usługa. Jeśli wpiszesz w `decisions` własną decyzję dla `new-recipient`
 albo `new-ai-transfer`, obowiązuje ona, także łagodniejsza. Dane kontaktowe (e-mail, telefon, adres) nadal tylko
 wymagają przeglądu.
