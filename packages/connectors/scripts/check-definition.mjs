@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Checks a description of a service (stonekeep.uslugi/<id>.json) without any call to the network.
+// For work inside this repository; a user runs the same check as `stonekeep uslugi sprawdz <plik>`.
 //   pnpm --filter @stonekeep/connectors build
 //   node packages/connectors/scripts/check-definition.mjs stonekeep.uslugi/moj-crm.json
 // Exit code: 0 the description passes, 1 it has errors, 2 the file could not be read.
@@ -49,10 +50,12 @@ for (const file of files) {
     out(
       `${file}: opis jest poprawny. To definicja własna: Stonekeep niczego w niej nie usuwa i mówi, że nie jest sprawdzona.`,
     );
+    for (const w of verdict.warningsPl ?? []) out(`  uwaga: ${w}`);
     continue;
   }
   if (code === 0) code = 1;
   out(`${file}: błędów: ${problems.length}`);
   for (const p of problems) out(`  - ${p}`);
+  if (verdict.notePl) out(`  ${verdict.notePl}`);
 }
 process.exit(code);

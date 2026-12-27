@@ -143,6 +143,12 @@ Pełną listę założeń, które program przyjmuje o każdej usłudze, razem ze
 
 ## Usługi opisane danymi
 
+**Jak czytać liczby założeń w tabeli.** „Potwierdzonych” znaczy: autor łącznika przeczytał stronę dokumentacji dostawcy w podanym dniu i uznał, że mówi to samo co program. To jedno czytanie, nie próba na prawdziwym koncie. Drugi, niezależny czytelnik porównał dziesięć opisów ze stronami dostawców i nie znalazł różnicy, która psułaby wyszukiwanie, ale dwóch założeń nie potwierdził: postaci adresów e-mail w odpowiedzi Livespace (`email_shape`) i listy pól klienta w odpowiedzi WooCommerce (`find_by_email`). Zostają w liczbie „potwierdzonych” tylko według pierwszego czytania; dopóki nie sprawdzi ich próba na koncie, traktuj je jak nieopisane.
+
+**Adres usługi.** Wpis w pliku projektu może wskazać tylko własny adres dostawcy albo ten komputer. Sklep na własnej domenie (WooCommerce, a także IdoSell i Livespace poza domenami `idosell.com` i `livespace.io`) trzeba wymienić poza projektem, w zmiennej `STONEKEEP_TRUSTED_HOSTS`, na przykład `STONEKEEP_TRUSTED_HOSTS=sklep.example.pl`. Inaczej sklonowany projekt mógłby wysłać klucz tego komputera na cudzy serwer.
+
+**Kiedy pada „nie znaleziono”.** Tylko po odpowiedzi dokładnie w udokumentowanej postaci pustego wyniku, i nigdy nie znaczy to „nie ma”. Odpowiedź 404 bez udokumentowanej treści, wpis bez czytelnego adresu (na przykład zamaskowany), błąd wewnątrz odpowiedzi 200 albo liczba wyników inna niż liczba odczytanych wpisów (HubSpot `total`, IdoSell `resultsNumberAll`, InPost `count`) kończą się jako „nie wiadomo, sprawdź ręcznie”. MailerLite nie dokumentuje treści odpowiedzi 404, więc kopia danych po takiej odpowiedzi nie jest uznawana za pustą. Liczby `size` w SMSAPI, `total_count` w Intercom i `count` w Zendesk dokumentacja nie objaśnia jednoznacznie (czytane 2026-12-27), więc Stonekeep ich nie porównuje.
+
 Brevo, MailerLite, Freshdesk, Pipedrive, WooCommerce, IdoSell, SMSAPI, InPost (ShipX), User.com, Livespace, HubSpot, Klaviyo, Zendesk, Intercom, Shopify i SendGrid.
 
 Osiem integracji (Stripe, Auth0, PayU, Przelewy24, Mailchimp, GetResponse, Fakturownia, BaseLinker) to osobny kod dla każdej usługi. Kolejne usługi Stonekeep obsługuje jednym wspólnym mechanizmem: usługa jest opisem (adres, logowanie, wyszukiwanie po adresie e-mail, stronicowanie, co zostaje i dlaczego, strony dokumentacji z datą odczytu), a resztę robi ten sam silnik co zawsze. Sam adres e-mail nie rozstrzyga, czyj jest wpis. Program nie idzie za przekierowaniem i nie pyta żadnego innego adresu niż ten z opisu. W logach i raportach nie ma danych osoby. „Nie znaleziono” nigdy nie znaczy „nie ma”.
@@ -306,10 +312,11 @@ Pełny opis z przykładem i poleceniem sprawdzającym: [Dodaj własną usługę]
 Agencja albo software house może dopisać własną usługę: plik `stonekeep.uslugi/<id>.json` obok `stonekeep.connector.yaml`. Wzorem są opisy w `packages/connectors/src/defined/services/`. Zasady:
 
 - Opis jest sprawdzany w całości, zanim program cokolwiek wywoła. Jeden błąd odrzuca cały plik, a jeden odrzucony plik zatrzymuje polecenie.
-- Tylko `https` i tylko adres nazwany w opisie. Ścieżki i pola odpowiedzi mają prostą postać; opis nie może zawierać kodu.
-- Klucz podajesz jak zawsze przez `env:` albo `file:`, nigdy w pliku.
+- `https` i adres nazwany w opisie; jedyny wyjątek to atrapa na tym komputerze (`apiBase`: `127.0.0.1`, `localhost`, `*.test`). Ścieżki i pola odpowiedzi mają prostą postać; opis nie może zawierać kodu.
+- Własna usługa działa dopiero po zatwierdzeniu przez człowieka na tym komputerze: `stonekeep uslugi zatwierdz <id>`. Zgoda leży poza projektem i dotyczy dokładnie tego opisu i tego wpisu; po zmianie Stonekeep pyta ponownie. Bez terminala odmawia i podaje polecenie.
+- Sekret własnej usługi to tylko zmienna środowiska o nazwie `USLUGA_<ID>_...`, nigdy adres bazy, inna zmienna ani plik.
 - Nazwa (`id`) nie może być nazwą usługi wbudowanej.
-- Stonekeep mówi wprost, że to definicja własna i niesprawdzona: przy uruchomieniu, w tabeli możliwości, w raporcie i w kopii danych. W takiej usłudze także niczego nie usuwa.
+- Stonekeep mówi wprost, że to definicja własna i niesprawdzona: w `delete` i `export` przed pracą z usługą, w tabeli możliwości, w raporcie i w kopii danych. W takiej usłudze także niczego nie usuwa.
 
 ## Sprawdzenie na koncie testowym
 
@@ -920,7 +927,7 @@ Tego Stonekeep nie sprawdza: Zarchiwizowane kontakty, Raporty kampanii, Klienci 
 - Dokumentacja nie mówi, jak usługa porównuje adres przy wyszukiwaniu, więc „nie znaleziono” nie znaczy „nie ma”.
 - Dokumentacja nie podaje wywołania, które mówi, czyje to konto. Stonekeep nie potwierdzi więc sam, że klucz otwiera właściwe konto.
 - Wyszukiwanie tylko po adresie e-mail: dokumentacja nie opisuje szukania po telefonie ani po własnym numerze.
-- Dokumentacja nie pokazuje treści odpowiedzi 404, więc każde 404 przy wyszukiwaniu Stonekeep czyta tylko jako „nie znaleziono”, nigdy jako „nie ma”.
+- Dokumentacja nie pokazuje treści odpowiedzi 404, więc Stonekeep nie odróżni „nie ma takiego subskrybenta” od złego adresu wywołania. Przy usuwaniu takie wyszukiwanie zostaje nierozstrzygnięte, a kopii danych po odpowiedzi 404 Stonekeep nie uznaje za pustą: każe sprawdzić w panelu.
 - Limit: 120 wywołań na minutę. Po przekroczeniu Stonekeep czeka tyle, ile każe nagłówek Retry-After.
 
 **Rola w rozumieniu RODO.** Stonekeep nie rozstrzyga, czy dostawca jest podmiotem przetwarzającym, czy odrębnym administratorem. Zależy to od umowy i usługi, a ocena należy do osoby odpowiedzialnej.
@@ -1063,7 +1070,7 @@ Tego Stonekeep nie sprawdza: Zarchiwizowane kontakty, Raporty kampanii, Klienci 
 - Dokumentacja nie podaje wywołania, które mówi, czyje to konto. Stonekeep nie potwierdzi więc sam, że klucz otwiera właściwe konto.
 - Obsługiwany jest adres api.sendgrid.com. Dla kontaktów Marketing Campaigns specyfikacja nie wymienia adresu regionu UE, więc kont regionalnych Stonekeep nie obsługuje.
 - Wyszukiwanie obejmuje adres główny i adresy dodatkowe kontaktu. SendGrid trzyma adresy małymi literami.
-- Gdy nikogo nie znaleziono, SendGrid odpowiada kodem 404. Taki sam kod daje zły adres wywołania, więc „nie znaleziono” nigdy nie znaczy „nie ma”.
+- Gdy nikogo nie znaleziono, SendGrid odpowiada kodem 404 z listą errors. Odpowiedź 404 w innej postaci (na przykład strona pośrednika) Stonekeep traktuje jako nieznaną. Także „nie znaleziono” nigdy nie znaczy „nie ma”.
 - Sprawdzenie klucza czyta listę uprawnień klucza, bez danych osób. Nazwy konta Stonekeep nie pokazuje.
 - Dokumentacja nie podaje limitów dla wywołań kontaktów ani nagłówka Retry-After.
 

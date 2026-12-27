@@ -26,9 +26,10 @@ export class FakeIdosell extends Standin {
       clientCodeExternal: '',
     };
   }
-  page(rows: Person[], page = 0, limit = 100): Record<string, unknown> {
+  page(rows: Person[], page = 0, limit = 100, all = rows.length): Record<string, unknown> {
     return {
-      resultsNumberAll: rows.length,
+      // the number of all results found, not of this page
+      resultsNumberAll: all,
       resultsNumberPage: 1,
       resultsPage: page,
       resultsLimit: limit,
@@ -71,7 +72,7 @@ export class FakeIdosell extends Standin {
             { errors: { faultCode: 2, faultString: 'empty result' } },
             { status: 207 },
           );
-        return HttpResponse.json(this.page(rows, page, limit));
+        return HttpResponse.json(this.page(rows, page, limit, all.length));
       }),
       this.on('delete', '/api/admin/v8/clients/remove', ({ url }) => {
         const id = url.searchParams.get('clientId') ?? '';

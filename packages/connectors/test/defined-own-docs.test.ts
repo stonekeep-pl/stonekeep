@@ -61,7 +61,10 @@ describe('the fragments on the page for less usual services', () => {
         ...part,
         record: { ...whole['record'], ...part['record'] },
       };
-      expect(explainDefinitionPl(JSON.stringify(merged))).toEqual({ ok: true, problemsPl: [] });
+      expect(explainDefinitionPl(JSON.stringify(merged))).toMatchObject({
+        ok: true,
+        problemsPl: [],
+      });
     },
   );
 
@@ -91,7 +94,7 @@ describe('the fragments on the page for less usual services', () => {
 
 describe('the example on the page "Dodaj własną usługę"', () => {
   it('passes the check and runs: finds her, copies her record, erases nothing', async () => {
-    expect(explainDefinitionPl(example)).toEqual({ ok: true, problemsPl: [] });
+    expect(explainDefinitionPl(example)).toMatchObject({ ok: true, problemsPl: [] });
     const parsed = parseServiceDefinition(JSON.parse(example));
     if (!parsed.ok) throw new Error(parsed.problems.join('; '));
     const plugin = definedPlugin(parsed.definition, { origin: 'user', erase: 'refused' });
@@ -194,6 +197,72 @@ describe('the check of a description speaks Polish and calls nothing', () => {
     // Every line names the place and has no English sentence of the validator.
     for (const p of problems) expect(p).toMatch(/^[\w.]+: /);
     expect(problems.join('\n')).not.toMatch(/Required|Invalid|Expected|Unrecognized/);
+  });
+});
+
+describe('the check says what is allowed and notices what passes by mistake', () => {
+  const said = (change: (d: Record<string, any>) => void) => {
+    const d = JSON.parse(example) as Record<string, any>;
+    change(d);
+    return explainDefinitionPl(JSON.stringify(d));
+  };
+  it.each<[string, (d: Record<string, any>) => void, string]>([
+    [
+      'a host with a scheme',
+      (d) => (d.host = 'https://api.moj-crm.example'),
+      'bez https:// i bez ścieżki, na przykład api.moj-crm.example',
+    ],
+    ['a path without a slash', (d) => (d.check.path = 'v1/ping'), 'ścieżka zaczyna się od /'],
+    ['an id with capitals', (d) => (d.id = 'MojCRM'), 'mała litera, a po niej małe litery'],
+    [
+      'a field path with a bracket',
+      (d) => (d.record.find.rowsAt = 'items[0]'),
+      'poziomy oddziela kropka, na przykład data.email',
+    ],
+    ['a date in another form', (d) => (d.docs[0].checkedOn = '27.12.2026'), 'RRRR-MM-DD'],
+    ['a number where a text goes', (d) => (d.labelPl = 7), 'ma być tekst, jest liczba'],
+    [
+      'a name that is an object',
+      (d) => (d.record.find.fields.name = [{ first: 'a' }]),
+      'para dwóch pól',
+    ],
+    ['a short text', (d) => (d.record.manualPl = ['x']), 'tekst jest za krótki: najmniej 3 znaków'],
+    ['a format without the secret', (d) => (d.auth.format = 'Bearer'), '{secret} dokładnie raz'],
+  ])('%s: the error names what may stand there', (_n, change, expected) => {
+    const verdict = said(change);
+    expect(verdict.ok).toBe(false);
+    expect(verdict.problemsPl.join('\n')).toContain(expected);
+  });
+
+  it('errors of single fields come with the word that more may follow', () => {
+    expect(said((d) => (d.host = 'https://x')).notePl).toContain('może pokazać kolejne');
+    // the rules between fields were looked at: nothing more is hidden
+    expect(said((d) => delete d.record.find.paging).notePl).toBeUndefined();
+  });
+
+  it('first and last name side by side pass the form, and the check says what that means', () => {
+    const pair = said((d) => (d.record.find.fields.name = [['first_name', 'last_name']]));
+    expect(pair).toMatchObject({ ok: true, warningsPl: [] });
+    const apart = said((d) => (d.record.find.fields.name = ['first_name', 'last_name']));
+    expect(apart.ok).toBe(true);
+    expect(apart.warningsPl.join('\n')).toContain('[["first_name", "last_name"]]');
+    expect(apart.warningsPl.join('\n')).toContain('każdy wpis skończy się pytaniem');
+  });
+
+  it('erase in an own description is said to switch nothing on', () => {
+    const d = said(
+      (x) =>
+        (x.record.erase = {
+          method: 'DELETE',
+          path: '/v1/contacts/{id}',
+          success: [204],
+          fate: 'delete',
+          readBack: true,
+          meansPl: 'Usuwa kontakt.',
+        }),
+    );
+    expect(d.problemsPl).toEqual([]);
+    expect(d.warningsPl.join('\n')).toContain('niczego nie włącza');
   });
 });
 

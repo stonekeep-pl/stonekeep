@@ -891,12 +891,22 @@ function definedCheck(d: ServiceDefinition): Check {
             }),
       });
       const rows = fieldAt(found.body, f.rowsAt);
+      // Where the documentation shows the body of that 404, the real answer has to have it.
+      const key404 =
+        f.notFound?.keyAt === undefined ? undefined : fieldAt(found.body, f.notFound.keyAt);
+      const documented404 =
+        found.status === 404 &&
+        (f.notFound?.codeAt === undefined ||
+          fieldAt(found.body, f.notFound.codeAt) === f.notFound.code) &&
+        (f.notFound?.keyAt === undefined ||
+          (typeof key404 === 'string' && key404 !== '') ||
+          (Array.isArray(key404) && key404.length > 0));
       const nothing =
         f.result === 'one'
-          ? found.status === 404
+          ? documented404
           : f.nothing !== undefined
             ? String(fieldAt(found.body, f.nothing.at)) === String(f.nothing.code)
-            : (f.notFound !== undefined && found.status === 404) ||
+            : (f.notFound !== undefined && documented404) ||
               (found.status === 200 &&
                 (f.rowsKeyed
                   ? typeof rows === 'object' &&

@@ -104,10 +104,18 @@ const expectNotFound = z
     /** Where the documented code of "no such record" stands, and what it is. */
     codeAt: fieldPath.optional(),
     code: z.union([z.string().max(60), z.number().int()]).optional(),
+    /**
+     * Where the documentation shows no code: a member that its 404 always has, e.g. `message`.
+     * The body has to be a JSON object with a text or a non-empty list there.
+     */
+    keyAt: fieldPath.optional(),
   })
   .strict()
   .refine((n) => (n.codeAt === undefined) === (n.code === undefined), {
     message: 'codeAt and code go together',
+  })
+  .refine((n) => n.codeAt === undefined || n.keyAt === undefined, {
+    message: 'codeAt or keyAt, not both',
   });
 
 const pagingSchema = z.discriminatedUnion('kind', [
@@ -190,8 +198,30 @@ const findSchema = z
       .optional(),
     /** `one`: the answer is the record, or the documented "not there". `list`: rows, page by page. */
     result: z.enum(['one', 'list']),
-    /** For `one`; for `list` only where the documentation answers 404 when nobody is found. */
+    /**
+     * For `one`; for `list` only where the documentation answers 404 when nobody is found. A 404
+     * says "nobody" only with the documented body (`codeAt` and `code`, or `keyAt`). Without them
+     * every 404 of the search is unknown: a wrong path or a proxy answers 404 as well.
+     */
     notFound: expectNotFound.optional(),
+    /**
+     * For `list`: where the documentation puts the number of all matches. What was read is compared
+     * with it, and another number (or none) leaves the search unknown.
+     */
+    totalAt: fieldPath.optional(),
+    /** For `list`: the documented mark of an error that may come inside a 200, e.g. `status: error`. */
+    fault: z
+      .object({ at: fieldPath, code: z.union([z.string().max(60), z.number().int()]) })
+      .strict()
+      .optional(),
+    /**
+     * For `rowsKeyed`: the documented value that says "not found" for one key, e.g. `error:
+     * contact not found`. Any other value without the record leaves the search unknown.
+     */
+    rowNothing: z
+      .object({ at: fieldPath, code: z.union([z.string().max(60), z.number().int()]) })
+      .strict()
+      .optional(),
     /** For `list`: where the rows are. Missing: the answer is the array. */
     rowsAt: fieldPath.optional(),
     /**
@@ -304,6 +334,29 @@ const stayingSchema = z
   })
   .strict();
 
+/** New lines, control characters and the characters that turn the direction of a text. */
+// eslint-disable-next-line no-control-regex -- these are exactly what is looked for
+export const NOT_ONE_LINE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/;
+
+/** The same characters made visible, for a print that must not depend on any check. */
+export function oneLine(text: string): string {
+  return text.replace(
+    new RegExp(NOT_ONE_LINE.source, 'g'),
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  );
+}
+
+/** Every text of a value, made visible in the same way. */
+export function oneLineDeep<T>(value: T): T {
+  if (typeof value === 'string') return oneLine(value) as T;
+  if (Array.isArray(value)) return value.map((one) => oneLineDeep(one as unknown)) as T;
+  if (typeof value === 'object' && value !== null)
+    return Object.fromEntries(
+      Object.entries(value).map(([k, one]) => [oneLine(k), oneLineDeep(one as unknown)]),
+    ) as T;
+  return value;
+}
+
 export const serviceDefinitionSchema = z
   .object({
     version: z.literal(1),
@@ -398,6 +451,19 @@ export const serviceDefinitionSchema = z
   })
   .strict()
   .superRefine((d, ctx) => {
+    // Every text may end in a terminal: one line, and nothing that moves the cursor or the direction.
+    const walk = (value: unknown, at: (string | number)[]): void => {
+      if (typeof value === 'string') {
+        if (NOT_ONE_LINE.test(value))
+          ctx.addIssue({ code: 'custom', path: at, message: 'one line' });
+      } else if (Array.isArray(value)) value.forEach((one, i) => walk(one, [...at, i]));
+      else if (typeof value === 'object' && value !== null)
+        for (const [k, one] of Object.entries(value)) {
+          if (NOT_ONE_LINE.test(k)) ctx.addIssue({ code: 'custom', path: at, message: 'one line' });
+          walk(one, [...at, k]);
+        }
+    };
+    walk(d, []);
     const named = [...d.host.matchAll(/\{([A-Za-z0-9]+)\}/g)].map((m) => m[1] ?? '');
     for (const name of named) {
       const setting = d.settings[name];
@@ -463,6 +529,6 @@ export function parseServiceDefinition(
   if (r.success) return { ok: true, definition: r.data };
   return {
     ok: false,
-    problems: r.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`),
+    problems: r.error.issues.map((i) => oneLine(`${i.path.join('.') || '(root)'}: ${i.message}`)),
   };
 }

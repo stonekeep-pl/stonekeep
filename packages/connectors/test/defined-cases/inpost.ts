@@ -36,10 +36,11 @@ export class FakeInpost extends Standin {
       created_at: '2026-01-05T10:00:00.000+01:00',
     };
   }
-  page(rows: Person[], page = 1, perPage = 100): Record<string, unknown> {
+  page(rows: Person[], page = 1, perPage = 100, all = rows.length): Record<string, unknown> {
     return {
       href: `${this.host}/v1/organizations/7001/shipments`,
-      count: rows.length,
+      // the total number of items in the collection, not of this page
+      count: all,
       page,
       per_page: perPage,
       items: rows.map((p) => this.shipment(p)),
@@ -57,7 +58,7 @@ export class FakeInpost extends Standin {
         // "Starts with the given string": more than was asked for can come back.
         const all = this.people.filter((p) => p.email.startsWith(start));
         return HttpResponse.json(
-          this.page(all.slice((page - 1) * perPage, page * perPage), page, perPage),
+          this.page(all.slice((page - 1) * perPage, page * perPage), page, perPage, all.length),
         );
       }),
       this.on('get', '/v1/organizations/:org', () =>
