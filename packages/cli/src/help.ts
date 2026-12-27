@@ -423,8 +423,7 @@ Zmiany i raporty dla klienta
   flows [folder]       Możliwe drogi danych osobowych w kodzie: logi, AI, analityka, HTTP, pliki
   report create|verify|sign|keygen   Raport dla klienta, jego podpis i sprawdzenie
   przejrzystosc        Informacja o przetwarzaniu a mapa danych: powiązania, różnice, przeglądy
-  panel plik|odpowiedzi  Pliki dla panelu agencji i z panelu; te dwa niczego nie wysyłają
-  panel polacz|wyslij|stan|rozlacz  Połączenie z panelem agencji; wysyła tylko na Twoje polecenie
+  panel <co>           Panel agencji: polacz, wyslij (tylko na Twoje polecenie) i pliki przenoszone ręcznie
   statystyki [foldery] Strona z liczbami: co zatrzymano, co czeka na ludzi, ile pól; z plików i historii git
   uslugi sprawdz|zatwierdz  Własny opis usługi: sprawdzenie pliku i zgoda na jej użycie na tym komputerze
 
