@@ -30,6 +30,7 @@ import {
   notConclusive,
   open,
   restOf,
+  without,
   saysError,
   whose,
   whyPl,
@@ -990,12 +991,7 @@ class DefinedConnector implements SaasConnector {
         steps: [],
         retained,
         coverage: [
-          {
-            resource,
-            state: 'missing_identifier',
-            reason: 'identifier_not_available',
-            count: null,
-          },
+          ...[resource, `other_${resource}`].map(without('no_identifier', dryRun)),
           ...staying,
         ],
         note: `${this.d.record.find.by === 'phone' ? 'brak numeru telefonu tej osoby' : 'brak adresu e-mail tej osoby'}${own}`,
@@ -1052,6 +1048,14 @@ class DefinedConnector implements SaasConnector {
         for (const one of restOf(`other_${resource}`, found, dryRun || !writes, false))
           coverage.push(one);
     }
+    // Other records are an open question only beside one that was found; the row of the record
+    // itself says how sure the search was.
+    if (!coverage.some((c) => c.resource === `other_${resource}`))
+      coverage.push(
+        undecided > 0
+          ? open(`other_${resource}`, undecided > 1 ? 'several_records' : 'owner_not_confirmed')
+          : notConclusive(`other_${resource}`),
+      );
     coverage.push(...staying);
     const note =
       undecided > 0

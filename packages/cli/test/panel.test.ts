@@ -289,6 +289,14 @@ describe('panel plik', () => {
     expect(r.err).toContain('ocenę zrobiła starsza wersja programu, a ta zna więcej miejsc');
     expect(r.err).toMatch(/stonekeep(\.cmd)? request-status <raport\.json> --json/);
     expect(existsSync(at('do-panelu.json'))).toBe(false);
+    // The way on: the new assessment names the places the old report is silent about, and what to do.
+    const again = await run('request-status', 'sprawa/raport.json');
+    expect(again.code).toBe(4);
+    expect(again.out).toMatch(
+      /Raport z wykonania nic nie mówi o tych miejscach: .*getresponse: [^;]*other_list[^;]*contact_activity, shop_customer; .*fakturownia: [^;]*cost_invoice/,
+    );
+    expect(again.out).toContain('zapisała starsza wersja programu');
+    expect(again.out).toContain('Uruchom usuwanie dla tej osoby jeszcze raz');
   });
 
   it('refuses a key that stands twice: the first value would hide from everybody', async () => {

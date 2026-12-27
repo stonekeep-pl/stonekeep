@@ -22,14 +22,17 @@ import {
   ALL_HERS,
   askWhose,
   basisOf,
+  beyond,
   decidedPl,
   emailForms,
+  everyPlace,
   formsPl,
   fullName,
   idList,
   open,
   restOf,
   whoseOf,
+  without,
   whyPl,
   type Candidate,
   type Whose,
@@ -122,6 +125,12 @@ interface Found {
 
 type Credentials =
   { kind: 'client'; clientId: Secret; clientSecret: Secret } | { kind: 'token'; token: Secret };
+
+/**
+ * What a deleted profile may leave at Auth0 and what the program does not look into: the logs of
+ * the tenant (kept 1 to 30 days), sessions and refresh tokens, memberships in organizations.
+ */
+const STAYING = ['log', 'session', 'organization_member'] as const;
 
 class Auth0Connector implements SaasConnector {
   readonly type = 'auth0';
@@ -325,14 +334,10 @@ class Auth0Connector implements SaasConnector {
         status: 'skipped',
         steps: [],
         retained: [],
-        coverage: [
-          {
-            resource: 'user',
-            state: 'missing_identifier',
-            reason: 'identifier_not_available',
-            count: null,
-          },
-        ],
+        coverage: everyPlace(
+          ['user', 'other_user'].map(without('no_identifier', dryRun)),
+          STAYING.map(beyond),
+        ),
         note: 'brak identyfikatora tej osoby w Auth0',
       };
     }
@@ -385,11 +390,22 @@ class Auth0Connector implements SaasConnector {
         reason: 'search_not_conclusive',
         count: null,
       });
+    // Several accounts and nobody knows whose: the other accounts are the same open question.
+    if (found.undecided > 0)
+      coverage.push(
+        open('other_user', found.undecided > 1 ? 'several_records' : 'owner_not_confirmed'),
+      );
+    // Sessions and memberships hang on an account. An id that Auth0 does not know has none; after
+    // a deletion, and after a search by the address alone, nobody has looked.
+    const none = identity.userId !== undefined && ids.length === 0 && found.undecided === 0;
+    if (none)
+      for (const r of ['session', 'organization_member'])
+        coverage.push(coverageOfFound(r, 0, dryRun));
     return {
       status: 'succeeded',
       steps: [{ action: 'delete', resource: 'user', count: ids.length }],
       retained: [],
-      coverage,
+      coverage: everyPlace(coverage, STAYING.map(beyond)),
       ...(ids.length === 0
         ? {
             note:

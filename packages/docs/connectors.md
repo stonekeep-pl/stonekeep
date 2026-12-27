@@ -102,13 +102,23 @@ The `HttpClient` handles retries and error hygiene.
 
 One id leads to one record. The same person often has more, so each connector looks for them:
 
-| Provider    | Looked for                                                                                       | Cannot be looked for                                                                                                 |
-| ----------- | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| Stripe      | other customers with the same e-mail, subscriptions, payments, invoices, saved cards and tax ids | payments of guests (no customer object)                                                                              |
-| Auth0       | other accounts with the same e-mail, e.g. a Google login                                         | an account without an e-mail                                                                                         |
-| Mailchimp   | the same address in audiences that are not in the config                                         | reports of campaigns, shop data                                                                                      |
-| GetResponse | other contacts with the same address on the configured lists                                     | lists that are not in the config (the documented search works inside one list); contacts removed in the last 60 days |
-| Fakturownia | other client cards with the same e-mail                                                          | invoices without a card of this person                                                                               |
+| Provider    | Looked for                                                                                                                                                   | Cannot be looked for                                                                                                                                       |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stripe      | other customers with the same e-mail, subscriptions, payments, invoices, saved cards and tax ids, cards and bank accounts saved the older way (counted only) | payments of guests (no customer object)                                                                                                                    |
+| Auth0       | other accounts with the same e-mail, e.g. a Google login                                                                                                     | an account without an e-mail; logs, sessions and memberships in organizations                                                                              |
+| Mailchimp   | the same address in audiences that are not in the config                                                                                                     | archived contacts, reports of campaigns, shop data                                                                                                         |
+| GetResponse | other contacts with the same address on the configured lists                                                                                                 | lists that are not in the config (the documented search works inside one list); contacts removed in the last 60 days; the activity of a contact, shop data |
+| Fakturownia | other client cards with the same e-mail                                                                                                                      | invoices without a card of this person; expenses (cost invoices)                                                                                           |
+
+**Every declared place stands in every result.** A connector names each resource of its declaration in a
+dry run, in a real run, for an unknown person and without an identifier; a contract test over all
+connectors holds this. A place the program cannot look into (the right column) is reported as
+`unknown / not_covered` with the cause `out_of_reach` and the steps for a person, and the request stays
+open until somebody has looked or the shop approved it once in `retentionApprovals`. "Nothing there" is
+said only after a reading call whose empty answer proves it: a search that may have missed her is
+`search_not_conclusive`. Stripe's list of cards and bank accounts saved the older way
+(`GET /v1/customers/{id}/sources`) is read: empty is "nothing", otherwise a manual step with the number.
+`request-status` prints next steps that read the same for several places of one system as one line.
 
 - **Other records are named and left alone.** The address may be shared, so the request stays open until a
   person has looked. Records that belong to the same person can be included in the run:

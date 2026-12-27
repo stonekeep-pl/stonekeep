@@ -169,6 +169,15 @@ export function fixture(key: Key): ProjectFixture {
       approvedOn: '2026-01-10',
       reviewBy: '2027-06-30',
     },
+    // Named in every run that finds a customer: the program does not read this list.
+    {
+      connector: 'stripe',
+      resource: 'legacy_source',
+      reference: 'Decyzja: sklep nigdy nie zapisywał kart starszym sposobem',
+      approvedBy: 'administrator danych',
+      approvedOn: '2026-01-10',
+      reviewBy: '2027-06-30',
+    },
   ];
 
   const report = (tweak?: (r: Record<string, unknown>) => void): AssessableReport => {
@@ -234,13 +243,13 @@ export function fixture(key: Key): ProjectFixture {
               reason: 'not_found_by_exact_id',
               count: 0,
             })),
-            {
-              resource: 'guest_payment',
+            ...['guest_payment', 'legacy_source'].map((resource) => ({
+              resource,
               state: 'unknown',
               reason: 'not_covered',
               count: null,
               cause: 'out_of_reach',
-            },
+            })),
           ],
         },
         {

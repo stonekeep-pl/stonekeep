@@ -391,6 +391,11 @@ describe('Stripe connector', () => {
         { resource: 'invoice', state: 'retained', reason: 'kept_by_rule', count: 3 },
         { resource: 'subscription', state: 'no_match', reason: 'not_found_by_exact_id', count: 0 },
         { resource: 'payment', state: 'no_match', reason: 'not_found_by_exact_id', count: 0 },
+        // the list of cards and bank accounts saved the older way was read and is empty
+        {
+          ...{ resource: 'legacy_source', state: 'no_match' },
+          ...{ reason: 'not_found_by_exact_id', count: 0 },
+        },
       ],
     });
     const alice = stripe.customers.get('cus_Alice00000001');
@@ -507,6 +512,19 @@ describe('Auth0 connector', () => {
         { resource: 'user', state: 'executed', reason: 'acknowledged_by_system', count: 2 },
         { resource: 'other_user', state: 'no_match', reason: 'not_found_by_exact_id', count: 0 },
         { resource: 'user', state: 'unknown', reason: 'search_not_conclusive', count: null },
+        // what a deleted profile may leave at Auth0 is named every time
+        {
+          ...{ resource: 'log', state: 'unknown', reason: 'not_covered' },
+          ...{ count: null, cause: 'out_of_reach' },
+        },
+        {
+          ...{ resource: 'session', state: 'unknown', reason: 'not_covered' },
+          ...{ count: null, cause: 'out_of_reach' },
+        },
+        {
+          ...{ resource: 'organization_member', state: 'unknown', reason: 'not_covered' },
+          ...{ count: null, cause: 'out_of_reach' },
+        },
       ],
     });
     expect([...auth0.users.keys()]).toEqual(['auth0|bob0002']);

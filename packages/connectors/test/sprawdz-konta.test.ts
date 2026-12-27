@@ -550,13 +550,14 @@ describe('the part in which the program itself works on the account', () => {
     );
     expect(t.shown()).toContain('+ wyczyszczenie danych kontaktowych na karcie klienta z fakturą');
     expect(t.shown()).toContain('+ ostrzeżenie o fakturach, do których nie prowadzi żadna karta');
+    expect(t.shown()).toContain('przypomnienie o wydatkach i dokumentach magazynowych');
     expect(t.shown()).toContain('Zrobił coś innego, niż powinien (0):');
     expect(t.shown()).not.toContain('UWAGA');
     expect(t.shown()).not.toContain('@');
     expect(trial.clients).toEqual([]);
     expect(trial.invoices).toEqual([]);
     const saved = JSON.parse(t.saved[0]?.text ?? '{}') as { connector?: unknown[] };
-    expect(saved.connector).toHaveLength(11);
+    expect(saved.connector).toHaveLength(12);
     nowhere(t, TRIAL_TOKEN);
   });
 
@@ -567,9 +568,11 @@ describe('the part in which the program itself works on the account', () => {
     const t = terminal(`3\rstonekeep-test\r${TRIAL_TOKEN}\rnie\rtak\r`);
     expect(await rozmowa(t.io(), lib({ standInBaseUrl: TRIAL }))).toBe(1);
     expect(t.shown()).toContain('Zrobił coś innego, niż powinien (2):');
+    // beside a difference stands what was seen, never the sentence about the expected course
     expect(t.shown()).toContain(
-      '! ponowny odczyt karty i porównanie faktury po zmianie (faktura wygląda inaczej albo jej nie ma)',
+      '! ponowny odczyt karty i porównanie faktury po zmianie (E, erase: ',
     );
+    expect(t.shown()).toContain('sprawdzenie odczytało: faktura wygląda inaczej albo jej nie ma)');
     nowhere(t, TRIAL_TOKEN);
   });
 

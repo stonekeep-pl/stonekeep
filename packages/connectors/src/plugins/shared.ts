@@ -461,6 +461,61 @@ export const open = (
   count: number | null = null,
 ): ResourceCoverage => ({ resource, state: 'unknown', reason: 'not_measured', count, cause });
 
+/**
+ * A place where data of hers can stay and where the program cannot look. It stands in every result,
+ * so that a request never reads as finished while nobody has looked there or approved why not.
+ */
+export const beyond = (resource: string): ResourceCoverage => ({
+  resource,
+  state: 'unknown',
+  reason: 'not_covered',
+  count: null,
+  cause: 'out_of_reach',
+});
+
+/**
+ * The row of a place that hangs on her record, when there is no record to look under: no identifier
+ * to search by, nobody found (then there is nothing of that kind either), or several records and
+ * nobody knows which is hers.
+ */
+export const without = (
+  why: 'no_identifier' | 'nobody' | 'undecided',
+  dryRun: boolean,
+  cause: 'several_records' | 'owner_not_confirmed' = 'several_records',
+): ((resource: string) => ResourceCoverage) =>
+  why === 'no_identifier'
+    ? (resource) => ({
+        ...{ resource, state: 'missing_identifier', reason: 'identifier_not_available' },
+        count: null,
+      })
+    : why === 'undecided'
+      ? (resource) => open(resource, cause)
+      : (resource) => coverageOfFound(resource, 0, dryRun);
+
+/**
+ * For what hangs on the record `main` when no record of hers was found: "nothing" only where the
+ * search for the record itself was conclusive. A search that may have missed her says as little
+ * about what hangs on her record as about the record.
+ */
+export function withoutRecord(
+  coverage: readonly ResourceCoverage[],
+  main: string,
+  dryRun: boolean,
+): (resource: string) => ResourceCoverage {
+  const rows = coverage.filter((c) => c.resource === main);
+  const sure = rows.some((c) => c.state === 'no_match') && rows.every((c) => c.state !== 'unknown');
+  return sure ? without('nobody', dryRun) : notConclusive;
+}
+
+/** `coverage`, and the rows of `rest` for the places it does not name yet. */
+export function everyPlace(
+  coverage: readonly ResourceCoverage[],
+  rest: readonly ResourceCoverage[],
+): ResourceCoverage[] {
+  const named = new Set(coverage.map((c) => c.resource));
+  return [...coverage, ...rest.filter((r) => !named.has(r.resource))];
+}
+
 /** The result, or undefined when the key may not read this kind of record. */
 export async function unlessForbidden<T>(read: Promise<T>): Promise<T | undefined> {
   try {

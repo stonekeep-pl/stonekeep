@@ -36,6 +36,17 @@ export class Trial {
   listOfGoneClient: 'missing' | 'list' = 'missing';
   /** A client whose deletion answers as done and who stays all the same. */
   keepsClient: (c: Row) => boolean = () => false;
+  /**
+   * The search of clients. On the real trial account (2026-12-27) the program's connector did not
+   * find cards that were there, with two reading calls and no error. The run did not write down
+   * which search came back empty nor why, so each can be made to fail here, for the requests the
+   * function names: an empty list with HTTP 200. The check's own first search (no paging, a short
+   * number) did find its client there, so a faithful stand-in fails only for another form.
+   */
+  numberSearchFails: (q: URLSearchParams) => boolean = () => false;
+  addressSearchFails: (q: URLSearchParams) => boolean = () => false;
+  /** Rows of the list carry the number of the shop. */
+  rowsCarryNumber = true;
   /** A second client with an address that a client already has. */
   sameAddress: 'taken' | 'refused' = 'taken';
 
@@ -67,11 +78,20 @@ export class Trial {
         guarded((_r, _id, q) =>
           page(
             q,
-            this.clients.filter(
-              (c) =>
-                (q.get('email') === null || c.email === q.get('email')) &&
-                (q.get('external_id') === null || c.external_id === q.get('external_id')),
-            ),
+            (q.get('external_id') !== null && this.numberSearchFails(q)) ||
+              (q.get('email') !== null && this.addressSearchFails(q))
+              ? []
+              : this.clients
+                  .filter(
+                    (c) =>
+                      (q.get('email') === null || c.email === q.get('email')) &&
+                      (q.get('external_id') === null || c.external_id === q.get('external_id')),
+                  )
+                  .map((c) =>
+                    this.rowsCarryNumber
+                      ? c
+                      : Object.fromEntries(Object.entries(c).filter(([k]) => k !== 'external_id')),
+                  ),
           ),
         ),
       ),

@@ -5,6 +5,13 @@ import type { PluginCapabilities } from '../capabilities.js';
  * Based on the OpenAPI description of API v3 (version 3.2026-12-18, of which the first sixth was
  * read on 2026-12-26: all paths of contacts and lists, not the schemas) and the pages listed in `docs`. The plugin ran only against local fakes, so nothing is above `mock`.
  */
+/** One step for what only the panel of GetResponse shows. */
+const IN_PANEL_PL = [
+  'Wyszukaj adres e-mail tej osoby w panelu GetResponse. Sprawdź historię kontaktu (otwarcia, kliknięcia, zgody) oraz koszyki i zamówienia podłączonego sklepu.',
+  'Usuń to, co należy do tej osoby, albo poproś o to obsługę GetResponse.',
+  'Zapisz, co i kiedy sprawdzono. Jeśli nie masz podłączonego sklepu, osoba odpowiedzialna może to raz zatwierdzić w retentionApprovals.',
+];
+
 export const getresponseCapabilities: PluginCapabilities = {
   version: 1,
   labelPl: 'GetResponse',
@@ -122,6 +129,12 @@ export const getresponseCapabilities: PluginCapabilities = {
           verified: 'none',
           notePl: 'Do kopii danych dołącz je ręcznie z panelu.',
         },
+        manual: {
+          api: 'unknown',
+          implemented: true,
+          verified: 'mock',
+          stepsPl: IN_PANEL_PL,
+        },
       },
     },
     {
@@ -129,6 +142,12 @@ export const getresponseCapabilities: PluginCapabilities = {
       labelPl: 'Dane sklepu podłączonego do GetResponse (koszyki, zamówienia)',
       operations: {
         search: { api: 'unknown', implemented: false, verified: 'none' },
+        manual: {
+          api: 'unknown',
+          implemented: true,
+          verified: 'mock',
+          stepsPl: IN_PANEL_PL,
+        },
       },
     },
   ],

@@ -66,6 +66,8 @@ describePluginContract({
   fake: () => stripeFake(),
   writes: 'erase',
   evidence: {
+    'legacy_source.search': { request: { method: 'GET', path: /\/sources$/ } },
+    'legacy_source.manual': { coverage: { state: 'manual_required', resource: 'legacy_source' } },
     'customer.search': [
       { request: { method: 'GET', path: /^\/v1\/customers\/cus_[^/]+$/ } },
       { request: { method: 'GET', path: /^\/v1\/customers$/ } },
@@ -130,11 +132,22 @@ describePluginContract({
         if (a) s.customers.set('cus_Alice00000777', { ...a, id: 'cus_Alice00000777' });
       }),
   },
+  // A card saved the older way: only counted, and a person removes it.
+  extraRuns: [
+    {
+      identity: { customerId: 'cus_Alice00000001' },
+      fake: () =>
+        stripeFake((s) =>
+          s.sources.push({ id: 'card_old_1', object: 'card', customer: 'cus_Alice00000001' }),
+        ),
+    },
+  ],
   incomplete: [
     { name: 'payment_methods', rules: [endless((p) => p.endsWith('/payment_methods'), 'pm_loop')] },
     { name: 'invoices', rules: [endless((p) => p === '/v1/invoices', 'in_loop')] },
     { name: 'subscriptions', rules: [endless((p) => p === '/v1/subscriptions', 'sub_loop')] },
     { name: 'charges', rules: [endless((p) => p === '/v1/charges', 'ch_loop')] },
+    { name: 'sources', rules: [endless((p) => p.endsWith('/sources'), 'card_loop')] },
     {
       name: 'customers_by_email',
       identity: { email: 'alice.liddell@wonderland-mail.net' },
@@ -172,6 +185,11 @@ describePluginContract({
   fake: auth0Fake,
   writes: 'erase',
   evidence: {
+    'log.manual': { coverage: { state: 'unknown', resource: 'log' } },
+    'session.manual': { coverage: { state: 'unknown', resource: 'session' } },
+    'organization_member.manual': {
+      coverage: { state: 'unknown', resource: 'organization_member' },
+    },
     'user.search': [
       { request: { method: 'GET', path: /^\/api\/v2\/users\/[^/]+$/ } },
       { request: { method: 'GET', path: /^\/api\/v2\/users-by-email$/ } },
@@ -499,6 +517,9 @@ describePluginContract({
   fake: mailchimpFake,
   writes: 'erase',
   evidence: {
+    'archived_contact.manual': { coverage: { state: 'unknown', resource: 'archived_contact' } },
+    'campaign_report.manual': { coverage: { state: 'unknown', resource: 'campaign_report' } },
+    'ecommerce_customer.manual': { coverage: { state: 'unknown', resource: 'ecommerce_customer' } },
     'subscriber.search': { request: { method: 'GET', path: /\/members\/[0-9a-f]{32}$/ } },
     'subscriber.confirm': {
       request: { method: 'GET', path: /\/members\/[0-9a-f]{32}$/, afterWrite: true },

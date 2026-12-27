@@ -105,6 +105,8 @@ async function run(over: Partial<DeletionOptions> = {}): Promise<DeletionReport>
     postErasure: [consentLedgerStep(ledger)],
     retentionApprovals: [
       approve('stripe', 'guest_payment'),
+      // the shop never saved cards the older way: decided once, like the payments of guests
+      approve('stripe', 'legacy_source'),
       approve('consent-ledger', 'subject_hmac'),
     ],
     ...over,

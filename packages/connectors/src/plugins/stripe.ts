@@ -35,6 +35,10 @@ import {
   whoseOf,
   whyPl,
   type Whose,
+  beyond,
+  everyPlace,
+  without,
+  withoutRecord,
 } from './shared.js';
 
 /**
@@ -128,6 +132,12 @@ interface Found {
   kinds?: Whose['kinds'];
   missing?: Whose['missing'];
 }
+
+/** What a result says about the records that hang on a customer. */
+const OF_A_CUSTOMER = [
+  ...['other_customer', 'payment_method', 'tax_id', 'invoice'],
+  ...['subscription', 'payment', 'legacy_source'],
+] as const;
 
 /** Nothing is charged any more under these. Every other status, also an unknown one, is active. */
 const ENDED: readonly unknown[] = ['canceled', 'incomplete_expired'];
@@ -410,6 +420,17 @@ class StripeConnector implements SaasConnector {
     return { active: list.items.length - ended, ended, complete: list.complete };
   }
 
+  /**
+   * Cards, bank accounts and sources saved the older way: the list that the customer object calls
+   * `sources` (a documented list with `has_more` and its own `url`) and that Stripe's migration page
+   * names as `GET /v1/customers/{id}/sources`. Undefined when the key may not read it.
+   */
+  private legacySources(
+    customer: string,
+  ): Promise<{ items: StripeObject[]; complete: boolean } | undefined> {
+    return unlessForbidden(this.listPages('/v1/customers/{id}/sources', { id: customer }, {}));
+  }
+
   /** Payments of one customer. A charge made by a PaymentIntent is the same payment. */
   private async payments(
     customer: string,
@@ -484,12 +505,9 @@ class StripeConnector implements SaasConnector {
         steps: [],
         retained: [],
         coverage: [
-          {
-            resource: 'customer',
-            state: 'missing_identifier',
-            reason: 'identifier_not_available',
-            count: null,
-          },
+          ...['customer', ...OF_A_CUSTOMER].map(without('no_identifier', dryRun)),
+          beyond('guest_payment'),
+          ...(this.keyMode === 'test' ? [TEST_DATA] : []),
         ],
         note: 'brak identyfikatora tej osoby w Stripe',
       };
@@ -521,13 +539,7 @@ class StripeConnector implements SaasConnector {
           ? [open('other_customer', 'others_not_searched')]
           : restOf('other_customer', { others: found.others, decided: found.decided }, dryRun)),
       );
-    coverage.push({
-      resource: 'guest_payment',
-      state: 'unknown',
-      reason: 'not_covered',
-      count: null,
-      cause: 'out_of_reach',
-    });
+    coverage.push(beyond('guest_payment'));
     if (this.keyMode === 'test') coverage.push(TEST_DATA);
     // Stripe keeps the history of a deleted customer; its invoices were not looked at.
     if (deletedInStripe)
@@ -537,7 +549,20 @@ class StripeConnector implements SaasConnector {
         status: 'succeeded',
         steps: [],
         retained: [],
-        coverage,
+        // What hangs on a customer: nothing of it without one, and an open question while nobody
+        // knows which customer she is.
+        coverage: everyPlace(
+          coverage,
+          OF_A_CUSTOMER.map(
+            found.undecided > 0
+              ? without(
+                  'undecided',
+                  dryRun,
+                  found.undecided > 1 ? 'several_records' : 'owner_not_confirmed',
+                )
+              : withoutRecord(coverage, 'customer', dryRun),
+          ),
+        ),
         note:
           found.undecided > 0
             ? `nie wiadomo, czy klient Stripe z tym adresem to ta osoba${whyPl(found)}; nikogo nie zmieniono${decidedPl(found.decided)}`
@@ -550,6 +575,7 @@ class StripeConnector implements SaasConnector {
     let invoicesComplete = true;
     const subs = { active: 0, ended: 0, complete: true, readable: true };
     const paid = { count: 0, complete: true, readable: true };
+    const old = { count: 0, complete: true, readable: true };
     const plans: { customer: StripeObject; pms: StripeObject[]; taxIds: StripeObject[] }[] = [];
     for (const customer of customers) {
       // Count retained invoices (read-only; invoices are never modified). An incomplete count does
@@ -566,6 +592,10 @@ class StripeConnector implements SaasConnector {
       paid.count += pay?.count ?? 0;
       paid.complete &&= pay?.complete ?? true;
       paid.readable &&= pay !== undefined;
+      const src = await this.legacySources(customer.id);
+      old.count += src?.items.length ?? 0;
+      old.complete &&= src?.complete ?? true;
+      old.readable &&= src !== undefined;
       const params = { id: customer.id };
       plans.push({
         customer,
@@ -718,6 +748,21 @@ class StripeConnector implements SaasConnector {
     if (subs.active === 0 || subs.ended > 0 || !subs.readable)
       coverage.push(history('subscription', subs.ended, subs));
     coverage.push(history('payment', paid.count, paid));
+    // Cards, bank accounts and sources saved the older way stand in a list of their own. It is only
+    // read: an empty one is "nothing there", anything else is a step for a person with the number,
+    // and a list the key may not read stays a place nobody looked into.
+    coverage.push(
+      !old.readable
+        ? beyond('legacy_source')
+        : old.complete && old.count === 0
+          ? coverageOfFound('legacy_source', 0, dryRun)
+          : {
+              resource: 'legacy_source',
+              state: 'manual_required',
+              reason: 'erase_not_proven',
+              count: old.complete ? old.count : null,
+            },
+    );
     const keptRecords = (resource: string, count: number, reason: string) =>
       count > 0 ? [{ resource, count, reason }] : [];
     return {
