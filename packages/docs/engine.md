@@ -24,7 +24,7 @@ inside a read-only transaction and write nothing.
 `connector` is `postgres`, `mysql`, `mariadb` or `sqlite`. Everything below is about PostgreSQL; what is
 different on MySQL and MariaDB, and which versions may be changed at all, is in [mysql.md](mysql.md) (PL). An
 SQLite file is read, copied, planned for and, on Linux and Windows, changed: [sqlite.md](sqlite.md). MongoDB has a command and
-a config of its own and was not checked on a real server: [mongodb.md](mongodb.md). All databases in one table,
+a config of its own and was checked on one real server, MongoDB 8.3.18: [mongodb.md](mongodb.md). All databases in one table,
 with how each was checked: [bazy.md](bazy.md) (PL).
 
 | Key                                  | Meaning                                                                                                                            |
