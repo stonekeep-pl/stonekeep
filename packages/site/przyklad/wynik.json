@@ -55,12 +55,12 @@
     }
   ],
   "czasy": {
-    "pierwszyWynikMs": 45182,
-    "razemMs": 207958
+    "pierwszyWynikMs": 9853,
+    "razemMs": 61831
   },
   "raport": {
     "folder": "raport",
-    "sumaManifestu": "847a52ebf471d53ca7a0daaa9a3f9fa58b5b30148580ac4759a3a1df0b270c2a",
+    "sumaManifestu": "4003c46994af54074aca86742cc542c55fc371ea772cee522e31966527b9eb8e",
     "stan": "simulation",
     "otwarteZadania": [
       {
