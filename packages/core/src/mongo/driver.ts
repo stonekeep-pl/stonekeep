@@ -2,8 +2,11 @@
  * The few calls of the MongoDB driver that Stonekeep uses, as types of its own, and the loading of the
  * driver that the user installed. Stonekeep does not depend on `mongodb` and never downloads it.
  *
- * Written for the drivers `mongodb` 6 and 7, from their documentation. NOT run against either: no driver and
- * no server were at hand when this was written. The tests run against a stand-in (`test/mongo-standin.ts`).
+ * Written for the drivers `mongodb` 6 and 7 from their documentation, and then read against the code and
+ * the types of the official `mongodb` 8.0.0. With that driver the tests run over a socket against a local
+ * imitation of the wire protocol (`test/mongo-wire.ts`), which is NOT a MongoDB server; the drivers 6 and 7
+ * were never run, and no server was ever asked. The other tests run against a stand-in in memory
+ * (`test/mongo-standin.ts`).
  *
  * There is no call that writes in these types, on purpose: what is not here cannot be called by this code.
  */
@@ -42,10 +45,19 @@ export interface CollectionInfo {
   options?: Doc;
 }
 
+export interface ListOptions extends TimeLimit {
+  /** `false`: with the type and the options of each collection. */
+  nameOnly?: boolean;
+}
+
 export interface MongoDb {
-  listCollections(filter?: Doc, options?: Doc): { toArray(): Promise<CollectionInfo[]> };
+  listCollections(filter?: Doc, options?: ListOptions): { toArray(): Promise<CollectionInfo[]> };
   collection(name: string): MongoCollection;
-  command(command: Doc, options?: TimeLimit): Promise<Doc>;
+  /**
+   * No options, on purpose. The driver takes no `maxTimeMS` beside a command and drops one without a word:
+   * the time limit of a command stands in the command itself (`{ ping: 1, maxTimeMS: 5000 }`).
+   */
+  command(command: Doc): Promise<Doc>;
 }
 
 export interface MongoClient {
@@ -58,9 +70,16 @@ export interface MongoClientOptions {
   readPreference?: string;
   serverSelectionTimeoutMS?: number;
   connectTimeoutMS?: number;
+  /** The driver gives up on an answer after this time. Without it a server that goes silent is waited for. */
   socketTimeoutMS?: number;
   appName?: string;
   retryWrites?: boolean;
+  /**
+   * 64-bit integers come as `bigint`, all of them. Without it the driver hands out a plain number where one
+   * holds the value and its own class beyond 2^53, so the same field reads as two types and a copy cannot
+   * say that a small one was a 64-bit integer.
+   */
+  useBigInt64?: boolean;
 }
 
 export interface MongoDriver {
@@ -69,27 +88,64 @@ export interface MongoDriver {
   ObjectId: new (hex: string) => unknown;
 }
 
-/** Major versions of `mongodb` this was written for. Written for, not run against. */
-export const WRITTEN_FOR = [6, 7] as const;
+/** Major versions of `mongodb` that are taken. Any other is refused before it is loaded. */
+export const WRITTEN_FOR = [6, 7, 8] as const;
+/**
+ * The majors the tests were run with: the official driver over a socket, against a local imitation of the
+ * wire protocol that is not a server. The others are written for from their documentation and never run.
+ */
+export const RUN_WITH = [8] as const;
 
-/** In every output of the adapter, also as the field `checked` of its JSON. */
+/**
+ * The oldest Node.js each major runs on. That of 8 stands in the package itself (`engines` of 8.0.0);
+ * those of 6 and 7 are from their documentation, and both are older than the Node.js Stonekeep needs.
+ */
+const NODE_FOR: Readonly<Record<number, string>> = { 6: '16.20.1', 7: '20.19.0', 8: '22.24.0' };
+
+const list = (items: readonly number[]): string =>
+  items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} i ${String(items.at(-1))}`;
+const notRun = WRITTEN_FOR.filter((v) => !RUN_WITH.some((r) => r === v));
+
+/** True of every major: no MongoDB server was ever asked. */
 export const NOT_CHECKED = 'nie sprawdzono na prawdziwym serwerze';
-export const NOT_CHECKED_PL = `Uwaga: tej części ${NOT_CHECKED} MongoDB. Testy przeszła tylko na atrapie sterownika, więc pierwszy wynik porównaj ręcznie z bazą.`;
+/** What was checked and what was not, exactly. The field `checked` of every JSON and of the manifest. */
+export const CHECKED = `${NOT_CHECKED}; sprawdzono z oficjalnym sterownikiem mongodb ${list(RUN_WITH)} na lokalnej imitacji protokołu, a wersji ${list(notRun)} sterownika nie uruchomiono`;
+/** In every output of the adapter. */
+export const NOT_CHECKED_PL = `Uwaga: tej części ${NOT_CHECKED} MongoDB. Testy przeszła z oficjalnym sterownikiem mongodb ${list(RUN_WITH)} na lokalnej imitacji protokołu, która serwerem nie jest, a wersji ${list(notRun)} sterownika nie uruchomiono, więc pierwszy wynik porównaj ręcznie z bazą.`;
 
-const versions = WRITTEN_FOR.join(' i ');
-const install = `npm install mongodb@${WRITTEN_FOR.at(-1) ?? ''}`;
+const parts = (version: string): number[] => version.split('.').map((n) => Number.parseInt(n, 10));
+/** Is Node.js `node` at least `least`? Both as `22.24.0`. */
+const atLeast = (node: string, least: string): boolean => {
+  const [a, b] = [parts(node), parts(least)];
+  for (let i = 0; i < 3; i++) {
+    const [x, y] = [a[i] ?? 0, b[i] ?? 0];
+    if (x !== y) return x > y;
+  }
+  return true;
+};
+const short = (version: string): string => version.replace(/\.0$/, '');
+
+const versions = list(WRITTEN_FOR);
+/** The newest major that runs on this Node.js. */
+const installFor = (node: string): string =>
+  `npm install mongodb@${String([...WRITTEN_FOR].reverse().find((v) => atLeast(node, NODE_FOR[v] ?? '0')) ?? WRITTEN_FOR[0])}`;
+const newest = WRITTEN_FOR.at(-1) ?? 0;
+const needs = `wersja ${String(newest)} wymaga Node.js ${short(NODE_FOR[newest] ?? '')} lub nowszego`;
 
 /** Thrown before anything is read. */
 export class MissingMongoDriverError extends StonekeepError {
-  /** Set when `mongodb` is there in a version this was not written for, e.g. `5.9.2`. */
+  /** Set when `mongodb` is there in a version that is not taken, e.g. `5.9.2`. */
   readonly found: string | undefined;
 
-  constructor(found?: string) {
+  constructor(found?: string, node: string = process.versions.node, nodeNeeded?: string) {
+    const install = installFor(node);
     super(
       'CONFIG',
       found === undefined
-        ? `Brakuje pakietu mongodb. Niczego nie odczytano. Stonekeep nie pobiera go sam, bo potrzebuje go tylko polecenie „stonekeep mongo”. Zainstaluj go w projekcie: ${install}, potem uruchom to samo polecenie jeszcze raz. Adapter napisano dla wersji ${versions} sterownika i ${NOT_CHECKED}.`
-        : `W projekcie jest mongodb ${found}, a adapter napisano dla wersji ${versions} sterownika. Niczego nie odczytano. Zainstaluj jedną z nich: ${install}.`,
+        ? `Brakuje pakietu mongodb. Niczego nie odczytano. Stonekeep nie pobiera go sam, bo potrzebuje go tylko polecenie „stonekeep mongo”. Zainstaluj go w projekcie: ${install}, potem uruchom to samo polecenie jeszcze raz. Adapter napisano dla wersji ${versions} sterownika (${needs}) i ${NOT_CHECKED}.`
+        : nodeNeeded !== undefined
+          ? `W projekcie jest mongodb ${found}, które wymaga Node.js ${nodeNeeded} lub nowszego, a tu działa Node.js ${node}. Niczego nie odczytano. Uruchom Stonekeep na nowszym Node.js albo zainstaluj starszy sterownik: ${install}.`
+          : `W projekcie jest mongodb ${found}, a adapter napisano dla wersji ${versions} sterownika. Niczego nie odczytano. Zainstaluj jedną z nich: ${install}.`,
     );
     this.name = 'MissingMongoDriverError';
     this.found = found;
@@ -102,6 +158,10 @@ const PACKAGE = 'mongodb';
 
 export interface DriverSource {
   version: () => unknown;
+  /** `engines.node` of the package, e.g. `>=22.24.0`. */
+  needsNode?: () => unknown;
+  /** The Node.js this runs on. Default: the real one. */
+  node?: () => string;
   load: () => Promise<unknown>;
 }
 
@@ -113,6 +173,8 @@ const notThere = (error: unknown): boolean =>
 
 const installed: DriverSource = {
   version: () => (require(`${PACKAGE}/package.json`) as { version?: unknown }).version,
+  needsNode: () =>
+    (require(`${PACKAGE}/package.json`) as { engines?: { node?: unknown } }).engines?.node,
   load: () => {
     // Node itself is asked first whether the package is there. A bundler or a test runner may answer a missing
     // package in words of its own, and those would read as "cannot be loaded". The package is named in no
@@ -136,14 +198,27 @@ export async function loadMongoDriver(source: DriverSource = installed): Promise
   }
   if (typeof version === 'string') {
     const major = Number.parseInt(version, 10);
-    if (!WRITTEN_FOR.some((v) => v === major))
-      throw new MissingMongoDriverError(/^\d+(?:\.\d+){0,2}/.exec(version)?.[0] ?? '?');
+    const found = /^\d+(?:\.\d+){0,2}/.exec(version)?.[0] ?? '?';
+    const node = source.node?.() ?? process.versions.node;
+    if (!WRITTEN_FOR.some((v) => v === major)) throw new MissingMongoDriverError(found, node);
+    // A driver on a Node.js older than it asks for fails while it loads, with words about its own code.
+    let needed: unknown;
+    try {
+      needed = source.needsNode?.();
+    } catch {
+      needed = undefined;
+    }
+    const least =
+      typeof needed === 'string' ? /^>=\s*(\d+\.\d+\.\d+)$/.exec(needed)?.[1] : undefined;
+    if (least !== undefined && !atLeast(node, least))
+      throw new MissingMongoDriverError(found, node, least);
   }
   let loaded: unknown;
   try {
     loaded = await source.load();
   } catch (error) {
-    if (notThere(error)) throw new MissingMongoDriverError();
+    if (notThere(error))
+      throw new MissingMongoDriverError(undefined, source.node?.() ?? process.versions.node);
     throw new StonekeepError(
       'CONFIG',
       'Pakiet mongodb jest zainstalowany, ale nie daje się wczytać. Niczego nie odczytano.',
@@ -171,9 +246,12 @@ export function isTimeLimit(error: unknown): boolean {
   );
 }
 
-/** Names of the driver's own error classes. Anything else is not repeated: a name can be made up by anybody. */
+/**
+ * Names of the driver's own error classes, every one that `mongodb` 8.0.0 exports among them. Anything else
+ * is not repeated: a name can be made up by anybody.
+ */
 const CLASSES =
-  /^Mongo(?:Server|Network|NetworkTimeout|ServerSelection|Parse|API|Runtime|InvalidArgument|OperationTimeout|TopologyClosed|NotConnected|Cursor\w{0,20}|Compatibility|MissingCredentials|AWS|Azure|GCP|Kerberos|Driver|TLS\w{0,20}|Batch\w{0,20}|Transaction|ExpiredSession|Decompression|ChangeStream|GridFS\w{0,20}|System|Unexpected\w{0,20}|WriteConcern|Bulk\w{0,20})?Error$/;
+  /^Mongo(?:Server|Network|NetworkTimeout|ServerSelection|Parse|API|Runtime|InvalidArgument|OperationTimeout|TopologyClosed|NotConnected|Cursor\w{0,20}|Compatibility|MissingCredentials|AWS|Azure|GCP|Kerberos|Driver|TLS\w{0,20}|Batch\w{0,20}|Transaction|ExpiredSession|Decompression|ChangeStream|GridFS\w{0,20}|System|Unexpected\w{0,20}|WriteConcern|Bulk\w{0,20}|Client\w{0,30}|ServerClosed|MissingDependency|OIDC|StalePrimary|TailableCursor|Crypt\w{0,40})?Error$/;
 
 /**
  * An error of the driver or the server without its text. A message of MongoDB can hold a value of a

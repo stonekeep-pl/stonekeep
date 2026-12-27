@@ -9,6 +9,9 @@ import { sanitizeMongoError, type MongoClient, type MongoDb, type MongoDriver } 
  * "For reading" means two things. The types this code is written against have no call that writes. And the
  * read preference of the config is given to the driver. Neither takes a right away from the login: give
  * Stonekeep a user with the role `read` on this database only.
+ *
+ * Time: the server ends every operation after `timeoutMs` (`maxTimeMS`), and the driver gives up on a
+ * server that says nothing at all a little later (`socketTimeoutMS`), so no reading waits for ever.
  */
 export async function withMongo<T>(
   driver: MongoDriver,
@@ -39,8 +42,11 @@ export async function withMongo<T>(
       readPreference,
       serverSelectionTimeoutMS: Math.min(timeoutMs, 15_000),
       connectTimeoutMS: Math.min(timeoutMs, 15_000),
+      // later than the limit of the server, so that its own answer (error 50) comes first
+      socketTimeoutMS: timeoutMs + Math.min(timeoutMs, 5000),
       appName: 'stonekeep',
       retryWrites: false,
+      useBigInt64: true,
     });
   } catch {
     // the driver could not read the address; its message repeats parts of it
@@ -55,12 +61,12 @@ export async function withMongo<T>(
     try {
       await client.connect();
       db = client.db(database);
-      await db.command({ ping: 1 }, { maxTimeMS: timeoutMs });
+      await db.command({ ping: 1, maxTimeMS: timeoutMs });
     } catch {
       throw unreachable();
     }
     try {
-      const info = await db.command({ buildInfo: 1 }, { maxTimeMS: timeoutMs });
+      const info = await db.command({ buildInfo: 1, maxTimeMS: timeoutMs });
       const said = info['version'];
       if (typeof said === 'string' && /^\d+(?:\.\d+){1,3}$/.test(said)) version = said;
     } catch {

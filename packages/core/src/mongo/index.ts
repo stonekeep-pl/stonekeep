@@ -18,8 +18,10 @@ export {
 } from './config.js';
 export {
   MissingMongoDriverError,
+  CHECKED,
   NOT_CHECKED,
   NOT_CHECKED_PL,
+  RUN_WITH,
   WRITTEN_FOR,
   isTimeLimit,
   loadMongoDriver,
@@ -28,6 +30,7 @@ export {
   type Doc,
   type DriverSource,
   type FindOptions,
+  type ListOptions,
   type MongoClient,
   type MongoClientOptions,
   type MongoCollection,
