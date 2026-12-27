@@ -982,7 +982,12 @@ export class MysqlConnector extends PostgresConnector {
       throw new EngineStop(
         'unplanned_change',
         `The deletion changed ${found} rows and the plan explains ${expected}, probably through a trigger or a cascade of: ${tables.join(', ')}. Everything was rolled back.`,
-        tables.map((table) => ({ table, cause: 'unplanned_change', rows: found - expected })),
+        tables.map((table) => ({
+          table,
+          cause: 'unplanned_change',
+          rows: found - expected,
+          noAccept: true,
+        })),
       );
     });
   }

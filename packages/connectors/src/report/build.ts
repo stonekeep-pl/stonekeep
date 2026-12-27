@@ -27,6 +27,7 @@ import {
 import type { PluginCapabilities } from '../capabilities.js';
 import { documentationReadPl } from '../capability-table.js';
 import {
+  OTHER_SYSTEM,
   PILOT_ENDS_PL,
   type AssessableConnector,
   type AssessableReport,
@@ -36,6 +37,7 @@ import {
   type NextActionCode,
   type RequestAssessment,
   type RetentionApproval,
+  searchTime,
 } from '../coverage.js';
 import { commitLabel, type ReportContext } from './context.js';
 import { judgeRun, pair, recordedApprovals, savedResources } from './judge.js';
@@ -644,7 +646,12 @@ function createNames(input: ReportInput, resources: readonly ConnectorCoverage[]
     ...Object.keys(labels?.tables ?? {}),
     ...(input.mapTables ?? []),
     ...resources
-      .filter((r) => isDatabase(r.connector, types.get(r.connector)) && r.resource !== '*')
+      .filter(
+        (r) =>
+          isDatabase(r.connector, types.get(r.connector)) &&
+          r.resource !== '*' &&
+          !r.resource.startsWith(OTHER_SYSTEM),
+      )
       .map((r) => tableOf(r.connector, r.resource)),
   ]);
 
@@ -693,6 +700,9 @@ function createNames(input: ReportInput, resources: readonly ConnectorCoverage[]
     if (id === '*') return WHOLE;
     // Every provider can have this one, and no plugin declares it.
     if (id === 'account' && isUnconfirmedAccount(connector)) return named('Konto u dostawcy');
+    // No table: a number of the person at a system the project does not handle.
+    if (isDatabase(connector, type) && id.startsWith(OTHER_SYSTEM))
+      return nameless('Dane w innym systemie', pair(connector, id), id.slice(OTHER_SYSTEM.length));
     if (isDatabase(connector, type)) {
       const name = table(tableOf(connector, id));
       if (id.startsWith(LINK))
@@ -1373,6 +1383,11 @@ function toScope(
   // columns belong to the technical side, and the reason in the config is free text. Tables that are
   // kept on purpose have their own lines already.
   for (const c of input.deletion?.report.connectors ?? []) {
+    const at = input.deletion?.report.dryRun === false ? searchTime(c.database?.searchedAt) : undefined;
+    if (at !== undefined && about.tied)
+      notChecked.push(
+        `${names.system(c.connector)}: zapisy późniejsze niż szukanie danych tej osoby (${at.day}, ${at.time}, przed zmianą)`,
+      );
     const staying = c.database?.staying ?? [];
     const unknown = staying.filter((s) => s.cause === 'not_recognised').length;
     const kept = staying.filter((s) => s.cause !== 'not_recognised' && s.cause !== 'retained');

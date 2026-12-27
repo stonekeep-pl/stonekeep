@@ -928,6 +928,7 @@ export async function assertOnlyPlanned(
         table,
         cause: 'unplanned_change',
         rows: extra,
+        ...(gone > 0 ? { noAccept: true as const } : {}),
         seen: `${table} (deleted ${now.del}, planned ${done?.deleted ?? 0}; changed ${now.upd}, planned ${(done?.updated ?? 0) + (effect ?? 0)}; added ${now.ins})`,
       });
   }
@@ -936,7 +937,12 @@ export async function assertOnlyPlanned(
       'unplanned_change',
       `The deletion also changed rows outside the plan, probably through a trigger: ${unplanned.map((u) => u.seen).join(', ')}. ` +
         UNDONE,
-      unplanned.map(({ table, cause, rows }) => ({ table, cause, rows })),
+      unplanned.map(({ table, cause, rows, noAccept }) => ({
+        table,
+        cause,
+        rows,
+        ...(noAccept ? { noAccept } : {}),
+      })),
     );
   }
   return accepted;

@@ -508,6 +508,28 @@ function changedPl(f: ScopeFinding): string[] {
   ];
 }
 
+/**
+ * The alarm. The warning goes first: whoever reads in a hurry must not take the line that accepts a trigger
+ * for the repair, and must not get that line at all where it would change nothing.
+ */
+function outsidePl(names: readonly string[], writes: readonly string[], undone: string): string {
+  const never = names.filter((n) => !writes.includes(n));
+  return [
+    `UWAGA: razem z danymi tej osoby zmieniłyby się wiersze spoza planu: ${names.join(', ')}. Mogą należeć do innych osób. Zapewne robi to wyzwalacz w bazie. ${undone} i nie wywołano żadnego dostawcy.`,
+    'Najpierw ktoś musi przeczytać treść tego wyzwalacza i powiedzieć, co on robi.',
+    ...(never.length > 0
+      ? [
+          `Tego nie da się zatwierdzić (${never.join(', ')}): popraw wyzwalacz albo wyłącz go na czas usuwania, potem zrób nowy plan.`,
+        ]
+      : []),
+    ...(writes.length > 0
+      ? [
+          `Zatwierdzenie niczego nie naprawia, tylko pozwala na taki zapis przy każdym następnym usunięciu. Jest dla tabel, w których ma on zostać, np. dla dziennika zmian, i tylko po sprawdzeniu, czy nie trafia tam kopia danych tej osoby. Wtedy osoba odpowiedzialna wpisuje w retentionApprovals: ${writes.map((n) => `connector: postgres, resource: 'trigger-table:${n}'`).join('; ')}. Kasowania wierszy w tych tabelach to nie obejmuje.`,
+        ]
+      : []),
+  ].join(' ');
+}
+
 interface StopDetails {
   names?: readonly string[];
   /** What differs from the plan, or why the rules forbid the run. */
@@ -518,13 +540,15 @@ interface StopDetails {
   partly?: readonly string[];
   /** Places this run had no time to search. */
   late?: readonly string[];
+  /** For `unplanned_change`: tables where a person may accept what a trigger wrote. */
+  writes?: readonly string[];
   /** See `planShownHere`. */
   here?: boolean;
 }
 
 function stoppedRun(
   reason: StoppedRun['reason'],
-  { names = [], why = [], accept = [], partly = [], late = [], here = false }: StopDetails = {},
+  { names = [], why = [], accept = [], partly = [], late = [], writes = [], here = false }: StopDetails = {},
 ): StoppedRun {
   const list = names.join(', ');
   // Only where everything that ran is known. A function with a hidden text may have written past the rollback.
@@ -546,7 +570,7 @@ function stoppedRun(
     unplanned_change:
       why.length > 0
         ? `${why.join(' ')} ${undone} i nie wywołano żadnego dostawcy.`
-        : `Usuwanie zmieniło też tabele spoza planu, zapewne przez wyzwalacz: ${list}. ${undone} i nie wywołano żadnego dostawcy. Jeśli ten zapis jest dopuszczalny, osoba odpowiedzialna może go zatwierdzić w retentionApprovals: ${names.map((n) => `connector: postgres, resource: 'trigger-table:${n}'`).join('; ')}. Nie dotyczy to usuwania wierszy w tych tabelach.`,
+        : outsidePl(names, writes, undone),
     plan_changed: `To nie jest już plan, który był pokazany. ${NOTHING_PL} Różni się: ${why.join('; ')}. ${late.length > 0 ? `W tym przebiegu zabrakło czasu na przeszukanie: ${late.join(', ')}. Dlatego plan może się różnić, choć w bazie nic się nie zmieniło. Daj więcej czasu w konfiguracji łącznika, np. 5 minut: ${MORE_TIME}. Potem uruchom ` : 'Uruchom '}${here ? 'to samo polecenie jeszcze raz i obejrzyj nowy plan' : 'próbę bez --apply, obejrzyj nowy plan i użyj jego kodu'}.`,
     retention_forbids: `Reguły przechowywania nie pozwalają na to usunięcie${list === '' ? '' : `: ${list}`}. ${NOTHING_PL} ${why.join(' ')} Osoba odpowiedzialna może raz postanowić inaczej: --override-retention "powód i numer sprawy".`,
     account_changed: `Klucz otwiera inne konto dostawcy niż zaakceptowane: ${list}. ${NOTHING_PL} Sprawdź klucz. Jeśli konto zmieniono celowo, zaakceptuj nowe (--accept-account).`,
@@ -1321,6 +1345,13 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
                 ...(engineStop === 'unplanned_change'
                   ? {
                       why: (findings as ScopeFinding[]).flatMap(changedPl),
+                      writes: [
+                        ...new Set(
+                          (findings as ScopeFinding[]).flatMap((f) =>
+                            f.noAccept === true || f.rows === null ? [] : [f.table],
+                          ),
+                        ),
+                      ],
                     }
                   : {}),
                 ...(engineStop === 'rows_stayed'

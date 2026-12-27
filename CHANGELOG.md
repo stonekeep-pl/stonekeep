@@ -827,6 +827,28 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
 - Connectors no longer read every 404 as "gone", and an incomplete list stops the run before any write.
 - A dry run no longer creates or touches the consent ledger file.
 
+### The proof of a deletion, read by somebody in a hurry
+
+- **A request that closed before may stay open now.** The row of the person held `stripe_customer_id`, the config had
+  no Stripe, and the run said so on the screen only: `request-status` still answered "Wniosek można zamknąć" with exit
+  code 0, although nobody had deleted her there. Each such column is now a step for a person (`elsewhere:<column>`), in
+  the report, in `request-status` and in the report for the client, and a saved report is judged anew. Two ways to
+  settle it: put the service into `saas`, or delete her there by hand (or find out that the account is closed) and say
+  so for this one report: `request-status raport.json --decisions decyzje.yaml --confirm
+  "postgres:elsewhere:stripe_customer_id" --role "właściciel sklepu" --evidence "konto zamknięte, sprawa 14"`. An
+  approval for every case does not settle it, because each person has an account of her own.
+- The report has the time of the search (`searchedAt`), and `delete`, `request-status` and the client report say that
+  rows written after it are not covered. The limit is in [engine.md](packages/docs/engine.md#known-limitations).
+- After a real run on PostgreSQL, MySQL and MariaDB the output names backups, the log and replicas, and what to do
+  after a restore: delete again before anybody uses the database.
+- The first sentence says that the deletion succeeded and what is still open. Exit code 4 is not a failure of the run.
+- The alarm about rows outside the plan starts with the warning. The line for `retentionApprovals` comes last, and only
+  where it would change anything: not for deleted rows.
+- A retained table with 0 rows still needs its approval, and the text says why: an earlier `--mode anonymize` keeps the
+  invoice and cuts its link, so the deletion after it counts none.
+- A question is asked only where the output is a terminal as well. With the output in a file or a pipe
+  `delete --apply` waited for an answer to a question nobody saw; now it ends with exit code 2 and says why.
+
 ### Connectors compared with the providers' documentation
 
 Every assumption of the seven connectors was compared with the public documentation of the provider on 26 December 2026

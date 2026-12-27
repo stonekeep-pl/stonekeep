@@ -8,6 +8,7 @@ import { EndlessListError } from '../src/plugins/shared.js';
 import { PostgresConnector, loadEngineContext, parseConnectorConfig } from '@stonekeep/core/engine';
 import {
   CONNECTOR_YAML,
+  ACCOUNTS_HANDLED,
   loadFixture,
   sql,
   startHarness,
@@ -24,7 +25,7 @@ import {
 } from '../src/index.js';
 
 const ctx = loadEngineContext(CONNECTOR_YAML);
-const yaml = readFileSync(CONNECTOR_YAML, 'utf8');
+const yaml = `${readFileSync(CONNECTOR_YAML, 'utf8')}${ACCOUNTS_HANDLED}`;
 const ALICE = 'cus_Alice00000001';
 const BOB = 'cus_Bob000000002';
 let harness: PgHarness;

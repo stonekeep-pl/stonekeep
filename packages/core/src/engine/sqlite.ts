@@ -825,7 +825,7 @@ export class SqliteConnector extends PostgresConnector {
         throw new EngineStop(
           'unplanned_change',
           `The ${this.what} also added rows outside the plan, through a trigger: ${strange.map((g) => `${g.table} (${g.rows})`).join(', ')}. Everything was rolled back.`,
-          strange.map((g) => ({ ...g, cause: 'unplanned_change' })),
+          strange.map((g) => ({ ...g, cause: 'unplanned_change', noAccept: true })),
         );
       const tables = [
         ...new Set([
@@ -836,7 +836,12 @@ export class SqliteConnector extends PostgresConnector {
       throw new EngineStop(
         'unplanned_change',
         `The ${this.what} changed ${found} rows and the plan explains ${expected}, probably through a trigger or a cascade of: ${tables.join(', ')}. Everything was rolled back.`,
-        tables.map((table) => ({ table, cause: 'unplanned_change', rows: found - expected })),
+        tables.map((table) => ({
+          table,
+          cause: 'unplanned_change',
+          rows: found - expected,
+          noAccept: true,
+        })),
       );
     });
   }

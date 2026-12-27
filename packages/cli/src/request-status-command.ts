@@ -40,6 +40,7 @@ import {
   unknownFieldsPl,
   type RequestDates,
 } from './request-dates.js';
+import { copiesPl, searchedAtPl, succeededPl } from './after-run.js';
 import { readRunNote } from './run-journal.js';
 import { MONGO_CHECKED_SHORT, MONGO_OPEN_PL, keptOpen, mongoOpen } from './mongo-open.js';
 import type { Io } from './index.js';
@@ -547,8 +548,11 @@ export function runRequestStatus(file: string, flags: StatusFlags, io: Io): numb
       )}\n`,
     );
   else {
+    const shown = mongoHere ? keptOpen(request) : request;
+    const first = succeededPl(report, shown, true);
+    if (first !== undefined) io.stdout(`${first}\n`);
     printRequestAssessment(
-      mongoHere ? keptOpen(request) : request,
+      shown,
       io,
       report.id,
       '',
@@ -557,6 +561,8 @@ export function runRequestStatus(file: string, flags: StatusFlags, io: Io): numb
     printManualRoute(manualSteps, dates.receivedOn, io);
     if (manualSteps.length > 0) printDates(dates, dateProblems, manualSteps, today, io);
     if (mongoHere) io.stdout(`${MONGO_OPEN_PL}\n`);
+    for (const line of [searchedAtPl(report), copiesPl(report)])
+      if (line !== undefined) io.stdout(`${line}\n`);
     io.stdout(
       'Plik raportu nie jest chroniony przed zmianą: sprawdzono tylko, czy jego części do siebie pasują.\n',
     );

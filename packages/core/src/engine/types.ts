@@ -522,6 +522,8 @@ export interface ScopeFinding {
   rows: number | null;
   /** The columns in question. For `link_cleared`: text that stays in the rows. */
   columns?: string[];
+  /** For `unplanned_change`: no line in `retentionApprovals` lets this through, e.g. rows that were deleted. */
+  noAccept?: true;
   /** For `unplanned_change` in rows that stay and for `derived_column`: of `rows`, those of other people. */
   others?: number;
   /** For `no_replica_identity` and `publication_keeps`. */
@@ -756,6 +758,11 @@ export interface DeleteResult {
   retention?: RetentionVerdict;
   /** Places that may still hold data of the person. Each keeps the request open. */
   sideEffects?: ScopeFinding[];
+  /**
+   * When the search for her values began, by the clock of this computer. It comes before the change, and what
+   * somebody writes after it is in none of these lists (`looking.ts`). Missing in reports of older versions.
+   */
+  searchedAt?: string;
   /** The change was committed, but the rows could not be counted again afterwards. */
   unverified?: boolean;
   operation: 'delete';

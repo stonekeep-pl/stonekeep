@@ -47,6 +47,7 @@ import type {
   ShownAccount,
   SubjectIdentity,
 } from '@stonekeep/connectors';
+import { searchTime } from '@stonekeep/connectors';
 import {
   askDecisions,
   kindsPl,
@@ -59,6 +60,7 @@ import {
   type Question,
 } from './decisions.js';
 import { parseAcceptedAccounts, readAccounts, saveAccounts } from './accounts-file.js';
+import { copiesPl, searchedAtPl, succeededPl } from './after-run.js';
 import { Interrupted, interrupted } from './hint.js';
 import { identityHint } from './identity-hint.js';
 import { RECORDS_FILENAME, openRecords, passwordIn } from './records-file.js';
@@ -696,8 +698,11 @@ function printDelete(r: DeleteResult, io: Io): void {
     io.stdout(
       `${u.table}: ${rowsStayPl(u.rows)}, ${r.dryRun ? 'zniknie' : 'znikło'} tylko powiązanie z osobą.${u.columns.length > 0 ? ` Treść zostaje w kolumnach: ${u.columns.join(', ')}.` : ''}\n`,
     );
+  const looked = searchTime(r.searchedAt)?.time;
   for (const p of r.notFound ?? [])
-    io.stdout(`${p.table} (${p.columns.join(', ')}): sprawdzono, nie ma tu tej osoby.\n`);
+    io.stdout(
+      `${p.table} (${p.columns.join(', ')}): ${looked === undefined ? 'sprawdzono' : `sprawdzono o ${looked}`}, nie ma tu tej osoby.\n`,
+    );
   for (const p of r.judged ?? [])
     io.stdout(
       p.theirs
@@ -789,12 +794,15 @@ export function printDeletionReport(
   io: Io,
   /** Answers of the dialog that are kept nowhere: a command that the report advises repeats them. */
   said: readonly PlaceAnswer[] = [],
+  /** `--require-closable`: the command ends with code 4 while the request is open. */
+  strict = false,
 ): void {
+  const first = succeededPl(r, r.request, strict);
   const label = r.stopped
     ? 'ZATRZYMANO'
     : { completed: 'ZAKOŃCZONO', partial: 'CZĘŚCIOWY BŁĄD', failed: 'BŁĄD' }[r.status];
   io.stdout(
-    `${label}  ${MODE_PL[r.mode]}, ${systemsPl(r.connectors.length)} (${r.durationMs} ms)${r.dryRun ? ', próba' : ''}\n\n`,
+    `${label}  ${MODE_PL[r.mode]}, ${systemsPl(r.connectors.length)} (${r.durationMs} ms)${r.dryRun ? ', próba' : ''}\n${first === undefined ? '' : `${first}\n`}\n`,
   );
   for (const c of r.connectors) {
     const server = systemPl(c.connector, r.connectors);
@@ -851,6 +859,7 @@ function printRequestStatus(r: DeletionReport, io: Io, places = ''): void {
     dryRun: r.dryRun,
     nobody: r.stopped?.reason === 'subject_not_found',
   });
+  for (const line of [searchedAtPl(r), copiesPl(r)]) if (line !== undefined) io.stdout(`${line}\n`);
   if (!r.dryRun && r.request.nextActions.some((a) => a.code === 'do_manual_step'))
     io.stdout(
       'Instrukcje kroków ręcznych, kto je robi i do kiedy: stonekeep request-status <raport z -o>\n',
@@ -1471,7 +1480,8 @@ async function runDelete(
   if (flags.apply && flags.plan === undefined && (!io.ask || flags.json))
     throw new StonekeepError(
       'CONFIG',
-      'Niczego nie zmieniono. --apply wymaga planu, który ktoś obejrzał: uruchom to samo polecenie bez --apply, ' +
+      `${flags.json ? '' : 'Nie mogę tu pokazać planu i zapytać o zgodę, bo wejście albo wyjście tego polecenia nie jest terminalem. '}` +
+        'Niczego nie zmieniono. --apply wymaga planu, który ktoś obejrzał: uruchom to samo polecenie bez --apply, ' +
         'obejrzyj plan i podaj jego kod w --plan. W skrypcie: pole „plan.code” z wyniku --json.',
     );
 
@@ -1600,9 +1610,11 @@ async function runDelete(
       if (sqlite && report.dryRun) io.stderr(`uwaga: ${SQLITE_BYTES_STAY_PL}\n`);
       if (bytesLeft(report)) io.stderr(`uwaga: ${SQLITE_BYTES_LEFT_PL}\n`);
       if (mongoHere) io.stderr(`uwaga: ${MONGO_OPEN_PL}\n`);
+      const copies = copiesPl(report);
+      if (copies !== undefined) io.stderr(`uwaga: ${copies}\n`);
       return;
     }
-    printDeletionReport(report, io, talk.places.slice(talk.given));
+    printDeletionReport(report, io, talk.places.slice(talk.given), flags.requireClosable === true);
     const hint = report.dryRun ? identityHint(ctx) : undefined;
     if (hint !== undefined) io.stdout(`${hint}\n`);
     printAccounts(shown, io);

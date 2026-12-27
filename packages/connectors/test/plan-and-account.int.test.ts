@@ -10,6 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PostgresConnector, loadEngineContext, parseConnectorConfig } from '@stonekeep/core/engine';
 import {
   CONNECTOR_YAML,
+  ACCOUNTS_HANDLED,
   loadFixture,
   sql,
   startHarness,
@@ -26,7 +27,7 @@ import {
 } from '../src/index.js';
 
 const ctx = loadEngineContext(CONNECTOR_YAML);
-const yaml = readFileSync(CONNECTOR_YAML, 'utf8');
+const yaml = `${readFileSync(CONNECTOR_YAML, 'utf8')}${ACCOUNTS_HANDLED}`;
 const HOUR = 3_600_000;
 const server = setupServer();
 let harness: PgHarness;

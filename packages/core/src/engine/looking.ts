@@ -57,6 +57,8 @@ export interface Looked {
   looked: LookedAt[];
   /** Tables without a row: nothing is asked about them, and they are named. */
   empty: string[];
+  /** When the first table was about to be read. Rows written later are not in here. */
+  at: string;
   /** What is left of `searchTimeoutMs`, in ms: a second look of the same run gets no more than that. */
   left: number;
 }
@@ -188,6 +190,7 @@ export async function lookEverywhere(
   /** Inside the transaction of the run. See `emptyOf`. */
   wait = false,
 ): Promise<Looked> {
+  const at = new Date().toISOString();
   // The settings of an extension are no data of the shop; what is found in them is named all the same.
   const w: ToLook = {
     ...given,
@@ -256,7 +259,15 @@ export async function lookEverywhere(
   const left = Math.max(0, end - Date.now());
   const all = await accountFor(client, w, searched, [...places.open, ...far.open, ...unsaid]);
   const elsewhere = [...far.open, ...unsaid, ...all.left];
-  return { guesses, places, elsewhere, looked: withoutLate(all.looked, places.open), empty, left };
+  return {
+    guesses,
+    places,
+    elsewhere,
+    looked: withoutLate(all.looked, places.open),
+    empty,
+    at,
+    left,
+  };
 }
 
 const rowsOf = (rows: Rows): unknown[] =>

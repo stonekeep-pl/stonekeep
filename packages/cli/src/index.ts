@@ -81,7 +81,7 @@ export interface Io {
   stderr: (text: string) => void;
   cwd: string;
   env: Readonly<Record<string, string | undefined>>;
-  /** Interactive prompt; only present when stdin is a terminal. */
+  /** Interactive prompt; only present in a terminal: somebody has to see the question and be able to answer. */
   ask?: (question: string) => Promise<string>;
   color?: boolean;
   /**
@@ -120,6 +120,15 @@ export async function askOn(
 const askTerminal = (question: string): Promise<string> =>
   askOn(process.stdin, process.stdout, question);
 
+/**
+ * A question needs somebody who can answer it and who sees it. With the output in a pipe or a file it went
+ * there, and `delete --apply` waited for the answer without a word.
+ */
+export const canAsk = (
+  input: { isTTY?: boolean | undefined },
+  output: { isTTY?: boolean | undefined },
+): boolean => input.isTTY === true && output.isTTY === true;
+
 const heard = new WeakSet<NodeJS.WriteStream>();
 
 /**
@@ -147,7 +156,7 @@ const defaultIo = (): Io => ({
   stderr: writerTo(process.stderr),
   cwd: process.cwd(),
   env: process.env,
-  ...(process.stdin.isTTY ? { ask: askTerminal } : {}),
+  ...(canAsk(process.stdin, process.stdout) ? { ask: askTerminal } : {}),
   color: process.stdout.isTTY && !('NO_COLOR' in process.env),
 });
 

@@ -1414,6 +1414,7 @@ export class PostgresConnector implements Connector {
         | 'judged'
         | 'layout'
         | 'looked'
+        | 'searchedAt'
         | 'shopWide'
         | 'byChance'
         | 'lists'
@@ -1910,6 +1911,7 @@ export class PostgresConnector implements Connector {
           ...(places.notFound.length > 0 ? { notFound: places.notFound } : {}),
           ...(judged.length > 0 ? { judged } : {}),
           looked: looked.looked,
+          searchedAt: looked.at,
           ...(unseen.trusted.length > 0 ? { trusted: unseen.trusted } : {}),
           ...(looked.guesses.shared.length > 0 ? { shopWide: looked.guesses.shared } : {}),
           ...(looked.guesses.chance.length > 0 ? { byChance: looked.guesses.chance } : {}),

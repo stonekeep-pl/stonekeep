@@ -230,10 +230,23 @@ export async function loadSchema(url: string): Promise<void> {
   await sql(url, SCHEMA_SQL);
 }
 
-export async function loadFixture(url: string): Promise<void> {
+/** `accounts: false`: nobody has an account at Stripe or Auth0, so a request can close without them. */
+export async function loadFixture(url: string, given: { accounts?: false } = {}): Promise<void> {
   await sql(url, SCHEMA_SQL);
   await sql(url, SEED_SQL);
+  if (given.accounts === false)
+    await sql(url, 'UPDATE users SET stripe_customer_id = NULL, auth0_user_id = NULL');
 }
+
+/**
+ * For the config of a test that is about something else: the accounts of the seeded people at Stripe and Auth0
+ * are handled. Without it a request rightly stays open, because nobody deletes them there.
+ */
+export const ACCOUNTS_HANDLED = `
+saas:
+  - { type: stripe, identity: { customerId: { column: stripe_customer_id } } }
+  - { type: auth0, identity: { userId: { column: auth0_user_id } } }
+`;
 
 /** Every personal-data value in seed.sql. None may appear in results, logs or masked output. */
 export const SEED_PII = [

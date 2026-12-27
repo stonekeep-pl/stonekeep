@@ -62,7 +62,7 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   url = await harness.newDatabase();
-  await loadFixture(url);
+  await loadFixture(url, { accounts: false });
 });
 
 async function run(
@@ -111,12 +111,12 @@ describe('stonekeep delete: request status', () => {
     expect(open.stdout).toContain('Uzyskaj zatwierdzenie podstawy');
     // The first run erased the subject: start from fresh data.
     url = await harness.newDatabase();
-    await loadFixture(url);
+    await loadFixture(url, { accounts: false });
     const strict = await run('', ['delete', '--subject', '1', '--apply', '--require-closable']);
     expect(strict.code).toBe(EXIT_NOT_CLOSABLE);
 
     url = await harness.newDatabase();
-    await loadFixture(url);
+    await loadFixture(url, { accounts: false });
     const closed = await run(APPROVAL, [
       'delete',
       '--subject',
@@ -198,7 +198,7 @@ describe('stonekeep delete: request status', () => {
     expect(plain.stdout).toContain('przelewy24');
     // The first run erased the person, and a key that names nobody is another exit code.
     url = await harness.newDatabase();
-    await loadFixture(url);
+    await loadFixture(url, { accounts: false });
     const strict = await run(APPROVAL + P24, [...args, '--require-closable']);
     expect(strict.code).toBe(EXIT_NOT_CLOSABLE);
   });

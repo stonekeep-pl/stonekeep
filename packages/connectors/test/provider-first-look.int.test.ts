@@ -92,7 +92,8 @@ async function run(over: Partial<DeletionOptions> = {}): Promise<DeletionReport>
     { http: testHttp() },
   );
   const { config } = parseConnectorConfig(
-    'version: 1\nconnector: postgres\nsubject: { table: users, key: id }\n',
+    'version: 1\nconnector: postgres\nsubject: { table: users, key: id }\n' +
+      'saas: [{ type: stripe, identity: { customerId: { column: stripe_customer_id } } }]\n',
     'stonekeep.connector.yaml',
   );
   return runDeletion({
