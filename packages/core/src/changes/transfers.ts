@@ -148,6 +148,8 @@ export function transfersFromPaths(
       return kind === 'http' || kind === 'ai' ? 'external' : kind;
     // a constant or a computed address: nobody has said who that is, so an exception cannot either
     if (recipient.kind === 'unnamed' || recipient.kind === 'unknown') return 'unknown';
+    // an address inside that the code writes: no other company, but nobody has said whose system it is
+    if (recipient.kind === 'own_service' && recipient.basis !== 'configuration') return 'unknown';
     if (recipient.kind === 'own_service') return 'own';
     if (kind === 'http' || kind === 'ai') return 'external';
     return kind;

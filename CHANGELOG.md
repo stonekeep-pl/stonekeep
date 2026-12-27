@@ -162,6 +162,17 @@ and the audit stand on them, there is a connector for BaseLinker, and one page c
   was listed twice. Now there is one line under the new name with what the code holds beside it, unless the other line
   is stricter: an outside host that the change calls the company's own service still stops grave data.
 
+### Flows: fewer false alarms, and nothing real dropped for them
+
+An outside reviewer ran `flows` and `pr` on projects we have not seen and named the kinds of what was reported for
+nothing. Each kind has its rule in [flows.md](packages/docs/flows.md#co-jest-śledzone).
+
+- **An own service at an inner address is an own system.** `localhost`, `127.0.0.1`, `::1` and private ranges written
+  in the code are `own_service` in the report ("własny system pod adresem wewnętrznym") and no longer a recipient
+  without an owner; so is a constant that only ever holds such an address, and `flows --init` proposes `own_service`
+  for it. The path stays listed: personal data still move. `pr` asks as before what that system needs the field for.
+  An entry in `flows.targets` still wins, also one that an earlier `flows --init` wrote as `external_service`.
+
 ## 0.10.0 (2026-12-25)
 
 ### In short, for a project on 0.9.0

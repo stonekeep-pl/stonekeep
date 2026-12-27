@@ -2107,13 +2107,15 @@ export class Engine {
     const outside = [...new Set(hosts.filter((h) => !isOwnHost(h)))];
     const host =
       left[0] ?? (hosts.length === 1 ? hosts[0] : outside.length === 1 ? outside[0] : undefined);
+    // every address behind the name is written in the code and lies inside: a service of the firm itself
+    const isInside = declared === undefined && hosts.length > 0 && outside.length === 0;
     return constant !== undefined
       ? {
           name: constant,
           ...(host && { host }),
           ...(host === undefined && outside.length > 1 && { hosts: outside }),
           ...(declared && { declared: declared.name }),
-          kind: 'unnamed',
+          kind: isInside ? 'own_service' : 'unnamed',
           basis: 'constant_name',
         }
       : (this.writtenHost(names) ?? { name: 'nieustalony', kind: 'unknown', basis: 'none' });
@@ -2134,8 +2136,9 @@ export class Engine {
       .flatMap((n) => (n.k === 'endpoint' && n.host !== '' ? [n.host] : []))
       .sort((x, y) => Number(isOwnHost(x)) - Number(isOwnHost(y)))[0];
     if (host === undefined) return undefined;
-    // an address inside: whose machine that is, the code does not say
-    const kind = isOwnHost(host) ? 'unnamed' : 'external_service';
+    // an address inside (loopback, a private range, a name of one word) is a machine of the firm itself:
+    // data still move there, but to no other recipient
+    const kind = isOwnHost(host) ? 'own_service' : 'external_service';
     return { name: host, kind, basis: 'written_address' };
   }
 

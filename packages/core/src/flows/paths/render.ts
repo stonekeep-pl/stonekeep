@@ -208,8 +208,8 @@ function tellingName({ name, kind }: PathFinding['sink']['recipient']): string |
 function recipient(f: PathFinding): string {
   if (f.sink.recipient.basis === 'exit')
     return `odbiorca nieustalony, dane wychodzą przez ${q(f.sink.recipient.name)}`;
-  if (f.sink.recipient.basis === 'written_address' && f.sink.recipient.kind === 'unnamed')
-    return `adres wewnętrzny ${q(f.sink.recipient.name)}, właściciel nieopisany w konfiguracji`;
+  if (f.sink.recipient.basis === 'written_address' && f.sink.recipient.kind === 'own_service')
+    return `własny system pod adresem wewnętrznym ${q(f.sink.recipient.name)}`;
   if (f.sink.recipient.basis === 'package') return `nieznany odbiorca: ${q(f.sink.recipient.name)}`;
   const name = tellingName(f.sink.recipient);
   const kind = RECIPIENT_TEXT[f.sink.recipient.kind];

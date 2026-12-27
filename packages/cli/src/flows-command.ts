@@ -265,10 +265,17 @@ async function begin(config: Loaded, flags: FlowsFlags, io: Io): Promise<void> {
   // whoever is not known yet gets a line: a constant with an address, a host, a package, a way out
   const open = report.findings.filter(
     ({ sink: { recipient } }) =>
-      recipient.kind === 'unnamed' || recipient.basis === 'written_address',
+      recipient.kind === 'unnamed' ||
+      recipient.basis === 'written_address' ||
+      (recipient.kind === 'own_service' && recipient.basis === 'constant_name'),
   );
   const found = new Map(
     open.map((f) => [keyOf(f.sink.recipient.name), f.sink.location.file] as const),
+  );
+  const own = new Set(
+    open
+      .filter((f) => f.sink.recipient.kind === 'own_service')
+      .map((f) => keyOf(f.sink.recipient.name)),
   );
   const targets = Object.fromEntries(
     open
@@ -277,7 +284,11 @@ async function begin(config: Loaded, flags: FlowsFlags, io: Io): Promise<void> {
         return [key, recipient.basis === 'constant_name' ? firstName(key) : key];
       })
       .sort(([a], [b]) => (a < b ? -1 : 1))
-      .map(([key, name]) => [key, { name, kind: 'external_service' as const }]),
+      // an address inside of the own network is a system of the firm itself, and no other company
+      .map(([key, name]) => [
+        key,
+        { name, kind: own.has(key) ? ('own_service' as const) : ('external_service' as const) },
+      ]),
   );
   const file = flags.config ?? join(config.root, CONFIG_FILENAME);
   const raw = existsSync(file)
@@ -307,7 +318,7 @@ async function begin(config: Loaded, flags: FlowsFlags, io: Io): Promise<void> {
           Object.entries(targets)
             .map(
               ([constant, t]) =>
-                `  ${constant} -> „${t.name}”, firma zewnętrzna?  ${found.get(constant) ?? ''}\n`,
+                `  ${constant} -> „${t.name}”, ${t.kind === 'own_service' ? 'własny system' : 'firma zewnętrzna'}?  ${found.get(constant) ?? ''}\n`,
             )
             .join('') +
           `${whatIsSent(report)}\n\n`,

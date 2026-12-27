@@ -47,6 +47,13 @@ Nie ma w nim treści kodu, innych napisów ani wartości. W raporcie dla klienta
 Bez wpisu w `targets` odbiorca ma nazwę stałej z kodu i dopisek, że właściciel nie jest opisany.
 Gdy adres stoi wprost w kodzie, odbiorcą jest nazwa hosta.
 
+`localhost`, `127.0.0.1`, `::1` i adresy z sieci prywatnych wpisane w kodzie to własny system firmy
+(`own_service`), a nie inna firma. Raport pisze wtedy „własny system pod adresem wewnętrznym”. Dane osobowe nadal
+tam trafiają, więc ścieżka zostaje na liście. Tak samo jest ze stałą, pod którą kod wpisuje tylko taki adres.
+`flows --init` proponuje dla niej `own_service`. Wpis w `targets` jest ważniejszy: jeśli wcześniejsza wersja
+programu zapisała tam taki adres jako `external_service`, popraw go ręcznie. `pr` nadal pyta, do czego ten system
+potrzebuje nowego pola, dopóki nie nazwiesz go w `targets`.
+
 Wpis dla stałej mówi o adresie, który ona wtedy miała. `pr` i `wydanie` przestają na nim polegać, gdy kod wpisuje do tej
 stałej inny host niż we wcześniejszej wersji: pytają o ten host i podają obie nazwy, np. „api.partner.example (w kodzie:
 CRM_URL)”. Pytania nie ma, gdy host jest ten sam co wcześniej, ma własny wpis w `targets` albo zna go tylko serwer
@@ -193,6 +200,7 @@ Stonekeep odróżnia trzy rzeczy: **maskowanie** (część wartości zostaje), *
 zawsze ten sam skrót, więc to nadal mogą być dane osobowe) i **usunięcie** pola (wtedy ścieżki nie ma).
 O każdym polu raport mówi, skąd wiadomo, że to dane osobowe: z mapy danych, z nazwy pola czy ze znanej
 funkcji platformy.
+
 
 ## Gdzie kończy się to, co da się ustalić
 
