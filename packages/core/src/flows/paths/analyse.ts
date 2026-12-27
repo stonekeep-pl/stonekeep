@@ -1,6 +1,6 @@
 /**
  * `stonekeep flows`, version 2: possible paths of personal data in the code of a project, across
- * functions and files, in TypeScript, JavaScript and PHP. Files are read as text. Nothing of the
+ * functions and files, in TypeScript, JavaScript, PHP and Python. Files are read as text. Nothing of the
  * project is executed, installed or sent anywhere.
  */
 import { readFileSync, realpathSync, statSync } from 'node:fs';

@@ -397,7 +397,7 @@ otworzy, a polecenie powie, kto według niego odpowiedział.
 - Scenariuszy automatyzacji innych niż n8n i Make, plików Kubernetes i ustawień w panelu hostingu:
   [Dane, które wychodzą obok kodu](#dane-które-wychodzą-obok-kodu).
 - Kodu bez sekcji [`flows`](flows.md) w konfiguracji (chyba że projekt nie ma schematu bazy), innych języków niż TypeScript,
-  JavaScript i PHP oraz kodu bibliotek.
+  JavaScript, PHP i Python oraz kodu bibliotek.
 - Czy funkcja maskująca spoza projektu naprawdę coś zakrywa. Maskowanie napisane w projekcie Stonekeep czyta: numer
   z zakrytą każdą cyfrą nie jest ścieżką, a wartość, z której ucięto najwyżej trzy znaki, idzie jako cała. Zasady są
   w [flows.md](flows.md#co-jest-śledzone).

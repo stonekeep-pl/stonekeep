@@ -1246,7 +1246,7 @@ async function codeTransfers(
         ...besideNote(besideRead),
         {
           kind: 'code',
-          text: `Kod: przeczytane pliki TypeScript, JavaScript i PHP: ${filesRead}, razem z przekazaniami między funkcjami i plikami. Innych języków ani kodu bibliotek nie sprawdzono.${changed.some((f) => isComponentFile(f.path)) ? ' Z komponentów Vue, Svelte i Astro przeczytano tylko skrypt w TypeScript.' : ''}`,
+          text: `Kod: przeczytane pliki TypeScript, JavaScript, PHP i Python: ${filesRead}, razem z przekazaniami między funkcjami i plikami. Innych języków ani kodu bibliotek nie sprawdzono.${changed.some((f) => isComponentFile(f.path)) ? ' Z komponentów Vue, Svelte i Astro przeczytano tylko skrypt w TypeScript.' : ''}`,
           isNew: false,
         },
       ],

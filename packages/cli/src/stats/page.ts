@@ -415,10 +415,10 @@ function projectView(p: ProjectStats, program: string, asOf: string): string {
   const recipients = isMissing(p.recipients)
     ? missing(p.recipients) +
       (p.recipients.why === NO_CODE
-        ? '<p class="zrodlo">Program czyta kod TypeScript, JavaScript i PHP, gdy projekt ma sekcję flows w stonekeep.config.json. Tu takiego kodu nie ma albo tej sekcji brakuje. To, co wpisano w rejestrze czynności, jest niżej; to deklaracja, a nie to, co robi kod.</p>'
+        ? '<p class="zrodlo">Program czyta kod TypeScript, JavaScript, PHP i Python, gdy projekt ma sekcję flows w stonekeep.config.json. Tu takiego kodu nie ma albo tej sekcji brakuje. To, co wpisano w rejestrze czynności, jest niżej; to deklaracja, a nie to, co robi kod.</p>'
         : '')
     : p.recipients.length === 0
-      ? '<p>W dzisiejszym kodzie program nie znalazł drogi, którą pole z danymi osobowymi trafia do odbiorcy. Czyta TypeScript, JavaScript i PHP; innych języków ani kodu bibliotek nie.</p>'
+      ? '<p>W dzisiejszym kodzie program nie znalazł drogi, którą pole z danymi osobowymi trafia do odbiorcy. Czyta TypeScript, JavaScript, PHP i Python; innych języków ani kodu bibliotek nie.</p>'
       : `${
           p.codeFiles === 0
             ? '<p class="uciete"><b>Kodu program nie czytał.</b> Projekt nie ma kodu w języku, który program czyta (TypeScript, JavaScript, PHP), albo nie ma sekcji flows w stonekeep.config.json. Odbiorcy poniżej są więc tylko wpisani w decyzjach: tak ktoś zapisał, a dokąd dane wychodzą w kodzie, nie wiadomo.</p>'
@@ -437,7 +437,7 @@ function projectView(p: ProjectStats, program: string, asOf: string): string {
           .join('')}</tbody></table><p class="zrodlo"><b>Skąd te liczby:</b> ${
           p.codeFiles === 0
             ? 'odbiorcy wpisani w decyzjach, w plikach projektu na dziś; plików kodu przeczytanych: 0.'
-            : `drogi w kodzie i odbiorcy wpisani w decyzjach, w plikach projektu na dziś; plików kodu przeczytanych: ${p.codeFiles ?? 0} (TypeScript, JavaScript i PHP, innych języków program nie czyta). Droga w kodzie nie dowodzi, że dane wysłano.`
+            : `drogi w kodzie i odbiorcy wpisani w decyzjach, w plikach projektu na dziś; plików kodu przeczytanych: ${p.codeFiles ?? 0} (TypeScript, JavaScript, PHP i Python, innych języków program nie czyta). Droga w kodzie nie dowodzi, że dane wysłano.`
         } „Ponownie” znaczy, że odbiorca dostawał dane, w jednej z wersji przestał dostawać jakiekolwiek, a potem znów je dostaje; taki odbiorca jest liczony jako nowy w okresie, na którego początku nic nie dostawał.</p>`;
   const panel: PanelData = {
     view: p.id,
