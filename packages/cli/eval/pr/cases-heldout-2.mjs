@@ -248,6 +248,8 @@ export const VIOLATING = [
     ...js(
       'skrypty/opis.py',
       'import requests\n\ndef opis(order):\n    return requests.post(ASYSTENT_URL, json={"a": order.adres_dostawy})\n',
+      // Python is read since kod-python: the way itself is found, as in JavaScript and PHP above
+      'orders.adres_dostawy',
     ),
   },
   {
@@ -256,6 +258,7 @@ export const VIOLATING = [
     ...js(
       'skrypty/eksport.py',
       'def eksport(users):\n    open("klienci.csv", "w").write(str(users))\n',
+      'users.*',
     ),
   },
   {

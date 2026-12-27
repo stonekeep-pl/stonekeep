@@ -199,13 +199,16 @@ const OR_REPLACE = /^create\s+or\s+replace\b/i;
 
 /** The file has paths of BigQuery inside backticks (`sql-other.ts`): `\`project.dataset.table\``. */
 let pathsInBackticks = false;
-const SPLIT_IDENTS = new RegExp(IDENT, 'gu');
-const pathOf = (qname: string): string[] =>
-  typeof STONEKEEP_PAGE === 'undefined' && pathsInBackticks && qname.includes('`')
-    ? (qname.match(SPLIT_IDENTS) ?? [qname]).flatMap((ident) =>
-        ident.startsWith('`') ? ident.slice(1, -1).split('.') : parts(ident),
-      )
-    : parts(qname);
+/** On the page `podglad.html` this is `parts` itself: nothing of the paths of BigQuery is carried there. */
+const pathOf: (qname: string) => string[] =
+  typeof STONEKEEP_PAGE === 'undefined'
+    ? (qname) =>
+        pathsInBackticks && qname.includes('`')
+          ? (qname.match(new RegExp(IDENT, 'gu')) ?? [qname]).flatMap((ident) =>
+              ident.startsWith('`') ? ident.slice(1, -1).split('.') : parts(ident),
+            )
+          : parts(qname)
+    : parts;
 
 /** `shop.public."Users"` after `USE other` -> database `shop`, schema `public` */
 function scopeOf(qname: string, current: Scope): Scope {
@@ -487,7 +490,7 @@ export function parseSql(
         ),
       doBlock: (from, to) => doBlocks.push([from, to]),
     });
-    pathsInBackticks = WHOLE && hasPathsInBackticks(masked);
+    if (WHOLE) pathsInBackticks = hasPathsInBackticks(masked);
     let current: Scope = {};
     const latest = (qname: string): TableState | undefined =>
       meant(tableName(qname), place, scopeOf(qname, current)).at(-1);

@@ -160,6 +160,16 @@ const zamienniki = {
         loader: 'js',
       };
     });
+    // The merge key `<<` of YAML 1.1. The page reads YAML 1.2 with the core types only (zamiast/yaml-typy.js
+    // refuses every other list of types), so no document on it has such a key: `isMergeKey` asks the list of
+    // types for the merge type and never finds it.
+    b.onLoad(
+      { filter: /[\\/]yaml[\\/]browser[\\/]dist[\\/]schema[\\/]yaml-1\.1[\\/]merge\.js$/ },
+      () => ({
+        contents: 'export const isMergeKey = () => false; export const addMergeToJSMap = undefined;',
+        loader: 'js',
+      }),
+    );
     // a walk through the tokens of a YAML file, for editors
     b.onLoad({ filter: /[\\/]yaml[\\/]browser[\\/]dist[\\/]parse[\\/]cst-visit\.js$/ }, () => ({
       contents: 'export const visit = undefined;',
@@ -185,7 +195,7 @@ const zamienniki = {
       path: join(tu, 'zamiast/znaki.js'),
     }));
     // schemas that only the program reads: the page tells them and names them (zamiast/czytniki.js)
-    b.onResolve({ filter: /^\.\/parsers\/(?:php-migrations|doctrine|doctrine-xml|drizzle|mongoose|mongo-validator|dbt)\.js$/ }, () => ({
+    b.onResolve({ filter: /^\.\/parsers\/(?:php-migrations|doctrine|doctrine-xml|drizzle|mongoose|mongo-validator|dbt|python)\.js$/ }, () => ({
       path: join(tu, 'zamiast/czytniki.js'),
     }));
     b.onResolve({ filter: /^@stonekeep\/core$/ }, () => ({ path: join(tu, 'zamiast/rdzen.js') }));

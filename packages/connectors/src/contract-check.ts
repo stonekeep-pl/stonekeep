@@ -16,6 +16,12 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { ASSUMPTIONS } from './assumptions.js';
+import {
+  BUILTIN_DEFINITIONS,
+  SERVICE_MODULES,
+  fieldAt,
+  type ServiceDefinition,
+} from './defined/index.js';
 import { HttpClient, HttpError, type HttpClientOptions, type HttpRequest } from './http.js';
 
 export type Seen = 'seen' | 'differs' | 'not_checked';
@@ -33,7 +39,8 @@ export interface ContractResult {
   host: string | null;
   /** Whether the record made by this run is gone again. Null: no record was made. */
   cleanedUp: boolean | null;
-  assumptions: { id: string; result: Seen; note?: string }[];
+  /** `readAs`: whether the documentation behind it was seen in its literal text or in a summary. */
+  assumptions: { id: string; result: Seen; note?: string; readAs?: 'raw' | 'summary' }[];
 }
 
 export interface ContractCheckInfo {
@@ -719,7 +726,197 @@ const baselinker: Check = {
   },
 };
 
+// ------------------------------------------------- services described by data
+
+/**
+ * Which assumptions the three reads of `definedCheck` can show: the key is taken, the account is
+ * named, and a search for an address that nobody has ends in the documented "nothing".
+ */
+const DEFINED_MARKS: Readonly<
+  Record<string, { key: string[]; account: string[]; nothing: string[] }>
+> = {
+  brevo: { key: ['auth'], account: ['account'], nothing: ['find_404'] },
+  mailerlite: { key: ['auth', 'check'], account: [], nothing: [] },
+  freshdesk: { key: ['auth'], account: ['account'], nothing: [] },
+  pipedrive: { key: ['auth', 'host'], account: ['account'], nothing: [] },
+  woocommerce: { key: ['auth', 'host', 'check'], account: [], nothing: [] },
+};
+
+/**
+ * Reads only: these services erase nothing in the program, so the check makes no record either. It
+ * asks what the program asks first: the key, the account, and a search for an invented address.
+ * None of these services has a sandbox, so the owner says that the account is a test one.
+ */
+function definedCheck(d: ServiceDefinition): Check {
+  const id = d.id.toUpperCase().replace(/[^A-Z0-9]/g, '_');
+  const settings = Object.keys(d.settings);
+  const second = (d.auth.kind === 'basic' && d.auth.second) || d.auth.kind === 'token';
+  const name = (part: string): string => `${PREFIX}${id}_${part.toUpperCase()}`;
+  return {
+    provider: d.id,
+    env: [name('key'), ...(second ? [name('secret')] : []), ...settings.map(name), name('account')],
+    accountPl: `${d.labelPl} nie ma sandboksu. Potrzebne jest osobne konto testowe i jego klucz API; że to konto testowe, potwierdzasz sam, wpisując ${name('account')}=test. Sprawdzenie tylko czyta: klucz, konto i wyszukanie zmyślonego adresu. Niczego nie tworzy i niczego nie usuwa.`,
+    async run(run, env, options) {
+      const v = need(env, this.env);
+      if (v[`${id}_ACCOUNT`] !== 'test')
+        throw new Refused(
+          `${name('account')} musi mieć wartość test: tak potwierdzasz, że klucz jest z konta testowego`,
+        );
+      const values = Object.fromEntries(
+        settings.map((s) => [s, v[`${id}_${s.toUpperCase()}`] ?? '']),
+      );
+      for (const [s, value] of Object.entries(values))
+        if (!/^[a-z0-9][a-z0-9.-]{0,252}$/.test(value))
+          throw new Refused(`${name(s)} nie jest nazwą (małe litery, cyfry, kropki i myślniki)`);
+      const host = d.host.replace(/\{(\w+)\}/g, (_, s: string) => values[s] ?? '');
+      const base = options.standInBaseUrl ?? `https://${host}`;
+      const key = v[`${id}_KEY`] ?? '';
+      const auth = d.auth;
+      const secret = v[`${id}_SECRET`] ?? '';
+      const basic = (user: string, password: string): string =>
+        `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}`;
+      let header: Record<string, string> =
+        auth.kind === 'header'
+          ? { [auth.header.toLowerCase()]: auth.format.replace('{secret}', key) }
+          : auth.kind === 'basic'
+            ? { authorization: basic(key, auth.second ? secret : (auth.password ?? '')) }
+            : {};
+      const get = run.client(base, () => ({
+        ...header,
+        ...d.headers,
+        accept: d.accept ?? 'application/json',
+      }));
+      const marks = DEFINED_MARKS[d.id] ??
+        SERVICE_MODULES.find((m) => m.definition.id === d.id)?.marks ?? {
+          key: [],
+          account: [],
+          nothing: [],
+        };
+      const params = (path: string, more: Record<string, string> = {}): Record<string, string> =>
+        Object.fromEntries(
+          [...path.matchAll(/\{(\w+)\}/g)].map(([, n = '']) => [
+            n,
+            { ...values, ...more }[n] ?? '',
+          ]),
+        );
+
+      if (auth.kind === 'token') {
+        const both = { [auth.names.id]: key, [auth.names.secret]: secret };
+        const t = await get({
+          method: 'POST',
+          path: auth.path,
+          params: params(auth.path),
+          noAuth: true,
+          readsOnly: true,
+          headers: {
+            accept: 'application/json',
+            ...(auth.send === 'basic' ? { authorization: basic(key, secret) } : {}),
+          },
+          ...(auth.send === 'json'
+            ? { json: { ...auth.fields, ...both } }
+            : { form: { ...auth.fields, ...(auth.send === 'form' ? both : {}) } }),
+        });
+        const token = fieldAt(t.body, auth.tokenAt);
+        if (t.status < 200 || t.status > 299 || typeof token !== 'string' || token === '') {
+          for (const mark of marks.key) run.mark(mark, false, http(t));
+          return base;
+        }
+        header = { authorization: `Bearer ${token}` };
+      }
+
+      const first = await get({
+        method: 'GET',
+        path: d.check.path,
+        params: params(d.check.path),
+        query: d.check.query,
+      });
+      const taken = first.status === 200 && typeof first.body === 'object' && first.body !== null;
+      for (const mark of marks.key) run.mark(mark, taken, http(first));
+      if (!taken) return base;
+
+      if (d.account !== undefined) {
+        const a = await get({
+          method: 'GET',
+          path: d.account.path,
+          params: params(d.account.path),
+          query: d.account.query,
+        });
+        const named = a.status === 200 && !empty(fieldAt(a.body, d.account.idAt));
+        for (const mark of marks.account) run.mark(mark, named, http(a));
+      }
+
+      // Nobody has this address, so no record of anybody is read.
+      const f = d.record.find;
+      // No Polish number starts with 0, so nobody has this one either.
+      const email =
+        f.by === 'phone'
+          ? `+48000${(parseInt(run.tag.slice(0, 8), 16) % 1_000_000).toString().padStart(6, '0')}`
+          : inventedEmail(env, run.tag);
+      const query = Object.fromEntries(
+        Object.entries(f.query).map(([k, q]) => [
+          k,
+          typeof q === 'string' ? q.replaceAll('{value}', email) : q,
+        ]),
+      );
+      const size = f.paging === undefined ? {} : { [f.paging.sizeParam]: f.paging.size };
+      const fill = (x: unknown): unknown =>
+        typeof x === 'string'
+          ? x.replaceAll('{value}', email)
+          : Array.isArray(x)
+            ? x.map(fill)
+            : typeof x === 'object' && x !== null
+              ? Object.fromEntries(Object.entries(x).map(([k, one]) => [k, fill(one)]))
+              : x;
+      const found = await get({
+        method: f.method,
+        path: f.path,
+        params: params(f.path, { value: email }),
+        query: f.pagingIn === 'query' ? { ...query, ...size } : query,
+        ...(f.body === undefined
+          ? {}
+          : {
+              json:
+                f.pagingIn !== 'body'
+                  ? fill(f.body)
+                  : f.pagingAt === undefined
+                    ? { ...(fill(f.body) as Record<string, unknown>), ...size }
+                    : {
+                        ...(fill(f.body) as Record<string, unknown>),
+                        [f.pagingAt]: {
+                          ...obj((fill(f.body) as Record<string, unknown>)[f.pagingAt]),
+                          ...size,
+                        },
+                      },
+              readsOnly: true,
+            }),
+      });
+      const rows = fieldAt(found.body, f.rowsAt);
+      const nothing =
+        f.result === 'one'
+          ? found.status === 404
+          : f.nothing !== undefined
+            ? String(fieldAt(found.body, f.nothing.at)) === String(f.nothing.code)
+            : (f.notFound !== undefined && found.status === 404) ||
+              (found.status === 200 &&
+                (f.rowsKeyed
+                  ? typeof rows === 'object' &&
+                    rows !== null &&
+                    !Array.isArray(rows) &&
+                    Object.values(rows).every((v) => fieldAt(v, f.rowAt) === undefined)
+                  : Array.isArray(rows) && rows.length === 0));
+      for (const mark of marks.nothing) run.mark(mark, nothing, http(found));
+      // The search itself is an assumption of every one of them.
+      const searchId = ASSUMPTIONS[d.id]?.find(
+        (a) => a.id === 'find_by_email' || a.id === 'find_by_phone' || a.id === 'search',
+      )?.id;
+      if (searchId !== undefined && !nothing) run.mark(searchId, false, http(found));
+      return base;
+    },
+  };
+}
+
 const CHECKS: readonly Check[] = [
+  ...BUILTIN_DEFINITIONS.map(definedCheck),
   baselinker,
   stripe,
   auth0,
@@ -746,6 +943,7 @@ export async function runContractCheck(
     (ASSUMPTIONS[provider] ?? []).map((a) => ({
       id: a.id,
       ...(run?.marks.get(a.id) ?? { result: 'not_checked' as const }),
+      ...(a.seenIn === undefined ? {} : { readAs: a.seenIn }),
     }));
   const nothing = (reasonPl: string): ContractResult => ({
     ...{ version: 1, provider, date, checked: false, reasonPl },

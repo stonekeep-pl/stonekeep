@@ -15,6 +15,8 @@ import { DECLARATIONS } from './files.js';
 import { ADDRESS_PROPS, OPENED } from './exits.js';
 import { own } from './own.js';
 import type ts from 'typescript';
+import { regexSays } from './cuts.js';
+import { unusedInSource } from './unused.js';
 import { FlowBudgetError } from '../internal.js';
 import type { TypeScript } from '../internal.js';
 import type { FlowConfigWarning } from '../types.js';
@@ -618,6 +620,8 @@ class FileLowering {
   private readonly pendingBases: { cls: Cls; file: string; name: string }[] = [];
   private pendingHints: PendingHint[] = [];
   private readonly exportsSym: string;
+  /** Functions and private methods of this file that nothing names. */
+  private readonly unused: ReadonlySet<ts.Node>;
   private counter = 0;
 
   constructor(
@@ -634,6 +638,7 @@ class FileLowering {
     this.lang = /\.[cm]?tsx?$/.test(compiled(info.file)) ? 'ts' : 'js';
     this.starts = info.source.getLineStarts();
     this.exportsSym = `exports:${info.file}`;
+    this.unused = unusedInSource(options.ts, info.source, info.file);
   }
 
   run(): void {
@@ -1051,6 +1056,7 @@ class FileLowering {
       entry: extra.entry ?? (parent.module === true && extra.cls === undefined ? true : undefined),
     };
     if (extra.cls === undefined) fn.cls = undefined;
+    if (this.unused.has(node)) fn.unused = true;
     this.options.program.fns.set(id, fn);
     this.stack.push(fn);
     const route =
@@ -1190,6 +1196,9 @@ class FileLowering {
         const key = propertyName(ts, m.name);
         if (key === undefined) continue;
         const field: Cls['fields'][number] = { name: key, isStatic };
+        const isReadonly =
+          ts.getModifiers(m)?.some((x) => x.kind === ts.SyntaxKind.ReadonlyKeyword) === true;
+        if (isStatic && isReadonly) field.isConst = true;
         if (m.initializer) field.value = this.expr(m.initializer, key);
         else
           this.typeHint(m.type, (hint) => {
@@ -1467,7 +1476,9 @@ class FileLowering {
         ? this.withType({ k: 'lit', pos: this.pos(d), ambient: true }, d.type)
         : undefined;
     if (value?.k === 'class' && name !== undefined) this.info.exports.set(name, { cls: value.cls });
-    out.push({ k: 'let', pos: this.pos(d), pattern, value });
+    const isConst =
+      ts.isVariableDeclarationList(d.parent) && (d.parent.flags & ts.NodeFlags.Const) !== 0;
+    out.push({ k: 'let', pos: this.pos(d), pattern, value, ...(isConst && { isConst }) });
   }
 
   private forEach(s: ts.ForOfStatement | ts.ForInStatement, pos: Pos, out: Stmt[]): void {
@@ -1509,11 +1520,14 @@ class FileLowering {
     this.options.tick();
     const pos = this.pos(node);
     if (ts.isIdentifier(node)) return this.identifier(node);
+    if (node.kind === ts.SyntaxKind.TrueKeyword || node.kind === ts.SyntaxKind.FalseKeyword)
+      return { k: 'lit', pos, truth: node.kind === ts.SyntaxKind.TrueKeyword };
     if (ts.isStringLiteralLike(node))
       return {
         k: 'lit',
         pos,
         ...literalFacts(node.text),
+        ...(node.text === '@' && { says: 'at' as const }),
         ...(/^\.{0,2}\//.test(node.text) && { start: node.text.slice(0, 4) }),
       };
     if (ts.isNumericLiteral(node)) {
@@ -1593,6 +1607,10 @@ class FileLowering {
       ts.isSatisfiesExpression(node)
     )
       return this.expr(node.expression, name, exportName);
+    if (ts.isAsExpression(node) && ts.isConstTypeReference(node.type)) {
+      const inner = this.expr(node.expression, name);
+      return inner.k === 'obj' ? { ...inner, frozen: true } : inner;
+    }
     if (ts.isAsExpression(node) || ts.isTypeAssertionExpression(node))
       return this.ofQueriedTable(
         this.withType(this.expr(node.expression, name), node.type),
@@ -1614,7 +1632,8 @@ class FileLowering {
     }
     if (ts.isPrefixUnaryExpression(node)) {
       const x = this.expr(node.operand);
-      if (node.operator === ts.SyntaxKind.ExclamationToken) return { k: 'bool', pos, parts: [x] };
+      if (node.operator === ts.SyntaxKind.ExclamationToken)
+        return { k: 'bool', pos, parts: [x], not: true };
       if (node.operator === ts.SyntaxKind.MinusToken && x.k === 'lit' && x.num !== undefined)
         return { k: 'lit', pos, num: -x.num };
       return { k: 'arith', pos, parts: [x] };
@@ -1624,7 +1643,8 @@ class FileLowering {
     if (node.kind === ts.SyntaxKind.ThisKeyword)
       return { k: 'this', pos, cls: this.classes[this.classes.length - 1] };
     if (node.kind === ts.SyntaxKind.NullKeyword) return { k: 'lit', pos, nullish: true };
-    if (ts.isRegularExpressionLiteral(node)) return { k: 'lit', pos, regex: true };
+    if (ts.isRegularExpressionLiteral(node))
+      return { k: 'lit', pos, regex: true, says: regexSays(node.text) };
     if (ts.isTypeOfExpression(node) || ts.isVoidExpression(node) || ts.isDeleteExpression(node))
       return { k: 'bool', pos, parts: [this.expr(node.expression)] };
     if (ts.isClassExpression(node)) return { k: 'class', pos, cls: this.lowerClass(node) };

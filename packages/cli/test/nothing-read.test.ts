@@ -12,12 +12,12 @@ afterAll(() => {
 
 const PROJECTS: Record<string, Record<string, string>> = {
   'an empty folder': {},
-  'Django models': {
-    'app/models.py':
-      'from django.db import models\nclass User(models.Model):\n    pesel = models.CharField(max_length=11)\n',
+  // Django stood here until its models were read (schema-python.test.ts in core); Rails is still not read
+  'Rails schema': {
+    'db/schema.rb': 'create_table "users" do |t|\n  t.string "pesel"\nend\n',
   },
-  'Django next to JSON and YAML that are no schema': {
-    'app/models.py': 'class User(models.Model):\n    pesel = models.CharField(max_length=11)\n',
+  'Rails next to JSON and YAML that are no schema': {
+    'db/schema.rb': 'create_table "users" do |t|\n  t.string "pesel"\nend\n',
     'docker-compose.yml': 'services:\n  db:\n    image: postgres:16\n',
     'settings.json': '{"debug": true}',
   },
@@ -89,6 +89,19 @@ describe.each(Object.entries(PROJECTS))('%s', (_name, files) => {
     expect(r.stderr).toContain('Nie odczytano żadnego schematu');
     for (const f of [MAP, 'stonekeep.config.json', 'stonekeep.ropa.yaml'])
       expect(existsSync(join(dir, f))).toBe(false);
+  });
+});
+
+describe('Django models', () => {
+  it('are read: the scan finds the field and writes the map', async () => {
+    const dir = project({
+      'app/models.py':
+        'from django.db import models\nclass User(models.Model):\n    pesel = models.CharField(max_length=11)\n',
+    });
+    const r = await run(['scan', dir]);
+    expect(r.code).toBe(EXIT_OK);
+    const map = JSON.parse(readFileSync(join(dir, MAP), 'utf8')) as { fields: { id: string }[] };
+    expect(map.fields.map((f) => f.id)).toEqual(['app_user.pesel']);
   });
 });
 

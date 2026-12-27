@@ -88,3 +88,10 @@ export const sqliteSeenPl = (signs: readonly string[]): string =>
   `W projekcie widać bazę SQLite (${signs.join(', ')}). Z plikiem SQLite program czyta dane osoby, robi ich kopię i pokazuje plan usunięcia albo anonimizacji; samego pliku jeszcze nie zmienia. W stonekeep.connector.yaml wpisz „connector: sqlite”, a zmienna z connection.urlEnv ma zawierać ścieżkę pliku. Opis: https://github.com/stonekeep-pl/stonekeep/blob/main/packages/docs/sqlite.md`;
 export const sqliteSeenEn = (signs: readonly string[]): string =>
   `The project seems to use SQLite (${signs.join(', ')}). With an SQLite file the program reads the data of a person, makes a copy of it and shows the plan of a deletion or anonymization; it does not change the file yet. Write "connector: sqlite" in stonekeep.connector.yaml, and let the variable of connection.urlEnv hold the path of the file. More: https://github.com/stonekeep-pl/stonekeep/blob/main/packages/docs/sqlite.md`;
+
+/**
+ * Said with every plan of a deletion on SQLite: a later change of the file would take the rows away and leave
+ * their bytes. `secure_delete` is off in both drivers, and the program runs no VACUUM and no checkpoint.
+ */
+export const SQLITE_BYTES_STAY_PL =
+  'usunięcie wiersza z pliku SQLite nie wymazuje jego bajtów. Zostają w wolnych stronach pliku i w pliku WAL, dopóki ktoś nie wykona VACUUM i punktu kontrolnego (secure_delete jest wyłączone). Program tego nie robi i nie zrobi także wtedy, gdy zmiana pliku zostanie udostępniona: trzeba to będzie wykonać osobno.';

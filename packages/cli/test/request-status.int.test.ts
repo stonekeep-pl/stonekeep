@@ -129,6 +129,59 @@ describe('stonekeep delete: request status', () => {
     expect(closed.code).toBe(0);
   });
 
+  it('with MongoDB configured beside the database the same run never reads as closable', async () => {
+    const mongoYaml = join(dir, 'stonekeep.mongo.yaml');
+    writeFileSync(mongoYaml, 'version: 1\n');
+    try {
+      const argv = [
+        'delete',
+        '--subject',
+        '1',
+        '--apply',
+        '--require-closable',
+        '-o',
+        'z-mongo.json',
+      ];
+      const r = await run(APPROVAL, argv);
+      expect(r.code).toBe(EXIT_NOT_CLOSABLE);
+      expect(r.stdout).not.toContain('Wniosek można zamknąć');
+      expect(r.stdout).toContain('Wniosek: Wniosku nie można jeszcze zamknąć');
+      expect(r.stdout).toContain('MongoDB: w tym folderze jest stonekeep.mongo.yaml');
+      expect(r.stdout).toContain('nie sprawdzono na prawdziwym serwerze');
+      // The saved report, judged again: the same, in words and as JSON.
+      const again = await main(['request-status', 'z-mongo.json'], {
+        stdout: () => undefined,
+        stderr: () => undefined,
+        cwd: dir,
+        env: {},
+      });
+      expect(again).toBe(4);
+      let out = '';
+      await main(['request-status', 'z-mongo.json', '--json'], {
+        stdout: (t) => (out += t),
+        stderr: () => undefined,
+        cwd: dir,
+        env: {},
+      });
+      expect(JSON.parse(out)).toMatchObject({
+        canConfirm: false,
+        decision: 'open',
+        mongodb: { covered: false, checked: 'nie sprawdzono na prawdziwym serwerze' },
+      });
+      // Without the file the saved report closes, as it did before.
+      rmSync(mongoYaml);
+      const plain = await main(['request-status', 'z-mongo.json'], {
+        stdout: () => undefined,
+        stderr: () => undefined,
+        cwd: dir,
+        env: {},
+      });
+      expect(plain).toBe(0);
+    } finally {
+      rmSync(mongoYaml, { force: true });
+    }
+  });
+
   it('database OK + Przelewy24: 0 by default, 4 with the flag', async () => {
     const args = ['delete', '--subject', '1', '--apply'];
     const plain = await run(APPROVAL + P24, args);

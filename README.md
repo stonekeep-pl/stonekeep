@@ -14,7 +14,7 @@ What's included:
 
 | Stage | Capability                                                                                                                                                                                                                                   | Docs                                         |
 | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| 1     | **Scanner and CI check.** Find PII fields in SQL, Prisma, TypeORM, Laravel migrations, Doctrine entities, Drizzle and JSON/OpenAPI schemas, and block unmapped PII in pull requests                                                          | below                                        |
+| 1     | **Scanner and CI check.** Find PII fields in SQL, Prisma, TypeORM, Laravel migrations, Doctrine entities, Drizzle, Django, SQLAlchemy and JSON/OpenAPI schemas, and block unmapped PII in pull requests                                      | below                                        |
 | 2     | **Data engine.** Export, delete or anonymize one person's data in Postgres, honouring retention rules; mask production into staging                                                                                                          | [engine.md](packages/docs/engine.md)         |
 | 3     | **SaaS connectors.** Stripe, Auth0, PayU, Przelewy24, Mailchimp, GetResponse and Fakturownia plugins with secret references and 429 retries. `stonekeep delete` runs the database and every SaaS connector in parallel and prints one report | [connectors.md](packages/docs/connectors.md) |
 | 4     | **Consent.** A tamper-evident SQLite consent ledger, verifiable evidence exports and an erasure hook, plus a React SDK (`useConsent`, `<ConsentBanner>`)                                                                                     | [consent.md](packages/docs/consent.md)       |
@@ -51,19 +51,21 @@ not part of this repository (see [stonekeep.pl](https://stonekeep.pl)).
 
 ## Supported sources
 
-| Source             | Files                                         | Notes                                                                                                                                                                        |
-| ------------------ | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| SQL migrations     | `**/*.sql`                                    | Replays `CREATE TABLE`, `ALTER TABLE ADD/DROP/RENAME/CHANGE`, `DROP TABLE` in natural file order; also T-SQL scripts of SQL Server, SQLite dumps, Snowflake and BigQuery DDL |
-| Prisma             | `**/*.prisma`                                 | Models, `@map`; composite types (MongoDB) under the field of the model, `Klient.adres.ulica`; relation fields are skipped                                                    |
-| TypeORM            | `**/*.ts` containing `@Entity(`               | `@Column` family decorators, `name` and `type` options                                                                                                                       |
-| Laravel migrations | `**/*.php` with `Schema::` calls              | Replays `up()`: `Schema::create/table/rename/drop`, Blueprint columns, keys, `DB::statement` SQL                                                                             |
-| Doctrine ORM       | `**/*.php` mapped with `Doctrine\ORM\Mapping` | Entities with attributes, annotations or XML mappings (`*.orm.xml`): `Column`, `Table`, `ManyToOne`, `Embedded`, mapped parents and traits; migrations with `addSql`         |
-| Drizzle            | `**/*.ts` that import `drizzle-orm/*-core`    | `pgTable`, `mysqlTable`, `sqliteTable`, `singlestoreTable`, `pgSchema().table`: columns with types, keys, references, shared columns spread into tables                      |
-| JSON Schema        | `**/*.json`, `**/*.y{a,}ml`                   | `properties`, `$defs`/`definitions`, nested objects and arrays, `format`                                                                                                     |
-| OpenAPI / Swagger  | `**/*.json`, `**/*.y{a,}ml`                   | `components.schemas` (v3) and `definitions` (v2)                                                                                                                             |
-| dbt                | `**/*.y{a,}ml` with `models:` or `sources:`   | Columns that a properties file describes, of models, sources, seeds and snapshots, with `data_type` and descriptions                                                         |
-| Mongoose           | `.js`/`.ts` in schema folders naming mongoose | Nested objects, arrays, sub-schemas, `ref`, `timestamps`, the model name; what the text does not fix is named                                                                |
-| MongoDB validators | scripts, `.mongodb` playgrounds, JSON         | `$jsonSchema` of `createCollection` and `collMod`, with `bsonType`                                                                                                           |
+| Source                        | Files                                                                               | Notes                                                                                                                                                                        |
+| ----------------------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SQL migrations                | `**/*.sql`                                                                          | Replays `CREATE TABLE`, `ALTER TABLE ADD/DROP/RENAME/CHANGE`, `DROP TABLE` in natural file order; also T-SQL scripts of SQL Server, SQLite dumps, Snowflake and BigQuery DDL |
+| Prisma                        | `**/*.prisma`                                                                       | Models, `@map`; composite types (MongoDB) under the field of the model, `Klient.adres.ulica`; relation fields are skipped                                                    |
+| TypeORM                       | `**/*.ts` containing `@Entity(`                                                     | `@Column` family decorators, `name` and `type` options                                                                                                                       |
+| Laravel migrations            | `**/*.php` with `Schema::` calls                                                    | Replays `up()`: `Schema::create/table/rename/drop`, Blueprint columns, keys, `DB::statement` SQL                                                                             |
+| Doctrine ORM                  | `**/*.php` mapped with `Doctrine\ORM\Mapping`                                       | Entities with attributes, annotations or XML mappings (`*.orm.xml`): `Column`, `Table`, `ManyToOne`, `Embedded`, mapped parents and traits; migrations with `addSql`         |
+| Drizzle                       | `**/*.ts` that import `drizzle-orm/*-core`                                          | `pgTable`, `mysqlTable`, `sqliteTable`, `singlestoreTable`, `pgSchema().table`: columns with types, keys, references, shared columns spread into tables                      |
+| Django                        | `**/*.py` with `models.Model` or `migrations.*`                                     | Models with `db_table`, `db_column`, abstract parents and foreign keys; migrations replayed per app in the order of their names                                              |
+| SQLAlchemy, SQLModel, Alembic | `**/*.py` with `__tablename__`, `Column(`, `mapped_column(`, `table=True` or `op.*` | Classes with `Column` or `Mapped` (2.0), Flask-SQLAlchemy, `Table(…)`, SQLModel tables; Alembic `upgrade()` in the order of `down_revision`                                  |
+| JSON Schema                   | `**/*.json`, `**/*.y{a,}ml`                                                         | `properties`, `$defs`/`definitions`, nested objects and arrays, `format`                                                                                                     |
+| OpenAPI / Swagger             | `**/*.json`, `**/*.y{a,}ml`                                                         | `components.schemas` (v3) and `definitions` (v2)                                                                                                                             |
+| dbt                           | `**/*.y{a,}ml` with `models:` or `sources:`                                         | Columns that a properties file describes, of models, sources, seeds and snapshots, with `data_type` and descriptions                                                         |
+| Mongoose                      | `.js`/`.ts` in schema folders naming mongoose                                       | Nested objects, arrays, sub-schemas, `ref`, `timestamps`, the model name; what the text does not fix is named                                                                |
+| MongoDB validators            | scripts, `.mongodb` playgrounds, JSON                                               | `$jsonSchema` of `createCollection` and `collMod`, with `bsonType`                                                                                                           |
 
 The readers of T-SQL, SQLite dumps, Snowflake, BigQuery, dbt, Mongoose, MongoDB validators and Prisma models for
 MongoDB were measured on two sets of invented files each, never on a real project or server. Which database the
@@ -85,6 +87,14 @@ and relations, with the columns of mapped parents, traits and embedded classes. 
 that a property maps, the field of the SQL stays and the property is not listed beside it; the entities
 add what the SQL does not know, and are the whole schema of a project without SQL. A parent, a trait or an embedded class from a package, a mapping in YAML or
 PHP code, an XML mapping with a DOCTYPE, and documents of MongoDB ODM are listed under "not checked".
+
+Schemas written in Python are read as text, with a parser of our own: no Python is run and none has to be
+installed. A table is listed under the name the database has (`sklep_klient` for the model `Klient` of the
+Django app `sklep`, or what `db_table` and `__tablename__` say) and a column under the name of its attribute.
+A table that a model defines is taken from the model; migrations of Django and Alembic give the tables no
+model was read for. `RunSQL`, `RunPython`, `op.execute` and a name made at run time are listed under "not
+checked"; the columns of a parent model from a package are missing. See
+[not-covered.md](packages/docs/not-covered.md).
 
 Tables of Drizzle are read from the text of the schema files: a table under the name the database has, a
 column under its key in the code, with the name of the column beside it. Where the SQL migrations Drizzle wrote lie in the same project, the fields of the SQL
@@ -162,7 +172,7 @@ The result keeps four things apart:
 | Probable              | Recognised by name, type or format, with the reason. Nobody has confirmed it yet    |
 | Confirmed by a person | You set its `category` under `overrides`                                            |
 | Look yourself         | Free text, or a name that does not settle it, in a table about people. Never blocks |
-| Not checked           | A place Stonekeep saw and could not read, such as Django migrations. Never blocks   |
+| Not checked           | A place Stonekeep saw and could not read, such as a Rails schema. Never blocks      |
 
 A field that is in none of these lists was not recognised. That is no proof that it holds no personal
 data. In JSON: `fields`, `reasons`, `toCheck` and `notChecked`.

@@ -65,7 +65,8 @@ import { RECORDS_FILENAME, openRecords, passwordIn } from './records-file.js';
 import { databaseDriver, hasLedger, openConfiguredLedger } from './evidence-commands.js';
 import { printRequestAssessment, reserveRunReport, systemPl } from './request-status-command.js';
 import { noTableRightPl, reasonPl } from './parser-pl.js';
-import { SQLITE_WRITES_REFUSED_PL, sqliteProblemPl } from './sqlite-pl.js';
+import { MONGO_OPEN_PL, keptOpen, mongoOpen } from './mongo-open.js';
+import { SQLITE_BYTES_STAY_PL, SQLITE_WRITES_REFUSED_PL, sqliteProblemPl } from './sqlite-pl.js';
 import { explainLeftRun, leftRuns, startJournal, type NoteMarks } from './run-journal.js';
 import type { Io } from './index.js';
 
@@ -304,7 +305,7 @@ export function printDiscovery(r: DiscoveryResult, io: Io): void {
 }
 
 /**
- * Fields the map knows from entities of Doctrine or tables of Drizzle alone. The commands that work on the database do not
+ * Fields the map knows from entities of Doctrine, tables of Drizzle or models written in Python alone. The commands that work on the database do not
  * take them from the map (an entity says a class and a property, not the table and the column of the
  * database for sure), so the person who runs the command is told.
  */
@@ -315,13 +316,17 @@ export function knownFromEntitiesOnly(
     ids.slice(0, 5).join(', ') + (ids.length > 5 ? ` i ${ids.length - 5} innych` : '');
   const count = (n: number): string => (n === 1 ? 'jedno pole' : `pola (${n})`);
   // The engine takes from the map what a schema of SQL, Prisma or TypeORM says, and nothing else.
-  const ids = fields
-    .filter((f) => f.source === 'doctrine' || f.source === 'drizzle')
-    .map((f) => f.id);
+  const php = fields.filter((f) => f.source === 'doctrine' || f.source === 'drizzle');
+  const python = fields.filter((f) => f.source === 'django' || f.source === 'sqlalchemy');
+  const kindsInCode = [
+    ...(php.length > 0 ? ['encje Doctrine, tabele Drizzle'] : []),
+    ...(python.length > 0 ? ['modele Django, SQLAlchemy i SQLModel'] : []),
+  ].join(', ');
+  const ids = fields.filter((f) => php.includes(f) || python.includes(f)).map((f) => f.id);
   const entities =
     ids.length === 0
       ? ''
-      : `ostrzeżenie: mapa danych zna ${count(ids.length)} tylko ze schematu w kodzie (encje Doctrine, tabele Drizzle): ${list(ids)}. ` +
+      : `ostrzeżenie: mapa danych zna ${count(ids.length)} tylko ze schematu w kodzie (${kindsInCode}): ${list(ids)}. ` +
         'Polecenia działające na bazie nie biorą takich pól z mapy. Kolumny tych tabel rozpoznaję tylko regułami, po nazwach w bazie, ' +
         'więc kolumna opisana tylko komentarzem albo decyzją w mapie może zostać pominięta. ' +
         'Dodaj do projektu migracje albo zrzut schematu SQL i uruchom `stonekeep scan`, a mapa pozna kolumny bazy.\n';
@@ -1449,10 +1454,12 @@ async function runDelete(
         'obejrzyj plan i podaj jego kod w --plan. W skrypcie: pole „plan.code” z wyniku --json.',
     );
 
-  const { consentLedgerStep, createSaasConnectors, runDeletion, withAnswers } =
+  const { consentLedgerStep, createSaasConnectors, ownServiceNoticePl, runDeletion, withAnswers } =
     await import('@stonekeep/connectors');
   const { config, ledgerPath, retentionRulesPath } = ctx.connector;
-  const saas = await createSaasConnectors(config.saas, io.env);
+  const projectDir = dirname(connectorPath);
+  const saas = await createSaasConnectors(config.saas, io.env, { projectDir });
+  for (const line of ownServiceNoticePl(projectDir, saas)) io.stderr(`${line}\n`);
   const retention = retentionFrom(retentionRulesPath, flags, io);
   const dir = dirname(connectorPath);
   const given = parseAcceptedAccounts(flags.acceptAccount);
@@ -1548,9 +1555,16 @@ async function runDelete(
     if (proven.length > 0)
       saveAccounts(dir, Object.fromEntries(proven.map((n) => [n, given[n] ?? ''])));
   };
-  const show = (report: DeletionReport): void => {
+  const sqlite = ctx.connector.config.connector === 'sqlite';
+  // MongoDB beside this database: nothing is deleted there, so this run cannot say that the request is done.
+  const mongoHere = mongoOpen(dirname(connectorPath));
+  const show = (whole: DeletionReport): void => {
+    const report = mongoHere ? { ...whole, request: keptOpen(whole.request) } : whole;
     if (flags.json) {
       io.stdout(`${JSON.stringify(report, null, 2)}\n`);
+      // never inside the JSON: a program reads that
+      if (sqlite && report.dryRun) io.stderr(`uwaga: ${SQLITE_BYTES_STAY_PL}\n`);
+      if (mongoHere) io.stderr(`uwaga: ${MONGO_OPEN_PL}\n`);
       return;
     }
     printDeletionReport(report, io, talk.places.slice(talk.given));
@@ -1561,12 +1575,16 @@ async function runDelete(
     const saved = savedPl(talk);
     if (report.dryRun && saved !== undefined)
       io.stdout(`\nW bazie niczego nie zmieniono. ${saved}\n`);
+    if (sqlite && report.dryRun) io.stdout(`\nUwaga: ${SQLITE_BYTES_STAY_PL}\n`);
+    if (mongoHere) io.stdout(`\n${MONGO_OPEN_PL}\n`);
   };
   const exitCode = (report: DeletionReport): number => {
     if (report.stopped) return EXIT_STOPPED;
     if (report.status === 'partial') return EXIT_PARTIAL;
     if (report.status !== 'completed') return 2;
-    return flags.requireClosable && !report.request.canConfirm ? EXIT_NOT_CLOSABLE : 0;
+    return flags.requireClosable && (!report.request.canConfirm || mongoHere)
+      ? EXIT_NOT_CLOSABLE
+      : 0;
   };
 
   let expectedPlan = flags.plan === undefined ? undefined : planFrom(flags.plan, io);
@@ -1866,7 +1884,9 @@ async function runEngine(command: string, flags: EngineFlags, io: Io): Promise<n
             );
             providers = await copyFromProviders({
               database: copy,
-              saas: await createSaasConnectors(saas, io.env),
+              saas: await createSaasConnectors(saas, io.env, {
+                projectDir: dirname(connectorPath),
+              }),
               subject: await copy.canonicalKey(subject),
               identityOverrides: parseSaasIdentities(flags, io.env),
               known: book.known(),

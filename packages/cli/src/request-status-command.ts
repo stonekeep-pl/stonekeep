@@ -15,7 +15,7 @@ import {
   confirmedPl,
   describeStatePl,
   DECISION_PL,
-  createDefaultRegistry,
+  createProjectRegistry,
   describeNextActionPl,
   systemNamePl,
   judgeRun,
@@ -40,6 +40,7 @@ import {
   type RequestDates,
 } from './request-dates.js';
 import { readRunNote } from './run-journal.js';
+import { MONGO_OPEN_PL, keptOpen, mongoOpen } from './mongo-open.js';
 import type { Io } from './index.js';
 
 const pad = (s: string, n: number): string => s.padEnd(n);
@@ -447,7 +448,7 @@ export function runRequestStatus(file: string, flags: StatusFlags, io: Io): numb
   // Approvals from the connector config are already in the report; they need not be repeated.
   const approvals = decisions.retentionApprovals as unknown as RetentionApproval[];
   const confirmations = decisions.confirmations as unknown as ManualConfirmation[];
-  const capabilities = createDefaultRegistry().listCapabilities();
+  const capabilities = createProjectRegistry(io.cwd).listCapabilities();
   const assess = (a: RetentionApproval[], c: ManualConfirmation[]): RequestAssessment =>
     judgeRun(report, { approvals: a, confirmations: c, capabilities, savedFile: true });
   const request = assess(approvals, confirmations);
@@ -489,12 +490,25 @@ export function runRequestStatus(file: string, flags: StatusFlags, io: Io): numb
     );
     return runRequestStatus(file, { decisions: flags.decisions, json: flags.json }, io);
   }
+  // MongoDB beside this project: the report knows nothing of it, so it cannot say that the request is done.
+  const mongoHere = mongoOpen(io.cwd);
   // The parts of the file were compared with each other, and that is all that can be said about it.
   if (flags.json)
     io.stdout(
       `${JSON.stringify(
         {
           ...request,
+          ...(mongoHere
+            ? {
+                canConfirm: false,
+                decision: 'open',
+                mongodb: {
+                  covered: false,
+                  deletion: 'by_administrator',
+                  checked: 'nie sprawdzono na prawdziwym serwerze',
+                },
+              }
+            : {}),
           manualSteps,
           ...(dates.receivedOn !== undefined ? { receivedOn: dates.receivedOn } : {}),
           ...(dates.extension ? { extension: dates.extension } : {}),
@@ -506,9 +520,16 @@ export function runRequestStatus(file: string, flags: StatusFlags, io: Io): numb
       )}\n`,
     );
   else {
-    printRequestAssessment(request, io, report.id, '', report.connectors);
+    printRequestAssessment(
+      mongoHere ? keptOpen(request) : request,
+      io,
+      report.id,
+      '',
+      report.connectors,
+    );
     printManualRoute(manualSteps, dates.receivedOn, io);
     if (manualSteps.length > 0) printDates(dates, dateProblems, manualSteps, today, io);
+    if (mongoHere) io.stdout(`${MONGO_OPEN_PL}\n`);
     io.stdout(
       'Plik raportu nie jest chroniony przed zmianą: sprawdzono tylko, czy jego części do siebie pasują.\n',
     );
@@ -555,5 +576,5 @@ export function runRequestStatus(file: string, flags: StatusFlags, io: Io): numb
           : `te wpisy z pliku decyzji nie wpływają na ocenę: ${idle.join(', ')}`
       }. Sprawdź nazwy, role, daty, dowody i numer raportu.\n`,
     );
-  return request.canConfirm ? 0 : 4;
+  return request.canConfirm && !mongoHere ? 0 : 4;
 }

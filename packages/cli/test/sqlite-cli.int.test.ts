@@ -14,7 +14,11 @@ import {
   noSqliteModulePl,
 } from '../src/engine-commands.js';
 import { EXIT_ERROR, EXIT_OK, main, type Io } from '../src/index.js';
-import { SQLITE_WRITES_REFUSED_PL, sqliteProblemPl } from '../src/sqlite-pl.js';
+import {
+  SQLITE_BYTES_STAY_PL,
+  SQLITE_WRITES_REFUSED_PL,
+  sqliteProblemPl,
+} from '../src/sqlite-pl.js';
 import { sqliteSigns } from '../src/sqlite-signs.js';
 
 const temps: string[] = [];
@@ -71,6 +75,13 @@ describe('stonekeep on an SQLite file', () => {
       database?: { steps?: { table: string; rows: number }[] };
     };
     expect(JSON.stringify(report)).toMatch(/"table":\s*"orders"/);
+    // A later change would take the rows and leave their bytes: the plan says it now, and never inside the JSON.
+    expect(plan.stdout).toContain(`Uwaga: ${SQLITE_BYTES_STAY_PL}`);
+    expect(SQLITE_BYTES_STAY_PL).toMatch(
+      /nie wymazuje jego bajtów.*VACUUM.*secure_delete jest wyłączone/,
+    );
+    expect(json.stderr).toContain(`uwaga: ${SQLITE_BYTES_STAY_PL}`);
+    expect(json.stdout).not.toContain('VACUUM');
 
     const dry = await run(dir, ['export', '--subject', '1', '--dry-run'], env);
     expect(dry.code).toBe(EXIT_OK);

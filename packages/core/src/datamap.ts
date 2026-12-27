@@ -47,6 +47,8 @@ const datamapSchema = z
             'drizzle',
             'mongoose',
             'dbt',
+            'django',
+            'sqlalchemy',
             'json-schema',
             'openapi',
           ]),

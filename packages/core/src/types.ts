@@ -12,6 +12,8 @@ export type SourceKind =
   | 'drizzle'
   | 'mongoose'
   | 'dbt'
+  | 'django'
+  | 'sqlalchemy'
   | 'json-schema'
   | 'openapi';
 

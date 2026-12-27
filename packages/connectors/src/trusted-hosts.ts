@@ -1,0 +1,72 @@
+/**
+ * Which server an entry of `saas:` may name. The file with the entries lies in the project, so it comes with
+ * a cloned repository. Whoever wrote it could name a server of their own and take a key of this computer, and
+ * the e-mail of the person looked for, already in a dry run. The project alone can therefore choose only an
+ * address of the provider or this computer; another one has to be named outside the project.
+ */
+import { StonekeepError } from '@stonekeep/core';
+
+/** Comma-separated hosts, for a custom domain of Auth0 or an own proxy. */
+export const TRUSTED_HOSTS_VARIABLE = 'STONEKEEP_TRUSTED_HOSTS';
+
+/** `.name`: every host under it. Only what the plugins use themselves. */
+const OF_PROVIDER: ReadonlyMap<string, readonly string[]> = new Map([
+  ['stripe', ['api.stripe.com']],
+  ['auth0', ['.auth0.com']],
+  ['payu', ['secure.payu.com', 'secure.snd.payu.com']],
+  ['przelewy24', ['secure.przelewy24.pl', 'sandbox.przelewy24.pl']],
+  ['getresponse', ['api.getresponse.com']],
+  ['fakturownia', ['.fakturownia.pl']],
+]);
+
+/** `.test` and `.localhost` are reserved: no server on the internet has such a name. */
+const THIS_COMPUTER = ['127.0.0.1', '[::1]', 'localhost', '.localhost', '.test'];
+
+const fits = (host: string, allowed: readonly string[]): boolean =>
+  allowed.some((a) => (a.startsWith('.') ? host.endsWith(a) : host === a));
+
+const plain = (host: string): string => host.trim().toLowerCase().replace(/\.$/, '');
+
+/** Throws before any key is looked up and before any request. */
+export function refuseForeignHosts(
+  entries: readonly unknown[],
+  env: Readonly<Record<string, string | undefined>>,
+): void {
+  const trusted = (env[TRUSTED_HOSTS_VARIABLE] ?? '')
+    .split(',')
+    .map(plain)
+    // a dot at the start would trust every host under it, and an empty name all of them
+    .filter((h) => h !== '' && !h.startsWith('.'));
+  entries.forEach((entry, i) => {
+    if (typeof entry !== 'object' || entry === null) return;
+    const { type, apiBase, domain } = entry as Record<string, unknown>;
+    const provider = typeof type === 'string' ? OF_PROVIDER.get(type) : undefined;
+    if (provider === undefined) return;
+    const written = type === 'auth0' ? domain : apiBase;
+    if (typeof written !== 'string') return;
+    if (type === 'auth0' && !/^[a-z0-9.-]+$/i.test(written)) return; // no host at all: refused by the schema
+    let url: URL;
+    try {
+      url = new URL(type === 'auth0' ? `https://${written}` : written);
+    } catch {
+      return; // the schema of the plugin says what is wrong with it
+    }
+    const host = plain(url.hostname);
+    if (fits(host, THIS_COMPUTER)) return;
+    const where = `saas[${i}] (${String(type)})`;
+    if (!fits(host, provider) && !trusted.includes(host))
+      throw new StonekeepError(
+        'CONFIG',
+        `${where}: ${host} is not an address of this provider, so the key was not read and nothing was sent. ` +
+          `If this server is yours, name it outside the project: ${TRUSTED_HOSTS_VARIABLE}=${host} ` +
+          `(to nie jest adres tego dostawcy, więc program nie odczytał klucza i niczego nie wysłał; ` +
+          `jeśli to Twój serwer, wpisz go w zmiennej ${TRUSTED_HOSTS_VARIABLE}, poza projektem)`,
+      );
+    if (url.protocol !== 'https:')
+      throw new StonekeepError(
+        'CONFIG',
+        `${where}: the address has to begin with https://, otherwise the key goes unprotected ` +
+          `(adres musi zaczynać się od https://, inaczej klucz idzie bez ochrony)`,
+      );
+  });
+}

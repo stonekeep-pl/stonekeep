@@ -7,6 +7,43 @@ and the audit stand on them, there is a connector for BaseLinker, and one page c
 [not-covered.md](packages/docs/not-covered.md), [dpia.md](packages/docs/dpia.md) and
 [audyt.md](packages/docs/audyt.md); the example of the last two is `examples/sklep-rumianek`.
 
+### The check of a change in a project without a schema
+
+- `stonekeep pr` judges the code of a service, plugin or front end that has no schema of its own, by names, with or
+  without the section `flows`, and says that it does not know the columns. It used to send to `stonekeep scan`, which
+  had nothing to read either. A schema without a map, a named map that is not there and a change that takes the schema
+  or the map away still get no green result.
+
+### Python is read: the code and the schemas
+
+- **`flows` and `pr` read Python** with a lexer and a parser of our own: no Python is run and none has to be
+  installed, there is no new dependency. Sources: Django ORM, SQLAlchemy, SQLModel, SQL written in the code for
+  psycopg, sqlite3 and MySQL drivers, requests of Flask, FastAPI and Django, Django forms and DRF serializers. Sinks:
+  `logging`, `print`, structlog, loguru, `requests`, `httpx`, `aiohttp`, `urllib`, OpenAI, Anthropic, Google,
+  LangChain, `smtplib` and Django mail, `boto3`, files, ORM writes and `INSERT`/`UPDATE` in a query text. A package
+  that is not known gives a question about the recipient, never a stop. A Python file that cannot be read is named as
+  unread; a changed Python file is no longer listed as "a language that is not read". `flows --popraw` proposes no
+  edit in Python.
+- **The scan reads Django, SQLAlchemy, SQLModel and Alembic**: models (`db_table`, `db_column`, abstract parents,
+  `Column`, `Mapped`, Flask-SQLAlchemy, `Table(…)`, plain parent classes with columns) and migrations (Django
+  operations per app in the order of the file names, Alembic `upgrade()` in the order of `down_revision`). A table
+  that a model defines is taken from the model. `RunSQL`, `RunPython`, `op.execute` and a name made at run time
+  are listed under "not checked". A project with only `models.py` is no longer told that no schema was read and
+  to export it with `manage.py sqlmigrate`. The database commands do not take such fields from the map and say so,
+  as for Doctrine.
+- **The rules against false alarms hold for Python**: a branch under a constant in capitals that the file sets once,
+  a private function (`_name`) that nothing names, the domain of an address, a mask judged by what stays, an own
+  service at an inner address. See [flows.md](packages/docs/flows.md#co-jest-śledzone).
+- **Measured** on invented shop projects only: a held-out set written before the front end, at first sight 74 of 80
+  paths with no false one (precision 1.00, recall 0.93); four of the six misses are the address a mail is sent to,
+  which is not counted as data given away in any language. In `pnpm eval:pr` the three changes in Python are now
+  stopped; before, the file was only named. What is not read is in
+  [not-covered.md](packages/docs/not-covered.md) and [flows.md](packages/docs/flows.md); the numbers are in
+  [`packages/core/eval/flows/README.md`](packages/core/eval/flows/README.md#python). The names of PyPI packages were
+  written from memory and not compared with the index.
+- **The lean start grows**: a scan loads six more files (the reader of Python schemas and its parser), because the
+  scanner is synchronous. The front end of the code analysis is loaded only for a project that has Python.
+
 ### Scan: more schemas are read
 
 - **Laravel migrations**: `Schema::create` and `Schema::table` with column methods, `comment()`, keys, `foreignId`,
@@ -61,14 +98,16 @@ One table for all of them, in Polish: [bazy.md](packages/docs/bazy.md). PostgreS
   „Zmiana pliku SQLite nie jest jeszcze udostępniona: ta część programu czeka na niezależny przegląd…”. The write
   path is written and switched off, with its proof tests (rollback, triggers, WAL, `WITHOUT ROWID`, foreign keys
   that the file's writers do not enforce, generated columns, a concurrent writer). It waits for an independent
-  review. It does not erase bytes from the file: that needs a checkpoint and `VACUUM`, and its output does not say
-  so yet.
+  review. It does not erase bytes from the file: that needs a checkpoint and `VACUUM`, and every plan of a
+  deletion on SQLite says so already.
 - **`stonekeep mongo schema|find|export`: MongoDB, not checked on a real server.** Through the `mongodb` driver
   the user installs (an optional peer, never downloaded): collections, names and types of fields from a sample and
   never a value, the documents of one person by the keys of `stonekeep.mongo.yaml`, and a ZIP copy. A document that
   two people share, a key kept in another type and a collection the config does not name are questions, and the
   result then says that it is not whole. `stonekeep mongo delete` refuses, and no request can be closed through
-  MongoDB. The tests ran against a stand-in driver in memory only; every output says so. See
+  MongoDB: the manifest of such a copy carries „nie sprawdzono na prawdziwym serwerze”, and in a folder with
+  `stonekeep.mongo.yaml` neither `delete --require-closable` nor `request-status` says that a request can be
+  closed. The tests ran against a stand-in driver in memory only; every output says so. See
   [mongodb.md](packages/docs/mongodb.md).
 - **SQL Server**: only its T-SQL files are read. The engine does not connect to it; the plan and the size of that
   work are in [sqlserver.md](packages/docs/sqlserver.md). The same holds for Snowflake and BigQuery, without a plan.
@@ -170,6 +209,80 @@ One table for all of them, in Polish: [bazy.md](packages/docs/bazy.md). PostgreS
   token that only reads. The connector sends three reading methods, and a test fails on any other name.
   `contract-check.mjs baselinker` reads with an invented address and changes nothing.
 
+### Shopify and SendGrid
+
+- **Two more described services** (`type: shopify`, `sendgrid`), from the raw text of their documentation and
+  published specification read on 2026-12-27, run against stand-ins only. Shopify is found and copied and has no
+  erase at all: the erasure of a customer's personal data is a manual step in the shop admin. SendGrid's deletion
+  is a later job with no documented status, so it stays refused and is never called "gone".
+- **A description can now say** that the next page stands in the `Link` header and that an answer is an object
+  keyed by the address. A next link is taken only when it leads to the same host and the same path, and only its
+  cursor is used; anything else stops the read as "nie wiadomo, sprawdź ręcznie".
+- **Twilio is left out for a reason of ours, stated in the docs:** a message carries no name, so every match
+  would be by the phone number alone, which always ends as a question for a person.
+- **`stonekeep init --lang en`** also prints the comment after a setting in English.
+- **`packages/docs/wlasna-usluga.md`** shows the newer options of a description (token exchange, search body,
+  cursor inside an address, `Link` paging, keyed answer, a list of allowed hosts, fixed headers); a test runs
+  every fragment through the same check as a whole file.
+
+### Second group of described services: HubSpot, Klaviyo, Zendesk, Intercom
+
+- **Four more services** (`type: hubspot`, `klaviyo`, `zendesk`, `intercom`), each from its public documentation
+  and published specification read on 2026-12-27 and run against a stand-in written from it. Erasing is refused
+  in all of them; Klaviyo documents no plain deletion of a profile and gets a manual step. No real account so far.
+- **Token exchange in use.** Zendesk takes a client id and secret, exchanged for a token (answer 201) that lives
+  for one run and is asked for again once when the service refuses it.
+- **A description can now say** a search body with lists inside, fixed headers such as an API version, a cursor
+  that comes inside the address of the next page (only the cursor is taken, the address is never followed), and a
+  setting limited to a fixed list of hosts.
+- **A value inside a search expression** (`email:…`, `equals(email,"…")`) is sent only when it cannot change the
+  expression; otherwise the search ends as "nie wiadomo, sprawdź ręcznie".
+- **SMSAPI corrected from its published specification:** one contact can be read, a deletion answers 204 and is
+  read back, the default page is 5 rows, and the trash of contacts is a manual step.
+- **Every assumption of a described service says how it was read:** `raw` (the literal page or the provider's
+  specification) or `summary`.
+- **Not added, with the reason and the manual way in `packages/docs/integracje.md`:** Twilio, Sentry, Mixpanel,
+  Amplitude, Firebase Auth, Supabase Auth.
+- **Accounting and payments by hand:** one table of steps for a shop that uses inFakt, wFirma, iFirma or Tpay.
+- **`stonekeep init --lang en`** names what it saw in English (`variable:`, `address:`).
+
+### Polish services described by data: IdoSell, SMSAPI, InPost ShipX, User.com, Livespace
+
+- **Five more services** (`type: idosell`, `smsapi`, `inpost`, `usercom`, `livespace`), each from its public
+  documentation read on 2026-12-27 and run against a stand-in written from it. Erasing is refused in all of them;
+  InPost documents no erasure of a receiver at all and gets a manual step. No real account so far.
+- **Search by phone.** A service may be found by the phone number (SMSAPI). `+48 600 100 200`, `0048600100200` and
+  `600 100 200` are one number; a match by the number alone always ends as a question for a person.
+- **A description can now say** a search sent as a JSON body, a list that comes whole, a documented "nothing found"
+  code, a token exchange, and that the documentation shows no read of one record.
+- **Dropped, with the reason in `packages/docs/integracje.md`:** Shoper, inFakt, Tpay (documentation not readable),
+  wFirma, iFirma, SerwerSMS, Allegro, Edrone, SALESmanago, FreshMail (no documented way to find a person, or a
+  sign-in a description cannot express).
+- **`stonekeep init`** names a described service whose package or variable name it sees, with the entry for
+  `stonekeep.connector.yaml`. It proposes and writes nothing.
+- **Your own service:** the page `packages/docs/wlasna-usluga.md` with a whole example that a test runs, and
+  `node packages/connectors/scripts/check-definition.mjs <file>`, which checks a description without any network
+  call and says every error in Polish.
+
+### Services described by data: Brevo, MailerLite, Freshdesk, Pipedrive, WooCommerce find and copy, erase nothing
+
+- **One mechanism.** A service is a checked description (host, sign-in, search by the address, paging, the record,
+  the documented erasure, what stays, the pages of the documentation with the day they were read), and one engine
+  runs it with the guarantees of the hand-written plugins: an address never decides whose a record is, no redirect is
+  followed and no other host is asked, nothing of a person stands in logs or reports, and "not found" is never
+  "not there". The eight hand-written plugins are unchanged.
+- **Five services** (`type: brevo`, `mailerlite`, `freshdesk`, `pipedrive`, `woocommerce`), each from its public
+  documentation read on 2026-12-27 and run against a stand-in written from that documentation. No real account so far.
+- **Erasing is refused in all of them.** A real run finds the record, changes nothing, reports `manual_required`
+  with the new reason `erase_not_proven` and gives the manual step in Polish; the request stays open until a person
+  confirms. The write path exists and is tested against the stand-ins; no setting of a project opens it.
+- **Your own service:** `stonekeep.uslugi/<id>.json` beside `stonekeep.connector.yaml`. Checked as a whole before any
+  request, https only, only the host it names, no code. Stonekeep calls it the user's own and unproven in the run, the
+  table, the report and the copy.
+- **Contract check:** `node packages/connectors/scripts/contract-check.mjs <service>` reads only (the key, the
+  account, a search for an invented address) and needs `STONEKEEP_CONTRACT_<SERVICE>_ACCOUNT=test`.
+- See [integracje.md](packages/docs/integracje.md).
+
 ### `stonekeep statystyki`: what the program stopped and what waits for people, in Polish
 
 - **One page about one or several projects.** What needs somebody now with the next step, what the program stopped and
@@ -185,12 +298,122 @@ One table for all of them, in Polish: [bazy.md](packages/docs/bazy.md). PostgreS
   files. Exports are not opened. The impact assessment, the audit and the survey are read by their own commands.
 - The history is read in a few starts of git: 21 changes of the example took 37.6 s before and 8.5 s after, with the
   same result for every change.
+- **A zero on the first screen only when the program has looked at everything.** Every change of the counted months is
+  judged (`--zmiany` limits it; progress goes to stderr). A history that is cut, by a shallow copy, by `--zmiany` or by
+  the time, is said in the cell itself with the day the changes begin and, for a shallow copy, `git fetch --unshallow`;
+  there is no comparison with an earlier period then. A case file that is refused for a phone number in a text is
+  counted from its days, and one that cannot be read at all is a thing to do. A recipient that lost the data and gets
+  them again is new once more ("ponownie od ..., wcześniej do ..."). A project whose code the program has not read has
+  "brak danych" for recipients, with the number from the record beside it. The survey says answers and questions
+  without one apart, as `stonekeep ankieta status` does. Fields without a purpose say how many have one in the record
+  of processing. The command for saving results of `stonekeep pr` names a base that the repository has.
+- **What stands in the code of today against the rules is counted apart from what was stopped as a change.** A shop
+  that imports its code as its first commit has no change to stop, and its code may send a phone number to an AI
+  service against the ban from that day on: the page said "0 zmian zatrzymanych" and listed nothing. Now the code of
+  today is judged by the rules of today, whatever the history holds: a broken ban of the client, and grave data that
+  go to an outside recipient with no decision. Each is one thing, with the day of the change that brought it or with
+  "od początku historii", "starsze niż policzony okres" or "w plikach, jeszcze w żadnej wersji". This count does not
+  depend on `--zmiany`, a shallow copy or the time limit.
+- **A file that cannot be read makes the list of things to do longer.** Answers, rules of the client, the record, the
+  assessment, the audit, the survey, a case file and a report of a run: each is a thing to do with its name, the cause
+  and a command, and the numbers that come from it say "brak danych, bo ...". The first screen and the section of
+  requests count the same unread files. A name of a file that looks like a person stays on the terminal.
+- Recipients that are only written in decisions, in a project whose code was not read (Python, or no section `flows`),
+  are "wpisani w decyzjach", and the page says that the code was not read. The survey shows the five statuses of
+  `stonekeep ankieta status` with the same counts; an answer that needs review was in none before. A term that has
+  passed is "40 dni po terminie", with the nearest term ahead beside it. A field of a special category (Art. 9) is
+  never counted as having its purpose in the record unless the activity names the field and a condition of
+  Art. 9(2); it has its own line and its own next step. The page prints `stonekeep request-status <raport.json>`.
 
 ### Review of changes
+
+- **`stonekeep pr --zapisz` makes the folder of its file.** `--zapisz json=stonekeep-przeglady/2026-12-01.json` ended
+  with "Nieoczekiwany błąd programu ... ENOENT" on its first run. A missing folder inside the project is made; outside
+  the project nothing is made and the command says so before the comparison. `stonekeep statystyki --out` and
+  `--zapisz` follow the same rule.
 
 - **A call named in the same change is one line.** A change that adds a call and writes into `flows.targets` who that is
   was listed twice. Now there is one line under the new name with what the code holds beside it, unless the other line
   is stricter: an outside host that the change calls the company's own service still stops grave data.
+
+### The same PESEL is judged the same with and without a schema
+
+A value without a type whose name alone says a grave category (`klient.pesel`) stopped a change in a project without a
+schema and only raised a question where the data map has such a column, because the table was a guess. It stops in both
+now. Which table it is still has to be settled for other categories: an e-mail of a guessed table only asks.
+
+### `stonekeep pr` reads what leaves beside the code
+
+Personal data also leave through files that are no application code. `pr` now reads four kinds of them and reports
+the same thing as for code: the field, the recipient, the file and line, and for a scenario the name of the step.
+`stonekeep flows` does not read them yet. The guide is in
+[zmiany.md](packages/docs/zmiany.md#dane-które-wychodzą-obok-kodu).
+
+- **n8n workflows and Make blueprints kept as JSON**, known by their content. The program follows the connections
+  from a step that reads (database, form, webhook, shop) to a step that sends (HTTP request, mail, sheet, chat, CRM,
+  language model) and reads `{{ $json.email }}`, `$node["…"]`, `$('…')` and `{{1.email}}`. A column of a query is a
+  field of the data map and can stop a change; a key of a form is known by its name only and is asked about. A step
+  of an unknown kind that is given a personal field is asked about by its name. The keys of both formats are from the
+  n8n source (read 2026-12-27, node packages 3.8.0) and the Make API reference; the names of node types, modules and
+  their parameters are from memory, and no scenario was checked on a real n8n or Make account.
+- **Shell scripts and the `run`/`script` steps of GitHub Actions, GitLab CI and CircleCI**: `psql`, `mysql`,
+  `pg_dump`, `mysqldump`, `mongoexport` joined by a pipe, a file, a variable, `$(…)` or a here-document to `curl`,
+  `wget`, HTTPie, `mail`, `mutt`, `scp`, `rsync`, `ssh`, `sftp`, `nc`. Cloud tools (`aws s3`, `gsutil`, `rclone`) and
+  own hosts are asked about. Nothing is run. The list of unread files now says what is read of a shell script.
+- **`curl`, `wget` and HTTPie started from the code**: the recipient is the host of the command, not
+  `child_process.exec`, in `exec`, `execFile`, `spawn`, the package `execa` and in PHP `exec`, `shell_exec`, `system`,
+  `passthru`, `proc_open`.
+- **The address behind a variable**: when `.env.example` (and `.sample`, `.dist`, `.template`), `docker-compose.yml`,
+  `ENV`/`ARG` of a `Dockerfile` or `env`/`variables` of a CI file give `PARTNER_URL` the address of an outside
+  company, that host is the recipient, and grave data stop the change as for an address written in the code. Before,
+  `pr` only asked about the name of the variable. A changed value in such a file is a change of recipient. An example
+  value (`example.com`, `localhost`, a service of compose, an inner address, `twoja-domena.pl`) proves nothing, and a
+  variable that a server `.env` sets is left to that file. Only the name of the variable and the host are shown,
+  never the rest of the address, a password or a key.
+- **Visible change**: a project that sends grave data to `process.env.X` and names an outside host for `X` in one of
+  these files gets a stop where it had a question. A project with scenarios or scripts in the repository gets new
+  questions on the first change that touches them.
+- Still not read: Kubernetes and Helm files, hosting panels, PowerShell and `.bat`, a script that is given its
+  address or file as an argument, mail and pipes inside a command written in the code, a variable holding a bare host
+  without `https://`, scenarios of Zapier, Pipedream and Power Automate.
+
+### Flows: fewer false alarms, and nothing real dropped for them
+
+An outside reviewer ran `flows` and `pr` on projects we have not seen and named the kinds of what was reported for
+nothing. Each kind has its rule in [flows.md](packages/docs/flows.md#co-jest-śledzone).
+
+- **An own service at an inner address is an own system.** `localhost`, `127.0.0.1`, `::1` and private ranges written
+  in the code are `own_service` in the report ("własny system pod adresem wewnętrznym") and no longer a recipient
+  without an owner; so is a constant that only ever holds such an address, and `flows --init` proposes `own_service`
+  for it. The path stays listed: personal data still move. `pr` asks as before what that system needs the field for.
+  An entry in `flows.targets` still wins, also one that an earlier `flows --init` wrote as `external_service`.
+- **The domain of an e-mail address is no person.** `email.split('@')[1]`, `const [, d] = email.split('@')`,
+  `.pop()`, `slice(indexOf('@') + 1)`, `replace(/^.*@/, '')`, and in PHP `substr(strrchr($e, '@'), 1)`,
+  `explode('@', $e)[1]`, `end(explode(…))`, `strstr($e, '@')`. The part before the `@` is reported as before.
+- **A mask is judged by what stays.** A number with every digit covered (`replace(/\d/g, '*')`,
+  `preg_replace('/\d/', '*', …)`) or a value with every character covered is no path, in `flows` and in `pr`. A mask
+  that keeps a part is listed with "maskowanie" as before. One that covers a single character or cuts at most three
+  (`slice(1)`) is the whole value and is listed without a mask; before it counted as masked. Removing a full cover is
+  a new path for `pr`. The label of one case of the flows evaluation said `[mask]` for a fully covered phone number
+  and is `EXPECT-NONE` now (`control-1/js-cjs-legacy-orders/orders.js:14`).
+- **Code that never runs is not read.** A branch under a constant with one value in the code: `const X = false` in the
+  same file or imported, a member of `Object.freeze({…})` or `{…} as const`, a PHP `const`, `define()` or class
+  constant. Never an environment variable, a setting, `let`, a member of a plain object or a constant of the server
+  such as `WP_DEBUG`. Changing the constant shows the paths under it as new in `pr`.
+- **A function that nothing calls is listed apart.** A function of a module that is neither exported nor named, and a
+  private method that its class never names, are in a part of their own ("W funkcjach, których nic w projekcie nie
+  wywołuje", `uncalled` in JSON, also in SARIF and the client report). They do not count as findings and cannot be
+  accepted. `pr` asks about a new one with the reason "nic w projekcie nie wywołuje tej funkcji" instead of stopping,
+  also under a ban, and stops once something calls the function. In use is everything whose name stands anywhere
+  else, also in a text (`add_action('init', 'f')`, `[$this, 'm']`, `'Klasa@m'`), every decorated method, lifecycle
+  names of frameworks, PHP magic methods, every private method of a file with a computed call (`$this->$x()`,
+  `call_user_func`, `__call`, reflection, `this[x]()`), the functions of a plain page script and all PHP functions
+  outside classes.
+- **PHP packages called by a class or a function are recipients in `flows` too.** `Segment::track(…)`,
+  `Mixpanel::getInstance(…)->track(…)`, `PostHog::capture(…)`, `\Sentry\captureMessage(…)`, `Bugsnag::notifyError(…)`;
+  `pr` reported them, `flows` only noted an unknown call. New in the list: Bugsnag, Brevo, Mailjet, and the PHP
+  packages of Segment, Mixpanel, PostHog, Mailgun, Postmark and Resend.
+- A logger behind `Psr\Log\LoggerInterface` is named `PSR-3` and no longer `wc_get_logger`.
 
 ## 0.10.0 (2026-12-25)
 
@@ -229,6 +452,8 @@ that npm has on the disk, so name the version: `npx @stonekeep/cli@0.10.0`.
 9. The consent banner of `@stonekeep/react` asks more of your backend (see "The consent banner stores and sends
    nothing" below).
 10. Documents made by `dokumenty` and `ropa` of 0.9.0 should be made again.
+11. `apiBase` or an Auth0 `domain` outside the provider's own addresses needs `STONEKEEP_TRUSTED_HOSTS` (see "A project
+    that somebody else wrote").
 
 **What is new.**
 
@@ -888,6 +1113,14 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   once, never with exit 0; the temporary folders of a stopped run are removed by the next run on the same machine or in
   the same container, and any of ours older than a day, only of the same user and never through a link. A temporary
   folder that disappears during a run is named as such.
+- **A project cannot send your key to its own server.** `apiBase` of Stripe, PayU, Przelewy24, GetResponse and
+  Fakturownia and `domain` of Auth0 stand in `stonekeep.connector.yaml`, which comes with a cloned repository. In 0.9.0
+  and in earlier builds of 0.10.0 any address was taken, so such a file could name `env:STONEKEEP_DATABASE_URL` as the
+  key and a server of its author as the address, and `delete` sent it there in a dry run already, before any question.
+  Now an entry names the provider's own address over https or this computer (`127.0.0.1`, `[::1]`, `localhost`,
+  `*.localhost`, `*.test`); another one is refused before the key is read. **What to do:** with a custom Auth0 domain, a
+  GetResponse MAX address or a proxy set `STONEKEEP_TRUSTED_HOSTS=login.example.com` in the environment of the person or
+  the server that runs the command. Whoever ran 0.9.0 with an `apiBase` they did not write should change that key.
 - **Files of a project name only files of that project.** `datamap` and `rulesFile` in `stonekeep.config.json` may
   not lead out of the folder: not by `..`, another drive, a share or a link. `"datamap": "../../x.json"` let `scan`
   write over any file. A map next to the project is named by a person: `stonekeep scan --datamap <file>`, and the

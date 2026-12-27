@@ -283,6 +283,8 @@ describe('stonekeep mongo export', () => {
       complete: false,
       generatedAt: '2026-12-27T10:00:00.000Z',
       missing: [{ table: 'logi_logowania' }],
+      // the copy itself says how far the reading of MongoDB was checked
+      checked: 'nie sprawdzono na prawdziwym serwerze',
     });
     expect(strFromU8(zip['data/klienci.json'] ?? new Uint8Array())).toContain(SECRETS.email);
     expect(Object.keys(zip).join(' ')).not.toMatch(/opinie|logi/);

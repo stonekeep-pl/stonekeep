@@ -1,3 +1,4 @@
+import type { Says } from './cuts.js';
 import type { SqlRead } from './sql-read.js';
 /**
  * A small intermediate language that both front ends (TypeScript/JavaScript and PHP) lower their
@@ -15,7 +16,7 @@ export interface Pos {
   end: number;
 }
 
-export type Lang = 'ts' | 'js' | 'php';
+export type Lang = 'ts' | 'js' | 'php' | 'py';
 
 export type Expr =
   /** A literal. `str`: identifier-like text only. `host`: lower-case host of an absolute URL. */
@@ -29,6 +30,10 @@ export type Expr =
       /** Only mask characters (`*`, `x`, `#`, `•`). */
       mask?: boolean | undefined;
       regex?: boolean | undefined;
+      /** `true` or `false` as the code writes it. */
+      truth?: boolean | undefined;
+      /** What it cuts or covers when a text is taken apart with it: see `Says`. */
+      says?: Says | undefined;
       /** A small whole number, e.g. how many characters `slice` keeps. */
       num?: number | undefined;
       /** `declare const x: any`: the value comes from somewhere else. */
@@ -100,15 +105,23 @@ export type Expr =
         | undefined;
     }
   | { k: 'new'; pos: Pos; callee: Expr; args: Arg[]; cls?: string | undefined }
-  | { k: 'obj'; pos: Pos; props: ObjProp[] }
+  /** `frozen`: `{ … } as const`, which nothing may change. */
+  | { k: 'obj'; pos: Pos; props: ObjProp[]; frozen?: true | undefined }
   | { k: 'arr'; pos: Pos; items: Arg[] }
   | { k: 'fn'; pos: Pos; fn: string }
   /** One of several values: `a ?? b`, `a || b`, `c ? a : b`. */
-  | { k: 'alt'; pos: Pos; options: Expr[]; evaluated?: Expr[] | undefined }
+  | {
+      k: 'alt';
+      pos: Pos;
+      options: Expr[];
+      evaluated?: Expr[] | undefined;
+      /** `match ($x) { … }`: the arms are chosen by a value and not by a condition. */
+      isMatch?: true | undefined;
+    }
   /** A value derived from parts that carries none of them: comparisons, `!`, `typeof`, `instanceof`. */
-  | { k: 'bool'; pos: Pos; parts: Expr[] }
+  | { k: 'bool'; pos: Pos; parts: Expr[]; /** `!x` */ not?: true | undefined }
   /** Arithmetic: the result carries its parts. */
-  | { k: 'arith'; pos: Pos; parts: Expr[] }
+  | { k: 'arith'; pos: Pos; parts: Expr[]; /** A sum, and nothing else. */ plus?: true | undefined }
   | {
       k: 'assign';
       pos: Pos;
@@ -164,7 +177,8 @@ export type Pattern =
   | { k: 'default'; pattern: Pattern; value: Expr; pos: Pos };
 
 export type Stmt =
-  | { k: 'let'; pos: Pos; pattern: Pattern; value?: Expr | undefined }
+  /** `isConst`: declared with `const`, so nothing gives it another value. */
+  | { k: 'let'; pos: Pos; pattern: Pattern; value?: Expr | undefined; isConst?: true | undefined }
   | { k: 'expr'; pos: Pos; e: Expr }
   | { k: 'ret'; pos: Pos; e?: Expr | undefined }
   | { k: 'del'; pos: Pos; target: Expr }
@@ -230,6 +244,8 @@ export type ParamHint =
 export interface Param {
   pattern: Pattern;
   rest?: boolean | undefined;
+  /** Python `**kwargs`: every named argument that no other parameter takes. */
+  named?: boolean | undefined;
   /** PHP `&$x`: changes are seen by the caller. Objects of JavaScript always are. */
   byRef?: boolean | undefined;
   default?: Expr | undefined;
@@ -266,6 +282,8 @@ export interface Fn {
   arrow?: boolean | undefined;
   /** Exported, or a PHP function/method: may be called from outside the project. */
   entry?: boolean | undefined;
+  /** Nothing in the project names it and nothing outside can: see `unused.ts`. */
+  unused?: true | undefined;
 }
 
 export interface Cls {
@@ -286,6 +304,8 @@ export interface Cls {
     name: string;
     value?: Expr | undefined;
     isStatic: boolean;
+    /** A constant of the class: `const X = …` in PHP, `static readonly X = …`. */
+    isConst?: true | undefined;
     typeName?: string | undefined;
     hint?: ParamHint | undefined;
   }[];
@@ -300,6 +320,20 @@ export interface FrontGap {
   pos: Pos;
 }
 
+/** A class of Python that an ORM maps to a table. */
+export interface PyModel {
+  orm: 'django' | 'sqlalchemy' | 'sqlmodel';
+  table: string;
+  /** The table, or the name of the class when the data map knows that one and not the table. */
+  entity: string;
+  name: string;
+  columns: string[];
+  /** Names that lead to records of other models. */
+  relations: string[];
+  /** The same with the class they lead to, and the name the other side reads them under. */
+  links?: { name: string; to?: string; list: boolean; back?: string }[];
+}
+
 export interface Program {
   fns: Map<string, Fn>;
   classes: Map<string, Cls>;
@@ -308,6 +342,8 @@ export interface Program {
   /** PHP: functions and classes by lower-case name. */
   phpFunctions: Map<string, string>;
   phpClasses: Map<string, string>;
+  /** Python: models of an ORM by the id of their class. */
+  pyModels: Map<string, PyModel>;
   gaps: FrontGap[];
 }
 
@@ -318,6 +354,7 @@ export function emptyProgram(): Program {
     modules: [],
     phpFunctions: new Map(),
     phpClasses: new Map(),
+    pyModels: new Map(),
     gaps: [],
   };
 }

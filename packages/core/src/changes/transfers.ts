@@ -11,7 +11,14 @@ import type { FlowFinding } from '../flows/types.js';
 import type { ReviewSnapshot } from '../review-types.js';
 import { compareStrings } from '../text.js';
 import type { DataMap } from '../types.js';
-import { PROTECTIONS, type Place, type Scope, type Sink, type Transfer } from './types.js';
+import {
+  GRAVE_CATEGORIES,
+  PROTECTIONS,
+  type Place,
+  type Scope,
+  type Sink,
+  type Transfer,
+} from './types.js';
 
 /** `Kurier ` and `kurier` are one recipient. */
 export const recipientKey = (name: string | undefined): string =>
@@ -81,6 +88,8 @@ export interface PathFindingV2 {
     /** Every field of the data map that is meant. Older reports do not have it. */
     fieldIds?: readonly string[] | undefined;
     severalTables?: true | undefined;
+    /** `name_rule`: the name alone says the category. */
+    basis?: string | undefined;
     category?: string | undefined;
     unassessed?: true | undefined;
   };
@@ -97,11 +106,14 @@ export interface PathFindingV2 {
       kind: string;
       basis?: string | undefined;
     };
-    location: { file: string; line: number };
+    /** `step`: the node of a scenario of automation that hands the field over. */
+    location: { file: string; line: number; step?: string | undefined };
   };
-  alsoAt: readonly { file: string; line: number }[];
+  alsoAt: readonly { file: string; line: number; step?: string | undefined }[];
   certainty: 'followed' | 'uncertain' | 'needs_review';
   limits?: readonly string[] | undefined;
+  /** Every place is in a function that nothing in the project calls. */
+  uncalled?: true | undefined;
 }
 
 /** An address that is one of several: each of them can get the data, so each one is a recipient. */
@@ -148,6 +160,8 @@ export function transfersFromPaths(
       return kind === 'http' || kind === 'ai' ? 'external' : kind;
     // a constant or a computed address: nobody has said who that is, so an exception cannot either
     if (recipient.kind === 'unnamed' || recipient.kind === 'unknown') return 'unknown';
+    // an address inside that the code writes: no other company, but nobody has said whose system it is
+    if (recipient.kind === 'own_service' && recipient.basis !== 'configuration') return 'unknown';
     if (recipient.kind === 'own_service') return 'own';
     if (kind === 'http' || kind === 'ai') return 'external';
     return kind;
@@ -155,7 +169,7 @@ export function transfersFromPaths(
   return merge(
     findings
       .flatMap(eachHost)
-      .flatMap(({ source, transformations, sink, alsoAt, certainty, limits }) => {
+      .flatMap(({ source, transformations, sink, alsoAt, certainty, limits, uncalled }) => {
         const to = sinkOf(sink);
         const protection = transformations.some((t) => t.kind !== 'mask')
           ? ('hashed' as const)
@@ -179,7 +193,7 @@ export function transfersFromPaths(
         const constant =
           sink.recipient.host === undefined ? sink.recipient.constant : sink.recipient.name;
         const places = [sink.location, ...alsoAt];
-        return places.flatMap(({ file, line }) =>
+        return places.flatMap(({ file, line, ...where }) =>
           names.map((fieldId) => ({
             origin: 'code' as const,
             scope,
@@ -187,6 +201,12 @@ export function transfersFromPaths(
             ...(ids.length > 1 && { maybe: ids }),
             ...(source.model !== undefined && { model: source.model }),
             ...(guess.length > 0 && { likely: true as const }),
+            // `klient.pesel` to a new firm stops where no table has such a column, so it stops where one has
+            ...(source.basis === 'name_rule' &&
+              GRAVE_CATEGORIES.has(source.category ?? '') &&
+              guess.some((f) => f.id === fieldId && f.category === source.category) && {
+                graveByName: true as const,
+              }),
             ...(source.unassessed && { unassessed: true as const }),
             ...(certainty === 'needs_review' &&
               limits?.includes('origin_guessed') === true && { untyped: true as const }),
@@ -212,10 +232,14 @@ export function transfersFromPaths(
             place: {
               file,
               line,
+              ...('step' in where && where.step !== undefined && { step: where.step }),
               protection,
               // the question is what is in the field, and not how it got there
+              // the program does not come to a function that nothing calls: such a way can only ask
               certain:
-                certainty === 'followed' || (source.unassessed === true && limits?.length === 0),
+                uncalled !== true &&
+                (certainty === 'followed' || (source.unassessed === true && limits?.length === 0)),
+              ...(uncalled === true && { uncalled: true as const }),
             },
           })),
         );
@@ -293,7 +317,14 @@ export function merge(
   const seen = new Set<string>();
   for (const { place, ...t } of list) {
     const id = transferId(t.scope, t.fieldId, t.sink, t.recipient);
-    const key = JSON.stringify([id, place.file, place.line, place.protection, place.certain]);
+    const key = JSON.stringify([
+      id,
+      place.file,
+      place.line,
+      place.protection,
+      place.certain,
+      place.uncalled,
+    ]);
     if (seen.has(key)) continue;
     seen.add(key);
     const known = out.get(id);

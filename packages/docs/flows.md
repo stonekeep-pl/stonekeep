@@ -1,6 +1,6 @@
 # Dokąd kod może przekazywać dane osobowe
 
-`stonekeep flows` czyta kod TypeScript, JavaScript i PHP i pokazuje możliwe ścieżki danych osobowych: od
+`stonekeep flows` czyta kod TypeScript, JavaScript, PHP i Python i pokazuje możliwe ścieżki danych osobowych: od
 bazy albo formularza do dziennika zdarzeń, usługi AI, analityki, zapytania HTTP, pliku i bazy. Śledzi je
 przez kolejne funkcje i pliki.
 
@@ -20,7 +20,7 @@ Nie ma w nim treści kodu, innych napisów ani wartości. W raporcie dla klienta
 1. Utwórz mapę danych: `stonekeep scan`. Wtyczka WooCommerce albo moduł PrestaShop zwykle nie ma własnego
    schematu bazy i `scan` to powie. Wtedy pomiń ten krok: `flows` rozpozna pola po nazwach i po obiektach
    sklepu, a w raporcie napisze, że działał bez mapy danych.
-2. Zainstaluj `typescript` w wersji 5 tam, gdzie jest Stonekeep. Sam PHP go nie potrzebuje.
+2. Zainstaluj `typescript` w wersji 5 tam, gdzie jest Stonekeep. Projekt w samym PHP albo w samym Pythonie go nie potrzebuje.
 3. Uruchom `stonekeep flows --init`. Polecenie dopisze do `stonekeep.config.json` sekcję `flows` i zaproponuje nazwy
    odbiorców, których adres ma w kodzie nazwę, np. `KURIER_URL`. Każdego wpisuje jako firmę zewnętrzną: popraw nazwę i
    rodzaj. Sekcję możesz też dodać ręcznie; na początek wystarczy `"flows": {}`.
@@ -47,6 +47,13 @@ Nie ma w nim treści kodu, innych napisów ani wartości. W raporcie dla klienta
 Bez wpisu w `targets` odbiorca ma nazwę stałej z kodu i dopisek, że właściciel nie jest opisany.
 Gdy adres stoi wprost w kodzie, odbiorcą jest nazwa hosta.
 
+`localhost`, `127.0.0.1`, `::1` i adresy z sieci prywatnych wpisane w kodzie to własny system firmy
+(`own_service`), a nie inna firma. Raport pisze wtedy „własny system pod adresem wewnętrznym”. Dane osobowe nadal
+tam trafiają, więc ścieżka zostaje na liście. Tak samo jest ze stałą, pod którą kod wpisuje tylko taki adres.
+`flows --init` proponuje dla niej `own_service`. Wpis w `targets` jest ważniejszy: jeśli wcześniejsza wersja
+programu zapisała tam taki adres jako `external_service`, popraw go ręcznie. `pr` nadal pyta, do czego ten system
+potrzebuje nowego pola, dopóki nie nazwiesz go w `targets`.
+
 Wpis dla stałej mówi o adresie, który ona wtedy miała. `pr` i `wydanie` przestają na nim polegać, gdy kod wpisuje do tej
 stałej inny host niż we wcześniejszej wersji: pytają o ten host i podają obie nazwy, np. „api.partner.example (w kodzie:
 CRM_URL)”. Pytania nie ma, gdy host jest ten sam co wcześniej, ma własny wpis w `targets` albo zna go tylko serwer
@@ -59,8 +66,14 @@ CRM_URL)”. Pytania nie ma, gdy host jest ten sam co wcześniej, ma własny wpi
 `pr` czyta też adresy z plików `.env`, `.env.production` i podobnych, gdy zmiana je dotyka. Jeśli plik wpisuje do
 zmiennej inny host zewnętrzny niż wcześniej, a przez tę zmienną wychodzą dane osobowe, raport podaje ten host jako
 nowego odbiorcę, wskazuje wiersz pliku i dopisuje, że z kodu nie widać, czy serwer ten plik czyta. Gdy przez zmienną
-nie wychodzą żadne dane osobowe, które Stonekeep znalazł, zostaje jeden wiersz w „Nie sprawdzono”. Plików z przykładami
-i plików do testów (`.env.example`, `.env.sample`, `.env.test` i podobnych) Stonekeep tak nie czyta.
+nie wychodzą żadne dane osobowe, które Stonekeep znalazł, zostaje jeden wiersz w „Nie sprawdzono”. Plików do testów
+(`.env.test`, `.env.ci`) Stonekeep nie czyta.
+
+Inaczej `pr` traktuje pliki, które trafiają do repozytorium po to, żeby powiedzieć, jak ustawić serwer: `.env.example`
+i podobne, `docker-compose.yml`, `ENV` w pliku `Dockerfile` oraz `env` i `variables` w pliku CI. Gdy taki plik podaje dla
+zmiennej adres zewnętrznej firmy, `pr` używa tego hosta tak, jak adresu wpisanego w kodzie, także gdy plik się nie
+zmienił. Wartość przykładowa (`example.com`, `localhost`, nazwa usługi z `docker-compose`) niczego nie dowodzi. Samo
+`flows` tych plików nie czyta. Szczegóły: [Dane, które wychodzą obok kodu](zmiany.md#dane-które-wychodzą-obok-kodu).
 
 Adres `ws://` albo `wss://` to też adres: przy `WebSocket`, pakiecie `ws` i `socket.io-client` odbiorcą jest host,
 z którym program się łączy. Zakres `100.64.0.0/10` (sieć operatora, Tailscale) jest adresem wewnętrznym, tak jak
@@ -70,10 +83,12 @@ Adres złożony z kawałków (`'https://api.' + 'partner.example/v1'`) Stonekeep
 (`http://3405803783/`) podaje w zwykłej postaci. „Adres wewnętrzny” pisze tylko wtedy, gdy cały host stoi w kodzie. Gdy
 hosta nie widać do końca (`'https://api.' + x`), odbiorca jest nieustalony.
 
-Stonekeep zna z nazwy usługi AI i analityki oraz 16 innych odbiorców, po pakiecie albo adresie: Stripe,
+Stonekeep zna z nazwy usługi AI i analityki oraz 19 innych odbiorców, po pakiecie albo adresie: Stripe,
 PayU, Przelewy24, GetResponse, MailerLite, Mailchimp, SMSAPI, Twilio, SendGrid, Resend, Mailgun, Postmark,
-Sentry, Google Analytics, Meta i pocztę (nodemailer, PHPMailer). Lista ze źródłem przy każdej pozycji jest
-w `packages/core/src/flows/paths/services.ts`. Gdy dane osobowe dostaje pakiet spoza listy, raport pyta
+Brevo, Mailjet, Sentry, Bugsnag, Google Analytics, Meta i pocztę (nodemailer, PHPMailer). Lista ze
+źródłem przy każdej pozycji jest w `packages/core/src/flows/paths/services.ts`. W PHP pakiet bywa wołany przez klasę
+bez przestrzeni nazw albo przez funkcję: `Segment::track(…)`, `Mixpanel::getInstance(…)->track(…)`,
+`PostHog::capture(…)`, `\Sentry\captureMessage(…)`. To też są odbiorcy, w `flows` i w `pr`. Gdy dane osobowe dostaje pakiet spoza listy, raport pyta
 o niego z nazwy: „nieznany odbiorca: pakiet X”. Na takie pytanie odpowiadasz wpisem w `targets`.
 
 ## Przed wydaniem nowej wersji
@@ -134,7 +149,7 @@ Poprawki nie ma, gdy nie da się wykazać, że reszta zostanie bez zmian:
 - wartość przeszła przez kod, którego analiza nie widzi, np. `eval` albo nieznaną funkcję;
 - w tym samym kawałku kodu jest coś więcej niż to pole.
 
-Stonekeep wymienia wtedy przeszkody i niczego nie zapisuje. Gdy poprawka zmienia funkcję wywoływaną
+Stonekeep wymienia wtedy przeszkody i niczego nie zapisuje. W kodzie Pythona poprawek nie proponuje wcale. Gdy poprawka zmienia funkcję wywoływaną
 w kilku miejscach, podgląd je wymienia. Po zapisaniu uruchom testy projektu: Stonekeep nie wie, czy ktoś tego pola potrzebował.
 
 ## Decyzja
@@ -173,6 +188,22 @@ z heredoc i nowdoc w PHP (`<<<SQL … SQL;`), z kawałków łączonych w kilku w
 i `join` na liście napisanych kawałków oraz z `mysqli_query` i `pg_query`. W TypeScript nazwa musi być stałą
 (`const`).
 
+**Python.** Stonekeep czyta go własnym parserem: nie uruchamia Pythona i nie potrzebuje go na komputerze.
+
+- Skąd: modele Django (`Klient.objects.get(…)`, `filter`, `values`, relacje w obie strony), sesje SQLAlchemy
+  i SQLModel (`session.get`, `select(Klient)`), zapytania SQL przez psycopg, sqlite3 i sterowniki MySQL
+  (`cursor.execute("SELECT …")`, potem `fetchone` i `fetchall`, wiersz czytany po nazwie albo po numerze kolumny),
+  dane zapytania we Flasku, FastAPI i Django, formularze Django i serializatory Django REST Framework.
+- Którędy: zmienne, słowniki i atrybuty, f-stringi, argumenty nazwane, `*args` i `**kwargs`, klasy i `self`, klasy
+  danych (`@dataclass`, pydantic), wyrażenia listowe i słownikowe, import między plikami projektu oraz funkcja
+  oddana do wykonania później (`Thread(target=…)`, `submit`, `delay`, `enqueue`).
+- Dokąd: `logging`, `print`, structlog i loguru; `requests`, `httpx`, `aiohttp` i `urllib`; OpenAI, Anthropic,
+  Google i LangChain; `smtplib` i poczta Django; `boto3`; pliki (`open(…).write`, `csv`, `pathlib`); zapisy ORM
+  oraz `INSERT` i `UPDATE` w tekście zapytania.
+
+Adres, na który idzie wiadomość e-mail, nie liczy się jako dane przekazane poczcie. Liczy się temat i treść. Tak
+samo jest w PHP.
+
 **Którędy:** zmienne, destrukturyzacja, obiekty zagnieżdżone, `...spread`, teksty, argumenty i wyniki
 funkcji, pola klas, funkcje zwrotne, import między plikami, haki `add_action` i `add_filter`, haki
 PrestaShop.
@@ -194,6 +225,51 @@ zawsze ten sam skrót, więc to nadal mogą być dane osobowe) i **usunięcie** 
 O każdym polu raport mówi, skąd wiadomo, że to dane osobowe: z mapy danych, z nazwy pola czy ze znanej
 funkcji platformy.
 
+O maskowaniu decyduje to, co zostaje z wartości, tak samo w `flows` i w `pr`:
+
+| Co robi kod                                                                                                 | Co mówi raport                          |
+| ----------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| zakrywa każdą cyfrę numeru (`replace(/\d/g, '*')`, `preg_replace('/\d/', '*', …)`) albo każdy znak wartości | nic: po osobie nic nie zostało          |
+| zostawia część: ostatnie cyfry, pierwszą literę, wszystko poza środkiem                                     | ścieżka z dopiskiem „maskowanie”        |
+| zakrywa jeden znak albo ucina najwyżej trzy znaki (`slice(1)`, `replace(/\d/, '*')`)                        | ścieżka bez maskowania: to cała wartość |
+| zakrywa cyfry w adresie e-mail albo w nazwisku                                                              | ścieżka bez maskowania                  |
+
+Numerem jest tu pole o kategorii telefonu albo o nazwie takiej jak `telefon`, `pesel`, `nip`, `iban`, `konto`,
+`karta`. Gdy ktoś zdejmie pełne zakrycie, `pr` pokaże to jako nową ścieżkę.
+
+Z adresu e-mail sama domena (`email.split('@')[1]`, `substr(strrchr($e, '@'), 1)`, `explode('@', $e)[1]`,
+`const [, domena] = email.split('@')`, `replace(/^.*@/, '')`) nie jest danymi osoby i raport o niej milczy. Część
+przed `@` (`split('@')[0]`) to nadal osoba. Stonekeep nie sprawdza, czy domena nie jest prywatna (`jan-kowalski.pl`).
+W Pythonie tak samo: `email.split("@")[1]` i `[-1]`, `rsplit`, `partition("@")[2]`, `email[email.index("@") + 1:]`,
+`re.sub(r"^.*@", "", email)`, a maskę ocenia się po tym, co zostaje (`tel[2:]` to cała wartość, `tel[-3:]` to maska,
+`re.sub(r"\d", "*", tel)` nie zostawia nic).
+
+**Kod, który się nie wykona.** Stonekeep pomija gałąź pod stałą, która w kodzie ma jedną wartość: `const WLACZONE =
+false` w tym samym pliku albo zaimportowana, pole `Object.freeze({ … })` i `{ … } as const`, `const X = false`,
+`define('X', false)` i stała klasy w PHP. Nie pomija niczego, co może się zmienić bez zmiany kodu: zmiennej
+środowiskowej, ustawienia z pliku albo bazy, `let`, pola zwykłego obiektu, stałych serwera takich jak `WP_DEBUG`. Kod
+po `return` i `throw` też się nie wykona. Gdy ktoś zmieni stałą na `true`, ścieżki spod niej są dla `pr` nowe.
+Python nie ma stałych, więc za stałą uchodzi tu tylko nazwa pisana wielkimi literami, której plik nadaje wartość raz,
+na najwyższym poziomie, i której żadna funkcja nie zmienia przez `global`. Plik ustawień (`settings.py`, `config.py`
+i podobne) oraz nazwy takie jak `DEBUG` nigdy stałą nie są. Wartości wpisanej z innego pliku (`modul.FLAGA = True`)
+Stonekeep nie widzi.
+
+**Funkcje, których nic nie wywołuje.** Funkcja modułu, która nie jest eksportowana i której nazwy nic w pliku nie
+używa, oraz metoda prywatna, której klasa nigdzie nie używa, mają w raporcie osobną część: „W funkcjach, których nic
+w projekcie nie wywołuje”. Te ścieżki nie liczą się do znalezionych, nie zatrzymują `--fail-on-new` i nie da się ich
+zaakceptować. W JSON są w polu `uncalled`. `pr` o nową taką ścieżkę pyta, a nie zatrzymuje zmiany, i podaje powód:
+„nic w projekcie nie wywołuje tej funkcji”. Ta sama ścieżka zatrzyma zmianę, gdy tylko coś zacznie tę funkcję
+wywoływać. Stonekeep patrzy na nazwę, nie na wywołanie: funkcja jest używana, gdy jej nazwa stoi gdziekolwiek poza nią
+samą, także w tekście (`add_action('init', 'funkcja')`, `[$this, 'metoda']`, `'Klasa@metoda'`). Za używane uznaje
+też metody z dekoratorem, metody o nazwach, które woła framework (`ngOnInit`, `onModuleInit`, `componentDidMount`),
+metody magiczne PHP, wszystkie metody prywatne w pliku, w którym nazwa metody powstaje w trakcie działania
+(`$this->$nazwa()`, `call_user_func`, `__call`, refleksja, `this[nazwa]()`), funkcje zwykłego skryptu strony
+i wszystkie funkcje PHP poza klasami.
+W Pythonie każdą funkcję modułu da się zaimportować, więc osobno trafiają tylko funkcje i metody o nazwie zaczynającej
+się od podkreślenia (`_wyslij`), bez dekoratora, których nazwa nie stoi w żadnym pliku Pythona w projekcie, także
+w tekście i w komentarzu. Plik, który sięga po nazwy przez `getattr`, `globals()` albo `eval`, zachowuje wszystkie
+swoje funkcje jako używane. Nazwy w plikach innych niż Python (YAML, szablony) Stonekeep tu nie czyta.
+
 ## Gdzie kończy się to, co da się ustalić
 
 Raport ma część „Zakres analizy”. Wymienia w niej, z liczbą i miejscem w kodzie:
@@ -208,6 +284,8 @@ Raport ma część „Zakres analizy”. Wymienia w niej, z liczbą i miejscem w
 - pliki nieodczytane: z błędem składni, zbyt duże, zbyt głęboko zagnieżdżone, wygenerowane, takie, które nie są
   zwykłymi plikami (potok albo urządzenie), albo takie, na które zabrakło czasu;
 - dowiązania, które prowadzą poza projekt. Uruchom analizę w katalogu, do którego prowadzą;
+- instrukcje Pythona, których parser nie rozłożył (np. składnia Pythona 2); plik, w którym jest ich dużo, jest
+  wymieniony jako nieodczytany;
 - pliki w językach, których ta analiza nie czyta.
 
 Te miejsca są **niesprawdzone**, a nie czyste.
@@ -227,6 +305,11 @@ Znamy też miejsca, w których raport milczy albo mówi za mało. Sprawdź je sa
   nazwy (`SELECT email || nazwisko`);
 - dane odłożone do obiektu na początku pliku, gdy klucz powstaje w trakcie działania (`stan[id] = klient`) albo gdy
   inny plik ten obiekt zapisuje, a inny odczytuje, np. w dzienniku;
+- w Pythonie: pakiet, którego Stonekeep nie zna, daje pytanie o odbiorcę, a nie ścieżkę; klasa nadrzędna
+  z pakietu (np. własny widok oparty na klasie z biblioteki) jest czytana tylko w tej części, którą widać
+  w projekcie; dekorator inny niż znane (`@property`, `@staticmethod`, `@classmethod`, zadania Celery, trasy
+  Flaska i FastAPI) jest traktowany tak, jakby funkcji nie zmieniał; metaklasy, `__getattr__` i deskryptory nie są
+  śledzone; nazwy pakietów w PyPI wpisaliśmy z pamięci i nie porównaliśmy ich z indeksem;
 - wolny tekst w dzienniku. Gdy tekst wpisuje człowiek w formularzu albo pole o takiej nazwie (`uwagi`, `komentarz`,
   `tresc`, `wiadomosc`) ma zadeklarowany typ, `pr` wskazuje to miejsce w „Nie ustalono, co trafia do dziennika albo
   odbiorcy” i pisze, że tekst może zawierać dane osobowe. Nie czyta jednak samego tekstu. Milczy nadal, gdy taki
@@ -239,9 +322,9 @@ Znamy też miejsca, w których raport milczy albo mówi za mało. Sprawdź je sa
   Przy polach z mapy danych raport podaje wtedy nazwę zmiennej, a wpis w `targets` dla tej nazwy wystarcza, żeby `pr`
   nie zapytał o ten host;
 - adres domyślny podany inaczej, np. jako wartość domyślna parametru funkcji albo w schemacie biblioteki ustawień;
-- adres w innym pliku z ustawieniami serwera niż `.env`, np. w `docker-compose.yml`, w ustawieniach hostingu albo
-  w panelu. Stonekeep ich nie czyta, więc `pr` o nic wtedy nie pyta. To samo dotyczy pliku `.env`, którego nie ma
-  w repozytorium;
+- adres w ustawieniach hostingu, w panelu, w plikach Kubernetes albo w pliku `.env`, którego nie ma w repozytorium.
+  Stonekeep ich nie czyta, więc `pr` pyta wtedy tylko o nazwę zmiennej. Adres z `.env.example`, `docker-compose.yml`,
+  pliku `Dockerfile` i pliku CI czyta `pr`, a `flows` nie;
 - adres wpisany do zmiennej serwera obiektem, którego kod nie pokazuje, np. `Object.assign(process.env, wczytaj())`;
 - klient pakietu spoza listy, który dostaje adres później niż przy utworzeniu albo z ustawień, których kod nie
   pokazuje. Raport podaje wtedy nazwę pakietu, a nie host.
@@ -258,7 +341,8 @@ oraz PrestaShop z nazwy, a raport napisze, że samego sklepu nie czytał.
 Gdy trafia gdzieś cały obiekt i nie wiadomo, co w nim jest, np. `logger.info(req.body)`, raport pyta
 o to człowieka w części „Do sprawdzenia przez człowieka”.
 
-Analiza nie zestawia warunków ze sobą, więc może pokazać drogę, którą program nigdy nie pójdzie. Nie czyta
+Analiza nie zestawia warunków ze sobą, więc może pokazać drogę, którą program nigdy nie pójdzie. Wyjątkiem jest
+warunek, który jest stałą o jednej wartości w kodzie (zob. „Kod, który się nie wykona”). Nie czyta
 kodu bibliotek, szablonów Blade, Twig i Smarty ani konfiguracji serwera. Nie wie też, co odbiorca robi
 z danymi dalej.
 
@@ -284,6 +368,20 @@ Potem tę samą wersję zmierzono niezależnie, na czwartym zestawie (114 ście�
 | razem      | 0,91     | 0,97    |
 
 W TypeScript co piąta wskazana ścieżka była więc fałszywa.
+
+Python zmierzono osobno, na dwóch zestawach wymyślonych projektów (Django, DRF, Flask, FastAPI, SQLAlchemy,
+SQLModel, skrypty z psycopg). Zestaw kontrolny napisał osobny autor, zanim powstała analiza Pythona, i zmierzono
+go raz, zanim ktokolwiek zajrzał do błędów:
+
+| Zestaw Pythona          | Ścieżki do znalezienia | Znalezione | Fałszywe | Precyzja | Czułość |
+| ----------------------- | ---------------------- | ---------- | -------- | -------- | ------- |
+| roboczy (`py-dev`)      | 194                    | 190        | 0        | 1,00     | 0,98    |
+| kontrolny, pierwszy raz | 80                     | 74         | 0        | 1,00     | 0,93    |
+
+Cztery z sześciu pominiętych ścieżek zestawu kontrolnego to adres odbiorcy wiadomości e-mail, którego analiza
+z zasady nie liczy (wyżej). Dwie pozostałe były błędem i zostały potem naprawione. Zestaw roboczy znał autor analizy,
+więc jego wynik mówi tylko, że nic się nie zepsuło. Oba zestawy napisał model językowy, a nie zespół sklepu:
+na prawdziwym kodzie w Pythonie analizy jeszcze nie zmierzono.
 
 To dane syntetyczne, a etykiety czekają na zewnętrzny przegląd. Na prawdziwym kodzie jest gorzej. W kodzie
 WooCommerce 11.3.2 (3543 pliki) przeczytaliśmy wszystkie 62 ścieżki, które raport podał bez pytania

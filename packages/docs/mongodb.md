@@ -16,6 +16,12 @@ of one person, and a copy of those documents. It only reads. Deletion is refused
 
 ## What it is, and what it is not
 
+Two things follow from "not checked" and are kept by the program itself. The manifest of every copy made from
+MongoDB carries `"checked": "nie sprawdzono na prawdziwym serwerze"`. And where `stonekeep.mongo.yaml` lies in
+the folder of the project, no assessment of a request reads as closable: `stonekeep delete` (also with
+`--require-closable`, which then ends with 4) and `stonekeep request-status` say "Wniosku nie można jeszcze
+zamknąć" and add that the documents in MongoDB are removed by the administrator and confirmed by a person.
+
 MongoDB stands beside the relational engine, not inside it. `discover`, `export`, `delete` and `mask` know
 nothing of it, `stonekeep.connector.yaml` has no entry for it, and nothing in Stonekeep marks a request as
 done because of MongoDB. The command has a config of its own, `stonekeep.mongo.yaml`.
@@ -176,8 +182,8 @@ top are the columns, a nested value is JSON in its cell, and the types of BSON a
 JSON (`{"$oid": …}`, `{"$date": …}`, `{"$numberDecimal": …}`, `{"$numberLong": …}`, `{"$binary": …}`). The
 manifest says `complete`, `missing` (collections not searched), `leftOut` (shared documents that are not
 in the copy) and `alsoOthers` (shared documents that are, to be read before the copy is given out).
-An existing file is never written over. The manifest does not say that the adapter is unchecked; the
-output of the command does.
+An existing file is never written over. The manifest says that the adapter is unchecked (`checked`), and so does the
+output of the command.
 
 ## What is refused
 

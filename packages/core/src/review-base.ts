@@ -107,6 +107,8 @@ export interface BaseSnapshot extends ReviewSnapshot {
 
 /** What the head is compared with, to find the fields that its settings hide. */
 export interface ReviewAgainst {
+  /** The project has no schema at all: then a missing map is no mistake. */
+  withoutSchema?: boolean | undefined;
   base: BaseSnapshot;
   config: ResolvedConfig;
 }
@@ -137,7 +139,8 @@ export function loadSnapshot(
     }
   }
   const { mapFound, mapPath, snapshot } = readSnapshot(version, paths);
-  if (!mapFound) {
+  // A project with no schema has no map. One that had a map before has lost it, which nobody may miss.
+  if (!mapFound && !(against?.withoutSchema === true && !against.base.baseMapFound)) {
     throw new StonekeepError(
       'DATAMAP',
       `Datamap not found: ${version.label(mapPath)}\nRun \`stonekeep scan\` and commit the generated file first.`,

@@ -14,7 +14,7 @@
  * change another path. Whether a fix really takes away this path and nothing else is decided by a new
  * analysis (repair.ts). Nothing is written to disk here.
  */
-import { PHP_FILE } from './files.js';
+import { PHP_FILE, PY_FILE } from './files.js';
 import type { Escape, RawFinding } from './engine.js';
 import type { Pos } from './ir.js';
 import type { Step, Taint } from './values.js';
@@ -66,6 +66,8 @@ export function candidates(
 ): Edit[] {
   const { taint, arg, sink } = raw;
   if (sink.kind !== 'log' && sink.kind !== 'ai') return [];
+  // no edit is prepared in Python: its texts and calls are cut by other rules, which nobody wrote yet
+  if ([arg, ...taint.steps.map((s) => s.pos)].some((p) => PY_FILE.test(p.file))) return [];
   if (taint.field.field === '*') return [];
   // what came out of code that cannot be seen may be anything: a text, a list, another field
   if (taint.review === true || taint.limits.includes('opaque_call')) return [];

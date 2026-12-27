@@ -1,3 +1,9 @@
+import { definedPlugins } from './defined/index.js';
+import {
+  OWN_DEFINITIONS_FOLDER,
+  readOwnDefinitions,
+  registerOwnDefinitions,
+} from './defined/own.js';
 import { auth0Plugin } from './plugins/auth0.js';
 import { baselinkerPlugin } from './plugins/baselinker.js';
 import { fakturowniaPlugin } from './plugins/fakturownia.js';
@@ -8,6 +14,7 @@ import { przelewy24Plugin } from './plugins/przelewy24.js';
 import { stripePlugin } from './plugins/stripe.js';
 import { ConnectorRegistry } from './registry.js';
 import { defaultSecretResolver } from './secrets.js';
+import { refuseForeignHosts } from './trusted-hosts.js';
 import type { PluginContext, SaasConnector } from './types.js';
 
 export * from './types.js';
@@ -84,9 +91,19 @@ export {
   type StoppedRun,
 } from './orchestrator.js';
 
-/** A registry with the built-in plugins. */
+export { TRUSTED_HOSTS_VARIABLE } from './trusted-hosts.js';
+export * from './defined/index.js';
+export * from './defined/propose.js';
+export * from './defined/explain.js';
+export {
+  OWN_DEFINITIONS_FOLDER,
+  readOwnDefinitions,
+  registerOwnDefinitions,
+} from './defined/own.js';
+
+/** A registry with the built-in plugins: the hand-written ones, then the described ones. */
 export function createDefaultRegistry(): ConnectorRegistry {
-  return new ConnectorRegistry()
+  const registry = new ConnectorRegistry()
     .register(stripePlugin)
     .register(auth0Plugin)
     .register(payuPlugin)
@@ -95,16 +112,53 @@ export function createDefaultRegistry(): ConnectorRegistry {
     .register(getresponsePlugin)
     .register(fakturowniaPlugin)
     .register(baselinkerPlugin);
+  for (const plugin of definedPlugins()) registry.register(plugin);
+  return registry;
+}
+
+/**
+ * The built-in plugins and the services this project describes itself (`stonekeep.uslugi/*.json`).
+ * Throws when one of those files is refused.
+ */
+export function createProjectRegistry(projectDir: string): ConnectorRegistry {
+  const registry = createDefaultRegistry();
+  registerOwnDefinitions(registry, readOwnDefinitions(projectDir));
+  return registry;
+}
+
+/** For the person who runs a request: which of these connectors come from the project's own files. */
+export function ownServiceNoticePl(
+  projectDir: string,
+  connectors: readonly Pick<SaasConnector, 'name' | 'type'>[],
+): string[] {
+  const own = new Set(readOwnDefinitions(projectDir).map((d) => d.id));
+  return connectors
+    .filter((c) => own.has(c.type))
+    .map(
+      (c) =>
+        `Usługa ${c.name} działa według własnej definicji z folderu ${OWN_DEFINITIONS_FOLDER}. Nikt poza jej autorem jej nie sprawdził; Stonekeep niczego w niej nie usuwa.`,
+    );
 }
 
 /** Instantiate the `saas:` entries of a connector config with env/file secrets. */
-export function createSaasConnectors(
+export async function createSaasConnectors(
   entries: readonly unknown[],
   env: Readonly<Record<string, string | undefined>>,
-  options: Partial<PluginContext> & { registry?: ConnectorRegistry } = {},
+  options: Partial<PluginContext> & {
+    registry?: ConnectorRegistry;
+    /** The folder of the project: its own descriptions of services are added (`stonekeep.uslugi`). */
+    projectDir?: string;
+  } = {},
 ): Promise<SaasConnector[]> {
-  const { registry = createDefaultRegistry(), ...ctx } = options;
-  return registry.createAll(entries, {
+  const {
+    projectDir,
+    registry = projectDir === undefined
+      ? createDefaultRegistry()
+      : createProjectRegistry(projectDir),
+    ...ctx
+  } = options;
+  refuseForeignHosts(entries, env);
+  return await registry.createAll(entries, {
     secrets: ctx.secrets ?? defaultSecretResolver(env),
     ...ctx,
   });

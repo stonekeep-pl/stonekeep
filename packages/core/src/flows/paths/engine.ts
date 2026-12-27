@@ -22,6 +22,7 @@ import {
 } from './apis.js';
 import { callGlobal, callLib, callPhp, construct } from './calls.js';
 import type { Arg, Cls, Expr, Fn, Param, ParamHint, Pattern, Pos, Program, Stmt } from './ir.js';
+import { Consts } from './consts.js';
 import { NAMES_ADDRESS, OWN_ADDRESS, hostOf, isOwnHost, nameWithHost } from './address.js';
 import { ADDRESS_PROPS, INSIDE, SOCKETS } from './exits.js';
 import { isContainer } from './fix.js';
@@ -140,6 +141,8 @@ export interface RawFinding {
   within: readonly string[];
   /** Function the abstract run started from. */
   entry: string;
+  /** Every run that came here started in a function that nothing in the project calls. */
+  uncalled?: true | undefined;
 }
 
 interface CallSite {
@@ -210,6 +213,15 @@ const REQUEST_PARTS = new Set([
   'request',
   'post',
 ]);
+/** The same of Flask, Django, Django REST framework, FastAPI and aiohttp. */
+const PY_REQUEST_PARTS = new Set(
+  [
+    'form args json values POST GET FILES COOKIES META query_params path_params match_info view_args',
+    'validated_data cleaned_data',
+  ]
+    .join(' ')
+    .split(' '),
+);
 /** Names of parts that are objects about a person. */
 const PERSON_PARTS =
   /^(?:customer|client|klient|user|contact|kontakt|buyer|kupujacy|billing|shipping|address|adres|recipient|odbiorca|person|osoba|profile|profil|dane|data|form|formData|payload|customers|clients|klienci|users|contacts|kontakty|addresses|adresy|recipients|people|persons|osoby)$/i;
@@ -263,6 +275,9 @@ export class Engine {
   /** Callbacks of WordPress hooks by name, for `do_action`. */
   private readonly hooks = new Map<string, Val>();
   private readonly findings = new Map<string, RawFinding>();
+  /** Findings that a run from a function in use came to. */
+  private readonly live = new Set<string>();
+  private readonly apart = new Map<string, boolean>();
   private readonly contexts = new Map<string, number>();
   private readonly deferred = new Map<string, { raw: RawFinding; handle: string }>();
   private readonly gaps = new Map<string, { code: string; pos: Pos }>();
@@ -308,8 +323,12 @@ export class Engine {
   private isSettled = false;
   private entry = '';
 
+  /** Conditions that the code itself settles. */
+  private readonly consts: Consts;
+
   constructor(readonly options: EngineOptions) {
     this.program = options.program;
+    this.consts = new Consts(options.program);
   }
 
   run(): ReturnType<Engine['result']> {
@@ -342,15 +361,18 @@ export class Engine {
     lost: Escape[];
     tooDeep: string[];
   } {
-    const deferred = [...this.deferred.values()].map(({ raw, handle }): RawFinding => {
+    const marked = (key: string, raw: RawFinding): RawFinding =>
+      this.live.has(key) ? raw : { ...raw, uncalled: true };
+    const deferred = [...this.deferred].map(([key, { raw, handle }]): RawFinding => {
       const target = this.httpSink(raw.sink.api, this.handles.get(handle) ?? [], []);
-      return { ...raw, sink: { ...raw.sink, ...target } };
+      return marked(key, { ...raw, sink: { ...raw.sink, ...target } });
     });
     // What a parameter may hold by its type or name is dropped when the project itself calls the
     // function: then the real values were followed.
     const isReal = ({ taint }: { taint: Taint }): boolean =>
       taint.given === undefined || !this.invoked.has(taint.given);
-    const all = [...this.findings.values(), ...deferred].filter(isReal);
+    const found = [...this.findings].map(([key, raw]) => marked(key, raw));
+    const all = [...found, ...deferred].filter(isReal);
     // a call with the address written in its argument is reported itself, with this field in it
     // a function nobody knows says less than the address: the rules of a client name the host
     const isInside = (inner: RawFinding, outer: RawFinding): boolean =>
@@ -531,6 +553,20 @@ export class Engine {
     return isHinted || !this.invoked.has(fn.id);
   }
 
+  /** This run began in a function that nothing in the project calls, or in one made inside of it. */
+  private startsApart(): boolean {
+    let known = this.apart.get(this.entry);
+    if (known === undefined) {
+      known = false;
+      for (let fn = this.program.fns.get(this.entry); fn;) {
+        if (fn.unused === true) known = true;
+        fn = fn.parent === undefined ? undefined : this.program.fns.get(fn.parent);
+      }
+      this.apart.set(this.entry, known);
+    }
+    return known;
+  }
+
   /** Code nested too deeply for the stack costs this entry, not the whole run. */
   private shielded(file: string | undefined, run: () => void): void {
     try {
@@ -623,7 +659,16 @@ export class Engine {
       }
       case 'request':
         return {
-          src: [{ kind: 'request', entity: 'request', origin: 'request', basis: 'known_api', pos }],
+          src: [
+            {
+              kind: 'request',
+              entity: 'request',
+              origin: 'request',
+              basis: 'known_api',
+              pos,
+              ...(hint.framework === 'py' && { py: true as const }),
+            },
+          ],
         };
       case 'request_body':
         return {
@@ -818,6 +863,51 @@ export class Engine {
     return j?.plain === true ? undefined : j;
   }
 
+  private pyLinks: Map<string, Map<string, { to: string; list: boolean }>> | undefined;
+
+  /** Python: the rows of another model that a name of this one leads to, from either side of the relation. */
+  private pyRelation(model: string | undefined, name: string, pos: Pos): Val | undefined {
+    if (model === undefined) return undefined;
+    if (!this.pyLinks) {
+      const links = new Map<string, Map<string, { to: string; list: boolean }>>();
+      const put = (of: string, attr: string, to: string, list: boolean): void => {
+        const own = links.get(of) ?? new Map<string, { to: string; list: boolean }>();
+        if (!own.has(attr)) own.set(attr, { to, list });
+        links.set(of, own);
+      };
+      const models = [...this.program.pyModels.values()];
+      for (const m of models)
+        for (const l of m.links ?? []) if (l.to !== undefined) put(m.name, l.name, l.to, l.list);
+      // the other side: `related_name`, or `<model>_set` of Django
+      for (const m of models)
+        for (const l of m.links ?? []) {
+          if (l.to === undefined) continue;
+          const back = l.back ?? (m.orm === 'django' ? `${m.name.toLowerCase()}_set` : undefined);
+          if (back !== undefined && back !== '+') put(l.to, back, m.name, true);
+        }
+      this.pyLinks = links;
+    }
+    const to = this.pyLinks.get(model)?.get(name);
+    const target =
+      to === undefined
+        ? undefined
+        : [...this.program.pyModels.values()].find((m) => m.name === to.to);
+    if (!to || !target) return undefined;
+    const src: SrcObj = {
+      ...this.record(target.entity, target.orm, pos, to.list),
+      model: target.name,
+    };
+    // many rows of Django are a manager: `klient.zamowienia.filter(…)`
+    return to.list && target.orm === 'django'
+      ? {
+          src: [src],
+          lib: [
+            { pkg: 'py:@model', path: [target.orm, target.entity, target.name, 'objects', '()'] },
+          ],
+        }
+      : { src: [src] };
+  }
+
   /** Read a named field of a source record. */
   readSrc(s: SrcObj, rawName: string, pos: Pos): Val {
     const name = rawName.replace(/^_+/, '');
@@ -831,9 +921,14 @@ export class Engine {
       return cls === undefined ? EMPTY : { src: [this.record(cls, 'prestashop', pos)] };
     }
     if (s.kind === 'request' && name !== 'ip') {
-      return REQUEST_PARTS.has(name) ? { src: [{ ...s, kind: 'formdata', pos }] } : EMPTY;
+      const isPart = REQUEST_PARTS.has(name) || (s.py === true && PY_REQUEST_PARTS.has(name));
+      return isPart ? { src: [{ ...s, kind: 'formdata', pos }] } : EMPTY;
     }
     const isRequest = s.entity === 'request';
+    if (s.kind === 'record' && this.program.pyModels.size > 0) {
+      const rows = this.pyRelation(s.model, name, pos);
+      if (rows) return rows;
+    }
     const last = s.entity.split('.').pop() ?? s.entity;
     const judged = this.options.classify(isRequest || s.unnamed === true ? undefined : last, name);
     const related = isRequest ? undefined : this.options.entityOf(name);
@@ -1031,6 +1126,9 @@ export class Engine {
   }
 
   private libProp(l: Lib, name: string, pos: Pos): Val {
+    // Python: an object of a model made in the code has what was put into it, and its relations
+    if (l.pkg === 'py:@model' && l.path[3] === '@inst')
+      return this.pyRelation(l.path[2], name, pos) ?? EMPTY;
     if (l.pkg === 'php' && l.path[0] === 'Context') {
       if (name === 'customer') return { src: [this.record('Customer', 'prestashop', pos)] };
       if (name === 'cart') return { src: [this.record('Cart', 'prestashop', pos)] };
@@ -1189,7 +1287,10 @@ export class Engine {
     };
     for (const id of v.inst ?? []) {
       const fn = find(id, false);
-      if (fn !== undefined) out.push({ fn, self: { inst: [id] } });
+      // Python: an object of data carries its own fields into its method
+      const own = v.props !== undefined && this.program.fns.get(fn ?? '')?.lang === 'py';
+      if (fn !== undefined)
+        out.push({ fn, self: own ? { inst: [id], props: v.props } : { inst: [id] } });
     }
     for (const id of v.cls ?? []) {
       const fn = find(id, true);
@@ -1426,6 +1527,9 @@ export class Engine {
         return this.exec(s.body, frame);
       case 'if': {
         this.tested(this.eval(s.test, frame), s.test.pos);
+        // a constant settles it: the other branch never runs
+        const settled = this.consts.truth(s.test);
+        if (settled !== undefined) return this.exec(settled ? s.then : s.else, frame);
         const before = frame.env;
         frame.env = new Map(before);
         const a = this.exec(s.then, frame);
@@ -1496,7 +1600,8 @@ export class Engine {
           regex: e.regex,
           nullish: e.nullish,
         });
-        const text = this.options.askIn && isOpen(v) && e.ambient !== true ? TEXT : v;
+        const open = this.options.askIn && isOpen(v) && e.ambient !== true ? TEXT : v;
+        const text = e.says === undefined ? open : { ...open, says: e.says };
         return OWN_PATH.test(e.start ?? '') ? { ...text, isPath: true } : text;
       }
       case 'tmpl':
@@ -1533,7 +1638,7 @@ export class Engine {
       case 'prop':
         return this.property(e, frame);
       case 'call': {
-        const v = this.queried(e, this.call(e, frame));
+        const v = this.queried(e, this.call(e, frame), frame.fn.lang === 'py');
         if (!this.options.askIn || !isOpen(v)) return v;
         // `LIST.join(', ')` of written texts is a written text
         const isOwn = e.callee.k === 'prop' && isKnown(this.eval(e.callee.obj, frame));
@@ -1596,10 +1701,11 @@ export class Engine {
         return { fns: [{ fn: e.fn, env: frame }] };
       case 'alt': {
         for (const x of e.evaluated ?? []) this.tested(this.eval(x, frame), x.pos);
-        const options = e.options.map((o, i) => {
+        const live = this.liveOptions(e);
+        const options = live.map((o, i) => {
           const v = this.eval(o, frame);
           // `a ?? b`, `a || b`: a decides which one it is
-          if (!e.evaluated && i < e.options.length - 1) this.tested(v, o.pos);
+          if (!e.evaluated && i < live.length - 1) this.tested(v, o.pos);
           return v;
         });
         const chosen = mergeAll(options);
@@ -1678,6 +1784,20 @@ export class Engine {
     }
   }
 
+  /** `A && f()`, `A ? f() : g()`, `A || f()`: what can run when a constant settles A. */
+  private liveOptions(e: Extract<Expr, { k: 'alt' }>): readonly Expr[] {
+    const [test] = e.evaluated ?? [];
+    const [a, b] = e.options;
+    if (e.isMatch === true || e.options.length > 2) return e.options;
+    if (test) {
+      const settled = this.consts.truth(test);
+      if (settled === undefined) return e.options;
+      if (e.options.length === 1) return settled ? e.options : [];
+      return settled ? (a ? [a] : []) : b ? [b] : [];
+    }
+    return a && b && this.consts.truth(a) === true ? [a] : e.options;
+  }
+
   private template(e: Extract<Expr, { k: 'tmpl' }>, frame: Frame): Val {
     const kind = e.concat ? 'concat' : 'template';
     let isText = this.options.askIn !== undefined;
@@ -1713,7 +1833,8 @@ export class Engine {
       }
       if (p.k === 'lit' && v.mask === true) mask = true;
       // only the beginning of an address says where it leads
-      if (i === 0) names ??= v.names;
+      // … or the value that the address of a command begins with: `curl -d … ${PARTNER_URL}/v1`
+      if (i === 0 || i === e.address?.[0]) names ??= v.names;
       for (const one of this.scalar(withStep(this.scalar(v, at), step(kind, at, frame)), at).t ??
         [])
         t.push(one);
@@ -2107,13 +2228,15 @@ export class Engine {
     const outside = [...new Set(hosts.filter((h) => !isOwnHost(h)))];
     const host =
       left[0] ?? (hosts.length === 1 ? hosts[0] : outside.length === 1 ? outside[0] : undefined);
+    // every address behind the name is written in the code and lies inside: a service of the firm itself
+    const isInside = declared === undefined && hosts.length > 0 && outside.length === 0;
     return constant !== undefined
       ? {
           name: constant,
           ...(host && { host }),
           ...(host === undefined && outside.length > 1 && { hosts: outside }),
           ...(declared && { declared: declared.name }),
-          kind: 'unnamed',
+          kind: isInside ? 'own_service' : 'unnamed',
           basis: 'constant_name',
         }
       : (this.writtenHost(names) ?? { name: 'nieustalony', kind: 'unknown', basis: 'none' });
@@ -2134,8 +2257,9 @@ export class Engine {
       .flatMap((n) => (n.k === 'endpoint' && n.host !== '' ? [n.host] : []))
       .sort((x, y) => Number(isOwnHost(x)) - Number(isOwnHost(y)))[0];
     if (host === undefined) return undefined;
-    // an address inside: whose machine that is, the code does not say
-    const kind = isOwnHost(host) ? 'unnamed' : 'external_service';
+    // an address inside (loopback, a private range, a name of one word) is a machine of the firm itself:
+    // data still move there, but to no other recipient
+    const kind = isOwnHost(host) ? 'own_service' : 'external_service';
     return { name: host, kind, basis: 'written_address' };
   }
 
@@ -2236,16 +2360,17 @@ export class Engine {
           within,
           entry: this.entry,
         };
-        if (handle !== undefined)
-          this.deferred.set(`${handle}|${pos.file}|${pos.start}|${taintKey(found)}`, {
-            raw,
-            handle,
-          });
-        else {
+        const isLive = !this.startsApart();
+        if (handle !== undefined) {
+          const id = `${handle}|${pos.file}|${pos.start}|${taintKey(found)}`;
+          this.deferred.set(id, { raw, handle });
+          if (isLive) this.live.add(id);
+        } else {
           const id = `${pos.file}|${pos.start}|${what.kind}|${what.api}|${what.recipient.name}|${way}|${taintKey(found)}`;
           const old = this.findings.get(id);
           if (old === undefined || old.taint.steps.length > found.steps.length)
             this.findings.set(id, raw);
+          if (isLive) this.live.add(id);
         }
       };
       collect(v, {
@@ -2299,7 +2424,7 @@ export class Engine {
    * so the answer is rows of that table and no value that nobody knows. A query that could not be read is
    * said as such, also where a function of the project stands between the text and the database.
    */
-  private queried(e: CallExpr, given: Val): Val {
+  private queried(e: CallExpr, given: Val, byIndex = false): Val {
     const { sql } = e;
     if (sql === undefined) return given;
     // the code already said what comes back, or the call is no query at all
@@ -2343,11 +2468,21 @@ export class Engine {
           ),
         ),
       );
+    // a row of Python is a tuple: without a star the place of a column is its number
+    if (byIndex && sql.stars.length === 0)
+      [...props.values()].forEach((v, i) => {
+        if (!props.has(String(i))) props.set(String(i), v);
+      });
     const src = sql.stars.flatMap((alias) => of(alias));
     const row: Val = {
       ...(props.size > 0 && { props }),
       ...(src.length > 0 && { src }),
     };
+    // Python: the cursor is a list of rows and nothing else, `fetchone()` reads the one kept beside it
+    if (byIndex) {
+      const one: Val = { ...row, src: row.src?.map((s) => ({ ...s, list: undefined })) };
+      return { elem: compact(one), props: new Map([['recordset', compact(one)]]) };
+    }
     // pg gives `{ rows }`, mysql2 `[rows, fields]`, others the rows themselves: each of them reads rows
     const rows: Val = { ...row, elem: row };
     return {
@@ -2590,6 +2725,8 @@ export class Engine {
     const fn = this.program.fns.get(ref.fn);
     if (!fn) return EMPTY;
     this.options.tick();
+    const placed = fn.lang === 'py' ? this.byName(fn, args, exprs) : undefined;
+    if (placed) ({ args, exprs } = placed);
     if (caller && caller.fn.id !== fn.id) this.invoked.add(fn.id);
     if (caller) {
       const sites = this.callers.get(fn.id) ?? new Map<string, CallSite>();
@@ -2602,7 +2739,9 @@ export class Engine {
     const env = made?.fn.module === true ? (this.modules.get(made.fn.file) ?? made) : made;
     const me = fn.arrow === true ? EMPTY : (ref.self ?? self);
     const bound = fn.params.map((p, i): Val => {
+      if (placed && (p.rest === true || p.named === true)) return args[i] ?? EMPTY;
       if (p.rest === true) return compact({ elem: mergeAll(args.slice(i)) });
+      if (p.named === true) return EMPTY;
       const a = args[i];
       if (a !== undefined && !(p.hint && isEmpty(a) && a.str === undefined && a.nullish !== true))
         return a;
@@ -2684,6 +2823,65 @@ export class Engine {
     if (!isClosure) this.memo.set(key, result);
     this.giveBack(fn, result.out, exprs, caller);
     return this.returned(result.ret, pos, caller, fn);
+  }
+
+  /**
+   * Python: arguments given by name, `*list` and `**dict`, each at the place of its parameter. Nothing when
+   * the call has none of them.
+   */
+  private byName(
+    fn: Fn,
+    args: readonly Val[],
+    exprs: readonly Arg[],
+  ): { args: Val[]; exprs: Arg[] } | undefined {
+    if (!exprs.some((x) => x.name !== undefined || x.spread === true)) return undefined;
+    const params = fn.params;
+    const nameOf = (p: Param): string => (p.pattern.k === 'bind' ? p.pattern.name : '');
+    const isOpen = (p: Param | undefined): boolean => p?.rest === true || p?.named === true;
+    const index = new Map(params.flatMap((p, i) => (isOpen(p) ? [] : [[nameOf(p), i] as const])));
+    const restAt = params.findIndex((p) => p.rest === true);
+    const namedAt = params.findIndex((p) => p.named === true);
+    const limit = restAt >= 0 ? restAt : namedAt >= 0 ? namedAt : params.length;
+    const outArgs: Val[] = [];
+    const outExprs: Arg[] = [];
+    let next = 0;
+    let rest: Val | undefined;
+    let extra: Val | undefined;
+    const put = (i: number, v: Val, x: Arg | undefined): void => {
+      if (outArgs[i] !== undefined) return;
+      outArgs[i] = v;
+      if (x) outExprs[i] = x;
+    };
+    exprs.forEach((x, n) => {
+      const v = args[n] ?? EMPTY;
+      if (x.name === '**') {
+        for (const [key, value] of v.props ?? []) {
+          const at = index.get(key);
+          if (at !== undefined) put(at, withSteps(value, v.steps), undefined);
+        }
+        // a record given whole: each parameter takes the field of its name
+        if (v.src?.length || v.elem)
+          for (const [key, at] of index) {
+            if (outArgs[at] !== undefined || v.props?.has(key) === true) continue;
+            const read = this.readProp(v, key, x.pos, 'js');
+            if (!isEmpty(read)) put(at, read, undefined);
+          }
+        extra = extra ? this.override(extra, v) : v;
+      } else if (x.name !== undefined) {
+        const at = index.get(x.name);
+        if (at !== undefined) put(at, v, x);
+        else extra = this.setProp(extra ?? { props: new Map() }, x.name, v);
+      } else if (x.spread === true) {
+        const each = this.element(v);
+        for (; next < limit; next++) put(next, v.props?.get(String(next)) ?? each, undefined);
+        rest = merge(rest, each);
+      } else if (next < limit) put(next++, v, x);
+      else rest = merge(rest, v);
+    });
+    if (restAt >= 0) outArgs[restAt] = compact({ elem: rest });
+    if (namedAt >= 0) outArgs[namedAt] = extra ?? EMPTY;
+    for (let i = 0; i < params.length; i++) outArgs[i] ??= EMPTY;
+    return { args: outArgs, exprs: outExprs };
   }
 
   /** An object of the project keeps data in its fields. */

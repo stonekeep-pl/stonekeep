@@ -7,7 +7,8 @@
  * (`doctrine.ts`) or in XML (`doctrine-xml.ts`), and tables of Drizzle in files that import
  * `drizzle-orm` themselves (`drizzle.ts`; the form below names the others), schemas of Mongoose in files that name
  * `mongoose` (`mongoose.ts`; the forms below name the others and the classes of NestJS), `$jsonSchema` validators of
- * MongoDB and property files of dbt. A mapping of Doctrine in YAML is not read.
+ * MongoDB, property files of dbt, and the models and migrations of Django, SQLAlchemy, SQLModel and Alembic
+ * (`python.ts`). A mapping of Doctrine in YAML is not read.
  *
  * Paths decide which files are opened at all, so ordinary code costs nothing.
  */
@@ -18,16 +19,6 @@ interface Form {
 }
 
 const FORMS: readonly Form[] = [
-  {
-    name: 'Django',
-    path: /(?:^|\/)(?:migrations\/[^/]+|models|models\/[^/]+)\.py$/,
-    text: /\bmigrations\.(?:CreateModel|AddField)\b|\bmodels\.Model\b/,
-  },
-  {
-    name: 'SQLAlchemy or Alembic',
-    path: /\.py$/,
-    text: /\b__tablename__\s*=|\bop\.(?:create_table|add_column)\s*\(|\bmapped_column\s*\(/,
-  },
   {
     name: 'Rails',
     path: /(?:^|\/)(?:db\/schema|db\/migrate\/[^/]+)\.rb$/,

@@ -204,8 +204,13 @@ opened for writing in a read run, a failed COMMIT taken for success.
   until a checkpoint and `VACUUM`. `PRAGMA secure_delete` is off in both drivers as they are built
   (checked: `0`), and the program does not turn it on, run `VACUUM` or checkpoint: all three rewrite a
   file that other programs have open. A test pins this: after a committed deletion in WAL mode the
-  e-mail is still found in the bytes, and is gone after `wal_checkpoint(TRUNCATE)` and `VACUUM`. When the
-  write path is released, its output has to say this sentence; it does not say it yet.
+  e-mail is still found in the bytes, and is gone after `wal_checkpoint(TRUNCATE)` and `VACUUM`. Every plan
+  of a deletion on SQLite says so already, before any change is possible (with `--json` on stderr):
+
+  > „Uwaga: usunięcie wiersza z pliku SQLite nie wymazuje jego bajtów. Zostają w wolnych stronach pliku i w
+  > pliku WAL, dopóki ktoś nie wykona VACUUM i punktu kontrolnego (secure_delete jest wyłączone). Program tego
+  > nie robi i nie zrobi także wtedy, gdy zmiana pliku zostanie udostępniona: trzeba to będzie wykonać osobno.”
+
 - `recursive_triggers` is OFF in our connection, the default of SQLite. An application that turns it on
   would see a trigger chain go further than we do. Either way a change outside the plan ends with a
   rollback.

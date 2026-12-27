@@ -445,16 +445,6 @@ components:
 
 describe('schema sources in a form that is not read', () => {
   it.each([
-    [
-      'Django',
-      'app/migrations/0001_initial.py',
-      'from django.db import migrations, models\nmigrations.CreateModel(name="K")\n',
-    ],
-    [
-      'SQLAlchemy',
-      'app/models.py',
-      'class K(Base):\n    __tablename__ = "k"\n    pesel = Column(String)\n',
-    ],
     ['Rails', 'db/schema.rb', 'create_table "users" do |t|\n  t.string "email"\nend\n'],
     [
       'Drizzle',
@@ -476,6 +466,26 @@ describe('schema sources in a form that is not read', () => {
     ['Entity Framework', 'Migrations/1_Init.cs', 'migrationBuilder.CreateTable(name: "K");\n'],
   ])('names %s next to a schema that was read', (_name, file, text) => {
     const r = read({ 'db/a.sql': 'CREATE TABLE a (id int);', [file]: text });
+    expect(r.notChecked).toEqual([expect.objectContaining({ file })]);
+  });
+
+  it('reads the models of Django and of SQLAlchemy, so it does not name them (see schema-python.test.ts)', () => {
+    const r = read({
+      'db/a.sql': 'CREATE TABLE a (id int);',
+      'app/models.py': 'class K(Base):\n    __tablename__ = "k"\n    pesel = Column(String)\n',
+      'sklep/models.py':
+        'from django.db import models\nclass Klient(models.Model):\n    email = models.EmailField()\n',
+    });
+    expect(r.notChecked).toEqual([]);
+    expect(r.ids).toEqual(['a.id', 'k.pesel', 'sklep_klient.email', 'sklep_klient.id']);
+  });
+
+  it('names a migration of Django that it could not replay', () => {
+    const file = 'app/migrations/0001_initial.py';
+    const r = read({
+      'db/a.sql': 'CREATE TABLE a (id int);',
+      [file]: 'from django.db import migrations, models\nmigrations.CreateModel(name="K")\n',
+    });
     expect(r.notChecked).toEqual([expect.objectContaining({ file })]);
   });
 

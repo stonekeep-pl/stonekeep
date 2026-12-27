@@ -11,6 +11,7 @@ import {
   addresses,
   addressPieces,
   hostBefore,
+  hostOfCommand,
   marker,
   pieceBefore,
 } from './address.js';
@@ -39,6 +40,8 @@ import {
   type PhpStmt,
   type Span,
 } from './php/ast.js';
+import { phpTextSays } from './cuts.js';
+import { unusedPhpMethods } from './unused.js';
 import { parsePhp } from './php/parser.js';
 import { literalFacts, type SourceText } from './ts-front.js';
 
@@ -91,6 +94,8 @@ export function lowerPhp(options: PhpFrontOptions): {
   const tooDeep: string[] = [];
   const late: string[] = [];
   const parsed: FileLowering[] = [];
+  const trees: Parameters<typeof unusedPhpMethods>[0][number][] = [];
+  const shared: { unused: ReadonlySet<object> } = { unused: new Set() };
   for (const { file, text } of options.files) {
     // what is read has to be followed as well
     if (options.isLate(0.5)) {
@@ -98,8 +103,9 @@ export function lowerPhp(options: PhpFrontOptions): {
       continue;
     }
     try {
-      const tree = parsePhp(text);
-      const lowering = new FileLowering(options, file, text, tree);
+      const tree = parsePhp(text, hostOfCommand);
+      trees.push({ file, text, tree });
+      const lowering = new FileLowering(options, file, text, tree, shared);
       // names first: a function may be used before its file is read
       lowering.declare();
       parsed.push(lowering);
@@ -110,6 +116,7 @@ export function lowerPhp(options: PhpFrontOptions): {
       else throw error;
     }
   }
+  shared.unused = unusedPhpMethods(trees);
   for (const l of parsed) {
     if (options.isLate(1)) {
       late.push(l.file);
@@ -170,6 +177,8 @@ class FileLowering {
     readonly file: string,
     private readonly text: string,
     private readonly tree: PhpFile,
+    /** Private methods that nothing names: known when every file is parsed. */
+    private readonly shared: { unused: ReadonlySet<object> },
   ) {
     this.program = options.program;
     this.forms = foreignForms(text);
@@ -282,8 +291,10 @@ class FileLowering {
       const known = PHP_RECORD_CLASSES[short(full).toLowerCase()];
       if (known) return { k: 'entity', entity: known.entity, basis: 'type_annotation' };
       if (/(?:^|\\)(?:Request|ServerRequestInterface)$/.test(full)) return { k: 'request_body' };
-      if (/(?:^|\\)(?:WC_Logger(?:_Interface)?|LoggerInterface)$/.test(full))
+      if (/(?:^|\\)WC_Logger(?:_Interface)?$/.test(full))
         return { k: 'lib', pkg: 'php', path: ['WC_Logger', 'new'] };
+      if (/(?:^|\\)LoggerInterface$/.test(full))
+        return { k: 'lib', pkg: 'php', path: ['Psr\\Log\\LoggerInterface', 'new'] };
       if (/^GuzzleHttp\\/.test(full))
         return { k: 'lib', pkg: 'php', path: ['GuzzleHttp\\Client', 'new'] };
     }
@@ -369,6 +380,7 @@ class FileLowering {
         const fn = this.program.fns.get(fnId);
         if (fn) {
           fn.cls = id;
+          if (this.shared.unused.has(m)) fn.unused = true;
           fn.isStatic = m.isStatic;
           const first = fn.params[0];
           // PrestaShop calls `hookActionValidateOrder($params)` by the name of the hook
@@ -382,6 +394,7 @@ class FileLowering {
         cls.fields.push({
           name: m.name,
           isStatic: m.isStatic || m.member === 'const',
+          ...(m.member === 'const' && { isConst: true as const }),
           value: m.value ? this.expr(m.value) : undefined,
           hint,
         });
@@ -730,6 +743,7 @@ class FileLowering {
           host: facts.host,
           open: facts.open,
           mask: x.maskLike === true || facts.mask === true || undefined,
+          says: phpTextSays(raw),
         };
       }
       case 'interpolated':
@@ -764,8 +778,9 @@ class FileLowering {
           : { k: 'lit', pos };
       }
       case 'const':
-        if (/^(?:null|true|false)$/i.test(x.name))
-          return { k: 'lit', pos, nullish: x.name.toLowerCase() === 'null' || undefined };
+        if (/^(?:true|false)$/i.test(x.name))
+          return { k: 'lit', pos, truth: x.name.toLowerCase() === 'true' };
+        if (/^null$/i.test(x.name)) return { k: 'lit', pos, nullish: true };
         if (x.name.toUpperCase() === '__CLASS__') return { k: 'lit', pos, str: this.className() };
         return { k: 'global', pos, name: x.name };
       case 'array':
@@ -861,7 +876,7 @@ class FileLowering {
         const e = this.expr(x.expr);
         if (x.op === 'yield' || x.op === 'yield from')
           return { k: 'yield', pos, e, all: x.op === 'yield from' || undefined };
-        if (x.op === '!') return { k: 'bool', pos, parts: [e] };
+        if (x.op === '!') return { k: 'bool', pos, parts: [e], not: true };
         if (x.op === '-' && e.k === 'lit' && e.num !== undefined)
           return { k: 'lit', pos, num: -e.num };
         if (/^include|^require/.test(x.op)) return { k: 'bool', pos, parts: [e] };
@@ -907,6 +922,7 @@ class FileLowering {
         return {
           k: 'alt',
           pos,
+          isMatch: true,
           evaluated: [this.expr(x.subject)],
           options: x.arms.map((a) => this.expr(a.body)),
         };
@@ -1027,6 +1043,7 @@ class FileLowering {
     }
     const both = [this.expr(x.left), this.expr(x.right)];
     if (x.op === '??') return { k: 'alt', pos, options: both };
-    return { k: COMPARISONS.has(x.op) ? 'bool' : 'arith', pos, parts: both };
+    if (COMPARISONS.has(x.op)) return { k: 'bool', pos, parts: both };
+    return { k: 'arith', pos, parts: both, ...(x.op === '+' && { plus: true as const }) };
   }
 }

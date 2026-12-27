@@ -74,6 +74,8 @@ export function reviewAgainst(
     /** Patterns that were left out of `check` too, besides those in the settings. */
     leftOut?: readonly string[] | undefined;
     /** What to compare with when the base has no map at all. */
+    /** The project has no schema at all, so there is nothing to make a map from. */
+    withoutSchema?: boolean | undefined;
     insteadOfMap?: ((base: BaseSnapshot) => DataMap | undefined) | undefined;
   } = {},
 ): ReviewWithVersions {
@@ -94,7 +96,7 @@ export function reviewAgainst(
   const head = loadSnapshot(
     config.root,
     { datamapPath: config.datamapPath, configPath: flags.config },
-    { base, config },
+    { base, config, withoutSchema: flags.withoutSchema },
   );
   // On the base branch itself CI compares a commit with itself. That is no error, but also no proof.
   const self = base.commit === resolveMergeBase(config.root, 'HEAD');

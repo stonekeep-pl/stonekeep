@@ -4,10 +4,10 @@
  */
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
 import { begins, watching } from '../../core/test/integration/statements.js';
 import { main } from '../src/index.js';
@@ -19,18 +19,20 @@ let harness: PgHarness;
 let url: string;
 let status = 200;
 let contacts: unknown[] = [];
-type Contact = { contactId: string; campaign: { campaignId: string } };
+type Contact = { contactId: string; email?: string; campaign: { campaignId: string } };
 // Answers in the documented form: a list is an object, and contacts are asked for list by list.
 const server = createServer((req, res) => {
   const path = (req.url ?? '').split('?')[0] ?? '';
   const list = /^\/v3\/campaigns\/(\w+)(\/contacts)?$/.exec(path);
-  const one = /^\/v3\/contacts\/(\w+)$/.exec(path);
+  // By its id, and for the described service at the end of this file also by the address.
+  const one = /^\/v3\/contacts\/([^/]+)$/.exec(path);
+  const asked = one ? decodeURIComponent(one[1] ?? '') : '';
   const all = contacts as Contact[];
   const body =
     status !== 200
       ? { httpStatus: status, code: 1014, message: 'stand-in refusal' }
       : one
-        ? all.find((c) => c.contactId === one[1])
+        ? all.find((c) => c.contactId === asked || c.email === asked)
         : list?.[2] !== undefined
           ? all.filter((c) => c.campaign.campaignId === list[1])
           : list
@@ -174,4 +176,74 @@ it('the base changes after the services were read: nobody says that they were no
   expect([r.code, existsSync(zip), existsSync(file)], r.stderr).toEqual([5, false, false]);
   expect(r.stderr).toContain('Usługi odczytano (getresponse), ale ich danych też nie zapisano');
   expect(r.stdout + r.stderr).not.toContain('Nie zapytano usług');
+});
+
+// A service that the project describes itself (stonekeep.uslugi/<id>.json), here in the form of Brevo.
+describe('a service described by the project', () => {
+  const own = {
+    version: 1,
+    id: 'moj-crm',
+    labelPl: 'Mój CRM',
+    descriptionEn: 'The CRM of the agency: the contact with this address',
+    host: 'crm.example',
+    auth: { kind: 'header', header: 'x-key', format: '{secret}' },
+    check: { path: '/v3/account' },
+    record: {
+      resource: 'contact',
+      labelPl: 'Kontakt w CRM',
+      recordPl: 'kontakt',
+      lookPl: 'Kontakty, Szukaj',
+      find: {
+        by: 'email',
+        path: '/v3/contacts/{value}',
+        result: 'one',
+        notFound: { status: 404 },
+        fields: { id: 'contactId', value: ['email'], name: ['name'] },
+      },
+      read: { path: '/v3/contacts/{id}', idAt: 'contactId', notFound: { status: 404 } },
+      manualPl: ['Usuń kontakt w panelu CRM i zapisz datę.'],
+    },
+    permissionsPl: ['klucz API'],
+    limitsPl: ['Opis napisała agencja.'],
+    docs: [{ url: 'https://crm.example/docs', checkedOn: '2026-12-27' }],
+  };
+  const folder = join(dir, 'stonekeep.uslugi');
+  const use = (definition: unknown): void => {
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'moj-crm.json'), JSON.stringify(definition));
+    const { port } = server.address() as AddressInfo;
+    writeFileSync(
+      join(dir, 'stonekeep.connector.yaml'),
+      `version: 1
+connector: postgres
+subject: { table: users, key: id }
+saas:
+  - { type: moj-crm, apiBase: 'http://127.0.0.1:${port}', apiKey: env:KEY, identity: { email: { column: email }, name: { column: full_name } } }
+`,
+    );
+  };
+  afterEach(() => {
+    rmSync(folder, { recursive: true, force: true });
+  });
+
+  it('is read, copied from, and called the user’s own and unproven', async () => {
+    use(own);
+    contacts = [{ contactId: 'k1', email: 'anna@example.test', name: 'Anna Testowa' }];
+    const r = await run(...ALL);
+    expect(r.code).toBe(4);
+    expect(r.stdout).toContain('moj-crm');
+    expect(r.stdout).toContain('To własna definicja usługi, dopisana przez użytkownika');
+    expect(saved()).toMatchObject({ complete: false, providers: [{ state: 'copied' }] });
+  });
+
+  it.each([
+    ['plain http to another host', { ...own, host: 'http://crm.example' }],
+    ['a key that the form does not know', { ...own, eraseProven: true }],
+  ])('a refused description stops the command before anything is asked: %s', async (_n, bad) => {
+    use(bad);
+    const r = await run(...ALL);
+    expect(r.code).toBe(2);
+    expect(r.stderr).toContain('odrzucona');
+    expect(existsSync(file)).toBe(false);
+  });
 });

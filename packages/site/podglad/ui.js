@@ -280,7 +280,7 @@ const tylkoProgram = (a) =>
     el('p', el('b', `Są tu schematy, których ta strona nie czyta: ${a.tylkoProgram.length}.`)),
     el(
       'p',
-      'Migracje i encje w PHP oraz schematy Drizzle czyta program: ',
+      'Schematy w PHP i Pythonie, Drizzle i Mongoose czyta program: ',
       el('code', 'stonekeep scan'),
       '. Ich pól nie ma w wyniku, nazwy plików są niżej.',
     ),
@@ -299,7 +299,7 @@ function pokazPuste(gdzie, a) {
       el('p', `To nie znaczy, że projekt nie ma danych osobowych. ${t ? 'Ta strona niczego nie sprawdziła' : 'Nie było czego sprawdzić'}.`),
       !t && el(
         'p',
-        'Najczęstsze powody: zły folder, kopia danych zamiast opisu tabel albo format, którego ta strona nie zna, na przykład Django, Laravel, Rails lub Hibernate.',
+        'Najczęstsze powody: zły folder, kopia danych zamiast opisu tabel albo format, którego ta strona nie zna, na przykład dbt, walidator MongoDB, Rails lub Hibernate.',
       ),
       !t && el('p', 'Poproś programistę o sam schemat w pliku .sql i wskaż go tutaj.'),
     ),

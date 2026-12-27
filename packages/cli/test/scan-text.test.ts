@@ -18,7 +18,8 @@ beforeEach(() => {
   nr_szafki_x text,
   ksywka_psa text
 );`,
-    'app/migrations/0001_initial.py': 'migrations.CreateModel(name="Pacjent")\n',
+    // Rails: a migration of Django stood here until those were read
+    'db/migrate/001_pacjenci.rb': 'create_table "pacjenci" do |t|\n  t.string "pesel"\nend\n',
     'stonekeep.config.json': JSON.stringify({
       overrides: { 'klienci.ksywka_psa': { category: 'other' } },
     }),
@@ -58,7 +59,7 @@ describe('scan', () => {
     expect(out).toMatch(/klienci\.nr_szafki_x {2}db\/a\.sql:6 {2}/);
     expect(out).toContain('Nie sprawdzono: 1.');
     expect(out).toContain(
-      'app/migrations/0001_initial.py  schemat Django: tej postaci Stonekeep nie czyta',
+      'db/migrate/001_pacjenci.rb  schemat Rails: tej postaci Stonekeep nie czyta',
     );
     // nothing on this screen is left in English
     expect(out).not.toMatch(/\b(the|field|schema|found|files|wrote)\b/i);

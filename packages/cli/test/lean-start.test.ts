@@ -126,11 +126,28 @@ describe('what a start loads', () => {
     // SQL of other warehouses (parsers/{dbt,mongoose,mongo-validator,js-literal,sql-other}.ts). A scan reads with
     // them; the engine, SQLite and the MongoDB adapter stay out, as the lines above require.
     // of the code analysis itself nothing but its section of the settings
+    // 60 with the reader of models and migrations in Python (parsers/python.ts and its marks) and the Python
+    // parser it shares with the code analysis (flows/paths/py: ast, lexer, parser, models). The scanner is
+    // synchronous, so it cannot load them only when a project has Python; the front end of the code
+    // analysis (py-front.ts) is loaded only then, see below.
+    // 65 on 27.12.2026, with both joined: 59 and the six files of the Python reader. The count itself, no room.
     expect(
-      files.filter((f) => /\/flows\//.test(f) && !/\/flows\/(?:config\.ts$|paths\/php\/)/.test(f)),
+      files.filter(
+        (f) => /\/flows\//.test(f) && !/\/flows\/(?:config\.ts$|paths\/(?:php|py)\/)/.test(f),
+      ),
     ).toEqual([]);
     expect(files.filter((f) => /\/mongo\//.test(f))).toEqual([]);
-    expect(files.length).toBeLessThanOrEqual(59);
+    expect(files.length).toBeLessThanOrEqual(65);
+  });
+
+  it('the code analysis loads the front end of Python only for a project that has Python', () => {
+    const { files } = staticGraph(join(PACKAGES, 'core/src/flows/paths/analyse.ts'));
+    expect(files).toContain('core/src/flows/paths/php-front.ts');
+    // the parser itself is there, through the reader of schemas; the front end and what it knows of
+    // frameworks is not
+    expect(files.filter((f) => /\/py-front\.ts$|\/py\/project\.ts$/.test(f))).toEqual([]);
+    const text = readFileSync(join(PACKAGES, 'core/src/flows/paths/analyse.ts'), 'utf8');
+    expect(text).toMatch(/project\.py\.length > 0[\s\S]{0,200}await import\('\.\/py-front\.js'\)/);
   });
 
   it.each([
