@@ -179,6 +179,22 @@ Officer`, `Datenschutzbeauftragter`) and never decides. "Nie wyznaczono inspekto
 - An SQL file with a megabyte inside one column definition (a very long comment, a long run of blanks) is read in
   about a second. It took minutes before, because the cut of the column type tried every blank as a start.
 
+## Not released yet
+
+### New
+
+- **A connector for BaseLinker (`type: baselinker`) that finds and copies, and erases nothing.** It finds the orders
+  with the e-mail of a person (`getOrdersByEmail`, `getOrders`) and puts her data from them into her copy
+  (`export --with-providers`). The address alone does not decide whose an order is: the name has to fit, or a person
+  names the orders (`baselinker.orderIds`, `baselinker.notOrderIds`). The erasure is a manual step: the documentation
+  does not say what deleting an order does to its invoice, its shipment and the copy at a marketplace, so the report
+  gives the number of her orders and the request stays open until a person confirms. Orders that the search may not
+  return (archive, unconfirmed), returns, invoices and the CRM card are named as steps for a person as well.
+- **Before you enter the token:** a BaseLinker token opens every method of the account, the writing ones too; the
+  documentation describes no token that only reads. The connector sends three reading methods and a test fails on any
+  other name.
+- `contract-check.mjs baselinker` reads with an invented address and changes nothing.
+
 ## 0.10.0 (2026-12-25)
 
 ### In short, for a project on 0.9.0
