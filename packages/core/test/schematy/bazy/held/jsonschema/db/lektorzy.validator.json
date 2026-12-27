@@ -1,0 +1,28 @@
+{
+  "collMod": "lektorzy",
+  "validator": {
+    "$jsonSchema": {
+      "bsonType": "object",
+      "required": ["imie", "nazwisko"],
+      "properties": {
+        "imie": { "bsonType": "string" },
+        "nazwisko": { "bsonType": "string" },
+        "emailSluzbowy": { "bsonType": "string" },
+        "stawkaGodzinowa": { "bsonType": ["double", "decimal"] },
+        "numerKonta": { "bsonType": "string", "description": "rachunek do wypłat" },
+        "umowa": {
+          "bsonType": "object",
+          "properties": {
+            "rodzaj": { "enum": ["zlecenie", "o dzieło", "b2b"] },
+            "od": { "bsonType": "date" },
+            "skan": { "bsonType": "binData" }
+          }
+        },
+        "grupy": {
+          "bsonType": "array",
+          "items": { "bsonType": "objectId" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,21 @@
+version: 2
+sources:
+  - name: sklep
+    schema: public
+    tables:
+      - name: klienci
+        columns:
+          - name: id
+          - name: imie
+          - name: nazwisko
+          - name: email
+            description: adres e-mail klienta
+          - name: telefon
+      - name: zamowienia
+        columns:
+          - name: id
+          - name: klient_id
+          - name: adres_dostawy
+          - name: kwota
+      - name: platnosci
+        loaded_at_field: _zaladowano

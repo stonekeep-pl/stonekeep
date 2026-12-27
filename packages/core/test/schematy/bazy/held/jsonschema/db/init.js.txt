@@ -1,0 +1,84 @@
+// Kolekcje szkoły językowej, uruchamiane przez mongosh
+db = db.getSiblingDB('szkola');
+
+db.createCollection('kursanci', {
+  validator: {
+    $jsonSchema: {
+      bsonType: 'object',
+      title: 'Kursant',
+      required: ['imie', 'nazwisko', 'email'],
+      properties: {
+        _id: { bsonType: 'objectId' },
+        imie: { bsonType: 'string', description: 'imię kursanta' },
+        nazwisko: { bsonType: 'string' },
+        email: { bsonType: 'string', pattern: '^.+@.+$' },
+        telefon: { bsonType: ['string', 'null'] },
+        dataUrodzenia: { bsonType: 'date' },
+        pesel: { bsonType: 'string', minLength: 11, maxLength: 11, description: "numer PESEL, tylko dla umów" },
+        adres: {
+          bsonType: 'object',
+          properties: {
+            ulica: { bsonType: 'string' },
+            miasto: { bsonType: 'string' },
+            kodPocztowy: { bsonType: 'string' },
+          },
+        },
+        opiekunowie: {
+          bsonType: 'array',
+          items: {
+            bsonType: 'object',
+            required: ['imieINazwisko'],
+            properties: {
+              imieINazwisko: { bsonType: 'string' },
+              telefon: { bsonType: 'string' },
+              pokrewienstwo: { enum: ['matka', 'ojciec', 'inny'] },
+            },
+          },
+        },
+        jezyki: { bsonType: 'array', items: { bsonType: 'string' } },
+        saldo: { bsonType: 'decimal' },
+        zgodaNaZdjecia: { bsonType: 'bool' },
+      },
+    },
+  },
+  validationLevel: 'strict',
+});
+
+db.createCollection("platnosci", {
+  "validator": {
+    "$jsonSchema": {
+      "bsonType": "object",
+      "properties": {
+        "kursantId": { "bsonType": "objectId" },
+        "kwota": { "bsonType": "decimal" },
+        "tytulPrzelewu": { "bsonType": "string" },
+        "numerRachunku": { "bsonType": "string", "description": "IBAN płatnika" },
+        "zaksiegowano": { "bsonType": "date" },
+        "platnik": {
+          "bsonType": "object",
+          "properties": {
+            "nazwa": { "bsonType": "string" },
+            "nip": { "bsonType": "string" }
+          }
+        }
+      }
+    }
+  }
+});
+
+db.runCommand({
+  collMod: 'kursanci',
+  validator: {
+    $jsonSchema: {
+      bsonType: 'object',
+      properties: {
+        numerLegitymacji: { bsonType: 'string' },
+        uwagiLektora: { bsonType: 'string' },
+      },
+    },
+  },
+});
+
+db.createCollection('logi', { capped: true, size: 1048576 });
+db.kursanci.createIndex({ email: 1 }, { unique: true });
+db.kursanci.insertOne({ imie: 'Ewa', nazwisko: 'Zmyślona', email: 'ewa@example.test' });

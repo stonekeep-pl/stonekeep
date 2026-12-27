@@ -1,0 +1,65 @@
+datasource db {
+  provider = "mongodb"
+  url      = env("MONGO_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+type Adres {
+  ulica  String
+  miasto String
+  kod    String @map("kod_pocztowy")
+}
+
+type Kontakt {
+  telefon String?
+  email   String?
+  adres   Adres?
+}
+
+type Pozycja {
+  sku   String
+  nazwa String
+  ilosc Int
+}
+
+model Klient {
+  id        String     @id @default(auto()) @map("_id") @db.ObjectId
+  imie      String
+  nazwisko  String /// nazwisko klienta
+  nip       String?
+  kontakt   Kontakt
+  adresy    Adres[]
+  etykiety  String[]
+  zamowienia Zamowienie[]
+  profil    Json?
+  utworzono DateTime   @default(now())
+
+  @@map("klienci")
+}
+
+model Zamowienie {
+  id        String    @id @default(auto()) @map("_id") @db.ObjectId
+  numer     String    @unique
+  klientId  String    @db.ObjectId
+  klient    Klient    @relation(fields: [klientId], references: [id])
+  pozycje   Pozycja[]
+  dostawa   Adres
+  uwagi     String?
+  kwota     Float
+  status    Status    @default(NOWE)
+}
+
+enum Status {
+  NOWE
+  OPLACONE
+}
+
+model Sesja {
+  token    String   @id @map("_id")
+  klientId String   @db.ObjectId
+  adresIp  String?
+  wygasa   DateTime
+}

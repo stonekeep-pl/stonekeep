@@ -1,0 +1,60 @@
+version: 2
+models:
+  - name: dim_pacjent
+    config:
+      materialized: table
+      contract:
+        enforced: true
+    columns:
+      - name: pacjent_klucz
+        data_type: bigint
+        constraints:
+          - type: primary_key
+      - { name: imie_i_nazwisko, data_type: string, description: "imię i nazwisko razem" }
+      - { name: miasto, data_type: string }
+      - { name: kod_pocztowy, data_type: string }
+      - name: "Data Pierwszej Wizyty"
+        quote: true
+        data_type: date
+      - name: liczba_wizyt
+        data_type: int
+      - name: choroby_przewlekle
+        data_type: array<string>
+        meta: { wrazliwe: true }
+    versions:
+      - v: 1
+      - v: 2
+        columns:
+          - include: all
+            exclude: [miasto]
+          - name: wojewodztwo
+            data_type: string
+
+seeds:
+  - name: lekarze_slownik
+    config:
+      column_types:
+        numer_pwz: varchar(7)
+    columns:
+      - name: lekarz_id
+      - name: imie
+      - name: nazwisko
+      - name: numer_pwz
+      - name: specjalizacja
+
+snapshots:
+  - name: pacjenci_historia
+    columns:
+      - name: pacjent_id
+      - name: adres_zamieszkania
+      - name: dbt_valid_from
+      - name: dbt_valid_to
+
+exposures:
+  - name: raport_nfz
+    type: dashboard
+    owner:
+      name: Zespół Analiz
+      email: analizy@example.test
+    depends_on:
+      - ref('dim_pacjent')
