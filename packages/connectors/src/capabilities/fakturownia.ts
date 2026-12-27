@@ -4,6 +4,9 @@ import type { PluginCapabilities } from '../capabilities.js';
  * Based on the README of https://github.com/fakturownia/API (read in full on 2026-12-26). The plugin ran only
  * against local fakes, so nothing is above `mock`. Nothing that changes an invoice is implemented,
  * although the API offers it.
+ *
+ * The contract check ran on a trial account on 2026-12-27, for clients only: six assumptions agreed
+ * (see `contractSeen` and `assumptions.ts`). Nothing about invoices was seen there yet.
  */
 export const fakturowniaCapabilities: PluginCapabilities = {
   version: 1,
@@ -136,18 +139,26 @@ export const fakturowniaCapabilities: PluginCapabilities = {
   docs: [
     { url: 'https://github.com/fakturownia/API/blob/master/README.md', checkedOn: '2026-12-26' },
     { url: 'https://app.fakturownia.pl/api', checkedOn: '2026-12-26' },
-    { url: 'https://github.com/fakturownia/API/blob/master/KSeF.md', checkedOn: '2026-12-19' },
+    { url: 'https://github.com/fakturownia/API/blob/master/KSeF.md', checkedOn: '2026-12-27' },
     { url: 'https://fakturownia.pl/api', checkedOn: '2026-12-19' },
     // VAT Act, consolidated text, Art. 112: how long invoices are kept.
     { url: 'https://dziennikustaw.gov.pl/D2025000077501.pdf', checkedOn: '2026-12-19' },
   ],
   limitsPl: [
     'Dokumentacja nie pokazuje treści odpowiedzi 404 dla karty, której nie ma. Po usunięciu karty Stonekeep czyta ją jeszcze raz i szuka jej na liście: usunięcie liczy się tylko wtedy, gdy lista jej nie zawiera, a odpowiedź 404 jest odpowiedzią API w JSON. Strona serwera pośredniczącego, pusta odpowiedź 404 albo 404 na samo usunięcie kończą się wynikiem „nie wiadomo”.',
-    'Sprawdzone tylko na lokalnej atrapie Fakturowni, nie na prawdziwym koncie.',
+    'Sam program działał tylko na lokalnej atrapie Fakturowni. Na prawdziwym koncie próbnym (2026-12-27) sprawdzono założenia dotyczące klientów: wyszukanie po całym adresie e-mail i po numerze, zmianę karty oraz usunięcie karty bez faktur (odpowiedź 200, a potem 404). Żadnego założenia o fakturach jeszcze tam nie sprawdzono.',
     'Dokumentacja podaje tylko błąd 422 (odrzucona zmiana). Nie podaje limitów zapytań, odpowiedzi 401, 404 i 429 ani treści odpowiedzi na usunięcie. Stonekeep czeka po odpowiedzi 429 i czyta wynik jeszcze raz.',
     'Faktur Stonekeep nigdy nie zmienia, nie anuluje i nie usuwa. Faktury w KSeF też zostają.',
     'Przed wyczyszczeniem danych kontaktowych sprawdź, czy klient nie ma nieopłaconych faktur.',
     'Wydatków, dokumentów magazynowych i płatności Stonekeep nie sprawdza.',
+  ],
+  contractSeen: [
+    {
+      on: '2026-12-27',
+      wherePl: 'na koncie próbnym Fakturowni',
+      scopePl:
+        'tylko klienci: wyszukanie, zmiana i usunięcie karty bez faktur, bez żadnego założenia o fakturach',
+    },
   ],
   gdprRole: 'to_be_assessed',
 };

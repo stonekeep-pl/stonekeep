@@ -244,8 +244,18 @@ describe('declarations of the built-in plugins', () => {
       expect(row?.finds.length, type).toBeGreaterThan(0);
       expect(row?.manual.length, type).toBeGreaterThan(0);
     }
+    // Two were seen on a real account by the contract check, in part. The words say which part, and
+    // that the program itself did not run there.
+    const partly: Record<string, string> = {
+      payu: 'prawdziwe konto: sam program dotąd nie, a same założenia sprawdzono 2026-12-27 na publicznym sandboksie PayU (logowanie, pusta lista kart wymyślonego klienta i odmowa usunięcia cudzego tokenu, bez usunięcia prawdziwego tokenu karty)',
+      fakturownia:
+        'prawdziwe konto: sam program dotąd nie, a same założenia sprawdzono 2026-12-27 na koncie próbnym Fakturowni (tylko klienci: wyszukanie, zmiana i usunięcie karty bez faktur, bez żadnego założenia o fakturach)',
+    };
     for (const r of rows) {
-      expect(r.checkedPl).toContain('prawdziwe konto: dotąd nie');
+      if (partly[r.type] !== undefined)
+        expect(r.checkedPl.endsWith(partly[r.type] ?? '')).toBe(true);
+      else expect(r.checkedPl).toContain('prawdziwe konto: dotąd nie');
+      expect(r.checkedPl).not.toContain('prawdziwe konto: tak');
       expect(r.checkedPl).toMatch(/dokumentacja dostawcy: czytana 2026-12-\d\d/);
       expect(r.checkedPl).toContain('atrapa (program udający usługę): tak');
     }

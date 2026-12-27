@@ -11,9 +11,10 @@
  * - without keys, or on an address that is not a test one, nothing is called, and the result says
  *   that nothing was checked. That is not a pass.
  *
- * It was run against the stand-ins of the tests, and on 2026-12-27 its PayU part against the public
- * sandbox point of sale that PayU's documentation gives to anybody. What it says about any other
- * provider is not known until somebody runs it there.
+ * It was run against the stand-ins of the tests, and on 2026-12-27 against two real accounts: its
+ * PayU part against the public sandbox point of sale that PayU's documentation gives to anybody,
+ * and the part of Fakturownia about clients against a trial account of the owner. The part of
+ * Fakturownia about invoices, and every other provider, is not known until somebody runs it there.
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { ASSUMPTIONS } from './assumptions.js';
@@ -42,6 +43,10 @@ export interface ContractResult {
   cleanedUp: boolean | null;
   /** `readAs`: whether the documentation behind it was seen in its literal text or in a summary. */
   assumptions: { id: string; result: Seen; note?: string; readAs?: 'raw' | 'summary' }[];
+  /** What the run saw or did beside the assumptions, in Polish. Fixed sentences, numbers of status. */
+  remarksPl?: string[];
+  /** Every record of this run that may still be at the provider, and where to find it there. */
+  leftPl?: string[];
 }
 
 export interface ContractCheckInfo {
@@ -50,6 +55,8 @@ export interface ContractCheckInfo {
   env: readonly string[];
   /** Which test account the owner needs, in Polish. */
   accountPl: string;
+  /** Variables that switch on a further part of the check. Without them that part is not run. */
+  optional?: readonly { env: string; pl: string }[];
 }
 
 export interface ContractOptions {
@@ -85,6 +92,8 @@ class Run {
   readonly marks = new Map<string, { result: Seen; note?: string }>();
   cleanedUp: boolean | null = null;
   called = false;
+  readonly remarks: string[] = [];
+  readonly left: string[] = [];
 
   constructor(
     readonly provider: string,
@@ -616,9 +625,38 @@ const getresponse: Check = {
 
 // ------------------------------------------------------------- Fakturownia
 
+/** The names this check gives to what it makes. A record is ours only when all of it fits. */
+const FA_NAME = /^Contract Check ([0-9a-f]{12})( [BC])?$/;
+const FA_INVOICES = `${PREFIX}FAKTUROWNIA_INVOICES`;
+/** The contact fields of a card, with values that belong to nobody. */
+const FA_CONTACT: Readonly<Record<string, string>> = {
+  phone: '+48 000 000 000',
+  mobile_phone: '+48 000 000 001',
+  fax: '+48 000 000 002',
+  www: 'https://example.test',
+  note: TEST_MARK,
+  person: 'Contract Check',
+  delivery_address: 'ul. Testowa 1, 00-001 Warszawa',
+  bank: 'Bank Testowy',
+  bank_account: '00 0000 0000 0000 0000 0000 0000',
+};
+/** What an invoice says about the sale and the buyer, as the connector compares it. */
+const faMark = (row: unknown): string =>
+  JSON.stringify(
+    Object.entries(obj(row))
+      .filter(([k]) => /^(number|kind|issue_date|sell_date|price_gross|buyer_\w+)$/.test(k))
+      .sort(),
+  );
+
 const fakturownia: Check = {
   provider: 'fakturownia',
   env: [`${PREFIX}FAKTUROWNIA_DOMAIN`, `${PREFIX}FAKTUROWNIA_TOKEN`],
+  optional: [
+    {
+      env: FA_INVOICES,
+      pl: 'wartość yes włącza sprawdzenie faktur: dwóch wymyślonych klientów i dwie wymyślone faktury proforma, które sprawdzenie na końcu usuwa. Proformy Fakturownia nie wysyła do KSeF; sprawdzenie niczego nie wysyła e-mailem i nie wywołuje niczego, co dotyczy KSeF',
+    },
+  ],
   accountPl:
     'Fakturownia nie ma sandboksu; nowe konto ma 30 dni okresu testowego, a potem może zostać na darmowym planie. Potrzebne jest osobne konto testowe bez żadnej faktury, którego nazwa (część adresu przed .fakturownia.pl) zawiera test, dev, staging albo sandbox, oraz token API tego konta: Ustawienia, Ustawienia konta, Integracja, Kod autoryzacyjny API.',
   async run(run, env, options) {
@@ -628,6 +666,10 @@ const fakturownia: Check = {
       throw new Refused(
         'konto Fakturowni nie jest kontem testowym: jego nazwa musi zawierać test, dev, staging albo sandbox',
       );
+    const wanted = (env[FA_INVOICES] ?? '').trim();
+    if (wanted !== '' && wanted !== 'yes')
+      throw new Refused(`${FA_INVOICES} ma mieć wartość yes albo nie być ustawiona`);
+    const withInvoices = wanted === 'yes';
     const base = options.standInBaseUrl ?? `https://${domain}.fakturownia.pl`;
     const call = run.client(base, () => ({ authorization: `Bearer ${v.FAKTUROWNIA_TOKEN}` }));
     const invoices = await call({
@@ -636,9 +678,140 @@ const fakturownia: Check = {
       query: { period: 'all', per_page: 1, page: 1 },
     });
     run.mark('auth', invoices.status === 200 && Array.isArray(invoices.body), http(invoices));
-    // An account with an invoice is somebody's bookkeeping: nothing is written there.
-    if (!Array.isArray(invoices.body) || invoices.body.length > 0) return base;
+    if (!Array.isArray(invoices.body)) return base;
+    const mailDomain = inventedEmail(env, run.tag).split('@')[1] ?? '';
 
+    // ------------------------------------------------ what is ours, and its removal
+    const oursClient = (c: unknown): boolean => {
+      const m = FA_NAME.exec(str(obj(c).name) ?? '');
+      const number = obj(c).external_id;
+      return (
+        m !== null &&
+        new RegExp(`^(${TEST_MARK}-)?${m[1] ?? ''}(-[bc])?$`).test(
+          typeof number === 'string' ? number : '',
+        )
+      );
+    };
+    const oursInvoice = (i: unknown): boolean => {
+      const row = obj(i);
+      return (
+        row.kind === 'proforma' &&
+        FA_NAME.test(str(row.buyer_name) ?? '') &&
+        ((str(row.oid) ?? '').startsWith(TEST_MARK) ||
+          (str(row.buyer_email) ?? '').endsWith(`@${mailDomain}`))
+      );
+    };
+    const whole = async (path: '/invoices.json' | '/clients.json'): Promise<unknown[] | null> => {
+      const a = await call({
+        method: 'GET',
+        path,
+        query: { ...(path === '/invoices.json' ? { period: 'all' } : {}), per_page: 100, page: 1 },
+      });
+      // A full page may have a next one: what is there is then not known.
+      return Array.isArray(a.body) && a.body.length < 100 ? (a.body as unknown[]) : null;
+    };
+    /** Deletes one record of ours and reads it again. True when it is gone. */
+    const remove = async (kind: 'invoices' | 'clients', id: unknown): Promise<boolean> => {
+      const params = { id: String(id) };
+      const d = await call({ method: 'DELETE', path: `/${kind}/{id}.json`, params });
+      const gone = await call({ method: 'GET', path: `/${kind}/{id}.json`, params });
+      if (kind === 'invoices') {
+        run.mark(
+          'invoice_calls',
+          d.status >= 200 && d.status < 300 && gone.status === 404,
+          `usunięcie: ${http(d)}; anulowania nie wywołano`,
+        );
+        if (gone.status === 404) gone404.add(params.id);
+      }
+      return gone.status === 404;
+    };
+    /** What this run made, by the number the service gave it, with the name it was given. */
+    const made = { invoices: new Map<number, string>(), clients: new Map<number, string>() };
+    /** Invoices that answered 404 after their removal. */
+    const gone404 = new Set<string>();
+    /**
+     * Removes every invoice and every client of this check, of this run or of one that broke off.
+     * With `strict` it first refuses when anything else looks like a part of the check and is not
+     * clearly ours, or when the account holds any other invoice. False: stop, nothing more is made.
+     */
+    const sweep = async (strict: boolean): Promise<boolean> => {
+      const invoiceRows = await whole('/invoices.json');
+      const clientRows = await whole('/clients.json');
+      const unread = invoiceRows === null || clientRows === null;
+      if (unread && !strict)
+        run.left.push(
+          `nie udało się przeczytać listy faktur albo klientów, więc nie da się wykluczyć, że została faktura proforma (zakładka Przychody) albo klient (zakładka Klienci) o nazwie zaczynającej się od „Contract Check ${run.tag}”`,
+        );
+      else if (invoiceRows === null || clientRows === null) {
+        run.remarks.push(
+          'lista faktur albo klientów nie dała się przeczytać w całości (100 pozycji lub więcej, albo inna odpowiedź), więc niczego nie zapisano',
+        );
+        return false;
+      }
+      const strangers = (invoiceRows ?? []).filter((i) => !oursInvoice(i)).length;
+      const doubtful = (clientRows ?? []).filter(
+        (c) => (str(obj(c).name) ?? '').startsWith('Contract Check') && !oursClient(c),
+      ).length;
+      if (strict && (strangers > 0 || doubtful > 0)) {
+        if (strangers > 0)
+          run.remarks.push(
+            `na koncie są faktury, które nie pochodzą z tego sprawdzenia (${strangers}), więc niczego nie zapisano. Sprawdzenie faktur działa tylko na koncie bez faktur`,
+          );
+        if (doubtful > 0)
+          run.remarks.push(
+            `na koncie są klienci o nazwie „Contract Check”, których to sprawdzenie nie rozpoznaje jako swoich (${doubtful}), więc niczego nie zapisano. Obejrzyj ich w zakładce Klienci i usuń ręcznie, jeśli są zbędni`,
+          );
+        return false;
+      }
+      // What a list shows as ours, and what this run made and no list shows as ours any more: an
+      // invoice whose buyer the service changed, or a list that leaves a kind of document out.
+      const mine = {
+        invoices: (invoiceRows ?? []).filter(oursInvoice),
+        clients: (clientRows ?? []).filter(oursClient),
+      };
+      for (const kind of ['invoices', 'clients'] as const)
+        for (const [id, name] of made[kind]) {
+          if (mine[kind].some((r) => obj(r).id === id)) continue;
+          const there = await call({
+            method: 'GET',
+            path: `/${kind}/{id}.json`,
+            params: { id: String(id) },
+          });
+          if (there.status !== 404) mine[kind].push({ id, name, buyer_name: name });
+        }
+      let clean = !unread;
+      for (const i of mine.invoices)
+        if (!(await remove('invoices', obj(i).id))) {
+          clean = false;
+          run.left.push(
+            `faktura proforma o identyfikatorze ${String(obj(i).id)}, nabywca „${str(obj(i).buyer_name) ?? ''}” (zakładka Przychody)`,
+          );
+        }
+      for (const c of mine.clients)
+        if (!(await remove('clients', obj(c).id))) {
+          clean = false;
+          run.left.push(
+            `klient o identyfikatorze ${String(obj(c).id)}, nazwa „${str(obj(c).name) ?? ''}” (zakładka Klienci)`,
+          );
+        }
+      if (strict && mine.invoices.length + mine.clients.length > 0)
+        run.remarks.push(
+          `usunięto pozostałości przerwanego wcześniej sprawdzenia: faktury ${mine.invoices.length}, klienci ${mine.clients.length}`,
+        );
+      // The last removal decides: the one client of the first part is gone by then.
+      if (!strict) run.cleanedUp = clean;
+      else if (!clean) run.cleanedUp = false;
+      return clean;
+    };
+
+    if (withInvoices) {
+      if (!(await sweep(true))) return base;
+    } else if (invoices.body.length > 0) {
+      // An account with an invoice is somebody's bookkeeping: nothing is written there.
+      return base;
+    }
+
+    // ------------------------------------------------ one client without an invoice
     const email = inventedEmail(env, run.tag);
     const created = await call({
       method: 'POST',
@@ -686,6 +859,285 @@ const fakturownia: Check = {
       const gone = await call({ method: 'GET', path: '/clients/{id}.json', params });
       run.cleanedUp = gone.status === 404;
       run.mark('missing_client', gone.status === 404, http(gone));
+      if (gone.status !== 404)
+        run.left.push(
+          `klient o identyfikatorze ${String(id)}, nazwa „Contract Check ${run.tag}” (zakładka Klienci)`,
+        );
+    }
+    if (!withInvoices || !run.cleanedUp) return base;
+
+    // ------------------------------------------------ two clients, each with one proforma
+    // A proforma is the kind that Fakturownia never sends to KSeF (KSeF.md, read 2026-12-27), and no
+    // field of the creation sends an e-mail (README, same day). The buyers have addresses under a
+    // name that no mail server answers for. No call here sends anything or names KSeF.
+    // A stand-in has another address, so it shows nothing about this one.
+    if (options.standInBaseUrl === undefined) run.mark('host', true, 'adres konta odpowiada');
+    const day = (options.now?.() ?? new Date()).toISOString().slice(0, 10);
+    const stop = (pl: string): void => {
+      run.remarks.push(`${pl}; dalszych kroków sprawdzenia faktur nie wykonano`);
+    };
+    const client = async (
+      letter: 'B' | 'C',
+    ): Promise<{ id: number; name: string; email: string }> => {
+      const name = `Contract Check ${run.tag} ${letter}`;
+      const address = inventedEmail(env, `${run.tag}-${letter.toLowerCase()}`);
+      const answer = await call({
+        method: 'POST',
+        path: '/clients.json',
+        idempotent: false,
+        json: {
+          client: {
+            name,
+            email: address,
+            external_id: `${TEST_MARK}-${run.tag}-${letter.toLowerCase()}`,
+          },
+        },
+      });
+      const number = obj(answer.body).id;
+      if (typeof number === 'number') made.clients.set(number, name);
+      return { id: typeof number === 'number' ? number : -1, name, email: address };
+    };
+    const proforma = async (buyer: { id: number; name: string; email: string }): Promise<Answer> =>
+      call({
+        method: 'POST',
+        path: '/invoices.json',
+        idempotent: false,
+        json: {
+          invoice: {
+            kind: 'proforma',
+            number: null,
+            issue_date: day,
+            sell_date: day,
+            payment_to: day,
+            seller_name: 'Stonekeep Contract Check',
+            client_id: buyer.id,
+            buyer_name: buyer.name,
+            buyer_email: buyer.email,
+            oid: `${TEST_MARK}-${run.tag}`,
+            positions: [
+              { name: 'Contract Check (test)', tax: 23, total_price_gross: 1.23, quantity: 1 },
+            ],
+          },
+        },
+      });
+    const listed = async (query: Record<string, string | number>): Promise<unknown[] | null> => {
+      const a = await call({
+        method: 'GET',
+        path: '/invoices.json',
+        query: { period: 'all', per_page: 100, page: 1, ...query },
+      });
+      return Array.isArray(a.body) ? (a.body as unknown[]) : null;
+    };
+    const ids = (rows: unknown[] | null): string =>
+      (rows ?? [{}])
+        .map((r) => String(obj(r).id))
+        .sort()
+        .join();
+
+    run.cleanedUp = false;
+    let swept = false;
+    try {
+      const b = await client('B');
+      const c = await client('C');
+      if (b.id < 0 || c.id < 0) {
+        stop('usługa nie przyjęła wymyślonego klienta');
+        return base;
+      }
+
+      // The contact fields which the connector empties on a card that has invoices.
+      const filledIn = await call({
+        method: 'PUT',
+        path: '/clients/{id}.json',
+        params: { id: String(b.id) },
+        idempotent: false,
+        json: { client: FA_CONTACT },
+      });
+      const card = obj(
+        (await call({ method: 'GET', path: '/clients/{id}.json', params: { id: String(b.id) } }))
+          .body,
+      );
+      const lost = Object.keys(FA_CONTACT).filter((f) => card[f] !== FA_CONTACT[f]);
+      run.mark(
+        'client_fields',
+        filledIn.status === 200 && lost.length === 0,
+        lost.length > 0 ? `pola inne niż wysłane: ${lost.join(', ')}` : http(filledIn),
+      );
+
+      const categories = await call({
+        method: 'GET',
+        path: '/categories.json',
+        query: { per_page: 1, page: 1 },
+      });
+      run.mark('categories', Array.isArray(categories.body), http(categories));
+
+      const stranger = run.client(base, () => ({
+        authorization: `Bearer ${TEST_MARK}-${run.tag}`,
+      }));
+      const refused = await stranger({
+        method: 'GET',
+        path: '/categories.json',
+        query: { per_page: 1, page: 1 },
+      });
+
+      const numbers: number[] = [];
+      for (const buyer of [b, c]) {
+        const answer = await proforma(buyer);
+        const row = obj(answer.body);
+        if (typeof row.id !== 'number') {
+          stop(`usługa nie przyjęła wymyślonej faktury proforma (${http(answer)})`);
+          return base;
+        }
+        numbers.push(row.id);
+        made.invoices.set(row.id, buyer.name);
+        if (row.kind !== 'proforma' || row.client_id !== buyer.id) {
+          stop('usługa zapisała fakturę jako inny rodzaj dokumentu albo pod innym klientem');
+          return base;
+        }
+        const gov = str(row.gov_status);
+        if (
+          !empty(row.gov_id) ||
+          (gov !== undefined && gov !== 'not_applicable' && gov !== 'not_connected')
+        ) {
+          stop(
+            'UWAGA: usługa podała przy fakturze proforma status KSeF, czego dokumentacja nie zapowiada',
+          );
+          return base;
+        }
+      }
+      const [first = -1, second = -1] = numbers;
+
+      const ofB = await listed({ client_id: b.id, include_positions: 'true' });
+      const ofC = await listed({ client_id: c.id });
+      const rowB = obj(ofB?.[0]);
+      run.mark(
+        'invoices_of_client',
+        ids(ofB) === String(first) && ids(ofC) === String(second) && Array.isArray(rowB.positions),
+        `faktur klienta B: ${ofB?.length ?? '?'}, klienta C: ${ofC?.length ?? '?'}`,
+      );
+      if (ofB?.length === 0 && ofC?.length === 0)
+        run.remarks.push(
+          'lista faktur nie pokazała faktur proforma; nie wiadomo, czy tak samo jest ze zwykłą fakturą',
+        );
+      run.mark(
+        'invoice_rows',
+        rowB.client_id === b.id &&
+          str(rowB.number) !== undefined &&
+          rowB.buyer_name === b.name &&
+          rowB.buyer_email === b.email,
+      );
+
+      const pages = [
+        await listed({ per_page: 1, page: 1 }),
+        await listed({ per_page: 1, page: 2 }),
+        await listed({ per_page: 1, page: 3 }),
+      ];
+      run.mark(
+        'paging',
+        pages[0]?.length === 1 &&
+          pages[1]?.length === 1 &&
+          pages[2]?.length === 0 &&
+          ids([...pages[0], ...pages[1]]) === ids([{ id: first }, { id: second }]),
+        'dwie strony po jednej fakturze; największej strony (100) nie sprawdzano',
+      );
+
+      // A filter that is not there is ignored, and the whole list comes back.
+      for (const name of ['buyer_email', 'email']) {
+        const byBuyer = await listed({ [name]: c.email });
+        run.mark(
+          'no_search_by_buyer',
+          ids(byBuyer) === ids([{ id: first }, { id: second }]),
+          ids(byBuyer) === String(second)
+            ? `parametr ${name} wybrał fakturę po adresie nabywcy`
+            : `parametr ${name}: faktur w odpowiedzi ${byBuyer?.length ?? '?'}`,
+        );
+      }
+
+      // A change that has to be refused: a client without a name.
+      const nameless = await call({
+        method: 'PUT',
+        path: '/clients/{id}.json',
+        params: { id: String(c.id) },
+        idempotent: false,
+        json: { client: { name: '' } },
+      });
+      run.mark(
+        'validation_error',
+        nameless.status === 422 && obj(nameless.body).code === 'error',
+        http(nameless),
+      );
+      if (nameless.status >= 200 && nameless.status < 300)
+        await call({
+          method: 'PUT',
+          path: '/clients/{id}.json',
+          params: { id: String(c.id) },
+          idempotent: false,
+          json: { client: { name: c.name } },
+        });
+
+      // What the connector does to a card that has invoices: the contact fields are emptied.
+      const before = faMark(rowB);
+      await call({
+        method: 'PUT',
+        path: '/clients/{id}.json',
+        params: { id: String(b.id) },
+        idempotent: false,
+        json: {
+          client: Object.fromEntries(['email', ...Object.keys(FA_CONTACT)].map((f) => [f, ''])),
+        },
+      });
+      const after = await listed({ client_id: b.id });
+      const still = obj(after?.[0]);
+      run.mark(
+        'invoice_after_anonymise',
+        ids(after) === String(first) && faMark(still) === before && still.buyer_email === b.email,
+        ids(after) !== String(first)
+          ? 'faktura zniknęła z listy klienta'
+          : still.buyer_email === b.email
+            ? 'faktura bez zmian, adres nabywcy został na fakturze'
+            : 'dane nabywcy na fakturze zmieniły się',
+      );
+
+      // What the connector never does, to know what happens when somebody does it in the panel:
+      // the deletion of a client that has an invoice.
+      const cParams = { id: String(c.id) };
+      const d = await call({ method: 'DELETE', path: '/clients/{id}.json', params: cParams });
+      const cardC = await call({ method: 'GET', path: '/clients/{id}.json', params: cParams });
+      const orphan = await call({
+        method: 'GET',
+        path: '/invoices/{id}.json',
+        params: { id: String(second) },
+      });
+      const kept = orphan.status === 200 && obj(orphan.body).buyer_name === c.name;
+      run.mark(
+        'invoice_after_client_delete',
+        kept,
+        cardC.status === 404
+          ? kept
+            ? 'klient usunięty, faktura została z danymi nabywcy'
+            : orphan.status === 404
+              ? 'klient usunięty, faktura zniknęła razem z nim'
+              : 'klient usunięty, dane nabywcy na fakturze zmieniły się'
+          : `usługa nie usunęła klienta z fakturą (${http(d)})`,
+      );
+      if (cardC.status === 404 && kept) {
+        const byOldCard = await listed({ client_id: c.id });
+        run.remarks.push(
+          `po usunięciu klienta jego faktura została w usłudze z danymi nabywcy; wyszukanie po dawnym numerze klienta zwróciło faktur: ${byOldCard?.length ?? '?'}. Takiej faktury program nie znajdzie przez kartę klienta i zawsze zgłasza to jako „faktury bez karty tej osoby”`,
+        );
+      }
+      // 404 for an invoice that is gone comes from the removal below.
+      gone404.clear();
+      swept = true;
+      await sweep(false);
+      const missing = gone404.size > 0;
+      run.mark(
+        'other_errors',
+        refused.status === 401 && missing,
+        `zły token: ${http(refused)}; brak faktury: ${missing ? 'HTTP 404' : 'inna odpowiedź'}; limitów i 429 nie sprawdzano`,
+      );
+    } finally {
+      // Also after a break in the middle: whatever is ours goes, and what stays is named.
+      if (!swept) await sweep(false);
     }
     return base;
   },
@@ -969,7 +1421,10 @@ const CHECKS: readonly Check[] = [
 ];
 
 export const CONTRACT_CHECKS: readonly ContractCheckInfo[] = CHECKS.map(
-  ({ provider, env, accountPl }) => ({ provider, env, accountPl }),
+  ({ provider, env, accountPl, optional }) => ({
+    ...{ provider, env, accountPl },
+    ...(optional ? { optional } : {}),
+  }),
 );
 
 /** Never throws for a refusal or a failed call: the result says what happened. */
@@ -1003,6 +1458,7 @@ export async function runContractCheck(
       ...nothing('sprawdzenie przerwał nieoczekiwany błąd; część założeń mogła zostać sprawdzona'),
       cleanedUp: run.cleanedUp,
       assumptions: all(run),
+      ...beside(run),
     };
   }
   const assumptions = all(run);
@@ -1016,8 +1472,14 @@ export async function runContractCheck(
     host: new URL(base).host,
     cleanedUp: run.cleanedUp,
     assumptions,
+    ...beside(run),
   };
 }
+
+const beside = (run: Run): Pick<ContractResult, 'remarksPl' | 'leftPl'> => ({
+  ...(run.remarks.length > 0 ? { remarksPl: [...run.remarks] } : {}),
+  ...(run.left.length > 0 ? { leftPl: [...run.left] } : {}),
+});
 
 /** 0: something was seen and nothing differs. 1: a difference, or a record was left. 2: nothing checked. */
 export function contractExitCode(r: ContractResult): 0 | 1 | 2 {
@@ -1040,6 +1502,8 @@ export function contractSummaryPl(r: ContractResult): string {
       ),
     `  zgodne: ${count('seen')}, inaczej niż zakładano: ${count('differs')}, niesprawdzone: ${count('not_checked')}`,
   ];
+  for (const remark of r.remarksPl ?? []) lines.push(`  uwaga: ${remark}`);
+  for (const one of r.leftPl ?? []) lines.push(`  MOGŁO ZOSTAĆ U DOSTAWCY: ${one}`);
   if (r.cleanedUp === false)
     lines.push(
       `  UWAGA: rekord testowy mógł zostać u dostawcy. Poszukaj „${TEST_MARK}” w panelu i usuń go ręcznie`,

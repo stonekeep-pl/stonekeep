@@ -51,6 +51,9 @@ import {
  * The documentation does not say whether the search by e-mail is exact, so the rows are compared here.
  * It has no search for invoices by the buyer's address: invoices of a card that was deleted or lost
  * its e-mail cannot be found, and every report says so.
+ *
+ * Seen on a trial account on 2026-12-27, by the contract check and for clients only: the search by
+ * e-mail took the whole address, a deletion answered 200 and the card answered 404 afterwards.
  */
 export const fakturowniaConfigSchema = z
   .object({

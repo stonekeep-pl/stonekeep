@@ -16,6 +16,7 @@ import {
   type ContractResult,
 } from '../src/contract-check.js';
 import { testHttp } from './fakes.js';
+import { FA as TRIAL, TOKEN as TRIAL_TOKEN, Trial } from './fakturownia-trial.js';
 import { FA, FA_TOKEN, FakeFakturownia, json, type Card } from './polish-fakes.js';
 
 interface Service {
@@ -275,7 +276,7 @@ describe('a wrong key', () => {
 
 describe('an account that is not a test one: nothing is called', () => {
   it('Fakturownia: a name without the word test', async () => {
-    const t = terminal(`3\rmojafirma\r${FA_TOKEN}\r`);
+    const t = terminal(`3\rmojafirma\r${FA_TOKEN}\rnie\r`);
     expect(await rozmowa(t.io(), lib({ standInBaseUrl: FA }))).toBe(2);
     expect(calls).toEqual([]);
     expect(t.shown()).toContain(
@@ -318,14 +319,67 @@ describe('test accounts of services without a sandbox', () => {
       ...fa.handlers(),
     );
     const before = fa.cards.length;
-    const t = terminal(`3\rstonekeep-test\r${FA_TOKEN}\r`);
+    const t = terminal(`3\rstonekeep-test\r${FA_TOKEN}\r\r`);
     // the stand-in searches by a part of an address, which the check reports as a difference
     expect(await rozmowa(t.io(), lib({ standInBaseUrl: FA }))).toBe(1);
     expect(fa.cards).toHaveLength(before);
     expect(t.shown()).toContain('+ usunięty klient naprawdę znika (odpowiedź 404)');
     expect(t.shown()).toContain('! wyszukiwanie nie dopasowuje części adresu e-mail');
     expect(t.shown()).not.toContain('UWAGA: rekord testowy');
+    expect(t.shown()).toContain('Faktury zostają niesprawdzone');
+    expect(fa.writes.filter((w) => w.includes('invoices'))).toEqual([]);
     nowhere(t, FA_TOKEN);
+  });
+
+  it('Fakturownia: asked plainly, and with „tak” two proformas are made and removed', async () => {
+    const trial = new Trial();
+    server.use(...trial.handlers());
+    const t = terminal(`3\rstonekeep-test\r${TRIAL_TOKEN}\rmoże\rtak\r`);
+    expect(await rozmowa(t.io(), lib({ standInBaseUrl: TRIAL }))).toBe(0);
+    expect(t.shown()).toContain(
+      'Czy sprawdzić też faktury? Program doda dwie wymyślone faktury i je usunie. Wpisz tak albo nie: może',
+    );
+    expect(t.shown()).toContain('Wpisz tak albo nie.\n');
+    expect(t.shown()).toContain('Proformy Fakturownia nie wysyła do KSeF');
+    expect(t.shown()).toContain(
+      '+ lista faktur jednego klienta zawiera tylko jego faktury, z pozycjami',
+    );
+    expect(t.shown()).toContain(
+      '+ faktura zachowuje dane nabywcy także wtedy, gdy ktoś usunie kartę klienta (klient usunięty, faktura została z danymi nabywcy)',
+    );
+    expect(t.shown()).toContain('Sprawdzono na fakturach proforma. Zwykłej faktury VAT');
+    expect(t.shown()).toContain('Uwagi:');
+    expect(t.shown()).not.toContain('UWAGA');
+    expect(trial.calls.filter((c) => c === 'POST /invoices.json')).toHaveLength(2);
+    expect(trial.invoices).toEqual([]);
+    expect(trial.clients).toEqual([]);
+    expect(t.shown()).not.toContain('@');
+    nowhere(t, TRIAL_TOKEN);
+  });
+
+  it('Fakturownia: an invoice that could not be removed is named with the place to look', async () => {
+    const trial = new Trial();
+    trial.invoiceDeletion = 'refused';
+    server.use(...trial.handlers());
+    const t = terminal(`3\rstonekeep-test\r${TRIAL_TOKEN}\rtak\r`);
+    expect(await rozmowa(t.io(), lib({ standInBaseUrl: TRIAL }))).toBe(1);
+    expect(t.shown()).toContain('UWAGA: w usłudze mogło zostać to, co niżej.');
+    expect(t.shown()).toMatch(/! faktura proforma o identyfikatorze \d+, nabywca „Contract Check/);
+    expect(t.shown()).toContain('(zakładka Przychody)');
+    nowhere(t, TRIAL_TOKEN);
+  });
+
+  it('Fakturownia: with „tak” on an account that has an invoice nothing is written', async () => {
+    const trial = new Trial();
+    trial.invoices = [{ id: 1, client_id: 7, kind: 'vat', buyer_name: 'Alice Liddell' }];
+    server.use(...trial.handlers());
+    const t = terminal(`3\rstonekeep-test\r${TRIAL_TOKEN}\rtak\r`);
+    await rozmowa(t.io(), lib({ standInBaseUrl: TRIAL }));
+    expect(t.shown()).toContain(
+      'faktury, które nie pochodzą z tego sprawdzenia (1), więc niczego nie zapisano',
+    );
+    expect(trial.calls.filter((c) => !c.startsWith('GET '))).toEqual([]);
+    nowhere(t, TRIAL_TOKEN);
   });
 
   it('BaseLinker: three reads, nothing written', async () => {
