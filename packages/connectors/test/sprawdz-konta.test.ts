@@ -23,7 +23,7 @@ interface Service {
   id: string;
   label: string;
   intro: string[];
-  ask: { env: string; label: string; hidden?: boolean }[];
+  ask: { env: string; label: string; hidden?: boolean; yesNo?: boolean; told?: string[] }[];
 }
 interface Lib {
   runContractCheck(provider: string, env: Record<string, string>): Promise<ContractResult>;
