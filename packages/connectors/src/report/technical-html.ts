@@ -79,7 +79,17 @@ export function renderTechnicalAppendixHtml(a: TechnicalAppendix): string {
       code(c.name),
       code(c.type),
       ...(servers
-        ? [e(c.server === 'mysql' ? 'MySQL' : c.server === 'mariadb' ? 'MariaDB' : '—')]
+        ? [
+            e(
+              c.server === 'mysql'
+                ? 'MySQL'
+                : c.server === 'mariadb'
+                  ? 'MariaDB'
+                  : c.server === 'sqlite'
+                    ? 'SQLite'
+                    : '—',
+            ),
+          ]
         : []),
       e(c.checkedAgainst),
       e(meaning(c.checkedAgainst)),

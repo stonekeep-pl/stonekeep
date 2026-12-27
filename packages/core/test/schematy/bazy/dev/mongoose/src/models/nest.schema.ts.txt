@@ -1,0 +1,8 @@
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+
+@Schema()
+export class Opinia {
+  @Prop() autor: string;
+  @Prop({ required: true }) tresc: string;
+}
+export const OpiniaSchema = SchemaFactory.createForClass(Opinia);

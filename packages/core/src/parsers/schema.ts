@@ -199,8 +199,19 @@ function hasFields(w: Walker, node: YAMLMap): boolean {
 }
 
 /** `type`, or the type of the one real option: `anyOf: [{ type: string }, { type: 'null' }]`. */
+/**
+ * Set only in the build of the page `podglad.html` (packages/site/podglad/buduj.mjs), which has no room for the
+ * validators of MongoDB: there such a file is what it was before 0.11, a JSON without a schema.
+ */
+declare const STONEKEEP_PAGE: true | undefined;
+
+/** `type`, or `bsonType` of a validator of MongoDB (`$jsonSchema`), which has both. */
+const declared = (w: Walker, node: YAMLMap): string | undefined =>
+  getString(w, node, 'type') ??
+  (typeof STONEKEEP_PAGE === 'undefined' ? getString(w, node, 'bsonType') : undefined);
+
 function typeOf(w: Walker, node: YAMLMap): { type?: string; format?: string } {
-  const type = getString(w, node, 'type');
+  const type = declared(w, node);
   const format = getString(w, node, 'format');
   if (type !== undefined) return { type, ...(format !== undefined ? { format } : {}) };
   for (const key of COMBINATORS) {
@@ -263,7 +274,7 @@ function walkSchema(w: Walker, node: YAMLMap, entity: string, prefix: string, de
     if (isMap(value)) walkSchema(w, value, entity, prefix ? `${prefix}.*` : '*', depth + 1);
 
   // a schema that is itself an array of objects, e.g. a response body listing users
-  if (getMap(w, node, 'properties') === undefined && getString(w, node, 'type') === 'array') {
+  if (getMap(w, node, 'properties') === undefined && declared(w, node) === 'array') {
     for (const items of itemsOf(w, node))
       walkSchema(w, items, entity, prefix ? `${prefix}[]` : '', depth + 1);
     return;
@@ -448,6 +459,8 @@ function looksLikeFields(w: Walker, root: YAMLMap): boolean {
 }
 
 function parseOne(w: Walker): void {
+  // the first statement of the function: only there does the build of the page take it for a constant
+  const WHOLE = typeof STONEKEEP_PAGE === 'undefined';
   const root = w.doc.contents;
   if (!isMap(root)) return;
 
@@ -479,6 +492,22 @@ function parseOne(w: Walker): void {
     return;
   }
 
+  // a validator of MongoDB kept as a file: `{ "$jsonSchema": {...} }`, alone or as the body of `collMod` / `create`
+  const validator = WHOLE
+    ? (getMap(w, root, '$jsonSchema') ??
+      getMap(w, getMap(w, root, 'validator') ?? root, '$jsonSchema'))
+    : undefined;
+  if (WHOLE && validator) {
+    w.source = 'json-schema';
+    const collection =
+      getString(w, root, 'collMod') ??
+      getString(w, root, 'create') ??
+      getString(w, validator, 'title');
+    const fromFile = stem(w.file).replace(/\.validator$/i, '');
+    walkSchema(w, validator, collection ?? (fromFile.length > 0 ? fromFile : 'schema'), '', 0);
+    return;
+  }
+
   const schemaUri = getString(w, root, '$schema');
   const isJsonSchema =
     (schemaUri !== undefined && /json-schema/i.test(schemaUri)) ||
@@ -497,6 +526,49 @@ function parseOne(w: Walker): void {
   walkSchema(w, root, entity, '', 0);
   walkNamedSchemas(w, getMap(w, root, 'definitions'));
   walkNamedSchemas(w, getMap(w, root, '$defs'));
+}
+
+/**
+ * A `$jsonSchema` taken out of a script of MongoDB: `text` is the object alone, on the lines it has in the file. An
+ * object literal of JavaScript with plain values is a flow mapping of YAML; one that is more than that (a variable,
+ * a spread, a regular expression) does not parse, and the caller names it. Undefined: not read.
+ */
+export function parseValidator(
+  file: string,
+  text: string,
+  entity: string,
+  options: SchemaOptions = {},
+): SchemaField[] | undefined {
+  const lines = new LineCounter();
+  let doc: Document.Parsed | undefined;
+  try {
+    const parsed = parseAllDocuments(text, { lineCounter: lines, uniqueKeys: false });
+    doc = Array.isArray(parsed) && parsed.length === 1 ? parsed[0] : undefined;
+  } catch (error) {
+    if (error instanceof TimeUp) throw error;
+    return undefined;
+  }
+  if (!doc || doc.errors.length > 0 || !isMap(doc.contents)) return undefined;
+  const out: SchemaField[] = [];
+  const w: Walker = {
+    doc,
+    file,
+    source: 'json-schema',
+    lines,
+    out,
+    options,
+    walked: new Map(),
+    seen: new Set(),
+    others: new Map(),
+    used: new Set(),
+  };
+  try {
+    walkSchema(w, doc.contents, entity, '', 0);
+  } catch (error) {
+    if (error instanceof TimeUp) throw error;
+    return undefined;
+  }
+  return out;
 }
 
 /** Without one of these words `parseOne` finds nothing in a document, whatever else is in it. */

@@ -1,0 +1,42 @@
+import { Schema, model, type InferSchemaType } from 'mongoose';
+import { polaWspolne } from './wspolne';
+
+const pozycja = new Schema({
+  sku: { type: String, required: true },
+  nazwa: String,
+  ilosc: { type: Number, min: 1 },
+  cenaBrutto: Schema.Types.Decimal128,
+});
+
+const zamowienieSchema = new Schema(
+  {
+    numer: { type: String, unique: true },
+    klient: { type: Schema.Types.ObjectId, ref: 'Klient', required: true },
+    pozycje: { type: [pozycja], default: [] },
+    odbiorca: {
+      imieINazwisko: String,
+      telefon: String,
+      paczkomat: String,
+    },
+    platnosc: new Schema({
+      metoda: String,
+      ostatnieCyfryKarty: { type: String, maxlength: 4 },
+      oplacono: Date,
+    }),
+    uwagiKlienta: { type: String, maxlength: 2000 },
+    historiaStatusow: [{ status: String, kiedy: { type: Date, default: Date.now }, kto: String }],
+    faktura: Buffer,
+    wyslano: Boolean,
+    ...polaWspolne,
+  },
+  { timestamps: { createdAt: 'zlozono', updatedAt: false } },
+);
+
+zamowienieSchema.add({ kodRabatowy: String, zrodlo: { type: String } });
+zamowienieSchema.add(polaWspolne);
+
+export type Zamowienie = InferSchemaType<typeof zamowienieSchema>;
+export const ZamowienieModel = model('Zamowienie', zamowienieSchema);
+
+const opiniaSchema = new Schema({ autor: String, tresc: String, ocena: Number, emailAutora: String });
+export const Opinia = model<unknown>('Opinia', opiniaSchema, 'opinie');

@@ -1,0 +1,7 @@
+services:
+  baza:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: dbt
+models:
+  - to nie jest dbt

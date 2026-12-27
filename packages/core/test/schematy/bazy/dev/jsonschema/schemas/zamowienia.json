@@ -1,0 +1,30 @@
+{
+  "$jsonSchema": {
+    "bsonType": "object",
+    "properties": {
+      "numer": { "bsonType": "string" },
+      "klientId": { "bsonType": "objectId" },
+      "odbiorca": {
+        "bsonType": "object",
+        "properties": {
+          "imieINazwisko": { "bsonType": "string", "description": "kto odbiera" },
+          "telefon": { "bsonType": "string" }
+        }
+      },
+      "pozycje": {
+        "bsonType": "array",
+        "items": {
+          "bsonType": "object",
+          "properties": {
+            "sku": { "bsonType": "string" },
+            "ilosc": { "bsonType": "int" },
+            "cena": { "bsonType": "decimal" }
+          }
+        }
+      },
+      "uwagi": { "bsonType": "string" },
+      "zlozono": { "bsonType": "date" },
+      "wersja": { "bsonType": "long" }
+    }
+  }
+}

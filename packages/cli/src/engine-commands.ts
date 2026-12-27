@@ -20,7 +20,7 @@ import {
   writeFileAtomic,
   dateInZone,
 } from '@stonekeep/core';
-import { CONNECTOR_CONFIG_FILENAME } from '@stonekeep/core/connector-config';
+import { CONNECTOR_CONFIG_FILENAME, loadConnectorConfig } from '@stonekeep/core/connector-config';
 import type {
   ConfigDecision,
   DeleteMode,
@@ -65,6 +65,8 @@ import { RECORDS_FILENAME, openRecords, passwordIn } from './records-file.js';
 import { databaseDriver, hasLedger, openConfiguredLedger } from './evidence-commands.js';
 import { printRequestAssessment, reserveRunReport, systemPl } from './request-status-command.js';
 import { noTableRightPl, reasonPl } from './parser-pl.js';
+import { MONGO_OPEN_PL, keptOpen, mongoOpen } from './mongo-open.js';
+import { SQLITE_BYTES_STAY_PL, SQLITE_WRITES_REFUSED_PL, sqliteProblemPl } from './sqlite-pl.js';
 import { explainLeftRun, leftRuns, startJournal, type NoteMarks } from './run-journal.js';
 import type { Io } from './index.js';
 
@@ -310,20 +312,43 @@ export function printDiscovery(r: DiscoveryResult, io: Io): void {
 export function knownFromEntitiesOnly(
   fields: readonly { id: string; source: string }[],
 ): string | undefined {
+  const list = (ids: readonly string[]): string =>
+    ids.slice(0, 5).join(', ') + (ids.length > 5 ? ` i ${ids.length - 5} innych` : '');
+  const count = (n: number): string => (n === 1 ? 'jedno pole' : `pola (${n})`);
+  // The engine takes from the map what a schema of SQL, Prisma or TypeORM says, and nothing else.
   const php = fields.filter((f) => f.source === 'doctrine' || f.source === 'drizzle');
   const python = fields.filter((f) => f.source === 'django' || f.source === 'sqlalchemy');
-  const ids = fields.filter((f) => php.includes(f) || python.includes(f)).map((f) => f.id);
-  if (ids.length === 0) return undefined;
-  const kinds = [
+  const kindsInCode = [
     ...(php.length > 0 ? ['encje Doctrine, tabele Drizzle'] : []),
     ...(python.length > 0 ? ['modele Django, SQLAlchemy i SQLModel'] : []),
   ].join(', ');
-  const shown = ids.slice(0, 5).join(', ') + (ids.length > 5 ? ` i ${ids.length - 5} innych` : '');
+  const ids = fields.filter((f) => php.includes(f) || python.includes(f)).map((f) => f.id);
+  const entities =
+    ids.length === 0
+      ? ''
+      : `ostrzeżenie: mapa danych zna ${count(ids.length)} tylko ze schematu w kodzie (${kindsInCode}): ${list(ids)}. ` +
+        'Polecenia działające na bazie nie biorą takich pól z mapy. Kolumny tych tabel rozpoznaję tylko regułami, po nazwach w bazie, ' +
+        'więc kolumna opisana tylko komentarzem albo decyzją w mapie może zostać pominięta. ' +
+        'Dodaj do projektu migracje albo zrzut schematu SQL i uruchom `stonekeep scan`, a mapa pozna kolumny bazy.\n';
+  // Documents of MongoDB and models of a warehouse are not in this database at all: another advice.
+  const elsewhere = fields.filter((f) => f.source === 'mongoose' || f.source === 'dbt');
+  if (elsewhere.length === 0) return entities === '' ? undefined : entities;
+  const kinds = [
+    ...(elsewhere.some((f) => f.source === 'mongoose') ? ['modele Mongoose'] : []),
+    ...(elsewhere.some((f) => f.source === 'dbt') ? ['modele dbt'] : []),
+  ];
+  const advice = [
+    ...(elsewhere.some((f) => f.source === 'mongoose')
+      ? ['Dokumenty MongoDB czyta osobne polecenie `stonekeep mongo`.']
+      : []),
+    ...(elsewhere.some((f) => f.source === 'dbt')
+      ? ['Z hurtownią opisaną w dbt program się nie łączy.']
+      : []),
+  ];
   return (
-    `ostrzeżenie: mapa danych zna ${ids.length === 1 ? 'jedno pole' : `pola (${ids.length})`} tylko ze schematu w kodzie (${kinds}): ${shown}. ` +
-    'Polecenia działające na bazie nie biorą takich pól z mapy. Kolumny tych tabel rozpoznaję tylko regułami, po nazwach w bazie, ' +
-    'więc kolumna opisana tylko komentarzem albo decyzją w mapie może zostać pominięta. ' +
-    'Dodaj do projektu migracje albo zrzut schematu SQL i uruchom `stonekeep scan`, a mapa pozna kolumny bazy.\n'
+    entities +
+    `ostrzeżenie: mapa danych zna ${count(elsewhere.length)} ze schematów, które nie opisują tej bazy (${kinds.join(', ')}): ${list(elsewhere.map((f) => f.id))}. ` +
+    `To polecenie ich nie obejmuje, więc jego wynik nie mówi nic o tych danych. ${advice.join(' ')}\n`
   );
 }
 
@@ -341,6 +366,11 @@ const NOTE: Readonly<Record<RunNote['kind'], (name: string) => string>> = {
   slow_log: () =>
     'serwer zapisuje wolne zapytania w dzienniku (slow_query_log). Mogą w nim być szukane wartości, np. e-mail tej osoby',
 };
+/** The variable that holds the address, for the sentences about an SQLite file. */
+let addressVariable: string | undefined;
+/** An error inside a report: what the SQLite connector says first, then everything else as it was. */
+const problemPl = (message: string): string =>
+  sqliteProblemPl(message, addressVariable) ?? mapProblemPl(message);
 /** Nobody can name a table that this login does not see; the missing right can be named. */
 const printBlind = (places: readonly UncoveredTable[] | undefined, io: Io): void => {
   for (const u of places ?? [])
@@ -348,7 +378,14 @@ const printBlind = (places: readonly UncoveredTable[] | undefined, io: Io): void
       io.stdout(
         `  cała baza: to konto nie widzi wszystkich tabel, więc nikt nie wie, czego brakuje. Administrator może dać prawo: ${u.grant};\n`,
       );
+    else if (besideSqlite(u)) io.stdout(`  ${otherSqliteFilesPl(u.rows ?? 0)}\n`);
 };
+/** SQLite only: other SQLite files lie in the folder of the file, and nobody here opened them. */
+const besideSqlite = (u: UncoveredTable): boolean => u.table === '*' && u.grant === undefined;
+/** Said in a plan and beside a copy. A second file is seen only by the application that attaches it. */
+export const otherSqliteFilesPl = (files: number): string =>
+  `inne pliki: w folderze tego pliku ${files === 1 ? 'jest jeszcze jeden plik SQLite' : `są jeszcze inne pliki SQLite (${files})`}. Program czyta tylko plik z adresu. ` +
+  'Jeśli to kopie zapasowe albo bazy, które aplikacja dołącza poleceniem ATTACH, dane tej osoby mogą w nich być. Sprawdź je osobno: każdy taki plik można wskazać w adresie i uruchomić polecenie jeszcze raz.';
 /** What is complete, and for what. The server does not say that there is a database this login may not see. */
 const printDatabases = (names: readonly string[] | undefined, io: Io): void => {
   if (names?.length)
@@ -365,6 +402,8 @@ const REFUSED: Readonly<Partial<Record<ScopeFinding['cause'], string>>> = {
   not_supported: 'tu usuwanie się nie uruchomi (powód niżej)',
   inherited_table: 'dziedziczy po tabeli z planu i ma wiersze tej osoby',
   shared_key: 'wartość, która łączy wiersze z osobą, ma też ktoś inny',
+  collation_key:
+    'klucz obcy łączy te wiersze z osobą tylko dlatego, że nie rozróżnia wielkości liter albo spacji na końcu (COLLATE NOCASE, RTRIM). SQLite sam by je usunął lub zmienił, a plan ich nie liczy',
   needed_outside: 'ma wiersze, które wskazują wiersze z planu i nie mogą zostać bez nich',
   unseen_function: 'funkcja może sięgnąć poza transakcję, a tego wycofanie nie cofnie',
   large_object_shared: 'duży obiekt wskazuje też wiersz, który zostaje',
@@ -620,7 +659,7 @@ function printDelete(r: DeleteResult, io: Io): void {
         `  ODMOWA     ${f.table}: ${REFUSED[f.cause] ?? 'baza skasowałaby tu wiersze poza planem'}${f.rows === null ? '' : ` (${rowsPl(f.rows)})`}${f.unread?.length ? ', a tej tabeli ta rola nie może czytać, więc nie wiadomo, ile i czyje. Uruchom polecenie rolą, która może ją czytać, albo zmień ten klucz obcy w bazie tak, żeby nie kasował wierszy' : ''}\n`,
       );
   printBlind(r.uncovered, io);
-  for (const u of (r.uncovered ?? []).filter((x) => x.grant === undefined))
+  for (const u of (r.uncovered ?? []).filter((x) => x.grant === undefined && !besideSqlite(x)))
     io.stdout(
       `  bez zmian  ${u.table}${u.columns?.length ? ` (${u.columns.join(', ')})` : ''}: ${untouchedPl(u, person)}${u.parent !== undefined ? ` ${u.parent}` : ''}\n${NO_LINK.has(u.reason) ? ruleWithoutLinkPl(u.table, u.columns) : ''}`,
     );
@@ -770,7 +809,7 @@ export function printDeletionReport(
         `  retain     ${pad(k.resource, 15)}  ${k.countKnown === false ? 'nie policzono' : recordsPl(k.count)}  (${k.reason})\n`,
       );
     if (c.note !== undefined) io.stdout(`  informacja: ${c.note}\n`);
-    if (c.error) io.stdout(`  błąd: ${mapProblemPl(c.error.message)}\n`);
+    if (c.error) io.stdout(`  błąd: ${problemPl(c.error.message)}\n`);
     const rights = c.error ? noTableRightPl(c.error.message, r.dryRun) : undefined;
     if (rights !== undefined) io.stdout(`  wskazówka: ${rights}\n`);
     io.stdout('\n');
@@ -849,7 +888,7 @@ function printExportPlan(r: ExportResult, io: Io): void {
   for (const t of r.tables) io.stdout(`  ${pad(t.table, w)}  ${rowsPl(t.rows)}\n`);
   printNotes(r.notes, io);
   printBlind(r.uncovered, io);
-  for (const u of (r.uncovered ?? []).filter((x) => x.grant === undefined))
+  for (const u of (r.uncovered ?? []).filter((x) => x.grant === undefined && !besideSqlite(x)))
     io.stdout(
       `  ${u.table}: ${
         u.reason === 'shared_rows'
@@ -941,7 +980,7 @@ function printProviderCopies(
     for (const r of c.records) counts.set(r.resource, (counts.get(r.resource) ?? 0) + 1);
     const list = [...counts].map(([k, n]) => `${k}: ${n}`).join(', ');
     io.stdout(
-      `  ${c.connector}: ${copyStatePl(c)}${list === '' ? '' : ` (${list})`}${c.error ? ` (${mapProblemPl(c.error.message)})` : ''}\n`,
+      `  ${c.connector}: ${copyStatePl(c)}${list === '' ? '' : ` (${list})`}${c.error ? ` (${problemPl(c.error.message)})` : ''}\n`,
     );
     for (const m of c.missingPl) io.stdout(`    poza kopią: ${m}\n`);
   }
@@ -1532,9 +1571,16 @@ async function runDelete(
     if (proven.length > 0)
       saveAccounts(dir, Object.fromEntries(proven.map((n) => [n, given[n] ?? ''])));
   };
-  const show = (report: DeletionReport): void => {
+  const sqlite = ctx.connector.config.connector === 'sqlite';
+  // MongoDB beside this database: nothing is deleted there, so this run cannot say that the request is done.
+  const mongoHere = mongoOpen(dirname(connectorPath));
+  const show = (whole: DeletionReport): void => {
+    const report = mongoHere ? { ...whole, request: keptOpen(whole.request) } : whole;
     if (flags.json) {
       io.stdout(`${JSON.stringify(report, null, 2)}\n`);
+      // never inside the JSON: a program reads that
+      if (sqlite && report.dryRun) io.stderr(`uwaga: ${SQLITE_BYTES_STAY_PL}\n`);
+      if (mongoHere) io.stderr(`uwaga: ${MONGO_OPEN_PL}\n`);
       return;
     }
     printDeletionReport(report, io, talk.places.slice(talk.given));
@@ -1545,12 +1591,16 @@ async function runDelete(
     const saved = savedPl(talk);
     if (report.dryRun && saved !== undefined)
       io.stdout(`\nW bazie niczego nie zmieniono. ${saved}\n`);
+    if (sqlite && report.dryRun) io.stdout(`\nUwaga: ${SQLITE_BYTES_STAY_PL}\n`);
+    if (mongoHere) io.stdout(`\n${MONGO_OPEN_PL}\n`);
   };
   const exitCode = (report: DeletionReport): number => {
     if (report.stopped) return EXIT_STOPPED;
     if (report.status === 'partial') return EXIT_PARTIAL;
     if (report.status !== 'completed') return 2;
-    return flags.requireClosable && !report.request.canConfirm ? EXIT_NOT_CLOSABLE : 0;
+    return flags.requireClosable && (!report.request.canConfirm || mongoHere)
+      ? EXIT_NOT_CLOSABLE
+      : 0;
   };
 
   let expectedPlan = flags.plan === undefined ? undefined : planFrom(flags.plan, io);
@@ -1661,11 +1711,53 @@ export function refusedInPilot(
     : undefined;
 }
 
+/**
+ * SQLite: the program reads the file and plans. Everything that would change it is refused here, before the
+ * engine is loaded and before the file is opened, and so is what was written for PostgreSQL alone.
+ */
+export function refusedOnSqlite(
+  command: string,
+  flags: Pick<EngineFlags, 'apply'>,
+): string | undefined {
+  if (command === 'mask' || command === 'breach')
+    return `\`stonekeep ${command}\` nie działa z plikiem SQLite, tylko z bazą PostgreSQL. Niczego nie odczytano ani nie zmieniono. Z plikiem SQLite działają: discover, export i plan usunięcia albo anonimizacji (delete bez --apply).`;
+  if (command === 'delete' && flags.apply) return SQLITE_WRITES_REFUSED_PL;
+  return undefined;
+}
+
+/** Node.js without `node:sqlite`, and no `better-sqlite3` in reach. */
+export const noSqliteModulePl = (node: string): string =>
+  `Do czytania pliku SQLite potrzebny jest moduł SQLite. To Node.js (${node}) nie ma go w sobie, a pakietu better-sqlite3 nie ma w projekcie. Niczego nie odczytano.\n` +
+  'Co zrobić: uruchom Stonekeep w Node.js 22.13 lub nowszym (ma SQLite w sobie) albo zainstaluj pakiet: npm install --save-dev better-sqlite3@12, potem uruchom to samo polecenie jeszcze raz.';
+
 export async function runEngineCommand(
   command: string,
   flags: EngineFlags,
   io: Io,
 ): Promise<number> {
+  try {
+    return await runEngine(command, flags, io);
+  } catch (error) {
+    // Only a sentence of the SQLite connector is known there: every other error goes on as it is.
+    if (
+      !(error instanceof StonekeepError) ||
+      error.name !== 'StonekeepError' ||
+      flags.lang === 'en'
+    )
+      throw error;
+    let variable: string | undefined;
+    try {
+      const path = resolve(io.cwd, flags.connector ?? CONNECTOR_CONFIG_FILENAME);
+      variable = loadConnectorConfig(path).config.connection.urlEnv;
+    } catch {
+      // the config itself is the problem, and says so
+    }
+    const said = sqliteProblemPl(error.message, variable);
+    throw said === undefined ? error : new StonekeepError(error.code, said, { cause: error });
+  }
+}
+
+async function runEngine(command: string, flags: EngineFlags, io: Io): Promise<number> {
   const refused = refusedInPilot(command, flags);
   if (refused !== undefined) throw new StonekeepError('SAFETY', refused);
   if (flags.requireClosable === true && command !== 'delete') {
@@ -1681,17 +1773,23 @@ export async function runEngineCommand(
       'CONFIG',
       `\`stonekeep ${command}\` działa tylko z bazą PostgreSQL. Niczego nie odczytano ani nie zmieniono.`,
     );
+  // Before anything is loaded and before the file is opened.
+  const noSqlite = driver === 'sqlite' ? refusedOnSqlite(command, flags) : undefined;
+  if (noSqlite !== undefined) throw new StonekeepError('SAFETY', noSqlite);
   const engine = await loadOptional(
     [
-      driver,
+      ...(driver === 'sqlite' ? [] : [driver]),
       '@faker-js/faker',
       ...(command === 'delete' && hasLedger(connectorPath) ? (['better-sqlite3'] as const) : []),
     ],
     () => import('@stonekeep/core/engine'),
   );
+  if (driver === 'sqlite' && engine.sqliteDrivers().length === 0)
+    throw new StonekeepError('CONFIG', noSqliteModulePl(process.version));
   const ctx = engine.loadEngineContext(connectorPath);
   // a refused connection names the variable that was really read
   setAddressVariable(ctx.connector.config.connection.urlEnv);
+  addressVariable = ctx.connector.config.connection.urlEnv;
   setFileRules({
     retained: new Set(
       Object.entries(ctx.connector.config.tables)
@@ -1727,6 +1825,12 @@ export async function runEngineCommand(
       const r = await engine.createPostgresConnector(ctx, io.env, logger).discover();
       if (flags.json) out(r);
       else printDiscovery(r, io);
+      // A plan and a copy say it themselves; here nothing else would.
+      const beside =
+        driver === 'sqlite'
+          ? engine.sqliteFilesBeside(io.env[ctx.connector.config.connection.urlEnv] ?? '')
+          : 0;
+      if (beside > 0) io.stderr(`ostrzeżenie: ${otherSqliteFilesPl(beside)}\n`);
       return 0;
     }
     case 'export': {

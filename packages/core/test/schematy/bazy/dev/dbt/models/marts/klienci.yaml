@@ -1,0 +1,32 @@
+version: 2
+models:
+  - name: dim_klient
+    columns:
+      - name: klient_id
+        data_type: bigint
+      - name: pelne_nazwisko
+        data_type: string
+        description: |
+          imię i nazwisko
+      - name: segment
+      - name: pierwsze_zamowienie
+        data_type: timestamp
+      - name: adres
+        data_type: struct<ulica string, miasto string>
+    latest_version: 1
+    versions:
+      - v: 1
+unit_tests:
+  - name: test_segmentu
+    model: dim_klient
+    given:
+      - input: ref('stg_sklep__klienci')
+        rows:
+          - { klient_id: 1, imie: Anna }
+semantic_models:
+  - name: klienci
+    model: ref('dim_klient')
+    entities:
+      - name: klient
+        type: primary
+        expr: klient_id

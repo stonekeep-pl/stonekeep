@@ -185,8 +185,11 @@ const tableSchema = z
 export const connectorConfigSchema = z
   .object({
     version: z.literal(1),
-    /** `mysql` and `mariadb` are one connector: the server says itself what it is. */
-    connector: z.enum(['postgres', 'mysql', 'mariadb']),
+    /**
+     * `mysql` and `mariadb` are one connector: the server says itself what it is. `sqlite` is one file, whose
+     * path is in the variable of `connection.urlEnv`.
+     */
+    connector: z.enum(['postgres', 'mysql', 'mariadb', 'sqlite']),
     connection: z
       .object({
         /** Env var holding the connection URL. URLs are never stored in config. */

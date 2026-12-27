@@ -16,8 +16,24 @@ compliance, not a replacement for them.
   it does on real projects is not measured. See
   [`packages/core/eval/README.md`](../core/eval/README.md).
 - **It does not read every kind of schema.** Rails, Hibernate,
-  Liquibase, Entity Framework, Mongoose, Sequelize, Knex, MikroORM, GraphQL and Protocol
-  Buffers are named as "not checked" and not read. SQL inside functions is named as well.
+  Liquibase, Entity Framework, Sequelize, Knex, MikroORM, GraphQL, Protocol
+  Buffers and NestJS classes with `@Schema()` are named as "not checked" and not read. SQL inside functions is
+  named as well.
+- **The newer readers were checked on invented files only.** T-SQL scripts of SQL Server, SQLite dumps, Snowflake
+  and BigQuery DDL (fields of a STRUCT as `column.field`), dbt properties files, Mongoose schemas in files that
+  name `mongoose` themselves, MongoDB `$jsonSchema` validators and composite types of Prisma are read. Each kind has
+  a development set and a held-out set of invented files; no real project and no server took part. Not read: a
+  Mongoose schema put together from other files, from plugins or from variables (named with file and line), `.js`
+  files outside schema folders, columns of dbt that no properties file describes. The page `podglad.html` reads
+  none of these kinds. Numbers: [bazy.md](bazy.md) (PL).
+- **It does not change an SQLite file, and it deletes nothing in MongoDB.** On SQLite `discover`, `export` and the
+  plan of a deletion work, and `delete --apply` is refused until an independent review has gone through the proof
+  of the write path ([sqlite.md](sqlite.md)). `stonekeep mongo` reads collections, field names and one person's
+  documents through the driver the user installs; it was written against a stand-in and **not checked on a real
+  MongoDB server**, has no deletion, no sharded clusters, change streams, GridFS, field-level encryption or
+  collations, and no request can be closed through it ([mongodb.md](mongodb.md)).
+- **It does not connect to SQL Server, Snowflake or BigQuery.** Only their schema files are read. The plan for
+  SQL Server and its size: [sqlserver.md](sqlserver.md). Oracle, DynamoDB, Redshift and others: nothing.
 - **It does not run a migration to see what it does.** Laravel migrations are read as text. A table or
   column whose name is made at run time (a prefix from the configuration, a loop over names), a macro
   or a package method on the Blueprint, a method that comes from a trait or a parent class, SQL put

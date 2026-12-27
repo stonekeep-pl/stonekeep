@@ -33,6 +33,11 @@ export interface ExportManifest {
   leftOut?: { table: string; rows: number; columns: string[] }[];
   /** Rows in this copy that also point at other people, with the columns that do. To be read before it is given out. */
   alsoOthers?: { table: string; rows: number; columns: string[] }[];
+  /**
+   * Only in a copy made from MongoDB: `nie sprawdzono na prawdziwym serwerze`. The reading of that database was
+   * tested against a stand-in driver, so the copy is to be compared with the database by a person.
+   */
+  checked?: string;
   tables: { table: string; rows: number; files: string[] }[];
   files: ManifestFile[];
 }
@@ -80,7 +85,10 @@ function safeFileName(table: string): string {
 export function buildExportZip(
   tables: readonly ExportTable[],
   generatedAt: Date,
-  scope: Pick<ExportManifest, 'complete' | 'databases' | 'missing' | 'leftOut' | 'alsoOthers'> = {},
+  scope: Pick<
+    ExportManifest,
+    'complete' | 'databases' | 'missing' | 'leftOut' | 'alsoOthers' | 'checked'
+  > = {},
 ): { zip: Uint8Array; manifest: ExportManifest } {
   const mtime = generatedAt;
   const entries: Zippable = {};

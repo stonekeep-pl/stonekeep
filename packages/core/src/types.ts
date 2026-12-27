@@ -10,6 +10,8 @@ export type SourceKind =
   | 'typeorm'
   | 'doctrine'
   | 'drizzle'
+  | 'mongoose'
+  | 'dbt'
   | 'django'
   | 'sqlalchemy'
   | 'json-schema'

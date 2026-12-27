@@ -24,3 +24,14 @@ export const parseDrizzle = (pliki, _report, skipped) => nazwij(pliki, skipped);
 export const parsePythonSchemas = (pliki, _report, skipped) => nazwij(pliki, skipped);
 export const phpClassHeads = () => [];
 export const withoutEntityDoubles = (pola) => pola;
+// Schemas of Mongoose, validators of MongoDB and files of dbt: the program reads them, the page has no room even
+// for their marks. The scanner leaves these readers out of the page (STONEKEEP_PAGE in buduj.mjs), so nothing
+// calls what stands below. A file of Mongoose is named all the same, as one that the program reads: the scanner
+// says so in the place where it names forms that are not read (`noteUnsupported`).
+export const looksLikeMongoose = () => false;
+export const isMongoScriptPath = () => false;
+export const looksLikeMongoValidator = () => false;
+export const parseMongoose = () => [];
+export const parseMongoValidators = () => [];
+export const mayBeDbt = () => false;
+export const parseDbt = () => [];

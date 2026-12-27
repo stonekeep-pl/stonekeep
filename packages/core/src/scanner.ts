@@ -60,6 +60,13 @@ import { mayBeSchema, parseSchemaDocument } from './parsers/schema.js';
 import { parseSql, type SourceFile } from './parsers/sql.js';
 import { classHeads, looksLikeTypeOrm, parseTypeOrm } from './parsers/typeorm.js';
 import { mayBeUnsupported, unsupportedForm } from './parsers/unsupported.js';
+import { mayBeDbt, parseDbt } from './parsers/dbt.js';
+import {
+  isMongoScriptPath,
+  looksLikeMongoValidator,
+  parseMongoValidators,
+} from './parsers/mongo-validator.js';
+import { looksLikeMongoose, parseMongoose } from './parsers/mongoose.js';
 import type {
   Classification,
   DataMap,
@@ -162,9 +169,17 @@ export interface ScanLimits {
   ms?: number;
 }
 
+/**
+ * Set only in the build of the page `podglad.html` (packages/site/podglad/buduj.mjs), which has no room for the readers
+ * of Mongoose, of the validators of MongoDB and of dbt. Such a file is named there as it was before 0.11.
+ */
+declare const STONEKEEP_PAGE: true | undefined;
+
 const nothingRead = (files: number): string =>
   `No schema was read: ${files === 0 ? 'no file of a known kind was found' : `${files} file${files === 1 ? '' : 's'} looked at, none defines a table or a model`}. ` +
-  'Stonekeep reads SQL migrations (.sql), Prisma (.prisma), TypeORM entities (.ts), Drizzle (.ts), Laravel migrations and Doctrine entities (.php), models and migrations of Django, SQLAlchemy, SQLModel and Alembic (.py), JSON Schema and OpenAPI (.json, .yaml). ' +
+  // One sentence for the program and for the page podglad.html: it says what Stonekeep reads. The page leaves some
+  // of these kinds to the program and names such a file.
+  'Stonekeep reads SQL migrations (.sql), Prisma (.prisma), TypeORM entities (.ts), Drizzle (.ts), Laravel migrations and Doctrine entities (.php), models and migrations of Django, SQLAlchemy, SQLModel and Alembic (.py), JSON Schema and OpenAPI (.json, .yaml), Mongoose (.js, .ts), MongoDB validators and dbt (.yml). ' +
   'It does not read Rails or Hibernate models or Liquibase XML. Check the path and "exclude" in the config, ' +
   'or export the schema to SQL, commit it and run again, e.g. `pg_dump --schema-only` or `liquibase update-sql`';
 
@@ -266,6 +281,8 @@ export function collectSchemaFields(
   /** Files that are schemas only by what they hold, and that could not be read: a warning, see `scan`. */
   unreadable: { file: string; problem: string; mapped: string }[];
 } {
+  // the first statement of the function: only there does the build of the page take it for a constant
+  const WHOLE = typeof STONEKEEP_PAGE === 'undefined';
   const warnings: string[] = [];
   const incomplete: string[] = [];
   const unreadable: { file: string; problem: string; mapped: string }[] = [];
@@ -296,6 +313,13 @@ export function collectSchemaFields(
   const php: SourceFile[] = [];
   /** Files that import the column builders of Drizzle: tables, and objects of shared columns. */
   const drizzle: SourceFile[] = [];
+  const mongoose: SourceFile[] = [];
+  const validators: SourceFile[] = [];
+  /** Where a script goes that speaks of MongoDB: a file may hold schemas of Mongoose and a validator. */
+  const mongoBuckets = (content: string): SourceFile[][] => [
+    ...(WHOLE && looksLikeMongoose(content) ? [mongoose] : []),
+    ...(WHOLE && looksLikeMongoValidator(content) ? [validators] : []),
+  ];
   /** Classes mapped with Doctrine ORM, and the classes of the other PHP files with what they extend. */
   const doctrine: SourceFile[] = [];
   /** Models and migrations in Python: Django, SQLAlchemy, SQLModel, Alembic. */
@@ -369,7 +393,11 @@ export function collectSchemaFields(
       file: rel,
       kind: 'form',
       name: form,
-      what: `${form} schema, a form Stonekeep does not read`,
+      // The page podglad.html does not carry the reader of Mongoose: there such a file is one the program reads.
+      what:
+        !WHOLE && form === 'Mongoose' && /mongoose/.test(text ?? '')
+          ? 'read by the program only'
+          : `${form} schema, a form Stonekeep does not read`,
     });
     return true;
   };
@@ -424,7 +452,13 @@ export function collectSchemaFields(
       const isPhp = lower.endsWith('.php');
       const isPy = lower.endsWith('.py');
       const text =
-        mayBeUnsupported(rel) || isPhp || isPy || isDoctrineXmlPath(rel) ? peek(rel) : undefined;
+        mayBeUnsupported(rel) ||
+        isPhp ||
+        isPy ||
+        isDoctrineXmlPath(rel) ||
+        (WHOLE && isMongoScriptPath(rel))
+          ? peek(rel)
+          : undefined;
       if (isPy) {
         if (text === undefined || !looksLikePySchema(text)) continue;
         if (left() === 0) tooLate.push(rel);
@@ -449,6 +483,24 @@ export function collectSchemaFields(
           filesScanned++;
         }
         continue;
+      }
+      // schemas of Mongoose and validators of MongoDB, in the same folders and in playgrounds of mongosh
+      if (
+        WHOLE &&
+        text !== undefined &&
+        (/\.(?:[cm]?js|[jt]sx)$/.test(lower) || isMongoScriptPath(rel))
+      ) {
+        const ofMongo = mongoBuckets(text);
+        if (ofMongo.length > 0) {
+          if (left() === 0) tooLate.push(rel);
+          else if (taken + text.length > bytes) tooMuch.push(rel);
+          else {
+            taken += text.length;
+            for (const list of ofMongo) list.push({ path: rel, content: text });
+            filesScanned++;
+          }
+          continue;
+        }
       }
       const mapped =
         text !== undefined &&
@@ -494,6 +546,18 @@ export function collectSchemaFields(
         }
         continue;
       }
+      if (WHOLE) {
+        const ofMongo = mongoBuckets(content);
+        if (ofMongo.length > 0) {
+          if (taken + content.length > bytes) tooMuch.push(rel);
+          else {
+            taken += content.length;
+            for (const list of ofMongo) list.push({ path: rel, content });
+            filesScanned++;
+          }
+          continue;
+        }
+      }
       noteUnsupported(rel, content);
       for (const [name, base] of classHeads(content)) plainClasses.set(name, base);
       continue;
@@ -501,10 +565,12 @@ export function collectSchemaFields(
     if (bucket === schemaDocs && noteUnsupported(rel, content)) continue;
     if (taken + content.length > bytes) {
       // JSON and YAML that cannot be a schema is data, and how much there is of it does not matter
-      if (bucket !== schemaDocs || mayBeSchema(content)) tooMuch.push(rel);
+      if (bucket !== schemaDocs || mayBeSchema(content) || (WHOLE && mayBeDbt(content)))
+        tooMuch.push(rel);
       continue;
     }
-    if (bucket !== schemaDocs || mayBeSchema(content)) taken += content.length;
+    if (bucket !== schemaDocs || mayBeSchema(content) || (WHOLE && mayBeDbt(content)))
+      taken += content.length;
     bucket.push({ path: rel, content });
     filesScanned++;
   }
@@ -575,11 +641,18 @@ export function collectSchemaFields(
   safely('Doctrine entities', () => parseDoctrine(doctrine, report, skipped, plainPhpClasses));
   safely('Drizzle tables', () => parseDrizzle(drizzle, report, skipped));
   safely('Python models', () => parsePythonSchemas(python, report, skipped));
+  if (WHOLE) safely('Mongoose schemas', () => parseMongoose(mongoose, report, skipped));
   // a file of the project names it, so it may be a link that leads out of the project
   const load = (path: string): string | undefined =>
     insideProject([config.root], path) === undefined ? undefined : peek(path);
-  for (const f of schemaDocs)
+  if (WHOLE)
+    safely('MongoDB validators', () =>
+      parseMongoValidators(validators, skipped, { load, skipped }),
+    );
+  for (const f of schemaDocs) {
     safely(f.path, () => parseSchemaDocument(f, report, { load, skipped }));
+    if (WHOLE) safely(f.path, () => parseDbt(f, report, skipped));
+  }
   // a column the SQL has and an entity of Doctrine maps is one column: the field of the SQL
   const kept = withoutEntityDoubles(fields);
   for (const f of kept) f.dataSource = sourceOf(f.location.file);

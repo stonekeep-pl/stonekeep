@@ -344,7 +344,7 @@ export class PostgresConnector implements Connector {
   protected readonly url: string;
   protected readonly sql: Dialect = sqlOf({});
   /** The kind of server behind a report. Absent in the results of PostgreSQL, as it always was. */
-  get server(): 'mysql' | 'mariadb' | undefined {
+  get server(): 'mysql' | 'mariadb' | 'sqlite' | undefined {
     return undefined;
   }
   private readonly pii: PiiContext;

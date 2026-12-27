@@ -564,7 +564,17 @@ export type UnsupportedReason =
    * MySQL and MariaDB: a trigger writes into a view, a table without transactions or something this login does
    * not see. Nobody can tell what happens there, and accepting the trigger does not change that.
    */
-  | 'beyond';
+  | 'beyond'
+  /** SQLite: a virtual table or a table behind one, a table whose rows cannot be told apart, or a broken key. */
+  | 'sqlite_table'
+  /** SQLite: a foreign key compares by a collation this program does not know (not BINARY, NOCASE or RTRIM). */
+  | 'sqlite_collation'
+  /**
+   * SQLite: a trigger of a table of the plan writes into a virtual table, as a shop does that keeps a full-text
+   * index in step by triggers. The module changes rows in tables of its own that no count follows, so every
+   * such run would end with a rollback.
+   */
+  | 'sqlite_trigger_virtual';
 export type ScopeCause =
   /** ON DELETE CASCADE into a table the plan does not name. Refused. */
   | 'cascade_outside_plan'
@@ -596,6 +606,12 @@ export type ScopeCause =
   | 'inherited_table'
   /** Rows are found by a value (an e-mail) that another person has too. Refused. */
   | 'shared_key'
+  /**
+   * SQLite: rows that a foreign key gives to her rows only by the collation of the parent column (`COLLATE
+   * NOCASE` or `RTRIM`): `BOGNA` under `Bogna`. The database itself would delete or change them with her row,
+   * and the plan, which compares sign by sign, does not count them. Refused until a person has looked.
+   */
+  | 'collation_key'
   /** Rows whose value differs from the person's only by letter case or spaces. Not touched. */
   | 'similar_key'
   /** ON DELETE SET NULL or SET DEFAULT: the link is cleared, everything else in the row stays. */
@@ -667,7 +683,7 @@ export interface DeleteResult {
   /** As in `ExportResult`: the result says nothing about any other database of the server. */
   databases?: string[];
   /** The kind of database server, when it is not PostgreSQL. */
-  server?: 'mysql' | 'mariadb';
+  server?: 'mysql' | 'mariadb' | 'sqlite';
   /**
    * Functions of the shop that this run started: in rules a value was tried against, each accepted before, and
    * on MySQL and MariaDB those whose text nobody here can read (`why: 'hidden'`).

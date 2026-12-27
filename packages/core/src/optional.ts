@@ -111,3 +111,154 @@ export function loadSqlite(): unknown {
     throw new MissingPackageError(['better-sqlite3'], { cause: error });
   }
 }
+
+/** One prepared statement of either driver. Integers come as `bigint`, bytes as `Uint8Array`. */
+export interface SqliteStatement {
+  /** Does it answer with rows? */
+  readonly reader: boolean;
+  all: (...params: unknown[]) => Record<string, unknown>[];
+  run: (...params: unknown[]) => { changes: number };
+}
+
+/** What the engine needs of an SQLite file, the same from `node:sqlite` and from `better-sqlite3`. */
+export interface SqliteFile {
+  readonly driver: SqliteDriver;
+  prepare: (sql: string) => SqliteStatement;
+  exec: (sql: string) => void;
+  /** A function for the statements of this connection only. It runs in this process. */
+  define: (name: string, fn: (...args: unknown[]) => unknown) => void;
+  close: () => void;
+}
+
+export type SqliteDriver = 'node:sqlite' | 'better-sqlite3';
+
+interface NodeSqlite {
+  DatabaseSync: new (
+    path: string,
+    options: { readOnly: boolean; timeout: number; enableForeignKeyConstraints: boolean },
+  ) => {
+    prepare: (sql: string) => {
+      all: (...params: unknown[]) => Record<string, unknown>[];
+      run: (...params: unknown[]) => { changes: number | bigint };
+      columns: () => unknown[];
+      setReadBigInts: (on: boolean) => void;
+    };
+    exec: (sql: string) => void;
+    function: (
+      name: string,
+      options: { varargs: boolean; deterministic: boolean; useBigIntArguments: boolean },
+      fn: (...args: unknown[]) => unknown,
+    ) => void;
+    close: () => void;
+  };
+}
+
+interface BetterSqlite {
+  prepare: (sql: string) => {
+    reader: boolean;
+    all: (...params: unknown[]) => Record<string, unknown>[];
+    run: (...params: unknown[]) => { changes: number };
+    safeIntegers: (on: boolean) => unknown;
+  };
+  exec: (sql: string) => void;
+  function: (
+    name: string,
+    options: { varargs: boolean; deterministic: boolean; safeIntegers: boolean },
+    fn: (...args: unknown[]) => unknown,
+  ) => void;
+  close: () => void;
+}
+
+/** `node:sqlite`, where this Node.js has it (22.13 and later without a flag). */
+function builtInSqlite(): NodeSqlite | undefined {
+  try {
+    return require('node:sqlite') as NodeSqlite;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Which drivers this process can load, the built-in one first. */
+export function sqliteDrivers(): SqliteDriver[] {
+  const out: SqliteDriver[] = builtInSqlite() ? ['node:sqlite'] : [];
+  try {
+    require.resolve('better-sqlite3');
+    out.push('better-sqlite3');
+  } catch {
+    // not installed
+  }
+  return out;
+}
+
+/**
+ * An SQLite file of somebody else, for the engine. The file has to be there: it is never made. The module that
+ * Node.js brings is taken first, so that nothing has to be installed; on a Node.js without it the optional
+ * `better-sqlite3` is. `driver` is for tests, which run on both.
+ */
+export function openSqliteFile(
+  path: string,
+  options: { readOnly: boolean; timeoutMs: number; driver?: SqliteDriver },
+): SqliteFile {
+  const builtIn = options.driver === 'better-sqlite3' ? undefined : builtInSqlite();
+  if (builtIn) {
+    const db = new builtIn.DatabaseSync(path, {
+      readOnly: options.readOnly,
+      timeout: options.timeoutMs,
+      // Set and checked by the engine itself, in one way for both drivers.
+      enableForeignKeyConstraints: false,
+    });
+    return {
+      driver: 'node:sqlite',
+      prepare: (sql) => {
+        const s = db.prepare(sql);
+        s.setReadBigInts(true);
+        return {
+          reader: s.columns().length > 0,
+          all: (...params) => s.all(...params),
+          run: (...params) => ({ changes: Number(s.run(...params).changes) }),
+        };
+      },
+      exec: (sql) => {
+        db.exec(sql);
+      },
+      define: (name, fn) => {
+        db.function(name, { varargs: true, deterministic: true, useBigIntArguments: true }, fn);
+      },
+      close: () => {
+        db.close();
+      },
+    };
+  }
+  if (options.driver === 'node:sqlite')
+    throw new StonekeepError('CONFIG', 'This Node.js has no node:sqlite');
+  const Database = loadSqlite() as new (
+    path: string,
+    options: { readonly: boolean; fileMustExist: boolean; timeout: number },
+  ) => BetterSqlite;
+  const db = new Database(path, {
+    readonly: options.readOnly,
+    fileMustExist: true,
+    timeout: options.timeoutMs,
+  });
+  return {
+    driver: 'better-sqlite3',
+    prepare: (sql) => {
+      const s = db.prepare(sql);
+      s.safeIntegers(true);
+      return {
+        reader: s.reader,
+        all: (...params) => s.all(...params),
+        run: (...params) => ({ changes: s.run(...params).changes }),
+      };
+    },
+    exec: (sql) => {
+      db.exec(sql);
+    },
+    define: (name, fn) => {
+      db.function(name, { varargs: true, deterministic: true, safeIntegers: true }, fn);
+    },
+    close: () => {
+      db.close();
+    },
+  };
+}

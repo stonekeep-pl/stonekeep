@@ -178,7 +178,7 @@ export interface TechnicalAppendix {
   connectors: {
     name: string;
     type: string;
-    server?: 'mysql' | 'mariadb';
+    server?: 'mysql' | 'mariadb' | 'sqlite';
     checkedAgainst: string;
     /** Number and code of the error this system ended with, e.g. `HTTP 500, prób: 3`. */
     error?: string;

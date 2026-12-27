@@ -1,0 +1,20 @@
+version: 2
+seeds:
+  - name: kody_pocztowe
+    columns:
+      - name: kod
+      - name: miejscowosc
+      - name: wojewodztwo
+snapshots:
+  - name: klienci_migawka
+    config:
+      unique_key: id
+    columns:
+      - name: id
+      - name: email
+      - name: telefon
+analyses:
+  - name: analiza_koszyka
+    columns:
+      - name: klient_id
+      - name: wartosc_koszyka

@@ -1,0 +1,61 @@
+'use strict';
+const mongoose = require('mongoose');
+
+const kontaktSchema = new mongoose.Schema({
+  telefon: String,
+  email: { type: String, lowercase: true },
+  preferowany: { type: String, enum: ['telefon', 'email'] },
+});
+
+const pacjentSchema = new mongoose.Schema(
+  {
+    imie: { type: String, required: true },
+    nazwisko: { type: String, required: true },
+    pesel: {
+      type: String,
+      validate: {
+        validator: (v) => /^\d{11}$/.test(v),
+        message: 'PESEL ma 11 cyfr',
+      },
+    },
+    dataUrodzenia: { type: Date },
+    plec: String,
+    kontakt: kontaktSchema,
+    osobyUpowaznione: [kontaktSchema],
+    adres: {
+      ulica: String,
+      miasto: String,
+      kod: String,
+    },
+    alergie: [String],
+    choroby: { type: [String], default: [] },
+    lekarzProwadzacy: { type: mongoose.Schema.Types.ObjectId, ref: 'Lekarz' },
+    wizyty: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Wizyta' }],
+    wyniki: [
+      {
+        badanie: String,
+        wartosc: mongoose.Schema.Types.Mixed,
+        data: Date,
+      },
+    ],
+    'numer karty': String,
+    ubezpieczenie: {
+      type: {
+        platnik: String,
+        numerPolisy: String,
+      },
+      required: false,
+    },
+    aktywny: { type: Boolean, default: true },
+  },
+  { timestamps: true },
+);
+
+pacjentSchema.virtual('wiek').get(function () {
+  return 1;
+});
+pacjentSchema.methods.pelneNazwisko = function () {
+  return this.imie;
+};
+
+module.exports = mongoose.model('Pacjent', pacjentSchema);

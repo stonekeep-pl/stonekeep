@@ -1,0 +1,44 @@
+import mongoose, { Schema, Document } from 'mongoose';
+import { audyt } from '../wtyczki/audyt';
+import bazowe from './bazowe';
+
+export interface ILekarz extends Document {
+  imie: string;
+  nazwisko: string;
+}
+
+const LekarzSchema: Schema = new Schema<ILekarz>(
+  {
+    imie: { type: String, required: true },
+    nazwisko: { type: String, required: true },
+    numerPwz: { type: String, unique: true },
+    specjalizacje: [{ nazwa: String, odRoku: Number }],
+    email: String,
+    telefonSluzbowy: String,
+    grafik: { type: Map, of: new Schema({ od: String, do: String }) },
+    podpis: Buffer,
+    ...bazowe,
+  },
+  { timestamps: { createdAt: 'utworzono', updatedAt: 'zmieniono' }, versionKey: false },
+);
+LekarzSchema.plugin(audyt, { kto: true });
+LekarzSchema.add({ gabinet: String });
+
+export default mongoose.model<ILekarz>('Lekarz', LekarzSchema);
+
+const wizytaSchema = new Schema({
+  pacjent: { type: Schema.Types.ObjectId, ref: 'Pacjent' },
+  lekarz: { type: Schema.Types.ObjectId, ref: 'Lekarz' },
+  termin: Date,
+  rozpoznanie: String,
+  zalecenia: String,
+  recepty: [{ lek: String, dawkowanie: String }],
+});
+export const Wizyta = mongoose.model('Wizyta', wizytaSchema);
+
+const zdarzenieSchema = new Schema({ kto: String, co: String, kiedy: Date }, { discriminatorKey: 'rodzaj' });
+const Zdarzenie = mongoose.model('Zdarzenie', zdarzenieSchema);
+export const Logowanie = Zdarzenie.discriminator('Logowanie', new Schema({ adresIp: String, przegladarka: String }));
+
+export const szablonSchema = new Schema({ tytul: String, tresc: String });
+const dynamiczny = new Schema(zbudujPola());

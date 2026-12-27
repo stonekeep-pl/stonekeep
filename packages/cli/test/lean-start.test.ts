@@ -19,7 +19,14 @@ const temps: string[] = [];
 afterAll(() => temps.forEach((t) => rmSync(t, { recursive: true, force: true })));
 
 /** Downloaded only by people who use the command that needs it. */
-const OPTIONAL = ['@anthropic-ai/sdk', '@faker-js/faker', 'better-sqlite3', 'mysql2', 'pg'];
+const OPTIONAL = [
+  '@anthropic-ai/sdk',
+  '@faker-js/faker',
+  'better-sqlite3',
+  'mongodb',
+  'mysql2',
+  'pg',
+];
 
 interface Manifest {
   dependencies?: Record<string, string>;
@@ -63,6 +70,26 @@ describe('what the first run downloads', () => {
         expect(m.peerDependenciesMeta?.[peer]?.optional, peer).toBe(true);
       }
     }
+  });
+
+  // The driver of MongoDB is the user's own and is named in no manifest: a peer that the lockfile does not know
+  // breaks `pnpm install --frozen-lockfile`, and a new entry of the lockfile needs the owner's yes.
+  it('names the driver of MongoDB in no manifest and in no lockfile, so nothing fetches it', () => {
+    for (const name of ['core', 'cli', 'connectors', 'mcp']) {
+      const m = manifest(name) as Record<string, unknown>;
+      for (const kind of [
+        'dependencies',
+        'devDependencies',
+        'optionalDependencies',
+        'peerDependencies',
+        'peerDependenciesMeta',
+      ])
+        expect(Object.keys((m[kind] as object | undefined) ?? {}), `${name} ${kind}`).not.toContain(
+          'mongodb',
+        );
+    }
+    const lock = readFileSync(join(PACKAGES, '..', 'pnpm-lock.yaml'), 'utf8');
+    expect(/^\s+'?mongodb'?[@:]/m.test(lock)).toBe(false);
   });
 
   it('keeps the MCP server whole: its tools use the database engine', () => {
@@ -115,17 +142,22 @@ describe('what a start loads', () => {
     // 46 with parsers/marks.ts: the scanner tells with it whether a file too large to parse is a schema.
     // 54 with the readers of Laravel migrations, Doctrine and Drizzle (five files in parsers/) and the PHP
     // parser they share with the code analysis (flows/paths/php: ast, lexer, parser). A scan reads with them.
+    // 59 with the readers of dbt, Mongoose and MongoDB validators, the JavaScript literals they share and the
+    // SQL of other warehouses (parsers/{dbt,mongoose,mongo-validator,js-literal,sql-other}.ts). A scan reads with
+    // them; the engine, SQLite and the MongoDB adapter stay out, as the lines above require.
     // of the code analysis itself nothing but its section of the settings
     // 60 with the reader of models and migrations in Python (parsers/python.ts and its marks) and the Python
     // parser it shares with the code analysis (flows/paths/py: ast, lexer, parser, models). The scanner is
     // synchronous, so it cannot load them only when a project has Python; the front end of the code
     // analysis (py-front.ts) is loaded only then, see below.
+    // 65 on 27.12.2026, with both joined: 59 and the six files of the Python reader. The count itself, no room.
     expect(
       files.filter(
         (f) => /\/flows\//.test(f) && !/\/flows\/(?:config\.ts$|paths\/(?:php|py)\/)/.test(f),
       ),
     ).toEqual([]);
-    expect(files.length).toBeLessThanOrEqual(60);
+    expect(files.filter((f) => /\/mongo\//.test(f))).toEqual([]);
+    expect(files.length).toBeLessThanOrEqual(65);
   });
 
   it('the code analysis loads the front end of Python only for a project that has Python', () => {

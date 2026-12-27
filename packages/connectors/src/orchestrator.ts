@@ -32,7 +32,7 @@ import type { RetainedRecords, SaasConnector, SaasStep, SubjectIdentity } from '
 /** What the orchestrator needs from the database side (PostgresConnector satisfies it). */
 export interface DatabaseConnector {
   /** MySQL or MariaDB; nothing for PostgreSQL. Names the database in every text, also when it fails. */
-  readonly server?: 'mysql' | 'mariadb' | undefined;
+  readonly server?: 'mysql' | 'mariadb' | 'sqlite' | undefined;
   lookupSubject(
     subject: string,
     columns: readonly string[],
@@ -112,7 +112,7 @@ export interface ConnectorReport {
   /** Postgres plan/result (identifiers and counts only). */
   database?: DeleteResult;
   /** For the database: MySQL or MariaDB, also when there is no result. */
-  server?: 'mysql' | 'mariadb';
+  server?: 'mysql' | 'mariadb' | 'sqlite';
   steps?: SaasStep[];
   /** Why records at the service were taken for hers, and what happens to them. */
   records?: PickedRecords[];
@@ -309,6 +309,8 @@ const REFUSED_PL: Readonly<Partial<Record<ScopeFinding['cause'], string>>> = {
   key_loop: 'dwie tabele wskazują się nawzajem kluczami, które nie mogą być puste',
   inherited_table: 'tabela dziedzicząca po tabeli z planu ma wiersze tej osoby',
   shared_key: 'wiersze łączy z osobą wartość, którą ma też inna osoba, więc nie wiadomo, czyje są',
+  collation_key:
+    'klucz obcy łączy te wiersze z wierszem osoby tylko dlatego, że kolumna nadrzędna nie rozróżnia wielkości liter albo spacji na końcu (COLLATE NOCASE lub RTRIM), a wartość jest w nich zapisana inaczej niż u niej. SQLite sam by je usunął albo zmienił razem z jej wierszem, a plan ich nie liczy. Sprawdź, czyje są, i zapisz w nich tę wartość dokładnie tak jak w wierszu osoby albo je przepnij, potem zrób plan jeszcze raz',
   needed_outside:
     'wiersze w innym schemacie wskazują wiersze z planu kluczem, który nie może być pusty; najpierw rozstrzygnij, co z nimi',
   large_object_shared:
@@ -336,6 +338,12 @@ const UNSUPPORTED_PL: Readonly<Record<UnsupportedReason, string>> = {
   versioned: 'tabela zachowuje usunięte wiersze (WITH SYSTEM VERSIONING), więc dane by zostały',
   beyond:
     'wyzwalacz zapisuje do widoku, do tabeli bez transakcji albo do miejsca, którego to konto nie widzi. Co dzieje się dalej, tego program nie sprawdzi, a wycofanie tego nie cofnie, więc zatwierdzenie wyzwalacza tu nie pomaga. Zmień wyzwalacz albo wyłącz go na czas usuwania',
+  sqlite_table:
+    'tej tabeli pliku SQLite program nie zmieni: to tabela wirtualna albo jej tabela pomocnicza, tabela bez klucza i bez rowid albo tabela z kluczem obcym, którego SQLite nie umie sprawdzić',
+  sqlite_trigger_virtual:
+    'wyzwalacz tej tabeli zapisuje do tabeli wirtualnej, na przykład do indeksu pełnotekstowego (FTS), który aplikacja sama utrzymuje wyzwalaczami. Tego, co moduł takiej tabeli zmienia we własnych tabelach, program nie policzy, więc każda zmiana skończyłaby się wycofaniem. Tych wierszy program tu nie zmieni: usuń je narzędziem aplikacji',
+  sqlite_collation:
+    'klucz obcy tej tabeli porównuje teksty według reguły (COLLATE), której program nie zna, więc nie policzy, których wierszy SQLite sam by dosięgnął. Zna BINARY, NOCASE i RTRIM',
 };
 const CASCADE_PL =
   'baza sama usunęłaby też wiersze spoza planu (ON DELETE CASCADE); najpierw przenieś lub zabezpiecz te wiersze albo zmień klucz obcy';

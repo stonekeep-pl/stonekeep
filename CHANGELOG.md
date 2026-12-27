@@ -91,6 +91,50 @@ and the audit stand on them, there is a connector for BaseLinker, and one page c
 - The page `podglad.html` does not carry these readers: such a file picked there is named as one that the program
   reads (`stonekeep scan`), not as "no table" and not as "nothing found".
 
+### More databases, each with how it was checked
+
+One table for all of them, in Polish: [bazy.md](packages/docs/bazy.md). PostgreSQL, MySQL and MariaDB behave as in
+0.10.0: the engine was not changed for them.
+
+- **The scan reads more schema files, with no server**: T-SQL scripts of SQL Server (brackets, `GO`, `IDENTITY`,
+  `sp_rename`, `MS_Description` comments), SQLite dumps, Snowflake and BigQuery DDL (fields of a `STRUCT` as
+  `column.field`), dbt properties files (`schema.yml`), Mongoose schemas, MongoDB `$jsonSchema` validators and the
+  composite types of Prisma for MongoDB. Each kind was measured on a development set and on a held-out set of
+  invented files that was run once: every expected field was found in both (37 to 57 fields a set), and one needless
+  note was left in the held-out Snowflake set. No real project and no server took part. What a Mongoose file does not
+  fix in its own text (a spread, a plugin, a schema from another file) is named with file and line.
+- **Changed for those who had such files**: a composite type of Prisma is listed under the field of the model
+  (`Klient.adres.ulica`), no longer under its own name. Mongoose is read, so it is no longer named as a form that is
+  not read; NestJS classes with `@Schema()` still are. The data map may hold the sources `mongoose` and `dbt`; an
+  older version does not read such a map. `.js` files are opened only in schema folders. The page `podglad.html`
+  reads none of the new kinds.
+- **`connector: sqlite`: an SQLite file is read by the same engine.** `discover`, `export` and `delete` without
+  `--apply` (the whole plan of a deletion or anonymization, the questions, the rows of other people) work on a file,
+  with `node:sqlite` where Node.js has it and the optional `better-sqlite3` otherwise. The file is opened read-only;
+  a test compares its bytes before and after. The plans are the same as on PostgreSQL for the same shop and clinic.
+  Checked on Windows only, on SQLite 3.53 and 3.54. See [sqlite.md](packages/docs/sqlite.md).
+- **An SQLite file is never changed.** `delete --apply`, `mask` and `breach` are refused before the file is opened:
+  „Zmiana pliku SQLite nie jest jeszcze udostępniona: ta część programu czeka na niezależny przegląd…”. The write
+  path is written and switched off, with its proof tests (rollback, triggers, WAL, `WITHOUT ROWID`, foreign keys
+  that the file's writers do not enforce, generated columns, a concurrent writer). It waits for an independent
+  review. It does not erase bytes from the file: that needs a checkpoint and `VACUUM`, and every plan of a
+  deletion on SQLite says so already. A foreign key whose parent column is `COLLATE NOCASE` or `RTRIM` reaches rows
+  that differ in letter case or in spaces at the end: a plan counts them with SQLite's own comparison and refuses
+  with their number until a person has looked. A collation that only the application defines is refused with
+  that reason.
+- **`stonekeep mongo schema|find|export`: MongoDB, not checked on a real server.** Through the `mongodb` driver
+  the user installs (named in no package.json of Stonekeep and never downloaded; written for versions 6 and 7): collections, names and types of fields from a sample and
+  never a value, the documents of one person by the keys of `stonekeep.mongo.yaml`, and a ZIP copy. A document that
+  two people share, a key kept in another type and a collection the config does not name are questions, and the
+  result then says that it is not whole. `stonekeep mongo delete` refuses, and no request can be closed through
+  MongoDB: the manifest of such a copy carries „nie sprawdzono na prawdziwym serwerze”, and in a folder with
+  `stonekeep.mongo.yaml` neither `delete --require-closable` nor `request-status` says that a request can be
+  closed. The tests ran against a stand-in driver in memory only; every output says so. See
+  [mongodb.md](packages/docs/mongodb.md).
+- **SQL Server**: only its T-SQL files are read. The engine does not connect to it; the plan and the size of that
+  work are in [sqlserver.md](packages/docs/sqlserver.md). The same holds for Snowflake and BigQuery, without a plan.
+- **`stonekeep init`** says one paragraph more where the project shows SQLite or MongoDB, and nothing new elsewhere.
+
 ### Record of processing (Art. 30)
 
 - **`stonekeep ropa przetwarzajacy`: the record of a processor (Art. 30(2)), in Polish**, from

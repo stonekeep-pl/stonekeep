@@ -1,7 +1,7 @@
 /**
  * What `--help` prints. The general text names every command in one line; `stonekeep <command> --help`
- * has the options of that command. `pr`, `wydanie`, `panel`, `statystyki`, `przejrzystosc`, `dpia` and `audyt` parse their own
- * arguments and keep their own text.
+ * has the options of that command. `pr`, `wydanie`, `panel`, `statystyki`, `przejrzystosc`, `dpia`, `audyt` and
+ * `mongo` parse their own arguments and keep their own text.
  */
 import { VERSION } from '@stonekeep/core/scan';
 
@@ -448,6 +448,7 @@ Wniosek osoby (te polecenia łączą się z bazą z pliku konektora)
   evidence export|verify|verify-ledger   Historia zgód, którą da się sprawdzić
   zamowienia plan <plik>  Kopie jednego zamówienia w sklepie, Base i Allegro; bez sieci
   shop plan|config|find  Sklep WooCommerce albo PrestaShop: plan wniosku, konektor, szukanie osoby
+  mongo schema|find|export  Baza MongoDB: nazwy pól, dokumenty osoby, kopia; tylko czyta
 
 Inne
   skill                Zapisz SKILL.md, instrukcje dla agentów AI
