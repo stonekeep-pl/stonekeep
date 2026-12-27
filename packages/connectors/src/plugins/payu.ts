@@ -83,11 +83,11 @@ interface PayuToken {
 function readTokens(
   status: number,
   body: unknown,
-  key: 'cardTokens' | 'blikTokens',
+  key: 'cardTokens' | 'blikTokens' | 'pexTokens',
 ): { count: number; values: string[]; recognised: boolean } {
   const b = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
   const code = (b.status as { statusCode?: unknown } | null | undefined)?.statusCode;
-  const raw = key === 'blikTokens' && !(key in b) && Array.isArray(b.cardTokens) ? [] : b[key];
+  const raw = key !== 'cardTokens' && !(key in b) && Array.isArray(b.cardTokens) ? [] : b[key];
   if (!Array.isArray(raw)) return { count: 0, values: [], recognised: false };
   const values = raw.flatMap((t: unknown) => {
     const value = (t as { value?: unknown } | null | undefined)?.value;
@@ -101,6 +101,29 @@ function readTokens(
     recognised:
       status === 200 && !saysError(b) && code === 'SUCCESS' && values.length === raw.length,
   };
+}
+
+/**
+ * What the answer may hold beside the lists read here, by the API reference (its description file,
+ * read 2026-12-27): `payByLinks` are the ways to pay that the shop offers, not anything of hers, and
+ * `status`. `pexTokens`, stored bank tokens, stood in older pages and is not in that file any more:
+ * it is read all the same, and no call is documented that deletes one.
+ */
+const KNOWN_KEYS = new Set(['cardTokens', 'blikTokens', 'pexTokens', 'payByLinks', 'status']);
+
+/**
+ * Lists of tokens that no page names. Such a list is hers until somebody has looked: it is counted,
+ * named by its field and never read as "nothing". A value never leaves; a name of a field that does
+ * not look like one is not repeated either.
+ */
+function unknownTokenLists(body: unknown): { field: string; count: number | null }[] {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return [];
+  return Object.entries(body).flatMap(([key, value]) => {
+    if (KNOWN_KEYS.has(key) || !/token/i.test(key)) return [];
+    if (Array.isArray(value) && value.length === 0) return [];
+    const field = /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(key) ? key : 'pole o nietypowej nazwie';
+    return [{ field, count: Array.isArray(value) ? value.length : null }];
+  });
 }
 
 const notMeasured = (resource: string, count: number | null): ResourceCoverage => ({
@@ -240,6 +263,8 @@ class PayuConnector implements SaasConnector {
     // answers the same way). It does not fail the run, but the coverage is `unknown`.
     const cards = readTokens(methods.status, methods.body, 'cardTokens');
     const blik = readTokens(methods.status, methods.body, 'blikTokens');
+    const pex = readTokens(methods.status, methods.body, 'pexTokens');
+    const strange = methods.status === 200 ? unknownTokenLists(methods.body) : [];
     const tokens = cards.values;
     let unconfirmed = 0;
     if (!dryRun) {
@@ -277,6 +302,20 @@ class PayuConnector implements SaasConnector {
           ? coverageOfFound('blik_token', 0, dryRun)
           : notMeasured('blik_token', null),
       );
+    // Stored bank tokens: no documented call deletes one, so a person has to. A list that is there
+    // and cannot be read is not "none".
+    if (pex.count > 0)
+      coverage.push({
+        resource: 'pex_token',
+        state: 'manual_required',
+        reason: 'not_supported_by_api',
+        count: pex.count,
+      });
+    else if (!pex.recognised && cards.recognised) coverage.push(notMeasured('pex_token', null));
+    const strangeCount = strange.every((s) => s.count !== null)
+      ? strange.reduce((n, s) => n + (s.count ?? 0), 0)
+      : null;
+    if (strange.length > 0) coverage.push(notMeasured('other_token', strangeCount));
     coverage.push(ORDER_COVERAGE);
     if (this.environment === 'sandbox') coverage.push(TEST_DATA);
     return {
@@ -300,9 +339,30 @@ class PayuConnector implements SaasConnector {
               },
             ]
           : []),
+        ...(pex.count > 0
+          ? [
+              {
+                resource: 'pex_token',
+                count: pex.count,
+                reason:
+                  'dokumentacja PayU nie opisuje usuwania zapisanych tokenów bankowych przez API',
+              },
+            ]
+          : []),
       ],
       coverage,
-      note: 'API PayU nie podaje liczby zamówień',
+      note: [
+        'API PayU nie podaje liczby zamówień',
+        ...(pex.count > 0
+          ? [
+              `krok ręczny: zapisane tokeny bankowe tej osoby (${pex.count}) usuwa człowiek, w panelu PayU albo przez kontakt z PayU`,
+            ]
+          : []),
+        ...strange.map(
+          (s) =>
+            `odpowiedź PayU ma listę tokenów, której program nie zna (pole ${s.field}${s.count === null ? '' : `, pozycji: ${s.count}`}); sprawdź ją w panelu PayU, niczego z niej nie usunięto`,
+        ),
+      ].join('; '),
     };
   }
 }

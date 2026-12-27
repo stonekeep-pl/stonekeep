@@ -180,6 +180,9 @@ const DOES = {
     'card_token.erase': 'usunięcie zapisanej karty',
     'blik_token.search': 'odczyt listy tokenów BLIK klienta',
     'blik_token.manual': 'informacja, że tokeny BLIK usuwa się ręcznie',
+    'pex_token.search': 'odczyt listy zapisanych tokenów bankowych klienta',
+    'pex_token.manual': 'informacja, że tokeny bankowe usuwa człowiek',
+    'other_token.search': 'wykrycie listy tokenów, której dokumentacja nie opisuje',
   },
   fakturownia: {
     'client_card.search': 'wyszukanie karty klienta',

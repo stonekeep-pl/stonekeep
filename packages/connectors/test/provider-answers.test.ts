@@ -895,3 +895,95 @@ describe('PayU: the answers of the real sandbox', () => {
     expect(p.cards.size).toBe(2);
   });
 });
+
+// The answer of `paymethods` may hold more lists than the two the connector acts on. A token in a list
+// that is not read would stay at PayU while the request closes.
+describe('PayU: every list of tokens in the answer counts', () => {
+  const WAYS = [{ value: 'blik', name: 'BLIK', status: 'ENABLED' }];
+  const answer = (more: Record<string, unknown>) =>
+    payu({ methods: { blikTokens: undefined, payByLinks: WAYS, ...more } });
+
+  it('one stored bank token (pexTokens): a manual step, the request stays open, the token is not printed', async () => {
+    const p = await answer({
+      pexTokens: [{ value: 'TOKE_SECRETVALUE123', accountNumber: '5311...7744', status: 'ACTIVE' }],
+    });
+    const outcome = await p.connector.erase(CARD, 'delete', { dryRun: false });
+    const { request } = await judge(
+      (await answer({ pexTokens: [{ value: 'TOKE_SECRETVALUE123' }] })).connector,
+      CARD,
+    );
+    expect(request.decision).toBe('open');
+    expect(stateOf(request, 'pex_token')).toMatchObject([
+      { state: 'manual_required', reason: 'not_supported_by_api', count: 1 },
+    ]);
+    expect(outcome.retained).toContainEqual(
+      expect.objectContaining({ resource: 'pex_token', count: 1 }),
+    );
+    expect(outcome.note).toContain('zapisane tokeny bankowe tej osoby (1) usuwa człowiek');
+    expect(JSON.stringify(outcome)).not.toContain('TOKE_');
+    expect(JSON.stringify(outcome)).not.toContain('5311');
+    // her cards went all the same
+    expect(p.cards.size).toBe(0);
+  });
+
+  it('a list of tokens that no page names: open, named by its field, without a value', async () => {
+    const p = await answer({
+      walletTokens: [{ value: 'TOKW_SECRET1' }, { value: 'TOKW_SECRET2' }],
+    });
+    const outcome = await p.connector.erase(CARD, 'delete', { dryRun: false });
+    expect(outcome.coverage).toContainEqual({
+      ...{ resource: 'other_token', state: 'unknown' },
+      ...{ reason: 'not_measured', count: 2 },
+    });
+    expect(outcome.note).toContain('pole walletTokens, pozycji: 2');
+    expect(JSON.stringify(outcome)).not.toContain('TOKW_');
+    const { request } = await judge(
+      (await answer({ walletTokens: [{ value: 'TOKW_SECRET1' }] })).connector,
+      CARD,
+    );
+    expect(request.decision).toBe('open');
+  });
+
+  it('a field of tokens with a name that is no name is not repeated', async () => {
+    const p = await answer({ 'anna@example.test tokens': [{ value: 'X' }] });
+    const outcome = await p.connector.erase(CARD, 'delete', { dryRun: false });
+    expect(outcome.note).toContain('pole o nietypowej nazwie, pozycji: 1');
+    expect(JSON.stringify(outcome)).not.toContain('example.test');
+  });
+
+  it.each([
+    ['pexTokens', 'pex_token'],
+    ['walletTokens', 'other_token'],
+  ])('%s that is there and empty is nothing: the request can be closed', async (key, resource) => {
+    const { request } = await judge((await answer({ [key]: [] })).connector, CARD);
+    expect(request.decision).toBe('closable');
+    expect(stateOf(request, resource)).toEqual([]);
+  });
+
+  it.each([
+    ['pexTokens', 'pex_token'],
+    ['walletTokens', 'other_token'],
+  ])(
+    '%s that is null is not "none": unknown, and the request stays open',
+    async (key, resource) => {
+      const { request } = await judge((await answer({ [key]: null })).connector, CARD);
+      expect(request.decision).toBe('open');
+      expect(stateOf(request, resource)).toMatchObject([{ state: 'unknown', count: null }]);
+    },
+  );
+
+  it('the ways to pay that the shop offers are not hers: they open nothing', async () => {
+    const { request } = await judge((await answer({})).connector, CARD);
+    expect(request.decision).toBe('closable');
+    expect(request.resources.map((r) => r.resource).sort()).not.toContain('other_token');
+  });
+
+  it('a trial run counts the same and deletes nothing', async () => {
+    const p = await answer({ pexTokens: [{ value: 'TOKE_1' }], walletTokens: [{ value: 'W' }] });
+    const outcome = await p.connector.erase(CARD, 'delete', { dryRun: true });
+    expect(outcome.coverage?.map((c) => c.resource)).toEqual(
+      expect.arrayContaining(['pex_token', 'other_token']),
+    );
+    expect(p.cards.size).toBe(2);
+  });
+});

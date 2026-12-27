@@ -72,6 +72,48 @@ export const payuDeclared: PluginCapabilities = {
       },
     },
     {
+      resource: 'pex_token',
+      labelPl: 'Zapisane tokeny bankowe (PEX)',
+      operations: {
+        search: {
+          api: 'not_documented',
+          implemented: true,
+          verified: 'mock',
+          notePl:
+            'Lista pexTokens była w starszej dokumentacji PayU; w opisie API czytanym 2026-12-27 już jej nie ma. Jeśli odpowiedź ją zawiera, Stonekeep liczy tokeny.',
+        },
+        erase: {
+          api: 'not_documented',
+          implemented: false,
+          verified: 'none',
+          notePl: 'Dokumentacja PayU nie opisuje usuwania tokenów bankowych przez API.',
+        },
+        manual: {
+          api: 'not_documented',
+          implemented: true,
+          verified: 'mock',
+          stepsPl: [
+            'Sprawdź w panelu PayU zapisane metody płatności tego klienta i usuń token bankowy, jeśli panel na to pozwala.',
+            'Jeśli panel na to nie pozwala, wyślij prośbę kontaktem z umowy z PayU. Podaj identyfikator klienta w sklepie (extCustomerId), nie cały wniosek.',
+            'Zapisz, co i kiedy zrobiono. Wniosek zostaje otwarty, dopóki człowiek tego nie potwierdzi.',
+          ],
+        },
+      },
+    },
+    {
+      resource: 'other_token',
+      labelPl: 'Inne listy tokenów w odpowiedzi PayU, których dokumentacja nie opisuje',
+      operations: {
+        search: {
+          api: 'not_documented',
+          implemented: true,
+          verified: 'mock',
+          notePl:
+            'Stonekeep podaje nazwę pola i liczbę pozycji, niczego z takiej listy nie usuwa i zostawia wniosek otwarty.',
+        },
+      },
+    },
+    {
       resource: 'order',
       labelPl: 'Zamówienia i płatności',
       operations: {
@@ -128,6 +170,11 @@ export const payuDeclared: PluginCapabilities = {
   ],
   dryRun: 'reads_only',
   docs: [
+    // The description file behind the API reference: which lists the answer of paymethods holds.
+    {
+      url: 'https://developers.payu.com/europe/resources/payu-api-ref.yaml',
+      checkedOn: '2026-12-27',
+    },
     {
       url: 'https://developers.payu.com/europe/docs/payment-flows/auth-and-order/',
       checkedOn: '2026-12-26',
@@ -145,6 +192,7 @@ export const payuDeclared: PluginCapabilities = {
     { url: 'https://developers.payu.com/europe/api/', checkedOn: '2026-12-26' },
   ],
   limitsPl: [
+    'Opis API PayU (czytany 2026-12-27) wymienia w odpowiedzi z metodami płatności trzy listy: zapisane karty, tokeny BLIK i sposoby płatności dostępne w sklepie. Ta trzecia nie dotyczy osoby. Zapisane tokeny bankowe (pexTokens) były w starszej dokumentacji i Stonekeep nadal je liczy, ale usuwa je człowiek. Każda inna lista tokenów w odpowiedzi zostawia wniosek otwarty: Stonekeep podaje nazwę pola i liczbę pozycji, bez wartości.',
     'Testy działają na lokalnej atrapie PayU. Na prawdziwym sandboksie PayU (publiczny punkt testowy z dokumentacji, 2026-12-27) sprawdzono tylko logowanie, pustą listę wymyślonego klienta i odmowę usunięcia tokenu, którego klient nie ma. Tego samego dnia sam program zalogował się tam i przeczytał pustą listę kart wymyślonego klienta, raz na próbę i raz naprawdę. Usunięcia prawdziwego tokenu karty nie sprawdzono.',
     'Lista tokenów liczy się tylko ze statusem SUCCESS i bez pola błędu. Pusta lista obok błędu to „nie wiadomo”, a nie „brak kart”.',
     'Tokeny BLIK i zamówienia pozostają; wymagają decyzji osoby odpowiedzialnej albo kontaktu z PayU.',

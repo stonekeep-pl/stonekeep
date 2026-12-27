@@ -225,6 +225,10 @@ class FakePayu {
   readonly clientSecret = 'payu-client-secret-0123456789abcdef';
   tokens = new Map<string, string[]>([['ext-alice-1', ['TOKC_AAAA1111', 'TOKC_BBBB2222']]]);
   blik = new Map<string, string[]>();
+  /** Stored bank tokens, as older pages of PayU showed them. */
+  pex = new Map<string, string[]>();
+  /** A list of tokens that no page names. */
+  wallet = new Map<string, string[]>();
   private readonly issued = new Map<string, string>();
   private n = 0;
 
@@ -260,6 +264,12 @@ class FakePayu {
             ...{ cardExpirationYear: '2029', cardExpirationMonth: '12', preferred: false },
           })),
           ...(blik.length > 0 ? { blikTokens: blik.map((value) => ({ value })) } : {}),
+          ...(this.pex.has(ext)
+            ? { pexTokens: (this.pex.get(ext) ?? []).map((value) => ({ value })) }
+            : {}),
+          ...(this.wallet.has(ext)
+            ? { walletTokens: (this.wallet.get(ext) ?? []).map((value) => ({ value })) }
+            : {}),
           payByLinks: [
             { value: 'blik', name: 'BLIK', status: 'ENABLED', minAmount: 1, maxAmount: 4999999 },
             { value: 'c', name: 'Płatność online kartą płatniczą', status: 'ENABLED' },
@@ -325,6 +335,9 @@ describePluginContract({
     'card_token.erase': { request: { method: 'DELETE', path: /^\/api\/v2_1\/tokens\/[^/]+$/ } },
     'blik_token.search': { request: { method: 'GET', path: /^\/api\/v2_1\/paymethods$/ } },
     'blik_token.manual': { coverage: { state: 'manual_required', resource: 'blik_token' } },
+    'pex_token.search': { request: { method: 'GET', path: /^\/api\/v2_1\/paymethods$/ } },
+    'pex_token.manual': { coverage: { state: 'manual_required', resource: 'pex_token' } },
+    'other_token.search': { coverage: { state: 'unknown', resource: 'other_token' } },
   },
   partial: {
     identity: { email: 'alice.liddell@wonderland-mail.net', extCustomerId: 'ext-alice-1' },
@@ -336,6 +349,8 @@ describePluginContract({
       fake: () => {
         const p = new FakePayu();
         p.blik.set('ext-alice-1', ['TOKB_CCCC3333']);
+        p.pex.set('ext-alice-1', ['TOKE_DDDD4444']);
+        p.wallet.set('ext-alice-1', ['TOKW_EEEE5555']);
         return {
           handlers: p.handlers(),
           snapshot: () => JSON.stringify([[...p.tokens], [...p.blik]]),
