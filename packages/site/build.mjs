@@ -36,6 +36,8 @@ if (errors.length) {
 }
 
 const assets = [
+  'baza.css',
+  'baza.js',
   'przekroj.css',
   'przekroj-mobile.css',
   'blok1.css',
@@ -89,7 +91,7 @@ mkdirSync(out, { recursive: true });
 const pictures = (text) => takePictures(root, text);
 // Cache busting: assets keep their names but pages ask for `name?v=<content hash>`, so a new deploy is
 // picked up at once even by browsers that still hold the previous file in their cache.
-const versioned = ['przekroj.css', 'przekroj-mobile.css', 'blok1.css', 'plyta.css', 'przekroj.js', ...scripts, ...stills, ...dolFiles.filter((f) => f.endsWith('.css'))];
+const versioned = ['baza.css', 'baza.js', 'przekroj.css', 'przekroj-mobile.css', 'blok1.css', 'plyta.css', 'przekroj.js', ...scripts, ...stills, ...dolFiles.filter((f) => f.endsWith('.css'))];
 // The entry script hands its own version to the modules it loads, so it stands for all of them.
 const modules = [
   'przekroj.js',
@@ -117,7 +119,7 @@ const bust = (html) =>
 // The files stay in dist for the pages that link them.
 const inline = (html) =>
   html.replace(
-    /<link rel="stylesheet" href="(przekroj(?:-mobile)?\.css)"( media="[^"]*")? \/>/g,
+    /<link rel="stylesheet" href="((?:baza|przekroj(?:-mobile)?)\.css)"( media="[^"]*")? \/>/g,
     (_, file, media = '') =>
       `<style${media}>${readFileSync(join(root, file), 'utf8')
         .replace(/\/\*[\s\S]*?\*\//g, '')

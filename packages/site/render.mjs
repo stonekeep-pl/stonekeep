@@ -117,7 +117,8 @@ export function template(root, page) {
     return raportPrzykladowy(
       JSON.parse(readFileSync(join(root, 'przyklad', 'raport', 'raport-dla-klienta.json'), 'utf8')),
       kontrola(
-        readFileSync(join(root, 'index.html'), 'utf8'),
+        // the four fields of the check: they stood on the home page until variant B
+        readFileSync(join(root, 'strony', 'kontrola-pola.html'), 'utf8'),
         JSON.parse(readFileSync(join(root, 'dol', 'dane', 'sciezka-pola.json'), 'utf8')),
       ),
     );

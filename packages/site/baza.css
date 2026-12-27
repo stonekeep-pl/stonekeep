@@ -1,0 +1,1120 @@
+/* The home page, variant B: "the whole database". The visual language is the one of the panel (style.ts and the standard of
+   27.12.2026): Segoe UI, weights 400 and 600, thin lines, tables with figures under figures, each colour with one meaning.
+   No web font, no picture on the first screen, nothing that moves by itself. Prose 16 px, tables 13 px as in the panel. */
+:root {
+  --papier: #ffffff;
+  --tlo: #f1f0ec;
+  --tusz: #1d1c19;
+  --tusz-2: #55524a;
+  --linia: #dcdad3;
+  --linia-2: #eceae4;
+  --pole: #8f897c; /* border of a field, line under a table head: 3.5:1 */
+  --grafit: #24231f; /* the main action */
+  --link: #1d4e79; /* link and focus */
+  --wybrane: #e3e9ef; /* what is chosen */
+  --strata: #a3123a; /* gone, failed, came back */
+  --czeka: #8a4b00;
+  --sans: 'Segoe UI', system-ui, Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --mono: 'Cascadia Mono', Consolas, 'SFMono-Regular', ui-monospace, monospace;
+  --m: 1.5rem;
+  color-scheme: light;
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-padding-top: 1rem;
+}
+body {
+  margin: 0;
+  background: var(--papier);
+  color: var(--tusz);
+  font: 1rem/1.55 var(--sans);
+}
+h1,
+h2,
+h3 {
+  font-weight: 600;
+  margin: 0;
+  text-wrap: balance;
+}
+h1 {
+  font-size: 2.75rem;
+  line-height: 1.12;
+  letter-spacing: -0.015em;
+}
+h2 {
+  font-size: 1.75rem;
+  line-height: 1.2;
+  letter-spacing: -0.008em;
+}
+h3 {
+  font-size: 1rem;
+  line-height: 1.4;
+}
+p {
+  margin: 0;
+  text-wrap: pretty;
+}
+b {
+  font-weight: 600;
+}
+a {
+  color: var(--link);
+  text-underline-offset: 0.18em;
+  text-decoration-thickness: 1px;
+}
+a:hover {
+  text-decoration-thickness: 2px;
+}
+:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+code {
+  font-family: var(--mono);
+  font-size: 0.9em;
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.skip {
+  position: absolute;
+  left: 0.5rem;
+  top: -4rem;
+  z-index: 9;
+  background: var(--papier);
+  padding: 0.6rem 1rem;
+}
+.skip:focus {
+  top: 0.4rem;
+}
+
+/* ---- the bar of the panel */
+.gora {
+  background: var(--grafit);
+  color: #f4f1ea;
+  display: flex;
+  align-items: center;
+  gap: 0 1.75rem;
+  min-height: 3rem;
+  padding: 0 var(--m);
+  font-size: 0.875rem;
+}
+.gora a {
+  color: inherit;
+  text-decoration: none;
+}
+.gora a:hover {
+  text-decoration: underline;
+}
+.gora :focus-visible {
+  outline-color: #f4f1ea;
+}
+.marka {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-weight: 600;
+  font-size: 1rem;
+  min-height: 2.75rem;
+}
+.marka svg {
+  height: 1.7rem;
+  width: auto;
+  display: block;
+}
+.gora ul {
+  list-style: none;
+  display: flex;
+  gap: 0 1.4rem;
+  margin: 0;
+  padding: 0;
+}
+.gora li a {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+.gora nav:last-of-type {
+  margin-left: auto;
+}
+.gora .rozmowa {
+  background: #e7dcc6;
+  color: var(--tusz);
+  font-weight: 600;
+  border-radius: 3px;
+  min-height: 2rem;
+  padding: 0 0.8rem;
+  margin: 0.375rem 0;
+}
+
+/* ---- the one composition of the page: the sentence on the left, its proof on the right */
+.czesc {
+  display: grid;
+  grid-template-columns: minmax(0, 26rem) minmax(0, 1fr);
+  gap: 2rem 3.5rem;
+  padding: 4.5rem var(--m);
+  border-top: 1px solid var(--linia);
+  max-width: 112rem;
+}
+.czesc > * {
+  min-width: 0;
+}
+.zdanie > * + * {
+  margin-top: 1rem;
+}
+.pierwsza {
+  border-top: 0;
+  padding: 0.6rem var(--m) 3rem;
+}
+.pierwsza .zdanie {
+  padding-top: 2.4rem;
+}
+@media (min-width: 68.01rem) {
+  /* on a phone the sheet comes before the explanation; on a desktop it stands beside both */
+  .pierwsza {
+    grid-template-rows: auto 1fr;
+    row-gap: 0;
+  }
+  .pierwsza .arkusz {
+    grid-area: 1 / 2 / 3 / 3;
+  }
+  .pierwsza .potem {
+    padding-top: 1.6rem;
+  }
+}
+.dla {
+  color: var(--tusz-2);
+  font-size: 0.9375rem;
+}
+.dla + h1 {
+  margin-top: 0.4rem;
+}
+.lead {
+  font-size: 1.1875rem;
+  line-height: 1.5;
+}
+.mala {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--tusz-2);
+}
+.przyciski {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.zdanie > .przyciski {
+  margin-top: 1.6rem;
+}
+.przycisk {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0 1.1rem;
+  border: 1px solid var(--grafit);
+  border-radius: 3px;
+  background: var(--papier);
+  color: var(--tusz);
+  font: 600 0.9375rem/1.2 var(--sans);
+  text-decoration: none;
+  cursor: pointer;
+}
+.przycisk:hover {
+  background: var(--tlo);
+}
+.przycisk.glowny {
+  background: var(--grafit);
+  color: #fff;
+}
+.przycisk.glowny:hover {
+  background: #3a3832;
+}
+
+/* ---- the sheet: the whole database, 24 px a row, so that all of it stands in one window */
+.arkusz {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  font-size: 0.8125rem;
+  line-height: 1.0625rem;
+}
+.arkusz > input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+/* what one sees, in one line, for whoever does not read tables */
+.widac {
+  float: left;
+  font-size: 1.1875rem;
+  font-weight: 600;
+  line-height: 2.45rem;
+}
+.widoki {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0;
+}
+.widoki label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 1.75rem;
+  padding: 0 0.7rem;
+  border: 1px solid #b9b5aa;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.widoki label:hover {
+  background: var(--tlo);
+}
+.widoki b {
+  font-variant-numeric: tabular-nums;
+}
+#w-przed:checked ~ .widoki [for='w-przed'],
+#w-po:checked ~ .widoki [for='w-po'],
+#w-roznice:checked ~ .widoki [for='w-roznice'] {
+  background: var(--wybrane);
+  border-color: var(--grafit);
+  font-weight: 600;
+}
+#w-przed:focus-visible ~ .widoki [for='w-przed'],
+#w-po:focus-visible ~ .widoki [for='w-po'],
+#w-roznice:focus-visible ~ .widoki [for='w-roznice'] {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+.baza {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  border-top: 1px solid var(--linia);
+}
+.baza col.k-s {
+  width: 1.7rem;
+}
+.baza col.k-t {
+  width: 8.2rem;
+}
+.baza col.k-n {
+  width: 2.6rem;
+}
+.baza col.k-st {
+  width: 11.5rem;
+}
+.baza th,
+.baza td {
+  font-weight: 400;
+  text-align: left;
+  padding: 0.1875rem 0.5rem;
+  height: 1.5rem;
+  border-bottom: 1px solid var(--linia-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* a changed row always shows its new value */
+.baza .z .w {
+  white-space: normal;
+}
+.baza thead > tr > * {
+  color: var(--tusz-2);
+  border-bottom-color: var(--pole);
+}
+.baza .n {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.baza .s {
+  text-align: center;
+  padding-inline: 0;
+  font-weight: 600;
+}
+.baza .st {
+  color: var(--tusz-2);
+}
+.baza .g > * {
+  background: var(--tlo);
+  border-bottom-color: var(--linia);
+}
+.baza .g th {
+  font-weight: 600;
+}
+.baza .g .ile {
+  color: var(--tusz-2);
+}
+.baza .g .ile > span {
+  display: block;
+  width: 10.5rem;
+  margin-left: auto;
+}
+.baza tbody:target {
+  scroll-margin-top: 30vh;
+}
+.baza tbody:target > .g > * {
+  background: var(--wybrane);
+}
+.baza del {
+  color: var(--tusz-2);
+}
+.baza ins {
+  text-decoration: none;
+  white-space: nowrap;
+}
+/* differences: what went is crossed out, its sign and its word are red */
+#w-roznice:checked ~ .baza .u .w,
+#w-roznice:checked ~ .baza .u .n,
+#w-roznice:checked ~ .baza .u th {
+  color: var(--tusz-2);
+  text-decoration: line-through;
+}
+#w-roznice:checked ~ .baza .u .s,
+#w-roznice:checked ~ .baza .u .st {
+  color: var(--strata);
+}
+#w-roznice:checked ~ .baza .z :is(.s, .st, ins) {
+  color: var(--tusz);
+  font-weight: 600;
+}
+/* before: no marks at all */
+#w-przed:checked ~ .baza del {
+  color: inherit;
+  text-decoration: none;
+}
+#w-przed:checked ~ .baza :is(ins, .s span, tr:not(.g) .st span),
+#w-po:checked ~ .baza :is(del, .s span, tr:not(.g) .st span) {
+  display: none;
+}
+/* after: her lines stay ruled and empty, so nothing jumps and the place can be compared */
+.baza .u span {
+  transition: opacity 0.35s;
+}
+#w-po:checked ~ .baza .u .w {
+  text-overflow: clip;
+}
+#w-po:checked ~ .baza .u span {
+  opacity: 0;
+  visibility: hidden;
+}
+#w-przed:not(:checked) ~ * .tylko-przed,
+#w-po:not(:checked) ~ * .tylko-po,
+#w-roznice:not(:checked) ~ * .tylko-roznice {
+  display: none;
+}
+.stan-dolny {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1.4rem;
+  padding: 0.4rem 0.5rem;
+  background: var(--tlo);
+  border-bottom: 1px solid var(--linia);
+  color: var(--tusz-2);
+}
+/* the document the rows lead to */
+.kartka-mala {
+  display: none;
+}
+@media (min-width: 68.01rem) {
+  .kartka-mala {
+    display: grid;
+    grid-template-columns: 7rem 1fr;
+    gap: 0.35rem 0.8rem;
+    border: 1px solid #b9b5aa;
+    padding: 0.9rem 1.1rem 1rem;
+    color: #000;
+    font-size: 0.8125rem;
+    line-height: 1.45;
+    text-decoration: none;
+  }
+  .zdanie > .kartka-mala {
+    margin-top: 2rem;
+  }
+  .kartka-mala > :is(.pasek, .tytul) {
+    grid-column: 1 / -1;
+  }
+  .kartka-mala .tytul {
+    font-size: 0.9375rem;
+  }
+  .kartka-mala .w1 {
+    color: #444;
+  }
+  .kartka-mala:hover .tytul {
+    text-decoration: underline;
+  }
+}
+.stan-dolny b {
+  color: var(--tusz);
+}
+@media (prefers-reduced-motion: reduce) {
+  .baza .u span {
+    transition: none;
+  }
+}
+
+/* ---- the tables and facts of the panel, one step larger, because here they are read and not worked with */
+.t {
+  width: 100%;
+  max-width: 44rem; /* the width follows the content, not the page */
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+.kv + .t {
+  margin-top: 2.5rem;
+}
+.t caption,
+.para caption {
+  text-align: left;
+  font-weight: 600;
+  padding-bottom: 0.5rem;
+}
+.t th,
+.t td {
+  font-weight: 400;
+  text-align: left;
+  vertical-align: baseline;
+  padding: 0.45rem 1rem 0.45rem 0;
+  border-bottom: 1px solid var(--linia-2);
+}
+.t thead th {
+  color: var(--tusz-2);
+  font-size: 0.875rem;
+  border-top: 1px solid var(--linia);
+  border-bottom-color: var(--pole);
+}
+.t .r {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  width: 17%;
+  padding-right: 0;
+}
+.t tfoot > tr > * {
+  font-weight: 600;
+  border-top: 1px solid var(--pole);
+  border-bottom: 0;
+}
+.kv {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  margin: 0;
+  border-top: 1px solid var(--linia);
+  align-content: start;
+}
+.kv dt,
+.kv dd {
+  margin: 0;
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--linia-2);
+}
+.kv dt {
+  color: var(--tusz-2);
+  padding-right: 1rem;
+}
+.kv dd {
+  max-width: none;
+  padding-right: max(0rem, 100% - 42rem);
+}
+.gdzie {
+  border-left: 4px solid var(--tusz-2);
+  background: var(--tlo);
+  padding: 0.7rem 1rem;
+}
+.gdzie.czeka {
+  border-color: var(--czeka);
+}
+/* the way of a case, as in the panel: words, no progress bar */
+.droga {
+  list-style: none;
+  margin: 0 0 2.25rem;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+.droga li {
+  border-top: 2px solid var(--tusz-2);
+  padding: 0.5rem 0.8rem 0 0;
+  color: var(--tusz-2);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.droga b {
+  display: block;
+  color: var(--tusz);
+}
+.droga .zle {
+  border-color: var(--strata);
+}
+.droga .zle b {
+  color: var(--strata);
+}
+.para {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 2rem 2.5rem;
+}
+.para .baza {
+  font-size: 0.8125rem;
+  line-height: 1.0625rem;
+}
+.para .baza caption {
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  font-weight: 400;
+}
+.pytanie {
+  font-weight: 600;
+}
+.skad {
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--linia);
+}
+.skad li {
+  border-bottom: 1px solid var(--linia);
+}
+.skad a {
+  display: block;
+  padding: 0.6rem 0;
+}
+
+/* ---- the sheet of paper: black, one grey, the same letters as the printed protocol */
+@media (min-width: 68.01rem) and (min-height: 40rem) {
+  #protokol .zdanie {
+    position: sticky;
+    top: 2.5rem;
+    align-self: start;
+  }
+}
+.szara {
+  background: var(--tlo);
+  box-shadow: 0 0 0 100vmax var(--tlo);
+  clip-path: inset(0 -100vmax);
+}
+.kartka {
+  background: #fff;
+  border: 1px solid var(--linia);
+  max-width: 54rem;
+  padding: 2.75rem 3rem 2.25rem;
+  color: #000;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.pasek {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.3rem 1.5rem;
+  padding-bottom: 0.45rem;
+  border-bottom: 2px solid #000;
+}
+.pasek b {
+  border: 1px solid #000;
+  padding: 0 0.45rem;
+}
+#kartka-h {
+  font-size: 1.5rem;
+  line-height: 1.25;
+  margin: 0.9rem 0 0.7rem;
+}
+.meta {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 1.4rem;
+  margin: 0;
+  border-top: 1px solid #888;
+}
+.meta div {
+  display: grid;
+  grid-template-columns: 5.5rem 1fr;
+  border-bottom: 1px solid #888;
+  padding: 0.3rem 0;
+}
+.meta dt,
+.kartka thead th,
+.stopka-kartki {
+  color: #444;
+}
+.meta dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ramki {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.4rem;
+  margin: 1.1rem 0;
+}
+.ramki section {
+  border: 1.5px solid #000;
+  padding: 0.7rem 1rem 0.85rem;
+}
+.ramki p {
+  font-size: 0.9375rem;
+}
+.kartka h4 {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  margin: 0 0 0.25rem;
+}
+.ramki h4 {
+  font-size: 1.0625rem;
+}
+.kartka table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 1.1rem;
+}
+.kartka table th,
+.kartka table td {
+  text-align: left;
+  vertical-align: top;
+  font-weight: 400;
+  border-bottom: 1px solid #888;
+  padding: 0.3rem 0;
+}
+.kartka thead th {
+  border-top: 1px solid #888;
+  border-bottom-color: #000;
+}
+.kartka tbody th {
+  width: 38%;
+  padding-right: 1.2rem;
+}
+.cytat {
+  border-left: 2px solid #000;
+  padding-left: 0.8rem;
+}
+.kto {
+  margin-top: 1.1rem;
+  padding-top: 0.6rem;
+  border-top: 2px solid #000;
+}
+.stopka-kartki {
+  margin-top: 1rem;
+  font-size: 0.8125rem;
+}
+
+.kroki {
+  margin: 0.6rem 0 1.25rem;
+  padding: 0;
+  list-style: none;
+  counter-reset: k;
+  border-top: 1px solid var(--linia);
+}
+.kroki li {
+  counter-increment: k;
+  position: relative;
+  padding: 0.7rem 0 0.7rem 1.75rem;
+  border-bottom: 1px solid var(--linia-2);
+}
+.kroki li::before {
+  content: counter(k) '.';
+  position: absolute;
+  left: 0;
+  color: var(--tusz-2);
+  font-variant-numeric: tabular-nums;
+}
+/* the stone of the brand: once, quiet, beside the person who stands behind it */
+.kamien {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  object-position: 88% 50%;
+}
+.zdanie > .kamien {
+  margin-top: 1.75rem;
+}
+
+.pytania {
+  border-top: 1px solid var(--linia);
+}
+.faq-item {
+  border-bottom: 1px solid var(--linia);
+}
+.faq-item summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 0.75rem 0;
+}
+.faq-a {
+  padding: 0 0 1.1rem 1.1rem;
+  max-width: 43rem;
+}
+
+.formularz {
+  max-width: 40rem;
+  padding: 1.75rem 2rem 2rem;
+  color: var(--tusz);
+  font-size: 1rem;
+}
+.pole {
+  margin-bottom: 1.15rem;
+}
+.pole > label:not(.zgoda) {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+.pole small {
+  font-weight: 400;
+  font-size: 0.875rem;
+  color: var(--tusz-2);
+}
+.pole input:not([type='checkbox']),
+.pole textarea {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--pole);
+  border-radius: 3px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+.pole [aria-invalid] {
+  border: 2px solid var(--strata);
+}
+.pole .mala {
+  margin-top: 0.25rem;
+}
+.err {
+  color: var(--strata);
+  font-weight: 600;
+  margin-top: 0.25rem;
+}
+.zgoda {
+  display: flex;
+  gap: 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.zgoda input {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0;
+  accent-color: var(--grafit);
+}
+.hp {
+  position: absolute;
+  left: -999rem;
+}
+.form-msg:not(:empty):not(.sr) {
+  margin-top: 0.8rem;
+}
+
+.dol {
+  position: relative;
+  background: var(--papier);
+  border-top: 1px solid var(--linia);
+  padding: 1.5rem var(--m) 2rem;
+  color: var(--tusz-2);
+  font-size: 0.875rem;
+}
+.dol ul {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  margin: 0.5rem 0;
+  padding: 0;
+}
+.dol li a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.25rem;
+}
+
+@media (min-width: 112rem) {
+  :root {
+    --m: 2.5rem;
+  }
+  .czesc {
+    grid-template-columns: minmax(0, 31rem) minmax(0, 1fr);
+    column-gap: 6.5rem;
+    max-width: 120rem;
+  }
+  .arkusz,
+  .para .baza {
+    font-size: 0.9375rem;
+    line-height: 1.25rem;
+  }
+  .baza th,
+  .baza td {
+    height: 1.6875rem;
+  }
+  .baza col.k-t {
+    width: 9.5rem;
+  }
+  .baza col.k-n {
+    width: 3.2rem;
+  }
+  .baza col.k-st {
+    width: 14rem;
+  }
+  .baza .g .ile > span {
+    width: 13rem;
+  }
+}
+@media (max-width: 68rem) {
+  .czesc {
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: 3rem;
+  }
+  .czesc .zdanie {
+    max-width: 40rem;
+  }
+  .pierwsza {
+    padding-block: 0 2.5rem;
+  }
+  .pierwsza .zdanie {
+    padding-top: 1.75rem;
+  }
+  .pierwsza .potem {
+    padding-top: 0;
+  }
+}
+@media (max-width: 60rem) {
+  .gora {
+    flex-wrap: wrap;
+  }
+  .gora nav:first-of-type {
+    order: 3;
+    width: 100%;
+    border-top: 1px solid #3f3d37;
+    margin-inline: calc(-1 * var(--m));
+    padding-inline: var(--m);
+    box-sizing: content-box;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .gora nav:first-of-type li {
+    white-space: nowrap;
+  }
+  .gora .git {
+    display: none;
+  }
+}
+@media (max-width: 47.5rem) {
+  :root {
+    --m: 0.875rem;
+  }
+  h1 {
+    font-size: 2.25rem;
+  }
+  h2 {
+    font-size: 1.5rem;
+  }
+  .lead {
+    font-size: 1.125rem;
+  }
+  .pierwsza {
+    row-gap: 1.25rem;
+  }
+  .pierwsza .zdanie:first-child {
+    padding-top: 1.1rem;
+  }
+  .pierwsza .przyciski {
+    margin-top: 1.1rem;
+  }
+  .przyciski .przycisk {
+    flex: 1 1 9rem;
+  }
+  .t .r {
+    width: 18%;
+  }
+  .t thead th {
+    font-size: 0.8125rem;
+    padding-right: 0.3rem;
+  }
+  .t thead .r {
+    padding-right: 0;
+  }
+  .polecenia thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .polecenia :is(tr, td) {
+    display: block;
+    border: 0;
+    padding: 0;
+  }
+  .polecenia tr {
+    border-bottom: 1px solid var(--linia-2);
+    padding: 0.5rem 0;
+  }
+  .polecenia code {
+    overflow-wrap: anywhere;
+  }
+  .kv {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kv dt {
+    border: 0;
+    padding-bottom: 0;
+  }
+  .kv dd {
+    padding-top: 0.1rem;
+  }
+  .para {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .droga {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .droga li {
+    border-top: 0;
+    border-left: 3px solid var(--tusz-2);
+    padding: 0.15rem 0 0.7rem 0.8rem;
+  }
+  .kartka {
+    padding: 1.1rem 0.9rem 1.2rem;
+  }
+  .meta,
+  .ramki {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .ramki {
+    gap: 0.7rem;
+  }
+  .kartka thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .kartka :is(table, tbody, tr, th, td) {
+    display: block;
+    width: auto;
+  }
+  .kartka tbody tr:first-child {
+    border-top: 1px solid #888;
+  }
+  .kartka tbody th {
+    width: auto;
+    border: 0;
+    padding: 0.4rem 0 0;
+    color: #444;
+  }
+  .kartka tbody td {
+    padding: 0 0 0.4rem;
+  }
+  .kartka #demoSubmit {
+    width: 100%;
+  }
+  .dol li a {
+    min-height: 2.75rem;
+  }
+  .widoki label {
+    min-height: 2.75rem;
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 0 0.5rem;
+  }
+  .widac {
+    float: none;
+    line-height: 1.75rem;
+  }
+  /* sign, table, content; the word of the state stands in the line of the person */
+  .baza col.k-n,
+  .baza col.k-st {
+    width: 0;
+  }
+  .baza col.k-t {
+    width: 6.9rem;
+  }
+  /* the number and the word of the state leave the picture, not the page: a screen reader still says them */
+  .baza tr:not(.g) > :is(.n, .st) {
+    padding: 0;
+  }
+  .baza tr:not(.g) > :is(.n, .st) > span,
+  .baza thead :is(.n, .n ~ .n) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .baza .g .ile > span {
+    width: auto;
+    text-align: right;
+  }
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm 15mm;
+  }
+  html {
+    font-size: 10pt;
+  }
+  .gora nav,
+  .widoki,
+  .przyciski,
+  #demo,
+  .kamien,
+  .dol nav,
+  .kroki + p {
+    display: none;
+  }
+  .gora {
+    background: none;
+    color: #000;
+    padding: 0;
+  }
+  .czesc,
+  .dol {
+    display: block;
+    padding: 6mm 0;
+  }
+  .czesc > * + * {
+    margin-top: 5mm;
+  }
+  .szara {
+    box-shadow: none;
+    background: none;
+  }
+  .kartka {
+    border: 0;
+    padding: 0;
+  }
+  /* the first sheet with all 26 rows stays on the first page */
+  .baza th,
+  .baza td {
+    height: 5mm;
+    padding-block: 0.3mm;
+  }
+  .pierwsza,
+  .pierwsza .zdanie {
+    padding-top: 2mm;
+  }
+  #protokol,
+  .czesc:has(#faq) {
+    break-before: page;
+  }
+  tr,
+  .kv > *,
+  .ramki section {
+    break-inside: avoid;
+  }
+}
