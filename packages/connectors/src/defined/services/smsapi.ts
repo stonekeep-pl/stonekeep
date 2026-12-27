@@ -101,7 +101,7 @@ export const smsapi: ServiceModule = {
     permissionsPl: ['token OAuth z panelu SMSAPI z dostępem do stref contacts i profile'],
     limitsPl: [
       'Sam numer telefonu nie rozstrzyga, czyj jest kontakt. Bez zgodnego imienia i nazwiska Stonekeep zawsze pyta człowieka.',
-      'Numer jest wysyłany w zapisie 48600100200 (z kierunkowym, bez plusa), jak w przykładach dokumentacji. Kontakt zapisany inaczej może zostać pominięty, dlatego brak wyniku nie znaczy, że kontaktu nie ma.',
+      'Numer jest wysyłany z kierunkowym i bez plusa (48 i dziewięć cyfr), jak w przykładach dokumentacji. Kontakt zapisany inaczej może zostać pominięty, dlatego brak wyniku nie znaczy, że kontaktu nie ma.',
       'Sprawdzenie klucza czyta profil konta (nazwa, adres i numer właściciela). Specyfikacja ma też lżejsze /ping, ale nie opisuje jego odpowiedzi na tyle, by na niej polegać.',
       'Obsługiwany jest adres api.smsapi.pl. Konta z api.smsapi.com i adres zapasowy api2 nie są obsługiwane.',
       'Dokumentacja nie opisuje odpowiedzi, gdy nikogo nie znaleziono. Domyślnie lista oddaje 5 kontaktów, więc Stonekeep zawsze sam podaje rozmiar strony (100).',

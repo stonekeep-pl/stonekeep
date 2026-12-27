@@ -5,7 +5,6 @@
  *
  * Offsets are UTF-16 offsets into the input, as JavaScript indexes it.
  */
-import { hostOfCommand } from '../address.js';
 import type { Span } from './ast.js';
 import { PhpSyntaxError } from './ast.js';
 
@@ -325,10 +324,16 @@ function hostOf(cooked: string, cut: boolean): string | undefined {
   return host.toLowerCase();
 }
 
-function strInfo(cooked: string): StrInfo {
+/**
+ * The host that a command written as a text sends to. Given by the code analysis: a scan reads PHP with the same
+ * lexer and does not load the rules for it.
+ */
+export type CommandHost = (text: string) => string | undefined;
+
+function strInfo(cooked: string, commandHost: CommandHost | undefined): StrInfo {
   return {
     value: VALUE_RE.test(cooked) && !cooked.includes('//') ? cooked : undefined,
-    host: hostOf(cooked, false) ?? hostOfCommand(cooked),
+    host: hostOf(cooked, false) ?? commandHost?.(cooked),
     mask: MASK_RE.test(cooked),
   };
 }
@@ -343,6 +348,7 @@ class Lexer {
   constructor(
     private readonly text: string,
     private readonly end: number,
+    private readonly commandHost?: CommandHost,
   ) {}
 
   private fail(at: number, reason: string): never {
@@ -628,7 +634,8 @@ class Lexer {
       else if (c === 39) break;
       else i++;
     }
-    const info = i - pos <= MAX_COOK ? strInfo(cook(text, pos + 1, i, 'sq', 0)) : EMPTY_INFO;
+    const info =
+      i - pos <= MAX_COOK ? strInfo(cook(text, pos + 1, i, 'sq', 0), this.commandHost) : EMPTY_INFO;
     this.toks.push({ k: 'str', v: '', lc: '', s: pos, e: i + 1, fq: false, info });
     return i + 1;
   }
@@ -787,7 +794,9 @@ class Lexer {
     if (close < 0) this.fail(pos, 'unterminated_string');
     if (parts.length === 0) {
       const info =
-        close - pos <= MAX_COOK ? strInfo(cook(this.text, pos + 1, close, 'dq', 0)) : EMPTY_INFO;
+        close - pos <= MAX_COOK
+          ? strInfo(cook(this.text, pos + 1, close, 'dq', 0), this.commandHost)
+          : EMPTY_INFO;
       this.toks.push({ k: 'str', v: '', lc: '', s: pos, e: close + 1, fq: false, info });
     } else {
       this.tplToken(pos, close + 1, parts, pos + 1, 'dq', 0);
@@ -836,7 +845,7 @@ class Lexer {
     if (parts.length === 0) {
       const info =
         bodyEnd - bodyStart <= MAX_COOK
-          ? strInfo(cook(text, bodyStart, bodyEnd, nowdoc ? 'nd' : 'hd', indent))
+          ? strInfo(cook(text, bodyStart, bodyEnd, nowdoc ? 'nd' : 'hd', indent), this.commandHost)
           : EMPTY_INFO;
       this.toks.push({ k: 'str', v: '', lc: '', s: pos, e: tokenEnd, fq: false, info });
     } else {
@@ -850,6 +859,12 @@ class Lexer {
  * Tokenizes `text[from, to)`. `inPhp` starts in PHP mode (used for the expressions inside `{$...}`);
  * otherwise the text begins as inline HTML. Throws PhpSyntaxError for a broken file.
  */
-export function tokenize(text: string, from = 0, to: number = text.length, inPhp = false): Token[] {
-  return new Lexer(text, to).run(from, inPhp);
+export function tokenize(
+  text: string,
+  from = 0,
+  to: number = text.length,
+  inPhp = false,
+  commandHost?: CommandHost,
+): Token[] {
+  return new Lexer(text, to, commandHost).run(from, inPhp);
 }
