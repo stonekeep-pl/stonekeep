@@ -202,14 +202,14 @@ describe('what a recorded run changes in a declaration', () => {
     expect(
       howCheckedPl('fakturownia', withConnectorRun(fakturowniaDeclared, 'fakturownia', run)),
     ).toContain(
-      `atrapa (program udający usługę): tak; prawdziwe konto: sam program działał 2026-12-28 na koncie próbnym Fakturowni (operacji wykonanych na wymyślonych wpisach: 2, operacji bez wpisu do znalezienia: 1, faktury tylko proforma, bez zwykłej faktury VAT, bez KSeF i bez wysyłki e-mailem), ${tail}`,
+      `atrapa (program udający usługę): tak; prawdziwe konto: sam program działał 2026-12-28 na koncie próbnym Fakturowni (operacje na wymyślonych wpisach: 2, operacje, które nie miały czego znaleźć: 1, faktury tylko proforma, bez zwykłej faktury VAT, bez KSeF i bez wysyłki e-mailem), ${tail}`,
     );
     const reading = withConnectorRun(baselinkerDeclared, 'baselinker', {
       ...{ on: '2026-12-28', host: 'api.baselinker.com' },
       ...{ record: [], nothing: ['order.search', 'order.export'] },
     });
     expect(howCheckedPl('baselinker', reading)).toContain(
-      'prawdziwe konto: sam program działał 2026-12-28 na koncie testowym BaseLinkera (operacji bez wpisu do znalezienia: 2, bez żadnego zamówienia tej osoby)',
+      'prawdziwe konto: sam program działał 2026-12-28 na koncie testowym BaseLinkera (operacje, które nie miały czego znaleźć: 2, bez żadnego zamówienia tej osoby)',
     );
     expect(howCheckedPl('baselinker', reading)).not.toContain('prawdziwe konto: tak');
   });
@@ -222,7 +222,7 @@ describe('what a recorded run changes in a declaration', () => {
     // some operations were not run there, so the weakest check is still the stand-in
     expect(after).toMatch(/^lokalna atrapa \(mock\), nie prawdziwy dostawca; /);
     expect(after).toContain(
-      '; sam program działał 2026-12-28 na koncie próbnym Fakturowni (operacji wykonanych na wymyślonych wpisach: 2, operacji bez wpisu do znalezienia: 1, faktury tylko proforma, bez zwykłej faktury VAT, bez KSeF i bez wysyłki e-mailem)',
+      '; sam program działał 2026-12-28 na koncie próbnym Fakturowni (operacje na wymyślonych wpisach: 2, operacje, które nie miały czego znaleźć: 1, faktury tylko proforma, bez zwykłej faktury VAT, bez KSeF i bez wysyłki e-mailem)',
     );
     expect(after).not.toContain('dotąd nie sprawdzono');
   });

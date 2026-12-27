@@ -6,7 +6,8 @@ import { CONNECTOR_RUNS } from './connector-runs.js';
  * PayU (Poland), as implemented in `plugins/payu.ts`. `verified: 'mock'` means msw handlers in
  * `test/coverage.test.ts` only; it says nothing about how the real PayU behaves. The contract check
  * ran once on the public sandbox of PayU (2026-12-27): the login, an empty list of an invented
- * customer and a refused deletion were seen there. No operation was run on a stored card, so every
+ * customer and a refused deletion were seen there. The plugin itself ran there on the same day and
+ * read that empty list (`connector-runs.ts`). No operation was run on a stored card, so every
  * `verified` stays `mock`.
  * Docs compared again on 2026-12-26, the API reference in full (see `assumptions.ts`).
  */
@@ -144,7 +145,7 @@ export const payuDeclared: PluginCapabilities = {
     { url: 'https://developers.payu.com/europe/api/', checkedOn: '2026-12-26' },
   ],
   limitsPl: [
-    'Testy działają na lokalnej atrapie PayU. Na prawdziwym sandboksie PayU (publiczny punkt testowy z dokumentacji, 2026-12-27) sprawdzono tylko logowanie, pustą listę wymyślonego klienta i odmowę usunięcia tokenu, którego klient nie ma. Usunięcia prawdziwego tokenu karty nie sprawdzono.',
+    'Testy działają na lokalnej atrapie PayU. Na prawdziwym sandboksie PayU (publiczny punkt testowy z dokumentacji, 2026-12-27) sprawdzono tylko logowanie, pustą listę wymyślonego klienta i odmowę usunięcia tokenu, którego klient nie ma. Tego samego dnia sam program zalogował się tam i przeczytał pustą listę kart wymyślonego klienta, raz na próbę i raz naprawdę. Usunięcia prawdziwego tokenu karty nie sprawdzono.',
     'Lista tokenów liczy się tylko ze statusem SUCCESS i bez pola błędu. Pusta lista obok błędu to „nie wiadomo”, a nie „brak kart”.',
     'Tokeny BLIK i zamówienia pozostają; wymagają decyzji osoby odpowiedzialnej albo kontaktu z PayU.',
     'Liczba zamówień klienta nie jest dostępna przez API.',

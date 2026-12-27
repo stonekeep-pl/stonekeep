@@ -101,10 +101,10 @@ export function connectorRunFrom(result: unknown): { provider: string; run: Conn
 /** How much a run covered, for the sentence about how a connection was checked. */
 function scopePl(run: ConnectorRun, place: Place): string {
   const counts = [
-    ...(run.record.length > 0
-      ? [`operacji wykonanych na wymyślonych wpisach: ${run.record.length}`]
+    ...(run.record.length > 0 ? [`operacje na wymyślonych wpisach: ${run.record.length}`] : []),
+    ...(run.nothing.length > 0
+      ? [`operacje, które nie miały czego znaleźć: ${run.nothing.length}`]
       : []),
-    ...(run.nothing.length > 0 ? [`operacji bez wpisu do znalezienia: ${run.nothing.length}`] : []),
   ];
   return `${counts.join(', ')}, ${place.limitPl}`;
 }
