@@ -368,6 +368,37 @@ function listed(v: Val | undefined): string[] | undefined {
 const without = (eng: Engine, v: Val, keys: readonly string[]): Val =>
   keys.reduce((all, key) => eng.removeProp(all, key), v);
 
+/**
+ * `queue.Queue()`, `asyncio.Queue()`, `multiprocessing.Queue()`: a queue inside of the program. What one
+ * place puts on it, another place takes, and only the object says that the two belong together. So each
+ * queue is known by the place that makes it, and `get` gives all that any `put` of the project hands it.
+ */
+const QUEUE_MARK = '@queue:';
+function inProcessQueue(
+  eng: Engine,
+  l: Lib,
+  last: string,
+  e: CallExpr,
+  first: Val,
+): Val | undefined {
+  const { path } = l;
+  if (!path.includes('()'))
+    return /^(?:Simple|Lifo|Priority|Joinable)?Queue$/.test(last)
+      ? {
+          lib: [{ pkg: l.pkg, path: [...path, `${QUEUE_MARK}${e.pos.file}:${e.pos.start}`, '()'] }],
+        }
+      : undefined;
+  const mark = path.find((x) => x.startsWith(QUEUE_MARK));
+  if (mark === undefined) return undefined;
+  const key = `py ${mark}`;
+  if (/^(?:put|put_nowait)$/.test(last)) {
+    eng.addHook(key, compact({ ...first, lib: undefined }));
+    return EMPTY;
+  }
+  if (/^(?:get|get_nowait)$/.test(last)) return eng.hook(key) ?? EMPTY;
+  return EMPTY;
+}
+
 /** `fields` and `exclude` of `class Meta`: see `shown` in the front. */
 function formFields(eng: Engine, given: Val, path: readonly string[]): Val {
   const mark = (prefix: string): string[] | undefined =>
@@ -1337,9 +1368,12 @@ export function pyLibCall(
     case 'argparse':
     case 'inspect':
     case 'unittest':
-    case 'pytest':
+    case 'pytest': {
+      const queued = inProcessQueue(eng, l, last, e, first);
+      if (queued) return queued;
       runGiven(eng, e, args, frame);
       return made();
+    }
     default:
       break;
   }
@@ -1347,6 +1381,12 @@ export function pyLibCall(
   const ai = aiProvider(names);
   if (ai !== undefined) {
     const named = eng.httpSink(ai, l.names ?? [], []).recipient;
+    // `OpenAI(base_url="http://127.0.0.1:11434/v1")`: a model on a machine of the firm itself. The data
+    // still move, so the path stays, but to no other company: a system of its own, as any inner address
+    if (named.kind === 'own_service' && named.basis === 'written_address') {
+      eng.sink({ kind: 'http', api: ai, recipient: named }, payload(e.args, args), e.pos, frame);
+      return EMPTY;
+    }
     const recipient = named.basis === 'configuration' ? named : sdk(ai, 'ai_service');
     eng.sink({ kind: 'ai', api: ai, recipient }, payload(e.args, args), e.pos, frame);
     return EMPTY;

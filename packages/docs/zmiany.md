@@ -87,6 +87,15 @@ wymagają przeglądu.
 | `control-changed`                                             | zmienione zasady, wyjątki lub pominięcia                                                                                           | `wymagaj przeglądu`                                        |
 | `moved`, `field-removed`, `recipient-removed`, `path-removed` | przeniesienie albo mniej danych                                                                                                    | `pokaż`                                                    |
 
+Zapis wiersza do tabeli samego projektu (`Klient.objects.create(…)`, `session.add(…)`, `prisma.klient.create(…)`,
+`INSERT` w tekście zapytania) to `new-path`: tabela jest miejscem, a nie odbiorcą. Tak samo jest w TypeScript,
+JavaScript i Pythonie. Wartość z zapytania HTTP nie ma swojej tabeli, więc `pr` dopasowuje ją do pola po nazwie. Przy
+takim zapisie bierze tylko kolumny tabeli, do której kod zapisuje, a nie kolumny o tej samej nazwie ze wszystkich
+tabel. Jeśli mapa danych tej tabeli nie zna, zostają wszystkie dopasowania.
+
+Wynik tekstowy pokazuje najwyżej 200 pozycji, najpierw najsurowsze, i podaje, ile ich jest razem. Wszystkie pozycje
+są w `--format json` i `--format sarif`.
+
 Gdy przy takim połączeniu (`unknown-recipient`) kod nie wskazuje na dane osób, wynik tylko je pokazuje i nie pyta.
 Jeśli chcesz pytania o każde nowe połączenie, wpisz `unknown-recipient: wymagaj przeglądu`.
 

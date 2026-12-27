@@ -187,6 +187,6 @@ describe('the text of a report', () => {
     expect(text).toContain(`Pokazano ${MAX_TEXT_ITEMS} z 3000 pozycji`);
     expect(text.split('\n').length).toBeLessThan(MAX_TEXT_ITEMS + 20);
     // the result itself is not cut
-    expect(JSON.parse(JSON.stringify(r)).items).toHaveLength(3000);
+    expect((JSON.parse(JSON.stringify(r)) as typeof r).items).toHaveLength(3000);
   });
 });

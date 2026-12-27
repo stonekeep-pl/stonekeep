@@ -194,12 +194,22 @@ i `join` na liście napisanych kawałków oraz z `mysqli_query` i `pg_query`. W 
   i SQLModel (`session.get`, `select(Klient)`), zapytania SQL przez psycopg, sqlite3 i sterowniki MySQL
   (`cursor.execute("SELECT …")`, potem `fetchone` i `fetchall`, wiersz czytany po nazwie albo po numerze kolumny),
   dane zapytania we Flasku, FastAPI i Django, formularze Django i serializatory Django REST Framework.
+  Model pydantic w treści zapytania FastAPI daje swoje pola także wtedy, gdy jest zagnieżdżony w innym modelu
+  (`zam.klient.model_dump()`). Serializator albo formularz modelu pokazuje pola z `class Meta`: `fields = [...]`
+  to tylko te pola, `exclude` to wszystkie poza wymienionymi, `"__all__"` to wszystkie. Gdy klasa sama oblicza pola
+  (`get_…`, `to_representation`) albo dziedziczy `Meta`, Stonekeep niczego nie odejmuje.
 - Którędy: zmienne, słowniki i atrybuty, f-stringi, argumenty nazwane, `*args` i `**kwargs`, klasy i `self`, klasy
   danych (`@dataclass`, pydantic), wyrażenia listowe i słownikowe, import między plikami projektu oraz funkcja
-  oddana do wykonania później (`Thread(target=…)`, `submit`, `delay`, `enqueue`).
+  oddana do wykonania później (`Thread(target=…)`, `submit`, `delay`, `enqueue`). Kolejka wewnątrz programu
+  (`queue.Queue`, `asyncio.Queue`, `multiprocessing.Queue`) łączy `put` z `get` tego samego obiektu kolejki, także
+  w innej funkcji i w innym wątku. Kolejki, którą funkcja dostaje jako argument z nieznanego miejsca, to nie dotyczy.
 - Dokąd: `logging`, `print`, structlog i loguru; `requests`, `httpx`, `aiohttp` i `urllib`; OpenAI, Anthropic,
   Google i LangChain; `smtplib` i poczta Django; `boto3`; pliki (`open(…).write`, `csv`, `pathlib`); zapisy ORM
   oraz `INSERT` i `UPDATE` w tekście zapytania.
+
+Klient OpenAI albo Anthropic z adresem wewnętrznym wpisanym w kodzie (`OpenAI(base_url="http://127.0.0.1:11434/v1")`)
+to własny system firmy, a nie usługa AI innej firmy. Ścieżka zostaje na liście, a `pr` pyta, zamiast zatrzymywać.
+Tak jest na razie tylko w Pythonie.
 
 Adres, na który idzie wiadomość e-mail, nie liczy się jako dane przekazane poczcie. Liczy się temat i treść. Tak
 samo jest w PHP.

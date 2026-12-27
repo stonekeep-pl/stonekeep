@@ -601,6 +601,278 @@ def uruchom(conn):
   });
 });
 
+/** `file:line recipient kind: fields`, every place of every path. */
+const byPlace = (r: PathReport): string[] => {
+  const all = new Map<string, string[]>();
+  for (const f of r.findings)
+    for (const p of [f.sink.location, ...f.alsoAt]) {
+      const key = `${p.file}:${p.line} ${f.sink.recipient.host ?? f.sink.recipient.name} ${f.sink.kind}`;
+      all.set(key, [...(all.get(key) ?? []), f.source.field]);
+    }
+  return [...all].map(([k, v]) => `${k}: ${v.sort().join(' ')}`).sort();
+};
+
+const MODELE = `from django.db import models
+
+
+class Klient(models.Model):
+    imie = models.CharField(max_length=80)
+    email = models.EmailField()
+    telefon = models.CharField(max_length=20)
+    pesel = models.CharField(max_length=11)
+`;
+
+describe('what a sealed set of shop code found', () => {
+  it('a serializer of a model shows the fields that its Meta lists, and no others', async () => {
+    const r = await analyse({
+      'shop/__init__.py': '',
+      'shop/models.py': MODELE,
+      'shop/serializers.py': `from rest_framework import serializers
+
+from .models import Klient
+
+
+class Krotki(serializers.ModelSerializer):
+    class Meta:
+        model = Klient
+        fields = ["imie", "email", "telefon"]
+
+
+class BezNumeru(serializers.ModelSerializer):
+    class Meta:
+        model = Klient
+        exclude = ("pesel", "telefon")
+
+
+class Caly(serializers.ModelSerializer):
+    class Meta:
+        model = Klient
+        fields = "__all__"
+
+
+class Liczy(serializers.ModelSerializer):
+    opis = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Klient
+        fields = ["imie", "opis"]
+
+    def get_opis(self, obj):
+        return obj.pesel
+
+
+class Inaczej(serializers.ModelSerializer):
+    kontakt = serializers.CharField(source="email")
+
+    class Meta:
+        model = Klient
+        fields = ["imie", "kontakt"]
+`,
+      'shop/views.py': `import requests
+
+from .models import Klient
+from .serializers import BezNumeru, Caly, Inaczej, Krotki, Liczy
+
+
+def a(request, pk):
+    requests.post("https://api.a.example/v1", json=Krotki(Klient.objects.get(pk=pk)).data)
+
+
+def b(request, pk):
+    requests.post("https://api.b.example/v1", json=BezNumeru(Klient.objects.get(pk=pk)).data)
+
+
+def c(request, pk):
+    requests.post("https://api.c.example/v1", json=Caly(Klient.objects.get(pk=pk)).data)
+
+
+def d(request):
+    requests.post("https://api.d.example/v1", json=Krotki(Klient.objects.all(), many=True).data)
+
+
+def e(request, pk):
+    requests.post("https://api.e.example/v1", json=Liczy(Klient.objects.get(pk=pk)).data)
+
+
+def f(request, pk):
+    requests.post("https://api.f.example/v1", json=Inaczej(Klient.objects.get(pk=pk)).data)
+`,
+    });
+    expect(byPlace(r)).toEqual([
+      'shop/views.py:12 api.b.example http: email imie',
+      'shop/views.py:16 api.c.example http: email imie pesel telefon',
+      'shop/views.py:20 api.d.example http: email imie telefon',
+      // a field that a method computes can read any column: nothing is left out
+      'shop/views.py:24 api.e.example http: email imie pesel telefon',
+      'shop/views.py:28 api.f.example http: email imie',
+      'shop/views.py:8 api.a.example http: email imie telefon',
+    ]);
+  });
+
+  it('a model inside the body of a request gives its fields, whole or by a part', async () => {
+    const r = await analyse({
+      'api.py': `import httpx
+from fastapi import APIRouter
+from pydantic import BaseModel
+
+router = APIRouter()
+
+
+class AdresIn(BaseModel):
+    ulica: str
+    miasto: str
+
+
+class KlientIn(BaseModel):
+    imie: str
+    email: str
+    adres: AdresIn
+    poprzednie: list["AdresIn"] = []
+
+
+class ZamowienieIn(BaseModel):
+    numer: str
+    klient: KlientIn
+    uwagi: str | None = None
+
+
+@router.post("/a")
+def a(zam: ZamowienieIn):
+    httpx.post("https://api.a.example/v1", json=zam.model_dump())
+
+
+@router.post("/b")
+async def b(zam: ZamowienieIn):
+    async with httpx.AsyncClient() as client:
+        await client.post("https://api.b.example/v1", json=zam.klient.model_dump())
+
+
+@router.post("/c")
+def c(zam: ZamowienieIn):
+    httpx.Client().post("https://api.c.example/v1", json={"m": zam.klient.adres.miasto})
+
+
+@router.post("/d")
+def d(zam: ZamowienieIn):
+    httpx.Client().post("https://api.d.example/v1", json=zam.klient.adres.model_dump())
+`,
+    });
+    expect(byPlace(r)).toEqual([
+      'api.py:28 api.a.example http: email imie miasto ulica',
+      'api.py:34 api.b.example http: email imie miasto ulica',
+      'api.py:39 api.c.example http: miasto',
+      'api.py:44 api.d.example http: miasto ulica',
+    ]);
+  });
+
+  it('joins what is put on a queue of the process with the worker that takes it', async () => {
+    const r = await analyse({
+      'shop/__init__.py': '',
+      'shop/models.py': MODELE,
+      'shop/kolejka.py': `import asyncio
+import queue
+import threading
+from queue import Queue
+
+import anthropic
+from openai import OpenAI
+
+from .models import Klient
+
+zadania: queue.Queue = queue.Queue()
+ai = OpenAI()
+
+
+def pracownik() -> None:
+    while True:
+        zadanie = zadania.get()
+        ai.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[{"role": "user", "content": f"Odpowiedz {zadanie['imie']} ({zadanie['email']})"}],
+        )
+        zadania.task_done()
+
+
+threading.Thread(target=pracownik, daemon=True).start()
+
+
+def zglos(pk: int) -> None:
+    k = Klient.objects.get(pk=pk)
+    zadania.put({"imie": k.imie, "email": k.email})
+
+
+class Asystent:
+    def __init__(self) -> None:
+        self.kolejka: Queue[tuple[int, str]] = Queue(maxsize=100)
+        self.klient = anthropic.Anthropic()
+        threading.Thread(target=self._petla, daemon=True).start()
+
+    def dodaj(self, k: Klient) -> None:
+        self.kolejka.put((k.id, f"tel. {k.telefon}"))
+
+    def _petla(self) -> None:
+        while True:
+            numer, tekst = self.kolejka.get()
+            self.klient.messages.create(
+                model="claude-sonnet-4-5", max_tokens=200, messages=[{"role": "user", "content": tekst}]
+            )
+
+
+inna = asyncio.Queue()
+pusta = asyncio.Queue()
+
+
+async def bierz():
+    print(await inna.get())
+    print(await pusta.get())
+
+
+async def daj(pk):
+    await inna.put(Klient.objects.get(pk=pk).pesel)
+`,
+    });
+    expect(byPlace(r)).toEqual([
+      'shop/kolejka.py:18 openai ai: email imie',
+      'shop/kolejka.py:45 anthropic ai: telefon',
+      // each queue is its own: what goes on one does not come out of another
+      'shop/kolejka.py:55 print log: pesel',
+    ]);
+  });
+
+  it('a model at an inner address is a system of the firm, and no AI service of another', async () => {
+    const r = await analyse({
+      'shop/__init__.py': '',
+      'shop/models.py': MODELE,
+      'shop/ai.py': `from openai import OpenAI
+
+from .models import Klient
+
+lokalny = OpenAI(base_url="http://127.0.0.1:11434/v1", api_key="x")
+obcy = OpenAI(base_url="https://api.modele.example/v1")
+zwykly = OpenAI()
+
+
+def pytaj(pk):
+    k = Klient.objects.get(pk=pk)
+    wiadomosci = [{"role": "user", "content": f"Opisz {k.pesel}"}]
+    lokalny.chat.completions.create(model="llama3", messages=wiadomosci)
+    obcy.chat.completions.create(model="x", messages=wiadomosci)
+    zwykly.chat.completions.create(model="gpt-4o-mini", messages=wiadomosci)
+`,
+    });
+    const seen = r.findings.flatMap((f) =>
+      [f.sink.location, ...f.alsoAt].map(
+        (p) => `${p.line} ${f.sink.kind} ${f.sink.recipient.kind} ${f.source.field}`,
+      ),
+    );
+    expect(seen.sort()).toEqual([
+      '13 http own_service pesel',
+      '14 ai ai_service pesel',
+      '15 ai ai_service pesel',
+    ]);
+  });
+});
+
 describe('what cannot be read is said', () => {
   it('names a broken file as unread and reads the others', async () => {
     const r = await analyse({
