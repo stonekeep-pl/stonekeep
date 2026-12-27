@@ -99,25 +99,25 @@ describe('stonekeep on an SQLite file', () => {
     expect(bytes(file)).toBe(before);
   });
 
+  // A run that changes the file: `sqlite-apply.int.test.ts`. Here only that asking for one without a plan code
+  // changes nothing, as on PostgreSQL.
   it.each([
     [['delete', '--subject', '1', '--apply']],
     [['delete', '--subject', '1', '--mode', 'anonymize', '--apply']],
     [['delete', '--subject', '1', '--apply', '--require-closable']],
-  ])('%j is refused with one Polish sentence, and the file is not touched', async (argv) => {
-    const { dir, file } = project();
-    const before = bytes(file);
-    const r = await run(dir, argv, { STONEKEEP_DATABASE_URL: file });
-    expect(r.code).toBe(EXIT_ERROR);
-    expect(r.stderr).toContain(SQLITE_WRITES_REFUSED_PL);
-    expect(r.stdout).toBe('');
-    expect(bytes(file)).toBe(before);
-    // Before anything is opened: the same sentence where there is no file at all, and none is made.
-    const nowhere = await run(dir, argv, { STONEKEEP_DATABASE_URL: join(dir, 'nie-ma.sqlite') });
-    expect(nowhere.stderr).toContain(SQLITE_WRITES_REFUSED_PL);
-    expect(existsSync(join(dir, 'nie-ma.sqlite'))).toBe(false);
-    const unset = await run(dir, argv, {});
-    expect(unset.stderr).toContain(SQLITE_WRITES_REFUSED_PL);
-  });
+  ])(
+    '%j without a plan code changes nothing, and no file is made where there is none',
+    async (argv) => {
+      const { dir, file } = project();
+      const before = bytes(file);
+      const r = await run(dir, argv, { STONEKEEP_DATABASE_URL: file });
+      expect(r.code).not.toBe(EXIT_OK);
+      expect(r.stderr).toContain('--plan');
+      expect(bytes(file)).toBe(before);
+      await run(dir, argv, { STONEKEEP_DATABASE_URL: join(dir, 'nie-ma.sqlite') });
+      expect(existsSync(join(dir, 'nie-ma.sqlite'))).toBe(false);
+    },
+  );
 
   it.each(['mask', 'breach'])('%s is refused in Polish and names what works', async (command) => {
     const { dir, file } = project();
@@ -126,7 +126,7 @@ describe('stonekeep on an SQLite file', () => {
     expect(r.code).toBe(EXIT_ERROR);
     expect(r.stderr).toContain(`\`stonekeep ${command}\` nie działa z plikiem SQLite`);
     expect(r.stderr).toContain('Niczego nie odczytano ani nie zmieniono');
-    expect(r.stderr).toContain('discover, export i plan usunięcia');
+    expect(r.stderr).toContain('discover, export i delete (usunięcie albo anonimizacja)');
     expect(bytes(file)).toBe(before);
   });
 
@@ -257,15 +257,14 @@ describe('stonekeep on an SQLite file', () => {
 });
 
 describe('the sentences themselves', () => {
-  it('refuse every change of an SQLite file and nothing that only reads', () => {
-    expect(refusedOnSqlite('delete', { apply: true })).toBe(SQLITE_WRITES_REFUSED_PL);
-    expect(refusedOnSqlite('delete', { apply: false })).toBeUndefined();
-    expect(refusedOnSqlite('export', { apply: false })).toBeUndefined();
-    expect(refusedOnSqlite('discover', { apply: false })).toBeUndefined();
-    expect(refusedOnSqlite('mask', { apply: false })).toContain('nie działa z plikiem SQLite');
-    expect(refusedOnSqlite('breach', { apply: false })).toContain('nie działa z plikiem SQLite');
+  it('refuse on SQLite what was written for PostgreSQL alone, and nothing else', () => {
+    expect(refusedOnSqlite('delete')).toBeUndefined();
+    expect(refusedOnSqlite('export')).toBeUndefined();
+    expect(refusedOnSqlite('discover')).toBeUndefined();
+    expect(refusedOnSqlite('mask')).toContain('nie działa z plikiem SQLite');
+    expect(refusedOnSqlite('breach')).toContain('nie działa z plikiem SQLite');
+    // A caller that is not the command line with --apply: the engine changes nothing for it.
     expect(SQLITE_WRITES_REFUSED_PL).toContain('Pliku nie otwarto i niczego nie zmieniono');
-    expect(SQLITE_WRITES_REFUSED_PL).toContain('niezależny przegląd');
     expect(SQLITE_WRITES_REFUSED_PL).toContain('bez --apply');
   });
 
@@ -372,7 +371,9 @@ describe('init', () => {
     const r = await run(withSqlite, ['init', '.']);
     expect(r.code).toBe(EXIT_OK);
     expect(r.stdout).toContain('W projekcie widać bazę SQLite (pakiet better-sqlite3).');
-    expect(r.stdout).toContain('samego pliku jeszcze nie zmienia');
+    expect(r.stdout).toContain(
+      'Sam plik zmienia tylko polecenie delete --apply, w systemach Linux i Windows',
+    );
     expect(r.stdout).toContain('connector: sqlite');
 
     const without = folder({

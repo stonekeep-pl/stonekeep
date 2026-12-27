@@ -133,10 +133,10 @@ export const LEFT_OUT = {
   ...Object.fromEntries(
     [
       ...at(core, ['sqlite-read', 'sqlite-parity', 'sqlite-shop', 'sqlite-write-proof']),
-      ...at('cli/test', ['sqlite-cli']),
+      ...at('cli/test', ['sqlite-cli', 'sqlite-apply']),
     ].map((f) => [
       f,
-      'an SQLite file read through its own connector, and compared with PGlite: no MySQL or MariaDB server takes part',
+      'an SQLite file read and changed through its own connector, and compared with PGlite: no MySQL or MariaDB server takes part',
     ]),
   ),
 };

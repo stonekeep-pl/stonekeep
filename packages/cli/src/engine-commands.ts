@@ -66,7 +66,13 @@ import { databaseDriver, hasLedger, openConfiguredLedger } from './evidence-comm
 import { printRequestAssessment, reserveRunReport, systemPl } from './request-status-command.js';
 import { noTableRightPl, reasonPl } from './parser-pl.js';
 import { MONGO_OPEN_PL, keptOpen, mongoOpen } from './mongo-open.js';
-import { SQLITE_BYTES_STAY_PL, SQLITE_WRITES_REFUSED_PL, sqliteProblemPl } from './sqlite-pl.js';
+import {
+  SQLITE_BYTES_LEFT_PL,
+  SQLITE_BYTES_STAY_PL,
+  sqliteNotCheckedHerePl,
+  sqliteNoWriterPl,
+  sqliteProblemPl,
+} from './sqlite-pl.js';
 import { explainLeftRun, leftRuns, startJournal, type NoteMarks } from './run-journal.js';
 import type { Io } from './index.js';
 
@@ -1499,7 +1505,12 @@ async function runDelete(
   const ledgerSecret = config.consent
     ? engine.requireEnv(io.env, config.consent.secretEnv, 'consent ledger secret')
     : '';
-  const database = engine.createPostgresConnector(ctx, io.env, tellOwnCode(io));
+  // Only a real run may change an SQLite file, and only on a system where that was checked.
+  const database = engine.createPostgresConnector(ctx, io.env, tellOwnCode(io), {
+    sqliteWrites: flags.apply,
+    ...(io.platform !== undefined ? { platform: io.platform } : {}),
+    ...(io.sqliteDriver !== undefined ? { sqliteDriver: io.sqliteDriver } : {}),
+  });
   // A database that does not answer is reported by the run itself.
   const subject = await database.canonicalKey(typed).catch(() => typed);
   await database.identify();
@@ -1574,12 +1585,20 @@ async function runDelete(
   const sqlite = ctx.connector.config.connector === 'sqlite';
   // MongoDB beside this database: nothing is deleted there, so this run cannot say that the request is done.
   const mongoHere = mongoOpen(dirname(connectorPath));
+  /** A real run on SQLite that changed rows: their bytes are still in the file. */
+  const bytesLeft = (report: DeletionReport): boolean =>
+    sqlite &&
+    !report.dryRun &&
+    report.connectors.some((c) =>
+      (c.database?.steps ?? []).some((s) => s.action !== 'retain' && s.rows > 0),
+    );
   const show = (whole: DeletionReport): void => {
     const report = mongoHere ? { ...whole, request: keptOpen(whole.request) } : whole;
     if (flags.json) {
       io.stdout(`${JSON.stringify(report, null, 2)}\n`);
       // never inside the JSON: a program reads that
       if (sqlite && report.dryRun) io.stderr(`uwaga: ${SQLITE_BYTES_STAY_PL}\n`);
+      if (bytesLeft(report)) io.stderr(`uwaga: ${SQLITE_BYTES_LEFT_PL}\n`);
       if (mongoHere) io.stderr(`uwaga: ${MONGO_OPEN_PL}\n`);
       return;
     }
@@ -1592,6 +1611,7 @@ async function runDelete(
     if (report.dryRun && saved !== undefined)
       io.stdout(`\nW bazie niczego nie zmieniono. ${saved}\n`);
     if (sqlite && report.dryRun) io.stdout(`\nUwaga: ${SQLITE_BYTES_STAY_PL}\n`);
+    if (bytesLeft(report)) io.stdout(`\n${SQLITE_BYTES_LEFT_PL}\n`);
     if (mongoHere) io.stdout(`\n${MONGO_OPEN_PL}\n`);
   };
   const exitCode = (report: DeletionReport): number => {
@@ -1712,17 +1732,27 @@ export function refusedInPilot(
 }
 
 /**
- * SQLite: the program reads the file and plans. Everything that would change it is refused here, before the
- * engine is loaded and before the file is opened, and so is what was written for PostgreSQL alone.
+ * SQLite: what was written for PostgreSQL alone is refused here, before the engine is loaded and before the
+ * file is opened. A real deletion is judged a moment later, by system and driver: `sqliteApplyRefusedPl`.
  */
-export function refusedOnSqlite(
-  command: string,
-  flags: Pick<EngineFlags, 'apply'>,
-): string | undefined {
+export function refusedOnSqlite(command: string): string | undefined {
   if (command === 'mask' || command === 'breach')
-    return `\`stonekeep ${command}\` nie działa z plikiem SQLite, tylko z bazą PostgreSQL. Niczego nie odczytano ani nie zmieniono. Z plikiem SQLite działają: discover, export i plan usunięcia albo anonimizacji (delete bez --apply).`;
-  if (command === 'delete' && flags.apply) return SQLITE_WRITES_REFUSED_PL;
+    return `\`stonekeep ${command}\` nie działa z plikiem SQLite, tylko z bazą PostgreSQL. Niczego nie odczytano ani nie zmieniono. Z plikiem SQLite działają: discover, export i delete (usunięcie albo anonimizacja).`;
   return undefined;
+}
+
+/**
+ * `delete --apply` on an SQLite file: allowed only where an independent review ran the proofs of the write
+ * path. Linux and Windows, through the SQLite of Node.js 22.13 or later or through better-sqlite3. Asked
+ * before the config is read and before the file is opened; the engine refuses the same on its own.
+ */
+export function sqliteApplyRefusedPl(
+  here: { driver: string } | { refused: 'platform' | 'node'; platform: string; node: string },
+): string | undefined {
+  if (!('refused' in here)) return undefined;
+  return here.refused === 'platform'
+    ? sqliteNotCheckedHerePl(here.platform)
+    : sqliteNoWriterPl(here.node);
 }
 
 /** Node.js without `node:sqlite`, and no `better-sqlite3` in reach. */
@@ -1774,7 +1804,7 @@ async function runEngine(command: string, flags: EngineFlags, io: Io): Promise<n
       `\`stonekeep ${command}\` działa tylko z bazą PostgreSQL. Niczego nie odczytano ani nie zmieniono.`,
     );
   // Before anything is loaded and before the file is opened.
-  const noSqlite = driver === 'sqlite' ? refusedOnSqlite(command, flags) : undefined;
+  const noSqlite = driver === 'sqlite' ? refusedOnSqlite(command) : undefined;
   if (noSqlite !== undefined) throw new StonekeepError('SAFETY', noSqlite);
   const engine = await loadOptional(
     [
@@ -1786,6 +1816,15 @@ async function runEngine(command: string, flags: EngineFlags, io: Io): Promise<n
   );
   if (driver === 'sqlite' && engine.sqliteDrivers().length === 0)
     throw new StonekeepError('CONFIG', noSqliteModulePl(process.version));
+  if (driver === 'sqlite' && command === 'delete' && flags.apply) {
+    const notHere = sqliteApplyRefusedPl(
+      engine.sqliteWritesHere({
+        ...(io.platform !== undefined ? { platform: io.platform } : {}),
+        ...(io.sqliteDriver !== undefined ? { drivers: [io.sqliteDriver] } : {}),
+      }),
+    );
+    if (notHere !== undefined) throw new StonekeepError('SAFETY', notHere);
+  }
   const ctx = engine.loadEngineContext(connectorPath);
   // a refused connection names the variable that was really read
   setAddressVariable(ctx.connector.config.connection.urlEnv);

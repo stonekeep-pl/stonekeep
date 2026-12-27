@@ -1,24 +1,27 @@
 # SQLite
 
-`discover`, `export` and `delete` without `--apply` work on an SQLite file through the same engine as
-PostgreSQL, MySQL and MariaDB: the same plan, the same questions, the same exit codes. The code that
-decides whose a row is, is the same code. This page says what is different in a file.
+`discover`, `export` and `delete` work on an SQLite file through the same engine as PostgreSQL, MySQL and
+MariaDB: the same plan, the same questions, the same plan code, the same report and exit codes. The code
+that decides whose a row is, is the same code. This page says what is different in a file.
 
-**The program does not change an SQLite file.** `delete --apply` (deletion and anonymization) is refused
-until an independent review has gone through the proof of the write path, which is described
-[below](#the-write-path-and-its-proof). `mask` and `breach` work with PostgreSQL only.
+**`delete --apply` changes the file only where that was checked:** on Linux and on Windows, through the
+SQLite of Node.js 22.13 or later (`node:sqlite`) or through the package `better-sqlite3`. On every other
+system, macOS included, a real deletion or anonymization is refused before the file is opened, and the plan
+and the copy go on working. The write path, its proofs and its limits are described
+[below](#the-write-path-and-its-proof). `mask` and `breach` work with PostgreSQL only. The server for AI
+tools (MCP) has no tool that carries out a deletion, on any database.
 
 ## What works
 
-| Command                           | On an SQLite file                                                             |
-| --------------------------------- | ----------------------------------------------------------------------------- |
-| `stonekeep discover`              | Tables, keys, roles of tables, columns with personal data                     |
-| `stonekeep export --dry-run`      | The plan of a copy: rows per table, and what is not in it and why             |
-| `stonekeep export`                | The copy of one person's data (ZIP with JSON, CSV and a SHA-256 manifest)     |
-| `stonekeep delete` (no `--apply`) | The whole plan of a deletion or anonymization, questions and retained rows    |
-| `stonekeep delete --apply`        | **Refused**, before the file is opened                                        |
-| `stonekeep mask`, `breach`        | **Refused**: written for PostgreSQL only                                      |
-| The server for AI tools (MCP)     | Its dry run goes through the same engine; no test of its own ran it on SQLite |
+| Command                           | On an SQLite file                                                                                                                                      |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `stonekeep discover`              | Tables, keys, roles of tables, columns with personal data                                                                                              |
+| `stonekeep export --dry-run`      | The plan of a copy: rows per table, and what is not in it and why                                                                                      |
+| `stonekeep export`                | The copy of one person's data (ZIP with JSON, CSV and a SHA-256 manifest)                                                                              |
+| `stonekeep delete` (no `--apply`) | The whole plan of a deletion or anonymization, questions and retained rows                                                                             |
+| `stonekeep delete --apply`        | Deletion or anonymization in one transaction, by the plan code of the dry run. Linux and Windows only; elsewhere **refused** before the file is opened |
+| `stonekeep mask`, `breach`        | **Refused**: written for PostgreSQL only                                                                                                               |
+| The server for AI tools (MCP)     | Its dry run goes through the same engine; no test of its own ran it on SQLite                                                                          |
 
 ```yaml
 # stonekeep.connector.yaml
@@ -37,7 +40,7 @@ or a `file:` URL without options. A relative path is read from the folder in whi
 - `:memory:`, an empty address and a `file:` URL with `?mode=…` or `?immutable=…` are refused: how the
   file is opened is decided by the program, not by the address.
 - The file is opened **read-only**, and `PRAGMA query_only = ON` is set and read back, for every command
-  that works. A test compares every byte and the modification time of the file before and after
+  but `delete --apply`. A test compares every byte and the modification time of the file before and after
   `discover`, both plans, a copy and the erasure check, also with a `-wal` file beside it that holds rows
   nobody has checkpointed. (`-shm`, the shared memory of the readers of a WAL, is made by SQLite for
   every reader and holds no data.)
@@ -151,27 +154,56 @@ expressions of JavaScript: `\s` and case folding can differ from PostgreSQL for 
 
 The sentences:
 
-> „Zmiana pliku SQLite nie jest jeszcze udostępniona: ta część programu czeka na niezależny przegląd,
-> więc usuwanie i anonimizacja z --apply są wyłączone. Pliku nie otwarto i niczego nie zmieniono. Działają
-> plan (to samo polecenie bez --apply) i kopia danych osoby (stonekeep export).”
+> „Zmianę pliku SQLite sprawdzono tylko w systemach Linux i Windows, a to jest macOS. Tutaj jej nie
+> sprawdzono, więc usuwanie i anonimizacja z --apply są w tym systemie wyłączone. Pliku nie otwarto i niczego
+> nie zmieniono. Działają plan (to samo polecenie bez --apply) i kopia danych osoby (stonekeep export).”
+
+> „Do zmiany pliku SQLite potrzebny jest SQLite z Node.js 22.13 lub nowszego albo pakiet better-sqlite3, a to
+> Node.js 22.12.0 nie ma żadnego z nich. Pliku nie otwarto i niczego nie zmieniono. Co zrobić: uruchom
+> Stonekeep w Node.js 22.13 lub nowszym albo zainstaluj pakiet: npm install --save-dev better-sqlite3@12.
+> Działają plan (to samo polecenie bez --apply) i kopia danych osoby (stonekeep export).”
 
 > „`stonekeep mask` nie działa z plikiem SQLite, tylko z bazą PostgreSQL. Niczego nie odczytano ani nie
-> zmieniono. Z plikiem SQLite działają: discover, export i plan usunięcia albo anonimizacji (delete bez
-> --apply).”
+> zmieniono. Z plikiem SQLite działają: discover, export i delete (usunięcie albo anonimizacja).”
 
-Since nothing is deleted, no request is closed through an SQLite file: `delete --require-closable`
-without `--apply` ends as a simulation, as on every database.
+## A real run, and what is left to do after it
+
+`stonekeep delete --subject-env … --apply --plan <code>` runs as on PostgreSQL: the plan code of the dry
+run is required and compared, a file that changed since the plan stops the run, the report goes to `-o`,
+the journal of the run names an interrupted one, `--require-closable` ends with 4 while the request is
+open. The pilot kit refuses every real run, on SQLite as on the others. Make a copy of the file before a
+real run: a deletion cannot be taken back.
+
+**The bytes stay in the file.** After a real run that changed rows the program prints (with `--json` on
+stderr):
+
+> „Zostało do zrobienia: program usunął lub wyczyścił wiersze, ale ich bajtów z pliku nie wymazał. Stare
+> wartości leżą jeszcze w wolnych stronach pliku i w pliku WAL (secure_delete jest wyłączone) i da się je
+> odczytać narzędziem do odzyskiwania danych. Gdy żaden inny program nie ma pliku otwartego, wykonaj w
+> programie sqlite3 dwa polecenia: VACUUM; a potem PRAGMA wal_checkpoint(TRUNCATE); Stonekeep nie robi tego
+> sam, bo oba przepisują plik, z którego korzysta aplikacja. Ocena wniosku tego nie obejmuje, tak samo jak
+> nie obejmuje kopii zapasowych pliku: w nich dane tej osoby też zostają, dopóki kopie nie wygasną.”
+
+The program never runs `VACUUM` or a checkpoint itself. Whether the request can be closed is judged as
+on every database and does not wait for these two commands: the bytes are a fact about the medium, as a
+backup is, and the closing text says so. A test shows that the two commands do remove a value of hers from
+the bytes of the file and of its WAL, and that it is still there before them.
 
 ## The write path and its proof
 
-The code that changes a file is written and is switched off. The command line refuses `--apply` before
-it loads the engine. The engine refuses on its own, before the file is opened, and a second time where a
-connection for writing would be made. The switch is one JavaScript symbol (`PROOF` in
-`packages/core/src/engine/sqlite.ts`) that is passed to the constructor of the connector. It is not
-exported by the package (`@stonekeep/core/engine` does not name it), the factory that the command line
-and the MCP server use never passes it, and no flag, environment variable or config key reaches it: a
-test tries `true`, `1`, strings, another symbol with the same description and four variables. Only the
-tests in `packages/core/test/integration/sqlite-write-proof.int.test.ts` import it.
+The write path is open to one caller: `stonekeep delete --apply`, on a system where it was checked. The
+command line refuses elsewhere before it reads the config. The engine refuses on its own, before the file is
+opened, and a second time where a connection for writing would be made. There are two switches, both
+JavaScript symbols in `packages/core/src/engine/sqlite.ts` that the package does not export:
+
+- `RELEASED` is passed by the factory (`createPostgresConnector`) only when the caller says that it is
+  about to run for real. With it the engine asks `sqliteWritesHere()`: the system has to be `linux` or
+  `win32`, and the driver `node:sqlite` of Node.js 22.13 or later, or `better-sqlite3`. Anything else is
+  refused with the sentence above. The MCP server never asks for it.
+- `PROOF` is for the proofs alone, so that they can run on any system. Only the tests import it.
+
+No flag, environment variable or config key reaches either: a test tries `true`, `1`, strings, another
+symbol with the same description and four variables.
 
 What the write path does, and the test that shows it (each on both drivers):
 
@@ -200,34 +232,48 @@ fail: a check of changes that accepts everything, `BEGIN DEFERRED`, `foreign_key
 that any true value opens, a loose match of the key, a comparison without `COLLATE BINARY`, a file
 opened for writing in a read run, a failed COMMIT taken for success.
 
-### What the write path does not do, and a review should weigh
+### What the write path does not do
 
 - **No physical erasure.** A deleted row stays in the bytes of the file, in free pages and in the WAL,
   until a checkpoint and `VACUUM`. `PRAGMA secure_delete` is off in both drivers as they are built
   (checked: `0`), and the program does not turn it on, run `VACUUM` or checkpoint: all three rewrite a
   file that other programs have open. A test pins this: after a committed deletion in WAL mode the
-  e-mail is still found in the bytes, and is gone after `wal_checkpoint(TRUNCATE)` and `VACUUM`. Every plan
-  of a deletion on SQLite says so already, before any change is possible (with `--json` on stderr):
+  e-mail is still found in the bytes, and is gone after `wal_checkpoint(TRUNCATE)` and `VACUUM`. The result
+  of a real run says what is left to do ([above](#a-real-run-and-what-is-left-to-do-after-it)), and every
+  plan says so before (with `--json` on stderr):
 
   > „Uwaga: usunięcie wiersza z pliku SQLite nie wymazuje jego bajtów. Zostają w wolnych stronach pliku i w
   > pliku WAL, dopóki ktoś nie wykona VACUUM i punktu kontrolnego (secure_delete jest wyłączone). Program tego
-  > nie robi i nie zrobi także wtedy, gdy zmiana pliku zostanie udostępniona: trzeba to będzie wykonać osobno.”
+  > nie robi: po prawdziwym przebiegu trzeba to wykonać osobno, a wynik przebiegu poda oba polecenia.”
 
 - **A key that compares loosely is a stop, not a question the program can take an answer to.** Rows that
   only the collation of the parent column gives to her (`collation_key`) are named with their number and
   their column, in delete and in anonymize mode, whatever the action of the key. There is no entry of the
-  config that says "these are hers" or "these are not": a person writes the value the same way in those rows,
-  or moves them, and plans again. The branch for a collation that this program does not know inside the gate
-  (`sqlite_collation`) is not reached by any test: with such a file SQLite fails earlier, on the first
-  comparison, and the run ends with the sentence about a collation of the application.
+  config that says "these are hers" or "these are not". The way out, in steps (the example: `klienci.login
+TEXT UNIQUE COLLATE NOCASE`, `zamowienia.login REFERENCES klienci (login)`, her login `Bogna`):
+  1. Look at the rows the plan counted, in `sqlite3`:
+     `SELECT z.rowid, z.login FROM zamowienia z JOIN klienci k ON z.login = k.login COLLATE NOCASE WHERE k.id = 7 AND CAST(z.login AS TEXT) <> CAST(k.login AS TEXT) COLLATE BINARY;`
+  2. Decide whose they are. SQLite itself already treats them as hers: that is what the key says.
+  3. If they are hers, write the value the same way:
+     `UPDATE zamowienia SET login = 'Bogna' WHERE login = 'BOGNA' COLLATE BINARY;`
+     If they belong to somebody else, give them the login of that person.
+  4. Or change the column so that it cannot happen again: rebuild the parent table without
+     `COLLATE NOCASE` (SQLite has no `ALTER COLUMN`; it is the twelve steps of "Making Other Kinds Of
+     Table Schema Changes" in the documentation of SQLite), after making the values equal as in step 3.
+  5. Make a copy of the file before either change, and plan again: `stonekeep delete --subject-env …`.
+     The branch for a collation that this program does not know inside the gate
+     (`sqlite_collation`) is not reached by any test: with such a file SQLite fails earlier, on the first
+     comparison, and the run ends with the sentence about a collation of the application.
 - **A full-text table that the shop keeps in step by triggers: no deletion and no anonymization there.** A
   trigger of a table of the plan that writes into a virtual table (FTS5 and the like) lets the module of that
   table change rows in tables of its own. No count here follows them, so every such run would end with a
   rollback. The plan says so already, as a refusal (`sqlite_trigger_virtual`), and does not only name the
   trigger; the real run is refused before the first change. Her text stays in that index until the
   application removes it. The trigger is recognised by the name of a virtual table, or of a table behind
-  one, in its text after `BEGIN`: a trigger that reaches such a table only through a view is not
-  recognised, and its run ends with the rollback as before.
+  one, in its text after `BEGIN`. A step between is followed too: a view whose `INSTEAD OF` trigger
+  writes into the index, or a table whose own trigger does (two tests). What is not followed: a name that
+  the text of no trigger holds, for example a table reached only by the action of a foreign key that then
+  fires such a trigger. That run still ends with the rollback at the end, and the plan does not say so.
 - **A WAL file in a folder where this user cannot write cannot be planned.** To read a file in WAL mode
   SQLite needs the `-shm` file beside it and makes it when it is missing. Where it may not, even a
   read-only connection fails (`SQLITE_READONLY` or `SQLITE_CANTOPEN`), and so do `discover`, the plan and
@@ -249,17 +295,19 @@ opened for writing in a read run, a failed COMMIT taken for success.
   another library in the same process. The proofs therefore keep every other connection in a child process;
   the earlier ones opened it in the process of the test, and with `better-sqlite3` four of them failed on
   Linux for that reason and no other.
-- These proofs were written and run on Windows, on local disks. An independent review ran them on Linux;
-  after the repair above they were not run there again by their author. File locking on network drives is
+- These proofs were written and run on Windows, on local disks. An independent review ran them on Linux,
+  on both drivers, before and after the repair above, with attacks of its own. Nobody ran them on macOS or
+  on any other system, which is why a real run is refused there. File locking on network drives is
   known to be unreliable for SQLite itself.
 
 ## Tests
 
-| File                                                            | What                                                             |
-| --------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `packages/core/test/sqlite-sql.test.ts`                         | Values as SQL, rewritten statements, patterns, addresses, errors |
-| `packages/core/test/integration/sqlite-read.int.test.ts`        | Read-only proof, refusals, what SQLite has and a server has not  |
-| `packages/core/test/integration/sqlite-parity.int.test.ts`      | The same plans as PostgreSQL                                     |
-| `packages/core/test/integration/sqlite-shop.int.test.ts`        | The shop: roles and the plan                                     |
-| `packages/core/test/integration/sqlite-write-proof.int.test.ts` | The write path behind the refusal                                |
-| `packages/cli/test/sqlite-cli.int.test.ts`                      | The commands, the Polish sentences, `init`                       |
+| File                                                            | What                                                                                                                                                                   |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/core/test/sqlite-sql.test.ts`                         | Values as SQL, rewritten statements, patterns, addresses, errors                                                                                                       |
+| `packages/core/test/integration/sqlite-read.int.test.ts`        | Read-only proof, refusals, what SQLite has and a server has not                                                                                                        |
+| `packages/core/test/integration/sqlite-parity.int.test.ts`      | The same plans as PostgreSQL                                                                                                                                           |
+| `packages/core/test/integration/sqlite-shop.int.test.ts`        | The shop: roles and the plan                                                                                                                                           |
+| `packages/core/test/integration/sqlite-write-proof.int.test.ts` | The write path behind the refusal                                                                                                                                      |
+| `packages/cli/test/sqlite-cli.int.test.ts`                      | The commands, the Polish sentences, `init`                                                                                                                             |
+| `packages/cli/test/sqlite-apply.int.test.ts`                    | `delete --apply` through the command line: delete, anonymize, plan codes, a changed file, another writer, a read-only file, the refusal on other systems, a killed run |

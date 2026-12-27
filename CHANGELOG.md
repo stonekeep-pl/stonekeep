@@ -121,20 +121,26 @@ One table for all of them, in Polish: [bazy.md](packages/docs/bazy.md). PostgreS
   not read; NestJS classes with `@Schema()` still are. The data map may hold the sources `mongoose` and `dbt`; an
   older version does not read such a map. `.js` files are opened only in schema folders. The page `podglad.html`
   reads none of the new kinds.
-- **`connector: sqlite`: an SQLite file is read by the same engine.** `discover`, `export` and `delete` without
-  `--apply` (the whole plan of a deletion or anonymization, the questions, the rows of other people) work on a file,
-  with `node:sqlite` where Node.js has it and the optional `better-sqlite3` otherwise. The file is opened read-only;
-  a test compares its bytes before and after. The plans are the same as on PostgreSQL for the same shop and clinic.
-  Checked on Windows only, on SQLite 3.53 and 3.54. See [sqlite.md](packages/docs/sqlite.md).
-- **An SQLite file is never changed.** `delete --apply`, `mask` and `breach` are refused before the file is opened:
-  „Zmiana pliku SQLite nie jest jeszcze udostępniona: ta część programu czeka na niezależny przegląd…”. The write
-  path is written and switched off, with its proof tests (rollback, triggers, WAL, `WITHOUT ROWID`, foreign keys
-  that the file's writers do not enforce, generated columns, a concurrent writer). It waits for an independent
-  review. It does not erase bytes from the file: that needs a checkpoint and `VACUUM`, and every plan of a
-  deletion on SQLite says so already. A foreign key whose parent column is `COLLATE NOCASE` or `RTRIM` reaches rows
-  that differ in letter case or in spaces at the end: a plan counts them with SQLite's own comparison and refuses
-  with their number until a person has looked. A collation that only the application defines is refused with
-  that reason.
+- **`connector: sqlite`: an SQLite file goes through the same engine.** `discover`, `export` and `delete` (the
+  whole plan of a deletion or anonymization, the questions, the rows of other people) work on a file, with
+  `node:sqlite` where Node.js has it and the optional `better-sqlite3` otherwise. Every command but `delete --apply`
+  opens the file read-only; a test compares its bytes before and after. The plans are the same as on PostgreSQL for
+  the same shop and clinic. SQLite 3.53 and 3.54. See [sqlite.md](packages/docs/sqlite.md).
+- **`delete --apply` on an SQLite file, on Linux and Windows.** Deletion and anonymization run in one
+  transaction, with the plan code, the report and the journal of the run as on PostgreSQL, through `node:sqlite`
+  of Node.js 22.13 or later or through `better-sqlite3`. The write path has proof tests (rollback, triggers, WAL,
+  `WITHOUT ROWID`, foreign keys that the file's writers do not enforce, generated columns, another writer in
+  another process, a killed run) and went through an independent review on Linux. On every other system, macOS
+  included, a real run is refused before the file is opened: „Zmianę pliku SQLite sprawdzono tylko w systemach
+  Linux i Windows…”. `mask` and `breach` stay refused, and the MCP server has no tool that carries out a deletion.
+  - The bytes of deleted rows stay in the file. The plan says so, and the result of a real run says what is left
+    to do, with the two commands (`VACUUM;` and `PRAGMA wal_checkpoint(TRUNCATE);`). The program runs neither. The
+    assessment of the request does not count it, as it does not count backups, and says so.
+  - A foreign key whose parent column is `COLLATE NOCASE` or `RTRIM` reaches rows that differ in letter case or
+    in spaces at the end: a plan counts them with SQLite's own comparison and refuses with their number until a
+    person has looked. A collation that only the application defines is refused with that reason.
+  - A trigger that feeds a virtual table (a full-text index kept in step), directly, through a view with an
+    `INSTEAD OF` trigger or through a table between, makes the plan refuse: such a run could only be rolled back.
 - **`stonekeep mongo schema|find|export`: MongoDB, not checked on a real server.** Through the `mongodb` driver
   the user installs (named in no package.json of Stonekeep and never downloaded; written for versions 6 and 7): collections, names and types of fields from a sample and
   never a value, the documents of one person by the keys of `stonekeep.mongo.yaml`, and a ZIP copy. A document that
