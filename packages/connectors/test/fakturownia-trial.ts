@@ -34,6 +34,10 @@ export class Trial {
    * was no list on 2026-12-27; its status was not written down, so 404 here is a guess.
    */
   listOfGoneClient: 'missing' | 'list' = 'missing';
+  /** A client whose deletion answers as done and who stays all the same. */
+  keepsClient: (c: Row) => boolean = () => false;
+  /** A second client with an address that a client already has. */
+  sameAddress: 'taken' | 'refused' = 'taken';
 
   handlers(): HttpHandler[] {
     const json = (body: unknown, status = 200): Response =>
@@ -75,6 +79,8 @@ export class Trial {
         `${FA}/clients.json`,
         guarded(async (r) => {
           const { client } = (await r.json()) as { client: Record<string, unknown> };
+          if (this.sameAddress === 'refused' && this.clients.some((c) => c.email === client.email))
+            return json({ code: 'error', message: { email: ['jest już zajęty'] } }, 422);
           const made = { ...client, id: this.next++ };
           this.clients.push(made);
           return json(made, 201);
@@ -108,7 +114,7 @@ export class Trial {
           const has = this.invoices.some((i) => i.client_id === id);
           if (has && this.clientWithInvoice === 'refuse')
             return json({ code: 'error', message: 'Klient ma dokumenty' }, 422);
-          this.clients = this.clients.filter((c) => c.id !== id);
+          this.clients = this.clients.filter((c) => c.id !== id || this.keepsClient(c));
           if (has && this.clientWithInvoice === 'cascade')
             this.invoices = this.invoices.filter((i) => i.client_id !== id);
           if (has && this.clientWithInvoice === 'blank')

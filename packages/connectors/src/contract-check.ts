@@ -17,7 +17,13 @@
  * account of the owner. Every other provider is not known until somebody runs it there.
  */
 import { createHash, randomBytes } from 'node:crypto';
+import { StonekeepError } from '@stonekeep/core';
 import { ASSUMPTIONS } from './assumptions.js';
+import { OPERATIONS, supportOf, type Operation, type PluginCapabilities } from './capabilities.js';
+import { baselinkerCapabilities } from './capabilities/baselinker.js';
+import { fakturowniaCapabilities } from './capabilities/fakturownia.js';
+import { payuCapabilities } from './capabilities/payu.js';
+import { assessRequest } from './coverage.js';
 import {
   BUILTIN_DEFINITIONS,
   SERVICE_MODULES,
@@ -25,6 +31,8 @@ import {
   type ServiceDefinition,
 } from './defined/index.js';
 import { HttpClient, HttpError, type HttpClientOptions, type HttpRequest } from './http.js';
+import { createSaasConnectors } from './index.js';
+import type { ProviderCopy, SaasConnector, SaasOutcome, SubjectIdentity } from './types.js';
 
 export type Seen = 'seen' | 'differs' | 'not_checked';
 
@@ -47,6 +55,23 @@ export interface ContractResult {
   remarksPl?: string[];
   /** Every record of this run that may still be at the provider, and where to find it there. */
   leftPl?: string[];
+  /**
+   * What the program's own connector did on that account, operation by operation. Only when that
+   * part was asked for and started. The other fields are about calls the check sent itself.
+   */
+  connector?: ConnectorSeen[];
+}
+
+export interface ConnectorSeen {
+  resource: string;
+  operation: Operation;
+  result: Seen;
+  /**
+   * `record`: the connector worked on a record that was there. `nothing`: there was none, and the
+   * connector said so. Only the first shows that an operation does what it is for.
+   */
+  on: 'record' | 'nothing';
+  note?: string;
 }
 
 export interface ContractCheckInfo {
@@ -94,6 +119,31 @@ class Run {
   called = false;
   readonly remarks: string[] = [];
   readonly left: string[] = [];
+  /** By `resource.operation`. Null: the part with the program's own connector was not started. */
+  ops: Map<string, ConnectorSeen> | null = null;
+
+  /**
+   * What the connector did. A difference is never covered by a later agreement, and an operation
+   * that was seen on a record stays so when it later meets nothing.
+   */
+  did(
+    declared: PluginCapabilities,
+    resource: string,
+    operation: Operation,
+    ok: boolean,
+    on: ConnectorSeen['on'],
+    note?: string,
+  ): void {
+    if (!supportOf(declared, resource, operation).implemented)
+      throw new Error(`${this.provider} does not implement ${resource}.${operation}`);
+    this.ops ??= new Map();
+    const key = `${resource}.${operation}`;
+    const before = this.ops.get(key);
+    if (before?.result === 'differs') return;
+    if (ok && before !== undefined && !(before.on === 'nothing' && on === 'record')) return;
+    const result = ok ? 'seen' : 'differs';
+    this.ops.set(key, { resource, operation, result, on, ...(note ? { note } : {}) });
+  }
 
   constructor(
     readonly provider: string,
@@ -137,6 +187,8 @@ class Run {
   }
 }
 type Caller = (req: HttpRequest) => Promise<Answer>;
+/** Asked after a part that may have left something behind. */
+const isClean = (run: Run): boolean => run.cleanedUp === true;
 
 const obj = (v: unknown): Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
@@ -163,6 +215,130 @@ function inventedEmail(env: Env, tag: string): string {
 
 interface Check extends ContractCheckInfo {
   run(run: Run, env: Env, options: ContractOptions): Promise<string>;
+}
+
+/** A further part of a check: asked for with `yes`, and with nothing else. */
+function asked(env: Env, name: string): boolean {
+  const value = (env[name] ?? '').trim();
+  if (value !== '' && value !== 'yes')
+    throw new Refused(`${name} ma mieć wartość yes albo nie być ustawiona`);
+  return value === 'yes';
+}
+
+// --------------------------------------------- the program's own connector
+
+/**
+ * The connector of the program itself, made the way `delete` and `export` make it: from an entry of
+ * the configuration, through `createSaasConnectors`, with the rule about foreign hosts in force. The
+ * key is handed over under the name of a variable and never stands in the entry. Whether the account
+ * is a test one was decided before, by the check that calls this.
+ */
+interface Own {
+  connector: SaasConnector;
+  /** Every request the connector sent, as `METHOD /path/{template}`. */
+  calls: string[];
+}
+
+async function ownConnector(
+  run: Run,
+  entry: Record<string, unknown>,
+  secrets: Record<string, string>,
+  options: ContractOptions,
+): Promise<Own> {
+  const calls: string[] = [];
+  const { retry, sleep, random, timeoutMs } = options.http ?? {};
+  const [connector] = await createSaasConnectors([entry], secrets, {
+    logger: (event) => {
+      run.called = true;
+      calls.push(`${event.method} ${event.path}`);
+    },
+    http: {
+      ...(retry === undefined ? {} : { retry }),
+      ...(sleep === undefined ? {} : { sleep }),
+      ...(random === undefined ? {} : { random }),
+      timeoutMs: timeoutMs ?? 20_000,
+    },
+  });
+  if (connector === undefined) throw new Error('no connector');
+  return { connector, calls };
+}
+
+const NOT_CONFIGURED_PL =
+  'program nie przyjął konfiguracji własnego łącznika, więc części z samym programem nie wykonano';
+
+interface Sent<T> {
+  value: T | undefined;
+  sent: string[];
+  error?: string;
+}
+
+/** One call of the connector's public interface, with what it sent. An error leaves as a number or a code. */
+async function during<T>(own: Own, action: () => Promise<T>): Promise<Sent<T>> {
+  const from = own.calls.length;
+  try {
+    return { value: await action(), sent: own.calls.slice(from) };
+  } catch (error) {
+    const pl =
+      error instanceof HttpError
+        ? `program przerwał: ${error.status === undefined ? 'brak odpowiedzi' : `HTTP ${error.status}`}`
+        : error instanceof StonekeepError
+          ? `program przerwał: ${error.code}`
+          : 'program przerwał: nieoczekiwany błąd';
+    return { value: undefined, sent: own.calls.slice(from), error: pl };
+  }
+}
+
+const writes = (sent: readonly string[]): string[] => sent.filter((c) => !c.startsWith('GET '));
+/** `GET 7, DELETE 1` */
+function sentPl(sent: readonly string[]): string {
+  const by = new Map<string, number>();
+  for (const c of sent) {
+    const method = c.split(' ')[0] ?? '';
+    by.set(method, (by.get(method) ?? 0) + 1);
+  }
+  return by.size === 0 ? 'bez zapytań' : [...by].map(([m, n]) => `${m} ${n}`).join(', ');
+}
+const rowsOf = (o: SaasOutcome | undefined, resource: string) =>
+  (o?.coverage ?? []).filter((x) => x.resource === resource);
+/** The outcome says exactly one thing about this kind of record. */
+function one(
+  o: SaasOutcome | undefined,
+  resource: string,
+  state: string,
+  count: number | null,
+): boolean {
+  const rows = rowsOf(o, resource);
+  return rows.length === 1 && rows[0]?.state === state && rows[0].count === count;
+}
+const stepOf = (o: SaasOutcome | undefined, action: string, resource: string): number | undefined =>
+  o?.steps.find((s) => s.action === action && s.resource === resource)?.count;
+
+/**
+ * Does this kind of record keep the request open after this connector, with these standing approvals?
+ * The program's own judgement of a report is asked, the one `delete` prints.
+ */
+function keepsOpen(
+  c: SaasConnector,
+  outcome: SaasOutcome | undefined,
+  resource: string,
+  approved: readonly string[],
+): boolean | undefined {
+  if (outcome === undefined) return undefined;
+  const approvals = approved.map((resource) => ({
+    connector: c.name,
+    resource,
+    reference: TEST_MARK,
+    approvedBy: 'sprawdzenie',
+    approvedOn: '2026-01-01',
+  }));
+  const connector = {
+    connector: c.name,
+    type: c.type,
+    status: outcome.status,
+    ...(outcome.coverage ? { coverage: outcome.coverage } : {}),
+  };
+  const said = assessRequest({ dryRun: false, connectors: [connector] }, { approvals });
+  return said.decision === 'open' && said.nextActions.some((a) => a.resource === resource);
 }
 
 // ------------------------------------------------------------------ Stripe
@@ -365,13 +541,22 @@ const auth0: Check = {
 
 // -------------------------------------------------------------------- PayU
 
+const PAYU_CONNECTOR = `${PREFIX}PAYU_CONNECTOR`;
+
 const payu: Check = {
   provider: 'payu',
   env: [`${PREFIX}PAYU_CLIENT_ID`, `${PREFIX}PAYU_CLIENT_SECRET`],
+  optional: [
+    {
+      env: PAYU_CONNECTOR,
+      pl: 'wartość yes uruchamia w sandboksie sam program: jego łącznik loguje się i czyta listę zapisanych kart wymyślonego klienta, raz na próbę i raz naprawdę. Klient nie ma kart, więc niczego nie usuwa; usunięcie prawdziwej karty zostaje niesprawdzone',
+    },
+  ],
   accountPl:
     'Punkt płatności (POS) w sandboksie PayU, secure.snd.payu.com: własny (do rejestracji w sandboksie wystarczy adres e-mail) albo publiczny punkt testowy, którego dane PayU podaje w dokumentacji. Potrzebne są client_id i client_secret z zakładki punktu płatności, nie drugi klucz (MD5). Innego adresu sprawdzenie nie wywoła. Zapisanej karty nie da się utworzyć bez przeglądarki, więc usunięcie prawdziwego tokenu zostaje niesprawdzone.',
-  async run(run, env) {
+  async run(run, env, options) {
     const v = need(env, this.env);
+    const withConnector = asked(env, PAYU_CONNECTOR);
     const base = 'https://secure.snd.payu.com';
     let token = '';
     const call = run.client(base, () => (token ? { authorization: `Bearer ${token}` } : {}));
@@ -439,6 +624,55 @@ const payu: Check = {
       none.status === 403 && str(obj(obj(none.body).status).statusCode) !== undefined,
       http(none),
     );
+    if (withConnector) {
+      // The program's own connector, for the customer invented above, who has no card.
+      let own: Own;
+      try {
+        own = await ownConnector(
+          run,
+          {
+            type: 'payu',
+            clientId: `env:${PREFIX}PAYU_CLIENT_ID`,
+            clientSecret: `env:${PREFIX}PAYU_CLIENT_SECRET`,
+            identity: { email: { column: 'email' }, extCustomerId: { column: 'id' } },
+          },
+          {
+            [`${PREFIX}PAYU_CLIENT_ID`]: login.client_id,
+            [`${PREFIX}PAYU_CLIENT_SECRET`]: login.client_secret,
+          },
+          options,
+        );
+      } catch {
+        run.remarks.push(NOT_CONFIGURED_PL);
+        return base;
+      }
+      run.ops = new Map();
+      const plugin = own.connector;
+      const identity = { email: inventedEmail(env, run.tag), extCustomerId: customer };
+      const reads = (s: Sent<unknown>): boolean =>
+        s.sent.length > 0 &&
+        s.sent.every((c) => c === `POST ${path}` || c === 'GET /api/v2_1/paymethods');
+      const nothing = (o: SaasOutcome | undefined): boolean =>
+        one(o, 'card_token', 'no_match', 0) && one(o, 'blik_token', 'no_match', 0);
+      const account = await during(own, async () => {
+        await plugin.verifyCredentials();
+        return await plugin.account?.();
+      });
+      const plan = await during(own, () => plugin.erase(identity, 'delete', { dryRun: true }));
+      let agrees =
+        account.value?.id.startsWith('sandbox/') === true && nothing(plan.value) && reads(plan);
+      let note = account.error ?? plan.error ?? `na próbę: ${sentPl(plan.sent)}`;
+      // A real run deletes what it lists, so it is made only when the trial listed nothing.
+      if (agrees) {
+        const real = await during(own, () => plugin.erase(identity, 'delete', { dryRun: false }));
+        agrees = nothing(real.value) && reads(real);
+        note =
+          real.error ??
+          `na próbę i naprawdę: lista pusta, niczego nie usunięto (${sentPl([...plan.sent, ...real.sent])})`;
+      }
+      run.did(payuCapabilities, 'card_token', 'search', agrees, 'nothing', note);
+      run.did(payuCapabilities, 'blik_token', 'search', agrees, 'nothing');
+    }
     return base;
   },
 };
@@ -626,8 +860,11 @@ const getresponse: Check = {
 // ------------------------------------------------------------- Fakturownia
 
 /** The names this check gives to what it makes. A record is ours only when all of it fits. */
-const FA_NAME = /^Contract Check ([0-9a-f]{12})( [BC])?$/;
+const FA_NAME = /^Contract Check ([0-9a-f]{12})( [B-H])?$/;
 const FA_INVOICES = `${PREFIX}FAKTUROWNIA_INVOICES`;
+const FA_CONNECTOR = `${PREFIX}FAKTUROWNIA_CONNECTOR`;
+/** What every copy and every report of the connector says about invoices that no card leads to. */
+const FA_NOT_LINKED_PL = 'faktury, których nie łączy z tą osobą karta klienta';
 /** The contact fields of a card, with values that belong to nobody. */
 const FA_CONTACT: Readonly<Record<string, string>> = {
   phone: '+48 000 000 000',
@@ -656,6 +893,10 @@ const fakturownia: Check = {
       env: FA_INVOICES,
       pl: 'wartość yes włącza sprawdzenie faktur: dwóch wymyślonych klientów i dwie wymyślone faktury proforma, które sprawdzenie na końcu usuwa. Proformy Fakturownia nie wysyła do KSeF; sprawdzenie niczego nie wysyła e-mailem i nie wywołuje niczego, co dotyczy KSeF',
     },
+    {
+      env: FA_CONNECTOR,
+      pl: 'wartość yes uruchamia na tym koncie sam program: jego łącznik szuka, kopiuje, usuwa albo czyści karty pięciu wymyślonych klientów, których sprawdzenie samo dodaje, z dwiema wymyślonymi fakturami proforma. Faktur łącznik nie zmienia; na końcu sprawdzenie usuwa wszystko, co dodało. Bez e-maili i bez KSeF',
+    },
   ],
   accountPl:
     'Fakturownia nie ma sandboksu; nowe konto ma 30 dni okresu testowego, a potem może zostać na darmowym planie. Potrzebne jest osobne konto testowe bez żadnej faktury, którego nazwa (część adresu przed .fakturownia.pl) zawiera test, dev, staging albo sandbox, oraz token API tego konta: Ustawienia, Ustawienia konta, Integracja, Kod autoryzacyjny API.',
@@ -666,10 +907,8 @@ const fakturownia: Check = {
       throw new Refused(
         'konto Fakturowni nie jest kontem testowym: jego nazwa musi zawierać test, dev, staging albo sandbox',
       );
-    const wanted = (env[FA_INVOICES] ?? '').trim();
-    if (wanted !== '' && wanted !== 'yes')
-      throw new Refused(`${FA_INVOICES} ma mieć wartość yes albo nie być ustawiona`);
-    const withInvoices = wanted === 'yes';
+    const withInvoices = asked(env, FA_INVOICES);
+    const withConnector = asked(env, FA_CONNECTOR);
     const base = options.standInBaseUrl ?? `https://${domain}.fakturownia.pl`;
     const call = run.client(base, () => ({ authorization: `Bearer ${v.FAKTUROWNIA_TOKEN}` }));
     const invoices = await call({
@@ -687,7 +926,7 @@ const fakturownia: Check = {
       const number = obj(c).external_id;
       return (
         m !== null &&
-        new RegExp(`^(${TEST_MARK}-)?${m[1] ?? ''}(-[bc])?$`).test(
+        new RegExp(`^(${TEST_MARK}-)?${m[1] ?? ''}(-[b-h])?$`).test(
           typeof number === 'string' ? number : '',
         )
       );
@@ -804,7 +1043,7 @@ const fakturownia: Check = {
       return clean;
     };
 
-    if (withInvoices) {
+    if (withInvoices || withConnector) {
       if (!(await sweep(true))) return base;
     } else if (invoices.body.length > 0) {
       // An account with an invoice is somebody's bookkeeping: nothing is written there.
@@ -864,7 +1103,7 @@ const fakturownia: Check = {
           `klient o identyfikatorze ${String(id)}, nazwa „Contract Check ${run.tag}” (zakładka Klienci)`,
         );
     }
-    if (!withInvoices || !run.cleanedUp) return base;
+    if (!(withInvoices || withConnector) || !run.cleanedUp) return base;
 
     // ------------------------------------------------ two clients, each with one proforma
     // A proforma is the kind that Fakturownia never sends to KSeF (KSeF.md, read 2026-12-27), and no
@@ -877,10 +1116,10 @@ const fakturownia: Check = {
       run.remarks.push(`${pl}; dalszych kroków sprawdzenia faktur nie wykonano`);
     };
     const client = async (
-      letter: 'B' | 'C',
+      letter: 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H',
+      address = inventedEmail(env, `${run.tag}-${letter.toLowerCase()}`),
     ): Promise<{ id: number; name: string; email: string }> => {
       const name = `Contract Check ${run.tag} ${letter}`;
-      const address = inventedEmail(env, `${run.tag}-${letter.toLowerCase()}`);
       const answer = await call({
         method: 'POST',
         path: '/clients.json',
@@ -920,6 +1159,34 @@ const fakturownia: Check = {
           },
         },
       });
+    /** One proforma for an invented buyer. Null: the service did something else, and `halt` was told what. */
+    const issue = async (
+      buyer: { id: number; name: string; email: string },
+      halt: (pl: string) => void,
+    ): Promise<number | null> => {
+      const answer = await proforma(buyer);
+      const row = obj(answer.body);
+      if (typeof row.id !== 'number') {
+        halt(`usługa nie przyjęła wymyślonej faktury proforma (${http(answer)})`);
+        return null;
+      }
+      made.invoices.set(row.id, buyer.name);
+      if (row.kind !== 'proforma' || row.client_id !== buyer.id) {
+        halt('usługa zapisała fakturę jako inny rodzaj dokumentu albo pod innym klientem');
+        return null;
+      }
+      const gov = str(row.gov_status);
+      if (
+        !empty(row.gov_id) ||
+        (gov !== undefined && gov !== 'not_applicable' && gov !== 'not_connected')
+      ) {
+        halt(
+          'UWAGA: usługa podała przy fakturze proforma status KSeF, czego dokumentacja nie zapowiada',
+        );
+        return null;
+      }
+      return row.id;
+    };
     const listed = async (query: Record<string, string | number>): Promise<unknown[] | null> => {
       const a = await call({
         method: 'GET',
@@ -934,225 +1201,565 @@ const fakturownia: Check = {
         .sort()
         .join();
 
-    run.cleanedUp = false;
-    let swept = false;
-    try {
-      const b = await client('B');
-      const c = await client('C');
-      if (b.id < 0 || c.id < 0) {
-        stop('usługa nie przyjęła wymyślonego klienta');
-        return base;
-      }
-
-      // The contact fields which the connector empties on a card that has invoices.
-      const filledIn = await call({
-        method: 'PUT',
-        path: '/clients/{id}.json',
-        params: { id: String(b.id) },
-        idempotent: false,
-        json: { client: FA_CONTACT },
-      });
-      const card = obj(
-        (await call({ method: 'GET', path: '/clients/{id}.json', params: { id: String(b.id) } }))
-          .body,
-      );
-      const lost = Object.keys(FA_CONTACT).filter((f) => card[f] !== FA_CONTACT[f]);
-      run.mark(
-        'client_fields',
-        filledIn.status === 200 && lost.length === 0,
-        lost.length > 0 ? `pola inne niż wysłane: ${lost.join(', ')}` : http(filledIn),
-      );
-
-      const categories = await call({
-        method: 'GET',
-        path: '/categories.json',
-        query: { per_page: 1, page: 1 },
-      });
-      run.mark('categories', Array.isArray(categories.body), http(categories));
-
-      const stranger = run.client(base, () => ({
-        authorization: `Bearer ${TEST_MARK}-${run.tag}`,
-      }));
-      const refused = await stranger({
-        method: 'GET',
-        path: '/categories.json',
-        query: { per_page: 1, page: 1 },
-      });
-
-      const numbers: number[] = [];
-      for (const buyer of [b, c]) {
-        const answer = await proforma(buyer);
-        const row = obj(answer.body);
-        if (typeof row.id !== 'number') {
-          stop(`usługa nie przyjęła wymyślonej faktury proforma (${http(answer)})`);
-          return base;
+    const invoicePart = async (): Promise<void> => {
+      run.cleanedUp = false;
+      let swept = false;
+      try {
+        const b = await client('B');
+        const c = await client('C');
+        if (b.id < 0 || c.id < 0) {
+          stop('usługa nie przyjęła wymyślonego klienta');
+          return;
         }
-        numbers.push(row.id);
-        made.invoices.set(row.id, buyer.name);
-        if (row.kind !== 'proforma' || row.client_id !== buyer.id) {
-          stop('usługa zapisała fakturę jako inny rodzaj dokumentu albo pod innym klientem');
-          return base;
-        }
-        const gov = str(row.gov_status);
-        if (
-          !empty(row.gov_id) ||
-          (gov !== undefined && gov !== 'not_applicable' && gov !== 'not_connected')
-        ) {
-          stop(
-            'UWAGA: usługa podała przy fakturze proforma status KSeF, czego dokumentacja nie zapowiada',
-          );
-          return base;
-        }
-      }
-      const [first = -1, second = -1] = numbers;
 
-      const ofB = await listed({ client_id: b.id, include_positions: 'true' });
-      const ofC = await listed({ client_id: c.id });
-      const rowB = obj(ofB?.[0]);
-      run.mark(
-        'invoices_of_client',
-        ids(ofB) === String(first) && ids(ofC) === String(second) && Array.isArray(rowB.positions),
-        `faktur klienta B: ${ofB?.length ?? '?'}, klienta C: ${ofC?.length ?? '?'}`,
-      );
-      if (ofB?.length === 0 && ofC?.length === 0)
-        run.remarks.push(
-          'lista faktur nie pokazała faktur proforma; nie wiadomo, czy tak samo jest ze zwykłą fakturą',
+        // The contact fields which the connector empties on a card that has invoices.
+        const filledIn = await call({
+          method: 'PUT',
+          path: '/clients/{id}.json',
+          params: { id: String(b.id) },
+          idempotent: false,
+          json: { client: FA_CONTACT },
+        });
+        const card = obj(
+          (await call({ method: 'GET', path: '/clients/{id}.json', params: { id: String(b.id) } }))
+            .body,
         );
-      run.mark(
-        'invoice_rows',
-        rowB.client_id === b.id &&
-          str(rowB.number) !== undefined &&
-          rowB.buyer_name === b.name &&
-          rowB.buyer_email === b.email,
-      );
-
-      const pages = [
-        await listed({ per_page: 1, page: 1 }),
-        await listed({ per_page: 1, page: 2 }),
-        await listed({ per_page: 1, page: 3 }),
-      ];
-      run.mark(
-        'paging',
-        pages[0]?.length === 1 &&
-          pages[1]?.length === 1 &&
-          pages[2]?.length === 0 &&
-          ids([...pages[0], ...pages[1]]) === ids([{ id: first }, { id: second }]),
-        'dwie strony po jednej fakturze; największej strony (100) nie sprawdzano',
-      );
-
-      // A filter that is not there is ignored, and the whole list comes back.
-      for (const name of ['buyer_email', 'email']) {
-        const byBuyer = await listed({ [name]: c.email });
+        const lost = Object.keys(FA_CONTACT).filter((f) => card[f] !== FA_CONTACT[f]);
         run.mark(
-          'no_search_by_buyer',
-          ids(byBuyer) === ids([{ id: first }, { id: second }]),
-          ids(byBuyer) === String(second)
-            ? `parametr ${name} wybrał fakturę po adresie nabywcy`
-            : `parametr ${name}: faktur w odpowiedzi ${byBuyer?.length ?? '?'}`,
+          'client_fields',
+          filledIn.status === 200 && lost.length === 0,
+          lost.length > 0 ? `pola inne niż wysłane: ${lost.join(', ')}` : http(filledIn),
         );
-      }
 
-      // A change that has to be refused: a client without a name.
-      const nameless = await call({
-        method: 'PUT',
-        path: '/clients/{id}.json',
-        params: { id: String(c.id) },
-        idempotent: false,
-        json: { client: { name: '' } },
-      });
-      run.mark(
-        'validation_error',
-        nameless.status === 422 && obj(nameless.body).code === 'error',
-        http(nameless),
-      );
-      if (nameless.status >= 200 && nameless.status < 300)
-        await call({
+        const categories = await call({
+          method: 'GET',
+          path: '/categories.json',
+          query: { per_page: 1, page: 1 },
+        });
+        run.mark('categories', Array.isArray(categories.body), http(categories));
+
+        const stranger = run.client(base, () => ({
+          authorization: `Bearer ${TEST_MARK}-${run.tag}`,
+        }));
+        const refused = await stranger({
+          method: 'GET',
+          path: '/categories.json',
+          query: { per_page: 1, page: 1 },
+        });
+
+        const numbers: number[] = [];
+        for (const buyer of [b, c]) {
+          const number = await issue(buyer, stop);
+          if (number === null) return;
+          numbers.push(number);
+        }
+        const [first = -1, second = -1] = numbers;
+
+        const ofB = await listed({ client_id: b.id, include_positions: 'true' });
+        const ofC = await listed({ client_id: c.id });
+        const rowB = obj(ofB?.[0]);
+        run.mark(
+          'invoices_of_client',
+          ids(ofB) === String(first) &&
+            ids(ofC) === String(second) &&
+            Array.isArray(rowB.positions),
+          `faktur klienta B: ${ofB?.length ?? '?'}, klienta C: ${ofC?.length ?? '?'}`,
+        );
+        if (ofB?.length === 0 && ofC?.length === 0)
+          run.remarks.push(
+            'lista faktur nie pokazała faktur proforma; nie wiadomo, czy tak samo jest ze zwykłą fakturą',
+          );
+        run.mark(
+          'invoice_rows',
+          rowB.client_id === b.id &&
+            str(rowB.number) !== undefined &&
+            rowB.buyer_name === b.name &&
+            rowB.buyer_email === b.email,
+        );
+
+        const pages = [
+          await listed({ per_page: 1, page: 1 }),
+          await listed({ per_page: 1, page: 2 }),
+          await listed({ per_page: 1, page: 3 }),
+        ];
+        run.mark(
+          'paging',
+          pages[0]?.length === 1 &&
+            pages[1]?.length === 1 &&
+            pages[2]?.length === 0 &&
+            ids([...pages[0], ...pages[1]]) === ids([{ id: first }, { id: second }]),
+          'dwie strony po jednej fakturze; największej strony (100) nie sprawdzano',
+        );
+
+        // A filter that is not there is ignored, and the whole list comes back.
+        for (const name of ['buyer_email', 'email']) {
+          const byBuyer = await listed({ [name]: c.email });
+          run.mark(
+            'no_search_by_buyer',
+            ids(byBuyer) === ids([{ id: first }, { id: second }]),
+            ids(byBuyer) === String(second)
+              ? `parametr ${name} wybrał fakturę po adresie nabywcy`
+              : `parametr ${name}: faktur w odpowiedzi ${byBuyer?.length ?? '?'}`,
+          );
+        }
+
+        // A change that has to be refused: a client without a name.
+        const nameless = await call({
           method: 'PUT',
           path: '/clients/{id}.json',
           params: { id: String(c.id) },
           idempotent: false,
-          json: { client: { name: c.name } },
+          json: { client: { name: '' } },
         });
-
-      // What the connector does to a card that has invoices: the contact fields are emptied.
-      const before = faMark(rowB);
-      await call({
-        method: 'PUT',
-        path: '/clients/{id}.json',
-        params: { id: String(b.id) },
-        idempotent: false,
-        json: {
-          client: Object.fromEntries(['email', ...Object.keys(FA_CONTACT)].map((f) => [f, ''])),
-        },
-      });
-      const after = await listed({ client_id: b.id });
-      const still = obj(after?.[0]);
-      run.mark(
-        'invoice_after_anonymise',
-        ids(after) === String(first) && faMark(still) === before && still.buyer_email === b.email,
-        ids(after) !== String(first)
-          ? 'faktura zniknęła z listy klienta'
-          : still.buyer_email === b.email
-            ? 'faktura bez zmian, adres nabywcy został na fakturze'
-            : 'dane nabywcy na fakturze zmieniły się',
-      );
-
-      // What the connector never does, to know what happens when somebody does it in the panel:
-      // the deletion of a client that has an invoice.
-      const cParams = { id: String(c.id) };
-      const d = await call({ method: 'DELETE', path: '/clients/{id}.json', params: cParams });
-      const cardC = await call({ method: 'GET', path: '/clients/{id}.json', params: cParams });
-      const orphan = await call({
-        method: 'GET',
-        path: '/invoices/{id}.json',
-        params: { id: String(second) },
-      });
-      const kept = orphan.status === 200 && obj(orphan.body).buyer_name === c.name;
-      run.mark(
-        'invoice_after_client_delete',
-        kept,
-        cardC.status === 404
-          ? kept
-            ? 'klient usunięty, faktura została z danymi nabywcy'
-            : orphan.status === 404
-              ? 'klient usunięty, faktura zniknęła razem z nim'
-              : 'klient usunięty, dane nabywcy na fakturze zmieniły się'
-          : `usługa nie usunęła klienta z fakturą (${http(d)})`,
-      );
-      if (cardC.status === 404 && kept) {
-        // The connector never asks this: it reads the invoices of a card that is there.
-        const byOldCard = await call({
-          method: 'GET',
-          path: '/invoices.json',
-          query: { period: 'all', per_page: 100, page: 1, client_id: c.id },
-        });
-        run.remarks.push(
-          `po usunięciu klienta jego faktura została w usłudze z danymi nabywcy; lista faktur po dawnym numerze klienta: ${Array.isArray(byOldCard.body) ? `faktur ${byOldCard.body.length}` : `odpowiedź nie jest listą (${http(byOldCard)})`}. Takiej faktury program nie znajdzie przez kartę klienta i zawsze zgłasza to jako „faktury bez karty tej osoby”`,
+        run.mark(
+          'validation_error',
+          nameless.status === 422 && obj(nameless.body).code === 'error',
+          http(nameless),
         );
+        if (nameless.status >= 200 && nameless.status < 300)
+          await call({
+            method: 'PUT',
+            path: '/clients/{id}.json',
+            params: { id: String(c.id) },
+            idempotent: false,
+            json: { client: { name: c.name } },
+          });
+
+        // What the connector does to a card that has invoices: the contact fields are emptied.
+        const before = faMark(rowB);
+        await call({
+          method: 'PUT',
+          path: '/clients/{id}.json',
+          params: { id: String(b.id) },
+          idempotent: false,
+          json: {
+            client: Object.fromEntries(['email', ...Object.keys(FA_CONTACT)].map((f) => [f, ''])),
+          },
+        });
+        const after = await listed({ client_id: b.id });
+        const still = obj(after?.[0]);
+        run.mark(
+          'invoice_after_anonymise',
+          ids(after) === String(first) && faMark(still) === before && still.buyer_email === b.email,
+          ids(after) !== String(first)
+            ? 'faktura zniknęła z listy klienta'
+            : still.buyer_email === b.email
+              ? 'faktura bez zmian, adres nabywcy został na fakturze'
+              : 'dane nabywcy na fakturze zmieniły się',
+        );
+
+        // What the connector never does, to know what happens when somebody does it in the panel:
+        // the deletion of a client that has an invoice.
+        const cParams = { id: String(c.id) };
+        const d = await call({ method: 'DELETE', path: '/clients/{id}.json', params: cParams });
+        const cardC = await call({ method: 'GET', path: '/clients/{id}.json', params: cParams });
+        const orphan = await call({
+          method: 'GET',
+          path: '/invoices/{id}.json',
+          params: { id: String(second) },
+        });
+        const kept = orphan.status === 200 && obj(orphan.body).buyer_name === c.name;
+        run.mark(
+          'invoice_after_client_delete',
+          kept,
+          cardC.status === 404
+            ? kept
+              ? 'klient usunięty, faktura została z danymi nabywcy'
+              : orphan.status === 404
+                ? 'klient usunięty, faktura zniknęła razem z nim'
+                : 'klient usunięty, dane nabywcy na fakturze zmieniły się'
+            : `usługa nie usunęła klienta z fakturą (${http(d)})`,
+        );
+        if (cardC.status === 404 && kept) {
+          // The connector never asks this: it reads the invoices of a card that is there.
+          const byOldCard = await call({
+            method: 'GET',
+            path: '/invoices.json',
+            query: { period: 'all', per_page: 100, page: 1, client_id: c.id },
+          });
+          run.remarks.push(
+            `po usunięciu klienta jego faktura została w usłudze z danymi nabywcy; lista faktur po dawnym numerze klienta: ${Array.isArray(byOldCard.body) ? `faktur ${byOldCard.body.length}` : `odpowiedź nie jest listą (${http(byOldCard)})`}. Takiej faktury program nie znajdzie przez kartę klienta i zawsze zgłasza to jako „faktury bez karty tej osoby”`,
+          );
+        }
+        // 404 for an invoice that is gone comes from the removal below.
+        gone404.clear();
+        swept = true;
+        await sweep(false);
+        const missing = gone404.size > 0;
+        run.mark(
+          'other_errors',
+          refused.status === 401 && missing,
+          `zły token: ${http(refused)}; brak faktury: ${missing ? 'HTTP 404' : 'inna odpowiedź'}; limitów i 429 nie sprawdzano`,
+        );
+      } finally {
+        // Also after a break in the middle: whatever is ours goes, and what stays is named.
+        if (!swept) await sweep(false);
       }
-      // 404 for an invoice that is gone comes from the removal below.
-      gone404.clear();
-      swept = true;
-      await sweep(false);
-      const missing = gone404.size > 0;
-      run.mark(
-        'other_errors',
-        refused.status === 401 && missing,
-        `zły token: ${http(refused)}; brak faktury: ${missing ? 'HTTP 404' : 'inna odpowiedź'}; limitów i 429 nie sprawdzano`,
-      );
-    } finally {
-      // Also after a break in the middle: whatever is ours goes, and what stays is named.
-      if (!swept) await sweep(false);
-    }
+    };
+
+    // ------------------------------------------------ the program's own connector
+    // Five invented people, made by the check with its own calls. Then the connector of the program
+    // does to them what a request would make it do, through the methods `delete` and `export` call.
+    // After each step the check reads the account itself: what the connector says is not the proof.
+    const connectorPart = async (): Promise<void> => {
+      const did = (
+        resource: string,
+        operation: Operation,
+        ok: boolean,
+        on: ConnectorSeen['on'],
+        note?: string,
+      ): void => {
+        run.did(fakturowniaCapabilities, resource, operation, ok, on, note);
+      };
+      let own: Own;
+      try {
+        own = await ownConnector(
+          run,
+          {
+            type: 'fakturownia',
+            domain,
+            apiToken: `env:${PREFIX}FAKTUROWNIA_TOKEN`,
+            identity: { externalId: { column: 'id' }, email: { column: 'email' } },
+            ...(options.standInBaseUrl === undefined ? {} : { apiBase: options.standInBaseUrl }),
+          },
+          { [`${PREFIX}FAKTUROWNIA_TOKEN`]: v.FAKTUROWNIA_TOKEN ?? '' },
+          options,
+        );
+      } catch {
+        run.remarks.push(NOT_CONFIGURED_PL);
+        return;
+      }
+      run.ops = new Map();
+      const plugin = own.connector;
+      const halt = (pl: string): void => {
+        run.remarks.push(`${pl}; dalszych kroków z samym programem nie wykonano`);
+      };
+      const raw = (kind: 'clients' | 'invoices', id: number): Promise<Answer> =>
+        call({ method: 'GET', path: `/${kind}/{id}.json`, params: { id: String(id) } });
+      const copyOf = (who: SubjectIdentity): Promise<Sent<ProviderCopy>> =>
+        during(own, () => plugin.export?.(who) ?? Promise.reject(new Error('no export')));
+      const erase = (who: SubjectIdentity, dryRun: boolean): Promise<Sent<SaasOutcome>> =>
+        during(own, () => plugin.erase(who, 'delete', { dryRun }));
+      const notLinked = (o: SaasOutcome | undefined): boolean =>
+        rowsOf(o, 'invoice_not_linked').some(
+          (x) => x.state === 'unknown' && x.reason === 'not_covered',
+        );
+      const noLink = (row: Record<string, unknown>): boolean =>
+        !Object.keys(row).some((k) => /token/i.test(k));
+
+      run.cleanedUp = false;
+      let swept = false;
+      try {
+        const account = await during(own, async () => {
+          await plugin.verifyCredentials();
+          return await plugin.account?.();
+        });
+        if (account.value?.id !== `${domain}.fakturownia.pl` || writes(account.sent).length > 0) {
+          halt(`program nie potwierdził konta (${account.error ?? 'inna odpowiedź'})`);
+          return;
+        }
+        const d = await client('D');
+        const e = await client('E');
+        const f = await client('F');
+        const g = await client('G', f.email);
+        const h = await client('H');
+        if ([d, e, f, g, h].some((x) => x.id < 0)) {
+          halt('usługa nie przyjęła wymyślonego klienta');
+          return;
+        }
+        const who = (x: { email: string }, letter: string): SubjectIdentity => ({
+          externalId: `${TEST_MARK}-${run.tag}-${letter}`,
+          email: x.email,
+        });
+        await call({
+          method: 'PUT',
+          path: '/clients/{id}.json',
+          params: { id: String(e.id) },
+          idempotent: false,
+          json: { client: FA_CONTACT },
+        });
+        const billE = await issue(e, halt);
+        const billH = billE === null ? null : await issue(h, halt);
+        if (billE === null || billH === null) return;
+        // H loses her card, as a deletion in the panel would do it. Her proforma stays.
+        await call({ method: 'DELETE', path: '/clients/{id}.json', params: { id: String(h.id) } });
+        const orphan =
+          (await raw('clients', h.id)).status === 404 &&
+          obj((await raw('invoices', billH)).body).buyer_name === h.name;
+
+        // ---- D: a card without an invoice. Found by the number of the shop, copied, deleted.
+        const idD = who(d, 'd');
+        const askD = await during(own, async () => (await plugin.precheck?.(idD)) ?? []);
+        const copyD = await copyOf(idD);
+        const cardD = obj(copyD.value?.records[0]?.data);
+        const foundD =
+          askD.value?.length === 0 &&
+          copyD.value?.records.length === 1 &&
+          copyD.value.records[0]?.resource === 'client_card' &&
+          copyD.value.undecided === 0 &&
+          cardD.id === d.id;
+        did(
+          'client_card',
+          'export',
+          foundD &&
+            cardD.email === d.email &&
+            cardD.name === d.name &&
+            noLink(cardD) &&
+            writes([...askD.sent, ...copyD.sent]).length === 0,
+          'record',
+          askD.error ?? copyD.error ?? `kopia karty, zapytania programu: ${sentPl(copyD.sent)}`,
+        );
+        const planD = await erase(idD, true);
+        const stillD = await raw('clients', d.id);
+        did(
+          'client_card',
+          'search',
+          foundD &&
+            stepOf(planD.value, 'delete', 'client_card') === 1 &&
+            one(planD.value, 'client_card', 'planned', 1) &&
+            writes(planD.sent).length === 0 &&
+            obj(stillD.body).email === d.email,
+          'record',
+          planD.error ??
+            `karta znaleziona po numerze ze sklepu; na próbę niczego nie zmieniono (${sentPl(planD.sent)})`,
+        );
+        const doneD = await erase(idD, false);
+        const goneD = await raw('clients', d.id);
+        did(
+          'client_card',
+          'erase',
+          writes(doneD.sent).join() === 'DELETE /clients/{id}.json' && goneD.status === 404,
+          'record',
+          doneD.error ??
+            `karta bez faktur usunięta (${sentPl(doneD.sent)}); odczyt po usunięciu: ${http(goneD)}`,
+        );
+        did(
+          'client_card',
+          'confirm',
+          stepOf(doneD.value, 'confirm', 'client_card') === 1 &&
+            one(doneD.value, 'client_card', 'executed', 1) &&
+            goneD.status === 404,
+          'record',
+          'program sam przeczytał kartę jeszcze raz i potwierdził usunięcie',
+        );
+        did(
+          'invoice',
+          'search',
+          one(doneD.value, 'invoice', 'no_match', 0),
+          'nothing',
+          'karta bez faktur: faktur 0',
+        );
+        did(
+          'invoice_not_linked',
+          'manual',
+          notLinked(doneD.value) &&
+            copyD.value?.missingPl.includes(FA_NOT_LINKED_PL) === true &&
+            keepsOpen(plugin, doneD.value, 'invoice_not_linked', []) === true &&
+            keepsOpen(plugin, doneD.value, 'invoice_not_linked', ['invoice_not_linked']) === false,
+          'nothing',
+          'zdanie o fakturach bez karty jest w wyniku i w kopii; bez zatwierdzenia sprawa zostaje otwarta',
+        );
+        const againD = await erase(idD, false);
+        did(
+          'client_card',
+          'erase',
+          writes(againD.sent).length === 0 && one(againD.value, 'client_card', 'no_match', 0),
+          'record',
+          againD.error ?? 'drugie uruchomienie zmieniło coś albo znalazło kartę',
+        );
+
+        // ---- E: a card with a proforma. Copied with the invoice, emptied, and the invoice stays as it was.
+        const idE = who(e, 'e');
+        const beforeE = faMark((await raw('invoices', billE)).body);
+        const copyE = await copyOf(idE);
+        const bill = obj(copyE.value?.records.find((r) => r.resource === 'invoice')?.data);
+        did(
+          'invoice',
+          'export',
+          copyE.value?.records.length === 2 &&
+            bill.id === billE &&
+            bill.kind === 'proforma' &&
+            Array.isArray(bill.positions) &&
+            noLink(bill) &&
+            writes(copyE.sent).length === 0,
+          'record',
+          copyE.error ?? 'kopia: karta i faktura proforma z pozycjami, bez publicznego linku',
+        );
+        const planE = await erase(idE, true);
+        const stillE = obj((await raw('clients', e.id)).body);
+        did(
+          'client_contact',
+          'search',
+          stepOf(planE.value, 'anonymize', 'client_contact') === 1 &&
+            stepOf(planE.value, 'delete', 'client_card') === 0 &&
+            writes(planE.sent).length === 0 &&
+            stillE.phone === FA_CONTACT.phone,
+          'record',
+          planE.error ?? `na próbę niczego nie zmieniono (${sentPl(planE.sent)})`,
+        );
+        const doneE = await erase(idE, false);
+        const afterE = await raw('clients', e.id);
+        const cardE = obj(afterE.body);
+        const filledIn = ['email', ...Object.keys(FA_CONTACT)].filter((x) => !empty(cardE[x]));
+        const billAfter = await raw('invoices', billE);
+        const sameBill =
+          billAfter.status === 200 &&
+          faMark(billAfter.body) === beforeE &&
+          obj(billAfter.body).buyer_email === e.email;
+        did(
+          'client_contact',
+          'erase',
+          writes(doneE.sent).join() === 'PUT /clients/{id}.json' &&
+            afterE.status === 200 &&
+            cardE.name === e.name &&
+            filledIn.length === 0,
+          'record',
+          doneE.error ??
+            (filledIn.length > 0
+              ? `na karcie zostały pola: ${filledIn.join(', ')}`
+              : `dane kontaktowe wyczyszczone (${sentPl(doneE.sent)}); karta z nazwą została`),
+        );
+        did(
+          'client_contact',
+          'confirm',
+          stepOf(doneE.value, 'confirm', 'client_contact') === 1 &&
+            one(doneE.value, 'client_contact', 'executed', 1) &&
+            one(doneE.value, 'client_card', 'retained', 1) &&
+            sameBill,
+          'record',
+          sameBill
+            ? 'faktura po zmianie karty bez zmian'
+            : 'faktura wygląda inaczej albo jej nie ma',
+        );
+        did(
+          'invoice',
+          'search',
+          one(doneE.value, 'invoice', 'retained', 1) &&
+            doneE.value?.retained.some((r) => r.resource === 'invoice' && r.count === 1) === true &&
+            keepsOpen(plugin, doneE.value, 'invoice', ['client_card', 'invoice_not_linked']) ===
+              true &&
+            keepsOpen(plugin, doneE.value, 'invoice', ['invoice']) === false &&
+            sameBill,
+          'record',
+          'faktura policzona i zostawiona; dopóki nikt nie zatwierdził zostawienia faktur, sprawa zostaje otwarta',
+        );
+
+        // ---- F and G: two cards with one address. The address alone decides nothing.
+        const byAddress = { email: f.email };
+        const askF = await during(own, async () => (await plugin.precheck?.(byAddress)) ?? []);
+        const copyF = await copyOf(byAddress);
+        const doneF = await erase(byAddress, false);
+        const both =
+          (await raw('clients', f.id)).status === 200 &&
+          (await raw('clients', g.id)).status === 200;
+        const openF = rowsOf(doneF.value, 'client_card');
+        did(
+          'client_card',
+          'search',
+          askF.value?.length === 1 &&
+            askF.value[0]?.code === 'several_records' &&
+            copyF.value?.records.length === 0 &&
+            copyF.value.undecided === 2 &&
+            openF.length === 1 &&
+            openF[0]?.cause === 'several_records' &&
+            openF[0].count === 2 &&
+            writes([...askF.sent, ...copyF.sent, ...doneF.sent]).length === 0 &&
+            both,
+          'record',
+          askF.error ??
+            copyF.error ??
+            doneF.error ??
+            'dwie karty z jednym adresem: program zapytał człowieka i niczego nie zmienił',
+        );
+        // With the number the shop gave to F, her card goes and the other one is only counted.
+        const numberF = await erase(who(f, 'f'), false);
+        const goneF = await raw('clients', f.id);
+        const stayedG = await raw('clients', g.id);
+        const others = rowsOf(numberF.value, 'other_client');
+        did(
+          'other_client',
+          'search',
+          others.length === 1 &&
+            others[0]?.cause === 'other_records' &&
+            others[0].count === 1 &&
+            writes(numberF.sent).join() === 'DELETE /clients/{id}.json' &&
+            goneF.status === 404 &&
+            stayedG.status === 200 &&
+            obj(stayedG.body).email === f.email,
+          'record',
+          numberF.error ??
+            'po numerze ze sklepu usunięta jedna karta; druga z tym samym adresem policzona i zostawiona',
+        );
+
+        // ---- nobody: a number and an address that no card has.
+        const idX = who({ email: inventedEmail(env, `${run.tag}-x`) }, 'x');
+        const askX = await during(own, async () => (await plugin.precheck?.(idX)) ?? []);
+        const copyX = await copyOf(idX);
+        const doneX = await erase(idX, false);
+        did(
+          'client_card',
+          'search',
+          askX.value?.length === 0 &&
+            copyX.value?.records.length === 0 &&
+            copyX.value.undecided === 0 &&
+            one(doneX.value, 'client_card', 'no_match', 0) &&
+            notLinked(doneX.value) &&
+            (doneX.value?.note ?? '').startsWith('nie znaleziono karty') &&
+            writes([...askX.sent, ...copyX.sent, ...doneX.sent]).length === 0,
+          'nothing',
+          askX.error ??
+            copyX.error ??
+            doneX.error ??
+            'nieznana osoba: znaleziono kartę albo coś zmieniono',
+        );
+
+        // ---- H: a proforma whose card is gone. The connector cannot find it, and has to say so.
+        if (orphan) {
+          const doneH = await erase(who(h, 'h'), false);
+          const billAfterH = await raw('invoices', billH);
+          did(
+            'invoice_not_linked',
+            'manual',
+            notLinked(doneH.value) &&
+              one(doneH.value, 'client_card', 'no_match', 0) &&
+              rowsOf(doneH.value, 'invoice').length === 0 &&
+              writes(doneH.sent).length === 0 &&
+              keepsOpen(plugin, doneH.value, 'invoice_not_linked', []) === true &&
+              obj(billAfterH.body).buyer_name === h.name,
+            'record',
+            doneH.error ??
+              'faktura bez karty stoi z danymi nabywcy; program jej nie znalazł, powiedział o tym i zostawił sprawę otwartą',
+          );
+        } else
+          run.remarks.push(
+            'usługa nie zostawiła faktury po usunięciu klienta, więc przypadku faktury bez karty nie sprawdzono',
+          );
+        swept = true;
+        await sweep(false);
+      } finally {
+        if (!swept) await sweep(false);
+      }
+    };
+
+    if (withInvoices) await invoicePart();
+    if (withConnector && isClean(run)) await connectorPart();
     return base;
   },
 };
 
 // -------------------------------------------------------------- BaseLinker
 
+const BL_CONNECTOR = `${PREFIX}BASELINKER_CONNECTOR`;
+
 const baselinker: Check = {
   provider: 'baselinker',
   env: [`${PREFIX}BASELINKER_TOKEN`, `${PREFIX}BASELINKER_ACCOUNT`],
+  optional: [
+    {
+      env: BL_CONNECTOR,
+      pl: 'wartość yes uruchamia na tym koncie sam program: jego łącznik szuka zamówień wymyślonego adresu i robi kopię danych. Wysyła tylko trzy metody odczytu, niczego nie tworzy i nie zmienia',
+    },
+  ],
   accountPl:
     'BaseLinker (Base.com) nie udostępnia środowisk testowych i żadna metoda nie mówi, czyje jest konto. Potrzebne jest osobne, nowe konto (ma 14 dni bezpłatnego okresu testowego) i jego token API z panelu: Konto i inne, Moje konto, API; że to konto testowe, potwierdzasz sam, wpisując STONEKEEP_CONTRACT_BASELINKER_ACCOUNT=test. Uwaga: token otwiera wszystkie metody konta, także zapisujące. Sprawdzenie wysyła tylko trzy metody odczytu, szuka wymyślonego adresu i niczego nie tworzy ani nie zmienia.',
   async run(run, env, options) {
@@ -1161,6 +1768,7 @@ const baselinker: Check = {
       throw new Refused(
         `${PREFIX}BASELINKER_ACCOUNT musi mieć wartość test: tak potwierdzasz, że token jest z konta testowego`,
       );
+    const withConnector = asked(env, BL_CONNECTOR);
     const base = options.standInBaseUrl ?? 'https://api.baselinker.com';
     const post = run.client(base, () => ({ 'x-bltoken': v.BASELINKER_TOKEN ?? '' }));
     // Reading methods only. The type keeps any other name out of this function.
@@ -1192,6 +1800,59 @@ const baselinker: Check = {
     run.mark('by_email', none(byEmail), http(byEmail));
     const orders = await call('getOrders', { filter_email: email, get_unconfirmed_orders: true });
     run.mark('orders', none(orders), http(orders));
+    if (withConnector) {
+      // The program's own connector, for the same invented address. It has no call that changes anything.
+      let own: Own;
+      try {
+        own = await ownConnector(
+          run,
+          {
+            type: 'baselinker',
+            apiToken: `env:${PREFIX}BASELINKER_TOKEN`,
+            identity: { email: { column: 'email' } },
+            ...(options.standInBaseUrl === undefined ? {} : { apiBase: options.standInBaseUrl }),
+          },
+          { [`${PREFIX}BASELINKER_TOKEN`]: v.BASELINKER_TOKEN ?? '' },
+          options,
+        );
+      } catch {
+        run.remarks.push(NOT_CONFIGURED_PL);
+        return base;
+      }
+      run.ops = new Map();
+      const plugin = own.connector;
+      const login = await during(own, () => plugin.verifyCredentials());
+      const copy = await during(
+        own,
+        () => plugin.export?.({ email }) ?? Promise.reject(new Error('no export')),
+      );
+      const look = await during(own, () => plugin.erase({ email }, 'delete', { dryRun: true }));
+      const sent = [...login.sent, ...copy.sent, ...look.sent];
+      const reads = sent.length > 0 && sent.every((c) => c === 'POST /connector.php');
+      const rows = rowsOf(look.value, 'order');
+      run.did(
+        baselinkerCapabilities,
+        'order',
+        'search',
+        login.error === undefined &&
+          reads &&
+          rows.length === 1 &&
+          rows[0]?.reason === 'search_not_conclusive' &&
+          look.value?.steps.length === 0,
+        'nothing',
+        login.error ??
+          look.error ??
+          `brak zamówień wymyślonego adresu; zapytań programu: ${sent.length}, tylko odczyt`,
+      );
+      run.did(
+        baselinkerCapabilities,
+        'order',
+        'export',
+        reads && copy.value?.records.length === 0 && copy.value.undecided === 0,
+        'nothing',
+        copy.error ?? 'kopia bez zamówień',
+      );
+    }
     return base;
   },
 };
@@ -1481,14 +2142,41 @@ export async function runContractCheck(
   };
 }
 
-const beside = (run: Run): Pick<ContractResult, 'remarksPl' | 'leftPl'> => ({
+const DECLARED: Readonly<Record<string, PluginCapabilities>> = {
+  fakturownia: fakturowniaCapabilities,
+  payu: payuCapabilities,
+  baselinker: baselinkerCapabilities,
+};
+
+/** Every operation the connector implements: what it was seen to do, and the rest as not checked. */
+function everyOperation(run: Run): ConnectorSeen[] {
+  return (DECLARED[run.provider]?.resources ?? []).flatMap((r) =>
+    OPERATIONS.flatMap((operation): ConnectorSeen[] =>
+      r.operations[operation]?.implemented === true
+        ? [
+            run.ops?.get(`${r.resource}.${operation}`) ?? {
+              resource: r.resource,
+              operation,
+              result: 'not_checked',
+              on: 'nothing',
+            },
+          ]
+        : [],
+    ),
+  );
+}
+
+const beside = (run: Run): Pick<ContractResult, 'remarksPl' | 'leftPl' | 'connector'> => ({
   ...(run.remarks.length > 0 ? { remarksPl: [...run.remarks] } : {}),
   ...(run.left.length > 0 ? { leftPl: [...run.left] } : {}),
+  ...(run.ops === null ? {} : { connector: everyOperation(run) }),
 });
 
-/** 0: something was seen and nothing differs. 1: a difference, or a record was left. 2: nothing checked. */
+/** 0: something was seen and nothing differs. 1: a difference, also in what the connector did, or a record was left. 2: nothing checked. */
 export function contractExitCode(r: ContractResult): 0 | 1 | 2 {
-  if (r.assumptions.some((a) => a.result === 'differs') || r.cleanedUp === false) return 1;
+  const differs = (rows: readonly { result: Seen }[] = []): boolean =>
+    rows.some((a) => a.result === 'differs');
+  if (differs(r.assumptions) || differs(r.connector) || r.cleanedUp === false) return 1;
   return r.checked ? 0 : 2;
 }
 
@@ -1507,6 +2195,16 @@ export function contractSummaryPl(r: ContractResult): string {
       ),
     `  zgodne: ${count('seen')}, inaczej niż zakładano: ${count('differs')}, niesprawdzone: ${count('not_checked')}`,
   ];
+  if (r.connector !== undefined) {
+    const name = (o: ConnectorSeen): string => `${o.resource}.${o.operation}`;
+    lines.push('  sam program (jego łącznik) na tym koncie:');
+    for (const o of r.connector.filter((x) => x.result !== 'not_checked'))
+      lines.push(
+        `    ${o.result === 'differs' ? 'INACZEJ        ' : o.on === 'record' ? 'na wpisie      ' : 'bez wpisu      '}${name(o)}${o.note ? ` (${o.note})` : ''}`,
+      );
+    const not = r.connector.filter((x) => x.result === 'not_checked').map(name);
+    if (not.length > 0) lines.push(`    nieuruchomione: ${not.join(', ')}`);
+  }
   for (const remark of r.remarksPl ?? []) lines.push(`  uwaga: ${remark}`);
   for (const one of r.leftPl ?? []) lines.push(`  MOGŁO ZOSTAĆ U DOSTAWCY: ${one}`);
   if (r.cleanedUp === false)

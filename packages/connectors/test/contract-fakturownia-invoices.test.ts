@@ -98,7 +98,10 @@ describe('switched off', () => {
 
   it('the list of the command names the switch and what it makes', () => {
     const info = CONTRACT_CHECKS.find((c) => c.provider === 'fakturownia');
-    expect(info?.optional?.map((o) => o.env)).toEqual([`${P}FAKTUROWNIA_INVOICES`]);
+    expect(info?.optional?.map((o) => o.env)).toEqual([
+      `${P}FAKTUROWNIA_INVOICES`,
+      `${P}FAKTUROWNIA_CONNECTOR`,
+    ]);
     expect(info?.optional?.[0]?.pl).toContain('dwie wymyślone faktury proforma');
     expect(info?.optional?.[0]?.pl).not.toContain('—');
   });
