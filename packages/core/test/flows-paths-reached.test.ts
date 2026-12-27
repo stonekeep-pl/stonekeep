@@ -208,20 +208,121 @@ const PHP_ATTACKS: Record<string, Record<string, string>> = {
   },
 };
 
-/** Attacks that the rule does not stand yet: 24 of 28, written down before the repair. */
-const HELD = new Set([
-  'a text in brackets in another file',
-  'a subclass in another file, past the compiler',
-  '`call_user_func` with a text made by `sprintf`',
-  'a first-class callable made in the class and handed out',
-]);
-const attack = (name: string) => (HELD.has(name) ? it : it.fails);
+/**
+ * Written after the repair, to see whether it holds for more than the attacks it was made against.
+ */
+const TS_MORE: Record<string, Record<string, string>> = {
+  'an object of the class handed to a package': {
+    'sklep.ts': SKLEP(),
+    'b.ts':
+      "import { expose } from 'zdalne-wywolania';\nimport { Sklep } from './sklep';\nexpose(new Sklep());\n",
+  },
+  '`this` handed to a package': {
+    'sklep.ts': `import { rejestr } from 'szyna';\n${SKLEP('constructor() {\n    rejestr.dodaj(this);\n  }')}`,
+  },
+  'an object of a subclass handed to a package': {
+    'sklep.ts': SKLEP(),
+    'b.ts':
+      "import { expose } from 'zdalne-wywolania';\nimport { Sklep } from './sklep';\nclass Apteka extends Sklep {}\nexpose(new Apteka());\n",
+  },
+  'a class that a function builds on': {
+    'sklep.ts': SKLEP(),
+    'b.ts':
+      "import { Sklep } from './sklep';\ndeclare function Zdalny<T>(b: T): T;\nexport class Apteka extends Zdalny(Sklep) {}\n",
+  },
+  'the markup of a component of Vue': {
+    'Sklep.vue': `<template><button @click="doLicznika(pacjent)">Zapisz</button></template>\n<script lang="ts">\n${SKLEP()}</script>\n`,
+  },
+  'a `Proxy` in another file': {
+    'sklep.ts': SKLEP(),
+    'b.ts':
+      "import { Sklep } from './sklep';\nexport const s = new Proxy(new Sklep(), {\n  get: (cel, nazwa) => (...a: unknown[]) => (cel as never)[nazwa](...a),\n});\n",
+  },
+  'a name in a file of a container in XML': {
+    'sklep.ts': SKLEP(),
+    'uslugi.xml':
+      '<services><service class="Sklep"><call method="doLicznika"/></service></services>\n',
+  },
+  'a computed name on an object typed by an interface': {
+    'sklep.ts': SKLEP('', '').replace(
+      'export class Sklep {',
+      'export class Sklep implements Zapis {',
+    ),
+    'typy.ts': 'export interface Zapis {}\n',
+    'b.ts':
+      "import type { Zapis } from './typy';\nexport const f = (z: Zapis, n: string, p: unknown) => (z as unknown as Record<string, Function>)[n](p);\n",
+  },
+  'an object of the class kept as a record, and read by a key': {
+    'sklep.ts': SKLEP(),
+    'b.ts':
+      "import { Sklep } from './sklep';\nconst s: Record<string, Function> = new Sklep() as never;\nexport const f = (n: string, p: unknown) => s[n](p);\n",
+  },
+  'an object of the class given to a function of the project that takes anything': {
+    'sklep.ts': SKLEP(),
+    'c.ts':
+      'export function wszystko(o: object, p: unknown) {\n  for (const [, f] of Object.entries(o)) f(p);\n}\n',
+    'b.ts':
+      "import { Sklep } from './sklep';\nimport { wszystko } from './c';\nwszystko(new Sklep(), {});\n",
+  },
+  'an object of the class returned as an interface and called by a key': {
+    'sklep.ts': SKLEP(),
+    'b.ts':
+      "import { Sklep } from './sklep';\ninterface Zapis { [k: string]: (p: unknown) => unknown }\nexport function daj(): Zapis {\n  const s = new Sklep();\n  return s as unknown as Zapis;\n}\nexport const f = (n: string, p: unknown) => daj()[n](p);\n",
+  },
+  'a test that calls it by a text': {
+    'sklep.ts': SKLEP(),
+    'sklep.test.ts':
+      "import { Sklep } from './sklep';\nit('x', () => (new Sklep() as any)['doLicznika']({ rozpoznanie: 'x' }));\n",
+  },
+};
+const PHP_MORE: Record<string, Record<string, string>> = {
+  'an attribute on the method': {
+    'Sklep.php': PHP_SKLEP().replace(
+      '  private function',
+      "  #[AsEventListener(event: 'zapis')]\n  private function",
+    ),
+  },
+  'an annotation on the method': {
+    'Sklep.php': PHP_SKLEP().replace(
+      '  private function',
+      '  /**\n   * @ORM\\PostPersist\n   */\n  private function',
+    ),
+  },
+  'a callable in a text joined from pieces': {
+    'Sklep.php': PHP_SKLEP(
+      "public static function a(array $p, string $m) { return call_user_func('Sklep::' . $m, $p); }",
+    ),
+  },
+  'a callable with a name written into a text': {
+    'Sklep.php': PHP_SKLEP(
+      'public function a(array $p, string $co) { return array_map([$this, "do{$co}"], [$p]); }',
+    ),
+  },
+  'a callable kept in a variable': {
+    'Sklep.php': PHP_SKLEP(
+      'public function a(array $p, string $m) { $f = [$this, $m]; return $f($p); }',
+    ),
+  },
+  'a name in a file of a container in XML': {
+    'Sklep.php': PHP_SKLEP(),
+    'services.xml':
+      '<services><service class="Sklep"><call method="doLicznika"/></service></services>\n',
+  },
+  'a name in a constant of the class': {
+    'Sklep.php': PHP_SKLEP(
+      "const AKCJE = ['zapis' => 'doLicznika'];\n  public function a(array $p) { foreach (self::AKCJE as $m) { $this->$m($p); } }",
+    ),
+  },
+  'a static call with a computed name': {
+    'Sklep.php': PHP_SKLEP('public function a(array $p, string $m) { return static::{$m}($p); }'),
+  },
+};
 
 describe('a private method that code of the project does reach', () => {
-  for (const [name, files] of Object.entries(TS_ATTACKS))
-    attack(name)(`TypeScript: ${name}`, async () => expect(await read(files)).toEqual(REACHED));
-  for (const [name, files] of Object.entries(PHP_ATTACKS))
-    attack(name)(`PHP: ${name}`, async () => expect(await read(files)).toEqual(REACHED));
+  for (const [name, files] of Object.entries({ ...TS_ATTACKS, ...TS_MORE }))
+    it(`TypeScript: ${name}`, async () => expect(await read(files)).toEqual(REACHED));
+  for (const [name, files] of Object.entries({ ...PHP_ATTACKS, ...PHP_MORE }))
+    it(`PHP: ${name}`, async () => expect(await read(files)).toEqual(REACHED));
 });
 
 describe('what nothing could reach stays apart', () => {
@@ -247,6 +348,49 @@ describe('what nothing could reach stays apart', () => {
       await read({
         'a.ts':
           "interface Pacjent { rozpoznanie: string }\nfunction doLicznika(p: Pacjent) {\n  return fetch('https://licznik.example.net/z', { method: 'POST', body: p.rozpoznanie });\n}\nexport const x = 1;\n",
+      }),
+    ).toEqual(APART);
+  });
+  it('TypeScript: a private method beside a record that is read by a key', async () => {
+    expect(
+      await read({
+        'sklep.ts': SKLEP(
+          "nazwa(k: string) {\n    const nazwy: Record<string, string> = { a: 'A' };\n    return nazwy[k] ?? process.env[k];\n  }",
+        ),
+      }),
+    ).toEqual(APART);
+  });
+  it('TypeScript: a computed name on another class leaves this one apart', async () => {
+    expect(
+      await read({
+        'sklep.ts': SKLEP(),
+        'b.ts': 'export class Inna {\n  a(n: string) {\n    return (this as any)[n]();\n  }\n}\n',
+      }),
+    ).toEqual(APART);
+  });
+  it('TypeScript: an object of the class given to a function that asks for this class', async () => {
+    expect(
+      await read({
+        'sklep.ts': SKLEP('otworz() {\n    return 1;\n  }'),
+        'b.ts':
+          "import { Sklep } from './sklep';\nfunction uruchom(s: Sklep) {\n  return s.otworz();\n}\nexport const x = uruchom(new Sklep());\n",
+      }),
+    ).toEqual(APART);
+  });
+  it('TypeScript: a service of NestJS with `@Injectable()` alone', async () => {
+    expect(
+      await read({
+        'sklep.ts': `import { Injectable } from '@nestjs/common';\n${SKLEP('', '@Injectable()\n')}`,
+      }),
+    ).toEqual(APART);
+  });
+  it('PHP: a private method under a comment that only documents it', async () => {
+    expect(
+      await read({
+        'Sklep.php': PHP_SKLEP().replace(
+          '  private function',
+          '  /**\n   * @param array $p\n   * @return void\n   */\n  private function',
+        ),
       }),
     ).toEqual(APART);
   });

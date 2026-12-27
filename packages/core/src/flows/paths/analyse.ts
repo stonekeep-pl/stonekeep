@@ -38,6 +38,7 @@ import {
 } from './files.js';
 import { digest } from './ids.js';
 import { EditRules } from './rules.js';
+import { wordsOf, type Aside } from './unused.js';
 import { emptyProgram, type Pos } from './ir.js';
 import type { FieldRef, Taint } from './values.js';
 import { lowerPhp } from './php-front.js';
@@ -234,10 +235,12 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
     for (const file of files) coverage.unread.push({ file, reason });
   };
   let engine: Engine | undefined;
+  const aside = asideOf(root, project);
   try {
     if (project.ts.length > 0) {
       const ts = await loadTypeScript();
       const done = lowerTypeScript({
+        aside,
         sentBy: project.sentBy,
         scriptOf: new Map(
           [...project.sentBy.keys()].map((x) => [
@@ -261,7 +264,7 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
       unread(done.late, 'time');
       for (const one of done.warnings) warnings.push(one);
     }
-    const php = lowerPhp({ files: project.php, program, ...stage(READ_ALL) });
+    const php = lowerPhp({ aside, files: project.php, program, ...stage(READ_ALL) });
     unread(php.syntaxErrors, 'syntax');
     unread(php.tooDeep, 'too_deep');
     unread(php.late, 'time');
@@ -450,6 +453,50 @@ interface ProjectFiles {
   sentBy: Map<string, ReadonlyMap<number, string>>;
   coverage: PathCoverage;
   gaps: { code: string; pos: Pos }[];
+  /** Files that are not followed and may still name a function: templates, settings, tests, bundles. */
+  aside: string[];
+}
+
+/** Pictures, fonts, archives and lists of versions: nothing in them names a method to call. */
+const NO_WORDS =
+  /\.(?:png|jpe?g|gif|webp|avif|ico|bmp|svgz|pdf|zip|gz|tgz|bz2|xz|7z|rar|jar|phar|woff2?|ttf|otf|eot|mp[34]|mov|webm|wav|ogg|sqlite3?|db|exe|dll|so|dylib|wasm|map|lock|snap)$|(?:^|\/)(?:package-lock\.json|pnpm-lock\.yaml|composer\.lock|yarn\.lock)$/i;
+/** Above it a file that is no code is data, and no template or settings. */
+const MAX_ASIDE_BYTES = 1_000_000;
+
+/**
+ * What the files aside say, read when a function is about to be called unreached, and once. A file of code
+ * among them that cannot be read leaves the question open for the whole project.
+ */
+function asideOf(root: string, project: ProjectFiles): () => Aside {
+  let aside: Aside | undefined;
+  return () => {
+    if (aside) return aside;
+    const words = new Set<string>();
+    let blind = project.coverage.unread.some(
+      (u) => u.reason === 'unreadable' || u.reason === 'too_large' || u.reason === 'link',
+    );
+    for (const file of project.aside) {
+      if (NO_WORDS.test(file)) continue;
+      const isCode = isCodeFile(file) || OTHER_CODE.test(file);
+      const absolute = join(root, file);
+      try {
+        const found = statSync(absolute);
+        if (!found.isFile()) continue;
+        if (found.size > (isCode ? MAX_FILE_BYTES : MAX_ASIDE_BYTES)) {
+          if (isCode) blind = true;
+          continue;
+        }
+        const text = decodeSource(readFileSync(absolute));
+        if (text === undefined) {
+          if (isCode) blind = true;
+        } else wordsOf(text, words);
+      } catch {
+        if (isCode) blind = true;
+      }
+    }
+    aside = { words, blind };
+    return aside;
+  };
 }
 
 function readProject(
@@ -476,6 +523,7 @@ function readProject(
     sentBy: new Map(),
     coverage,
     gaps: [],
+    aside: [],
   };
   const list = (dir: string): void => {
     const inside = (rel: string): string => (dir === '' ? rel : `${dir}/${rel}`);
@@ -510,6 +558,8 @@ function readProject(
     // whether it holds code is seen when it has been parsed
     const isTypes = DECLARATIONS.test(file);
     const isJs = JS_FILE.test(file);
+    // the markup of a component calls methods of its script by their names
+    if (isComponent) out.aside.push(file);
     if (!isPhp && !isTs && !isJs) {
       const ext = OTHER_CODE.exec(file)?.[0].toLowerCase();
       if (ext !== undefined) other.set(ext, (other.get(ext) ?? 0) + 1);
@@ -519,11 +569,13 @@ function readProject(
         out.php.push({ file, text });
         out.texts.set(file, text);
       }
+      out.aside.push(file);
       continue;
     }
     const kind = skippedKind(file);
     if (kind !== undefined) {
       skip(`${kind}_file`, file);
+      out.aside.push(file);
       continue;
     }
     const source = overlay?.get(file) ?? readSource(root, file);
@@ -551,10 +603,12 @@ function readProject(
       /^\s*(?:\/\/|\/?\*+).*@generated\b/m.test(text.slice(0, 4096))
     ) {
       coverage.unread.push({ file, reason: 'generated' });
+      out.aside.push(file);
       continue;
     }
     if (isBundle(text)) {
       skip('library_file', file);
+      out.aside.push(file);
       continue;
     }
     if (isPhp) {

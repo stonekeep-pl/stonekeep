@@ -40,11 +40,13 @@ import {
   type Span,
 } from './php/ast.js';
 import { phpTextSays } from './cuts.js';
-import { unusedPhpMethods } from './unused.js';
+import { NO_ASIDE, unusedPhpMethods, type Aside } from './unused.js';
 import { parsePhp } from './php/parser.js';
 import { literalFacts, type SourceText } from './ts-front.js';
 
 export interface PhpFrontOptions {
+  /** What the files that are not followed say: see `unused.ts`. */
+  aside?: (() => Aside) | undefined;
   files: readonly SourceText[];
   program: Program;
   /** Throws when the time for this stage is up. */
@@ -128,7 +130,9 @@ export function lowerPhp(options: PhpFrontOptions): {
       else throw error;
     }
   }
-  shared.unused = unusedPhpMethods(trees);
+  // a file that was not read may name anything: then nothing counts as unreached
+  const isWhole = syntaxErrors.length + tooDeep.length + late.length === 0;
+  if (isWhole) shared.unused = unusedPhpMethods(trees, options.aside ?? NO_ASIDE);
   for (const l of parsed) {
     if (options.isLate(1)) {
       late.push(l.file);
