@@ -11,7 +11,7 @@ import { settledLanguage, typed, unexpected } from './hint.js';
 import { parseProblemPl, polishOnlyProblem } from './usage-pl.js';
 import type { Io } from './index.js';
 import { resultProblem, saveResult } from './save-result.js';
-import { collect, isMissing } from './stats/model.js';
+import { collect, isMissing, type Statistics } from './stats/model.js';
 import { GENERATOR, renderStatisticsHtml } from './stats/page.js';
 
 const HELP = `stonekeep statystyki: strona z liczbami o pracy programu (alias: stats)
@@ -66,6 +66,66 @@ function today(io: Io): string {
   return dateInZone(new Date(Number(seconds) * 1000).toISOString());
 }
 
+/** What decides which numbers are counted: the same for the page, for `--json` and for `panel wyslij`. */
+export interface StatisticsChoice {
+  miesiace: string;
+  zmiany?: string | undefined;
+  'limit-czasu': string;
+  przeglady: string;
+  wnioski: string;
+}
+export const STATISTICS_DEFAULTS: StatisticsChoice = {
+  miesiace: '12',
+  'limit-czasu': '600',
+  przeglady: 'stonekeep-przeglady',
+  wnioski: 'stonekeep-wnioski',
+};
+
+function checkFolders(values: StatisticsChoice): void {
+  if (!/^[\w.-]+(?:\/[\w.-]+)*$/.test(values.przeglady) || values.przeglady.includes('..'))
+    throw new StonekeepError(
+      'CONFIG',
+      '--przeglady to nazwa folderu wewnątrz projektu, np. stonekeep-przeglady',
+    );
+  if (!/^[\w.-]+(?:\/[\w.-]+)*$/.test(values.wnioski) || values.wnioski.includes('..'))
+    throw new StonekeepError(
+      'CONFIG',
+      '--wnioski to nazwa folderu wewnątrz projektu, np. stonekeep-wnioski',
+    );
+}
+
+/**
+ * The numbers of these project folders and their JSON text, exactly as `statystyki --json` prints it.
+ * `panel wyslij` sends this text and nothing else, so there is one place that makes it.
+ */
+export async function statisticsJson(
+  roots: readonly string[],
+  values: StatisticsChoice,
+  io: Io,
+): Promise<{ stats: Statistics; json: string }> {
+  const number = (name: 'miesiace' | 'zmiany' | 'limit-czasu', min: number, max: number) => {
+    const given = values[name] ?? '';
+    const n = Number(given);
+    if (!/^\d{1,5}$/.test(given) || n < min || n > max)
+      throw new StonekeepError('CONFIG', `--${name} wymaga liczby od ${min} do ${max}`);
+    return n;
+  };
+  checkFolders(values);
+  const timed = (io.env['SOURCE_DATE_EPOCH'] ?? '') === '';
+  const stats = await collect([...roots], {
+    today: today(io),
+    windowMonths: number('miesiace', 1, 36),
+    ...(values.zmiany !== undefined && { maxChanges: number('zmiany', 0, 2000) }),
+    progress: (line) => io.stderr(`statystyki: ${printableText(line)}\n`),
+    seconds: number('limit-czasu', 1, 3600),
+    reviewsFolder: values.przeglady,
+    requestsFolder: values.wnioski,
+    timed,
+    warn: (line) => io.stderr(`uwaga: ${printableText(line)}\n`),
+  });
+  return { stats, json: `${printableText(JSON.stringify(stats, null, 2))}\n` };
+}
+
 export async function runStatisticsCommand(args: readonly string[], io: Io): Promise<number> {
   const fail = (message: string): number => {
     io.stderr(`error: ${typed(message, io.env)}\n`);
@@ -88,23 +148,13 @@ export async function runStatisticsCommand(args: readonly string[], io: Io): Pro
   }
   const language = polishOnlyProblem('statystyki', values.lang);
   if (language !== undefined) return fail(language);
-  const number = (name: 'miesiace' | 'zmiany' | 'limit-czasu', min: number, max: number) => {
-    const given = values[name] ?? '';
-    const n = Number(given);
-    if (!/^\d{1,5}$/.test(given) || n < min || n > max)
-      throw new StonekeepError('CONFIG', `--${name} wymaga liczby od ${min} do ${max}`);
-    return n;
-  };
   try {
     const roots = (positionals.length === 0 ? ['.'] : positionals).map((p) => resolve(io.cwd, p));
     for (const root of roots)
       if (!statSync(root, { throwIfNoEntry: false })?.isDirectory())
         return fail(`nie ma takiego folderu projektu: ${root}`);
     if (new Set(roots).size !== roots.length) return fail('ten sam folder podano dwa razy');
-    if (!/^[\w.-]+(?:\/[\w.-]+)*$/.test(values.przeglady) || values.przeglady.includes('..'))
-      return fail('--przeglady to nazwa folderu wewnątrz projektu, np. stonekeep-przeglady');
-    if (!/^[\w.-]+(?:\/[\w.-]+)*$/.test(values.wnioski) || values.wnioski.includes('..'))
-      return fail('--wnioski to nazwa folderu wewnątrz projektu, np. stonekeep-wnioski');
+    checkFolders(values);
     let jsonFile: string | undefined;
     if (values.zapisz !== undefined) {
       if (!values.zapisz.startsWith('json=') || values.zapisz.length === 5)
@@ -129,20 +179,8 @@ export async function runStatisticsCommand(args: readonly string[], io: Io): Pro
           `${out} już istnieje i nie jest stroną tego polecenia. Podaj inny plik: -o <plik.html>`,
         );
     }
-    const timed = (io.env['SOURCE_DATE_EPOCH'] ?? '') === '';
     const started = Date.now();
-    const stats = await collect(roots, {
-      today: today(io),
-      windowMonths: number('miesiace', 1, 36),
-      ...(values.zmiany !== undefined && { maxChanges: number('zmiany', 0, 2000) }),
-      progress: (line) => io.stderr(`statystyki: ${printableText(line)}\n`),
-      seconds: number('limit-czasu', 1, 3600),
-      reviewsFolder: values.przeglady,
-      requestsFolder: values.wnioski,
-      timed,
-      warn: (line) => io.stderr(`uwaga: ${printableText(line)}\n`),
-    });
-    const json = `${printableText(JSON.stringify(stats, null, 2))}\n`;
+    const { stats, json } = await statisticsJson(roots, values, io);
     if (jsonFile !== undefined) saveResult(io.cwd, jsonFile, json);
     if (writesPage) saveResult(io.cwd, out, renderStatisticsHtml(stats));
     if (values.json) io.stdout(json);

@@ -1,7 +1,8 @@
 /**
- * `stonekeep panel`: one file for the agency panel, and the answers of the controller back from it. A person
- * carries the files: nothing is sent, and the panel never writes into a repository. The reports go into
- * the file byte for byte, with the signature that `report sign` makes.
+ * `stonekeep panel`: one file for the agency panel, and the answers of the controller back from it. These
+ * two commands open no connection: a person carries the files, or sends them with the commands of
+ * `panel-polaczenie.ts`, which are loaded only when one of them is typed. The panel never writes into a
+ * repository. The reports go into the file byte for byte, with the signature that `report sign` makes.
  */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -42,7 +43,12 @@ import { signReport } from './signing-commands.js';
 
 const HELP = `stonekeep panel: pliki dla panelu agencji i odpowiedzi z panelu
 
-Polecenie niczego nie wysyła. Plik przenosi człowiek, a panel nie zapisuje niczego w repozytorium.
+Polecenia plik i odpowiedzi <plik> niczego nie wysyłają i nie łączą się z siecią. Plik przenosisz ręcznie
+albo wysyłasz osobnym poleceniem: stonekeep panel wyslij <plik>, po jednorazowym stonekeep panel polacz.
+Panel nie zapisuje niczego w repozytorium.
+
+Bezpośrednie połączenie z panelem (polacz, wyslij, stan, odpowiedzi --pobierz, automat, rozlacz):
+  stonekeep panel polacz --help
 
 Plik do panelu:
   stonekeep panel plik --type sprawa  --project <p> --report <raport.json> --status <ocena.json> --folder <raport sprawy> --person <plik> -o <plik.json>
@@ -60,7 +66,7 @@ Opcje:
   --technical <folder>     Szczegóły dla programistów z polecenia stonekeep wydanie
   --person <plik>          Dane osoby, po jednej wartości w wierszu: e-mail, imię i nazwisko, numer klienta.
                            Plik zostaje na tym komputerze. Służy do sprawdzenia, czy nic z niego nie trafia do panelu
-  -o, --out <plik>         Plik, który przeniesiesz do panelu
+  -o, --out <plik>         Plik dla panelu: przeniesiesz go ręcznie albo wyślesz (panel wyslij <plik>)
   --key <plik>             Podpisz kluczem z polecenia stonekeep report keygen
   --passphrase-env <VAR>   Zmienna środowiskowa z hasłem klucza
   --policy <plik>          Plik z decyzjami o polach (domyślnie ${POLICY_FILENAME})
@@ -423,7 +429,9 @@ function toPanel(flags: Flags, io: Io): number {
         ? 'Plik nie ma podpisu. Panel pokaże go albo odrzuci, ale sprawy nim nie zamknie: do tego potrzebny jest --key i odcisk klucza zapisany w projekcie.\n'
         : 'Plik jest podpisany. Odcisk klucza przekaż agencji innym kanałem niż plik.\n' +
           'Podpis mówi, kto podpisał te pliki. Nie mówi, że nikt nie zmienił ich wcześniej.\n') +
-      'Niczego nie wysłano: zaimportuj plik w panelu.\n',
+      (typ === 'sprawa'
+        ? 'Niczego nie wysłano: dodaj plik ręcznie w panelu, na stronie wniosku, którego dotyczy.\n'
+        : `Niczego nie wysłano: zaimportuj plik w panelu albo wyślij go poleceniem stonekeep panel wyslij ${output}\n`),
   );
   io.stderr(
     'Uwaga: program szuka adresów e-mail, długich numerów i wartości z pliku --person. Nazwisko znajdzie też w odmianie. Nie rozpozna innych osób, zdrobnień, przezwisk ani liczb zapisanych słowami. Przeczytaj plik, zanim go przekażesz.\n',
@@ -639,7 +647,22 @@ function fromPanel(file: string, flags: Flags, io: Io): number {
   return stopped + unanswered.length > 0 ? 1 : 0;
 }
 
-export function runPanelCommand(args: readonly string[], io: Io): number {
+/** The first word that is no option: the command, also when an option stands before it. */
+const CONNECTION = new Set(['polacz', 'wyslij', 'stan', 'automat', 'rozlacz']);
+
+export function runPanelCommand(args: readonly string[], io: Io): number | Promise<number> {
+  const named = args.find((a) => !a.startsWith('-'));
+  const connection =
+    named !== undefined && CONNECTION.has(named)
+      ? named
+      : named === 'odpowiedzi' && args.includes('--pobierz')
+        ? named
+        : undefined;
+  // only these load the commands of the connection; `plik` and `odpowiedzi <plik>` never do
+  if (connection !== undefined && args[0] === connection)
+    return import('./panel-polaczenie.js').then((m) =>
+      m.runConnectionCommand(connection as Parameters<typeof m.runConnectionCommand>[0], args, io),
+    );
   try {
     const { values, positionals } = parse(args);
     const [what, file, ...rest] = positionals;
@@ -652,7 +675,7 @@ export function runPanelCommand(args: readonly string[], io: Io): number {
       return fromPanel(file, values, io);
     throw new StonekeepError(
       'CONFIG',
-      'Podaj: plik albo odpowiedzi <plik.json>. Zobacz: stonekeep panel --help',
+      'Podaj, co zrobić: plik, odpowiedzi <plik.json>, polacz, wyslij, stan, automat albo rozlacz. Zobacz: stonekeep panel --help',
     );
   } catch (error) {
     io.stderr(`error: ${typed(errorMessage(error), io.env)}\n`);
