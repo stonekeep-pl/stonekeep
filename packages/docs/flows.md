@@ -240,12 +240,19 @@ Numerem jest tu pole o kategorii telefonu albo o nazwie takiej jak `telefon`, `p
 Z adresu e-mail sama domena (`email.split('@')[1]`, `substr(strrchr($e, '@'), 1)`, `explode('@', $e)[1]`,
 `const [, domena] = email.split('@')`, `replace(/^.*@/, '')`) nie jest danymi osoby i raport o niej milczy. Część
 przed `@` (`split('@')[0]`) to nadal osoba. Stonekeep nie sprawdza, czy domena nie jest prywatna (`jan-kowalski.pl`).
+W Pythonie tak samo: `email.split("@")[1]` i `[-1]`, `rsplit`, `partition("@")[2]`, `email[email.index("@") + 1:]`,
+`re.sub(r"^.*@", "", email)`, a maskę ocenia się po tym, co zostaje (`tel[2:]` to cała wartość, `tel[-3:]` to maska,
+`re.sub(r"\d", "*", tel)` nie zostawia nic).
 
 **Kod, który się nie wykona.** Stonekeep pomija gałąź pod stałą, która w kodzie ma jedną wartość: `const WLACZONE =
 false` w tym samym pliku albo zaimportowana, pole `Object.freeze({ … })` i `{ … } as const`, `const X = false`,
 `define('X', false)` i stała klasy w PHP. Nie pomija niczego, co może się zmienić bez zmiany kodu: zmiennej
 środowiskowej, ustawienia z pliku albo bazy, `let`, pola zwykłego obiektu, stałych serwera takich jak `WP_DEBUG`. Kod
 po `return` i `throw` też się nie wykona. Gdy ktoś zmieni stałą na `true`, ścieżki spod niej są dla `pr` nowe.
+Python nie ma stałych, więc za stałą uchodzi tu tylko nazwa pisana wielkimi literami, której plik nadaje wartość raz,
+na najwyższym poziomie, i której żadna funkcja nie zmienia przez `global`. Plik ustawień (`settings.py`, `config.py`
+i podobne) oraz nazwy takie jak `DEBUG` nigdy stałą nie są. Wartości wpisanej z innego pliku (`modul.FLAGA = True`)
+Stonekeep nie widzi.
 
 **Funkcje, których nic nie wywołuje.** Funkcja modułu, która nie jest eksportowana i której nazwy nic w pliku nie
 używa, oraz metoda prywatna, której klasa nigdzie nie używa, mają w raporcie osobną część: „W funkcjach, których nic
@@ -258,6 +265,10 @@ też metody z dekoratorem, metody o nazwach, które woła framework (`ngOnInit`,
 metody magiczne PHP, wszystkie metody prywatne w pliku, w którym nazwa metody powstaje w trakcie działania
 (`$this->$nazwa()`, `call_user_func`, `__call`, refleksja, `this[nazwa]()`), funkcje zwykłego skryptu strony
 i wszystkie funkcje PHP poza klasami.
+W Pythonie każdą funkcję modułu da się zaimportować, więc osobno trafiają tylko funkcje i metody o nazwie zaczynającej
+się od podkreślenia (`_wyslij`), bez dekoratora, których nazwa nie stoi w żadnym pliku Pythona w projekcie, także
+w tekście i w komentarzu. Plik, który sięga po nazwy przez `getattr`, `globals()` albo `eval`, zachowuje wszystkie
+swoje funkcje jako używane. Nazwy w plikach innych niż Python (YAML, szablony) Stonekeep tu nie czyta.
 
 ## Gdzie kończy się to, co da się ustalić
 

@@ -14,6 +14,36 @@ and the audit stand on them, there is a connector for BaseLinker, and one page c
   had nothing to read either. A schema without a map, a named map that is not there and a change that takes the schema
   or the map away still get no green result.
 
+### Python is read: the code and the schemas
+
+- **`flows` and `pr` read Python** with a lexer and a parser of our own: no Python is run and none has to be
+  installed, there is no new dependency. Sources: Django ORM, SQLAlchemy, SQLModel, SQL written in the code for
+  psycopg, sqlite3 and MySQL drivers, requests of Flask, FastAPI and Django, Django forms and DRF serializers. Sinks:
+  `logging`, `print`, structlog, loguru, `requests`, `httpx`, `aiohttp`, `urllib`, OpenAI, Anthropic, Google,
+  LangChain, `smtplib` and Django mail, `boto3`, files, ORM writes and `INSERT`/`UPDATE` in a query text. A package
+  that is not known gives a question about the recipient, never a stop. A Python file that cannot be read is named as
+  unread; a changed Python file is no longer listed as "a language that is not read". `flows --popraw` proposes no
+  edit in Python.
+- **The scan reads Django, SQLAlchemy, SQLModel and Alembic**: models (`db_table`, `db_column`, abstract parents,
+  `Column`, `Mapped`, Flask-SQLAlchemy, `Table(…)`, plain parent classes with columns) and migrations (Django
+  operations per app in the order of the file names, Alembic `upgrade()` in the order of `down_revision`). A table
+  that a model defines is taken from the model. `RunSQL`, `RunPython`, `op.execute` and a name made at run time
+  are listed under "not checked". A project with only `models.py` is no longer told that no schema was read and
+  to export it with `manage.py sqlmigrate`. The database commands do not take such fields from the map and say so,
+  as for Doctrine.
+- **The rules against false alarms hold for Python**: a branch under a constant in capitals that the file sets once,
+  a private function (`_name`) that nothing names, the domain of an address, a mask judged by what stays, an own
+  service at an inner address. See [flows.md](packages/docs/flows.md#co-jest-śledzone).
+- **Measured** on invented shop projects only: a held-out set written before the front end, at first sight 74 of 80
+  paths with no false one (precision 1.00, recall 0.93); four of the six misses are the address a mail is sent to,
+  which is not counted as data given away in any language. In `pnpm eval:pr` the three changes in Python are now
+  stopped; before, the file was only named. What is not read is in
+  [not-covered.md](packages/docs/not-covered.md) and [flows.md](packages/docs/flows.md); the numbers are in
+  [`packages/core/eval/flows/README.md`](packages/core/eval/flows/README.md#python). The names of PyPI packages were
+  written from memory and not compared with the index.
+- **The lean start grows**: a scan loads six more files (the reader of Python schemas and its parser), because the
+  scanner is synchronous. The front end of the code analysis is loaded only for a project that has Python.
+
 ### Scan: more schemas are read
 
 - **Laravel migrations**: `Schema::create` and `Schema::table` with column methods, `comment()`, keys, `foreignId`,
