@@ -41,6 +41,14 @@
  *   an answer of the survey that needs review                  -> its own count, words of ankieta status [D1]
  *   an assessment or an audit that cannot be read              -> "brak danych" and a thing to do        [B1]
  *   an assessment without a risk, stale answers                -> no zero (reach: 5 and 6)
+ *   an audit with no open action but points without an answer  -> "9 z 22 punktów", not a zero           [I2]
+ *   a survey nobody answered                                   -> "1 z 20 pytań ankiety z odpowiedzią"   [D1]
+ * AND ACROSS THE CELLS
+ *   an exception that has ended, its way still in the code     -> the way counts, once, with both facts  [H1]
+ *   an exception that ends today / for a way that is gone      -> holds today / a leftover in the rules  [H2-H4]
+ *   twelve answers that one change made stale                  -> one matter of size 12                  [I1]
+ *   nothing waits, but the code could not be judged            -> "nie wiadomo", not a zero              [I2]
+ *   a period without any change                                -> "nie było zmian", not 0 of 0           [A1]
  */
 import { execFileSync } from 'node:child_process';
 import {
@@ -271,6 +279,8 @@ describe('A. what stands in the code of today against the rules of today', () =>
     const { s, page } = await count(p.dir);
     // nothing was stopped as a change: there is one version and no change at all
     expect(stopped(s)).toBe(0);
+    expect(read(cell(page, 'k-zmiany'))).toContain('nie było zmian');
+    expect(cell(page, 'k-zmiany')).not.toContain('class="wielka"');
     expect(standing(s).items).toMatchObject([
       {
         fieldId: 'users.telefon',
@@ -288,15 +298,15 @@ describe('A. what stands in the code of today against the rules of today', () =>
     expect(g?.level).toBe('now');
     expect(g?.command).toBe('stonekeep pr --base HEAD');
     // the first screen: the thing is counted, and the cell of changes says both numbers apart
-    expect(read(cell(page, 'k-teraz'))).toContain('1rzecz w kodzie wbrew zasadom');
+    expect(read(cell(page, 'k-teraz'))).toContain('1miejsce w kodzie łamie zakaz z zasad projektu');
     const changes = read(cell(page, 'k-zmiany'));
     expect(changes).toContain(
-      'Dziś w kodzie wbrew zasadom, bez decyzji: 1, w tym spoza policzonych zmian: 1.',
+      'Dziś w kodzie bez decyzji: 1 (zakaz projektu), w tym spoza policzonych zmian: 1.',
     );
     expect(read(section(page, 2))).toContain(
-      'W dzisiejszym kodzie wbrew zasadom, bez zapisanej decyzji: 1 (od początku historii: 1). To cały dzisiejszy kod, nie tylko policzone zmiany.',
+      'W dzisiejszym kodzie, bez zapisanej decyzji: 1 (od początku historii: 1). Wbrew zakazowi z zasad projektu: 1. Wbrew wbudowanej regule programu dla danych o dużej wadze: 0. To cały dzisiejszy kod, nie tylko policzone zmiany.',
     );
-    expect(read(section(page, 2))).toContain('Dziś. W dzisiejszym kodzie wbrew zasadom');
+    expect(read(section(page, 2))).toContain('Dziś. W dzisiejszym kodzie, bez zapisanej decyzji');
     // the assistant is a recipient as before
     expect(s.recipients).toMatchObject([{ name: 'Asystent Fala' }]);
     // the printed command names the ban
@@ -318,10 +328,10 @@ describe('A. what stands in the code of today against the rules of today', () =>
     expect(standing(s).items[0]?.since).toBeUndefined();
     expect(group(s, 'against-rules')?.items[0]?.text).toContain('(starsze niż policzony okres)');
     expect(read(cell(page, 'k-zmiany'))).toContain(
-      'bez decyzji: 1, w tym spoza policzonych zmian: 1.',
+      'bez decyzji: 1 (zakaz projektu), w tym spoza policzonych zmian: 1.',
     );
     expect(read(section(page, 2))).toContain('(starsze niż policzony okres: 1)');
-    expect(read(cell(page, 'k-teraz'))).toContain('1rzecz w kodzie wbrew zasadom');
+    expect(read(cell(page, 'k-teraz'))).toContain('1miejsce w kodzie');
   }, 120_000);
 
   it('A3 grave data to an outside recipient without a decision, in a project without rules', async () => {
@@ -334,9 +344,9 @@ describe('A. what stands in the code of today against the rules of today', () =>
     ]);
     const g = group(s, 'against-rules');
     expect(g?.items[0]?.text).toContain(
-      'dane tej wagi trafiają do zewnętrznego odbiorcy bez zapisanej decyzji',
+      'wbudowana reguła programu: dane tej wagi nie wychodzą do zewnętrznego odbiorcy bez zapisanej decyzji',
     );
-    expect(read(cell(page, 'k-teraz'))).toContain('1rzecz w kodzie wbrew zasadom');
+    expect(read(cell(page, 'k-teraz'))).toContain('1miejsce w kodzie');
   }, 120_000);
 
   it('A4 stopped as a change and still in the code is one thing, with the day of the change', async () => {
@@ -360,7 +370,9 @@ describe('A. what stands in the code of today against the rules of today', () =>
     expect(g?.command).toMatch(/^stonekeep pr --base [0-9a-f]{7,}$/);
     const pr = await run((g?.command ?? '').split(' ').slice(1), p.dir);
     expect(pr.code).toBe(1);
-    expect(read(cell(page, 'k-zmiany'))).toContain('Dziś w kodzie wbrew zasadom, bez decyzji: 1.');
+    expect(read(cell(page, 'k-zmiany'))).toContain(
+      'Dziś w kodzie bez decyzji: 1 (zakaz projektu).',
+    );
     const now = s.periods.find((x) => x.key === 'all');
     expect(now).toBeDefined();
   }, 120_000);
@@ -443,7 +455,7 @@ fields:
     const { s, page } = await count(p.dir);
     expect(s.standing).toMatchObject({ missing: true });
     const first = read(cell(page, 'k-teraz'));
-    expect(first).toContain('Bez rzeczy, które stoją w kodzie wbrew zasadom: brak danych, bo');
+    expect(first).toContain('Bez miejsc w kodzie, które łamią zakaz albo regułę: brak danych, bo');
     expect(first).not.toContain('policzono tylko wśród zmian');
   }, 120_000);
 
@@ -457,9 +469,9 @@ fields:
       data.projects.map((x) => (isMissing(x.standing) ? -1 : x.standing.items.length)),
     ).toEqual([1, 0]);
     expect(read(cell(page, 'k-zmiany', 'all'))).toContain(
-      'bez decyzji: 1, w tym spoza policzonych zmian: 1.',
+      'bez decyzji: 1 (zakaz projektu), w tym spoza policzonych zmian: 1.',
     );
-    expect(read(cell(page, 'k-teraz', 'all'))).toContain('1rzecz w kodzie wbrew zasadom');
+    expect(read(cell(page, 'k-teraz', 'all'))).toContain('1miejsce w kodzie');
   }, 180_000);
 });
 
@@ -642,7 +654,7 @@ fields:
       expect(read(cell(page, 'k-teraz')), name).toContain('Kodu program nie czytał');
       // the zero of the cell of changes does not stand alone either
       expect(read(cell(page, 'k-zmiany')), name).toContain(
-        'Dziś w kodzie wbrew zasadom, bez decyzji: 0. Kodu nie czytano.',
+        'Dziś w kodzie bez decyzji: 0. Kodu nie czytano.',
       );
     }
   }, 180_000);
@@ -692,7 +704,7 @@ describe('D. survey: the words and counts of ankieta status', () => {
     const q = s.survey;
     expect(q.withEvidence + q.partial + q.withoutEvidence + q.needsReview + q.unanswered).toBe(20);
     expect(read(cell(page, 'k-ryzyko'))).toContain(
-      `${q.withEvidence}ankieta: potwierdzone; częściowo: ${q.partial}; brak dowodu: ${q.withoutEvidence}; wymaga przeglądu: ${q.needsReview}; bez oceny: ${q.unanswered}; pytań: 20`,
+      `${20 - q.unanswered} z 20pytań ankiety z odpowiedzią; potwierdzone: ${q.withEvidence}; częściowo: ${q.partial}; brak dowodu: ${q.withoutEvidence}; wymaga przeglądu: ${q.needsReview}`,
     );
     const six = read(section(page, 6));
     for (const word of ['potwierdzone', 'brak dowodu', 'wymaga przeglądu', 'bez oceny'])
@@ -781,8 +793,17 @@ ${extra}    recipients: []
     expect(read(section(page, 1))).toContain(
       '1 pole szczególnej kategorii (art. 9), poza polami z celem w rejestrze czynności: orders.alergie_klienta: czynność „Realizacja zamówień” obejmuje tabelę, ale nie wymienia tego pola i nie podaje wyjątku z art. 9 ust. 2',
     );
-    expect(read(cell(page, 'k-teraz'))).toContain(
-      `w tym ${others.length} z celem w rejestrze czynności; pola art. 9 bez pełnego wpisu w rejestrze: 1`,
+    // the first screen: two matters, each with its size, and Art. 9 never inside the other
+    const first = read(cell(page, 'k-teraz'));
+    expect(first).toContain(
+      `cel do przepisania z rejestru czynności: ${others.length} ${others.length === 1 ? 'pole' : 'pola'}`,
+    );
+    expect(first).toContain('dane wrażliwe (art. 9) do opisania w rejestrze czynności: 1 pole');
+    expect(g?.matters).toEqual(
+      expect.arrayContaining([
+        { text: expect.stringContaining('cel do przepisania') as string, size: others.length },
+        { text: expect.stringContaining('art. 9') as string, size: 1 },
+      ]),
     );
     // the cell of data counts only the other fields as having their purpose in the record
     const data = read(cell(page, 'k-dane'));
@@ -873,4 +894,207 @@ describe('G. the commands the page prints', () => {
     expect(yes.code).toBe(0);
     expect(existsSync(join(work, 'jest', 'wynik.json'))).toBe(true);
   }, 180_000);
+});
+
+const exception = (more: { field?: string; recipient?: string; on: string }): string =>
+  `${RULES}exceptions:
+  - rule: kontakt-nie-do-ai
+    field: ${more.field ?? 'users.telefon'}
+    recipient: ${more.recipient ?? 'Asystent Fala'}
+    owner: właścicielka sklepu
+    reason: pilotaż na podstawie umowy
+    expiresOn: ${more.on}
+`;
+
+describe('H. an exception that has ended is no decision', () => {
+  it('H1 ended three weeks ago, the way still in the code: one thing, with both facts', async () => {
+    const p = await shop('koniec', { rules: exception({ on: '2026-12-01' }) });
+    p.commit('2026-10-01', 'import kodu');
+    const { s, page } = await count(p.dir);
+    expect(standing(s).items).toMatchObject([
+      {
+        fieldId: 'users.telefon',
+        recipient: 'Asystent Fala',
+        why: 'ban',
+        exception: {
+          field: 'users.telefon',
+          endedOn: '2026-12-01',
+          owner: 'właścicielka sklepu',
+        },
+      },
+    ]);
+    // one thing to do, not two: the ended exception is said in the thing itself
+    expect(group(s, 'exception-ended')).toBeUndefined();
+    expect(group(s, 'exception-leftover')).toBeUndefined();
+    const g = group(s, 'against-rules');
+    expect(g?.items).toHaveLength(1);
+    expect(g?.items[0]?.text).toContain('kontakt-nie-do-ai');
+    expect(g?.items[0]?.text).toContain('wyjątek od tej zasady skończył się 1 grudnia 2026');
+    expect(g?.items[0]).toMatchObject({ ended: '2026-12-01', owner: 'właścicielka sklepu' });
+    const now = read(cell(page, 'k-teraz'));
+    expect(now).toContain('2sprawy czekają na człowieka (pozycji na liście: 4)');
+    expect(now).toContain('1miejsce w kodzie łamie zakaz z zasad projektu');
+    expect(now).toContain('wyjątek skończył się 1 grudnia 2026');
+    expect(now).not.toContain('wyjątek po terminie');
+    expect(read(cell(page, 'k-zmiany'))).toContain('Dziś w kodzie bez decyzji: 1 (zakaz projektu)');
+    expect(read(section(page, 2))).toContain(
+      'W tym po wyjątku, który się skończył albo niczego już nie obejmuje: 1.',
+    );
+    // and pr stops it, as the page says
+    const pr = await run(['pr', '--base', 'HEAD', '--today', TODAY], p.dir);
+    expect(pr.code).not.toBe(0);
+  }, 180_000);
+
+  it('H2 an exception that ends today still holds: nothing stands, and it is said as ending', async () => {
+    const p = await shop('dzis', { rules: exception({ on: TODAY }) });
+    p.commit('2026-10-01', 'import kodu');
+    const { s } = await count(p.dir);
+    expect(standing(s).items).toEqual([]);
+    expect(group(s, 'against-rules')).toBeUndefined();
+    expect(group(s, 'exception-ended')).toBeUndefined();
+    expect(group(s, 'exception-soon')?.items).toHaveLength(1);
+    // the day after, it is over
+    const after = await count(p.dir, { today: '2026-12-23' });
+    expect(standing(after.s).items).toHaveLength(1);
+    expect(standing(after.s).items[0]?.exception?.endedOn).toBe(TODAY);
+    expect(group(after.s, 'exception-ended')).toBeUndefined();
+  }, 180_000);
+
+  it('H3 an exception for another recipient or a field that is gone covers nothing: one thing each', async () => {
+    const other = await shop('odbiorca', {
+      rules: exception({ recipient: 'Asystent Dawny', on: '2026-12-01' }),
+    });
+    other.commit('2026-10-01', 'import kodu');
+    const a = await count(other.dir);
+    expect(standing(a.s).items).toHaveLength(1);
+    expect(standing(a.s).items[0]?.exception).toBeUndefined();
+    expect(group(a.s, 'against-rules')?.items).toHaveLength(1);
+    // the exception that is over names a way the code does not have: a leftover, once
+    expect(group(a.s, 'exception-ended')).toBeUndefined();
+    expect(group(a.s, 'exception-leftover')?.items.map((i) => i.text)).toEqual([
+      'users.telefon → Asystent Dawny',
+    ]);
+
+    const renamed = await shop('pole', {
+      rules: exception({ field: 'users.phone', on: '2027-03-31' }),
+    });
+    renamed.commit('2026-10-01', 'import kodu');
+    const b = await count(renamed.dir);
+    expect(standing(b.s).items).toHaveLength(1);
+    expect(group(b.s, 'against-rules')?.items).toHaveLength(1);
+    expect(group(b.s, 'against-rules')?.items[0]?.text).toContain('kontakt-nie-do-ai');
+    expect(group(b.s, 'exception-ended')).toBeUndefined();
+  }, 240_000);
+
+  it('H4 an ended exception for a way that is no longer in the code is a leftover in the rules', async () => {
+    const p = await shop('pozostalosc', { ai: false, rules: exception({ on: '2026-12-01' }) });
+    p.commit('2026-10-01', 'import kodu');
+    const { s, page } = await count(p.dir);
+    expect(standing(s).items).toEqual([]);
+    expect(group(s, 'against-rules')).toBeUndefined();
+    expect(group(s, 'exception-ended')).toBeUndefined();
+    const g = group(s, 'exception-leftover');
+    expect(g?.items).toMatchObject([{ text: 'users.telefon → Asystent Fala', due: '2026-12-01' }]);
+    expect(g?.next).toContain('usuń wyjątek z stonekeep.change-policy.yaml');
+    expect(read(cell(page, 'k-zmiany'))).toContain('Dziś w kodzie bez decyzji: 0');
+    expect(read(cell(page, 'k-teraz'))).toContain('1wyjątek po terminie do usunięcia z zasad');
+  }, 180_000);
+});
+
+describe('I. matters, not items, and no big zero where nobody looked', () => {
+  /** A project without git: counted in a blink, and its facts can be set by hand. */
+  async function bare() {
+    const p = project('goly');
+    p.write('stonekeep.config.json', CONFIG);
+    p.write('db/001.sql', SCHEMA);
+    p.write('src/modele.ts', MODELS);
+    await p.scan();
+    return count(p.dir);
+  }
+  const things = (n: number, text: string, cause?: string) =>
+    Array.from({ length: n }, (_, i) => ({ text: `${text} ${i + 1}`, ...(cause && { cause }) }));
+
+  it('I1 what one person settles in one go is one matter, with its size beside it', async () => {
+    const { data, s } = await bare();
+    // the real project first: every group carries its matters, and their sizes are its items
+    if (isMissing(s.waiting)) throw new Error('nothing waits');
+    for (const g of s.waiting) {
+      expect(g.matters?.reduce((n, m) => n + m.size, 0)).toBe(g.items.length);
+    }
+    expect(group(s, 'undecided')?.matters).toEqual([
+      { text: 'tabela users: cel i osoba odpowiedzialna do wpisania, 3 pola', size: 3 },
+    ]);
+
+    const made = structuredClone(data);
+    const m = made.projects[0];
+    if (m === undefined) throw new Error('no project');
+    const g = (kind: WaitingGroup['kind'], title: string, items: WaitingGroup['items']) =>
+      ({ kind, level: 'now', title, items, next: 'Krok.' }) satisfies WaitingGroup;
+    m.waiting = [
+      g('dpia-stale', 'Odpowiedzi oceny skutków do ponownej oceny', things(12, 'sklep: opis')),
+      g('audit-stale', 'Odpowiedzi audytu do przejrzenia', things(13, 'punkt')),
+      g('undecided', 'Pola bez zapisanego celu albo osoby odpowiedzialnej', [
+        ...things(14, 'orders.pole: brak celu', 'record'),
+        ...things(2, 'users.pole: brak celu', 'table:users'),
+      ]),
+      g('request-overdue', 'Wnioski osób po terminie', things(2, 'W-2026')),
+    ];
+    const page = renderStatisticsHtml(made);
+    const first = read(cell(page, 'k-teraz'));
+    // 1 + 1 + 2 + 2 matters, of 12 + 13 + 16 + 2 things
+    expect(first).toContain('6spraw czeka na człowieka (pozycji na liście: 43)');
+    expect(first).toContain(
+      '1ocena skutków po zmianie w projekcie: 12 odpowiedzi do ponownej oceny',
+    );
+    expect(first).toContain('1audyt po zmianie w projekcie: 13 odpowiedzi do przejrzenia');
+    expect(first).toContain('2sprawy: 16 pól bez celu albo osoby');
+    expect(first).toContain('cel do przepisania z rejestru czynności: 14 pól');
+    expect(first).toContain('2wnioski osób po terminie');
+    // the full list stays below, with the matter said before it
+    const one = read(section(page, 1));
+    expect(one).toContain(
+      'Do załatwienia za jednym razem: ocena skutków po zmianie w projekcie: 12 odpowiedzi do ponownej oceny.',
+    );
+    expect(one).toContain(
+      'Do załatwienia w 2 podejściach: cel do przepisania z rejestru czynności: 14 pól; tabela users: cel i osoba odpowiedzialna do wpisania, 2 pola.',
+    );
+    expect(one).toContain('sklep: opis 12');
+    expect(one).toContain('punkt 13');
+  }, 120_000);
+
+  it('I2 no big zero when the source is stale, unanswered, or was not looked at', async () => {
+    const { data } = await bare();
+    const made = structuredClone(data);
+    const m = made.projects[0];
+    if (m === undefined) throw new Error('no project');
+    // an audit with no open action, of which thirteen points have no answer of today
+    m.audit = {
+      answers: { points: 22, current: 9, stale: 3, staleIds: [], toConfirm: 0, unanswered: 10 },
+      findings: { open: 0, overdue: 0, done: 0 },
+      bySeverity: {},
+      late: [],
+    };
+    // nothing waits in the files that were read, and nobody could look at the code
+    m.waiting = [];
+    expect(m.standing).toMatchObject({ missing: true });
+    if (isMissing(m.today)) throw new Error('no data state');
+    m.today = { ...m.today, inMap: 0, decided: 0, outsideMap: m.today.fields };
+    const page = renderStatisticsHtml(made);
+    const risk = read(cell(page, 'k-ryzyko'));
+    expect(risk).toContain('9 z 22punktów audytu z aktualną odpowiedzią; działań otwartych: 0');
+    expect(cell(page, 'k-ryzyko')).not.toContain('<b>0</b>');
+    const first = cell(page, 'k-teraz');
+    expect(read(first)).toContain('nie wiadomo');
+    expect(read(first)).toContain('Nie odczytał jednak wszystkiego:');
+    expect(first).not.toContain('class="wielka"');
+    expect(read(cell(page, 'k-dane'))).toContain(
+      'cel i osoba odpowiedzialna: brak danych, bo żadnego pola nie ma jeszcze w mapie danych',
+    );
+    expect(read(cell(page, 'k-dane'))).not.toContain('0bez celu');
+    // the audit whose answers could not be compared with the project
+    m.audit = { findings: { open: 0, overdue: 0, done: 0 }, bySeverity: {}, late: [] };
+    expect(read(cell(renderStatisticsHtml(made), 'k-ryzyko'))).toContain(
+      'audyt: odpowiedzi nie dało się porównać z projektem; działań otwartych: 0',
+    );
+  }, 120_000);
 });

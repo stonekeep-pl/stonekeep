@@ -238,6 +238,26 @@ and the audit stand on them, there is a connector for BaseLinker, and one page c
   passed is "40 dni po terminie", with the nearest term ahead beside it. A field of a special category (Art. 9) is
   never counted as having its purpose in the record unless the activity names the field and a condition of
   Art. 9(2); it has its own line and its own next step. The page prints `stonekeep request-status <raport.json>`.
+- **An exception that has ended is no decision.** A way that an ended exception used to cover stands against the ban
+  again: it is counted in "Dziś w kodzie bez decyzji" as one thing with both facts (the way, and the day the exception
+  ended), not as a second thing "wyjątek po terminie". An exception that ends today still holds. An ended exception
+  for a way the code no longer has is a leftover in the rules, in its own group, with one step: remove it.
+- **Matters, not items.** "N spraw czeka na człowieka" counts what one person settles in one go: twelve answers of the
+  assessment that the project has outgrown are one matter of size 12, fields whose purpose is in the record are one,
+  the other undecided fields are one for each table. The number of items stands beside it and the full list stays
+  below. In the JSON each group of `waiting` keeps `items` and gains `matters` (`text`, `size`); an item may have
+  `cause` and `ended`, a thing of `standing` may have `exception`. Nothing was renamed.
+- **No big zero where nobody looked.** The row of the assessment leads with the answers to assess again when there are
+  any, or with the risks that have no assessment; the row of the audit says "9 z 22 punktów audytu z aktualną
+  odpowiedzią" when no action is open but points have no answer of today; the survey leads with "1 z 20 pytań ankiety
+  z odpowiedzią"; with no field in the map, purpose and owner are "brak danych"; with no code read and nothing else
+  waiting, the first cell says "nie wiadomo".
+- Plainer words on the page: "do decyzji człowieka" (was "z pytaniem do człowieka"), "do sprawdzenia, czy to dane
+  osobowe" (was "do rozstrzygnięcia"), "dozwolone pisemną decyzją", "wpisane do mapy danych", "dane wrażliwe (art. 9),
+  których rejestr czynności jeszcze nie opisuje". The count of today's code names whose rule it is: a ban from the
+  rules of the project, or the built-in rule of the program for grave data. Where code was not read, the page names
+  the project. The replay is described as "Program przeszedł tę historię dziś i ocenił każdą dawną zmianę tak, jak
+  ocenia nowe".
 
 ### Review of changes
 

@@ -13,7 +13,7 @@ const INK = '#111517';
 const MUTED = '#4b4e46';
 const SERIES: readonly { key: Outcome; label: string; fill: string }[] = [
   { key: 'stopped', label: 'zatrzymane', fill: '#9c2b1a' },
-  { key: 'asked', label: 'z pytaniem do człowieka', fill: 'url(#w-pyt)' },
+  { key: 'asked', label: 'do decyzji człowieka', fill: 'url(#w-pyt)' },
   { key: 'clean', label: 'bez uwag', fill: 'url(#w-ok)' },
   { key: 'incomplete', label: 'porównanie niepełne', fill: 'url(#w-np)' },
 ];

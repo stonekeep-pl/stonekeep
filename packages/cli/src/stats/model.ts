@@ -44,6 +44,7 @@ import {
 } from '@stonekeep/core';
 import { compareRevisions } from '../changes.js';
 import { nameOfProject } from '../project-name.js';
+import { dayPl, form } from './words.js';
 import {
   auditOf,
   brokenFile,
@@ -202,6 +203,19 @@ export interface StandingItem {
    */
   age: 'change' | 'start' | 'older' | 'cut' | 'uncommitted';
   since?: string | undefined;
+  /**
+   * There was an exception for it and it is over, so it is no decision any more: the day it ended and who
+   * answered for it. `fieldGone`: the exception names a field that the code no longer has (renamed, perhaps),
+   * so it covers nothing.
+   */
+  exception?:
+    | {
+        field?: string | undefined;
+        endedOn?: string | undefined;
+        owner?: string | undefined;
+        fieldGone?: true | undefined;
+      }
+    | undefined;
 }
 export interface Standing {
   items: StandingItem[];
@@ -229,7 +243,8 @@ export interface WaitingGroup {
     | 'dpia-stale'
     | 'audit-stale'
     | 'history-cut'
-    | 'file-unread';
+    | 'file-unread'
+    | 'exception-leftover';
   level: 'now' | 'soon';
   title: string;
   /** Of fields without a purpose in the answers: how many have one in the record of processing. */
@@ -247,7 +262,16 @@ export interface WaitingGroup {
     since?: string | undefined;
     /** Where each thing has its own command, as each unread file has. */
     command?: string | undefined;
+    /** The day an exception for this thing ended. */
+    ended?: string | undefined;
+    /** What makes it wait, where things of one cause are settled in one go: see `matters`. */
+    cause?: string | undefined;
   }[];
+  /**
+   * The same things as `items`, as a person meets them: what one person settles in one go is one matter,
+   * with the number of items it holds. Twelve answers that one change made stale are one matter of size 12.
+   */
+  matters?: { text: string; size: number }[] | undefined;
   /** What to do, as a sentence; `command` is what to type. */
   next: string;
   command?: string | undefined;
@@ -856,6 +880,56 @@ const AGE_PL: Readonly<Record<StandingItem['age'], string>> = {
   uncommitted: ' (w plikach, jeszcze w żadnej wersji)',
 };
 
+const fieldsPl = (n: number): string => `${n} ${form(n, 'pole', 'pola', 'pól')}`;
+const answersPl = (n: number): string => `${n} ${form(n, 'odpowiedź', 'odpowiedzi', 'odpowiedzi')}`;
+
+/**
+ * The things of a group as matters: what one person settles in one go is one. Stale answers of one file
+ * came from changes of the project and are read again in one sitting; fields whose purpose stands in the
+ * record are copied in one sitting; every other thing is its own matter.
+ */
+export function mattersOf(g: WaitingGroup): { text: string; size: number }[] {
+  const n = g.items.length;
+  if (n === 0) return [];
+  switch (g.kind) {
+    case 'dpia-stale':
+      return [
+        {
+          text: `ocena skutków po zmianie w projekcie: ${answersPl(n)} do ponownej oceny`,
+          size: n,
+        },
+      ];
+    case 'audit-stale':
+      return [{ text: `audyt po zmianie w projekcie: ${answersPl(n)} do przejrzenia`, size: n }];
+    case 'unmapped':
+      return [{ text: `mapa danych do uzupełnienia: ${fieldsPl(n)}`, size: n }];
+    case 'question':
+      return [
+        {
+          text: `do sprawdzenia, czy to dane osobowe: ${n} ${form(n, 'kolumna albo tabela', 'kolumny albo tabele', 'kolumn albo tabel')}`,
+          size: n,
+        },
+      ];
+    case 'undecided': {
+      const by = new Map<string, number>();
+      for (const i of g.items) by.set(i.cause ?? '', (by.get(i.cause ?? '') ?? 0) + 1);
+      return [...by].map(([cause, size]) => ({
+        text:
+          cause === 'record'
+            ? `cel do przepisania z rejestru czynności: ${fieldsPl(size)}`
+            : cause === 'art9'
+              ? `dane wrażliwe (art. 9) do opisania w rejestrze czynności: ${fieldsPl(size)}`
+              : cause.startsWith('table:')
+                ? `tabela ${cause.slice(6)}: cel i osoba odpowiedzialna do wpisania, ${fieldsPl(size)}`
+                : `cel i osoba odpowiedzialna do wpisania: ${fieldsPl(size)}`,
+        size,
+      }));
+    }
+    default:
+      return g.items.map((i) => ({ text: i.text, size: 1 }));
+  }
+}
+
 /**
  * The things in the code of today that the rules of today would stop: one group, whatever else of the
  * project can be read. Where the code could not be judged, what the judged history still shows as open.
@@ -869,11 +943,33 @@ function againstRules(
     r.items.filter((i) => i.decision === 'block' && i.fate === 'open').map((i) => ({ r, i })),
   );
   const against = isMissing(standing)
-    ? open.map(({ r, i }) => ({ text: `${i.subject}: ${i.rule}`, since: r.date, base: r.base }))
+    ? open.map(({ r, i }) => ({
+        text: `${i.subject}: ${i.rule}`,
+        since: r.date,
+        base: r.base,
+        cause: undefined as string | undefined,
+        ended: undefined as string | undefined,
+        owner: undefined as string | undefined,
+      }))
     : standing.items.map((s) => ({
-        text: `${s.subject}: ${s.rule}${AGE_PL[s.age]}`,
+        text: `${s.subject}: ${s.rule}${AGE_PL[s.age]}${
+          s.exception?.endedOn === undefined
+            ? ''
+            : `; wyjątek od tej zasady skończył się ${dayPl(s.exception.endedOn)}`
+        }${
+          s.exception?.fieldGone
+            ? '; wyjątek w zasadach wskazuje pole, którego w kodzie już nie ma, więc niczego nie obejmuje'
+            : ''
+        }`,
         since: s.age === 'change' ? s.since : undefined,
-        base: s.age === 'change' ? records.find((r) => r.date === s.since)?.base : undefined,
+        // with an exception that is over, the thing is not new against any version: pr names it as it is
+        base:
+          s.age === 'change' && s.exception === undefined
+            ? records.find((r) => r.date === s.since)?.base
+            : undefined,
+        cause: s.why,
+        ended: s.exception?.endedOn,
+        owner: s.exception?.owner,
       }));
   if (against.length > 0) {
     const bases = against.map((a) => a.base);
@@ -881,8 +977,15 @@ function againstRules(
     out.push({
       kind: 'against-rules',
       level: 'now',
-      title: 'W dzisiejszym kodzie wbrew zasadom, bez zapisanej decyzji',
-      items: against.map(({ text, since }) => ({ text, since })),
+      title:
+        'W dzisiejszym kodzie wbrew zakazowi projektu albo wbudowanej regule programu, bez zapisanej decyzji',
+      items: against.map(({ text, since, cause, ended, owner }) => ({
+        text,
+        since,
+        ...(cause !== undefined && { cause }),
+        ...(ended !== undefined && { ended }),
+        ...(owner !== undefined && { owner }),
+      })),
       next: `Usuń pole z tego miejsca w kodzie albo zapisz decyzję klienta: wyjątek w ${CHANGE_POLICY_FILENAME} (pole, odbiorca, osoba odpowiedzialna, powód i termin) albo odbiorcę przy polu w ${POLICY_FILENAME}. To stan dzisiejszego kodu według dzisiejszych zasad, także tego, co było w kodzie przed pierwszą policzoną zmianą.${
         bases.every((b) => b !== undefined)
           ? ' Polecenie porównuje dzisiejszy kod z wersją sprzed najstarszej z tych zmian, więc pokazuje każdą z nich.'
@@ -911,6 +1014,7 @@ function waitingOf(
   withPurpose: ReadonlySet<string>,
   base: string | undefined,
   special: ReadonlyMap<string, SpecialGap>,
+  standing: Missing | Standing,
 ): WaitingGroup[] {
   const out: WaitingGroup[] = [];
   const { checked, map, policy } = disk;
@@ -940,15 +1044,40 @@ function waitingOf(
       owner: e.approvedBy,
       on: e.expiresOn,
       file: POLICY_FILENAME,
+      way: undefined as string | undefined,
     })),
     ...(rules?.exceptions ?? []).map((e) => ({
       field: e.recipient === undefined ? e.field : `${e.field} → ${e.recipient}`,
       owner: e.owner,
       on: e.expiresOn,
       file: CHANGE_POLICY_FILENAME,
+      way: `${id(e.field)}\0${e.recipient === undefined ? '' : id(e.recipient)}`,
     })),
   ].sort((a, b) => (a.on < b.on ? -1 : 1));
-  const past = ended.filter((e) => e.on < today);
+  // An exception of the client that is over and whose way still stands in the code is that thing in the
+  // code, said there with the day the exception ended: not a second thing to do. One that is over and
+  // covers nothing the code does today is only a leftover in the rules.
+  const stands = new Set(
+    isMissing(standing)
+      ? []
+      : standing.items.flatMap((s) =>
+          s.exception?.field === undefined
+            ? []
+            : [`${s.exception.field}\0${s.recipient ?? ''}`, `${s.exception.field}\0`],
+        ),
+  );
+  const looked = !isMissing(standing) && standing.complete && standing.codeFiles > 0;
+  const over = ended.filter((e) => e.on < today && !(e.way !== undefined && stands.has(e.way)));
+  const leftover = over.filter((e) => e.way !== undefined && looked);
+  const past = over.filter((e) => !leftover.includes(e));
+  if (leftover.length > 0)
+    out.push({
+      kind: 'exception-leftover',
+      level: 'now',
+      title: 'Wyjątki po terminie, które dziś niczego nie dotyczą',
+      items: leftover.map((e) => ({ text: id(e.field), owner: roleShown(e.owner), due: e.on })),
+      next: `W dzisiejszym kodzie nie ma już drogi, której dotyczył taki wyjątek, albo żadna zasada jej nie zatrzymuje. To tylko pozostałość w zasadach: usuń wyjątek z ${CHANGE_POLICY_FILENAME}.`,
+    });
   if (past.length > 0)
     out.push({
       kind: 'exception-ended',
@@ -1003,6 +1132,11 @@ function waitingOf(
       ...(gaps.length > 0 && { special: gaps }),
       items: undecided.map((x) => ({
         text: `${id(x.f.id)}: brak ${x.lacks.join(' i ')}${inRecord(x) ? ' (cel jest w rejestrze czynności)' : ''}${gapOf(x) === undefined ? '' : ` (szczególna kategoria, art. 9: ${gapOf(x) ?? ''})`}`,
+        cause: inRecord(x)
+          ? 'record'
+          : gapOf(x) !== undefined
+            ? 'art9'
+            : `table:${id(x.f.id).split('.')[0] ?? ''}`,
         owner: roleShown(answered(x.d?.owner) ? x.d?.owner : undefined),
         since: records.find((r) =>
           r.items.some((i) => i.kind === 'new-field' && i.fieldId === id(x.f.id)),
@@ -1022,7 +1156,7 @@ function waitingOf(
       level: 'now',
       title: 'Kolumny i tabele, których nazwa nie mówi, czy są o ludziach',
       items: questions,
-      next: 'Programista rozstrzyga je tabelami: polecenie pokazuje gotowy wpis do ustawień.',
+      next: 'Programista odpowiada na nie tabela po tabeli: polecenie pokazuje gotowy wpis do ustawień.',
       command: 'stonekeep scan --dry-run --pytania',
     });
 
@@ -1135,6 +1269,8 @@ function collectedOf(
 
 const slugOf = (index: number): string => `p${index + 1}`;
 /** Why a project with a history has no recipients to show: a zero would say that nothing leaves. */
+export const NO_CODE_STANDING =
+  'program nie przeczytał tu żadnego pliku kodu (nie ma kodu w języku, który czyta, ani sekcji flows)';
 export const NO_CODE =
   'program nie przeczytał tu żadnego pliku kodu, więc nie wie, dokąd dane wychodzą';
 
@@ -1464,7 +1600,11 @@ export async function collectProject(
       const first = listed.commits.find((c) => c.parent === undefined);
       const seen = new Set<string>();
       const items: StandingItem[] = [];
-      const add = (i: ChangeItem, why: StandingItem['why']): void => {
+      const add = (
+        i: ChangeItem,
+        why: StandingItem['why'],
+        exception?: StandingItem['exception'],
+      ): void => {
         const recipient = i.recipient === undefined ? '' : id(i.recipient);
         const key = wayKey(i);
         if (seen.has(key)) return;
@@ -1488,26 +1628,48 @@ export async function collectProject(
           ...(i.category !== undefined && !i.unassessed && { category: i.category }),
           rule:
             why === 'grave'
-              ? 'dane tej wagi trafiają do zewnętrznego odbiorcy bez zapisanej decyzji'
+              ? 'wbudowana reguła programu: dane tej wagi nie wychodzą do zewnętrznego odbiorcy bez zapisanej decyzji'
               : ruleWords(i),
           why,
           age,
           ...(since !== undefined && { since }),
+          ...(exception !== undefined && { exception }),
         });
       };
       const { review } = current;
       for (const i of review.history.problems) add(i, 'ban');
       for (const i of review.history.undecidedGrave ?? []) add(i, 'grave');
       // a way that the newest change itself brings and that stops: an ended exception has its own line
-      for (const i of review.items)
-        if (i.decision === 'block' && LEAVES.test(i.kind))
-          add(i, [i.accepted, i.proposed].some((v) => v.grave === true) ? 'grave' : 'ban');
+      for (const i of review.items) {
+        if (i.decision !== 'block') continue;
+        const why = [i.accepted, i.proposed].some((v) => v.grave === true) ? 'grave' : 'ban';
+        if (LEAVES.test(i.kind)) add(i, why);
+        // An exception that is over is no decision: the way stands against the rule again. One thing,
+        // with both facts, and not a second thing to do beside it.
+        else if (i.kind === 'exception-ended') {
+          const over = [i.accepted, i.proposed].find(
+            (v) => v.exception?.state === 'ended',
+          )?.exception;
+          add(
+            i,
+            why,
+            over === undefined
+              ? { fieldGone: true }
+              : {
+                  field: id(over.field),
+                  endedOn: over.expiresOn,
+                  ...(roleShown(over.owner) !== undefined && { owner: roleShown(over.owner) }),
+                },
+          );
+        }
+      }
       // rules that cannot be read are no rules: then no ban was applied, and the list says so
-      standing = {
-        items,
-        complete: review.complete && !rulesBroken,
-        codeFiles: current.codeFiles,
-      };
+      // No file of code was read: nobody looked at where data goes in the code, so there is no number of
+      // things that stand there, not a zero. The list of things to do and the page say why.
+      standing =
+        current.codeFiles === 0
+          ? { missing: true, why: NO_CODE_STANDING }
+          : { items, complete: review.complete && !rulesBroken, codeFiles: current.codeFiles };
     }
   }
   settleFates(
@@ -1582,7 +1744,13 @@ export async function collectProject(
   // who gets what: the code of today, or the newest version where today's could not be judged
   const seen = current ?? newest;
   const standingWhy = isMissing(standing) ? standing.why : undefined;
-  const requests = requestsOf(root, join(root, o.requestsFolder), o.requestsFolder, o.today, o.warn);
+  const requests = requestsOf(
+    root,
+    join(root, o.requestsFolder),
+    o.requestsFolder,
+    o.today,
+    o.warn,
+  );
   let assessment: Missing | DpiaStats;
   try {
     assessment = dpiaOf(root, loadConfig(root).datamapPath, o.today, shownRole, o.warn);
@@ -1633,11 +1801,12 @@ export async function collectProject(
           isMissing(record) ? new Set() : record.withPurpose,
           base,
           isMissing(record) ? new Map() : record.special,
+          standing,
         );
-  const order = (groups: WaitingGroup[]): WaitingGroup[] => [
-    ...groups.filter((g) => g.level === 'now'),
-    ...groups.filter((g) => g.level === 'soon'),
-  ];
+  const order = (groups: WaitingGroup[]): WaitingGroup[] =>
+    [...groups.filter((g) => g.level === 'now'), ...groups.filter((g) => g.level === 'soon')].map(
+      (g) => ({ ...g, matters: mattersOf(g) }),
+    );
   return {
     id: slugOf(index),
     name,

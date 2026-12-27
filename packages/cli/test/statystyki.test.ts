@@ -274,7 +274,8 @@ describe('counts in Polish', () => {
     if (n === 2 || n === 22)
       expect(text).not.toMatch(
         new RegExp(
-          `(?<![\\d.,])${n} (środków|działań|wierszy|odbiorców|kolumn i|ryzyk|pól|prób|przebiegów|wniosków|pytań|wpisów|przekazań|niewykonanych) `,
+          // `1 z 22 pytań ankiety` is a genitive after `z`, and right
+          `(?<![\\d.,]|[zZ] )${n} (środków|działań|wierszy|odbiorców|kolumn i|ryzyk|pól|prób|przebiegów|wniosków|pytań|wpisów|przekazań|niewykonanych) `,
         ),
       );
     // and the labels are there: as a row, or named in the line of zeros
@@ -403,7 +404,9 @@ describe('a project counted by hand', () => {
       due: '2026-11-30',
     });
     expect(isMissing(s.collected)).toBe(true);
-    expect(page).toContain('Policzone wstecz obecną wersją programu');
+    expect(page).toContain(
+      'Program przeszedł tę historię dziś i ocenił każdą dawną zmianę tak, jak ocenia nowe',
+    );
     expect(page).toContain('Program zatrzymał <b>1</b> z 2 sprawdzonych zmian.');
     expect(page).toContain('W schemacie są <b>3 pola</b> z danymi osobowymi w 1 tabeli.');
 
@@ -420,7 +423,9 @@ describe('a project counted by hand', () => {
     expect(page).toContain(
       '<p class="wielka">3</p><p class="kpod">pola z danymi osobowymi w 1 tabeli</p>',
     );
-    expect(page).toContain('<p class="wielka">3</p><p class="kpod">sprawy czekają na człowieka');
+    expect(page).toContain(
+      '<p class="wielka">2</p><p class="kpod">sprawy czekają na człowieka (pozycji na liście: 3)',
+    );
     expect(page).toContain('<li><b>2</b><span>bez celu albo osoby odpowiedzialnej</span></li>');
     const ids = new Set([...page.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]));
     const links = [...page.matchAll(/ href="#([^"]+)"/g)].map((m) => m[1]);

@@ -83,7 +83,7 @@ test('strona i liczby przykładu powstają od nowa takie same', { timeout: 900_0
     );
     assert.ok(
       made.html.includes(
-        'ankieta: potwierdzone; częściowo: 0; brak dowodu: 0; wymaga przeglądu: 1; bez oceny: 19; pytań: 20',
+        '<b>1 z 20</b><span>pytań ankiety z odpowiedzią; potwierdzone: 0; częściowo: 0; brak dowodu: 0; wymaga przeglądu: 1',
       ),
     );
     // cała historia jest policzona, więc strona nie mówi nigdzie, że coś ucięto

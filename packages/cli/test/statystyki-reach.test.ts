@@ -461,7 +461,7 @@ describe('5 and 6, and the words: what a zero stands beside', () => {
     const risk = cell(page, 'k-ryzyko');
     const q = s.survey;
     expect(read(risk)).toContain(
-      `${q.withEvidence}ankieta: potwierdzone; częściowo: ${q.partial}; brak dowodu: ${q.withoutEvidence}; wymaga przeglądu: ${q.needsReview}; bez oceny: 19; pytań: 20`,
+      `1 z 20pytań ankiety z odpowiedzią; potwierdzone: ${q.withEvidence}; częściowo: ${q.partial}; brak dowodu: ${q.withoutEvidence}; wymaga przeglądu: ${q.needsReview}`,
     );
     expect(q.withEvidence + q.partial + q.withoutEvidence + q.needsReview).toBe(1);
     expect(page).not.toContain('z 20 odpowiedzi');
@@ -521,7 +521,7 @@ describe('5 and 6, and the words: what a zero stands beside', () => {
     expect(undecided?.special).toHaveLength(1);
     expect(undecided?.next).toContain('Cel 10 z tych pól jest już w rejestrze czynności');
     expect(undecided?.next).toContain('Pola szczególnej kategorii (art. 9)');
-    expect(cell(page, 'k-teraz')).toContain('w tym 10 z celem w rejestrze czynności');
+    expect(cell(page, 'k-teraz')).toContain('cel do przepisania z rejestru czynności: 10 pól');
     expect(cell(page, 'k-dane')).toContain('w tym 10 z celem w rejestrze czynności');
 
     // (d) no remote here: the command names a base that this repository has
@@ -539,7 +539,20 @@ describe('5 and 6, and the words: what a zero stands beside', () => {
     d.stale = 12;
     d.risks.highToday = 0;
     const withStale = renderStatisticsHtml(stale);
-    expect(cell(withStale, 'k-ryzyko')).toContain('12 odpowiedzi oceny jest nieaktualnych');
+    // the big sign is what is known: twelve answers to assess again, and never a zero of risks before it
+    expect(read(cell(withStale, 'k-ryzyko'))).toContain(
+      '12odpowiedzi oceny skutków do ponownej oceny, bo projekt się zmienił; według dawnych odpowiedzi: 0 ryzyk z oceną 3 lub 4',
+    );
+    expect(cell(withStale, 'k-ryzyko')).not.toContain('<b>0</b><span>ryzyk');
+    // risks that nobody assessed: their number leads, not a zero of grave ones
+    const bare: Statistics = structuredClone(data);
+    const b = bare.projects[0]?.dpia;
+    if (b === undefined || isMissing(b)) throw new Error('no assessment');
+    b.stale = 0;
+    b.risks = { described: 5, notAssessed: 2, highBefore: 0, highToday: 0, highAfter: 0 };
+    expect(read(cell(renderStatisticsHtml(bare), 'k-ryzyko'))).toContain(
+      '2ryzyka bez oceny z 5 opisanych; wśród ocenionych: 0 ryzyk z oceną 3 lub 4',
+    );
     expect(withStale).toContain(
       '12 odpowiedzi oceny jest nieaktualnych, więc ta liczba może nie odpowiadać projektowi',
     );
@@ -607,8 +620,8 @@ describe('5 and 6, and the words: what a zero stands beside', () => {
     const p = await history('jednostki', 0);
     const { data, page } = await stats([p.dir]);
     const c = allPeriod(data.projects[0]);
-    expect(cell(page, 'k-zmiany')).toMatch(/zmian(?:a|y)? z pytaniem do człowieka/);
-    expect(page).toMatch(/<th scope="row">zmian(?:a|y)? z pytaniem do człowieka<\/th>/);
+    expect(cell(page, 'k-zmiany')).toMatch(/zmian(?:a|y)? do decyzji człowieka/);
+    expect(page).toMatch(/<th scope="row">zmian(?:a|y)? do decyzji człowieka<\/th>/);
     if (c.askedThings > 0)
       expect(page).toMatch(
         /Pytania do człowieka w tym okresie: \d+ rzecz(?:y)? w \d+ zmian(?:ie|ach)<\/summary>/,
@@ -625,7 +638,7 @@ describe('5 and 6, and the words: what a zero stands beside', () => {
     expect(s?.history).toMatchObject({ missing: true });
     const now = cell(page, 'k-teraz');
     expect(now).toContain(
-      'Bez rzeczy, które stoją w kodzie wbrew zasadom: brak danych, bo folder nie jest repozytorium git',
+      'Bez miejsc w kodzie, które łamią zakaz albo regułę: brak danych, bo folder nie jest repozytorium git',
     );
     expect(page).toContain('<b>Bez historii zmian.</b>');
     // and no command that needs two versions

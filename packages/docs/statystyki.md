@@ -37,17 +37,18 @@ Strona drukuje się na A4 w tym widoku, który jest wybrany.
 Strona zaczyna się od panelu, który mieści się na jednym ekranie komputera i na dwóch ekranach
 telefonu. Każde pole panelu prowadzi do swojej części niżej:
 
-- **Do zrobienia teraz**: ile spraw czeka na człowieka i trzy najpilniejsze rodzaje.
-- **Co program zatrzymał**: ile zmian zatrzymał z ilu sprawdzonych, ile było z pytaniem i ile bez uwag,
-  ze słupkami według miesięcy.
+- **Do zrobienia teraz**: ile spraw czeka na człowieka i trzy najpilniejsze rodzaje. Sprawa to to, co
+  jedna osoba załatwia za jednym razem (patrz „Sprawy, a nie pozycje” niżej).
+- **Co program zatrzymał**: ile zmian zatrzymał z ilu sprawdzonych, ile było do decyzji człowieka i ile
+  bez uwag, ze słupkami według miesięcy.
 - **Co wiemy o danych**: ile jest pól z danymi osobowymi, ile z nich to szczególne kategorie (art. 9),
   ile jest poza mapą danych, ile nie ma celu albo osoby odpowiedzialnej.
 - **Odbiorcy**: ilu ich jest i ilu przybyło w wybranym okresie.
 - **Wnioski osób**: ile wniosków jest otwartych, ile po terminie, ile dni po terminie ma najstarszy
   z nich i ile dni zostało do najbliższego terminu, który jeszcze nie minął, ile wierszy usunięto
   i zachowano.
-- **Ryzyko i audyt**: ryzyka z oceny skutków dziś i po środkach, działania po audycie, pięć statusów
-  ankiety.
+- **Ryzyko i audyt**: ryzyka z oceny skutków dziś i po środkach, działania po audycie, ile pytań
+  ankiety ma odpowiedź.
 
 Zero stoi na pierwszym ekranie tylko wtedy, gdy program zajrzał wszędzie. Gdy czegoś nie widział, mówi
 to samo pole, a nie przypis:
@@ -56,7 +57,7 @@ to samo pole, a nie przypis:
   „Niepełne”, od którego dnia są policzone zmiany i jakie polecenie da resztę; porównania z poprzednim
   okresem wtedy nie ma;
 - folder nie jest repozytorium git: liczba spraw do zrobienia mówi, że nie ma w niej rzeczy, które
-  stoją w kodzie wbrew zasadom, bo programu nie ma z czym porównać plików;
+  stoją w kodzie wbrew zakazowi albo regule, bo programu nie ma z czym porównać plików;
 - pliku nie udało się odczytać (odpowiedzi, zasady klienta, rejestr czynności, ocena skutków, audyt,
   ankieta, plik sprawy, raport przebiegu): każdy taki plik jest sprawą do zrobienia z nazwą, powodem
   i poleceniem, a liczby, które z niego pochodzą, to „brak danych, bo ...”; zero wniosków po terminie
@@ -64,11 +65,44 @@ to samo pole, a nie przypis:
 - program nie przeczytał żadnego pliku kodu: bez odbiorców w decyzjach „Odbiorcy” to „brak danych”,
   a obok stoi liczba odbiorców wpisanych w rejestrze czynności; z odbiorcami w decyzjach pole mówi
   „odbiorcy wpisani w decyzjach; kodu program nie czytał”, a nie „mogą dostać dane”; liczba spraw do
-  zrobienia mówi wtedy, że dróg danych w kodzie wbrew zasadom w niej nie ma;
-- ocena skutków nie opisuje żadnego ryzyka albo ma nieaktualne odpowiedzi: mówi to wiersz z liczbą ryzyk.
+  zrobienia mówi wtedy, że nie wiadomo, czy dane wychodzą w kodzie wbrew zakazowi albo regule; gdy
+  poza tym nic nie czeka, pole mówi „nie wiadomo”, a nie zero;
+- ocena skutków ma odpowiedzi nieaktualne po zmianie w projekcie: dużą liczbą jest liczba odpowiedzi
+  do ponownej oceny, a liczba ryzyk z oceną 3 lub 4 stoi za nią jako „według dawnych odpowiedzi”;
+  gdy są ryzyka bez oceny, dużą liczbą jest ich liczba; gdy ocena nie opisuje żadnego ryzyka, liczby
+  nie ma;
+- audyt nie ma otwartych działań, ale nie każdy punkt ma aktualną odpowiedź: wiersz mówi „9 z 22
+  punktów audytu z aktualną odpowiedzią”, a nie „0 działań”;
+- ankieta: wiersz zaczyna się od tego, ile pytań ma odpowiedź („1 z 20 pytań ankiety z odpowiedzią”),
+  a dopiero potem mówi, ile odpowiedzi jest potwierdzonych;
+- w wybranym okresie historia nie ma żadnej zmiany: pole „Co program zatrzymał” mówi „nie było zmian”,
+  a nie „0 zatrzymanych z 0”; gdy kodu program nie czytał, zero zatrzymanych zmian ma dopisek
+  „oceniono tylko schemat i zasady”;
+- żadnego pola nie ma jeszcze w mapie danych: wiersz o celu i osobie odpowiedzialnej to „brak danych”,
+  a nie zero pól bez celu.
+
+### Sprawy, a nie pozycje
+
+Dwanaście odpowiedzi oceny skutków, które jedna zmiana w projekcie zrobiła nieaktualnymi, to nie
+dwanaście spraw: jedna osoba przegląda je za jednym razem. Dlatego duża liczba w „Do zrobienia teraz”
+liczy sprawy, a obok w nawiasie stoi liczba pozycji na liście. Jedną sprawą są:
+
+- odpowiedzi oceny skutków do ponownej oceny (wszystkie razem), tak samo odpowiedzi audytu;
+- pola, których cel jest już w rejestrze czynności i trzeba go tylko przepisać;
+- pola z danymi wrażliwymi (art. 9), których rejestr czynności jeszcze nie opisuje;
+- pozostałe pola bez celu albo osoby odpowiedzialnej, osobno dla każdej tabeli;
+- pola poza mapą danych (jedno uzupełnienie mapy);
+- kolumny i tabele do sprawdzenia, czy to dane osobowe.
+
+Każda inna pozycja jest własną sprawą: wniosek osoby, decyzja po terminie, miejsce w kodzie wbrew
+zakazowi, plik, którego nie udało się odczytać. Pełna lista pozycji zostaje w części „Co wymaga reakcji
+teraz”; grupa, w której spraw jest mniej niż pozycji, zaczyna się od zdania „Do załatwienia za jednym
+razem”. W JSON każda grupa w `waiting` ma jak dotąd `items` i dodatkowo `matters`: listę spraw z opisem
+i rozmiarem (`size`), a pozycja może mieć `cause` (z jakiego powodu czeka) i `ended` (dzień końca
+wyjątku).
 
 Panel nie ma własnych liczb. Każda stoi jeszcze raz w swojej części, z tym, co liczy i skąd pochodzi.
-„Zmiany z pytaniem do człowieka” liczą zmiany, a lista pytań niżej liczy rzeczy: jedna zmiana może mieć
+„Zmiany do decyzji człowieka” liczą zmiany, a lista pytań niżej liczy rzeczy: jedna zmiana może mieć
 kilka pytań.
 Porównanie z poprzednim okresem jest zapisane słowami i znakiem ("o 2 więcej niż w poprzednich
 90 dniach"), bez koloru, bo więcej zatrzymanych zmian nie znaczy ani lepiej, ani gorzej.
@@ -87,11 +121,12 @@ danych ma krótką nazwę ("dane kontaktowe"), a pełna nazwa z przykładami sto
 
 Każda liczba ma pod sobą zdanie „Skąd te liczby”, a wykres ma tabelę z tymi samymi wartościami.
 
-### Policzone wstecz, a nie zapisane wtedy
+### Ocenione dziś, a nie zapisane wtedy
 
 Program nie przechowuje wyników `stonekeep pr`. Dlatego czyta główną linię historii (pierwszego rodzica
 każdej wersji) i każdą zmianę ocenia jeszcze raz: obecną wersją programu, według zasad zapisanych w tamtej
-wersji i według jej daty. Strona mówi o tym przy liczbach słowami „policzone wstecz obecną wersją programu”.
+wersji i według jej daty. Strona mówi o tym przy liczbach: „Program przeszedł tę historię dziś i ocenił
+każdą dawną zmianę tak, jak ocenia nowe. To nie jest zapis tego, co ktoś zobaczył wtedy”.
 
 To ma dwie granice i strona je podaje:
 
@@ -110,7 +145,7 @@ stonekeep pr --base origin/main --zapisz json=stonekeep-przeglady/$(date +%F)-$G
 Strona pokazuje je w osobnej tabeli. Te dwa liczenia nigdy się nie sumują. Datę pliku program bierze
 z początku jego nazwy (`RRRR-MM-DD`); plik bez daty liczy się do sumy i jest podany jako plik bez daty.
 
-### Dzisiejszy kod wbrew zasadom to osobna liczba
+### Dzisiejszy kod wbrew zakazowi albo regule to osobna liczba
 
 Historia mówi, co program zatrzymał jako zmianę. Nie mówi, co stało w kodzie, zanim historia się
 zaczęła: sklep, który wgrał cały kod pierwszym commitem, nie ma żadnej zmiany do zatrzymania, a jego kod
@@ -118,10 +153,22 @@ może od pierwszego dnia wysyłać telefon klienta do usługi AI wbrew zakazowi.
 osobno dwie rzeczy:
 
 - **zatrzymane jako zmiana**: z historii, w wybranym okresie;
-- **w dzisiejszym kodzie wbrew zasadom, bez zapisanej decyzji**: cały dzisiejszy kod (pliki w folderze,
-  porównane z najnowszą wersją) oceniony według dzisiejszych zasad. Liczy się droga, która łamie zakaz
-  klienta, i droga danych dużej wagi do zewnętrznego odbiorcy, o której nikt nie zdecydował: nie ma
-  wyjątku w `stonekeep.change-policy.yaml` ani odbiorcy przy polu w `stonekeep.policy.yaml`.
+- **w dzisiejszym kodzie, bez zapisanej decyzji**: cały dzisiejszy kod (pliki w folderze, porównane
+  z najnowszą wersją) oceniony według dzisiejszych zasad. Strona mówi, czyja to zasada: **zakaz
+  z zasad projektu** (zapisał go klient w `stonekeep.change-policy.yaml`) albo **wbudowana reguła
+  programu** dla danych o dużej wadze, które wychodzą do zewnętrznego odbiorcy, a nikt o tym nie
+  zdecydował: nie ma wyjątku w `stonekeep.change-policy.yaml` ani odbiorcy przy polu
+  w `stonekeep.policy.yaml`.
+
+Wyjątek, którego termin minął, nie jest decyzją. Droga, którą obejmował, znów stoi wbrew zakazowi
+i liczy się tutaj jako jedna pozycja z oboma faktami: co to za droga i od kiedy wyjątek nie działa
+(„wyjątek od tej zasady skończył się 1 grudnia 2026”), z osobą, która za wyjątek odpowiadała. Nie ma
+obok drugiej pozycji „wyjątek po terminie”. Wyjątek ważny do dziś jeszcze działa. Wyjątek po terminie
+dla drogi, której w dzisiejszym kodzie już nie ma (albo dla innego odbiorcy niż ten w kodzie), niczego
+nie obejmuje: to osobna grupa „Wyjątki po terminie, które dziś niczego nie dotyczą”, z jednym krokiem,
+czyli usunięciem wyjątku z zasad. Gdy wyjątek wskazuje pole, którego w kodzie nie ma (na przykład po
+zmianie nazwy), droga liczy się jak każda inna wbrew zakazowi, a pozycja mówi, że wyjątek niczego nie
+obejmuje.
 
 Ta sama rzecz nie jest liczona dwa razy. Jeśli przyniosła ją zmiana z policzonej historii, jest jedną
 pozycją z dniem tej zmiany. Gdy dnia nie widać w historii, strona mówi, dlaczego: „od początku
@@ -136,11 +183,11 @@ pod „Było już wcześniej”.
 Dla pola poza mapą, nowego pola i nowej drogi do odbiorcy program sprawdza późniejsze wersje:
 
 - **usunięte**: w późniejszej wersji tej drogi albo tego pola już nie ma; strona podaje dzień tej wersji;
-- **przyjęte decyzją**: droga została, a w zasadach jest wyjątek dla tego pola i tego odbiorcy (strona
+- **dozwolone pisemną decyzją**: droga została, a w zasadach jest wyjątek dla tego pola i tego odbiorcy (strona
   podaje rolę i termin) albo pole dostało cel i osobę odpowiedzialną;
-- **dopisane do mapy**: pole poza mapą jest już w mapie;
+- **wpisane do mapy danych**: pole poza mapą jest już w mapie;
 - **nadal w kodzie**: droga została i nadal łamie zasadę w plikach projektu na dziś; to trafia na
-  początek strony, razem z tym, co stoi w kodzie wbrew zasadom od dawna (patrz wyżej);
+  początek strony, razem z tym, co stoi w kodzie wbrew zakazowi albo regule od dawna (patrz wyżej);
 - **bez dalszego śladu**: dla pozostałych rodzajów zmian (na przykład zmiany zasad albo okresu
   przechowywania) pliki nie mówią, czy ktoś je przejrzał, więc program tego nie zgaduje.
 
@@ -201,7 +248,8 @@ najbliższy termin, który jeszcze nie minął. Stan jednego raportu pokazuje
 - **Ankieta** (`stonekeep.ankieta.json`): pięć statusów tymi samymi słowami i z tymi samymi liczbami,
   które podaje `stonekeep ankieta status`: potwierdzone, częściowo, brak dowodu, wymaga przeglądu, bez
   oceny. Razem dają liczbę pytań. „Wymaga przeglądu” to także odpowiedź, której dowód się zmienił albo
-  wygasł.
+  wygasł. Na pierwszym ekranie dużą liczbą jest „ile z ilu pytań ma odpowiedź”, bo zero odpowiedzi
+  potwierdzonych przy dziewiętnastu pytaniach bez odpowiedzi nie jest wynikiem.
 
 Każdy z tych plików czyta jego własny moduł. Plik uszkodzony albo w nowszej wersji, niż program zna,
 jest pomijany w liczbach i staje się sprawą do zrobienia: z nazwą pliku, powodem i poleceniem, które

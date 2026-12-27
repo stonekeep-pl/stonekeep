@@ -12,6 +12,7 @@ import {
   categoryShort,
   isMissing,
   undecidedNext,
+  mattersOf,
   NO_CODE,
   type ChangeRecord,
   type DataState,
@@ -76,12 +77,12 @@ const FATE_PL: Readonly<Record<Fate, { word: string; shape: string; text: string
     text: 'Usunięte z kodu albo ze schematu.',
   },
   accepted: {
-    word: 'przyjęte decyzją',
+    word: 'dozwolone pisemną decyzją',
     shape: 'sq',
-    text: 'Przyjęte: w plikach projektu jest zapisana decyzja.',
+    text: 'Dozwolone: w plikach projektu jest zapisana decyzja.',
   },
   mapped: {
-    word: 'dopisane do mapy',
+    word: 'wpisane do mapy danych',
     shape: 'circ',
     text: 'Pole jest już w mapie danych.',
   },
@@ -162,7 +163,7 @@ function outsideNote(h: Missing | HistoryFacts, project?: string): string {
   const u = unseenOf(h);
   return u === undefined
     ? ''
-    : `<p class="uciete"><b>Historia zmian jest niepełna${who}.</b> ${u.html} Zmian zatrzymanych wcześniej nie ma w liczbach zmian na tej stronie. To, co stoi w dzisiejszym kodzie wbrew zasadom, program ocenia w całym kodzie, niezależnie od historii.${
+    : `<p class="uciete"><b>Historia zmian jest niepełna${who}.</b> ${u.html} Zmian zatrzymanych wcześniej nie ma w liczbach zmian na tej stronie. To, co stoi w dzisiejszym kodzie wbrew zakazowi albo regule, program ocenia w całym kodzie, niezależnie od historii.${
         u.command === undefined
           ? ''
           : ` Pełną historię da:<span class="cmdl">${cmd(u.command)}</span>`
@@ -184,13 +185,23 @@ function waitingSection(
         i.owner !== undefined ? ` <span class="kto">odpowiada: ${esc(i.owner)}</span>` : ''
       }${i.command !== undefined ? ` <span class="cmdl">${cmd(i.command)}</span>` : ''}</li>`;
     const special = g.special ?? [];
+    const matters = mattersOf(g);
+    // the things that one person settles in one go, said before the list of every one of them
+    const inOneGo =
+      matters.length === g.items.length
+        ? ''
+        : `<p class="razem"><b>${
+            matters.length === 1
+              ? 'Do załatwienia za jednym razem'
+              : `Do załatwienia w ${matters.length} podejściach`
+          }:</b> ${matters.map((m) => esc(m.text)).join('; ')}.</p>`;
     return `<div class="sprawa ${g.kind}${g.level === 'now' ? ' teraz' : ''}">
 <h3><span class="ile">${g.items.length}</span> ${esc(g.title)}${esc(asideOf(g, false))}</h3>
-${
-  special.length === 0
-    ? ''
-    : `<p class="art9"><b>${counted(special.length, 'pole', 'pola', 'pól')} szczególnej kategorii (art. 9)</b>, poza polami z celem w rejestrze czynności: ${special.map((t) => esc(t)).join('; ')}.</p>`
-}${folded(g.items.map(item), 'ul', '')}
+${inOneGo}${
+      special.length === 0
+        ? ''
+        : `<p class="art9"><b>${counted(special.length, 'pole', 'pola', 'pól')} szczególnej kategorii (art. 9)</b>, poza polami z celem w rejestrze czynności: ${special.map((t) => esc(t)).join('; ')}.</p>`
+    }${folded(g.items.map(item), 'ul', '')}
 <p class="krok"><b>Następny krok:</b> ${esc(g.next)} ${cmd(g.command)}</p>
 </div>`;
   };
@@ -229,7 +240,7 @@ function tallyRows(t: Tally, previous: Tally | undefined): string {
 function thing(i: ItemRecord, r: ChangeRecord, project?: string): string {
   const by =
     i.fate === 'accepted' && i.acceptedBy !== undefined
-      ? `Przyjęte pisemną decyzją: wyjątek do ${nb(i.acceptedBy.until)}, odpowiada ${esc(i.acceptedBy.owner)}.`
+      ? `Dozwolone pisemną decyzją: wyjątek do ${nb(i.acceptedBy.until)}, odpowiada ${esc(i.acceptedBy.owner)}.`
       : esc(FATE_PL[i.fate].text) +
         (i.fateOn !== undefined ? ` Widać to od wersji z dnia ${nb(i.fateOn)}.` : '');
   return `<li class="rzecz ${i.fate}">
@@ -298,7 +309,7 @@ ${folded(blocked, 'ol', 'rzeczy')}`
 ${
   asked.length === 0
     ? ''
-    : `<details class="pytania"><summary>Pytania do człowieka w tym okresie: ${counted(c.askedThings, 'rzecz', 'rzeczy', 'rzeczy')} w ${counted(askedIn, 'zmianie', 'zmianach', 'zmianach')}</summary><p class="zrodlo">Liczba wyżej („z pytaniem do człowieka”) liczy zmiany, a ta lista rzeczy: jedna zmiana może mieć kilka pytań, a zmiana zatrzymana, która ma także pytania, jest liczona jako zatrzymana. Program pyta i niczego nie rozstrzyga. Czy ktoś przejrzał zmianę, widać tylko wtedy, gdy odpowiedź trafiła do plików projektu.</p>${folded(asked, 'ol', 'rzeczy')}</details>`
+    : `<details class="pytania"><summary>Pytania do człowieka w tym okresie: ${counted(c.askedThings, 'rzecz', 'rzeczy', 'rzeczy')} w ${counted(askedIn, 'zmianie', 'zmianach', 'zmianach')}</summary><p class="zrodlo">Liczba wyżej („do decyzji człowieka”) liczy zmiany, a ta lista rzeczy: jedna zmiana może mieć kilka pytań, a zmiana zatrzymana, która ma także pytania, jest liczona jako zatrzymana. Program pyta i niczego nie rozstrzyga. Czy ktoś przejrzał zmianę, widać tylko wtedy, gdy odpowiedź trafiła do plików projektu.</p>${folded(asked, 'ol', 'rzeczy')}</details>`
 }`;
 }
 
@@ -311,7 +322,7 @@ function replayNote(p: ProjectStats, program: string): string {
       : h.cut === 'count'
         ? ` Policzono ${h.replayed} najnowszych zmian z ${h.changesInWindow}. Więcej: --zmiany.`
         : '';
-  return `<p class="zrodlo"><b>Skąd te liczby:</b> lokalna historia git, główna linia, ${span(h.from, h.to)}; zmian: ${h.replayed}.${cut} <b>Policzone wstecz obecną wersją programu (${esc(program)})</b>, według zasad zapisanych w każdej wersji i jej daty. To nie jest zapis tego, co program powiedział wtedy. Zmiana zatrzymana i poprawiona przed scaleniem nie zostawia w historii śladu.${
+  return `<p class="zrodlo"><b>Skąd te liczby:</b> lokalna historia git, główna linia, ${span(h.from, h.to)}; zmian: ${h.replayed}.${cut} <b>Program przeszedł tę historię dziś i ocenił każdą dawną zmianę tak, jak ocenia nowe</b> (wersja programu ${esc(program)}), według zasad, które projekt miał w dniu zmiany. To nie jest zapis tego, co ktoś zobaczył wtedy. Zmiana zatrzymana i poprawiona przed scaleniem nie zostawia w historii śladu.${
     h.failed > 0
       ? ` Wersji, których nie udało się odczytać: ${h.failed}; pominięto je i nie zgadywano wyniku.`
       : ''
@@ -851,7 +862,7 @@ function allView(s: Statistics): string {
     .join('');
 
   // 3
-  const data = `<table class="lista"><caption>Pola z danymi osobowymi dziś, według projektu</caption><thead><tr><th scope="col">Projekt</th><th scope="col">Pola</th><th scope="col">Poza mapą</th><th scope="col">Art. 9</th><th scope="col">Z celem i osobą</th><th scope="col">Do rozstrzygnięcia</th></tr></thead><tbody>${ps
+  const data = `<table class="lista"><caption>Pola z danymi osobowymi dziś, według projektu</caption><thead><tr><th scope="col">Projekt</th><th scope="col">Pola</th><th scope="col">Poza mapą</th><th scope="col">Art. 9</th><th scope="col">Z celem i osobą</th><th scope="col">Do sprawdzenia, czy to dane osobowe</th></tr></thead><tbody>${ps
     .map((p) =>
       isMissing(p.today)
         ? `<tr><th scope="row">${esc(p.name)}</th><td colspan="5" class="nil">brak danych</td></tr>`
@@ -1024,7 +1035,7 @@ ${sections('all', [
   [
     'Co program zatrzymał',
     'Zmiany w kodzie i w schemacie, ocenione według zasad każdego klienta.',
-    `<p class="stoi"><b>Dziś.</b> ${standingLine(ps.map((p) => ({ project: p.name, standing: p.standing })))} Lista jest w części „Co wymaga reakcji teraz”. Poniżej: co program zatrzymał jako zmianę, w policzonej historii.</p>${stopped}<p class="zrodlo"><b>Skąd te liczby:</b> lokalna historia git każdego projektu. <b>Policzone wstecz obecną wersją programu (${esc(s.program)})</b>, a nie zapisane wtedy; zakres i ograniczenia każdej historii są w widoku projektu.</p>${without((p) => !isMissing(p.history), 'o historii zmian')}`,
+    `<p class="stoi"><b>Dziś.</b> ${standingLine(ps.map((p) => ({ project: p.name, standing: p.standing })))} Lista jest w części „Co wymaga reakcji teraz”. Poniżej: co program zatrzymał jako zmianę, w policzonej historii.</p>${stopped}<p class="zrodlo"><b>Skąd te liczby:</b> lokalna historia git każdego projektu. <b>Program przeszedł te historie dziś i ocenił każdą dawną zmianę tak, jak ocenia nowe</b> (wersja programu ${esc(s.program)}); to nie jest zapis z tamtych dni; zakres i ograniczenia każdej historii są w widoku projektu.</p>${without((p) => !isMissing(p.history), 'o historii zmian')}`,
   ],
   [
     'Co wiemy o danych',
@@ -1042,7 +1053,7 @@ function waitingByProject(ps: readonly ProjectStats[]): string {
     isMissing(p.waiting)
       ? '<td class="nil">brak danych</td>'
       : `<td class="n">${p.waiting.filter((g) => kinds.includes(g.kind)).reduce((n, g) => n + g.items.length, 0)}</td>`;
-  return `<table class="lista"><caption>Sprawy na dziś, według projektu</caption><thead><tr><th scope="col">Projekt</th><th scope="col">W kodzie wbrew zasadom</th><th scope="col">Pliki nieodczytane</th><th scope="col">Decyzje po terminie</th><th scope="col">Bez decyzji</th><th scope="col">Do rozstrzygnięcia</th></tr></thead><tbody>${ps
+  return `<table class="lista"><caption>Sprawy na dziś, według projektu</caption><thead><tr><th scope="col">Projekt</th><th scope="col">W kodzie wbrew zakazowi albo regule</th><th scope="col">Pliki nieodczytane</th><th scope="col">Decyzje po terminie</th><th scope="col">Bez decyzji</th><th scope="col">Do sprawdzenia, czy to dane osobowe</th></tr></thead><tbody>${ps
     .map(
       (p) =>
         `<tr><th scope="row">${esc(p.name)}</th>${count(p, ['against-rules'])}${count(p, ['file-unread'])}${count(p, ['review-overdue', 'exception-ended'])}${count(p, ['undecided', 'unmapped'])}${count(p, ['question', 'unread-schema'])}</tr>`,
@@ -1121,6 +1132,8 @@ caption{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(5
 .stoi{margin:0 0 14px;max-width:80ch}
 .art9{margin:0 0 10px;padding:6px 10px;border:1px solid currentColor;max-width:80ch}
 .sprawa h3{margin-bottom:6px}
+.razem{margin:0 0 8px;font-size:14.5px}
+.razem{margin:0 0 8px;font-size:14.5px}
 .sprawa .ile{display:inline-block;min-width:1.5em;font-size:24px;line-height:1}
 .sprawa ul{list-style:none;margin:0 0 8px;padding:0}
 .sprawa li{padding:3px 0;border-bottom:1px solid #11151724}

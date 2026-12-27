@@ -5,6 +5,7 @@
  */
 import {
   isMissing,
+  mattersOf,
   type ChangeRecord,
   type DataState,
   type HistoryFacts,
@@ -15,6 +16,7 @@ import {
   type StandingItem,
   type WaitingGroup,
 } from './model.js';
+
 import { miniBars, sparkLine } from './chart.js';
 import { cmd, esc, nb, span } from './html.js';
 import { dayPl, form, inTablesPl, lab, ofCheckedPl } from './words.js';
@@ -57,9 +59,9 @@ export interface PanelData {
 
 const SHORT_KIND: Readonly<Record<WaitingGroup['kind'], [string, string, string]>> = {
   'against-rules': [
-    'rzecz w kodzie wbrew zasadom',
-    'rzeczy w kodzie wbrew zasadom',
-    'rzeczy w kodzie wbrew zasadom',
+    'miejsce w kodzie wbrew zakazowi albo regule',
+    'miejsca w kodzie wbrew zakazowi albo regule',
+    'miejsc w kodzie wbrew zakazowi albo regule',
   ],
   'review-overdue': [
     'decyzja po terminie przeglądu',
@@ -67,12 +69,17 @@ const SHORT_KIND: Readonly<Record<WaitingGroup['kind'], [string, string, string]
     'decyzji po terminie przeglądu',
   ],
   'exception-ended': ['wyjątek po terminie', 'wyjątki po terminie', 'wyjątków po terminie'],
+  'exception-leftover': [
+    'wyjątek po terminie do usunięcia z zasad',
+    'wyjątki po terminie do usunięcia z zasad',
+    'wyjątków po terminie do usunięcia z zasad',
+  ],
   unmapped: ['pole poza mapą danych', 'pola poza mapą danych', 'pól poza mapą danych'],
   undecided: ['pole bez celu albo osoby', 'pola bez celu albo osoby', 'pól bez celu albo osoby'],
   question: [
-    'kolumna do rozstrzygnięcia',
-    'kolumny do rozstrzygnięcia',
-    'kolumn do rozstrzygnięcia',
+    'kolumna do sprawdzenia, czy to dane osobowe',
+    'kolumny do sprawdzenia, czy to dane osobowe',
+    'kolumn do sprawdzenia, czy to dane osobowe',
   ],
   'unread-schema': [
     'plik schematu nieodczytany',
@@ -131,7 +138,7 @@ export const asideOf = (g: WaitingGroup | undefined, withSpecial = true): string
   // Art. 9 never inside the fields that have their purpose in the record
   (g?.special === undefined || !withSpecial
     ? ''
-    : `; pola art. 9 bez pełnego wpisu w rejestrze: ${g.special.length}`);
+    : `; dane wrażliwe (art. 9), których rejestr czynności jeszcze nie opisuje: ${g.special.length}`);
 
 /** `W dzisiejszym kodzie wbrew zasadom: 3 (ze zmian w policzonej historii: 1, …)`, or why nobody knows. */
 export function standingLine(
@@ -141,11 +148,8 @@ export function standingLine(
 ): string {
   const lead =
     where === 'section'
-      ? 'W dzisiejszym kodzie wbrew zasadom, bez zapisanej decyzji'
-      : 'Dziś w kodzie wbrew zasadom, bez decyzji';
-  const unreadCode = standings.flatMap(({ project, standing }) =>
-    !isMissing(standing) && standing.codeFiles === 0 ? [project ?? ''] : [],
-  );
+      ? 'W dzisiejszym kodzie, bez zapisanej decyzji'
+      : 'Dziś w kodzie bez decyzji';
   const known = standings.flatMap(({ standing }) => (isMissing(standing) ? [] : [standing]));
   const unknown = standings.filter(({ standing }) => isMissing(standing));
   const why = unknown
@@ -167,34 +171,47 @@ export function standingLine(
     ] as const
   ).filter(([, n]) => n > 0);
   const mark = items.length > 0 ? '<span class="wz stop" aria-hidden="true"></span>' : '';
+  // whose rule: a ban that the project wrote down, or the rule for grave data that the program brings
+  const bans = items.filter((i) => i.why === 'ban').length;
+  const grave = items.length - bans;
+  const over = items.filter((i) => i.exception !== undefined).length;
+  const whose =
+    items.length === 0
+      ? ''
+      : where === 'section'
+        ? ` Wbrew zakazowi z zasad projektu: ${bans}. Wbrew wbudowanej regule programu dla danych o dużej wadze: ${grave}.${
+            over === 0
+              ? ''
+              : ` W tym po wyjątku, który się skończył albo niczego już nie obejmuje: ${over}.`
+          }`
+        : grave === 0
+          ? ' (zakaz projektu)'
+          : bans === 0
+            ? ' (reguła programu)'
+            : ` (zakaz projektu: ${bans}, reguła programu: ${grave})`;
   const missing = unknown.length === 0 ? '' : ` Brak danych: ${why}.`;
   if (where !== 'section') {
     // one line: the days are in the list and in the section; the first cell says in full where no code was read
     const outside = items.length - of('change');
-    return `${mark}${lead}: <b>${items.length}</b>${
+    return `${mark}${lead}: <b>${items.length}</b>${whose}${
       outside === 0 ? '' : `, w tym spoza policzonych zmian: ${outside}`
     }.${
-      unreadCode.length === 0
-        ? ''
-        : unreadCode.length === known.length
-          ? ' Kodu nie czytano.'
-          : ' Nie wszędzie czytano kod.'
-    }${
-      known.some((s) => s.codeFiles > 0 && !s.complete)
+      known.some((s) => !s.complete)
         ? ' Lista może być niepełna.'
         : where === 'cell-cut'
           ? ' To cały dzisiejszy kod, nie tylko policzone zmiany.'
           : ''
-    }${missing}`;
+    }${
+      // a cell has one line: which project has no number; the first cell and the section say why
+      unknown.length > 0 && unknown.every(({ project }) => project !== undefined)
+        ? ` Brak danych: ${unknown.map(({ project }) => esc(project ?? '')).join(', ')}.`
+        : missing
+    }`;
   }
   return `${mark}${lead}: <b>${items.length}</b>${
     parts.length === 0 ? '' : ` (${parts.map(([w, n]) => `${w}: ${n}`).join('; ')})`
-  }.${
-    unreadCode.length > 0
-      ? unreadCode.every((name) => name !== '')
-        ? ` Bez dróg danych w kodzie w: ${unreadCode.map(esc).join(', ')}; tam kodu program nie czytał.`
-        : ' Kodu program nie czytał, więc dróg danych w kodzie tu nie ma.'
-      : known.some((s) => !s.complete)
+  }.${whose}${
+    known.some((s) => !s.complete)
         ? ' Części kodu, schematu albo zasad program nie odczytał, więc lista może być niepełna.'
         : ' To cały dzisiejszy kod, nie tylko policzone zmiany.'
   }${missing}`;
@@ -275,6 +292,20 @@ const leftOut = (names: readonly string[]): string =>
 const perPeriod = (periods: readonly PeriodStats[], make: (p: PeriodStats) => string): string =>
   periods.map((p) => `<div class="ov" data-o="${p.key}">${make(p)}</div>`).join('');
 
+/** Whose rule the code of today stands against: a ban of the project, or the rule the program brings. */
+function againstWords(g: WaitingGroup): string {
+  const n = g.items.length;
+  const bans = g.items.filter((i) => i.cause === 'ban').length;
+  const grave = g.items.filter((i) => i.cause === 'grave').length;
+  const place = form(n, 'miejsce w kodzie', 'miejsca w kodzie', 'miejsc w kodzie');
+  if (bans === n) return `${place} ${form(n, 'łamie', 'łamią', 'łamie')} zakaz z zasad projektu`;
+  if (grave === n)
+    return `${place} ${form(n, 'wysyła', 'wysyłają', 'wysyła')} dane o dużej wadze na zewnątrz bez decyzji (wbudowana reguła programu)`;
+  if (bans + grave === n)
+    return `${place} bez decyzji: wbrew zakazowi z zasad projektu ${bans}, wbrew wbudowanej regule programu ${grave}`;
+  return `${place} wbrew zakazowi albo regule, bez decyzji`;
+}
+
 function nowCell(d: PanelData): string {
   const href = `${d.view}-s1`;
   if (isMissing(d.waiting)) return cell('k-teraz', href, 'Do zrobienia teraz', none(d.waiting));
@@ -284,7 +315,9 @@ function nowCell(d: PanelData): string {
   const nearest = later
     .flatMap((g) => g.items.map((i) => ({ i, g })))
     .sort((a, b) => ((a.i.due ?? '9') < (b.i.due ?? '9') ? -1 : 1))[0];
-  const count = now.reduce((n, g) => n + g.items.length, 0);
+  const things = now.reduce((n, g) => n + g.items.length, 0);
+  // what one person settles in one go is one matter: twelve answers that one change made stale are one
+  const count = now.reduce((n, g) => n + mattersOf(g).length, 0);
   const first = now.slice(0, 4);
   const more = now.length - first.length;
   // What the count cannot hold. The code of today is judged whole, whatever the history holds; only where
@@ -294,35 +327,56 @@ function nowCell(d: PanelData): string {
       const who = project === undefined ? '' : `${esc(project)}: `;
       if (isMissing(standing))
         return [
-          `${who}bez rzeczy, które stoją w kodzie wbrew zasadom: brak danych, bo ${esc(standing.why)}.`,
+          `${who}bez miejsc w kodzie, które łamią zakaz albo regułę: brak danych, bo ${esc(standing.why)}.`,
         ];
-      return standing.codeFiles === 0
-        ? [
-            `${who}kodu program nie czytał (nie ma kodu w języku, który czyta, albo sekcji flows), więc dróg danych w kodzie wbrew zasadom tu nie ma: brak danych.`,
-          ]
-        : standing.complete
+      return standing.complete
           ? []
           : [
-              `${who}części kodu, schematu albo zasad program nie odczytał, więc rzeczy w kodzie wbrew zasadom może być więcej.`,
+              `${who}części kodu, schematu albo zasad program nie odczytał, więc miejsc w kodzie wbrew zakazowi albo regule może być więcej.`,
             ];
     })
     .map((text) => `<p class="kuwaga">${text.charAt(0).toUpperCase()}${text.slice(1)}</p>`)
     .join('');
   const body =
     count === 0
-      ? `<p class="wielka">${outside === '' ? '<span class="sh ok" aria-hidden="true"></span>' : ''}0</p><p class="kpod">Nic nie jest po terminie i nic nie czeka dziś na decyzję.</p>${outside}`
-      : `<div class="kn"><p class="wielka">${count}</p><p class="kpod">${lab(count, 'waiting')} na człowieka, stan plików na ${nb(d.asOf)}</p></div>${outside}
+      ? outside === ''
+        ? `<p class="wielka"><span class="sh ok" aria-hidden="true"></span>0</p><p class="kpod">Nic nie jest po terminie i nic nie czeka dziś na decyzję.</p>`
+        : // not a zero: nobody has looked at part of the project
+          `<p class="kbrak"><b>nie wiadomo</b></p><p class="kpod">W plikach, które program odczytał, nic nie czeka. Nie odczytał jednak wszystkiego:</p>${outside}`
+      : `<div class="kn"><p class="wielka">${count}</p><p class="kpod">${lab(count, 'waiting')} na człowieka${
+          things === count ? '' : ` (pozycji na liście: ${things})`
+        }, stan plików na ${nb(d.asOf)}</p></div>${outside}
 <ol class="pilne">${first
           .map((g, n) => {
             const one = g.items[0];
-            return `<li${n === 3 ? ' class="czwarta"' : ''}><b>${g.items.length}</b><span>${esc(form(g.items.length, ...SHORT_KIND[g.kind]))}${esc(
-              asideOf(g),
-            )}${
+            const matters = mattersOf(g);
+            const cls = n === 3 ? ' class="czwarta"' : '';
+            // several things that one person settles in one go: the matter, with its size beside it
+            if (matters.length < g.items.length)
+              return `<li${cls}><b>${matters.length}</b><span>${
+                matters.length === 1
+                  ? esc(matters[0]?.text ?? '')
+                  : `${esc(form(matters.length, 'sprawa', 'sprawy', 'spraw'))}: ${g.items.length} ${esc(form(g.items.length, ...SHORT_KIND[g.kind]))}`
+              }${
+                matters.length === 1
+                  ? ''
+                  : `<small>${esc(
+                      matters
+                        .slice(0, 2)
+                        .map((m) => m.text)
+                        .join('; '),
+                    )}${matters.length > 2 ? ' i dalsze' : ''}</small>`
+              }</span></li>`;
+            const label =
+              g.kind === 'against-rules'
+                ? againstWords(g)
+                : form(g.items.length, ...SHORT_KIND[g.kind]);
+            return `<li${cls}><b>${g.items.length}</b><span>${esc(label)}${esc(asideOf(g))}${
               one === undefined
                 ? ''
                 : `<small>${g.items.length > 1 ? 'np. ' : ''}${esc(one.text.split(': ')[0] ?? '')}${
                     one.due !== undefined ? `, termin ${nb(one.due)}` : ''
-                  }</small>`
+                  }${one.ended !== undefined ? `, wyjątek skończył się ${nb(one.ended)}` : ''}</small>`
             }</span></li>`;
           })
           .join('')}</ol>${
@@ -348,18 +402,27 @@ function changesCell(d: PanelData): string {
     const bars = d.from === undefined ? '' : miniBars(d.records, d.from, d.asOf, p.from);
     return bars === ''
       ? ''
-      : `<div class="kwykres">${bars}<p class="kpod"><span class="wz stop" aria-hidden="true"></span>zatrzymane, <span class="wz ask" aria-hidden="true"></span>z pytaniem, <span class="wz ok" aria-hidden="true"></span>bez uwag; według miesięcy${
+      : `<div class="kwykres">${bars}<p class="kpod"><span class="wz stop" aria-hidden="true"></span>zatrzymane, <span class="wz ask" aria-hidden="true"></span>do decyzji człowieka, <span class="wz ok" aria-hidden="true"></span>bez uwag; według miesięcy${
           p.key === 'all' ? '' : ', wybrany okres podkreślony, wcześniejsze miesiące jaśniej'
         }</p></div>`;
   };
   const cut = cutNotes(d);
+  const noCode = d.codeFiles === 0;
   const body = perPeriod(d.periods, (p) => {
     if (isMissing(p.changes)) return none(p.changes);
     const c = p.changes;
     const than = BEFORE[p.key];
     const part = (cls: string, n: number, label: string): string =>
       `<li>${cls ? `<span class="wz ${cls}" aria-hidden="true"></span>` : ''}<b>${n}</b><span>${esc(label)}</span></li>`;
-    return `<div class="kdwa"><div class="kgl"><p class="wielka">${c.stopped}</p><p class="kpod">${lab(c.stopped, 'changesStopped')} ${ofCheckedPl(c.checked)}, ${span(p.from, p.to)}</p></div>${chartOf(p)}</div>
+    // no change in the period: nothing was there to stop, and a zero of nothing is no result
+    const head =
+      c.checked === 0
+        ? `<p class="kbrak"><b>nie było zmian</b></p><p class="kpod">W tym okresie historia nie ma żadnej zmiany do sprawdzenia, ${span(p.from, p.to)}. Co stoi w kodzie dziś, mówi wiersz niżej.</p>`
+        : `<p class="wielka">${c.stopped}</p><p class="kpod">${lab(c.stopped, 'changesStopped')} ${ofCheckedPl(c.checked)}, ${span(p.from, p.to)}${
+            // a zero of changes whose code nobody read is a zero of the schema and the rules only
+            noCode ? '; oceniono tylko schemat i zasady, bo kodu program nie czytał' : ''
+          }</p>`;
+    return `<div class="kdwa"><div class="kgl">${head}</div>${chartOf(p)}</div>
 ${cut}<ul class="trojka">${part('', c.checked, lab(c.checked, 'changesChecked'))}${part('ask', c.asked, lab(c.asked, 'changesAsked'))}${part('ok', c.clean, lab(c.clean, 'changesClean'))}</ul>
 <p class="por">${
       c.previous !== undefined && than !== undefined
@@ -376,8 +439,8 @@ ${cut}<ul class="trojka">${part('', c.checked, lab(c.checked, 'changesChecked'))
             [
               ['open', 'nadal w kodzie'],
               ['removed', 'usunięte'],
-              ['accepted', 'przyjęte decyzją'],
-              ['mapped', 'dopisane do mapy'],
+              ['accepted', 'dozwolone pisemną decyzją'],
+              ['mapped', 'wpisane do mapy danych'],
               ['untracked', 'bez dalszego śladu'],
             ] as const
           )
@@ -390,7 +453,7 @@ ${cut}<ul class="trojka">${part('', c.checked, lab(c.checked, 'changesChecked'))
     'k-zmiany',
     href,
     'Co program zatrzymał',
-    `${body}${leftOut(d.left.changes)}<p class="dalej">Policzone wstecz obecną wersją programu. Lista zatrzymanych rzeczy</p>`,
+    `${body}${leftOut(d.left.changes)}<p class="dalej">Program ocenił dziś dawne zmiany z historii git. Lista zatrzymanych rzeczy</p>`,
   );
 }
 
@@ -413,7 +476,12 @@ function dataCell(d: PanelData): string {
     `<div class="kdwa"><div><p class="wielka">${t.fields}</p><p class="kpod">${form(t.fields, 'pole', 'pola', 'pól')} z danymi osobowymi ${inTablesPl(t.tables)}</p></div>${
       spark === '' ? '' : `<div class="kwykres">${spark}</div>`
     }</div>
-<ul class="wiersze">${line(t.special, lab(t.special, 'specialShort'))}${line(t.outsideMap, 'poza mapą danych')}${line(t.inMap - t.decided, `bez celu albo osoby odpowiedzialnej${aside}`)}${line(t.questions + t.tablesNotAssessed, lab(t.questions + t.tablesNotAssessed, 'openNamesShort'))}</ul>
+<ul class="wiersze">${line(t.special, lab(t.special, 'specialShort'))}${line(t.outsideMap, 'poza mapą danych')}${
+      // nothing is in the map yet: then no field waits for a purpose, and that is no good news
+      t.inMap === 0 && t.fields > 0
+        ? '<li class="nil"><b>\u2013</b><span>cel i osoba odpowiedzialna: brak danych, bo żadnego pola nie ma jeszcze w mapie danych</span></li>'
+        : line(t.inMap - t.decided, `bez celu albo osoby odpowiedzialnej${aside}`)
+    }${line(t.questions + t.tablesNotAssessed, lab(t.questions + t.tablesNotAssessed, 'openNamesShort'))}</ul>
 ${perPeriod(d.periods, (p) =>
   p.dataBefore === undefined
     ? '<p class="por">Bez porównania: historia nie ma punktu sprzed tego okresu.</p>'
@@ -441,6 +509,17 @@ function recipientsCell(d: PanelData): string {
   const names = r.slice(0, 3).map((x) => esc(x.name));
   // no file of code was read: these are the recipients somebody wrote down, not what the code does
   const written = d.codeFiles === 0;
+  // no code read and nobody wrote a recipient down: nobody has looked, so there is no number
+  if (written && r.length === 0)
+    return cell(
+      'k-odb',
+      href,
+      'Odbiorcy',
+      `<p class="kbrak"><b>brak danych</b></p><p class="kpod">Kodu program nie czytał (nie ma kodu w języku, który czyta, ani sekcji flows) i w decyzjach nie ma wpisanego odbiorcy, więc nie wiadomo, dokąd dane wychodzą.</p>${leftOut(d.left.recipients)}<p class="dalej">Kto, ile pól i od kiedy</p>`,
+    );
+  const partly = d.standings.some(
+    ({ standing }) => !isMissing(standing) && !standing.complete,
+  );
   return cell(
     'k-odb',
     href,
@@ -448,7 +527,9 @@ function recipientsCell(d: PanelData): string {
     `<div class="kn"><p class="wielka">${r.length}</p><p class="kpod">${
       written
         ? `${lab(r.length, 'recipientsWritten')}; kodu program nie czytał, więc nie wiadomo, dokąd dane wychodzą w kodzie`
-        : `${lab(r.length, 'recipientsCan')} w dzisiejszym kodzie`
+        : `${lab(r.length, 'recipientsCan')} w dzisiejszym kodzie${
+            partly ? '; części kodu program nie odczytał, więc może ich być więcej' : ''
+          }`
     }</p></div>
 ${names.length > 0 ? `<p class="knazwy">${names.join(', ')}${r.length > names.length ? ` i ${r.length - names.length} więcej` : ''}</p>` : ''}
 ${perPeriod(d.periods, (p) => {
@@ -529,17 +610,32 @@ function riskCell(d: PanelData): string {
   if (isMissing(d.dpia)) rows.push(lacking('ocena skutków'));
   else {
     // a zero of an assessment that describes no risk, or that the project has outgrown, is no good news
-    const stale =
-      d.dpia.stale === 0
-        ? ''
-        : `; ${d.dpia.stale} ${form(d.dpia.stale, 'odpowiedź oceny jest nieaktualna', 'odpowiedzi oceny są nieaktualne', 'odpowiedzi oceny jest nieaktualnych')}`;
+    // The big sign says what is known. Where answers are stale, that is what is known: the count of grave
+    // risks comes from the old answers and stands after it, named as such.
+    const k = d.dpia.risks;
+    const st = d.dpia.stale;
+    const high = `${k.highToday} ${lab(k.highToday, 'risksHighCell')}, po środkach: ${k.highAfter}`;
     rows.push(
-      d.dpia.risks.described === 0
-        ? `<li class="nil"><b>\u2013</b><span>ocena skutków nie opisuje jeszcze żadnego ryzyka${esc(stale)}</span></li>`
-        : line(
-            d.dpia.risks.highToday,
-            `${lab(d.dpia.risks.highToday, 'risksHighCell')}, po środkach: ${d.dpia.risks.highAfter}${stale}`,
-          ),
+      st > 0
+        ? line(
+            st,
+            `${form(st, 'odpowiedź oceny skutków do ponownej oceny', 'odpowiedzi oceny skutków do ponownej oceny', 'odpowiedzi oceny skutków do ponownej oceny')}, bo projekt się zmienił${
+              k.described === 0
+                ? '; ocena skutków nie opisuje jeszcze żadnego ryzyka'
+                : `; według dawnych odpowiedzi: ${high}`
+            }`,
+          )
+        : k.described === 0
+          ? '<li class="nil"><b>\u2013</b><span>ocena skutków nie opisuje jeszcze żadnego ryzyka</span></li>'
+          : k.notAssessed > 0
+            ? line(
+                k.notAssessed,
+                `${form(k.notAssessed, 'ryzyko bez oceny', 'ryzyka bez oceny', 'ryzyk bez oceny')} z ${k.described} opisanych; wśród ocenionych: ${high}`,
+              )
+            : line(
+                k.highToday,
+                `${lab(k.highToday, 'risksHighCell')}, po środkach: ${k.highAfter}`,
+              ),
     );
     if (d.dpia.measuresOpen > 0)
       rows.push(
@@ -550,22 +646,33 @@ function riskCell(d: PanelData): string {
       );
   }
   if (isMissing(d.audit)) rows.push(lacking('audyt'));
-  else
+  else {
+    const open = d.audit.findings.open + d.audit.findings.overdue;
+    const acts = `${lab(open, 'actionsWaiting')}, po terminie: ${d.audit.findings.overdue}`;
+    const a = d.audit.answers;
+    // no action is open, but points of the audit have no answer of today: the zero would say too much
     rows.push(
-      line(
-        d.audit.findings.open + d.audit.findings.overdue,
-        `${lab(d.audit.findings.open + d.audit.findings.overdue, 'actionsWaiting')}, po terminie: ${d.audit.findings.overdue}`,
-      ),
+      open === 0 && a === undefined
+        ? `<li class="nil"><b>\u2013</b><span>audyt: odpowiedzi nie dało się porównać z projektem; działań otwartych: 0</span></li>`
+        : open === 0 && a !== undefined && a.current < a.points
+          ? line(
+              `${a.current} z ${a.points}`,
+              `${form(a.points, 'punktu audytu', 'punktów audytu', 'punktów audytu')} z aktualną odpowiedzią; działań otwartych: 0`,
+            )
+          : line(open, acts),
     );
+  }
   if (isMissing(d.survey)) rows.push(lacking('ankieta'));
   else {
     // answers and questions nobody has answered are two things: `ankieta status` calls the latter "bez oceny"
     // the five statuses of `stonekeep ankieta status`, each with its count: together they are every question
     const q = d.survey;
+    // how many questions have an answer at all comes first: a zero of confirmed ones beside nineteen
+    // questions nobody answered would read as a result
     rows.push(
       line(
-        q.withEvidence,
-        `ankieta: potwierdzone; częściowo: ${q.partial}; brak dowodu: ${q.withoutEvidence}; wymaga przeglądu: ${q.needsReview}; bez oceny: ${q.unanswered}; pytań: ${q.questions}`,
+        `${q.questions - q.unanswered} z ${q.questions}`,
+        `${form(q.questions, 'pytania ankiety', 'pytań ankiety', 'pytań ankiety')} z odpowiedzią; potwierdzone: ${q.withEvidence}; częściowo: ${q.partial}; brak dowodu: ${q.withoutEvidence}; wymaga przeglądu: ${q.needsReview}`,
       ),
     );
   }
@@ -623,7 +730,7 @@ export const PANEL_CSS = `
 .kwykres .wz{width:9px;height:9px;margin:0 3px 0 0}
 .kwykres .kpod{margin:2px 0 0;font-size:12px}
 .pilne{list-style:none;margin:16px 0 10px;padding:0;border-top:1px solid #f5f2ea66}
-.pilne li{display:flex;gap:12px;align-items:baseline;padding:8px 0;border-bottom:1px solid #f5f2ea33}
+.pilne li{display:flex;gap:12px;align-items:baseline;padding:6px 0;border-bottom:1px solid #f5f2ea33}
 .pilne b{font:700 26px/1 Georgia,"Times New Roman",serif;min-width:1.3em}
 .pilne span{font-size:15.5px;line-height:1.3}
 .pilne small{display:block;font:12.5px/1.4 Consolas,"Liberation Mono",Menlo,monospace;color:#cfccc3;overflow-wrap:anywhere}
