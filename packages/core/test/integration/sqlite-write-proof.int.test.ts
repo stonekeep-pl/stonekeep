@@ -338,6 +338,20 @@ describe.each(DRIVERS)('SQLite write path on %s (behind the refusal)', (driver) 
       expect(count(file, 'adresy')).toBe(3);
     });
 
+    // Catches: a check that only counts rows per table. The number of rows of every table is as planned, and
+    // the street of another client is not his any more. Only the count of all changes of the connection, or a
+    // digest of the rows of others, sees it.
+    it("a trigger that rewrites another person's row and changes no count: taken back", async () => {
+      const file = newFile(`${SKLEP}
+        CREATE TRIGGER przepisz AFTER DELETE ON adresy
+        BEGIN UPDATE adresy SET ulica = 'ul. Zmieniona 9, Hel' WHERE klient_id = 8; END;`);
+      const before = snapshot(file);
+      const f = await failure(apply(file, '7'));
+      expect(f.stop).toBe('unplanned_change');
+      expect(snapshot(file)).toEqual(before);
+      expect(count(file, 'adresy')).toBe(3);
+    });
+
     // Catches: an error of a trigger that is swallowed, with the rest committed.
     it('a trigger that aborts: nothing is changed, and its text is not repeated', async () => {
       const file = newFile(`${SKLEP}
