@@ -374,6 +374,13 @@ One table for all of them, in Polish: [bazy.md](packages/docs/bazy.md). PostgreS
   the other undecided fields are one for each table. The number of items stands beside it and the full list stays
   below. In the JSON each group of `waiting` keeps `items` and gains `matters` (`text`, `size`); an item may have
   `cause` and `ended`, a thing of `standing` may have `exception`. Nothing was renamed.
+- **A gap says why, for a program too.** Every `{ "missing": true }` object of `stonekeep statystyki --json` has a
+  `reason`: `not-kept` (no such file and no duty to keep one: assessment, audit, record, survey), `not-given` (the
+  source is absent and needed: map, decisions, folder of requests, saved results of `pr`), `unreadable`,
+  `not-evaluated` (no git, decisions with errors, no code read) or `cut` (nothing in the months that are read). Where the
+  gap is about one file, `file` is its name, never a path. `why` and `command` are word for word as before and the
+  version of the format is the same. On the page a gap of `not-kept` reads "Nie prowadzicie tego w programie"
+  instead of "Brak danych".
 - **No big zero where nobody looked.** The row of the assessment leads with the answers to assess again when there are
   any, or with the risks that have no assessment; the row of the audit says "9 z 22 punktów audytu z aktualną
   odpowiedzią" when no action is open but points have no answer of today; the survey leads with "1 z 20 pytań ankiety

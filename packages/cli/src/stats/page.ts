@@ -20,6 +20,7 @@ import {
   type HistoryFacts,
   type ItemRecord,
   type Missing,
+  type MissingReason,
   type PeriodStats,
   type ProjectStats,
   type Statistics,
@@ -93,8 +94,19 @@ const FATE_PL: Readonly<Record<Fate, { word: string; shape: string; text: string
   },
 };
 
+/**
+ * The reason that the gaps of several projects share; where they differ, the program could not judge. A page
+ * drawn from a file of an older version has gaps without a reason: they read as before.
+ */
+const together = (items: readonly unknown[]): MissingReason => {
+  const reasons = new Set(items.flatMap((i) => (isMissing(i) ? [i.reason] : [])));
+  const [only] = reasons;
+  return reasons.size === 1 && only !== undefined ? only : 'not-evaluated';
+};
+
 function missing(m: Missing): string {
-  return `<p class="brak"><b>Brak danych.</b> ${esc(m.why.charAt(0).toUpperCase() + m.why.slice(1))}.${
+  // a file that nobody has to keep is no gap that hides something: said as a choice, with the same reason
+  return `<p class="brak"><b>${m.reason === 'not-kept' ? 'Nie prowadzicie tego w programie.' : 'Brak danych.'}</b> ${esc(m.why.charAt(0).toUpperCase() + m.why.slice(1))}.${
     m.command === undefined ? '' : ` Dane da:<span class="cmdl">${cmd(m.command)}</span>`
   }</p>`;
 }
@@ -739,7 +751,7 @@ function addUp<T>(a: T, b: T): T {
 const totalOf = <T extends object>(items: readonly (Missing | T)[], why: string): Missing | T => {
   const known = items.filter((i): i is T => !isMissing(i));
   return known.length === 0
-    ? { missing: true, why }
+    ? { missing: true, reason: together(items), why }
     : known.slice(1).reduce((sum, i) => addUp(sum, i), known[0] as T);
 };
 
@@ -835,7 +847,11 @@ function allView(s: Statistics): string {
     return {
       ...first,
       from: from ?? first.from,
-      changes: total ?? { missing: true, why: 'żaden projekt nie ma historii git' },
+      changes: total ?? {
+        missing: true,
+        reason: together(ps.map((p) => p.history)),
+        why: 'żaden projekt nie ma historii git',
+      },
       dataBefore,
     };
   });
@@ -903,7 +919,11 @@ function allView(s: Statistics): string {
   );
   const allRequests: ProjectStats['requests'] =
     withRequests.length === 0
-      ? { missing: true, why: 'żaden projekt nie ma folderu z raportami wniosków' }
+      ? {
+          missing: true,
+          reason: together(ps.map((p) => p.requests)),
+          why: 'żaden projekt nie ma folderu z raportami wniosków',
+        }
       : {
           files: withRequests.reduce((n, r) => n + r.files, 0),
           leftOut: withRequests.reduce((n, r) => n + r.leftOut, 0),
@@ -935,7 +955,7 @@ function allView(s: Statistics): string {
     `<table class="lista"><caption>${esc(caption)}</caption><thead><tr><th scope="col">Projekt</th>${heads.map((h) => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${ps
       .map((p) => `<tr><th scope="row">${esc(p.name)}</th>${cells(p).map(cellOf).join('')}</tr>`)
       .join('')}</tbody></table>`;
-  const gap: Missing = { missing: true, why: '' };
+  const gap: Missing = { missing: true, reason: 'not-given', why: '' };
   const requestsTable = `${tableOf(
     'Wnioski osób według projektu',
     [
@@ -989,9 +1009,14 @@ function allView(s: Statistics): string {
     asOf: s.asOf,
     waiting: ps.some((p) => !isMissing(p.waiting))
       ? [...owners.keys()]
-      : { missing: true, why: 'żaden projekt nie ma plików, z których da się to odczytać' },
+      : {
+          missing: true,
+          reason: together(ps.map((p) => p.waiting)),
+          why: 'żaden projekt nie ma plików, z których da się to odczytać',
+        },
     today: sumState ?? {
       missing: true,
+      reason: together(ps.map((p) => p.today)),
       why: 'żaden projekt nie ma schematu, który program umie odczytać',
     },
     periods: summed,
@@ -1004,7 +1029,11 @@ function allView(s: Statistics): string {
     histories: ps.map((p) => ({ project: p.name, history: p.history })),
     recipients: ps.some((p) => !isMissing(p.recipients))
       ? everyone
-      : { missing: true, why: 'w żadnym projekcie program nie przeczytał kodu z historii git' },
+      : {
+          missing: true,
+          reason: together(ps.map((p) => p.recipients)),
+          why: 'w żadnym projekcie program nie przeczytał kodu z historii git',
+        },
     declared: totalOf(
       ps.map((p) => p.declared),
       'żaden projekt nie ma rejestru czynności',

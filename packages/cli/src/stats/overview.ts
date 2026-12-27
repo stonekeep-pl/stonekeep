@@ -545,6 +545,12 @@ const line = (n: number | string, label: string): string =>
 const lacking = (what: string): string =>
   `<li class="nil"><b>\u2013</b><span>${esc(what)}: brak danych</span></li>`;
 
+/** A file that nobody has to keep is said as a choice, not as a gap. */
+const lackingOf = (what: string, m: Missing): string =>
+  m.reason === 'not-kept'
+    ? `<li class="nil"><b>\u2013</b><span>${esc(what)}: nie prowadzicie w programie</span></li>`
+    : lacking(what);
+
 function requestsCell(d: PanelData): string {
   const href = `${d.view}-s4`;
   const r = d.requests;
@@ -605,7 +611,7 @@ function requestsCell(d: PanelData): string {
 
 function riskCell(d: PanelData): string {
   const rows: string[] = [];
-  if (isMissing(d.dpia)) rows.push(lacking('ocena skutków'));
+  if (isMissing(d.dpia)) rows.push(lackingOf('ocena skutków', d.dpia));
   else {
     // a zero of an assessment that describes no risk, or that the project has outgrown, is no good news
     // The big sign says what is known. Where answers are stale, that is what is known: the count of grave
@@ -643,7 +649,7 @@ function riskCell(d: PanelData): string {
         ),
       );
   }
-  if (isMissing(d.audit)) rows.push(lacking('audyt'));
+  if (isMissing(d.audit)) rows.push(lackingOf('audyt', d.audit));
   else {
     const open = d.audit.findings.open + d.audit.findings.overdue;
     const acts = `${lab(open, 'actionsWaiting')}, po terminie: ${d.audit.findings.overdue}`;
@@ -660,7 +666,7 @@ function riskCell(d: PanelData): string {
           : line(open, acts),
     );
   }
-  if (isMissing(d.survey)) rows.push(lacking('ankieta'));
+  if (isMissing(d.survey)) rows.push(lackingOf('ankieta', d.survey));
   else {
     // answers and questions nobody has answered are two things: `ankieta status` calls the latter "bez oceny"
     // the five statuses of `stonekeep ankieta status`, each with its count: together they are every question

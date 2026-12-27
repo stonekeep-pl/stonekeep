@@ -1099,6 +1099,7 @@
       ],
       "collected": {
         "missing": true,
+        "reason": "not-given",
         "why": "projekt nie zapisuje wyników stonekeep pr, więc nie wiadomo, co program powiedział wtedy, gdy zmiany powstawały",
         "command": "stonekeep pr --base HEAD~1 --zapisz json=stonekeep-przeglady/<data>-<wersja>.json"
       },
@@ -1465,11 +1466,15 @@
       },
       "dpia": {
         "missing": true,
+        "reason": "not-kept",
+        "file": "stonekeep.dpia.yaml",
         "why": "w projekcie nie ma pliku stonekeep.dpia.yaml",
         "command": "stonekeep dpia sprawdz"
       },
       "audit": {
         "missing": true,
+        "reason": "not-kept",
+        "file": "stonekeep.audyt.yaml",
         "why": "w projekcie nie ma pliku stonekeep.audyt.yaml",
         "command": "stonekeep audyt sprawdz"
       },
@@ -1621,6 +1626,7 @@
       ],
       "collected": {
         "missing": true,
+        "reason": "not-given",
         "why": "projekt nie zapisuje wyników stonekeep pr, więc nie wiadomo, co program powiedział wtedy, gdy zmiany powstawały",
         "command": "stonekeep pr --base HEAD~1 --zapisz json=stonekeep-przeglady/<data>-<wersja>.json"
       },
@@ -1811,12 +1817,14 @@
       ],
       "standing": {
         "missing": true,
+        "reason": "not-evaluated",
         "why": "program nie przeczytał tu żadnego pliku kodu (nie ma kodu w języku, który czyta, ani sekcji flows)"
       },
       "codeFiles": 0,
       "unreadable": [],
       "recipients": {
         "missing": true,
+        "reason": "not-evaluated",
         "why": "program nie przeczytał tu żadnego pliku kodu, więc nie wie, dokąd dane wychodzą"
       },
       "periods": [
@@ -1861,6 +1869,8 @@
           },
           "answers": {
             "missing": true,
+            "reason": "not-given",
+            "file": "stonekeep.policy.yaml",
             "why": "projekt nie ma pliku stonekeep.policy.yaml",
             "command": "stonekeep policy --init"
           }
@@ -1891,6 +1901,8 @@
           },
           "answers": {
             "missing": true,
+            "reason": "not-given",
+            "file": "stonekeep.policy.yaml",
             "why": "projekt nie ma pliku stonekeep.policy.yaml",
             "command": "stonekeep policy --init"
           }
@@ -1921,6 +1933,8 @@
           },
           "answers": {
             "missing": true,
+            "reason": "not-given",
+            "file": "stonekeep.policy.yaml",
             "why": "projekt nie ma pliku stonekeep.policy.yaml",
             "command": "stonekeep policy --init"
           }
@@ -1928,6 +1942,7 @@
       ],
       "requests": {
         "missing": true,
+        "reason": "not-given",
         "why": "w projekcie nie ma folderu stonekeep-wnioski z raportami wniosków, więc nie wiadomo, ile ich było",
         "command": "stonekeep delete --dry-run -o stonekeep-wnioski/<data>-raport.json"
       },
@@ -2010,6 +2025,8 @@
       },
       "survey": {
         "missing": true,
+        "reason": "not-kept",
+        "file": "stonekeep.ankieta.json",
         "why": "w projekcie nie ma pliku stonekeep.ankieta.json",
         "command": "stonekeep ankieta import <plik>"
       },

@@ -68,6 +68,7 @@ test('strona i liczby przykładu powstają od nowa takie same', { timeout: 900_0
     // nie ma tam więc liczby, także zera: jest „brak danych” z powodem
     assert.deepEqual(rumianek.standing, {
       missing: true,
+      reason: 'not-evaluated',
       why: 'program nie przeczytał tu żadnego pliku kodu (nie ma kodu w języku, który czyta, ani sekcji flows)',
     });
     assert.ok(

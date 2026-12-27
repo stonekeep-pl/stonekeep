@@ -511,7 +511,7 @@ describe('5 and 6, and the words: what a zero stands beside', () => {
     const [s] = data.projects;
     if (s === undefined || isMissing(s.declared) || isMissing(s.waiting)) throw new Error('none');
     expect(history0(s)).toMatchObject({ replayed: 1, cut: 'none' });
-    expect(s.recipients).toEqual({ missing: true, why: NO_CODE });
+    expect(s.recipients).toEqual({ missing: true, reason: 'not-evaluated', why: NO_CODE });
     const recipients = cell(page, 'k-odb');
     expect(recipients).toContain('brak danych');
     expect(recipients).not.toContain('class="wielka"');
