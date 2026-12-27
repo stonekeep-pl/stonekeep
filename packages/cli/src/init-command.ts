@@ -31,6 +31,7 @@ import { nameOfProject } from './project-name.js';
 import { CI_PACKAGE, checkedPaths, gitlabJob, planWorkflow } from './ci.js';
 import { aheadOf, fromKit, speaking, versionFor } from './hint.js';
 import { parserProblemPl } from './parser-pl.js';
+import { serviceProposalLines } from './init-services.js';
 import { decisionsLeft, openLines, unknownCategoryLines } from './scan-text.js';
 import { readTemplate, type Template } from './template-config.js';
 import type { Io } from './index.js';
@@ -607,7 +608,7 @@ function init(path: string, flags: InitFlags, io: Io): number {
   /** Why CI does not check this project. Empty: it does. */
   const unguarded: string[] = [];
   /** True as it stands; the check works all the same. */
-  const notes: string[] = [];
+  const notes: string[] = [...serviceProposalLines(root, lang)];
   let gitlabSnippet: string | undefined;
   if (workflow) {
     switch (workflow.kind) {
