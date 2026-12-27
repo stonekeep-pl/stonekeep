@@ -440,7 +440,7 @@ const przelewy24: Check = {
   provider: 'przelewy24',
   env: [`${PREFIX}P24_POS_ID`, `${PREFIX}P24_REPORT_KEY`],
   accountPl:
-    'Konto w sandboksie Przelewy24, sandbox.przelewy24.pl: numer punktu (posId) i klucz do raportów. Według dokumentacji sandbox włącza się w panelu dopiero po przyznaniu dostępu do konta produkcyjnego. Innego adresu sprawdzenie nie wywoła. Sprawdza tylko logowanie, bo łącznik niczego więcej nie wysyła.',
+    'Konto w sandboksie Przelewy24, sandbox.przelewy24.pl: numer punktu (posId) i klucz do raportów z panelu sandboksu. Według pomocy Przelewy24 najpierw trzeba się zarejestrować i zaakceptować umowę; potem w panelu transakcyjnym, w zakładce „Moje dane”, wybiera się konto w sandboksie, a dane logowania przychodzą osobnym e-mailem. Innego adresu sprawdzenie nie wywoła. Sprawdza tylko logowanie, bo łącznik niczego więcej nie wysyła.',
   async run(run, env) {
     const v = need(env, this.env);
     if (!/^\d+$/.test(v.P24_POS_ID ?? '')) throw new Refused('posId Przelewy24 to liczba');
@@ -620,7 +620,7 @@ const fakturownia: Check = {
   provider: 'fakturownia',
   env: [`${PREFIX}FAKTUROWNIA_DOMAIN`, `${PREFIX}FAKTUROWNIA_TOKEN`],
   accountPl:
-    'Fakturownia nie ma sandboksu. Potrzebne jest osobne konto testowe bez żadnej faktury, którego nazwa (część adresu przed .fakturownia.pl) zawiera test, dev, staging albo sandbox, oraz token API tego konta.',
+    'Fakturownia nie ma sandboksu; nowe konto ma 30 dni okresu testowego, a potem może zostać na darmowym planie. Potrzebne jest osobne konto testowe bez żadnej faktury, którego nazwa (część adresu przed .fakturownia.pl) zawiera test, dev, staging albo sandbox, oraz token API tego konta: Ustawienia, Ustawienia konta, Integracja, Kod autoryzacyjny API.',
   async run(run, env, options) {
     const v = need(env, this.env);
     const domain = (v.FAKTUROWNIA_DOMAIN ?? '').toLowerCase();
@@ -697,7 +697,7 @@ const baselinker: Check = {
   provider: 'baselinker',
   env: [`${PREFIX}BASELINKER_TOKEN`, `${PREFIX}BASELINKER_ACCOUNT`],
   accountPl:
-    'BaseLinker nie ma sandboksu i żadna metoda nie mówi, czyje jest konto. Potrzebne jest osobne konto testowe i jego token API; że to konto testowe, potwierdzasz sam, wpisując STONEKEEP_CONTRACT_BASELINKER_ACCOUNT=test. Uwaga: token otwiera wszystkie metody konta, także zapisujące. Sprawdzenie wysyła tylko trzy metody odczytu, szuka wymyślonego adresu i niczego nie tworzy ani nie zmienia.',
+    'BaseLinker (Base.com) nie udostępnia środowisk testowych i żadna metoda nie mówi, czyje jest konto. Potrzebne jest osobne, nowe konto (ma 14 dni bezpłatnego okresu testowego) i jego token API z panelu: Konto i inne, Moje konto, API; że to konto testowe, potwierdzasz sam, wpisując STONEKEEP_CONTRACT_BASELINKER_ACCOUNT=test. Uwaga: token otwiera wszystkie metody konta, także zapisujące. Sprawdzenie wysyła tylko trzy metody odczytu, szuka wymyślonego adresu i niczego nie tworzy ani nie zmienia.',
   async run(run, env, options) {
     const v = need(env, this.env);
     if (v.BASELINKER_ACCOUNT !== 'test')
@@ -756,9 +756,20 @@ const DEFINED_MARKS: Readonly<
 };
 
 /**
+ * Services whose documentation shows a sandbox on another address than the one the connector calls.
+ * The text says so, because a key of that sandbox does not work here. InPost: read 2026-12-27,
+ * https://dokumentacja-inpost.atlassian.net/wiki/spaces/PL/pages/451903492/InPost+Integration+FAQ
+ */
+const SANDBOX_ELSEWHERE_PL: Readonly<Record<string, string>> = {
+  inpost:
+    ' InPost ma sandbox pod innym adresem (sandbox-api-shipx-pl.easypack24.net, konto w sandbox-manager.paczkomaty.pl), ale łącznik go nie obsługuje, więc token z sandboksu tu nie zadziała.',
+};
+
+/**
  * Reads only: these services erase nothing in the program, so the check makes no record either. It
  * asks what the program asks first: the key, the account, and a search for an invented address.
- * None of these services has a sandbox, so the owner says that the account is a test one.
+ * The address of the connector is called, never a sandbox, so the owner says that the account is a
+ * test one.
  */
 function definedCheck(d: ServiceDefinition): Check {
   const id = d.id.toUpperCase().replace(/[^A-Z0-9]/g, '_');
@@ -768,7 +779,7 @@ function definedCheck(d: ServiceDefinition): Check {
   return {
     provider: d.id,
     env: [name('key'), ...(second ? [name('secret')] : []), ...settings.map(name), name('account')],
-    accountPl: `${d.labelPl} nie ma sandboksu. Potrzebne jest osobne konto testowe i jego klucz API; że to konto testowe, potwierdzasz sam, wpisując ${name('account')}=test. Sprawdzenie tylko czyta: klucz, konto i wyszukanie zmyślonego adresu. Niczego nie tworzy i niczego nie usuwa.`,
+    accountPl: `Sprawdzenie wywołuje zwykły adres usługi ${d.labelPl}, a nie osobny adres testowy.${SANDBOX_ELSEWHERE_PL[d.id] ?? ''} Potrzebne jest osobne konto testowe i jego klucz API; że to konto testowe, potwierdzasz sam, wpisując ${name('account')}=test. Sprawdzenie tylko czyta: klucz, konto i wyszukanie zmyślonego adresu. Niczego nie tworzy i niczego nie usuwa.`,
     async run(run, env, options) {
       const v = need(env, this.env);
       if (v[`${id}_ACCOUNT`] !== 'test')

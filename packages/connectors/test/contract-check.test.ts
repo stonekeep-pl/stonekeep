@@ -81,6 +81,20 @@ describe('without keys', () => {
     }
   });
 
+  it('no text says that a service has no sandbox when its documentation shows one', () => {
+    const of = (provider: string): string =>
+      CONTRACT_CHECKS.find((c) => c.provider === provider)?.accountPl ?? '';
+    // InPost: sandbox-api-shipx-pl.easypack24.net, read 2026-12-27. The connector does not call it.
+    expect(of('inpost')).toContain('InPost ma sandbox pod innym adresem');
+    expect(of('inpost')).toContain('token z sandboksu tu nie zadziała');
+    for (const d of DEFINED_CASES) expect(of(d.id)).not.toContain('nie ma sandboksu');
+    // where to find the key, as the provider's own pages say it
+    expect(of('fakturownia')).toContain('Ustawienia, Ustawienia konta, Integracja');
+    expect(of('baselinker')).toContain('Konto i inne, Moje konto, API');
+    expect(of('przelewy24')).toContain('„Moje dane”');
+    expect(of('payu')).toContain('client_id i client_secret');
+  });
+
   it('an unknown provider is nothing checked', async () => {
     expect(contractExitCode(await runContractCheck('nobody', {}, options))).toBe(2);
   });
