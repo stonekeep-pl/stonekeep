@@ -69,6 +69,18 @@
       "text": "Sprawdzono: nie ma tu danych tej osoby."
     },
     {
+      "label": "Zapisane tokeny bankowe",
+      "system": "PayU",
+      "status": "done",
+      "text": "Sprawdzono: nie ma tu danych tej osoby."
+    },
+    {
+      "label": "Inne listy tokenów w odpowiedzi PayU, których dokumentacja nie opisuje",
+      "system": "PayU",
+      "status": "done",
+      "text": "Sprawdzono: nie ma tu danych tej osoby."
+    },
+    {
       "label": "zamówienia",
       "system": "PayU",
       "status": "to_complete",
@@ -109,7 +121,7 @@
   "scope": {
     "checked": [
       "baza sklepu: zamówienia, lista wysyłkowa, klienci",
-      "PayU: zapisane karty, Zapisane tokeny BLIK",
+      "PayU: zapisane karty, Zapisane tokeny BLIK, Zapisane tokeny bankowe, Inne listy tokenów w odpowiedzi PayU, których dokumentacja nie opisuje",
       "Zmiany w spisie danych od poprzedniej wersji"
     ],
     "notChecked": [

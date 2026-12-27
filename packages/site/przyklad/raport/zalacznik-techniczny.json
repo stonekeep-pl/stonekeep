@@ -4,13 +4,13 @@
   "simulation": true,
   "project": "sklep-wisla",
   "caseNumber": "WISLA-DEMO-1",
-  "runId": "f0455572-5649-409b-a3f6-d3674ed0e4a6",
-  "deletionSha256": "aeef6ac2b24092d60499e8670246141a495efb6d5b2021fe5ae963e7a2d91498",
+  "runId": "a83f565b-cb61-4db1-a02b-77a188ead40a",
+  "deletionSha256": "1b50bd9f22ab90cc25e13bd1ea8e43f0b3f26fd841b307aecd359fd7fc7c7367",
   "tool": {
     "name": "@stonekeep/core",
     "version": "0.10.0"
   },
-  "commit": "0ec5f2e52bd5ac02031a903d324cbbe1e96359f2",
+  "commit": "387334673bdb4ee18b58dd2d3d4da208edf4c567",
   "dataMap": {
     "version": 1,
     "sha256": "6814655160c422055859c5577035f829bbe2eb8634381adacf0b1e34b295cdf6"
@@ -28,7 +28,7 @@
     {
       "name": "payu",
       "type": "payu",
-      "checkedAgainst": "lokalna atrapa (mock), nie prawdziwy dostawca; dokumentacja dostawcy czytana 2026-12-26; na prawdziwym koncie dotąd nie sprawdzono"
+      "checkedAgainst": "lokalna atrapa (mock), nie prawdziwy dostawca; dokumentacja dostawcy czytana 2026-12-26 do 2026-12-27; sam program działał 2026-12-27 w sandboksie PayU (operacje, które nie miały czego znaleźć: 2, bez zapisanej karty, więc bez usunięcia tokenu)"
     },
     {
       "name": "przelewy24",
@@ -75,6 +75,20 @@
     {
       "connector": "payu",
       "resource": "blik_token",
+      "state": "no_match",
+      "reason": "not_found_by_exact_id",
+      "count": 0
+    },
+    {
+      "connector": "payu",
+      "resource": "pex_token",
+      "state": "no_match",
+      "reason": "not_found_by_exact_id",
+      "count": 0
+    },
+    {
+      "connector": "payu",
+      "resource": "other_token",
       "state": "no_match",
       "reason": "not_found_by_exact_id",
       "count": 0

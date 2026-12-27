@@ -292,6 +292,11 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   people asks for it instead of concluding something.
 - **"Not found" at GetResponse and Fakturownia is no "not there":** nobody says how they compare capital letters, so the
   result names the forms that were searched.
+- **Every place a connector declares stands in every result**, also when nobody was found or nothing could be searched:
+  a request no longer reads as finished about a place nobody looked into. **A request that closed before may stay open
+  now.** Fakturownia: an empty answer of the search by the shop's customer number is not taken as proof; on a trial
+  account it missed cards that were there. Stripe: cards and bank accounts saved the older way are read and counted, not
+  deleted. `request-status` names the places an older report is silent about.
 - **Who decides:** the controller, so the client; the IOD advises. `stonekeep panel odpowiedzi` reads answers of the
   role `administrator danych` and shows the opinion of the IOD beside them. The opinion changes no answer. Files of an
   older panel, where the IOD answered, are still read, and the command says so. The examples tell it the same way.
