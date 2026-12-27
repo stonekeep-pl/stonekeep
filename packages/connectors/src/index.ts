@@ -1,5 +1,9 @@
 import { definedPlugins } from './defined/index.js';
-import { readOwnDefinitions, registerOwnDefinitions } from './defined/own.js';
+import {
+  OWN_DEFINITIONS_FOLDER,
+  readOwnDefinitions,
+  registerOwnDefinitions,
+} from './defined/own.js';
 import { auth0Plugin } from './plugins/auth0.js';
 import { baselinkerPlugin } from './plugins/baselinker.js';
 import { fakturowniaPlugin } from './plugins/fakturownia.js';
@@ -118,13 +122,37 @@ export function createProjectRegistry(projectDir: string): ConnectorRegistry {
   return registry;
 }
 
+/** For the person who runs a request: which of these connectors come from the project's own files. */
+export function ownServiceNoticePl(
+  projectDir: string,
+  connectors: readonly Pick<SaasConnector, 'name' | 'type'>[],
+): string[] {
+  const own = new Set(readOwnDefinitions(projectDir).map((d) => d.id));
+  return connectors
+    .filter((c) => own.has(c.type))
+    .map(
+      (c) =>
+        `Usługa ${c.name} działa według własnej definicji z folderu ${OWN_DEFINITIONS_FOLDER}. Nikt poza jej autorem jej nie sprawdził; Stonekeep niczego w niej nie usuwa.`,
+    );
+}
+
 /** Instantiate the `saas:` entries of a connector config with env/file secrets. */
 export function createSaasConnectors(
   entries: readonly unknown[],
   env: Readonly<Record<string, string | undefined>>,
-  options: Partial<PluginContext> & { registry?: ConnectorRegistry } = {},
+  options: Partial<PluginContext> & {
+    registry?: ConnectorRegistry;
+    /** The folder of the project: its own descriptions of services are added (`stonekeep.uslugi`). */
+    projectDir?: string;
+  } = {},
 ): Promise<SaasConnector[]> {
-  const { registry = createDefaultRegistry(), ...ctx } = options;
+  const {
+    projectDir,
+    registry = projectDir === undefined
+      ? createDefaultRegistry()
+      : createProjectRegistry(projectDir),
+    ...ctx
+  } = options;
   return registry.createAll(entries, {
     secrets: ctx.secrets ?? defaultSecretResolver(env),
     ...ctx,

@@ -131,6 +131,25 @@ and the audit stand on them, there is a connector for BaseLinker, and one page c
   token that only reads. The connector sends three reading methods, and a test fails on any other name.
   `contract-check.mjs baselinker` reads with an invented address and changes nothing.
 
+### Services described by data: Brevo, MailerLite, Freshdesk, Pipedrive, WooCommerce find and copy, erase nothing
+
+- **One mechanism.** A service is a checked description (host, sign-in, search by the address, paging, the record,
+  the documented erasure, what stays, the pages of the documentation with the day they were read), and one engine
+  runs it with the guarantees of the hand-written plugins: an address never decides whose a record is, no redirect is
+  followed and no other host is asked, nothing of a person stands in logs or reports, and "not found" is never
+  "not there". The eight hand-written plugins are unchanged.
+- **Five services** (`type: brevo`, `mailerlite`, `freshdesk`, `pipedrive`, `woocommerce`), each from its public
+  documentation read on 2026-12-27 and run against a stand-in written from that documentation. No real account so far.
+- **Erasing is refused in all of them.** A real run finds the record, changes nothing, reports `manual_required`
+  with the new reason `erase_not_proven` and gives the manual step in Polish; the request stays open until a person
+  confirms. The write path exists and is tested against the stand-ins; no setting of a project opens it.
+- **Your own service:** `stonekeep.uslugi/<id>.json` beside `stonekeep.connector.yaml`. Checked as a whole before any
+  request, https only, only the host it names, no code. Stonekeep calls it the user's own and unproven in the run, the
+  table, the report and the copy.
+- **Contract check:** `node packages/connectors/scripts/contract-check.mjs <service>` reads only (the key, the
+  account, a search for an invented address) and needs `STONEKEEP_CONTRACT_<SERVICE>_ACCOUNT=test`.
+- See [integracje.md](packages/docs/integracje.md).
+
 ### `stonekeep statystyki`: what the program stopped and what waits for people, in Polish
 
 - **One page about one or several projects.** What needs somebody now with the next step, what the program stopped and

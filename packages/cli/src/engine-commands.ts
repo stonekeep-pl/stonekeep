@@ -1413,10 +1413,12 @@ async function runDelete(
         'obejrzyj plan i podaj jego kod w --plan. W skrypcie: pole „plan.code” z wyniku --json.',
     );
 
-  const { consentLedgerStep, createSaasConnectors, runDeletion, withAnswers } =
+  const { consentLedgerStep, createSaasConnectors, ownServiceNoticePl, runDeletion, withAnswers } =
     await import('@stonekeep/connectors');
   const { config, ledgerPath, retentionRulesPath } = ctx.connector;
-  const saas = await createSaasConnectors(config.saas, io.env);
+  const projectDir = dirname(connectorPath);
+  const saas = await createSaasConnectors(config.saas, io.env, { projectDir });
+  for (const line of ownServiceNoticePl(projectDir, saas)) io.stderr(`${line}\n`);
   const retention = retentionFrom(retentionRulesPath, flags, io);
   const dir = dirname(connectorPath);
   const given = parseAcceptedAccounts(flags.acceptAccount);
@@ -1776,7 +1778,9 @@ export async function runEngineCommand(
             );
             providers = await copyFromProviders({
               database: copy,
-              saas: await createSaasConnectors(saas, io.env),
+              saas: await createSaasConnectors(saas, io.env, {
+                projectDir: dirname(connectorPath),
+              }),
               subject: await copy.canonicalKey(subject),
               identityOverrides: parseSaasIdentities(flags, io.env),
               known: book.known(),

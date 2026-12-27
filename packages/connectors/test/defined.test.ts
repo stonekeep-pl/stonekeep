@@ -439,8 +439,10 @@ describe('what is special to a service', () => {
       id: '5fa2b8c123456789abcdef01',
       name: 'Sklep Testowy',
     });
-    expect('account' in (await connect('mailerlite', new FakeMailerlite())).c).toBe(false);
-    expect('account' in (await connect('woocommerce', new FakeWoocommerce())).c).toBe(false);
+    expect(typeof (await connect('mailerlite', new FakeMailerlite())).c.account).toBe('undefined');
+    expect(typeof (await connect('woocommerce', new FakeWoocommerce())).c.account).toBe(
+      'undefined',
+    );
     expect(await (await connect('pipedrive', new FakePipedrive())).c.account?.()).toMatchObject({
       id: '54235233',
     });

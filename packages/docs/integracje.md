@@ -130,6 +130,42 @@ do korespondencji i rachunek. Jak długo zostaje reszta i na jakiej podstawie, z
 
 Pełną listę założeń, które program przyjmuje o każdej usłudze, razem ze stroną dokumentacji i wynikiem porównania, zawiera plik `packages/connectors/src/assumptions.ts`. Jak sprawdzić integrację na własnym koncie testowym, opisuje rozdział „Sprawdzenie na koncie testowym” niżej.
 
+## Usługi opisane danymi: Brevo, MailerLite, Freshdesk, Pipedrive, WooCommerce
+
+Osiem integracji (Stripe, Auth0, PayU, Przelewy24, Mailchimp, GetResponse, Fakturownia, BaseLinker) to osobny kod dla każdej usługi. Kolejne usługi Stonekeep obsługuje jednym wspólnym mechanizmem: usługa jest opisem (adres, logowanie, wyszukiwanie po adresie e-mail, stronicowanie, co zostaje i dlaczego, strony dokumentacji z datą odczytu), a resztę robi ten sam silnik co zawsze. Sam adres e-mail nie rozstrzyga, czyj jest wpis. Program nie idzie za przekierowaniem i nie pyta żadnego innego adresu niż ten z opisu. W logach i raportach nie ma danych osoby. „Nie znaleziono” nigdy nie znaczy „nie ma”.
+
+**W tych usługach Stonekeep niczego nie usuwa.** Znajduje wpis osoby, robi jego kopię, w próbie pokazuje, co znalazł, i podaje krok ręczny po polsku. Wniosek zostaje otwarty, dopóki człowiek nie potwierdzi, że krok wykonał. Ścieżka usuwania jest napisana i przetestowana na atrapie, ale zostaje zamknięta, dopóki nikt nie sprawdził jej na prawdziwym koncie testowym danej usługi. Żadne ustawienie projektu jej nie otwiera.
+
+Wpis w `stonekeep.connector.yaml` wygląda tak samo jak dla pozostałych usług:
+
+```yaml
+saas:
+  - type: brevo
+    apiKey: env:BREVO_API_KEY
+    identity: { email: { column: email }, name: { column: full_name } }
+  - type: freshdesk
+    domain: sklep # sklep.freshdesk.com
+    apiKey: env:FRESHDESK_API_KEY
+    identity: { email: { column: email }, name: { column: full_name } }
+  - type: woocommerce
+    shopHost: sklep.example
+    apiKey: env:WC_CONSUMER_KEY
+    apiSecret: env:WC_CONSUMER_SECRET
+    identity: { email: { column: email }, firstName: { column: imie }, lastName: { column: nazwisko } }
+```
+
+Gdy program pyta, czyj jest wpis, numer wpisu podajesz tak jak wszędzie: `--saas-identity-env brevo.recordIds=NAZWA_ZMIENNEJ`, a wpis innej osoby w `brevo.notRecordIds`.
+
+### Własna usługa
+
+Agencja albo software house może dopisać własną usługę: plik `stonekeep.uslugi/<id>.json` obok `stonekeep.connector.yaml`. Wzorem są opisy w `packages/connectors/src/defined/services/`. Zasady:
+
+- Opis jest sprawdzany w całości, zanim program cokolwiek wywoła. Jeden błąd odrzuca cały plik, a jeden odrzucony plik zatrzymuje polecenie.
+- Tylko `https` i tylko adres nazwany w opisie. Ścieżki i pola odpowiedzi mają prostą postać; opis nie może zawierać kodu.
+- Klucz podajesz jak zawsze przez `env:` albo `file:`, nigdy w pliku.
+- Nazwa (`id`) nie może być nazwą usługi wbudowanej.
+- Stonekeep mówi wprost, że to definicja własna i niesprawdzona: przy uruchomieniu, w tabeli możliwości, w raporcie i w kopii danych. W takiej usłudze także niczego nie usuwa.
+
 ## Sprawdzenie na koncie testowym
 
 Wszystkie integracje sprawdzono dotąd tylko z dokumentacją i na atrapie. Jeśli masz konto testowe u dostawcy, możesz sprawdzić założenia programu na prawdziwej usłudze. Służy do tego jedno polecenie na dostawcę:
@@ -139,13 +175,13 @@ pnpm --filter @stonekeep/connectors build
 node packages/connectors/scripts/contract-check.mjs stripe
 ```
 
-Zamiast `stripe` wpisz `auth0`, `payu`, `przelewy24`, `mailchimp`, `getresponse` albo `fakturownia`. Polecenie z `--list` wypisuje dla każdego dostawcy nazwy zmiennych środowiskowych i to, jakiego konta potrzeba.
+Zamiast `stripe` wpisz `auth0`, `payu`, `przelewy24`, `mailchimp`, `getresponse`, `fakturownia`, `baselinker`, `brevo`, `mailerlite`, `freshdesk`, `pipedrive` albo `woocommerce`. Polecenie z `--list` wypisuje dla każdego dostawcy nazwy zmiennych środowiskowych i to, jakiego konta potrzeba.
 
 Zasady, których to polecenie pilnuje:
 
 - Klucze czyta tylko ze zmiennych środowiskowych `STONEKEEP_CONTRACT_…`. Nie wypisuje ich i nie zapisuje.
 - Stripe: tylko klucz testowy. PayU i Przelewy24: tylko adres sandboksu. Auth0 i Fakturownia nie mają sandboksu, więc konto musi mieć w nazwie `test`, `dev`, `staging` albo `sandbox`. Mailchimp i GetResponse też go nie mają, więc lista musi mieć nazwę zaczynającą się od `stonekeep-contract`, a w Mailchimpie musi być pusta.
-- Pracuje na rekordzie, który samo utworzyło, z wymyślonymi danymi, i na końcu go usuwa. W PayU, Przelewy24 i GetResponse niczego nie tworzy i tylko czyta.
+- Pracuje na rekordzie, który samo utworzyło, z wymyślonymi danymi, i na końcu go usuwa. W PayU, Przelewy24, GetResponse i BaseLinkerze niczego nie tworzy i tylko czyta. Tak samo w usługach opisanych danymi (Brevo, MailerLite, Freshdesk, Pipedrive, WooCommerce): sprawdza klucz, konto i wyszukanie zmyślonego adresu, a że konto jest testowe, potwierdzasz sam zmienną `STONEKEEP_CONTRACT_<USŁUGA>_ACCOUNT=test`.
 - Wynik zapisuje w pliku `stonekeep-contract-<dostawca>.json`: dostawca, data, adres i lista założeń ze słowem `seen` (zgodne), `differs` (inaczej niż zakładano) albo `not_checked` (niesprawdzone). W pliku nie ma treści odpowiedzi dostawcy.
 - Bez kluczy albo na adresie, który nie jest testowy, niczego nie wywołuje i pisze wprost, że niczego nie sprawdzono. Kod wyjścia 2 nie oznacza wyniku pozytywnego. Kod 1 oznacza różnicę albo rekord testowy, który mógł zostać u dostawcy.
 
