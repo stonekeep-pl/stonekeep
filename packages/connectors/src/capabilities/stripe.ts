@@ -144,10 +144,10 @@ export const stripeCapabilities: PluginCapabilities = {
       operations: {
         search: {
           api: 'documented',
-          implemented: false,
-          verified: 'none',
+          implemented: true,
+          verified: 'mock',
           notePl:
-            'Stripe pokazuje je osobno od metod płatności (lista sources klienta). Rachunek bankowy ma tam imię i nazwisko posiadacza, a karta adres. Stonekeep tej listy nie czyta.',
+            'Stripe pokazuje je osobno od metod płatności (lista sources klienta). Rachunek bankowy ma tam imię i nazwisko posiadacza, a karta adres. Stonekeep tę listę tylko czyta i liczy: pusta lista znaczy, że nic tam nie ma. Klucz ograniczony bez prawa do tej listy: miejsce zostaje do sprawdzenia przez człowieka.',
         },
         erase: {
           api: 'documented',
@@ -160,11 +160,11 @@ export const stripeCapabilities: PluginCapabilities = {
           implemented: true,
           verified: 'mock',
           notePl:
-            'Każdy raport o kliencie wymienia je jako sprawę do sprawdzenia albo do zatwierdzenia.',
+            'Krok dla człowieka pojawia się tylko wtedy, gdy lista coś zawiera (raport podaje liczbę) albo gdy klucz nie może jej odczytać.',
           stepsPl: [
-            'Otwórz klienta w panelu Stripe i sprawdź sekcję metod płatności: karty, rachunki bankowe i źródła dodane starszym sposobem.',
-            'Usuń te, które należą do tej osoby. Jeśli Twój sklep nigdy nie używał Sources ani tokenów kart, osoba odpowiedzialna może to raz zatwierdzić w retentionApprovals.',
-            'Zapisz, co i kiedy sprawdzono.',
+            'Otwórz klienta w panelu Stripe i znajdź w sekcji metod płatności karty, rachunki bankowe i źródła dodane starszym sposobem. Raport podaje, ile ich jest.',
+            'Usuń te, które należą do tej osoby.',
+            'Zapisz, co i kiedy usunięto. Jeśli raport mówi, że listy nie dało się odczytać, dodaj kluczowi prawo odczytu albo sprawdź to miejsce w panelu.',
           ],
         },
       },
@@ -236,6 +236,7 @@ export const stripeCapabilities: PluginCapabilities = {
   permissions: [
     'Klucz tajny (sk_) albo ograniczony (rk_); klucze live wymagają allowLiveMode.',
     'Klucz ograniczony: Customers (zapis), PaymentMethods (zapis), Tax IDs (zapis), Invoices, Subscriptions, Charges i PaymentIntents (odczyt). Zapis obejmuje odczyt. Nazwy zasobów w panelu Stripe mogą się różnić.',
+    'Lista kart i rachunków zapisanych starszym sposobem (sources klienta) wymaga prawa odczytu, którego nazwy w panelu Stripe nie potwierdziliśmy. Bez niego program mówi, że tego miejsca nie sprawdził.',
     'Próba na sucho i sprawdzenie klucza korzystają tylko z odczytu.',
   ],
   dryRun: 'reads_only',
@@ -250,6 +251,8 @@ export const stripeCapabilities: PluginCapabilities = {
       checkedOn: '2026-12-27',
     },
     { url: 'https://docs.stripe.com/api/customer_bank_accounts/list', checkedOn: '2026-12-27' },
+    // `sources` of a customer: a list object with `has_more` and its own `url`.
+    { url: 'https://docs.stripe.com/api/customers/object', checkedOn: '2026-12-27' },
     { url: 'https://docs.stripe.com/api/cash_balance/object', checkedOn: '2026-12-27' },
     { url: 'https://docs.stripe.com/api/idempotent_requests', checkedOn: '2026-12-26' },
     { url: 'https://docs.stripe.com/api/versioning', checkedOn: '2026-12-26' },

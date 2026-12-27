@@ -137,6 +137,8 @@ async function stripe(
   o: {
     customers?: Customer[];
     lists?: Record<string, Record<string, unknown>[]>;
+    /** Cards, bank accounts and sources saved the older way. */
+    sources?: { id: string; object: string; customer: string }[];
     key?: string;
     over?: (c: Call) => Reply;
   } = {},
@@ -168,6 +170,7 @@ async function stripe(
     const [, id, below] = /^\/v1\/customers\/(\w+)(?:\/(\w+))?$/.exec(c.path) ?? [];
     if (below === 'payment_methods') return list(cards.filter((x) => x.customer === id));
     if (below === 'tax_ids') return list([]);
+    if (below === 'sources') return list((o.sources ?? []).filter((x) => x.customer === id));
     const customer = customers.find((x) => x.id === id);
     if (!customer) return { status: 404, body: { error: { code: 'resource_missing' } } };
     if (c.method === 'POST')
@@ -205,13 +208,85 @@ describe('Stripe: the other places of one person', () => {
     expect(s.cards[0]?.customer).toBeNull();
   });
 
-  it('cards and bank accounts saved the older way are named every time and keep the request open', async () => {
-    const { request } = await judge((await stripe()).connector, ANNA, [...KEPT, 'guest_payment']);
-    expect(request.decision).toBe('open');
+  const OLD = [
+    { id: 'card_1', object: 'card', customer: 'cus_1' },
+    { id: 'ba_1', object: 'bank_account', customer: 'cus_1' },
+  ];
+  /** Approved once by the shop: everything that a standing approval can settle. */
+  const ONCE = [...KEPT, 'guest_payment'];
+
+  it('no card or bank account saved the older way: the list was read, nothing is asked of a person', async () => {
+    const s = await stripe();
+    const { request } = await judge(s.connector, ANNA, ONCE);
+    expect(s.calls.filter((c) => c.path === '/v1/customers/cus_1/sources')).toHaveLength(1);
+    expect(stateOf(request, 'legacy_source')).toMatchObject([{ state: 'no_match', count: 0 }]);
+    expect(request.decision).toBe('closable');
+  });
+
+  it('a card and a bank account saved the older way: a step for a person with the number, and no approval closes it', async () => {
+    const s = await stripe({ sources: OLD });
+    for (const approved of [ONCE, [...ONCE, 'legacy_source']]) {
+      const { request } = await judge(s.connector, ANNA, approved);
+      expect(stateOf(request, 'legacy_source')).toMatchObject([
+        { state: 'manual_required', reason: 'erase_not_proven', count: 2 },
+      ]);
+      expect(request.decision).toBe('open');
+      expect(request.nextActions).toMatchObject([
+        { code: 'do_manual_step', resource: 'legacy_source' },
+      ]);
+    }
+    // Only read: nothing of the list was removed.
+    expect(s.calls.filter((c) => c.method !== 'GET' && c.path.includes('/sources'))).toEqual([]);
+  });
+
+  it('a key that may not read that list: the place stays one that nobody looked into', async () => {
+    const s = await stripe({
+      over: (c) =>
+        c.path.endsWith('/sources')
+          ? { status: 403, body: { error: { type: 'invalid_request_error' } } }
+          : undefined,
+    });
+    const { request } = await judge(s.connector, ANNA, ONCE);
     expect(stateOf(request, 'legacy_source')).toMatchObject([
       { state: 'unknown', reason: 'not_covered', cause: 'out_of_reach', count: null },
     ]);
+    expect(request.decision).toBe('open');
     expect(request.nextActions.map((a) => a.resource)).toEqual(['legacy_source']);
+  });
+
+  it.each([
+    ['is not a list', { object: 'customer', id: 'cus_1' }],
+    [
+      'holds a row of somebody else',
+      { object: 'list', has_more: false, data: [{ id: 'card_9', customer: 'cus_9' }] },
+    ],
+  ])(
+    'an answer for that list that %s stops the run before anything is changed',
+    async (_n, body) => {
+      const s = await stripe({
+        over: (c) => (c.path.endsWith('/sources') ? { status: 200, body } : undefined),
+      });
+      await expect(s.connector.erase(ANNA, 'delete', { dryRun: false })).rejects.toThrow(
+        /unexpected response/,
+      );
+      expect(s.calls.filter((c) => c.method !== 'GET')).toEqual([]);
+    },
+  );
+
+  it('more of them than the program reads: a step for a person, without a number', async () => {
+    const s = await stripe({
+      over: (c) =>
+        c.path.endsWith('/sources')
+          ? {
+              status: 200,
+              body: { object: 'list', has_more: true, data: [{ id: 'card_x', customer: 'cus_1' }] },
+            }
+          : undefined,
+    });
+    const { request } = await judge(s.connector, ANNA, ONCE);
+    expect(stateOf(request, 'legacy_source')).toMatchObject([
+      { state: 'manual_required', count: null },
+    ]);
   });
 
   it('nobody with that number: nothing hangs on a customer who is not there, and it is said', async () => {

@@ -420,6 +420,17 @@ class StripeConnector implements SaasConnector {
     return { active: list.items.length - ended, ended, complete: list.complete };
   }
 
+  /**
+   * Cards, bank accounts and sources saved the older way: the list that the customer object calls
+   * `sources` (a documented list with `has_more` and its own `url`) and that Stripe's migration page
+   * names as `GET /v1/customers/{id}/sources`. Undefined when the key may not read it.
+   */
+  private legacySources(
+    customer: string,
+  ): Promise<{ items: StripeObject[]; complete: boolean } | undefined> {
+    return unlessForbidden(this.listPages('/v1/customers/{id}/sources', { id: customer }, {}));
+  }
+
   /** Payments of one customer. A charge made by a PaymentIntent is the same payment. */
   private async payments(
     customer: string,
@@ -564,6 +575,7 @@ class StripeConnector implements SaasConnector {
     let invoicesComplete = true;
     const subs = { active: 0, ended: 0, complete: true, readable: true };
     const paid = { count: 0, complete: true, readable: true };
+    const old = { count: 0, complete: true, readable: true };
     const plans: { customer: StripeObject; pms: StripeObject[]; taxIds: StripeObject[] }[] = [];
     for (const customer of customers) {
       // Count retained invoices (read-only; invoices are never modified). An incomplete count does
@@ -580,6 +592,10 @@ class StripeConnector implements SaasConnector {
       paid.count += pay?.count ?? 0;
       paid.complete &&= pay?.complete ?? true;
       paid.readable &&= pay !== undefined;
+      const src = await this.legacySources(customer.id);
+      old.count += src?.items.length ?? 0;
+      old.complete &&= src?.complete ?? true;
+      old.readable &&= src !== undefined;
       const params = { id: customer.id };
       plans.push({
         customer,
@@ -732,9 +748,21 @@ class StripeConnector implements SaasConnector {
     if (subs.active === 0 || subs.ended > 0 || !subs.readable)
       coverage.push(history('subscription', subs.ended, subs));
     coverage.push(history('payment', paid.count, paid));
-    // Cards, bank accounts and sources saved the older way are not among the payment methods that
-    // were read (Stripe's migration page, read 2026-12-27), and the program does not read them.
-    coverage.push(beyond('legacy_source'));
+    // Cards, bank accounts and sources saved the older way stand in a list of their own. It is only
+    // read: an empty one is "nothing there", anything else is a step for a person with the number,
+    // and a list the key may not read stays a place nobody looked into.
+    coverage.push(
+      !old.readable
+        ? beyond('legacy_source')
+        : old.complete && old.count === 0
+          ? coverageOfFound('legacy_source', 0, dryRun)
+          : {
+              resource: 'legacy_source',
+              state: 'manual_required',
+              reason: 'erase_not_proven',
+              count: old.complete ? old.count : null,
+            },
+    );
     const keptRecords = (resource: string, count: number, reason: string) =>
       count > 0 ? [{ resource, count, reason }] : [];
     return {

@@ -391,10 +391,10 @@ describe('Stripe connector', () => {
         { resource: 'invoice', state: 'retained', reason: 'kept_by_rule', count: 3 },
         { resource: 'subscription', state: 'no_match', reason: 'not_found_by_exact_id', count: 0 },
         { resource: 'payment', state: 'no_match', reason: 'not_found_by_exact_id', count: 0 },
-        // cards and bank accounts saved the older way are not read: a person looks
+        // the list of cards and bank accounts saved the older way was read and is empty
         {
-          ...{ resource: 'legacy_source', state: 'unknown', reason: 'not_covered' },
-          ...{ count: null, cause: 'out_of_reach' },
+          ...{ resource: 'legacy_source', state: 'no_match' },
+          ...{ reason: 'not_found_by_exact_id', count: 0 },
         },
       ],
     });
