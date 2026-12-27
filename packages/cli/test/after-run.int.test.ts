@@ -256,9 +256,7 @@ describe('the lines of the plan', () => {
       { table: 'users', key: 'id' },
       { stdout: (t) => (out += t), stderr: () => undefined, cwd: '.', env: {} },
     );
-    expect(out).toContain(
-      'support_tickets (body): tu nie odpowiadaj. O tę tabelę jest pytanie wyżej',
-    );
+    expect(out).toContain('support_tickets (body): najpierw odpowiedz na pytanie wyżej.');
     expect(out).not.toContain('--place "support_tickets.body=hers"');
     expect(out).toContain('--place "newsletter.body=hers"');
   });

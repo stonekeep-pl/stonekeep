@@ -1,7 +1,7 @@
 /**
  * The questions a plan has for a person, in the words of somebody who runs a shop: how many rows, and
- * what happens after each answer. The first answer is always the safe one (nothing more is deleted);
- * Enter and "tak" mean that one. Deleting has to be chosen.
+ * what happens after each answer. The first answer is always the safe one (nothing more is deleted), and
+ * Enter means that one, because the prompt says so. Deleting has to be chosen by its number.
  */
 import type {
   ConfigDecision,
@@ -9,6 +9,7 @@ import type {
   Decision,
   UncoveredTable,
 } from '@stonekeep/core/engine';
+import { Interrupted } from './hint.js';
 import type { Io } from './index.js';
 
 type Owner = Extract<Decision, { kind: 'owner' }>;
@@ -38,8 +39,8 @@ export interface Answers {
   places: PlaceAnswer[];
   /** Copy: tables where somebody did not know whose the rows are. For this one request. */
   unsure: string[];
-  /** Not asked yet: an answer of this round may change the question. */
-  later: Question[];
+  /** Not asked yet: an answer of this round may change the question, or settle it. */
+  later: (Question | UncoveredTable)[];
 }
 
 /** `1 wiersz`, `3 wiersze`, `12 wierszy`. */
@@ -453,7 +454,7 @@ export function printDecisions(
       // open comes back by itself, because the next plan looks again.
       if (decisions.some((d) => d.table === u.table)) {
         io.stdout(
-          `  ${u.table}${u.columns?.length ? ` (${list(u.columns)})` : ''}: tu nie odpowiadaj. O tę tabelę jest pytanie wyżej i odpowiedź na nie zwykle rozstrzyga też to miejsce. Jeśli nie, następna próba zapyta o nie osobno.\n`,
+          `  ${u.table}${u.columns?.length ? ` (${list(u.columns)})` : ''}: najpierw odpowiedz na pytanie wyżej. Jeśli coś zostanie, zapytam w następnej próbie.\n`,
         );
         continue;
       }
@@ -557,6 +558,23 @@ const earlierPl = (d: Decision): string =>
     ? ''
     : ` Wcześniejsza odpowiedź „usuń" (${d.before.on}${d.before.reason !== undefined ? `, ${d.before.reason}` : ''}) dotyczyła ${d.before.rows === 1 ? '1 wiersza' : `${d.before.rows} wierszy`}, więc pytam jeszcze raz.`;
 
+/** Which answer was given: its number, its words, or the words before the first `:`, `.` or `(`. */
+export function answerNumber(typed: string, answers: readonly string[]): number | undefined {
+  if (typed === '') return 1;
+  if (/^\d+$/.test(typed)) {
+    const n = Number(typed);
+    return n >= 1 && n <= answers.length ? n : undefined;
+  }
+  const plain = (s: string): string => s.trim().replace(/\.$/, '').toLowerCase();
+  const said = plain(typed);
+  // "Nie wiem" is an answer, "nie" is none
+  if (!said.includes(' ')) return undefined;
+  const fits = answers.flatMap((a, i) =>
+    plain(a) === said || plain(a.split(/[:.(]/)[0] ?? '') === said ? [i + 1] : [],
+  );
+  return fits.length === 1 ? fits[0] : undefined;
+}
+
 /** Ask everything at once, the most harmful first. The safe answer needs no thinking: Enter. */
 export async function askDecisions(
   decisions: readonly Question[],
@@ -595,22 +613,26 @@ export async function askDecisions(
   )
     return out;
 
-  /** The number of the answer. Anything unclear is asked again and then means the safe answer. */
+  /**
+   * The number of the answer. "tak" once meant answer 1, and to "to jej dane: usuń" beside it that is the
+   * opposite of what the person said. So only a number counts, or an answer typed out; Enter is answer 1,
+   * because the prompt says so. Whoever goes on typing something else gets no answer written down for her.
+   */
   const choose = async (question: string, answers: readonly string[]): Promise<number> => {
     io.stdout(`\n${question}\n${answers.map((a, i) => `  ${i + 1}. ${a}\n`).join('')}`);
-    for (let i = 0; i < 3; i++) {
-      const answer = (await io.ask('Numer odpowiedzi (Enter = 1): ')).trim().toLowerCase();
-      if (answer === '' || /^(?:t|tak|y|yes)$/.test(answer)) return 1;
-      const n = /^\d+$/.test(answer) ? Number(answer) : 0;
-      if (n >= 1 && n <= answers.length) return n;
-      io.stdout(`Wpisz numer od 1 do ${answers.length}.\n`);
+    for (let i = 0; i < 5; i++) {
+      const answer = (
+        await io.ask(
+          `Numer odpowiedzi (Enter = 1, ${forCopy ? 'nic nie dojdzie do kopii' : 'nic więcej nie zniknie'}): `,
+        )
+      ).trim();
+      const n = answerNumber(answer, answers);
+      if (n !== undefined) return n;
+      io.stdout(
+        `${/^(?:t|tak|y|yes|n|nie|no)$/i.test(answer) ? `„${answer}” nie mówi, o którą odpowiedź chodzi. ` : ''}Wpisz numer od 1 do ${answers.length}.\n`,
+      );
     }
-    io.stdout(
-      forCopy
-        ? 'Przyjmuję odpowiedź 1, bo niczego nie dodaje do kopii.\n'
-        : 'Przyjmuję odpowiedź 1, bo niczego więcej nie usuwa.\n',
-    );
-    return 1;
+    throw new Interrupted();
   };
   io.stdout(
     forCopy
@@ -1050,6 +1072,15 @@ export async function askDecisions(
     // One row, one question: an answer about these rows would be lost with the column.
     // Not the rows that hold another number of hers or a number of two people: nobody was shown those.
     if (!u.side && !u.sharedKey && columns.every((c) => namesNobody(u.table, c))) continue;
+    // "Hers, delete" about the whole row a moment ago: the next plan shows whether anything is left to ask.
+    if (out.config.some((d) => d.table === u.table && 'owner' in d && d.decided !== undefined)) {
+      out.later.push(u);
+      continue;
+    }
+    if (decisions.some((d) => d.table === u.table))
+      io.stdout(
+        `\nJeszcze jedno pytanie o tabelę ${u.table}, tym razem o ${columns.length === 1 ? 'kolumnę' : 'kolumny'} ${list(columns)}.`,
+      );
     if (u.theirs || u.sharedKey || u.nobody || u.side) {
       await onePlace(u, first);
       continue;

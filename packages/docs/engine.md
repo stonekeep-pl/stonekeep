@@ -267,7 +267,7 @@ name was not. A table that nobody points at stays a question (`not_linked`), bec
 
 The plan says this and asks, once for each table where the person has such rows (so a later request can bring
 a question about a table that had none before): in a terminal in words, in a script with lines for the
-config and exit code 5. The first answer, Enter and "yes" always mean what the plan does by itself. Deleting
+config and exit code 5. The first answer, and Enter, always mean what the plan does by itself; "tak" is no number and is asked again. Deleting
 more is an answer somebody has to choose:
 
 ```yaml

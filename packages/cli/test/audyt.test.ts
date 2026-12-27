@@ -79,6 +79,13 @@ async function answerAll(except: readonly string[] = [], role = 'IOD'): Promise<
 }
 const close = (role = 'właściciel sklepu') => audyt('zakoncz', '--role', role);
 
+it('the list of areas takes no "tak" for the first one', async () => {
+  const r = await run(['audyt', '--date', DAY], ['IOD', 'tak', 't', 'nie', 'k']);
+  expect(r.code).toBe(0);
+  expect(r.out.match(/Wpisz numer z listy\./g)).toHaveLength(3);
+  expect(existsSync(join(dir, FILE))).toBe(false);
+});
+
 describe('the catalogue', () => {
   it('has 58 points, each with a provision, a reason and what counts as evidence', () => {
     // 48 of the second round; two about the officer's contact became one with the third; ten came:
