@@ -352,14 +352,17 @@ const HEX64 = /^[0-9a-f]{64}$/;
 /** What to tell the person for each code of the contract. The sentence of the panel follows only for an import refusal. */
 const SAID: Readonly<Record<string, string>> = {
   'kod-niewazny':
-    'Panel nie przyjął kodu: jest błędny, zużyty, starszy niż 24 godziny albo z innego projektu. Kod działa tylko raz. Zrób nowy na stronie projektu w panelu i połącz jeszcze raz.',
+    'Panel nie przyjął kodu: jest błędny, zużyty, starszy niż 24 godziny albo z innego projektu. Kod działa tylko raz. Jeśli to nie Wy go użyliście, mógł go przejąć ktoś obcy: powiedz agencji od razu, żeby na stronie „Połączenie” rozłączyła obce połączenie. Potem poproś o nowy kod i połącz jeszcze raz.',
   podpis:
-    'Panel nie zna tego połączenia: zostało odwołane w panelu, jego autor stracił uprawnienia, projekt jest w archiwum albo klucz na tym komputerze jest inny. Sprawdź to na stronie projektu w panelu. Nowe połączenie: stonekeep panel rozlacz --lokalnie, potem stonekeep panel polacz.',
+    'Panel nie zna tego połączenia: zostało odwołane w panelu, jego autor stracił uprawnienia, projekt jest w archiwum albo klucz na tym komputerze jest inny. Jeśli na stronie projektu w panelu połączenie nadal stoi jako czynne, przyczyną jest adres: panel ma w ustawieniach inny niż ten, z którym połączono projekt (poprawia to osoba prowadząca serwer). Nowe połączenie: stonekeep panel rozlacz --lokalnie, potem stonekeep panel polacz.',
   powtorzone:
     'Panel widział już takie samo żądanie i odrzucił powtórkę. Niczego nie przyjął drugi raz. Uruchom polecenie jeszcze raz.',
   'za-duzy': 'Panel odmówił: plik jest większy niż 2 MB.',
   'czeka-na-nazwe':
     'Panel czeka, aż uprawniona osoba potwierdzi w nim nazwę projektu. Do tego czasu niczego nie przyjmuje. Potwierdza się to na stronie projektu w panelu; potem uruchom polecenie jeszcze raz.',
+  // the contract, clarification L1: files go, answers wait for a person who compares the check characters
+  'czeka-na-potwierdzenie':
+    'Agencja nie potwierdziła jeszcze tego połączenia, więc panel nie wydaje przez nie odpowiedzi. Podaj agencji znak kontrolny połączenia (pokazuje go stonekeep panel stan): ktoś uprawniony porówna go na stronie „Połączenie” projektu i potwierdzi. Pliki możesz wysyłać już teraz.',
   'sprawa-w-panelu':
     'Pliku sprawy panel nie przyjmuje przez połączenie: sprawę dodaje się ręcznie przy wniosku, którego dotyczy (strona wniosku w panelu, „Dodaj plik”).',
 };
@@ -398,9 +401,11 @@ function refusal(got: Got, panel: string, now: Date): PanelProblem {
     return new PanelProblem(
       'refused',
       `Panel przyjął już tyle, ile pozwala w tym czasie, i tego żądania nie wykonał. ${
+        text.trim() === '' ? '' : `Panel mówi: „${shown(text).trim()}” `
+      }${
         seconds === undefined
           ? 'Spróbuj później.'
-          : `Spróbuj ponownie za ${seconds < 120 ? `${seconds} s` : `około ${Math.ceil(seconds / 60)} min`}.`
+          : `Najwcześniej spróbuj ponownie za ${seconds < 120 ? `${seconds} s` : `około ${Math.ceil(seconds / 60)} min`}.`
       }`,
       code,
       { ...status, ...(seconds === undefined ? {} : { retryAfter: seconds }) },
@@ -517,7 +522,17 @@ export async function connect(
     { method: 'POST', path: '/lacze/v1/polacz', body, again: false },
     tuning,
     [201],
-  );
+  ).catch((error: unknown) => {
+    // there is no connection yet that could have been ended: the address is part of what is signed
+    if (error instanceof PanelProblem && error.code === 'podpis')
+      throw new PanelProblem(
+        'refused',
+        `Panel ${new URL(panel).host} odrzucił podpis przy łączeniu. Zwykle znaczy to, że panel ma w ustawieniach inny adres niż ten, z którym się łączysz (${panel}). Porównaj adres z wierszem na stronie projektu w panelu. Jeśli jest ten sam, poproś agencję, żeby osoba prowadząca serwer sprawdziła publiczny adres panelu. Kod nie został zużyty.`,
+        error.code,
+        error.detail,
+      );
+    throw error;
+  });
   const connection = text(panel, answer, 'connection', 80);
   const { state, accepts, check } = answer;
   if (!ID.test(connection)) throw unexpected(panel, 'pole connection');

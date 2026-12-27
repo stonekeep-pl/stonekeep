@@ -94,8 +94,8 @@ Przy łączeniu program robi parę kluczy Ed25519. Klucz prywatny zostaje u Cieb
 Klucz i adres panelu leżą w Twoim profilu, poza repozytorium:
 
 - Linux i macOS: `~/.config/stonekeep/panel/` (albo `$XDG_CONFIG_HOME/stonekeep/panel/`), plik z uprawnieniami 600;
-- Windows: `%APPDATA%\stonekeep\panel\`. Windows nie zna uprawnień 600. Klucz chronią prawa dostępu
-  Twojego profilu: inni zwykli użytkownicy komputera nie mają do niego wstępu, administrator ma.
+- Windows: `%LOCALAPPDATA%\stonekeep\panel\`. Klucz chronią prawa dostępu Twojego profilu. Po połączeniu program
+  sprawdza je i ostrzega, gdy klucz mogą odczytać inni użytkownicy komputera. Administrator może zawsze.
 
 Adres panelu program czyta tylko stamtąd albo z sekretu CI. Nie czyta go z żadnego pliku w repozytorium.
 Dzięki temu ktoś, kto zmieni repozytorium, nie skieruje wysyłki pod inny adres. Jeśli folder profilu leży
@@ -184,21 +184,23 @@ i nie dodaje go drugi raz.
 
 ## Co mówią błędy
 
-| Komunikat zaczyna się od                         | Co się stało i co zrobić                                                                              |
-| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
-| „Kodu nie podaje się w poleceniu”                | Uruchom samo `stonekeep panel polacz` i wklej wiersz, gdy program o niego zapyta.                     |
-| „To nie jest wiersz z panelu”                    | Skopiuj cały wiersz: adres, spacja, kod.                                                              |
-| „Panel nie przyjął kodu”                         | Kod jest błędny, zużyty, starszy niż 24 godziny albo z innego projektu. Zrób nowy w panelu.           |
-| „Panel nie zna tego połączenia”                  | Połączenie odwołano albo klucz jest inny. `stonekeep panel rozlacz --lokalnie`, potem połącz od nowa. |
-| „Zegar tego komputera spieszy się / spóźnia się” | Różnica z zegarem panelu przekracza 5 minut. Włącz automatyczne ustawianie czasu.                     |
-| „Panel czeka, aż uprawniona osoba potwierdzi”    | Nazwa projektu jest inna niż w panelu. Ktoś uprawniony potwierdza ją na stronie projektu.             |
-| „Panel przyjął już tyle, ile pozwala”            | Limit panelu. Krótką przerwę program odczeka sam, dłuższą podaje w komunikacie.                       |
-| „Panel przeczytał plik i go nie przyjął”         | Odmowa importu, ta sama co przy wgraniu ręcznym. Dalej stoi zdanie panelu.                            |
-| „pliku sprawy nie wysyła się przez połączenie”   | Dodaj plik ręcznie w panelu, na stronie wniosku.                                                      |
-| „nie odpowiedział (ECONNREFUSED, ENOTFOUND, …)”  | Sieć albo adres. Niczego nie uznano za wysłane.                                                       |
-| „Certyfikat panelu nie przeszedł sprawdzenia”    | Patrz niżej: własny urząd certyfikacji.                                                               |
-| „odpowiedział inaczej, niż przewiduje umowa”     | Odpowiedź panelu nie ma oczekiwanej postaci. Program albo panel jest w starszej wersji.               |
-| „Panel … odsyła pod inny adres”                  | Przekierowanie. Program za nim nie idzie. Połącz projekt z właściwym adresem.                         |
+| Komunikat zaczyna się od                         | Co się stało i co zrobić                                                                                                                                                |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| „Kodu nie podaje się w poleceniu”                | Uruchom samo `stonekeep panel polacz` i wklej wiersz, gdy program o niego zapyta.                                                                                       |
+| „To nie jest wiersz z panelu”                    | Skopiuj cały wiersz: adres, spacja, kod.                                                                                                                                |
+| „Panel nie przyjął kodu”                         | Kod jest błędny, zużyty, starszy niż 24 godziny albo z innego projektu. Nie Wy go użyliście? Powiedz agencji od razu, żeby rozłączyła obce połączenie, i poproś o nowy. |
+| „Panel nie zna tego połączenia”                  | Połączenie odwołano albo klucz jest inny. `stonekeep panel rozlacz --lokalnie`, potem połącz od nowa.                                                                   |
+| „odrzucił podpis przy łączeniu”                  | Panel ma w ustawieniach inny adres niż ten, z którym się łączysz. Porównaj go z wierszem z panelu; poprawia to osoba prowadząca serwer. Kod nadal działa.               |
+| „Agencja nie potwierdziła jeszcze”               | Odpowiedzi klienta czekają, aż ktoś w agencji porówna znak kontrolny połączenia i je potwierdzi. Wysyłać pliki możesz.                                                  |
+| „Zegar tego komputera spieszy się / spóźnia się” | Różnica z zegarem panelu przekracza 5 minut. Włącz automatyczne ustawianie czasu.                                                                                       |
+| „Panel czeka, aż uprawniona osoba potwierdzi”    | Nazwa projektu jest inna niż w panelu. Ktoś uprawniony potwierdza ją na stronie projektu.                                                                               |
+| „Panel przyjął już tyle, ile pozwala”            | Limit panelu. Krótką przerwę program odczeka sam. Przy dłuższej podaje zdanie panelu i najwcześniejszą porę następnej próby.                                            |
+| „Panel przeczytał plik i go nie przyjął”         | Odmowa importu, ta sama co przy wgraniu ręcznym. Dalej stoi zdanie panelu.                                                                                              |
+| „pliku sprawy nie wysyła się przez połączenie”   | Dodaj plik ręcznie w panelu, na stronie wniosku.                                                                                                                        |
+| „nie odpowiedział (ECONNREFUSED, ENOTFOUND, …)”  | Sieć albo adres. Niczego nie uznano za wysłane.                                                                                                                         |
+| „Certyfikat panelu nie przeszedł sprawdzenia”    | Patrz niżej: własny urząd certyfikacji.                                                                                                                                 |
+| „odpowiedział inaczej, niż przewiduje umowa”     | Odpowiedź panelu nie ma oczekiwanej postaci. Program albo panel jest w starszej wersji.                                                                                 |
+| „Panel … odsyła pod inny adres”                  | Przekierowanie. Program za nim nie idzie. Połącz projekt z właściwym adresem.                                                                                           |
 
 Program próbuje ponownie tylko to, czego powtórzenie niczego nie zmienia (wysłanie tego samego pliku, odczyt
 stanu, rozłączenie), najwyżej trzy razy. Łączenia kodem nie powtarza, bo kod działa raz.

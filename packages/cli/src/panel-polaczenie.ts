@@ -378,6 +378,7 @@ async function polacz(positionals: string[], flags: Flags, io: Io): Promise<numb
         `${ciSecret(kept, net.seedOf(key))}\n\n` +
         'Kto ma ten sekret, może dodawać pliki do tego projektu w panelu i czytać jego odpowiedzi. Niczego więcej.\n' +
         'Gdy wycieknie, odwołaj połączenie na stronie projektu w panelu.\n' +
+        `Podaj agencji znak kontrolny ${got.check}: bez jego potwierdzenia na stronie „Połączenie” panel nie wyda przez to połączenie odpowiedzi klienta.\n` +
         waits +
         'Następny krok: stonekeep panel automat --github (albo --gitlab)\n',
     );
@@ -391,7 +392,8 @@ async function polacz(positionals: string[], flags: Flags, io: Io): Promise<numb
   }
   io.stdout(
     `\nPołączono. Klucz jest w Twoim profilu, poza repozytorium: ${keyFile}\n` +
-      `${protectionPl(io)}\n` +
+      `${protectionPl(io, keyFile)}\n` +
+      `Podaj agencji znak kontrolny ${got.check}. Dopóki ktoś w agencji nie porówna go na stronie „Połączenie” i nie potwierdzi, wysyłać pliki możesz, ale odpowiedzi klienta nie pobierzesz.\n` +
       'Do tej pory wysłano tylko kod, nazwę projektu, nazwę połączenia, wersję programu i klucz publiczny. Nic więcej nie wyjdzie bez Twojego „t”.\n',
   );
   if (waits !== '' || !got.accepts.includes('statystyki')) {
@@ -870,6 +872,9 @@ const ABOUT = [
 const UNSAFE_FOLDER =
   'Nazwa folderu projektu ma znak, którego nie da się bezpiecznie wpisać do pliku zadania. Niczego nie zapisano.';
 
+/** v4.3.1. The next step holds the secret, so nobody but us may change what runs before it. */
+const CHECKOUT = 'actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1';
+
 export function githubPanelWorkflow(folder: string): string {
   if (/[\r\n'"]|\$\{\{/.test(folder)) throw config(UNSAFE_FOLDER);
   return `${ABOUT.map((l) => `# ${l}\n`).join('')}name: Stonekeep panel
@@ -888,9 +893,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      # v4 to znacznik, który właściciel akcji może przestawić na inny kod. Żeby go przypiąć, wpisz zamiast v4
-      # pełny skrót commitu wydania z github.com/actions/checkout/releases, tak jak niżej przy setup-node.
-      - uses: actions/checkout@v4
+      # Akcje przypięto do pełnego skrótu commitu: znacznik taki jak v4 właściciel akcji może przestawić na inny kod.
+      - uses: ${CHECKOUT}
         with:
           persist-credentials: false # kolejne kroki nie potrzebują tokenu
           fetch-depth: 0 # statystyki liczą z całej historii
@@ -1017,7 +1021,7 @@ async function rozlacz(flags: Flags, io: Io): Promise<number> {
     if (!(error instanceof net.PanelProblem)) throw error;
     if (error.code === 'podpis') {
       io.stdout(
-        `Panel ${connection.panel} nie zna już tego połączenia: było odwołane wcześniej. ${local()}\n`,
+        `Panel ${connection.panel} nie zna już tego połączenia: było odwołane wcześniej. Sprawdź na stronie projektu w panelu, że nie stoi tam jako czynne; jeśli stoi, rozłącz je tam. ${local()}\n`,
       );
       return 0;
     }

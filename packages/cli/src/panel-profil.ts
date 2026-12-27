@@ -5,17 +5,19 @@
  *
  * No network here: this file only reads and writes the profile.
  */
+import { spawnSync } from 'node:child_process';
 import { createHash, createPrivateKey, createPublicKey, type KeyObject } from 'node:crypto';
 import {
   chmodSync,
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { StonekeepError } from '@stonekeep/core';
 import {
@@ -54,8 +56,13 @@ const platformOf = (io: Io): string => io.platform ?? process.platform;
 export function profileFolder(io: Io): string {
   const { env } = io;
   const set = (name: string): string | undefined => (env[name] ? env[name] : undefined);
+  // LOCALAPPDATA first: the other folder travels with the profile to every computer of a company domain
   if (platformOf(io) === 'win32')
-    return join(set('APPDATA') ?? join(homedir(), 'AppData', 'Roaming'), 'stonekeep', 'panel');
+    return join(
+      set('LOCALAPPDATA') ?? set('APPDATA') ?? join(homedir(), 'AppData', 'Local'),
+      'stonekeep',
+      'panel',
+    );
   return join(
     set('XDG_CONFIG_HOME') ?? join(set('HOME') ?? homedir(), '.config'),
     'stonekeep',
@@ -63,16 +70,50 @@ export function profileFolder(io: Io): string {
   );
 }
 
+/** Groups that hold more than one person, as they stand in the rights of a file (SDDL). */
+const WIDE =
+  /\(A;[^;]*;[^;]*;[^;]*;[^;]*;(?:WD|AU|BU|IU|BG|AN|NU|DU|DG|S-1-1-0|S-1-5-11|S-1-5-32-545)\)/;
+
+/**
+ * May a whole group of people of this computer read the file? Asked of Windows itself (`icacls` writes the
+ * rights into a file of its own); it changes nothing. Undefined: Windows did not say.
+ */
+function openToGroups(file: string): boolean | undefined {
+  if (process.platform !== 'win32') return undefined;
+  let folder: string | undefined;
+  try {
+    folder = mkdtempSync(join(tmpdir(), 'stonekeep-prawa-'));
+    const to = join(folder, 'prawa.txt');
+    const icacls = join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'icacls.exe');
+    const r = spawnSync(icacls, [file, '/save', to], { timeout: 15_000, windowsHide: true });
+    if (r.status !== 0) return undefined;
+    const rights = readFileSync(to, 'utf16le');
+    return rights.includes('D:') ? WIDE.test(rights) : undefined;
+  } catch {
+    return undefined;
+  } finally {
+    if (folder !== undefined) rmSync(folder, { recursive: true, force: true });
+  }
+}
+
 /** What keeps other people of this computer away from the key, said as it is on this system. */
-export const protectionPl = (io: Io): string =>
-  platformOf(io) === 'win32'
-    ? 'Windows nie zna uprawnień 600: klucz chronią prawa dostępu Twojego profilu (folder AppData), do którego inni zwykli użytkownicy tego komputera nie mają wstępu. Administrator komputera może go odczytać.'
-    : 'Plik klucza ma uprawnienia 600: czyta go tylko Twoje konto (i administrator komputera).';
+export function protectionPl(io: Io, keyFile: string): string {
+  if (platformOf(io) !== 'win32')
+    return 'Plik klucza ma uprawnienia 600: czyta go tylko Twoje konto (i administrator komputera).';
+  const open = openToGroups(keyFile);
+  if (open === true)
+    return `UWAGA: klucz mogą odczytać inni użytkownicy tego komputera, bo folder ${profileFolder(io)} jest dla nich otwarty. Odbierz grupom „Użytkownicy” i „Wszyscy” prawo odczytu tego folderu (Właściwości, Zabezpieczenia) albo rozłącz projekt: stonekeep panel rozlacz.`;
+  return `Klucz chronią prawa dostępu Twojego profilu Windows. ${
+    open === false
+      ? 'Sprawdzono: grupy zwykłych użytkowników tego komputera nie mogą go odczytać.'
+      : `Program nie zdołał ich sprawdzić: upewnij się, że inni użytkownicy nie mogą czytać folderu ${profileFolder(io)}.`
+  } Administrator komputera zawsze może.`;
+}
 
 /** Said when a key in the profile could be committed: people keep their settings folder in git. */
 export function repositoryProblem(io: Io): string | undefined {
   return isInsideGitWorkingTree(join(profileFolder(io), 'klucz'))
-    ? `Folder profilu (${profileFolder(io)}) leży w repozytorium git, więc klucz mógłby trafić do historii. Wskaż inny folder w zmiennej ${platformOf(io) === 'win32' ? 'APPDATA' : 'XDG_CONFIG_HOME'}`
+    ? `Folder profilu (${profileFolder(io)}) leży w repozytorium git, więc klucz mógłby trafić do historii. Wskaż inny folder w zmiennej ${platformOf(io) === 'win32' ? 'LOCALAPPDATA' : 'XDG_CONFIG_HOME'}`
     : undefined;
 }
 

@@ -107,7 +107,9 @@ describe('panel polacz', () => {
       expect(r.out.slice(0, question)).toContain(shown);
     expect(r.out.indexOf('Połączono')).toBeGreaterThan(question);
     expect(r.out).toContain(join(profile, 'stonekeep', 'panel'));
-    expect(r.out).toContain(process.platform === 'win32' ? 'AppData' : 'uprawnienia 600');
+    expect(r.out).toContain(process.platform === 'win32' ? 'profilu Windows' : 'uprawnienia 600');
+    // the agency compares these before it lets the answers of the client out
+    expect(r.out).toMatch(/Podaj agencji znak kontrolny [0-9a-f]{8}\./);
     // the code is single use, but it is nobody's business in a log either
     expect(r.out + r.err).not.toContain(CODE);
     expect(
@@ -187,7 +189,7 @@ describe('panel polacz', () => {
     const r = await connect();
     expect(r.code).toBe(2);
     expect(r.err).toContain('Panel nie przyjął kodu');
-    expect(r.err).toContain('Zrób nowy');
+    expect(r.err).toMatch(/powiedz agencji od razu.*poproś o nowy kod/);
     expect(r.out + r.err).not.toContain(CODE);
     expect(profileFiles()).toEqual([]);
     // the code works once, so the request is not repeated
@@ -606,6 +608,20 @@ describe('panel wyslij', () => {
     expect(panel.files).toHaveLength(1);
   });
 
+  it('answers that wait for the agency: what is missing, and that files go all the same', async () => {
+    await connect();
+    panel.instead = (seen, response) => {
+      if (!seen.path.startsWith('/lacze/v1/odpowiedzi')) return false;
+      response.writeHead(409, { 'content-type': 'application/json' });
+      response.end(JSON.stringify({ error: 'czeka-na-potwierdzenie', text: 'x' }));
+      return true;
+    };
+    const r = await run(['panel', 'odpowiedzi', '--pobierz']);
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('Podaj agencji znak kontrolny połączenia');
+    expect(r.err).toContain('Pliki możesz wysyłać już teraz');
+  });
+
   it('a long pause is not waited: it says when, and that is no success', async () => {
     panel.instead = (_, response) => {
       response.writeHead(429, { 'content-type': 'application/json', 'retry-after': '3600' });
@@ -614,7 +630,7 @@ describe('panel wyslij', () => {
     };
     const r = await run(['panel', 'wyslij', '--tak']);
     expect(r.code).toBe(2);
-    expect(r.err).toContain('Spróbuj ponownie za około 60 min');
+    expect(r.err).toContain('Najwcześniej spróbuj ponownie za około 60 min');
     expect(panel.seen).toHaveLength(1);
   });
 
