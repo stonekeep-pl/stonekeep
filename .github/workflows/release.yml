@@ -4,9 +4,12 @@
 # workflow release.yml, environment npm. This workflow only STAGES the packages: nobody can install them until
 # a person approves each one on npmjs.com with the second factor.
 #
-# `build` runs code of other people (dependencies, tests), so it may not ask for an identity. `stage` may, so it
-# runs nothing but npm itself: it gets the same files that passed the gate and builds nothing again.
-# A pull request that changes this file and a run by hand do `build` only.
+# Three jobs, because the tests run code of some 600 foreign packages, and any of it could rewrite our files:
+#   pack   builds and packs before anything else runs, without the install scripts of dependencies, and says the
+#          sums as an output of the job, which no other job can change
+#   try    the tests, and the gate on those same files
+#   stage  the only one with an identity: compares the files with the sums of `pack` and runs nothing but npm
+# A pull request that changes this file and a run by hand do `pack` and `try` only.
 #
 # Written on 2026-12-27 and NEVER RUN yet. Until the first green run nothing here is proven.
 # The commercial server and console live in a separate private repository.
@@ -18,9 +21,10 @@ on:
 permissions: { contents: read }
 concurrency: { group: 'release-${{ github.ref }}', cancel-in-progress: false }
 jobs:
-  build:
+  pack:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
+    outputs: { sums: '${{ steps.sums.outputs.sums }}' }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with: { fetch-depth: 0, persist-credentials: false }
@@ -28,39 +32,59 @@ jobs:
         if: github.event_name == 'push'
         run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      # An exact version: the tests with the MongoDB driver 8 need 22.24. No cache in a release.
+      # Exact versions and no cache in a release.
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with: { node-version: 22.24.0, package-manager-cache: false }
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm run build
-      - run: pnpm test
       # Is the version new, the same everywhere and described? Asks npm, changes nothing. Not for a pull request:
       # between two releases the version is on npm already.
       - if: github.event_name != 'pull_request'
         run: node tools/npm-gate/version.mjs
-      # Packed once. Two runs of `pnpm pack` may differ, so what the gate tried is what npm gets.
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm run build
+      # Packed once. Two runs of `pnpm pack` may differ, so what `try` tried is what npm gets.
       - name: Pack
         run: |
           mkdir "$RUNNER_TEMP/tarballs"
           for name in core ai connectors react cli mcp; do
             (cd "packages/$name" && pnpm pack --pack-destination "$RUNNER_TEMP/tarballs")
           done
-      # Installs the tarballs into an empty folder and uses them. Publishes nothing.
-      - run: node tools/npm-gate/gate.mjs --tarballs "$RUNNER_TEMP/tarballs"
       - name: SHA-1 (the SHASUM that npm shows) and SHA-256, to compare before the approval
-        run: (cd "$RUNNER_TEMP/tarballs" && sha1sum -- *.tgz && sha256sum -- *.tgz) | tee -a "$GITHUB_STEP_SUMMARY"
+        id: sums
+        run: |
+          cd "$RUNNER_TEMP/tarballs"
+          { echo 'sums<<END'; sha256sum -- *.tgz; echo END; } >> "$GITHUB_OUTPUT"
+          { sha1sum -- *.tgz; sha256sum -- *.tgz; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tarballs
           path: ${{ runner.temp }}/tarballs/*.tgz
           if-no-files-found: error
 
+  try:
+    needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # The tests with the MongoDB driver 8 need 22.24.
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with: { node-version: 22.24.0, package-manager-cache: false }
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: tarballs, path: '${{ runner.temp }}/tarballs' }
+      # Installs the packed files into an empty folder and uses them. Publishes nothing.
+      - run: node tools/npm-gate/gate.mjs --tarballs "$RUNNER_TEMP/tarballs"
+      - run: pnpm run build
+      - run: pnpm test
+
   stage:
-    needs: build
+    needs: [pack, try]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: npm # its rule on GitHub: only tags npm-v*
+    environment: npm # its rules on GitHub: only tags npm-v*, and the owner says yes
     permissions: { id-token: write }
     steps:
       # Node.js 24.24.0 brings npm 11.21.3; staging needs 11.15. Without `registry-url`: no token file is written.
@@ -68,11 +92,17 @@ jobs:
         with: { node-version: 24.24.0, package-manager-cache: false }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: tarballs, path: tarballs }
+      - name: These are the six files that `pack` made
+        env: { SUMS: '${{ needs.pack.outputs.sums }}' }
+        run: |
+          cd tarballs
+          test "$(ls -A | wc -l)" -eq 6
+          test "$(printf '%s\n' "$SUMS" | wc -l)" -eq 6
+          printf '%s\n' "$SUMS" | sha256sum --check --strict -
       # `verbose`: npm tells only there why npmjs.com refused the identity of this workflow.
       - name: Stage on npm
         run: |
           npm --version
-          test "$(ls tarballs/*.tgz | wc -l)" -eq 6
           for name in core ai connectors react cli mcp; do
             npm stage publish ./tarballs/stonekeep-"$name"-[0-9]*.tgz --access public --provenance --loglevel verbose
           done
