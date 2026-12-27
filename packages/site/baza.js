@@ -56,7 +56,7 @@ function validate() {
   if (!name.value.trim()) return fail('Proszę podać imię i nazwisko.', name);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim()))
     return fail('Proszę podać poprawny adres e-mail.', email);
-  if (!consent.checked) return fail('Bez zgody na kontakt nie możemy odpowiedzieć.', consent);
+  if (!consent.checked) return fail('Bez zgody na kontakt nie mogę odpowiedzieć.', consent);
   return true;
 }
 function showDone(title, text) {
@@ -79,9 +79,9 @@ form.addEventListener('submit', async (e) => {
     message: $('#f-msg').value.trim(),
     source: location.href,
   };
-  const thanks = 'Odezwiemy się w ciągu dwóch dni roboczych.';
+  const thanks = 'Odpowiem w ciągu dwóch dni roboczych.';
   // honeypot: people never see this field, simple bots fill it in
-  if ($('#f-hp').value) return showDone('Dziękujemy.', thanks);
+  if ($('#f-hp').value) return showDone('Dziękuję.', thanks);
   const label = submit.textContent;
   submit.disabled = true;
   submit.textContent = 'Wysyłanie…';
@@ -94,7 +94,7 @@ form.addEventListener('submit', async (e) => {
       });
       if (!res.ok) throw new Error(String(res.status));
       track('Demo request');
-      showDone('Dziękujemy. Zgłoszenie dotarło.', thanks);
+      showDone('Dziękuję. Wiadomość dotarła.', thanks);
     } else if (cfg.contactEmail) {
       // no form backend: hand the answers to the visitor's mail program, nothing is lost
       const body = [
@@ -107,7 +107,7 @@ form.addEventListener('submit', async (e) => {
         .join('\n');
       track('Demo request', { via: 'email' });
       location.href = `mailto:${cfg.contactEmail}?subject=${encodeURIComponent('Rozmowa o Stonekeep')}&body=${encodeURIComponent(body)}`;
-      showDone('Program pocztowy jest otwarty.', 'Proszę wysłać przygotowaną wiadomość. Odezwiemy się w ciągu dwóch dni roboczych.');
+      showDone('Program pocztowy jest otwarty.', 'Proszę wysłać przygotowaną wiadomość. Odpowiem w ciągu dwóch dni roboczych.');
     } else {
       fail('Formularz nie jest jeszcze podłączony. Nic nie zostało wysłane.');
     }

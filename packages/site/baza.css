@@ -318,7 +318,7 @@ code {
   width: 1.7rem;
 }
 .baza col.k-t {
-  width: 8.2rem;
+  width: 12.6rem;
 }
 .baza col.k-n {
   width: 2.6rem;
@@ -356,6 +356,20 @@ code {
 }
 .baza .st {
   color: var(--tusz-2);
+}
+/* the name in the database and beside it the Polish one */
+.baza u {
+  text-decoration: none;
+  margin-right: 0.3rem;
+}
+.baza th:has(u) {
+  color: var(--tusz-2);
+}
+.baza th u {
+  color: var(--tusz);
+}
+#w-roznice:checked ~ .baza .u u {
+  color: inherit;
 }
 .baza .g > * {
   background: var(--tlo);
@@ -720,6 +734,7 @@ code {
 .lit a {
   display: inline-block;
   min-width: 1.5rem;
+  min-height: 1.5rem;
   font-weight: 600;
 }
 .cytat {
@@ -745,8 +760,15 @@ code {
   aspect-ratio: 4 / 5;
   object-fit: cover;
 }
-.zdanie > .portret {
+.osoba {
   margin-top: 1.5rem;
+}
+.osoba .portret {
+  margin-bottom: 0.8rem;
+}
+.osoba .motyw {
+  margin-top: 0.5rem;
+  max-width: 24rem;
 }
 
 .pytania {
@@ -869,7 +891,7 @@ code {
     height: 1.6875rem;
   }
   .baza col.k-t {
-    width: 9.5rem;
+    width: 14.6rem;
   }
   .baza col.k-n {
     width: 3.2rem;
@@ -1077,7 +1099,15 @@ code {
     width: 0;
   }
   .baza col.k-t {
-    width: 6.9rem;
+    width: 7.6rem;
+  }
+  /* no room for both names: the Polish one is seen, both are read aloud */
+  .baza u {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .baza th:has(u) {
+    color: inherit;
   }
   /* the number and the word of the state leave the picture, not the page: a screen reader still says them */
   .baza tr:not(.g) > :is(.n, .st) {

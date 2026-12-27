@@ -7,7 +7,7 @@
     <title>Stonekeep: {{h1}} Protokół próby usunięcia do ankiety klienta</title>
     <meta
       name="description"
-      content="Próba usunięcia danych jednej osoby z bazy PostgreSQL odtworzonej z kopii. Porównanie przed i po narzędziem, które nie jest nasze, i protokół na jedną stronę do ankiety klienta."
+      content="Próba usunięcia danych jednej osoby na odtworzonej kopii bazy PostgreSQL. Porównanie przed i po zwykłym narzędziem i protokół na jedną stronę."
     />
     <meta name="theme-color" content="#24231f" />
     <!--if:siteUrl-->
@@ -19,7 +19,7 @@
     <meta property="og:title" content="Stonekeep: {{h1}}" />
     <meta
       property="og:description"
-      content="Próba usunięcia danych jednej osoby, porównanie przed i po, protokół na jedną stronę do ankiety klienta."
+      content="Próba na odtworzonej kopii bazy, porównanie przed i po, protokół na jedną stronę do ankiety klienta."
     />
     <!--if:siteUrl-->
     <meta property="og:url" content="{{siteUrl}}/" />
@@ -81,8 +81,9 @@
           <h1 id="baza-h">Czy dane zniknęły?</h1>
           <p class="lead">Duży klient pyta w ankiecie, czy umieją Państwo usunąć dane jednej osoby i jak to sprawdzają.</p>
           <p>
-            Stonekeep pomaga odpowiedzieć na jednej stronie. Usuwa jedną osobę próbnie, z bazy odtworzonej z kopii, a bazę
-            przed i po porównuje zwykłe narzędzie, które nie jest nasze.
+            Dostają Państwo jedną stronę do dołączenia do ankiety: co usunięto, co zostało i kto to sprawdził. Próba odbywa się na
+            odtworzonej kopii bazy, według planu, który zatwierdza ktoś z Państwa firmy. Bazę przed i po porównuje zwykłe
+            narzędzie, a nie Stonekeep.
           </p>
           <p class="przyciski">
             <a class="przycisk glowny" href="#protokol" data-cta="hero-protokol">Zobacz protokół</a>
@@ -95,15 +96,15 @@
           <input type="radio" name="widok" id="w-po" />
           <input type="radio" name="widok" id="w-roznice" checked />
           <p class="widac">
-            <span class="tylko-przed">Anna jest w bazie.</span><span class="tylko-po">Anna zniknęła. Została jej faktura.</span
-            ><span class="tylko-roznice">Anna zniknęła. Została jej faktura.</span>
+            <span class="tylko-przed">Anna jest w bazie.</span><span class="tylko-po">Anna zniknęła. Została jej faktura. Bogdan został.</span
+            ><span class="tylko-roznice">Anna zniknęła. Została jej faktura. Bogdan został.</span>
           </p>
           <div class="widoki">
             <label for="w-przed"><span>Przed<i> usunięciem</i></span> <b>26</b></label>
             <label for="w-po"><span>Po<i> usunięciu</i></span> <b>15</b></label>
-            <label for="w-roznice">Co się zmieniło</label>
+            <label for="w-roznice"><span>Co się zmieniło</span> <b>13</b></label>
           </div>
-          <p class="kto-tak">Tak zapisano w zasadach sklepu, a podstawę potwierdziła główna księgowa. Dane Bogdana i Celiny zostały.</p>
+          <p class="kto-tak">Podstawę dla faktury potwierdziła główna księgowa sklepu.</p>
           <table class="baza">
             <caption class="sr">Wszystkie wiersze bazy sklepu, ułożone według osób, i co się z nimi stało</caption>
             <colgroup><col class="k-s" /><col class="k-t" /><col class="k-n" /><col /><col class="k-st" /></colgroup>
@@ -112,54 +113,52 @@
             </thead>
               <tbody id="w-anna">
                 <tr class="g"><th colspan="3" scope="rowgroup">Anna Kalina</th><td class="ile" colspan="2"><span class="tylko-przed">14 wierszy</span><span class="tylko-po">została faktura</span><span class="tylko-roznice">usunięto 11, zostają 3</span></td></tr>
-                <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span>users</span></th><td class="n"><span>1</span></td><td class="w"><span>Anna Kalina · anna.kalina@poczta.example · +48 000 100 200 · 198.51.100.23</span></td><td class="st"><span>usunięto</span></td></tr>
-                <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span>addresses</span></th><td class="n"><span>1</span></td><td class="w"><span>ul. Lipowa 7 · 00-000 · Lipowo</span></td><td class="st"><span>usunięto</span></td></tr>
-                <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span>orders</span></th><td class="n"><span>10</span></td><td class="w"><span>2500 · 2024-04-01</span></td><td class="st"><span>usunięto</span></td></tr>
-                <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span>orders</span></th><td class="n"><span>11</span></td><td class="w"><span>1200 · 2024-04-02</span></td><td class="st"><span>usunięto</span></td></tr>
-                <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span>order_items</span></th><td class="n"><span>1</span></td><td class="w"><span>HER-01 · 2</span></td><td class="st"><span>usunięto</span></td></tr>
-                <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span>order_items</span></th><td class="n"><span>2</span></td><td class="w"><span>KUB-02 · 1</span></td><td class="st"><span>usunięto</span></td></tr>
-                <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span>order_items</span></th><td class="n"><span>3</span></td><td class="w"><span>HER-01 · 1</span></td><td class="st"><span>usunięto</span></td></tr>
-                <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span>login_events</span></th><td class="n"><span>1</span></td><td class="w"><span>anna.kalina@poczta.example · 198.51.100.23 · 2024-05-01</span></td><td class="st"><span>usunięto</span></td></tr>
-                <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span>login_events</span></th><td class="n"><span>2</span></td><td class="w"><span>anna.kalina@poczta.example · 198.51.100.24 · 2024-05-02</span></td><td class="st"><span>usunięto</span></td></tr>
-                <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span>support_tickets</span></th><td class="n"><span>1</span></td><td class="w"><span>… +48 000 100 200 w sprawie paczki</span></td><td class="st"><span>usunięto</span></td></tr>
-                <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span>support_tickets</span></th><td class="n"><span>2</span></td><td class="w"><span>Czy kubek jest jeszcze w sklepie?</span></td><td class="st"><span>usunięto</span></td></tr>
-                <tr class="z"><td class="s" aria-hidden="true"><span>±</span></td><th scope="row"><span>invoices</span></th><td class="n"><span>100</span></td><td class="w"><span>Anna Kalina · <del>anna.kalina@poczta.example</del> <ins>bez e-maila</ins> · 2500 · 2024-04-01</span></td><td class="st"><span>zostaje: faktura</span></td></tr>
-                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span>invoice_lines</span></th><td class="n"><span>1</span></td><td class="w"><span>Herbata lipowa x2 · 2000</span></td><td class="st"><span>zostaje: faktura</span></td></tr>
-                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span>invoice_lines</span></th><td class="n"><span>2</span></td><td class="w"><span>Kubek · 500</span></td><td class="st"><span>zostaje: faktura</span></td></tr>
+                <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span><u>users</u> klienci</span></th><td class="n"><span>1</span></td><td class="w"><span>Anna Kalina · anna.kalina@poczta.example · +48 000 100 200 · 198.51.100.23</span></td><td class="st"><span>usunięto</span></td></tr>
+                <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span><u>addresses</u> adresy</span></th><td class="n"><span>1</span></td><td class="w"><span>ul. Lipowa 7 · 00-000 · Lipowo</span></td><td class="st"><span>usunięto</span></td></tr>
+                <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span><u>orders</u> zamówienia</span></th><td class="n"><span>10</span></td><td class="w"><span>2500 · 2024-04-01</span></td><td class="st"><span>usunięto</span></td></tr>
+                <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span><u>orders</u> zamówienia</span></th><td class="n"><span>11</span></td><td class="w"><span>1200 · 2024-04-02</span></td><td class="st"><span>usunięto</span></td></tr>
+                <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span><u>order_items</u> pozycje zamówień</span></th><td class="n"><span>1</span></td><td class="w"><span>HER-01 · 2</span></td><td class="st"><span>usunięto</span></td></tr>
+                <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span><u>order_items</u> pozycje zamówień</span></th><td class="n"><span>2</span></td><td class="w"><span>KUB-02 · 1</span></td><td class="st"><span>usunięto</span></td></tr>
+                <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span><u>order_items</u> pozycje zamówień</span></th><td class="n"><span>3</span></td><td class="w"><span>HER-01 · 1</span></td><td class="st"><span>usunięto</span></td></tr>
+                <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span><u>login_events</u> logowania</span></th><td class="n"><span>1</span></td><td class="w"><span>anna.kalina@poczta.example · 198.51.100.23 · 2024-05-01</span></td><td class="st"><span>usunięto</span></td></tr>
+                <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span><u>login_events</u> logowania</span></th><td class="n"><span>2</span></td><td class="w"><span>anna.kalina@poczta.example · 198.51.100.24 · 2024-05-02</span></td><td class="st"><span>usunięto</span></td></tr>
+                <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span><u>support_tickets</u> zgłoszenia</span></th><td class="n"><span>1</span></td><td class="w"><span>… +48 000 100 200 w sprawie paczki</span></td><td class="st"><span>usunięto</span></td></tr>
+                <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span><u>support_tickets</u> zgłoszenia</span></th><td class="n"><span>2</span></td><td class="w"><span>Czy kubek jest jeszcze w sklepie?</span></td><td class="st"><span>usunięto</span></td></tr>
+                <tr class="z"><td class="s" aria-hidden="true"><span>±</span></td><th scope="row"><span><u>invoices</u> faktury</span></th><td class="n"><span>100</span></td><td class="w"><span>Anna Kalina · <del>anna.kalina@poczta.example</del> <ins>bez e-maila</ins> · 2500 · 2024-04-01</span></td><td class="st"><span>zostaje: faktura, bez e-maila</span></td></tr>
+                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>invoice_lines</u> pozycje faktur</span></th><td class="n"><span>1</span></td><td class="w"><span>Herbata lipowa x2 · 2000</span></td><td class="st"><span>zostaje: faktura</span></td></tr>
+                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>invoice_lines</u> pozycje faktur</span></th><td class="n"><span>2</span></td><td class="w"><span>Kubek · 500</span></td><td class="st"><span>zostaje: faktura</span></td></tr>
               </tbody>
               <tbody id="w-bogdan">
                 <tr class="g"><th colspan="3" scope="rowgroup">Bogdan Sosna</th><td class="ile" colspan="2"><span class="tylko-przed">6 wierszy</span><span class="tylko-po">zostało 6 z 6</span><span class="tylko-roznice">usunięto 0, zmieniono 1</span></td></tr>
-                <tr class="z"><td class="s" aria-hidden="true"><span>±</span></td><th scope="row"><span>users</span></th><td class="n"><span>2</span></td><td class="w"><span>Bogdan Sosna · manager_id: <del>1, Anna</del> <ins>puste</ins> · bogdan.sosna@poczta.example</span></td><td class="st"><span>zmieniono</span></td></tr>
-                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span>addresses</span></th><td class="n"><span>2</span></td><td class="w"><span>ul. Morska 56 · 00-000 · Borki</span></td><td class="st"><span>bez zmian</span></td></tr>
-                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span>orders</span></th><td class="n"><span>12</span></td><td class="w"><span>999 · 2024-04-03</span></td><td class="st"><span>bez zmian</span></td></tr>
-                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span>order_items</span></th><td class="n"><span>4</span></td><td class="w"><span>KUB-02 · 3</span></td><td class="st"><span>bez zmian</span></td></tr>
-                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span>invoices</span></th><td class="n"><span>101</span></td><td class="w"><span>Bogdan Sosna · bogdan.sosna@poczta.example · 999 · 2024-04-03</span></td><td class="st"><span>bez zmian</span></td></tr>
-                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span>invoice_lines</span></th><td class="n"><span>3</span></td><td class="w"><span>Kubek x3 · 999</span></td><td class="st"><span>bez zmian</span></td></tr>
+                <tr class="z"><td class="s" aria-hidden="true"><span>±</span></td><th scope="row"><span><u>users</u> klienci</span></th><td class="n"><span>2</span></td><td class="w"><span>Bogdan Sosna · manager_id: <del>1, Anna</del> <ins>puste</ins> · bogdan.sosna@poczta.example</span></td><td class="st"><span>zmieniono</span></td></tr>
+                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>addresses</u> adresy</span></th><td class="n"><span>2</span></td><td class="w"><span>ul. Morska 56 · 00-000 · Borki</span></td><td class="st"><span>bez zmian</span></td></tr>
+                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>orders</u> zamówienia</span></th><td class="n"><span>12</span></td><td class="w"><span>999 · 2024-04-03</span></td><td class="st"><span>bez zmian</span></td></tr>
+                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>order_items</u> pozycje zamówień</span></th><td class="n"><span>4</span></td><td class="w"><span>KUB-02 · 3</span></td><td class="st"><span>bez zmian</span></td></tr>
+                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>invoices</u> faktury</span></th><td class="n"><span>101</span></td><td class="w"><span>Bogdan Sosna · bogdan.sosna@poczta.example · 999 · 2024-04-03</span></td><td class="st"><span>bez zmian</span></td></tr>
+                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>invoice_lines</u> pozycje faktur</span></th><td class="n"><span>3</span></td><td class="w"><span>Kubek x3 · 999</span></td><td class="st"><span>bez zmian</span></td></tr>
               </tbody>
               <tbody id="w-celina">
                 <tr class="g"><th colspan="3" scope="rowgroup">Celina Brzoza</th><td class="ile" colspan="2"><span class="tylko-przed">4 wiersze</span><span class="tylko-po">zostały 4 z 4</span><span class="tylko-roznice">bez zmian</span></td></tr>
-                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span>users</span></th><td class="n"><span>3</span></td><td class="w"><span>Celina Brzoza · celina.brzoza@poczta.example · +48 000 100 202 · 192.0.2.144</span></td><td class="st"><span>bez zmian</span></td></tr>
-                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span>addresses</span></th><td class="n"><span>3</span></td><td class="w"><span>ul. Polna 1 · 00-000 · Sarnowo</span></td><td class="st"><span>bez zmian</span></td></tr>
-                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span>login_events</span></th><td class="n"><span>3</span></td><td class="w"><span>celina.brzoza@poczta.example · 192.0.2.144 · 2024-05-03</span></td><td class="st"><span>bez zmian</span></td></tr>
-                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span>support_tickets</span></th><td class="n"><span>3</span></td><td class="w"><span>Kiedy zwrot?</span></td><td class="st"><span>bez zmian</span></td></tr>
+                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>users</u> klienci</span></th><td class="n"><span>3</span></td><td class="w"><span>Celina Brzoza · celina.brzoza@poczta.example · +48 000 100 202 · 192.0.2.144</span></td><td class="st"><span>bez zmian</span></td></tr>
+                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>addresses</u> adresy</span></th><td class="n"><span>3</span></td><td class="w"><span>ul. Polna 1 · 00-000 · Sarnowo</span></td><td class="st"><span>bez zmian</span></td></tr>
+                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>login_events</u> logowania</span></th><td class="n"><span>3</span></td><td class="w"><span>celina.brzoza@poczta.example · 192.0.2.144 · 2024-05-03</span></td><td class="st"><span>bez zmian</span></td></tr>
+                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>support_tickets</u> zgłoszenia</span></th><td class="n"><span>3</span></td><td class="w"><span>Kiedy zwrot?</span></td><td class="st"><span>bez zmian</span></td></tr>
               </tbody>
               <tbody id="w-towary">
-                <tr class="g"><th colspan="3" scope="rowgroup">Towary, bez osoby</th><td class="ile" colspan="2"><span class="tylko-przed">2 wiersze</span><span class="tylko-po">zostały 2 z 2</span><span class="tylko-roznice">bez zmian</span></td></tr>
-                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span>products</span></th><td class="n"><span></span></td><td class="w"><span>HER-01 · Herbata lipowa</span></td><td class="st"><span>bez zmian</span></td></tr>
-                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span>products</span></th><td class="n"><span></span></td><td class="w"><span>KUB-02 · Kubek</span></td><td class="st"><span>bez zmian</span></td></tr>
+                <tr class="g"><th colspan="3" scope="rowgroup">Towary (nie dotyczą osób)</th><td class="ile" colspan="2"><span class="tylko-przed">2 wiersze</span><span class="tylko-po">zostały 2 z 2</span><span class="tylko-roznice">bez zmian</span></td></tr>
+                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>products</u> towary</span></th><td class="n"><span></span></td><td class="w"><span>HER-01 · Herbata lipowa</span></td><td class="st"><span>bez zmian</span></td></tr>
+                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>products</u> towary</span></th><td class="n"><span></span></td><td class="w"><span>KUB-02 · Kubek</span></td><td class="st"><span>bez zmian</span></td></tr>
               </tbody>
           </table>
           <p class="stan-dolny" role="status">
             <span class="tylko-przed"><b>26 wierszy</b> w 9 tabelach</span>
-            <span class="tylko-po"><b>15 wierszy.</b> Puste linie to miejsca po Annie</span>
-            <span class="tylko-roznice"><b>11 wierszy usunięto, w 2 zmieniono część danych.</b> Reszta bez zmian</span>
+            <span class="tylko-po"><b>15 wierszy.</b> Puste linie: tu były dane Anny</span>
+            <span class="tylko-roznice"><b>11 usunięto, 2 zmieniono.</b> Pozostałe wiersze bez zmian.</span>
             <span>Prawdziwy PostgreSQL, wymyślone osoby. Długie wiersze skrócono.</span>
           </p>
         </fieldset>
         <div class="zdanie potem">
-          <p>
-            Próba niczego nie zmienia w bazie produkcyjnej. Prawdziwe usunięcie to osobny krok, z osobnym planem i raportem.
-          </p>
+          <p>To próba na kopii. Prawdziwe usunięcie z bazy produkcyjnej to osobny krok i osobny zapis.</p>
           <a class="kartka-mala" href="#protokol" data-cta="hero-kartka">
             <span class="pasek"><span>Protokół nr 1/2026</span><b>PRZYKŁAD, dane wymyślone</b></span>
             <span><b>W skrócie</b> Dane jednej osoby usunięto próbnie z&nbsp;bazy odtworzonej z&nbsp;kopii. Bazy produkcyjnej nie zmieniano. Porównanie innym narzędziem nie wykazało utraty danych innych osób.</span>
@@ -174,13 +173,17 @@
           <p class="dowod" id="dowod-a">Dowód A</p>
           <h2 id="funkcje">Zniknęła tylko Anna</h2>
           <p>
-            Usunięto 11 jej wierszy, a w 2 innych wyczyszczono jej dane lub odnośnik do niej. Poza tym nic się nie zmieniło.
+            Usunięto 11 jej wierszy. W 2 innych usunięto jej dane albo powiązanie z nią: na fakturze i u Bogdana. Poza tym nic się
+            nie zmieniło.
           </p>
-          <p>Pokazały to <code>pg_dump</code> i <code>diff</code>, zwykłe narzędzia do baz i plików.</p>
+          <p>
+            Widać to w porównaniu dwóch zrzutów bazy. Zrobiły je <code>pg_dump</code> i <code>diff</code>, zwykłe narzędzia, które
+            nie są moje.
+          </p>
         </div>
         <div>
           <table class="t zapis">
-            <caption>Każda różnica między zrzutem przed i po: 13 wierszy</caption>
+            <caption>Wszystkie różnice między zrzutem przed i po</caption>
             <thead>
               <tr><th scope="col">Tabela</th><th scope="col">Przed</th><th scope="col">Po</th></tr>
             </thead>
@@ -221,24 +224,22 @@
 
       <section class="czesc" id="zasada" aria-labelledby="jak">
         <div class="zdanie">
-          <h2 id="jak">Kto usuwał, nie sprawdza sam siebie</h2>
+          <h2 id="jak">Wynik sprawdza ktoś inny niż ten, kto usuwał</h2>
           <p>
-            Usunąć dane może też Państwa programista, także z pomocą AI. Klient i tak zapyta, co zostało i kto to sprawdził.
+            Usunąć dane może też Państwa programista, także z pomocą AI. Klientowi trzeba jeszcze pokazać, co zniknęło, co
+            zostało i kto to sprawdził.
           </p>
-          <p>
-            W naszej próbie porównanie robią zwykłe narzędzia, a różnice przegląda ktoś z Państwa firmy. Zasada dotyczy
-            człowieka, AI i naszego programu.
-          </p>
+          <p>Dlatego bazę porównują zwykłe narzędzia, a różnice przegląda ktoś z Państwa firmy.</p>
         </div>
         <div>
           <dl class="kv">
-            <dt>Zatwierdza plan</dt><dd>człowiek w Państwa firmie, zanim cokolwiek zniknie</dd>
-            <dt>Usuwa</dt><dd>program, tylko według tego planu</dd>
+            <dt>Zatwierdza plan</dt><dd>ktoś z Państwa firmy, zanim cokolwiek zniknie</dd>
+            <dt>Usuwa</dt><dd>Stonekeep, tylko według tego planu</dd>
             <dt>Porównuje</dt><dd><code>pg_dump</code> i <code>diff</code>, przed usunięciem i po nim</dd>
             <dt>Przegląda różnice</dt><dd>ktoś z Państwa firmy, wiersz po wierszu</dd>
           </dl>
           <table class="t polecenia">
-            <caption>To samo można powtórzyć bez nas</caption>
+            <caption>Te polecenia mogą Państwo uruchomić sami</caption>
             <thead>
               <tr><th scope="col">Polecenie</th><th scope="col">Wynik w tej próbie</th></tr>
             </thead>
@@ -246,7 +247,7 @@
               <tr><td><code>pg_dump --data-only -d KOPIA -f przed.sql</code></td><td>zrzut przed usunięciem</td></tr>
               <tr><td><code>pg_dump --data-only -d KOPIA -f po.sql</code></td><td>taki sam zrzut po usunięciu</td></tr>
               <tr><td><code>grep -i -c anna przed.sql po.sql</code></td><td>4 wiersze przed, 1 po: faktura</td></tr>
-              <tr><td><code>diff -U0 przed.sql po.sql</code></td><td>13 wierszy z minusem, 2 z plusem; prócz nich tylko znaczniki <code>\restrict</code> i <code>\unrestrict</code></td></tr>
+              <tr><td><code>diff -U0 przed.sql po.sql</code></td><td>13 wierszy z minusem i 2 z plusem. Poza nimi tylko znaczniki <code>\restrict</code> i <code>\unrestrict</code></td></tr>
             </tbody>
           </table>
         </div>
@@ -260,13 +261,13 @@
             W <a href="#w-celina">pierwszej tabeli</a> na tej stronie jest Celina Brzoza. Nie powinno jej tam być. Usunięto ją ze sklepu
             wcześniej, ale już po zrobieniu nocnej kopii.
           </p>
-          <p>Kopię odtworzono i Celina znów jest w bazie. Szukanie po imieniu pokazuje dwa wiersze, a należą do niej cztery. Baza sama o tym nie powie.</p>
-          <p>Dlatego w protokole sprawdzamy też osoby usunięte wcześniej.</p>
+          <p>Kopię odtworzono i Celina znów jest w bazie. Szukanie po imieniu pokazuje dwa wiersze, a należą do niej cztery. W bazie nic na to nie wskazuje.</p>
+          <p>Dlatego protokół pyta też o osoby usunięte wcześniej. Szukają ich Państwo po numerach z własnej listy. Jeśli ktoś się znajdzie, trzeba zająć się także kopiami.</p>
           <p class="pytanie">Kiedy ostatnio odtwarzali Państwo kopię? I kto sprawdził, czy nikt nie wrócił?</p>
         </div>
         <div>
           <ol class="droga">
-            <li><b>1. Kopia z nocy</b>Celina jest w sklepie</li>
+            <li><b>1. Nocna kopia</b>Celina jest w sklepie</li>
             <li><b>2. Usunięcie</b>Celina znika ze sklepu</li>
             <li><b>3. Odtworzenie</b>baza wraca z kopii</li>
             <li class="zle"><b>4. Po odtworzeniu</b>Celina znów jest w bazie</li>
@@ -288,10 +289,10 @@
               <colgroup><col class="k-t" /><col /></colgroup>
               <thead><tr><th scope="col">Tabela</th><th scope="col">Zawartość wiersza</th></tr></thead>
               <tbody>
-                <tr><th scope="row">users</th><td>Celina Brzoza · celina.brzoza@poczta.example</td></tr>
-                <tr><th scope="row">addresses</th><td>ul. Polna 1 · 00-000 · Sarnowo</td></tr>
-                <tr><th scope="row">login_events</th><td>celina.brzoza@poczta.example · 192.0.2.144</td></tr>
-                <tr><th scope="row">support_tickets</th><td>Kiedy zwrot?</td></tr>
+                <tr><th scope="row"><span><u>users</u> klienci</span></th><td>Celina Brzoza · celina.brzoza@poczta.example</td></tr>
+                <tr><th scope="row"><span><u>addresses</u> adresy</span></th><td>ul. Polna 1 · 00-000 · Sarnowo</td></tr>
+                <tr><th scope="row"><span><u>login_events</u> logowania</span></th><td>celina.brzoza@poczta.example · 192.0.2.144</td></tr>
+                <tr><th scope="row"><span><u>support_tickets</u> zgłoszenia</span></th><td>Kiedy zwrot?</td></tr>
               </tbody>
             </table>
           </div>
@@ -300,8 +301,12 @@
 
       <section class="czesc szara" id="protokol" aria-labelledby="raport">
         <div class="zdanie">
-          <h2 id="raport">To dołączają Państwo do ankiety</h2>
-          <p>Jedna strona z odpowiedziami na pytania klienta. Litera przy odpowiedzi prowadzi do dowodu wyżej na tej stronie.</p>
+          <h2 id="raport">Tę stronę dołączają Państwo do ankiety</h2>
+          <p>
+            Odpowiada na trzy pytania: czy kopia się odtwarza, jak usuwają Państwo dane jednej osoby i jak to sprawdzają. Liczby
+            pochodzą z próby pokazanej wyżej. Litera przy odpowiedzi prowadzi do dowodu.
+          </p>
+          <p>To próba na kopii. Prawdziwe usunięcie z bazy produkcyjnej to osobny krok i osobny zapis.</p>
           <p>Role, daty i nazwy firm w tym przykładzie są wymyślone. W prawdziwym protokole wpisują je Państwo.</p>
         </div>
         <article class="kartka" aria-labelledby="kartka-h">
@@ -328,8 +333,8 @@
             <tbody>
               <tr><th scope="row">Czy kopia zapasowa się odtwarza?</th><td>Tak, 28.12.2026: 9 tabel, 26 wierszy, takie same jak w chwili kopii. Czas: poniżej sekundy</td><td class="lit"></td></tr>
               <tr><th scope="row">Której kopii użyto?</th><td>Nocna kopia z 27.12.2026. Przechowuje ją: administrator systemów. Odtworzoną bazę widzieli: administrator systemów, programista</td><td class="lit"></td></tr>
-              <tr><th scope="row">Co usunięto?</th><td>11 wierszy w 6 tabelach; w 2 wierszach wyczyszczono dane lub odnośnik</td><td class="lit"><a href="#dowod-a" aria-label="Dowód A: jej wiersze">A</a></td></tr>
-              <tr><th scope="row">Jak to sprawdzono poza programem?</th><td>Porównano dwa zrzuty z&nbsp;pg_dump: 13 różnic. Każdą przeczytał pracownik firmy: administrator systemów</td><td class="lit"><a href="#dowod-a" aria-label="Dowód A: porównanie przed i po">A</a></td></tr>
+              <tr><th scope="row">Co usunięto?</th><td>11 wierszy w 6 tabelach; w 2 wierszach usunięto jej dane albo powiązanie z nią</td><td class="lit"><a href="#dowod-a" aria-label="Dowód A: jej wiersze">A</a></td></tr>
+              <tr><th scope="row">Jak to sprawdzono poza programem?</th><td>Porównano dwa zrzuty z&nbsp;pg_dump: 13 różnic. Każdą sprawdził pracownik firmy: administrator systemów</td><td class="lit"><a href="#dowod-a" aria-label="Dowód A: porównanie przed i po">A</a></td></tr>
               <tr><th scope="row">Co zostaje i&nbsp;dlaczego?</th><td>1 faktura z pozycjami; podstawę potwierdza: główna księgowa</td><td class="lit"><a href="#dowod-a" aria-label="Dowód A: wiersz faktury">A</a></td></tr>
               <tr><th scope="row">Czy usunięci wcześniej wrócili z&nbsp;kopii?</th><td>Tak, jedna sprawdzona osoba: 4 wiersze w 4 tabelach. W kopiach nadal jest</td><td class="lit"><a href="#dowod-b" aria-label="Dowód B: Celina wróciła z kopii">B</a></td></tr>
               <tr><th scope="row">Co z&nbsp;tymi kopiami?</th><td>Znikną do: 26.01.2027. Odpowiada: administrator systemów. Do tego dnia usunięcie powtarza się po każdym odtworzeniu</td><td class="lit"></td></tr>
@@ -337,29 +342,29 @@
               <tr><th scope="row">Co stało się z&nbsp;odtworzoną bazą i&nbsp;zrzutami?</th><td>Usunięto je: 28.12.2026, 15:30. Potwierdza: administrator systemów</td><td class="lit"></td></tr>
             </tbody>
           </table>
-          <h4>Zdanie, które mogą Państwo powtórzyć klientowi</h4>
+          <h4>Co mogą Państwo napisać klientowi</h4>
           <p class="cytat">„Dnia 28.12.2026 na bazie odtworzonej z&nbsp;kopii zapasowej usunęliśmy próbnie dane jednej osoby. Bazy produkcyjnej nie zmienialiśmy. Porównanie bazy przed i&nbsp;po nie wykazało utraty danych innych osób. Próba dotyczyła jednej bazy i&nbsp;nie objęła pozostałych kopii, plików, poczty ani usług zewnętrznych.”</p>
           <p class="kto"><b>Ustalenia potwierdza:</b> Sklep Przykładowy, dyrektor techniczny. <b>Próbę prowadził:</b> Jan Kowalski, Wykonawca Przykładowy. Wykonawca nie widział danych osób.</p>
-          <p class="stopka-kartki">Przykład. Firmy, osoby i dane są wymyślone. Pominięto część „Jak powtórzyć porównanie bez nas”: te polecenia są wyżej na stronie.</p>
+          <p class="stopka-kartki">Przykład. Firmy, osoby i dane są wymyślone. Pominięto część z poleceniami do powtórzenia porównania: są wyżej na stronie.</p>
         </article>
       </section>
 
       <section class="czesc" id="granice" aria-labelledby="zakres">
         <div class="zdanie">
           <h2 id="zakres">Czego program nie robi</h2>
-          <p>Protokół opisuje jedną bazę w jednym dniu. O reszcie mówimy od razu, bo o to też zapyta klient.</p>
+          <p>Protokół opisuje jedną bazę w jednym dniu. O reszcie mówię od razu, bo klient też o to zapyta.</p>
         </div>
         <dl class="kv">
           <dt>Kopie zapasowe</dt>
-          <dd>Program ich nie czyści, a danymi w kopiach też trzeba się zająć. W protokole zapisujemy, kiedy każda kopia znika i kto za to odpowiada.</dd>
+          <dd>Program ich nie czyści, a danymi w kopiach też trzeba się zająć. W protokole jest zapisane, kiedy każda kopia znika i kto za to odpowiada.</dd>
           <dt>Szukanie danych</dt>
-          <dd>Program nie znajduje wszystkiego. Na wymyślonych bazach sam rozpoznał od 54 do 69 na 100 kolumn z danymi osobowymi, a razem z tymi, o które pyta człowieka, od 85 do 99. Nazwiska w środku dłuższego tekstu nie znajdzie. Dlatego plan czyta ktoś, kto zna aplikację.</dd>
+          <dd>Program nie znajduje wszystkiego. Na wymyślonych bazach, których autor reguł wcześniej nie widział, sam rozpoznał od 54 do 69 na 100 kolumn z danymi osobowymi, a razem z tymi, o które pyta człowieka, od 85 do 99. Nazwiska w środku dłuższego tekstu nie znajdzie. Dlatego plan czyta ktoś, kto zna aplikację.</dd>
           <dt>Pliki i poczta</dt>
           <dd>Próba ich nie obejmuje. Usług zewnętrznych też nie.</dd>
           <dt>Ocena prawna</dt>
           <dd>Protokół nie potwierdza zgodności z RODO i nie zastępuje prawnika.</dd>
           <dt>Doświadczenie</dt>
-          <dd>Próba udała się w wymyślonym sklepie. Na bazie klienta jeszcze jej nie robiliśmy.</dd>
+          <dd>Próba udała się w wymyślonym sklepie. Na bazie klienta jeszcze jej nie robiłem.</dd>
         </dl>
       </section>
 
@@ -378,15 +383,15 @@
         </div>
         <dl class="kv">
           <dt>Rozmowa</dt>
-          <dd>Pytamy, o co zapytał klient, jak dziś usuwają Państwo dane i kiedy ostatnio odtworzono kopię.</dd>
+          <dd>Zapytam, jak dziś usuwają Państwo dane i o co pyta klient.</dd>
           <dt id="cennik">Protokół</dt>
-          <dd>Odpłatnie. Firma nie jest jeszcze zarejestrowana. Płatne zlecenia zaczniemy po jej zarejestrowaniu<!--if:release.pending--> i po wydaniu wersji 0.10.0<!--/if:release.pending-->. Cenę podajemy przed zleceniem.</dd>
+          <dd>Odpłatnie. Usuwamy dane jednej osoby z odtworzonej kopii. Bazy produkcyjnej nie dotykamy. Cenę podam przed zleceniem. <b>Płatne zlecenia zacznę<!--if:release.pending--> po wydaniu wersji 0.10.0 i<!--/if:release.pending--> po zarejestrowaniu firmy.</b></dd>
           <dt>Kto z Państwa firmy</dt>
           <dd>Osoba, która odtworzy kopię. Programista, który zna aplikację. Osoba, która zatwierdzi plan i powie, co musi zostać.</dd>
           <dt>Ile to zajmie</dt>
-          <dd>Jeszcze nie zmierzone. Zmierzymy to przy pierwszych trzech projektach.</dd>
+          <dd>Jeszcze nie zmierzone. Zmierzę to przy pierwszych trzech projektach.</dd>
           <dt>Sam program</dt>
-          <dd>Otwarty i bezpłatny, licencja Apache-2.0. Skan czyta definicje tabel w kodzie i pokazuje, gdzie są dane osobowe. Działa lokalnie, bez konta i bez telemetrii. <a href="sprawdz-projekt.html" data-cta="start-sprawdz">Sprawdź swój projekt</a></dd>
+          <dd>Otwarty i bezpłatny, licencja Apache-2.0. Skan czyta definicje tabel w kodzie i pokazuje, gdzie są dane osobowe. Działa na Państwa komputerze, bez konta i bez telemetrii. <a href="sprawdz-projekt.html" data-cta="start-sprawdz">Sprawdź swój projekt</a></dd>
         </dl>
       </section>
 
@@ -394,24 +399,29 @@
         <div class="zdanie">
           <h2 id="kto-h">Kto za tym stoi</h2>
           <p>Proszę nie wierzyć na słowo. Prawie wszystko poniżej można sprawdzić.</p>
-          <!--if:founder.photo-->
-          <img class="portret" src="{{founder.photo}}" width="840" height="1050" loading="lazy" decoding="async" alt="{{founder.name}}, portret" />
-          <!--/if:founder.photo-->
+          <!--if:founder.name-->
+          <div class="osoba">
+            <!--if:founder.photo-->
+            <img class="portret" src="{{founder.photo}}" width="840" height="1050" loading="lazy" decoding="async" alt="{{founder.name}}" />
+            <!--/if:founder.photo-->
+            <p><b>{{founder.name}}</b></p>
+            <!--if:founder.role--><p class="mala">{{founder.role}}</p><!--/if:founder.role-->
+            <!--if:founder.bio--><p class="motyw">{{founder.bio}}</p><!--/if:founder.bio-->
+          </div>
+          <!--/if:founder.name-->
         </div>
         <dl class="kv">
-          <!--if:founder.name-->
-          <dt>Osoba</dt>
-          <dd><b>{{founder.name}}</b><!--if:founder.role-->, {{founder.role}}<!--/if:founder.role-->. Prowadzi Stonekeep w pojedynkę.<!--if:founder.bio--> {{founder.bio}}<!--/if:founder.bio--></dd>
-          <!--/if:founder.name-->
+          <dt>Kto odpowiada</dt>
+          <dd>Prowadzę Stonekeep sam.</dd>
           <dt>Od kiedy</dt>
-          <dd>Pierwsza wersja: 10 listopada 2026. Nie ma jeszcze klientów. Szukamy pierwszych trzech projektów.</dd>
+          <dd>Pierwsza wersja: 10 listopada 2026. Nie mam jeszcze klientów ani zarejestrowanej firmy. Szukam pierwszych trzech projektów.</dd>
           <dt>Jak powstaje kod</dt>
-          <dd>Z pomocą narzędzi AI. Widać to w historii zmian. Dlatego nie wystarcza, że kod wygląda dobrze: przed wydaniem musi przejść testy, które są publiczne.</dd>
+          <dd>Kod piszę z pomocą narzędzi AI. Widać to w historii zmian. Przed wydaniem program musi przejść testy. Kod testów i ich wyniki są publiczne.</dd>
           <dt id="bezpieczenstwo">Państwa dane</dt>
-          <dd>Zostają u Państwa. Program działa na Państwa komputerze albo serwerze. Kodu ani danych do nas nie wysyła. Zewnętrzne AI działa tylko wtedy, gdy sami je Państwo włączą.</dd>
+          <dd>Zostają u Państwa. Program działa na Państwa komputerze albo serwerze. Nie wysyła do mnie kodu ani danych. Zewnętrzne AI działa tylko wtedy, gdy sami je Państwo włączą.</dd>
           <dt>Kto decyduje</dt>
           <dd>O tym, co usunąć, zawsze decyduje człowiek. Program pokazuje plan i czeka.</dd>
-          <dt>Jeśli przestaniemy</dt>
+          <dt>Jeśli przestanę</dt>
           <dd>Kod programu zostaje na licencji Apache-2.0 i może go rozwijać Państwa zespół albo inna firma. Plany i raporty to zwykłe pliki u Państwa.</dd>
         </dl>
       </section>
@@ -423,23 +433,23 @@
         <div class="pytania">
           <details class="faq-item">
             <summary>Czy usunięcie można cofnąć?</summary>
-            <div class="faq-a"><p>Dopóki program działa, błąd wycofuje wszystkie zmiany w bazie. Po zakończeniu dane można odzyskać tylko z własnej kopii zapasowej. Dlatego próbę robimy na odtworzonej kopii, a nie na bazie produkcyjnej.</p></div>
+            <div class="faq-a"><p>Dopóki program działa, błąd wycofuje wszystkie zmiany w bazie. Po zakończeniu dane można odzyskać tylko z własnej kopii zapasowej. Dlatego próba odbywa się na odtworzonej kopii, a nie na bazie produkcyjnej.</p></div>
           </details>
           <details class="faq-item">
             <summary>Co z fakturami?</summary>
-            <div class="faq-a"><p>W ustawieniach wskazują Państwo tabele, które trzeba zachować. Ich wiersze zostają, a wybrane pola są czyszczone. W przykładzie na tej stronie została faktura z nazwiskiem, ale bez adresu e-mail. Jak długo ją przechowywać, decydują Państwo z księgowością albo prawnikiem.</p></div>
+            <div class="faq-a"><p>W ustawieniach wskazują Państwo tabele, które trzeba zachować. Ich wiersze zostają, a wybrane pola program czyści. W przykładzie na tej stronie została faktura z nazwiskiem, ale bez adresu e-mail. Jak długo ją przechowywać, decydują Państwo z księgowością albo prawnikiem.</p></div>
           </details>
           <details class="faq-item">
             <summary>Czy to działa z inną bazą niż PostgreSQL?</summary>
-            <div class="faq-a"><p>Usuwanie pokazujemy na PostgreSQL. Inną bazę musimy najpierw sprawdzić, zanim cokolwiek obiecamy.</p></div>
+            <div class="faq-a"><p>Usuwanie pokazuję na PostgreSQL. Inną bazę muszę najpierw sprawdzić, zanim cokolwiek obiecam.</p></div>
           </details>
           <details class="faq-item">
-            <summary>Czy widzą Państwo dane naszych klientów?</summary>
-            <div class="faq-a"><p>Nie musimy. Porównanie bazy przed i po otwierają Państwo sami i podają nam tylko nazwy tabel i liczby. Z tych liczb powstaje protokół.</p></div>
+            <summary>Czy ktoś z zewnątrz zobaczy dane naszych klientów?</summary>
+            <div class="faq-a"><p>Nie. Porównanie bazy przed i po otwierają Państwo sami, a ja dostaję tylko nazwy tabel i liczby. Z nich powstaje protokół.</p></div>
           </details>
           <details class="faq-item">
             <summary>Czy protokół potwierdza zgodność z RODO?</summary>
-            <div class="faq-a"><p>Nie. Pokazuje, co usunięto z jednej bazy, co zostało, kto zdecydował i czego nie sprawdzono. Ocenę prawną zostawiamy prawnikowi albo inspektorowi ochrony danych.</p></div>
+            <div class="faq-a"><p>Nie. Pokazuje, co usunięto z jednej bazy, co zostało, kto zdecydował i czego nie sprawdzono. Ocena prawna należy do prawnika albo inspektora ochrony danych.</p></div>
           </details>
         </div>
       </section>
@@ -449,7 +459,7 @@
           <h2 id="demo-h">Porozmawiajmy</h2>
           <p>Dwadzieścia minut o tym, jak dziś usuwają Państwo dane i co odpowiadają klientom. Bezpłatnie.</p>
           <p>
-            Odpowiadamy w ciągu dwóch dni roboczych.<!--if:contactEmail--> Można też po prostu napisać:
+            Odpowiadam w ciągu dwóch dni roboczych.<!--if:contactEmail--> Można też po prostu napisać:
             <a href="mailto:{{contactEmail}}" data-cta="demo-email">{{contactEmail}}</a>.<!--/if:contactEmail-->
           </p>
         </div>
@@ -487,7 +497,7 @@
                   Zgadzam się na kontakt w&nbsp;sprawie rozmowy. Administratorem danych jest
                   <!--if:company.name-->{{company.name}}<!--/if:company.name--><!--if:company.address-->,
                   {{company.address}}<!--/if:company.address-->; dane posłużą wyłącznie do umówienia rozmowy
-                  (art.&nbsp;6&nbsp;ust.&nbsp;1 lit.&nbsp;a&nbsp;RODO) i&nbsp;usuniemy je po zakończeniu kontaktu. Zgodę można
+                  (art.&nbsp;6&nbsp;ust.&nbsp;1 lit.&nbsp;a&nbsp;RODO) i&nbsp;usunę je po zakończeniu kontaktu. Zgodę można
                   cofnąć w&nbsp;każdej chwili. Szczegóły i&nbsp;prawa:
                   <a href="polityka-prywatnosci.html" target="_blank" rel="noopener">polityka prywatności</a>.
                 </span>
@@ -498,9 +508,9 @@
             <p class="form-msg" id="formMsg" role="status" aria-live="polite"></p>
           </form>
           <div id="formDone" hidden tabindex="-1">
-            <h3 id="formDoneTitle">Dziękujemy. Zgłoszenie dotarło.</h3>
-            <p id="formDoneText">Odezwiemy się w ciągu dwóch dni roboczych.</p>
-            <p class="mala">Zgłoszenie służy wyłącznie do kontaktu i zostanie usunięte po jego zakończeniu.</p>
+            <h3 id="formDoneTitle">Dziękuję. Wiadomość dotarła.</h3>
+            <p id="formDoneText">Odpowiem w ciągu dwóch dni roboczych.</p>
+            <p class="mala">Wiadomość służy tylko do kontaktu. Usunę ją po jego zakończeniu.</p>
           </div>
         </div>
       </section>
