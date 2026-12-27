@@ -27,6 +27,7 @@ import {
   viewCase,
 } from '@stonekeep/core';
 import { createDefaultRegistry, judgeRun } from '@stonekeep/connectors';
+import { auditStatusOf } from '../audyt-command.js';
 import type { Missing } from './model.js';
 
 export interface RequestStats {
@@ -320,6 +321,21 @@ export interface DpiaStats {
 }
 
 export interface AuditStats {
+  /**
+   * The points of the audit as `stonekeep audyt sprawdz` states them today. Missing when the files the
+   * audit is compared with cannot be read: then only the actions are counted.
+   */
+  answers?:
+    | {
+        points: number;
+        current: number;
+        /** The project changed after the answer: the ids of those points of the program, no text of anyone. */
+        stale: number;
+        staleIds: string[];
+        toConfirm: number;
+        unanswered: number;
+      }
+    | undefined;
   findings: { open: number; overdue: number; done: number };
   /** Of those not done: by weight. */
   bySeverity: Record<string, number>;
@@ -427,6 +443,9 @@ export function dpiaOf(
   }
 }
 
+/** What stands for a point that the firm added to its audit. */
+export const OWN_POINT = 'punkt własny firmy';
+
 export function auditOf(
   root: string,
   today: string,
@@ -438,6 +457,26 @@ export function auditOf(
   try {
     const file = audit.readAudit(path);
     const found = audit.findingStatuses(file, today);
+    let answers: AuditStats['answers'];
+    try {
+      const { controls } = auditStatusOf(root, today);
+      const stale = controls.filter((c) => c.state === 'nieaktualne');
+      answers = {
+        points: controls.length,
+        current: controls.filter((c) => c.state === 'ok').length,
+        stale: stale.length,
+        // the name of a point of the firm is typed by a person: only a point of the program is named
+        staleIds: stale.map((c) =>
+          audit.controlById(c.control.id) === undefined ? OWN_POINT : c.control.id,
+        ),
+        toConfirm: controls.filter((c) => c.state === 'do-potwierdzenia').length,
+        unanswered: controls.filter((c) => c.state === 'brak').length,
+      };
+    } catch {
+      warn(
+        `${audit.AUDIT_FILENAME}: nie udało się porównać odpowiedzi z plikami projektu, więc policzono tylko działania. Szczegóły: stonekeep audyt sprawdz`,
+      );
+    }
     const waiting = found.filter((f) => f.state !== 'wykonane');
     const late = found
       .filter((f) => f.state === 'po-terminie')
@@ -446,6 +485,7 @@ export function auditOf(
     for (const f of waiting)
       bySeverity[f.finding.severity] = (bySeverity[f.finding.severity] ?? 0) + 1;
     return {
+      ...(answers && { answers }),
       findings: {
         open: found.filter((f) => f.state === 'otwarte').length,
         overdue: late.length,

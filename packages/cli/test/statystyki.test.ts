@@ -13,9 +13,21 @@ import { git, gitStarts, openGitRun, openPastTree } from '@stonekeep/core';
 import { compareRevisions } from '../src/changes.js';
 import { main, type Io } from '../src/index.js';
 import { collect, isMissing, roleShown, type Statistics } from '../src/stats/model.js';
-import { cmd } from '../src/stats/html.js';
+import { cmd, span } from '../src/stats/html.js';
+import { auditOf, OWN_POINT } from '../src/stats/sources.js';
+import { renderStatisticsHtml } from '../src/stats/page.js';
 import { compared } from '../src/stats/overview.js';
-import { changesPl, fieldsPl, form, inTablesPl, ofCheckedPl } from '../src/stats/words.js';
+import {
+  changesPl,
+  fieldsPl,
+  form,
+  inTablesPl,
+  lab,
+  LABELS,
+  num,
+  ofCheckedPl,
+  type Label,
+} from '../src/stats/words.js';
 
 const TODAY = '2026-12-22';
 const EXAMPLES = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'examples');
@@ -156,6 +168,152 @@ describe('counts in Polish', () => {
     ]);
     expect([1, 2].map(inTablesPl)).toEqual(['w 1 tabeli', 'w 2 tabelach']);
     expect([1, 9].map(ofCheckedPl)).toEqual(['z 1 sprawdzonej zmiany', 'z 9 sprawdzonych zmian']);
+  });
+
+  const NUMBERS = [0, 1, 2, 5, 12, 22] as const;
+  const KEYS = Object.keys(LABELS) as Label[];
+
+  it.each(KEYS)('label %s has its form for 0, 1, 2, 5, 12 and 22', (key) => {
+    const [one, few, many] = LABELS[key];
+    expect(NUMBERS.map((n) => lab(n, key))).toEqual([many, one, few, many, many, few]);
+    expect(num(22, key)).toBe(`22 ${few}`);
+    // three forms that are really written: none empty, none with a number of its own in front
+    for (const text of [one, few, many]) expect(text).toMatch(/^[a-ząćęłńóśźż]/);
+  });
+
+  it('a few labels, word by word', () => {
+    expect(NUMBERS.map((n) => num(n, 'recipientsCan'))).toEqual([
+      '0 odbiorców może dostać dane',
+      '1 odbiorca może dostać dane',
+      '2 odbiorcy mogą dostać dane',
+      '5 odbiorców może dostać dane',
+      '12 odbiorców może dostać dane',
+      '22 odbiorcy mogą dostać dane',
+    ]);
+    expect([1, 2, 5].map((n) => num(n, 'measures'))).toEqual([
+      '1 środek do wdrożenia',
+      '2 środki do wdrożenia',
+      '5 środków do wdrożenia',
+    ]);
+    expect([1, 2, 5].map((n) => num(n, 'rowsDeleted'))).toEqual([
+      '1 wiersz usunięty',
+      '2 wiersze usunięte',
+      '5 wierszy usuniętych',
+    ]);
+    expect([1, 2, 5].map((n) => num(n, 'actionsWaiting'))).toEqual([
+      '1 działanie po audycie otwarte',
+      '2 działania po audycie otwarte',
+      '5 działań po audycie otwartych',
+    ]);
+    expect([1, 2, 5].map((n) => num(n, 'special'))).toEqual([
+      '1 pole szczególnej kategorii (art. 9 RODO)',
+      '2 pola szczególnych kategorii (art. 9 RODO)',
+      '5 pól szczególnych kategorii (art. 9 RODO)',
+    ]);
+  });
+
+  /** The committed example with every count of the sections set to one number. */
+  const pageWith = (n: number): string => {
+    const data = JSON.parse(
+      readFileSync(join(EXAMPLES, 'statystyki', 'statystyki.json'), 'utf8'),
+    ) as Statistics;
+    const all = (value: unknown): unknown =>
+      typeof value === 'number'
+        ? n
+        : Array.isArray(value)
+          ? value.map(all)
+          : typeof value === 'object' && value !== null
+            ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, all(v)]))
+            : value;
+    for (const p of data.projects) {
+      const open = p as unknown as Record<string, unknown>;
+      for (const part of ['today', 'requests', 'declared', 'dpia', 'audit', 'survey'])
+        open[part] = all(open[part]);
+      for (const period of p.periods)
+        if (!isMissing(period.changes)) {
+          const { from, to } = period;
+          Object.assign(period, { changes: all(period.changes), from, to });
+        }
+      if (!isMissing(p.recipients)) {
+        const [first] = p.recipients;
+        p.recipients = first === undefined ? [] : Array.from({ length: n }, () => ({ ...first }));
+      }
+    }
+    return (
+      renderStatisticsHtml(data)
+        .replace(/<style[\s\S]*?<\/style>/g, ' ')
+        // a list of rules by their names: a name is no counted noun
+        .replace(/<ul class="podzial">[\s\S]*?<\/ul>/g, ' ')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/&nbsp;/g, ' ')
+        .replace(/\s+/g, ' ')
+    );
+  };
+
+  it.each(NUMBERS)('the page with %i of everything has no noun in a wrong form', (n) => {
+    const text = pageWith(n);
+    const right = KEYS.map((key) => lab(n, key));
+    const wrong: string[] = [];
+    for (const key of KEYS)
+      for (const other of LABELS[key]) {
+        if (other === lab(n, key) || right.some((r) => r.startsWith(other))) continue;
+        if (
+          new RegExp(
+            // `z 2 sprawdzonych zmian` is a genitive after `z`, and right
+            `(?<![\\d.,]|[zZ] )${n} ${other.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-ząćęłńóśźż])`,
+          ).test(text)
+        )
+          wrong.push(`${n} ${other}`);
+      }
+    expect(wrong).toEqual([]);
+    // what the page said wrongly before, whatever builds the label
+    if (n === 1)
+      expect(text).not.toMatch(
+        /(?<![\d.,])1 (środków|działań|wierszy|odbiorców|kolumn|ryzyk|pól|prób|przebiegów|wniosków|pytań|wpisów|przekazań|niewykonanych)(?![a-ząćęłńóśźż])/,
+      );
+    if (n === 2 || n === 22)
+      expect(text).not.toMatch(
+        new RegExp(
+          `(?<![\\d.,])${n} (środków|działań|wierszy|odbiorców|kolumn i|ryzyk|pól|prób|przebiegów|wniosków|pytań|wpisów|przekazań|niewykonanych) `,
+        ),
+      );
+    // and the labels are there: as a row, or named in the line of zeros
+    for (const key of ['rowsDeleted', 'measures', 'actionsDone', 'recipientsCan'] as const)
+      expect(text).toContain(n === 0 && key !== 'recipientsCan' ? LABELS[key][2] : num(n, key));
+  });
+
+  it('puts the zeros into one line, and keeps the zero that a person looks for as a row', () => {
+    const page = renderStatisticsHtml(
+      JSON.parse(
+        readFileSync(join(EXAMPLES, 'statystyki', 'statystyki.json'), 'utf8'),
+      ) as Statistics,
+    );
+    const zeros = [...page.matchAll(/<p class="zera"><b>Zero:<\/b> ([^<]+)<\/p>/g)].map(
+      (m) => m[1] ?? '',
+    );
+    expect(zeros.length).toBeGreaterThan(2);
+    expect(zeros.join(' ')).toContain('wierszy zanonimizowanych');
+    // no row of the ledger is a plain zero any more, but for the three that are good news
+    const rows = [...page.matchAll(/<td class="n">0<\/td><th scope="row">([^<]+)</g)].map(
+      (m) => m[1] ?? '',
+    );
+    const kept = new Set<string>([
+      LABELS.casesOverdue[2],
+      LABELS.measuresLate[2],
+      LABELS.actionsLate[2],
+    ]);
+    const sections46 = rows.filter(
+      (r) => !/zmian|zatrzyman|pytaniem|bez uwag|pól|kolumn|porówna/.test(r),
+    );
+    expect(sections46.filter((r) => !kept.has(r))).toEqual([]);
+    expect(sections46.length).toBeGreaterThan(0);
+  });
+
+  it('says one day once', () => {
+    expect(span('2026-12-27', '2026-12-27').replace(/&nbsp;/g, ' ')).toBe('27 grudnia 2026');
+    expect(span('2026-12-01', '2026-12-27').replace(/&nbsp;/g, ' ')).toBe(
+      '1 grudnia 2026 – 27 grudnia 2026',
+    );
   });
 });
 
@@ -601,7 +759,11 @@ describe('requests of persons, the assessment, the audit and the survey', () => 
     });
     expect(s.survey).toMatchObject({ questions: 20 });
     expect(isMissing(s.dpia) && isMissing(s.audit)).toBe(true);
-    expect(page).toContain('wierszy usuniętych');
+    expect(page).toContain('<td class="n">2</td><th scope="row">wiersze usunięte</th>');
+    expect(page).toContain('<td class="n">2</td><th scope="row">wiersze zachowane w ');
+    // a zero is named in one line under the rows, and is no row of its own
+    expect(page).toMatch(/<p class="zera"><b>Zero:<\/b> [^<]*wierszy zanonimizowanych[^<]*<\/p>/);
+    expect(page).not.toContain('<td class="n">0</td><th scope="row">wierszy zanonimizowanych');
     expect(page).toContain('Pominięto 2 pliki');
     expect(err).toContain('zepsuty.json');
     // no address of the person, no number of the case, no name of a file with a name in it
@@ -643,10 +805,59 @@ describe('requests of persons, the assessment, the audit and the survey', () => 
       bySeverity: { srednia: 1, duza: 1 },
       late: [],
     });
+    // the same points and the same states as the command of the audit gives for that day
+    const said = JSON.parse(
+      (await run(['audyt', 'sprawdz', '--json', '--date', TODAY], dir)).out,
+    ) as {
+      controls: { id: string; state: string }[];
+      findings: { state: string }[];
+    };
+    const inState = (state: string): string[] =>
+      said.controls
+        .filter((c) => c.state === state)
+        .map((c) => (c.id.startsWith('wlasny-') ? OWN_POINT : c.id));
+    expect(said.controls.length).toBeGreaterThan(50);
+    expect(s.audit.answers).toEqual({
+      points: said.controls.length,
+      current: inState('ok').length,
+      stale: inState('nieaktualne').length,
+      staleIds: inState('nieaktualne'),
+      toConfirm: inState('do-potwierdzenia').length,
+      unanswered: inState('brak').length,
+    });
+    expect(said.findings.filter((f) => f.state === 'otwarte')).toHaveLength(2);
+    expect(said.findings.filter((f) => f.state === 'wykonane')).toHaveLength(1);
+    expect(page).toContain('punktów audytu z aktualną odpowiedzią');
     expect(s.survey).toMatchObject({ missing: true });
     expect(s.declared).toMatchObject({ activities: 3 });
     expect(page).toContain('czynności z rozpoczętą oceną skutków');
-    expect(page).toContain('działań po audycie otwartych');
+    expect(page).toContain(
+      '<td class="n">2</td><th scope="row">działania po audycie otwarte, w terminie',
+    );
+    expect(page).toContain('<span class="cmdl"><code class="cmd">');
+  });
+});
+
+describe('a point that the firm added to its audit', () => {
+  it('is counted, and its name stays in the file', () => {
+    const dir = join(work, 'rumianek');
+    cpSync(join(EXAMPLES, 'sklep-rumianek', 'projekt'), dir, { recursive: true });
+    const file = join(dir, 'stonekeep.audyt.yaml');
+    const text = readFileSync(file, 'utf8');
+    expect(text).toContain('wlasny-zlecenia-papierowe');
+    writeFileSync(file, text.replaceAll('wlasny-zlecenia-papierowe', 'wlasny-zofia-testowa'));
+    // the day before the answers: each of them is dated after it, so each is to be looked at again
+    const read = auditOf(
+      dir,
+      '2026-12-21',
+      (t) => t,
+      () => undefined,
+    );
+    if (isMissing(read) || read.answers === undefined) throw new Error('not read');
+    expect(read.answers.stale).toBeGreaterThan(50);
+    expect(read.answers.staleIds).toContain(OWN_POINT);
+    expect(read.answers.staleIds).toContain('podstawa-prawna');
+    expect(JSON.stringify(read)).not.toContain('zofia');
   });
 });
 

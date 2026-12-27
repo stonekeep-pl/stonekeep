@@ -24,9 +24,19 @@ import {
   type WaitingGroup,
 } from './model.js';
 import { barsChart, trendChart, CHART_CSS, CHART_DEFS } from './chart.js';
-import { cmd, esc, nb } from './html.js';
+import { cmd, esc, nb, span } from './html.js';
 import { overview, PANEL_CSS, type PanelData } from './overview.js';
-import { counted, dayPl, fieldsPl, form, inTablesPl, ofCheckedPl } from './words.js';
+import {
+  counted,
+  dayPl,
+  fieldsPl,
+  form,
+  inTablesPl,
+  lab,
+  LABELS,
+  ofCheckedPl,
+  type Label,
+} from './words.js';
 
 /** In the head of every page of this command: only such a file is ever replaced. */
 export const GENERATOR = 'stonekeep statystyki';
@@ -74,7 +84,7 @@ const FATE_PL: Readonly<Record<Fate, { word: string; shape: string; text: string
 
 function missing(m: Missing): string {
   return `<p class="brak"><b>Brak danych.</b> ${esc(m.why.charAt(0).toUpperCase() + m.why.slice(1))}.${
-    m.command === undefined ? '' : ` Dane da: ${cmd(m.command)}`
+    m.command === undefined ? '' : ` Dane da:<span class="cmdl">${cmd(m.command)}</span>`
   }</p>`;
 }
 
@@ -84,6 +94,40 @@ function row(n: number | string, label: string, more = '', cls = ''): string {
 }
 const ledger = (rows: string, caption: string): string =>
   `<table class="ksiega"><caption>${esc(caption)}</caption><tbody>${rows}</tbody></table>`;
+
+/** A counted row: the number, its label in the form of that number, and what follows the label. */
+interface Counted {
+  n: number;
+  label: Label;
+  tail?: string;
+  cls?: string;
+  /** A zero that is good news and that a person looks for: it stays a row. */
+  keep?: boolean;
+}
+const count = (n: number, label: Label, more: Omit<Counted, 'n' | 'label'> = {}): Counted => ({
+  n,
+  label,
+  ...more,
+});
+/**
+ * Rows that say something, and under them one line with everything that is zero. No number is left
+ * out: a zero is named in that line. A row given as text (`5 z 13`) always stays.
+ */
+function counts(rows: readonly (Counted | string)[], caption: string): string {
+  const zeros = rows.filter((r): r is Counted => typeof r !== 'string' && r.n === 0 && !r.keep);
+  const shown = rows
+    .filter((r) => typeof r === 'string' || !zeros.includes(r))
+    .map((r) =>
+      typeof r === 'string'
+        ? r
+        : row(r.n, `${esc(lab(r.n, r.label))}${r.tail ?? ''}`, '', r.n > 0 ? (r.cls ?? '') : ''),
+    );
+  return `${shown.length > 0 ? ledger(shown.join(''), caption) : ''}${
+    zeros.length > 0
+      ? `<p class="zera"><b>Zero:</b> ${zeros.map((z) => esc(LABELS[z.label][2])).join('; ')}.</p>`
+      : ''
+  }`;
+}
 
 function chip(fate: Fate): string {
   const f = FATE_PL[fate];
@@ -95,7 +139,7 @@ function folded(items: readonly string[], tag: 'ol' | 'ul', cls: string, shown =
   const open = `<${tag}${cls ? ` class="${cls}"` : ''}>`;
   if (items.length <= shown + 1) return `${open}${items.join('')}</${tag}>`;
   const rest = items.slice(shown);
-  return `${open}${items.slice(0, shown).join('')}</${tag}><details class="wiecej"><summary>Pokaż ${form(rest.length, 'pozostałą', 'pozostałe', 'pozostałych')} ${rest.length}</summary>${open}${rest.join('')}</${tag}></details>`;
+  return `${open}${items.slice(0, shown).join('')}</${tag}><details class="wiecej"><summary>Pokaż ${lab(rest.length, 'remaining')} ${rest.length}</summary>${open}${rest.join('')}</${tag}></details>`;
 }
 
 // --- 1. what needs somebody now -----------------------------------------------------------------------
@@ -136,24 +180,15 @@ const delta = (now: number, before: number | undefined): string =>
 
 function tallyRows(t: Tally, previous: Tally | undefined): string {
   return [
-    row(
-      t.checked,
-      form(t.checked, 'zmiana sprawdzona', 'zmiany sprawdzone', 'zmian sprawdzonych'),
-      delta(t.checked, previous?.checked),
-    ),
-    row(
-      t.stopped,
-      form(t.stopped, 'zatrzymana', 'zatrzymane', 'zatrzymanych'),
-      delta(t.stopped, previous?.stopped),
-      'stop',
-    ),
+    row(t.checked, lab(t.checked, 'changesChecked'), delta(t.checked, previous?.checked)),
+    row(t.stopped, lab(t.stopped, 'stopped'), delta(t.stopped, previous?.stopped), 'stop'),
     row(t.asked, 'z pytaniem do człowieka', delta(t.asked, previous?.asked), 'ask'),
     row(t.clean, 'bez uwag', delta(t.clean, previous?.clean), 'ok'),
     ...(t.incomplete > 0 || (previous?.incomplete ?? 0) > 0
       ? [
           row(
             t.incomplete,
-            form(t.incomplete, 'porównanie niepełne', 'porównania niepełne', 'porównań niepełnych'),
+            lab(t.incomplete, 'incomplete'),
             delta(t.incomplete, previous?.incomplete),
           ),
         ]
@@ -212,10 +247,10 @@ function stoppedSection(s: Scope): string {
     .map((f) => `<li><span class="n">${c.fates[f]}</span> ${chip(f)}</li>`)
     .join('');
   return `<p class="lead">${lead}</p>
-${ledger(tallyRows(c, c.previous), `Zmiany w okresie ${dayPl(p.from)} – ${dayPl(p.to)}`)}
+${ledger(tallyRows(c, c.previous), p.from === p.to ? `Zmiany w dniu ${dayPl(p.from)}` : `Zmiany w okresie ${dayPl(p.from)} – ${dayPl(p.to)}`)}
 ${
   c.previous !== undefined
-    ? `<p class="zrodlo">„Poprzednio” to okres tej samej długości tuż przed tym: ${nb(c.previous.from)} – ${nb(c.previous.to)}.</p>`
+    ? `<p class="zrodlo">„Poprzednio” to okres tej samej długości tuż przed tym: ${span(c.previous.from, c.previous.to)}.</p>`
     : p.key === 'all'
       ? ''
       : '<p class="zrodlo">Bez porównania z poprzednim okresem: policzona historia tak daleko nie sięga.</p>'
@@ -243,7 +278,7 @@ function replayNote(p: ProjectStats, program: string): string {
       : h.cut === 'count'
         ? ` Policzono ${h.replayed} najnowszych zmian z ${h.changesInWindow}. Więcej: --zmiany.`
         : '';
-  return `<p class="zrodlo"><b>Skąd te liczby:</b> lokalna historia git, główna linia, ${nb(h.from)} – ${nb(h.to)}; zmian: ${h.replayed}.${cut} <b>Policzone wstecz obecną wersją programu (${esc(program)})</b>, według zasad zapisanych w każdej wersji i jej daty. To nie jest zapis tego, co program powiedział wtedy. Zmiana zatrzymana i poprawiona przed scaleniem nie zostawia w historii śladu.${
+  return `<p class="zrodlo"><b>Skąd te liczby:</b> lokalna historia git, główna linia, ${span(h.from, h.to)}; zmian: ${h.replayed}.${cut} <b>Policzone wstecz obecną wersją programu (${esc(program)})</b>, według zasad zapisanych w każdej wersji i jej daty. To nie jest zapis tego, co program powiedział wtedy. Zmiana zatrzymana i poprawiona przed scaleniem nie zostawia w historii śladu.${
     h.failed > 0
       ? ` Wersji, których nie udało się odczytać: ${h.failed}; pominięto je i nie zgadywano wyniku.`
       : ''
@@ -259,10 +294,10 @@ function collectedNote(p: ProjectStats): string {
   return `<div class="zapisane"><h3 class="pod">Wyniki zapisane wtedy, gdy zmiany powstawały</h3>
 ${ledger(tallyRows(c.tally, undefined), 'Zapisane wyniki stonekeep pr')}
 <p class="zrodlo"><b>Skąd te liczby:</b> pliki z wynikami stonekeep pr w folderze projektu, razem ${c.files}${
-    c.from !== undefined && c.to !== undefined ? `, ${nb(c.from)} – ${nb(c.to)}` : ''
+    c.from !== undefined && c.to !== undefined ? `, ${span(c.from, c.to)}` : ''
   }. To osobne liczenie: nie sumuje się z policzonym wstecz.${c.undated > 0 ? ` Plików bez daty w nazwie: ${c.undated}.` : ''}${
     c.leftOut > 0
-      ? ` Pominięto ${counted(c.leftOut, 'plik', 'pliki', 'plików')}, których ten program nie umie odczytać; ich nazwy wypisano w terminalu.`
+      ? ` Pominięto ${c.leftOut} ${lab(c.leftOut, 'files')}, których ten program nie umie odczytać; ich nazwy wypisano w terminalu.`
       : ''
   }</p></div>`;
 }
@@ -295,26 +330,17 @@ function dataSection(
   return `<p class="lead">${lead}</p>
 ${ledger(
   [
-    row(
-      t.fields,
-      form(
-        t.fields,
-        'pole z danymi osobowymi',
-        'pola z danymi osobowymi',
-        'pól z danymi osobowymi',
-      ),
-      was(b?.fields),
-    ),
-    row(t.inMap, 'w mapie danych'),
-    row(t.outsideMap, 'poza mapą danych', '', t.outsideMap > 0 ? 'stop' : ''),
-    row(t.special, 'szczególnych kategorii (art. 9 RODO)', was(b?.special)),
+    row(t.fields, lab(t.fields, 'fields'), was(b?.fields)),
+    row(t.inMap, lab(t.inMap, 'inMap')),
+    row(t.outsideMap, lab(t.outsideMap, 'outsideMap'), '', t.outsideMap > 0 ? 'stop' : ''),
+    row(t.special, lab(t.special, 'special'), was(b?.special)),
     row(
       `${t.decided} z ${t.inMap}`,
       'z celem i osobą odpowiedzialną',
       b === undefined ? '' : `${nb(b.date)}: ${b.decided}`,
     ),
     row(`${t.withRetention} z ${t.inMap}`, 'z okresem przechowywania w stonekeep.policy.yaml'),
-    row(t.questions + t.tablesNotAssessed, 'kolumn i tabel, których nazwa nie rozstrzyga'),
+    row(t.questions + t.tablesNotAssessed, lab(t.questions + t.tablesNotAssessed, 'openNames')),
   ].join(''),
   'Pola z danymi osobowymi dziś',
 )}
@@ -416,20 +442,20 @@ function requestsSection(r: ProjectStats['requests']): string {
           ? 'Żaden wniosek nie jest otwarty.'
           : `${form(c.open, 'Otwarty jest', 'Otwarte są', 'Otwartych jest')} <b>${counted(c.open, 'wniosek', 'wnioski', 'wniosków')}</b>${c.overdue > 0 ? `, z tego <b>${c.overdue} po terminie</b>` : ''}.`
       }</p>
-${ledger(
+${counts(
   [
-    row(c.total, form(c.total, 'sprawa w plikach', 'sprawy w plikach', 'spraw w plikach')),
-    row(c.open, form(c.open, 'otwarta', 'otwarte', 'otwartych')),
-    row(c.overdue, 'po terminie odpowiedzi', '', c.overdue > 0 ? 'stop' : ''),
-    row(c.closed, form(c.closed, 'zamknięta', 'zamknięte', 'zamkniętych')),
-    row(c.closedLate, 'zamkniętych po terminie'),
+    count(c.total, 'casesInFiles'),
+    count(c.open, 'casesOpen'),
+    count(c.overdue, 'casesOverdue', { cls: 'stop', keep: true }),
+    count(c.closed, 'casesClosed'),
+    count(c.closedLate, 'casesClosedLate'),
     ...(c.daysToClose === undefined
       ? []
       : [
-          row(c.daysToClose.median, 'dni od wpływu do zamknięcia, mediana'),
-          row(c.daysToClose.longest, 'dni trwała najdłuższa sprawa'),
+          count(c.daysToClose.median, 'daysMedian', { keep: true }),
+          count(c.daysToClose.longest, 'daysLongest', { keep: true }),
         ]),
-  ].join(''),
+  ],
   'Sprawy z wniosków osób',
 )}
 ${
@@ -446,38 +472,24 @@ ${
 }`;
   const ran = isMissing(runs)
     ? missing(runs)
-    : `${ledger(
+    : `${counts(
         [
-          row(
-            runs.real,
-            form(runs.real, 'przebieg usuwania', 'przebiegi usuwania', 'przebiegów usuwania'),
-          ),
-          row(
-            runs.dry,
-            form(
-              runs.dry,
-              'próba bez zmian (dry run)',
-              'próby bez zmian (dry run)',
-              'prób bez zmian (dry run)',
-            ),
-          ),
-          row(runs.stoppedDry, 'prób, które program zatrzymał, zanim cokolwiek zmienił'),
-          row(runs.stoppedReal, 'przebiegów zatrzymanych przed zmianą'),
-          row(runs.rows.deleted, 'wierszy usuniętych'),
-          row(runs.rows.anonymised, 'wierszy zanonimizowanych'),
-          row(runs.rows.detached, 'wierszy odłączonych od osoby'),
-          row(
-            runs.rows.kept,
-            `wierszy zachowanych ${inTablesPl(runs.keptTables)}; powód każdej tabeli jest w raporcie przebiegu`,
-          ),
-          row(
-            runs.manualSteps,
-            `kroków do wykonania ręcznie w systemach, w ${counted(runs.manualRuns, 'przebiegu', 'przebiegach', 'przebiegach')}`,
-            '',
-            runs.manualSteps > 0 ? 'ask' : '',
-          ),
-          row(runs.closable, 'przebiegów, po których według raportu wniosek można zamknąć'),
-        ].join(''),
+          count(runs.real, 'runsReal'),
+          count(runs.dry, 'runsDry'),
+          count(runs.stoppedDry, 'stoppedDry'),
+          count(runs.stoppedReal, 'stoppedReal'),
+          count(runs.rows.deleted, 'rowsDeleted'),
+          count(runs.rows.anonymised, 'rowsAnonymised'),
+          count(runs.rows.detached, 'rowsDetached'),
+          count(runs.rows.kept, 'rowsKept', {
+            tail: ` ${inTablesPl(runs.keptTables)}; powód każdej tabeli jest w raporcie przebiegu`,
+          }),
+          count(runs.manualSteps, 'manualSteps', {
+            tail: `, w ${counted(runs.manualRuns, 'przebiegu', 'przebiegach', 'przebiegach')}`,
+            cls: 'ask',
+          }),
+          count(runs.closable, 'closable'),
+        ],
         'Przebiegi usuwania',
       )}
 <div class="trzy">${
@@ -496,13 +508,11 @@ ${
         .map(([k, n]) => `<li><span class="n">${n}</span> ${esc(k)}</li>`)
         .join('')}</ul></div></div>
 <p class="zrodlo"><b>Skąd te liczby:</b> raporty stonekeep delete w folderze projektu${
-        runs.from !== undefined && runs.to !== undefined
-          ? `, ${nb(runs.from)} – ${nb(runs.to)}`
-          : ''
+        runs.from !== undefined && runs.to !== undefined ? `, ${span(runs.from, runs.to)}` : ''
       }. Wiersze są policzone tak, jak podają je raporty prawdziwych przebiegów; próby (dry run) do nich nie wchodzą. Jeden wniosek może mieć kilka przebiegów, więc przebiegów nie należy czytać jako wniosków. Eksportów danych program tu nie liczy, bo ich pliki zawierają dane osób i nie są otwierane.</p>`;
   return `${cases}<h3 class="pod">Co zrobiły przebiegi usuwania</h3>${ran}${
     r.leftOut > 0
-      ? `<p class="zrodlo">Pominięto ${counted(r.leftOut, 'plik', 'pliki', 'plików')}, których program nie umie odczytać; ich nazwy wypisano w terminalu.</p>`
+      ? `<p class="zrodlo">Pominięto ${r.leftOut} ${lab(r.leftOut, 'files')}, których program nie umie odczytać; ich nazwy wypisano w terminalu.</p>`
       : ''
   }`;
 }
@@ -516,21 +526,15 @@ function declaredNote(p: ProjectStats): string {
     ? []
     : p.recipients.filter((r) => r.inRecord === false).map((r) => r.name);
   return `<h3 class="pod">Odbiorcy w rejestrze czynności</h3>
-${ledger(
+${counts(
   [
-    row(
-      d.named,
-      `${form(d.named, 'odbiorca wpisany', 'odbiorców wpisanych', 'odbiorców wpisanych')} w ${counted(d.activities, 'czynności', 'czynnościach', 'czynnościach')}`,
-    ),
-    row(d.transfers, 'przekazań poza Europejski Obszar Gospodarczy'),
-    row(d.toFill, 'wpisów do uzupełnienia (TODO)', '', d.toFill > 0 ? 'ask' : ''),
-    row(
-      absent.length,
-      'odbiorców z kodu, których nazwy nie ma w rejestrze',
-      '',
-      absent.length > 0 ? 'ask' : '',
-    ),
-  ].join(''),
+    count(d.named, 'recipientsNamed', {
+      tail: `, w ${counted(d.activities, 'czynności', 'czynnościach', 'czynnościach')}`,
+    }),
+    count(d.transfers, 'transfers'),
+    count(d.toFill, 'toFill', { cls: 'ask' }),
+    count(absent.length, 'recipientsAbsent', { cls: 'ask' }),
+  ],
   'Rejestr czynności',
 )}
 ${absent.length > 0 ? `<p>W kodzie, a nie w rejestrze: ${absent.map(esc).join(', ')}. Dopisz ich do czynności w stonekeep.ropa.yaml albo sprawdź, czy to ten sam podmiot pod inną nazwą. ${cmd('stonekeep ropa')}</p>` : ''}
@@ -543,37 +547,20 @@ function riskSection(p: ProjectStats): string {
   const q = p.survey;
   const dpiaPart = isMissing(d)
     ? missing(d)
-    : `${ledger(
+    : `${counts(
         [
           row(`${d.assessed} z ${d.activities}`, 'czynności z rozpoczętą oceną skutków'),
-          row(
-            d.risks.described,
-            form(d.risks.described, 'opisane ryzyko', 'opisane ryzyka', 'opisanych ryzyk'),
-          ),
-          row(d.risks.highBefore, 'z prawdopodobieństwem i wagą co najmniej 3 z 4, przed środkami'),
-          row(
-            d.risks.highToday,
-            'takich dziś, ze środkami, które już działają',
-            '',
-            d.risks.highToday > 0 ? 'stop' : '',
-          ),
-          row(d.risks.highAfter, 'takich po wdrożeniu zaplanowanych środków'),
-          row(d.risks.notAssessed, 'ryzyk bez oceny prawdopodobieństwa albo wagi'),
-          row(
-            d.measuresOpen,
-            `środków do wdrożenia, z tego po terminie: ${d.measuresOverdue}`,
-            '',
-            d.measuresOverdue > 0 ? 'stop' : '',
-          ),
-          row(
-            d.stale,
-            'odpowiedzi nieaktualnych, bo pliki projektu się zmieniły',
-            '',
-            d.stale > 0 ? 'ask' : '',
-          ),
-          row(d.toConfirm, 'odpowiedzi do potwierdzenia'),
-          row(d.reviewPassed, 'ocen po dniu przeglądu'),
-        ].join(''),
+          count(d.risks.described, 'risksDescribed'),
+          count(d.risks.highBefore, 'risksHighBefore'),
+          count(d.risks.highToday, 'risksHighToday', { cls: 'stop' }),
+          count(d.risks.highAfter, 'risksHighAfter'),
+          count(d.risks.notAssessed, 'risksNotAssessed'),
+          count(d.measuresOpen, 'measures'),
+          count(d.measuresOverdue, 'measuresLate', { cls: 'stop', keep: true }),
+          count(d.stale, 'stale', { cls: 'ask' }),
+          count(d.toConfirm, 'toConfirm'),
+          count(d.reviewPassed, 'reviewPassed'),
+        ],
         'Ocena skutków dla ochrony danych',
       )}
 ${
@@ -591,35 +578,44 @@ ${
 <p class="zrodlo"><b>Skąd te liczby:</b> stonekeep.dpia.yaml z rejestrem czynności i mapą danych, policzone tak jak w ${cmd('stonekeep dpia sprawdz')}. Skale mają cztery stopnie; strona nie nadaje ryzyku własnej nazwy poziomu.</p>`;
   const auditPart = isMissing(a)
     ? missing(a)
-    : `${ledger(
+    : `${counts(
         [
-          row(a.findings.open, 'działań po audycie otwartych, w terminie'),
-          row(a.findings.overdue, 'działań po terminie', '', a.findings.overdue > 0 ? 'stop' : ''),
-          row(a.findings.done, 'działań przyjętych jako wykonane'),
-          ...Object.entries(a.bySeverity).map(([k, n]) =>
-            row(
-              n,
-              `niewykonanych o wadze: ${esc({ duza: 'duża', srednia: 'średnia', mala: 'mała' }[k] ?? 'nieznana')}`,
+          ...(a.answers === undefined
+            ? []
+            : [
+                row(
+                  `${a.answers.current} z ${a.answers.points}`,
+                  'punktów audytu z aktualną odpowiedzią',
+                ),
+                count(a.answers.stale, 'auditStale', { cls: 'ask' }),
+                count(a.answers.toConfirm, 'auditToConfirm'),
+                count(a.answers.unanswered, 'auditUnanswered'),
+              ]),
+          count(a.findings.open, 'actionsOpen'),
+          count(a.findings.overdue, 'actionsLate', { cls: 'stop', keep: true }),
+          count(a.findings.done, 'actionsDone'),
+          ...Object.entries(a.bySeverity)
+            .filter(([, n]) => n > 0)
+            .map(([k, n]) =>
+              count(n, 'notDone', {
+                tail: ` o wadze: ${esc({ duza: 'duża', srednia: 'średnia', mala: 'mała' }[k] ?? 'nieznana')}`,
+              }),
             ),
-          ),
-        ].join(''),
+        ],
         'Audyt',
       )}
-<p class="zrodlo"><b>Skąd te liczby:</b> stonekeep.audyt.yaml. Szczegóły, punkty przejęte z innych odpowiedzi i dowody pokazuje ${cmd('stonekeep audyt sprawdz')}</p>`;
+<p class="zrodlo"><b>Skąd te liczby:</b> stonekeep.audyt.yaml${a.answers === undefined ? '; odpowiedzi nie udało się porównać z plikami projektu, więc policzono tylko działania' : ', porównany z plikami projektu na dziś'}. Szczegóły, punkty przejęte z innych odpowiedzi i dowody pokazuje ${cmd('stonekeep audyt sprawdz')}</p>`;
   const surveyPart = isMissing(q)
     ? missing(q)
-    : `${ledger(
+    : `${counts(
         [
-          row(
-            q.questions,
-            form(q.questions, 'pytanie w ankiecie', 'pytania w ankiecie', 'pytań w ankiecie'),
-          ),
-          row(q.withEvidence, 'odpowiedzi z dowodem', '', 'ok'),
-          row(q.partial, 'z dowodem na część odpowiedzi', '', 'ask'),
-          row(q.withoutEvidence, 'bez dowodu', '', q.withoutEvidence > 0 ? 'stop' : ''),
-          row(q.needsReview, 'do przeglądu, także gdy dowód się zmienił albo wygasł'),
-          row(q.unanswered, 'bez oceny'),
-        ].join(''),
+          count(q.questions, 'questions'),
+          count(q.withEvidence, 'withEvidence', { cls: 'ok' }),
+          count(q.partial, 'partial', { cls: 'ask' }),
+          count(q.withoutEvidence, 'withoutEvidence', { cls: 'stop' }),
+          count(q.needsReview, 'needsReview'),
+          count(q.unanswered, 'unanswered'),
+        ],
         'Ankieta',
       )}
 <p class="zrodlo"><b>Skąd te liczby:</b> stonekeep.ankieta.json, z dowodami sprawdzonymi w plikach projektu na dziś. ${cmd('stonekeep ankieta status')}</p>`;
@@ -989,10 +985,12 @@ h4{font:600 12px/1.2 Consolas,"Liberation Mono",Menlo,monospace;letter-spacing:.
 p{margin:0 0 10px}
 .lead{font:400 27px/1.22 Georgia,"Times New Roman","Noto Serif",serif;letter-spacing:-.01em;margin:0 0 18px;max-width:30ch}
 .lead b{font-weight:700}
-code,.cmd{font:14px/1.4 Consolas,"Liberation Mono",Menlo,monospace;overflow-wrap:anywhere}
-.cmd{background:#111517;color:#f5f2ea;padding:2px 7px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+code,.cmd{font:14px/1.4 Consolas,"Liberation Mono",Menlo,monospace}
+.cmd{display:inline-block;max-width:100%;overflow-x:auto;vertical-align:bottom;background:#111517;color:#f5f2ea;padding:2px 7px}
 .cmd span{white-space:nowrap}
-@media (max-width:520px){.cmd span{white-space:normal}}
+.cmdl{display:block;margin-top:6px}
+.zera{font-size:14.5px;line-height:1.5;color:#4b4e46;max-width:640px;margin:2px 0 10px}
+.zera b{color:#111517;font-weight:600}
 details.wiecej{margin:0 0 12px;max-width:80ch}
 details.wiecej summary{font:600 14px/1.3 "Segoe UI",Arial,sans-serif;border-top:0}
 section{scroll-margin-top:8px}

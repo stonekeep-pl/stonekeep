@@ -13,8 +13,8 @@ import {
   type WaitingGroup,
 } from './model.js';
 import { miniBars, sparkLine } from './chart.js';
-import { cmd, esc, nb } from './html.js';
-import { dayPl, form, inTablesPl, ofCheckedPl } from './words.js';
+import { cmd, esc, nb, span } from './html.js';
+import { dayPl, form, inTablesPl, lab, ofCheckedPl } from './words.js';
 import type { AuditStats, DpiaStats, RequestStats, SurveyStats } from './sources.js';
 
 export interface PanelData {
@@ -96,6 +96,11 @@ const SHORT_KIND: Readonly<Record<WaitingGroup['kind'], [string, string, string]
     'odpowiedzi w ocenie skutków nieaktualne',
     'odpowiedzi w ocenie skutków nieaktualnych',
   ],
+  'audit-stale': [
+    'odpowiedź w audycie do przejrzenia',
+    'odpowiedzi w audycie do przejrzenia',
+    'odpowiedzi w audycie do przejrzenia',
+  ],
 };
 
 const BEFORE: Readonly<Record<string, string>> = {
@@ -141,7 +146,7 @@ function nowCell(d: PanelData): string {
   const body =
     count === 0
       ? `<p class="wielka"><span class="sh ok" aria-hidden="true"></span>0</p><p class="kpod">Nic nie jest po terminie i nic nie czeka dziś na decyzję.</p>`
-      : `<div class="kn"><p class="wielka">${count}</p><p class="kpod">${form(count, 'sprawa czeka', 'sprawy czekają', 'spraw czeka')} na człowieka, stan plików na ${nb(d.asOf)}</p></div>
+      : `<div class="kn"><p class="wielka">${count}</p><p class="kpod">${lab(count, 'waiting')} na człowieka, stan plików na ${nb(d.asOf)}</p></div>
 <ol class="pilne">${first
           .map((g, n) => {
             const one = g.items[0];
@@ -154,9 +159,7 @@ function nowCell(d: PanelData): string {
             }</span></li>`;
           })
           .join('')}</ol>${
-          more > 0
-            ? `<p class="kpod">i ${more} ${form(more, 'inny rodzaj spraw', 'inne rodzaje spraw', 'innych rodzajów spraw')}</p>`
-            : ''
+          more > 0 ? `<p class="kpod">i ${more} ${lab(more, 'otherKinds')}</p>` : ''
         }${now.length >= 4 ? '<p class="kpod m4">i jeszcze jeden rodzaj spraw</p>' : ''}${
           nearest === undefined
             ? ''
@@ -188,8 +191,8 @@ function changesCell(d: PanelData): string {
     const than = BEFORE[p.key];
     const part = (cls: string, n: number, label: string): string =>
       `<li>${cls ? `<span class="wz ${cls}" aria-hidden="true"></span>` : ''}<b>${n}</b><span>${esc(label)}</span></li>`;
-    return `<div class="kdwa"><div class="kgl"><p class="wielka">${c.stopped}</p><p class="kpod">${form(c.stopped, 'zmiana zatrzymana', 'zmiany zatrzymane', 'zmian zatrzymanych')} ${ofCheckedPl(c.checked)}, ${nb(p.from)} – ${nb(p.to)}</p></div>${chartOf(p)}</div>
-<ul class="trojka">${part('', c.checked, form(c.checked, 'sprawdzona', 'sprawdzone', 'sprawdzonych'))}${part('ask', c.asked, 'z pytaniem do człowieka')}${part('ok', c.clean, 'bez uwag')}</ul>
+    return `<div class="kdwa"><div class="kgl"><p class="wielka">${c.stopped}</p><p class="kpod">${lab(c.stopped, 'changesStopped')} ${ofCheckedPl(c.checked)}, ${span(p.from, p.to)}</p></div>${chartOf(p)}</div>
+<ul class="trojka">${part('', c.checked, lab(c.checked, 'checked'))}${part('ask', c.asked, 'z pytaniem do człowieka')}${part('ok', c.clean, 'bez uwag')}</ul>
 <p class="por">${
       c.previous !== undefined && than !== undefined
         ? `Zatrzymanych: ${compared(c.stopped, c.previous.stopped, than)}.<span class="por2"> Sprawdzonych: ${compared(c.checked, c.previous.checked, than)}.</span>`
@@ -199,7 +202,7 @@ function changesCell(d: PanelData): string {
     }</p>${
       c.stoppedThings === 0
         ? ''
-        : `<p class="por">Z ${c.stoppedThings} ${form(c.stoppedThings, 'zatrzymanej rzeczy', 'zatrzymanych rzeczy', 'zatrzymanych rzeczy')}: ${(
+        : `<p class="por">Z ${c.stoppedThings} ${lab(c.stoppedThings, 'stoppedThings')}: ${(
             [
               ['open', 'nadal w kodzie'],
               ['removed', 'usunięte'],
@@ -235,7 +238,7 @@ function dataCell(d: PanelData): string {
     `<div class="kdwa"><div><p class="wielka">${t.fields}</p><p class="kpod">${form(t.fields, 'pole', 'pola', 'pól')} z danymi osobowymi ${inTablesPl(t.tables)}</p></div>${
       spark === '' ? '' : `<div class="kwykres">${spark}</div>`
     }</div>
-<ul class="wiersze">${line(t.special, 'szczególnych kategorii (art. 9)')}${line(t.outsideMap, 'poza mapą danych')}${line(t.inMap - t.decided, 'bez celu albo osoby odpowiedzialnej')}${line(t.questions + t.tablesNotAssessed, 'kolumn i tabel do rozstrzygnięcia')}</ul>
+<ul class="wiersze">${line(t.special, lab(t.special, 'specialShort'))}${line(t.outsideMap, 'poza mapą danych')}${line(t.inMap - t.decided, 'bez celu albo osoby odpowiedzialnej')}${line(t.questions + t.tablesNotAssessed, lab(t.questions + t.tablesNotAssessed, 'openNamesShort'))}</ul>
 ${perPeriod(d.periods, (p) =>
   p.dataBefore === undefined
     ? '<p class="por">Bez porównania: historia nie ma punktu sprzed tego okresu.</p>'
@@ -254,15 +257,13 @@ function recipientsCell(d: PanelData): string {
     'k-odb',
     href,
     'Odbiorcy',
-    `<div class="kn"><p class="wielka">${r.length}</p><p class="kpod">${form(r.length, 'odbiorca', 'odbiorców', 'odbiorców')} może dostać dane w najnowszej wersji kodu</p></div>
+    `<div class="kn"><p class="wielka">${r.length}</p><p class="kpod">${lab(r.length, 'recipientsCan')} w najnowszej wersji kodu</p></div>
 ${names.length > 0 ? `<p class="knazwy">${names.join(', ')}${r.length > names.length ? ` i ${r.length - names.length} więcej` : ''}</p>` : ''}
 ${perPeriod(d.periods, (p) => {
   if (p.key === 'all') return '';
   const fresh = r.filter((x) => x.since !== undefined && x.since >= p.from).length;
   return `<p class="por"><span class="znak" aria-hidden="true">${fresh === 0 ? '=' : `+${fresh}`}</span> ${
-    fresh === 0
-      ? 'żadnego nowego w tym okresie'
-      : `${fresh} ${form(fresh, 'nowy', 'nowych', 'nowych')} w tym okresie`
+    fresh === 0 ? 'żadnego nowego w tym okresie' : `${fresh} ${lab(fresh, 'recipientsNew')}`
   }</p>`;
 })}${leftOut(d.left.recipients)}<p class="dalej">Kto, ile pól i od kiedy</p>`,
   );
@@ -281,8 +282,8 @@ function requestsCell(d: PanelData): string {
   const head = isMissing(c)
     ? isMissing(r.runs)
       ? ''
-      : `<div class="kn"><p class="wielka">${r.runs.real}</p><p class="kpod">${form(r.runs.real, 'przebieg usuwania', 'przebiegi usuwania', 'przebiegów usuwania')} w raportach; terminów nie ma, bo w folderze nie ma plików spraw</p></div>`
-    : `<div class="kn"><p class="wielka">${c.open}</p><p class="kpod">${form(c.open, 'wniosek otwarty', 'wnioski otwarte', 'wniosków otwartych')} z ${c.total} w plikach spraw</p></div>`;
+      : `<div class="kn"><p class="wielka">${r.runs.real}</p><p class="kpod">${lab(r.runs.real, 'runsReal')} w raportach; terminów nie ma, bo w folderze nie ma plików spraw</p></div>`
+    : `<div class="kn"><p class="wielka">${c.open}</p><p class="kpod">${lab(c.open, 'requestsOpen')} z ${c.total} w plikach spraw</p></div>`;
   const rows: string[] = [];
   if (!isMissing(c)) {
     rows.push(line(c.overdue, 'po terminie odpowiedzi'));
@@ -290,22 +291,27 @@ function requestsCell(d: PanelData): string {
       rows.push(
         line(
           c.daysToClose.median,
-          `dni do zamknięcia (mediana), najdłużej ${c.daysToClose.longest}`,
+          `${lab(c.daysToClose.median, 'daysToClose')}, najdłużej ${c.daysToClose.longest}`,
         ),
       );
     else if (c.due[0] !== undefined)
-      rows.push(line(c.due[0].daysLeft, `dni do najbliższego terminu (${dayPl(c.due[0].on)})`));
+      rows.push(
+        line(c.due[0].daysLeft, `${lab(c.due[0].daysLeft, 'daysToDue')} (${dayPl(c.due[0].on)})`),
+      );
   }
   if (!isMissing(r.runs)) {
     rows.push(
       line(
         r.runs.rows.deleted + r.runs.rows.anonymised,
-        `wierszy usuniętych albo zanonimizowanych, ${r.runs.rows.kept} zachowanych`,
+        `${lab(r.runs.rows.deleted + r.runs.rows.anonymised, 'rowsGone')}, zachowano: ${r.runs.rows.kept}`,
       ),
     );
     if (r.runs.stoppedDry + r.runs.stoppedReal > 0)
       rows.push(
-        line(r.runs.stoppedDry + r.runs.stoppedReal, 'przebiegów zatrzymanych przed zmianą'),
+        line(
+          r.runs.stoppedDry + r.runs.stoppedReal,
+          lab(r.runs.stoppedDry + r.runs.stoppedReal, 'stoppedReal'),
+        ),
       );
   } else rows.push(lacking('przebiegi usuwania'));
   return cell(
@@ -323,12 +329,15 @@ function riskCell(d: PanelData): string {
     rows.push(
       line(
         d.dpia.risks.highToday,
-        `ryzyk z oceną 3 lub 4 w obu skalach dziś, po środkach: ${d.dpia.risks.highAfter}`,
+        `${lab(d.dpia.risks.highToday, 'risksHighCell')}, po środkach: ${d.dpia.risks.highAfter}`,
       ),
     );
     if (d.dpia.measuresOpen > 0)
       rows.push(
-        line(d.dpia.measuresOpen, `środków do wdrożenia, po terminie: ${d.dpia.measuresOverdue}`),
+        line(
+          d.dpia.measuresOpen,
+          `${lab(d.dpia.measuresOpen, 'measures')}, po terminie: ${d.dpia.measuresOverdue}`,
+        ),
       );
   }
   if (isMissing(d.audit)) rows.push(lacking('audyt'));
@@ -336,7 +345,7 @@ function riskCell(d: PanelData): string {
     rows.push(
       line(
         d.audit.findings.open + d.audit.findings.overdue,
-        `działań po audycie otwartych, po terminie: ${d.audit.findings.overdue}`,
+        `${lab(d.audit.findings.open + d.audit.findings.overdue, 'actionsWaiting')}, po terminie: ${d.audit.findings.overdue}`,
       ),
     );
   if (isMissing(d.survey)) rows.push(lacking('ankieta'));
@@ -344,7 +353,7 @@ function riskCell(d: PanelData): string {
     rows.push(
       line(
         d.survey.withEvidence,
-        `z ${d.survey.questions} odpowiedzi w ankiecie ma dowód, bez dowodu: ${d.survey.withoutEvidence}`,
+        `z ${d.survey.questions} odpowiedzi w ankiecie ${lab(d.survey.withEvidence, 'hasEvidence')}, bez dowodu: ${d.survey.withoutEvidence}`,
       ),
     );
   return cell(
@@ -373,6 +382,7 @@ export const PANEL_CSS = `
 .k:hover{background:#ece8df}
 .k-teraz{grid-column:span 4;grid-row:span 2;background:#111517;color:#f5f2ea}
 .k-teraz:hover{background:#1d2326}
+.k-teraz .cmd{outline:1px solid #f5f2ea99;outline-offset:-1px}
 .k-zmiany{grid-column:span 5}
 .k-dane{grid-column:span 3}
 .k-odb{grid-column:span 2}
@@ -420,7 +430,6 @@ export const PANEL_CSS = `
 .kbrak{margin:4px 0 6px}
 .kbrak b{display:inline-block;font:600 13px/1.2 Consolas,"Liberation Mono",Menlo,monospace;letter-spacing:.06em;text-transform:uppercase;border:1px dashed currentColor;padding:5px 8px;background:repeating-linear-gradient(135deg,transparent 0 7px,#1115170f 7px 8px)}
 .kcmd{position:relative;z-index:1;margin:0 0 6px}
-.kcmd .cmd span{white-space:normal}
 .dalej{position:absolute;left:18px;right:18px;bottom:10px;margin:0;font-size:12px;line-height:1.3;color:#4b4e46;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dalej::after{content:" \\2193"}
 .k-teraz .dalej{color:#cfccc3}

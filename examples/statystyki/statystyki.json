@@ -928,7 +928,7 @@
               "fate": "untracked"
             }
           ],
-          "shown": 1,
+          "shown": 0,
           "newQuestions": 0
         },
         {
@@ -1452,7 +1452,7 @@
       "points": [
         {
           "date": "2026-10-12",
-          "commit": "1aea28e320",
+          "commit": "a983d23565",
           "tags": [],
           "state": {
             "fields": 11,
@@ -1481,7 +1481,7 @@
         },
         {
           "date": "2026-12-03",
-          "commit": "dbf5b7b213",
+          "commit": "943955a7bf",
           "tags": [],
           "state": {
             "fields": 13,
@@ -1512,8 +1512,8 @@
       ],
       "replayed": [
         {
-          "commit": "dbf5b7b213",
-          "base": "1aea28e320",
+          "commit": "943955a7bf",
+          "base": "a983d23565",
           "date": "2026-12-03",
           "tags": [],
           "outcome": "asked",
@@ -1551,6 +1551,54 @@
         "command": "stonekeep pr --base origin/main --zapisz json=stonekeep-przeglady/<data>-<wersja>.json"
       },
       "waiting": [
+        {
+          "kind": "audit-stale",
+          "level": "now",
+          "title": "Odpowiedzi w audycie do ponownego przejrzenia po zmianie w projekcie",
+          "items": [
+            {
+              "text": "dane-szczegolne"
+            },
+            {
+              "text": "minimalizacja"
+            },
+            {
+              "text": "polityki"
+            },
+            {
+              "text": "srodki-bezpieczenstwa"
+            },
+            {
+              "text": "dane-produkcyjne-w-testach"
+            },
+            {
+              "text": "zawiadomienie-osob"
+            },
+            {
+              "text": "dpia-potrzeba"
+            },
+            {
+              "text": "dpia-wykonanie"
+            },
+            {
+              "text": "konsultacje-uprzednie"
+            },
+            {
+              "text": "iod-wyznaczenie"
+            },
+            {
+              "text": "faza-projektowania"
+            },
+            {
+              "text": "domyslna-ochrona"
+            },
+            {
+              "text": "dane-kandydatow-i-pracownikow"
+            }
+          ],
+          "next": "Polecenie pokazuje przy każdym punkcie, co się zmieniło; nowa ocena: stonekeep audyt ocen <punkt>, a gdy odpowiedź nadal jest prawdziwa: stonekeep audyt potwierdz <punkt> --role <rola>.",
+          "command": "stonekeep audyt sprawdz"
+        },
         {
           "kind": "dpia-stale",
           "level": "now",
@@ -1804,6 +1852,28 @@
         "reviewPassed": 0
       },
       "audit": {
+        "answers": {
+          "points": 59,
+          "current": 46,
+          "stale": 13,
+          "staleIds": [
+            "dane-szczegolne",
+            "minimalizacja",
+            "polityki",
+            "srodki-bezpieczenstwa",
+            "dane-produkcyjne-w-testach",
+            "zawiadomienie-osob",
+            "dpia-potrzeba",
+            "dpia-wykonanie",
+            "konsultacje-uprzednie",
+            "iod-wyznaczenie",
+            "faza-projektowania",
+            "domyslna-ochrona",
+            "dane-kandydatow-i-pracownikow"
+          ],
+          "toConfirm": 0,
+          "unanswered": 0
+        },
         "findings": {
           "open": 2,
           "overdue": 0,

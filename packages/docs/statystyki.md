@@ -124,11 +124,23 @@ powodów.
   najmniej 3 z 4, przed środkami, dziś i po zaplanowanych środkach; środki do wdrożenia z terminem
   i rolą; odpowiedzi nieaktualne. Liczy to moduł `stonekeep dpia`, więc wynik jest taki sam jak
   w `stonekeep dpia sprawdz`.
-- **Audyt** (`stonekeep.audyt.yaml`): działania otwarte, po terminie i przyjęte jako wykonane.
+- **Audyt** (`stonekeep.audyt.yaml`): punkty z aktualną odpowiedzią, odpowiedzi do ponownego
+  przejrzenia po zmianie w projekcie, do potwierdzenia i bez odpowiedzi, tak jak podaje je
+  `stonekeep audyt sprawdz` tego samego dnia; działania otwarte, po terminie i przyjęte jako
+  wykonane. Odpowiedzi do ponownego przejrzenia stoją też w „Co wymaga reakcji teraz”, z nazwą punktu
+  z listy programu. Punkt, który firma dopisała sama, jest tam „punktem własnym firmy”, bo jego nazwę
+  wpisał człowiek.
 - **Ankieta** (`stonekeep.ankieta.json`): odpowiedzi z dowodem, z dowodem na część, bez dowodu.
 
 Każdy z tych plików czyta jego własny moduł. Plik w nowszej wersji, niż program zna, jest pomijany
 z powodem w terminalu.
+
+## Zera w jednym wierszu
+
+W sekcjach o wnioskach, odbiorcach, ryzyku i audycie wiersz ma liczbę większą od zera. Wszystko, co
+wynosi zero, strona wymienia w jednym wierszu pod spodem („Zero: spraw zamkniętych; prób bez zmian”).
+Żadna liczba nie znika: zero jest nazwane. Trzy zera zostają wierszami, bo to ich człowiek szuka:
+wnioski po terminie odpowiedzi, środki z oceny skutków po terminie i działania po audycie po terminie.
 
 ## Brak danych to nie zero
 

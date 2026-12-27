@@ -23,6 +23,9 @@ export const nb = (iso: string): string => esc(dayPl(iso)).replace(/ /g, '&nbsp;
  * A command to type. It breaks only between its parts: an option stays whole and keeps its value
  * (`--base 1a2b3c`) beside it. The text itself is untouched, so a copy of it runs as it stands.
  */
+/** From one day to another; one day is said once. */
+export const span = (from: string, to: string): string =>
+  from === to ? nb(from) : `${nb(from)} – ${nb(to)}`;
 export const cmd = (command: string | undefined): string =>
   command === undefined
     ? ''

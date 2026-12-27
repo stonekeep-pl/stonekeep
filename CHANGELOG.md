@@ -34,6 +34,24 @@
   as git prints them; a question it cannot answer so goes to git as before. Nothing is kept outside
   the run. The example history of 21 changes: 37.6 s before, 8.5 s after, with the same result of
   `pr` for every change. Tags are points of the trend.
+- **Rows that say something.** In the sections about requests, recipients, risk and audit a row has a
+  number above zero; what is zero is named in one line under the rows, so no number disappears. Late
+  requests, late measures and late actions stay rows also at zero. Every label after a number has
+  its three Polish forms in one list (`1 środek`, `2 środki`, `5 środków`; `3 odbiorcy mogą`), and a
+  test goes through 0, 1, 2, 5, 12 and 22 for each. One day is said once, not as a range. A command in
+  an empty state stands on its own line in one box.
+- **The audit as `stonekeep audyt sprawdz` states it.** Beside the actions the page counts the points
+  with a current answer, the answers to look at again after a change in the project, those to confirm
+  and the points without an answer; the answers to look at again stand in "Co wymaga reakcji teraz" by
+  the id of their point.
+
+### Review of changes
+
+- **A call named in the same change is one line.** A change that adds a call and writes into
+  `flows.targets` who that is was listed twice: under the constant or the host, as the settings of the
+  base see it, and under the new name. Now there is one line, under the new name, unless the other one
+  is stricter: an outside host that the change calls the company's own service still stops grave data,
+  and that line names the host.
 
 ### Risk analysis and impact assessment (Art. 35), the record of a processor (Art. 30(2))
 

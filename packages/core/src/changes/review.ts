@@ -96,6 +96,12 @@ export interface ReviewChangesInput {
   network?: readonly NetworkCall[] | undefined;
   /** Field id -> why the scanner took it for personal data. */
   recognised?: Readonly<Record<string, string>> | undefined;
+  /**
+   * Names that this change itself writes into `flows.targets`: the constant or the host in the code ->
+   * the name. The code is read under the settings of the base and under the new ones, so the same call
+   * is found once under each; it is one line.
+   */
+  named?: Readonly<Record<string, string>> | undefined;
   /** Reasons why this comparison is not complete. */
   gaps?: readonly string[] | undefined;
   notes?: readonly string[] | undefined;
@@ -123,6 +129,51 @@ type Raw = Subject &
     /** Judged already: a change of the rules themselves. */
     fixed?: Decision | undefined;
   };
+
+/**
+ * A call that this change both adds and names in the settings is found twice: as the settings of the base
+ * see it (a constant, a host) and under its new name. One of the two lines stays: the named one, unless
+ * the other is stricter. The named line keeps what the code itself holds (`w kodzie: …`), so a name
+ * that nobody has accepted yet hides no address. A host that the change calls the company's own service
+ * still stops grave data, and that line says which host; the new name is in the line about the changed
+ * settings.
+ */
+function oncePerCall(items: ChangeItem[], named: Readonly<Record<string, string>>): ChangeItem[] {
+  const WAYS: ReadonlySet<ChangeKind> = new Set(['new-recipient', 'new-ai-transfer', 'new-path']);
+  const nameOf = (key: string | undefined): string | undefined =>
+    key !== undefined && Object.hasOwn(named, key) ? named[key] : undefined;
+  const dropped = new Set<ChangeItem>();
+  const held = new Map<ChangeItem, string>();
+  for (const plain of items) {
+    if (!WAYS.has(plain.kind) || plain.location === undefined) continue;
+    if (plain.isHost !== true && plain.isName !== true) continue;
+    const name = nameOf(plain.recipient) ?? nameOf(plain.inCode);
+    if (name === undefined) continue;
+    const twin = items.find(
+      (i) =>
+        i !== plain &&
+        WAYS.has(i.kind) &&
+        i.fieldId === plain.fieldId &&
+        i.location?.file === plain.location?.file &&
+        i.location?.line === plain.location?.line &&
+        i.isHost !== true &&
+        i.isName !== true &&
+        recipientKey(i.recipient) === recipientKey(name),
+    );
+    if (twin === undefined || dropped.has(twin)) continue;
+    if (stricter(twin.decision, plain.decision) !== twin.decision) dropped.add(twin);
+    else {
+      dropped.add(plain);
+      if (twin.inCode === undefined && plain.recipient !== undefined)
+        held.set(twin, plain.recipient);
+    }
+  }
+  return dropped.size === 0
+    ? items
+    : items
+        .filter((i) => !dropped.has(i))
+        .map((i) => (held.has(i) ? { ...i, inCode: held.get(i) } : i));
+}
 
 const EXPLAINED: ReadonlySet<ChangeKind> = new Set([
   'unmapped-field',
@@ -723,7 +774,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
     if (was.mayBreak || will.mayBreak) raws.push(raw);
   }
 
-  const items = raws.map(judge);
+  const items = oncePerCall(raws.map(judge), input.named ?? {});
 
   // --- what was there before -------------------------------------------------------------------------
   const onlyRules = items.every((i) => ['control-changed', 'open-question'].includes(i.kind));

@@ -511,6 +511,7 @@ export async function compareRevisions(root: string, options: CompareOptions): P
       retention: now,
     },
     findings: review.result,
+    named: namedInThisChange(code.settings),
     notReadNow: schemaFilesNotRead(config.root, [...checked.incomplete, ...checked.warnings]),
     unmapped: checked.unmapped,
     // a part that was not read could hold the field
@@ -764,6 +765,22 @@ function retentionState(text: string, file: string): RetentionState | undefined 
 interface CodeSettings {
   flows: FlowsConfigInput;
   exclude: string[];
+}
+
+/** Targets that the settings of this version name and those of the base did not, or named otherwise. */
+function namedInThisChange(settings: readonly CodeSettings[]): Record<string, string> {
+  const [base, head] = settings;
+  if (base === undefined || head === undefined) return {};
+  const targetsOf = (s: CodeSettings): Record<string, { name: string }> => {
+    const { http, targets } = flowsConfigSchema.parse(s.flows);
+    return { ...http?.targets, ...targets };
+  };
+  const before = targetsOf(base);
+  return Object.fromEntries(
+    Object.entries(targetsOf(head))
+      .filter(([key, t]) => !Object.hasOwn(before, key) || before[key]?.name !== t.name)
+      .map(([key, t]) => [key, t.name]),
+  );
 }
 
 interface CodeResult {

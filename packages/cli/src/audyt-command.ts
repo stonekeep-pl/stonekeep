@@ -287,6 +287,23 @@ function load(c: Ctx) {
 
 export type Loaded = ReturnType<typeof load>;
 
+/**
+ * What `stonekeep audyt sprawdz` would say about the project in this folder, for a command that only
+ * counts it. The same files, the same day; nothing is printed and nothing is written.
+ */
+export function auditStatusOf(root: string, today: string): a.AuditStatus {
+  const io: Io = { stdout: () => undefined, stderr: () => undefined, cwd: root, env: {} };
+  const c: Ctx = {
+    io,
+    root,
+    path: resolve(root, a.AUDIT_FILENAME),
+    today,
+    said: true,
+    values: parse([]).values,
+  };
+  return load(c).status;
+}
+
 const save = (c: Ctx, file: a.AuditFile): void => writeFileAtomic(c.path, a.renderAudit(file));
 const who = (c: Ctx): a.Who => ({ by: t.checkRole(c.values.role), on: c.today });
 const shown = (c: Ctx, p: string): string => (relative(c.io.cwd, p) || p).replace(/\\/g, '/');

@@ -187,7 +187,8 @@ export interface WaitingGroup {
     | 'request-soon'
     | 'finding-overdue'
     | 'measure-overdue'
-    | 'dpia-stale';
+    | 'dpia-stale'
+    | 'audit-stale';
   level: 'now' | 'soon';
   title: string;
   /** One line per thing: an identifier with what is missing, a day, a role. */
@@ -990,6 +991,15 @@ function waitingOfSources(
         owner: f.owner,
       })),
       next: 'Osoba odpowiedzialna wykonuje działanie, a ktoś inny przyjmuje je na podstawie dowodu; albo termin zostaje zmieniony z powodem.',
+      command: 'stonekeep audyt sprawdz',
+    });
+  if (!isMissing(findings) && findings.answers !== undefined && findings.answers.stale > 0)
+    out.push({
+      kind: 'audit-stale',
+      level: 'now',
+      title: 'Odpowiedzi w audycie do ponownego przejrzenia po zmianie w projekcie',
+      items: findings.answers.staleIds.map((id) => ({ text: id })),
+      next: 'Polecenie pokazuje przy każdym punkcie, co się zmieniło; nowa ocena: stonekeep audyt ocen <punkt>, a gdy odpowiedź nadal jest prawdziwa: stonekeep audyt potwierdz <punkt> --role <rola>.',
       command: 'stonekeep audyt sprawdz',
     });
   if (!isMissing(assessment)) {
