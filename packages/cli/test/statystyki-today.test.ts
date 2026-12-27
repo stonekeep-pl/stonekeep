@@ -563,6 +563,25 @@ describe('B. a file that cannot be read makes the list longer', () => {
     expect(json).not.toContain('DRUGA-SPRAWA');
   }, 120_000);
 
+  it('B4 a refused description of an own service is a thing to do, and a good one is none', async () => {
+    const p = await shop('wlasna-usluga', { ai: false });
+    // the example of the guide
+    const guide = readFileSync(join(EXAMPLES, '../packages/docs/wlasna-usluga.md'), 'utf8');
+    const good = JSON.parse(/```json\r?\n([\s\S]*?)```/.exec(guide)?.[1] ?? '') as { id: string };
+    const file = `stonekeep.uslugi/${good.id}.json`;
+    cpSync(join(FROM_WALK, 'wniosek', 'sprawa.json'), join(p.dir, 'stonekeep-wnioski', 'a.json'));
+    p.write(file, JSON.stringify(good));
+    p.commit('2026-12-01', 'start');
+    expect(group((await count(p.dir)).s, 'file-unread')).toBeUndefined();
+    p.write(file, JSON.stringify({ ...good, eraseProven: true }));
+    const { s, page } = await count(p.dir);
+    const items = group(s, 'file-unread')?.items ?? [];
+    expect(items).toHaveLength(1);
+    expect(items[0]?.text).toMatch(/^stonekeep\.uslugi: opis własnej usługi jest odrzucony/);
+    // the case beside it is read as before
+    expect(read(cell(page, 'k-wnioski'))).not.toContain('nieodczytan');
+  }, 120_000);
+
   it('data of a person in a broken file or in its name does not come out with the cause', async () => {
     const p = await shop('osoba', { ai: false });
     p.write(

@@ -30,7 +30,7 @@ import {
   viewCase,
   type DataMap,
 } from '@stonekeep/core';
-import { createDefaultRegistry, judgeRun } from '@stonekeep/connectors';
+import { createDefaultRegistry, createProjectRegistry, judgeRun } from '@stonekeep/connectors';
 import { auditStatusOf } from '../audyt-command.js';
 import { mapProblemPl } from '../parser-pl.js';
 import type { Missing, UnreadFile } from './model.js';
@@ -212,6 +212,7 @@ function refusal(error: unknown): string {
 }
 
 export function requestsOf(
+  root: string,
   folder: string,
   shown: string,
   today: string,
@@ -223,7 +224,6 @@ export function requestsOf(
       `w projekcie nie ma folderu ${shown} z raportami wniosków, więc nie wiadomo, ile ich było`,
       how,
     );
-  const capabilities = createDefaultRegistry().listCapabilities();
   const views: { view: ReturnType<typeof viewCase>; closedOn?: string | undefined }[] = [];
   const runs: Rec[] = [];
   let leftOut = 0;
@@ -233,6 +233,18 @@ export function requestsOf(
   const unread = (name: string, cause: string, command?: string): void => {
     unreadFiles.push({ file: `${shown}/${shownFile(name)}`, cause, ...(command && { command }) });
   };
+  // a run may name a service that the project describes itself: without its description the report looks broken
+  let registry;
+  try {
+    registry = createProjectRegistry(root);
+  } catch (error) {
+    registry = createDefaultRegistry();
+    const cause =
+      'opis własnej usługi jest odrzucony, więc raport przebiegu z tą usługą może tu wyglądać na niezgodny sam ze sobą';
+    warn(`stonekeep.uslugi: ${cause}. ${refusal(error)}`);
+    unreadFiles.push({ file: 'stonekeep.uslugi', cause });
+  }
+  const capabilities = registry.listCapabilities();
   const add = (parsed: ReturnType<typeof parseCase>): void => {
     const closing = parsed.events.find((e) => e.type === 'closed');
     views.push({

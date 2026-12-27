@@ -1582,7 +1582,7 @@ export async function collectProject(
   // who gets what: the code of today, or the newest version where today's could not be judged
   const seen = current ?? newest;
   const standingWhy = isMissing(standing) ? standing.why : undefined;
-  const requests = requestsOf(join(root, o.requestsFolder), o.requestsFolder, o.today, o.warn);
+  const requests = requestsOf(root, join(root, o.requestsFolder), o.requestsFolder, o.today, o.warn);
   let assessment: Missing | DpiaStats;
   try {
     assessment = dpiaOf(root, loadConfig(root).datamapPath, o.today, shownRole, o.warn);
