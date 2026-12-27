@@ -33,7 +33,7 @@ import {
 import { createDefaultRegistry, createProjectRegistry, judgeRun } from '@stonekeep/connectors';
 import { auditStatusOf } from '../audyt-command.js';
 import { mapProblemPl } from '../parser-pl.js';
-import type { Missing, UnreadFile } from './model.js';
+import type { Missing, MissingReason, UnreadFile } from './model.js';
 
 export interface RequestStats {
   /** Files read as a case or as the report of a run. */
@@ -91,7 +91,13 @@ export interface RequestStats {
       };
 }
 
-const none = (why: string, command?: string): Missing => ({ missing: true, why, command });
+const none = (reason: MissingReason, why: string, command?: string, file?: string): Missing => ({
+  missing: true,
+  reason,
+  ...(file !== undefined && { file }),
+  why,
+  command,
+});
 
 /** A name of a file as the page may show it: one that looks like a person stays on the terminal. */
 export const shownFile = (name: string): string =>
@@ -221,6 +227,7 @@ export function requestsOf(
   const how = `stonekeep delete --dry-run -o ${shown}/<data>-raport.json`;
   if (!statSync(folder, { throwIfNoEntry: false })?.isDirectory())
     return none(
+      'not-given',
       `w projekcie nie ma folderu ${shown} z raportami wniosków, więc nie wiadomo, ile ich było`,
       how,
     );
@@ -325,16 +332,18 @@ export function requestsOf(
     // every other file (an assessment, a manifest, a file for the panel) is no source of these numbers
   }
   if (views.length === 0 && runs.length === 0 && leftOut === 0 && casesUnread === 0)
-    return none(`w folderze ${shown} nie ma raportu przebiegu ani pliku sprawy`, how);
+    return none('not-given', `w folderze ${shown} nie ma raportu przebiegu ani pliku sprawy`, how);
 
   let cases: RequestStats['cases'];
   if (views.length === 0)
     cases =
       casesUnread > 0
         ? none(
+            'unreadable',
             'żadnego pliku sprawy z folderu nie udało się odczytać, więc nie wiadomo, ile wniosków jest otwartych i ile po terminie; powód każdego wypisano w terminalu',
           )
         : none(
+            'not-given',
             'w folderze nie ma plików spraw, więc nie wiadomo, ile wniosków jest otwartych, ile po terminie i ile dni trwały',
             'stonekeep report create --case-file <sprawa.json>',
           );
@@ -364,7 +373,11 @@ export function requestsOf(
 
   let ran: RequestStats['runs'];
   if (runs.length === 0)
-    ran = none('w folderze nie ma raportów przebiegów usuwania, które program umie odczytać', how);
+    ran = none(
+      'not-given',
+      'w folderze nie ma raportów przebiegów usuwania, które program umie odczytać',
+      how,
+    );
   else {
     const real = runs.filter((r) => r['dryRun'] !== true);
     const dry = runs.filter((r) => r['dryRun'] === true);
@@ -532,7 +545,7 @@ export interface SpecialGap {
 }
 
 const missingFile = (file: string, command: string): Missing =>
-  none(`w projekcie nie ma pliku ${file}`, command);
+  none('not-kept', `w projekcie nie ma pliku ${file}`, command, file);
 /** A file that is there and that its reader refuses: missing numbers, and a thing to do with the cause. */
 export function brokenFile(
   file: string,
@@ -547,6 +560,9 @@ export function brokenFile(
   );
   return {
     missing: true,
+    reason: 'unreadable',
+    // the name only: a file of a folder is said with its folder in `why`, never with the path of the project
+    file: file.split(/[\\/]/).pop() ?? file,
     why: `plik ${file} jest w projekcie, ale nie daje się odczytać (${cause})`,
     command,
     unread: { file, cause, command },
@@ -565,6 +581,7 @@ export function dpiaOf(
   const ropa = join(root, ROPA_FILENAME);
   if (!existsSync(ropa))
     return none(
+      'not-evaluated',
       `jest ${dpia.DPIA_FILENAME}, ale nie ma rejestru czynności ${ROPA_FILENAME}, bez którego nie da się go ocenić`,
       'stonekeep ropa',
     );

@@ -65,6 +65,13 @@ import {
 /** A source that is not there. `command`: what would give the numbers. */
 export interface Missing {
   missing: true;
+  /**
+   * Why the number is not there, as one of five words that a program can act on. In the code a gap without
+   * it cannot be written; a file of an older version of the program may lack it.
+   */
+  reason: MissingReason;
+  /** The one file the gap is about: its name, never a path. */
+  file?: string | undefined;
   why: string;
   command?: string | undefined;
   /**
@@ -73,6 +80,15 @@ export interface Missing {
    */
   unread?: UnreadFile | undefined;
 }
+/**
+ * - `not-kept`: the project has no such file and nothing obliges it to (assessment, audit, record, survey);
+ * - `not-given`: the source is absent, and the program needs it to say anything (the map, the decisions,
+ *   the folder of requests, saved results of `stonekeep pr`);
+ * - `unreadable`: the file is there and its reader refused it;
+ * - `not-evaluated`: the program could not judge (no git, decisions with errors, no code read);
+ * - `cut`: a limit of time or of count left it out.
+ */
+export type MissingReason = 'not-kept' | 'not-given' | 'unreadable' | 'not-evaluated' | 'cut';
 export interface UnreadFile {
   file: string;
   cause: string;
@@ -476,6 +492,8 @@ function readFolder(root: string): DiskState | Missing {
   if (!existsSync(config.datamapPath))
     return {
       missing: true,
+      reason: 'not-given',
+      file: basename(config.datamapPath),
       why: 'projekt nie ma mapy danych',
       command: 'stonekeep scan',
     };
@@ -592,6 +610,7 @@ function listCommits(
   if (pathInRepository(root) === undefined)
     return {
       missing: true,
+      reason: 'not-evaluated',
       why: 'folder nie jest repozytorium git, więc nie ma historii do policzenia',
       command: 'git init',
     };
@@ -609,6 +628,7 @@ function listCommits(
   if (gitFailed(log))
     return {
       missing: true,
+      reason: 'not-evaluated',
       why: /does not have any commits|bad revision|unknown revision/.test(log.stderr)
         ? 'repozytorium nie ma jeszcze żadnej zapisanej wersji (commita)'
         : 'git nie odczytał historii tego repozytorium',
@@ -639,6 +659,8 @@ function listCommits(
   if (commits.length === 0)
     return {
       missing: true,
+      // the months that are counted are a limit: an older history is there and was left out
+      reason: 'cut',
       why: `w ostatnich miesiącach nie ma w historii żadnej wersji tego folderu (od ${since})`,
     };
   const shallow = git(root, ['rev-parse', '--is-shallow-repository']);
@@ -1206,6 +1228,7 @@ function collectedOf(
 ): Missing | CollectedReviews {
   const none: Missing = {
     missing: true,
+    reason: 'not-given',
     why: `projekt nie zapisuje wyników stonekeep pr, więc nie wiadomo, co program powiedział wtedy, gdy zmiany powstawały${
       command === undefined
         ? '; stonekeep pr porównuje dwie wersje z historii git, a ten folder nie ma jeszcze dwóch wersji'
@@ -1487,7 +1510,11 @@ export async function collectProject(
     const sub = pathInRepository(root) ?? '';
     const tree = openPastTree(root, { plain: o.plainGit === true });
     if ('stderr' in tree)
-      history = { missing: true, why: 'git nie odczytał historii tego repozytorium' };
+      history = {
+        missing: true,
+        reason: 'not-evaluated',
+        why: 'git nie odczytał historii tego repozytorium',
+      };
     else {
       let done = 0;
       try {
@@ -1573,7 +1600,13 @@ export async function collectProject(
   // the counted months, is in no change: only the files of today compared with the newest version show it.
   let current: { review: ChangeReview; codeFiles: number } | undefined = newest;
   let standing: Missing | Standing;
-  if (isMissing(listed)) standing = { missing: true, why: listed.why, command: listed.command };
+  if (isMissing(listed))
+    standing = {
+      missing: true,
+      reason: listed.reason,
+      why: listed.why,
+      command: listed.command,
+    };
   else {
     let uncommitted = new Set<ChangeItem>();
     let refused = '';
@@ -1590,6 +1623,7 @@ export async function collectProject(
     if (current === undefined)
       standing = {
         missing: true,
+        reason: 'not-evaluated',
         why: `dzisiejszego kodu nie udało się ocenić według zasad (${refused})`,
         command: 'stonekeep pr --base HEAD',
       };
@@ -1668,7 +1702,7 @@ export async function collectProject(
       // things that stand there, not a zero. The list of things to do and the page say why.
       standing =
         current.codeFiles === 0
-          ? { missing: true, why: NO_CODE_STANDING }
+          ? { missing: true, reason: 'not-evaluated', why: NO_CODE_STANDING }
           : { items, complete: review.complete && !rulesBroken, codeFiles: current.codeFiles };
     }
   }
@@ -1693,6 +1727,8 @@ export async function collectProject(
       disk?.policy === undefined
         ? {
             missing: true,
+            reason: 'not-given',
+            file: POLICY_FILENAME,
             why: `projekt nie ma pliku ${POLICY_FILENAME}`,
             command: 'stonekeep policy --init',
           }
@@ -1700,7 +1736,11 @@ export async function collectProject(
           ? history
           : [...decisionDates(root).values()];
   } catch {
-    written = { missing: true, why: 'git nie odczytał historii pliku z decyzjami' };
+    written = {
+      missing: true,
+      reason: 'not-evaluated',
+      why: 'git nie odczytał historii pliku z decyzjami',
+    };
   }
 
   /**
@@ -1757,6 +1797,8 @@ export async function collectProject(
   } catch (error) {
     assessment = {
       missing: true,
+      reason: 'unreadable',
+      file: 'stonekeep.config.json',
       why: `ustawień projektu nie da się odczytać (${causeOf(error, root)})`,
       command: 'stonekeep check',
     };
@@ -1833,6 +1875,7 @@ export async function collectProject(
       seen === undefined
         ? {
             missing: true,
+            reason: isMissing(history) ? history.reason : 'not-evaluated',
             why: isMissing(history)
               ? history.why
               : (standingWhy ?? 'dzisiejszego kodu nie udało się ocenić'),
@@ -1845,6 +1888,7 @@ export async function collectProject(
         : seen.codeFiles === 0 && seen.review.receives.length === 0
           ? {
               missing: true,
+              reason: 'not-evaluated',
               why: NO_CODE,
             }
           : seen.review.receives.map((r) => ({

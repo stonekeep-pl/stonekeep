@@ -271,6 +271,32 @@ projekt nie ma mapy danych, folder nie jest repozytorium git, program nie przecz
 albo plik jest uszkodzony. Projekt bez danych nie wchodzi do sumy wszystkich projektów, a strona
 wymienia go z nazwy.
 
+W JSON (`stonekeep statystyki --json`) każda taka luka jest obiektem z `missing: true`. Oprócz zdania
+dla człowieka (`why`) i polecenia (`command`) ma powód, który może odczytać program:
+
+```json
+{
+  "missing": true,
+  "reason": "not-kept",
+  "file": "stonekeep.dpia.yaml",
+  "why": "w projekcie nie ma pliku stonekeep.dpia.yaml",
+  "command": "stonekeep dpia sprawdz"
+}
+```
+
+| `reason`        | Co znaczy                                                                                           |
+| --------------- | --------------------------------------------------------------------------------------------------- |
+| `not-kept`      | projekt nie ma takiego pliku i nic go do tego nie zmusza: ocena skutków, audyt, rejestr, ankieta    |
+| `not-given`     | źródła nie ma, a program go potrzebuje: mapa danych, plik decyzji, folder wniosków, wyniki `pr`     |
+| `unreadable`    | plik jest w projekcie, ale program, który go czyta, odmówił                                         |
+| `not-evaluated` | program nie mógł ocenić: brak git, decyzje z błędem, nieprzeczytany kod, ocena skutków bez rejestru |
+| `cut`           | ucięło to ograniczenie: w czytanych miesiącach (`--miesiace`) nie ma żadnej wersji                  |
+
+`file` jest tylko wtedy, gdy luka dotyczy jednego pliku, i zawsze jest samą nazwą, bez ścieżki. Wersja
+formatu się nie zmieniła: `reason` i `file` są dodatkiem, a plik JSON ze starszej wersji programu może
+ich nie mieć. Na stronie luka z powodem `not-kept` nie nazywa się „Brak danych”, tylko „Nie prowadzicie
+tego w programie”, z tym samym zdaniem i poleceniem co dotąd; reszta strony jest bez zmian.
+
 Płytka kopia repozytorium (`git clone --depth`) ma część historii, więc liczby są, ale niepełne. Gdy
 kopia kończy się w czytanych miesiącach, strona mówi to w polu „Co program zatrzymał” i w sprawach do
 zrobienia, podaje dzień, od którego są zmiany, i polecenie `git fetch --unshallow`. Kopia, która sięga

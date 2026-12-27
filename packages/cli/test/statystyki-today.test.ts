@@ -668,6 +668,7 @@ fields:
       // No code was read: there is no number of things that stand in the code, in the JSON either
       expect(s.standing, name).toEqual({
         missing: true,
+        reason: 'not-evaluated',
         why: 'program nie przeczytał tu żadnego pliku kodu (nie ma kodu w języku, który czyta, ani sekcji flows)',
       });
       expect(JSON.stringify(s.standing), name).not.toContain('items');
@@ -1124,5 +1125,172 @@ describe('I. matters, not items, and no big zero where nobody looked', () => {
     expect(read(cell(renderStatisticsHtml(made), 'k-ryzyko'))).toContain(
       'audyt: odpowiedzi nie dało się porównać z projektem; działań otwartych: 0',
     );
+  }, 120_000);
+});
+
+describe('J. a gap says why: the reason of every { missing: true } in the JSON', () => {
+  /** Every gap of a result, with the path of keys that leads to it. */
+  function gaps(value: unknown, at = ''): { at: string; gap: Record<string, unknown> }[] {
+    if (Array.isArray(value)) return value.flatMap((v, i) => gaps(v, `${at}[${i}]`));
+    if (typeof value !== 'object' || value === null) return [];
+    const o = value as Record<string, unknown>;
+    return [
+      ...(o.missing === true ? [{ at, gap: o }] : []),
+      ...Object.entries(o).flatMap(([k, v]) => gaps(v, at === '' ? k : `${at}.${k}`)),
+    ];
+  }
+  const REASONS = ['not-kept', 'not-given', 'unreadable', 'not-evaluated', 'cut'];
+  /** Through the program itself: `stonekeep statystyki --json`, read back. */
+  async function json(dir: string, more: string[] = []) {
+    const r = await run(['statystyki', dir, '--json', ...more]);
+    expect(r.code, r.err).toBe(0);
+    const data = JSON.parse(r.out) as { version: number; projects: Record<string, unknown>[] };
+    const [s] = data.projects;
+    if (s === undefined) throw new Error('no project');
+    const all = gaps(data);
+    // no gap without a reason, and no path in a name of a file
+    for (const { at, gap } of all) {
+      expect(REASONS, at).toContain(gap.reason);
+      expect(typeof gap.why, at).toBe('string');
+      if (gap.file !== undefined) expect(gap.file, at).toMatch(/^[^\\/]+$/);
+    }
+    return { data, s, all, out: r.out };
+  }
+
+  it('not-kept, not-given and not-evaluated: a shop with a schema, rules and code, and nothing else', async () => {
+    const p = await shop('luki');
+    p.commit('2026-12-01', 'import kodu');
+    const { data, s, out } = await json(p.dir);
+    expect(data.version).toBe(1);
+    // no file and no duty to keep one: each with the name of its file, and the words as before
+    expect(s.dpia).toEqual({
+      missing: true,
+      reason: 'not-kept',
+      file: 'stonekeep.dpia.yaml',
+      why: 'w projekcie nie ma pliku stonekeep.dpia.yaml',
+      command: 'stonekeep dpia sprawdz',
+    });
+    expect(s.audit).toMatchObject({ reason: 'not-kept', file: 'stonekeep.audyt.yaml' });
+    expect(s.declared).toMatchObject({ reason: 'not-kept', file: 'stonekeep.ropa.yaml' });
+    expect(s.survey).toMatchObject({ reason: 'not-kept', file: 'stonekeep.ankieta.json' });
+    // the source is absent and the program needs it
+    expect(s.requests).toMatchObject({ reason: 'not-given' });
+    expect((s.requests as { file?: string }).file).toBeUndefined();
+    expect(s.collected).toMatchObject({ reason: 'not-given' });
+    expect(out).not.toContain(work.replace(/\\/g, '/'));
+    expect(out).not.toContain(JSON.stringify(work).slice(1, -1));
+    // on the page such a file is a choice, not a gap; a folder that is not given stays "Brak danych"
+    const page = (await count(p.dir)).page;
+    const risk = read(cell(page, 'k-ryzyko'));
+    expect(risk).toContain('ocena skutków: nie prowadzicie w programie');
+    expect(risk).toContain('audyt: nie prowadzicie w programie');
+    expect(risk).toContain('ankieta: nie prowadzicie w programie');
+    expect(read(section(page, 6))).toContain(
+      'Nie prowadzicie tego w programie. W projekcie nie ma pliku stonekeep.dpia.yaml.',
+    );
+    expect(read(section(page, 4))).toContain('Brak danych. W projekcie nie ma folderu');
+
+    // the program could not judge: no git
+    const bare = project('bez-git');
+    bare.write('stonekeep.config.json', CONFIG);
+    bare.write('db/001.sql', SCHEMA);
+    bare.write('src/modele.ts', MODELS);
+    await bare.scan();
+    const noGit = await json(bare.dir);
+    expect(noGit.s.history).toMatchObject({ reason: 'not-evaluated', command: 'git init' });
+    expect(noGit.s.standing).toMatchObject({ reason: 'not-evaluated' });
+    expect(noGit.s.recipients).toMatchObject({ reason: 'not-evaluated' });
+  }, 300_000);
+
+  it('not-evaluated: no code read, and rules with errors; not-given: no map, no decisions', async () => {
+    const ruby = project('ruby');
+    ruby.init();
+    ruby.write('stonekeep.config.json', CONFIG);
+    ruby.write('db/001.sql', SCHEMA);
+    ruby.write('app/wyslij.rb', "require 'net/http'\n");
+    await ruby.scan();
+    ruby.commit('2026-12-01', 'start');
+    const noCode = await json(ruby.dir);
+    expect(noCode.s.standing).toEqual({
+      missing: true,
+      reason: 'not-evaluated',
+      why: 'program nie przeczytał tu żadnego pliku kodu (nie ma kodu w języku, który czyta, ani sekcji flows)',
+    });
+    expect(noCode.s.recipients).toMatchObject({ reason: 'not-evaluated' });
+    // no file of decisions: the days of decisions are not given
+    expect(noCode.all.map((g) => [g.gap.reason, g.gap.file])).toContainEqual([
+      'not-given',
+      'stonekeep.policy.yaml',
+    ]);
+
+    // decisions with an error: the code of today cannot be judged by them
+    const rules = await shop('zle-decyzje');
+    rules.write('stonekeep.policy.yaml', 'version: 1\nfields: [\n');
+    rules.commit('2026-12-01', 'import kodu');
+    const bad = await json(rules.dir);
+    expect(bad.s.standing).toMatchObject({ missing: true, reason: 'not-evaluated' });
+
+    const empty = project('bez-mapy');
+    empty.init();
+    empty.write('stonekeep.config.json', CONFIG);
+    empty.write('db/001.sql', SCHEMA);
+    empty.commit('2026-12-01', 'start');
+    const noMap = await json(empty.dir);
+    expect(noMap.s.today).toEqual({
+      missing: true,
+      reason: 'not-given',
+      file: 'stonekeep-datamap.json',
+      why: 'projekt nie ma mapy danych',
+      command: 'stonekeep scan',
+    });
+  }, 300_000);
+
+  it('unreadable: a file that is there and refused, with its name and no path', async () => {
+    const p = await shop('zepsute');
+    p.write('stonekeep.dpia.yaml', 'version: 1\nactivities: [\n');
+    p.write('stonekeep.audyt.yaml', 'version: 1\ncontrols: [\n');
+    p.write('stonekeep.ankieta.json', '{ "version": ');
+    mkdirSync(join(p.dir, 'stonekeep-wnioski'));
+    p.write('stonekeep-wnioski/sprawa-1.json', '{ "kind": "stonekeep-case", ');
+    p.commit('2026-12-01', 'import kodu');
+    const { s, all } = await json(p.dir);
+    expect(s.audit).toMatchObject({ reason: 'unreadable', file: 'stonekeep.audyt.yaml' });
+    expect((s.audit as { why: string }).why).toContain(
+      'plik stonekeep.audyt.yaml jest w projekcie, ale nie daje się odczytać',
+    );
+    // an assessment without the record it stands on cannot be judged, whatever is in it
+    expect(s.dpia).toMatchObject({ reason: 'not-evaluated' });
+    expect(s.survey).toMatchObject({ reason: 'unreadable', file: 'stonekeep.ankieta.json' });
+    // the record is still a file nobody keeps
+    expect(s.declared).toMatchObject({ reason: 'not-kept' });
+    expect(all.some((g) => g.gap.reason === 'unreadable')).toBe(true);
+  }, 300_000);
+
+  it('cut: nothing in the months that are read', async () => {
+    const p = await shop('dawny', { ai: false });
+    p.commit('2026-03-01', 'import kodu');
+    const { s } = await json(p.dir, ['--miesiace', '1']);
+    expect(s.history).toMatchObject({ reason: 'cut' });
+    expect((s.history as { why: string }).why).toContain(
+      'w ostatnich miesiącach nie ma w historii żadnej wersji tego folderu',
+    );
+    expect(s.standing).toMatchObject({ reason: 'cut' });
+    // with the months of the default the same project has its history
+    const whole = await json(p.dir);
+    expect(whole.s.history).not.toHaveProperty('missing');
+  }, 300_000);
+
+  it('a page from a file of an older version, with gaps that have no reason, reads as before', async () => {
+    const p = project('stary-plik');
+    p.write('stonekeep.config.json', CONFIG);
+    p.write('db/001.sql', SCHEMA);
+    await p.scan();
+    const { data } = await count(p.dir);
+    const old = JSON.parse(
+      JSON.stringify(data, (k, v: unknown) => (k === 'reason' || k === 'file' ? undefined : v)),
+    ) as typeof data;
+    const page = renderStatisticsHtml(old);
+    expect(read(cell(page, 'k-ryzyko'))).toContain('ocena skutków: brak danych');
+    expect(read(section(page, 6))).toContain('Brak danych. W projekcie nie ma pliku');
   }, 120_000);
 });
