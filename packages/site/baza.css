@@ -545,6 +545,10 @@ code {
 .zapis .usu {
   color: var(--strata);
 }
+/* a command stays on one line, so that it can be read and copied */
+.polecenia td:first-child {
+  white-space: nowrap;
+}
 .pod {
   margin-top: 0.8rem;
   max-width: 44rem;
@@ -1007,8 +1011,14 @@ code {
     border-bottom: 1px solid var(--linia-2);
     padding: 0.5rem 0;
   }
+  .polecenia td:first-child {
+    white-space: normal;
+  }
   .polecenia code {
     overflow-wrap: anywhere;
+  }
+  .baza .g th {
+    white-space: normal;
   }
   .kv {
     grid-template-columns: minmax(0, 1fr);
@@ -1060,10 +1070,15 @@ code {
     color: #444;
   }
   .kartka tbody td {
+    border: 0;
     padding: 0 0 0.4rem;
   }
-  .kartka .lit {
+  .kartka tbody tr {
+    border-bottom: 1px solid #888;
+  }
+  .kartka tbody .lit {
     text-align: left;
+    padding-bottom: 0.2rem;
   }
   .kartka .lit:empty {
     display: none;
