@@ -105,16 +105,25 @@ export interface DriverSource {
   load: () => Promise<unknown>;
 }
 
-const installed: DriverSource = {
-  version: () => (require(`${PACKAGE}/package.json`) as { version?: unknown }).version,
-  load: () => import(PACKAGE),
-};
-
 const notThere = (error: unknown): boolean =>
   error instanceof Error &&
   'code' in error &&
   (error.code === 'ERR_MODULE_NOT_FOUND' || error.code === 'MODULE_NOT_FOUND') &&
   /^Cannot find (?:package|module) 'mongodb['/]/.test(error.message);
+
+const installed: DriverSource = {
+  version: () => (require(`${PACKAGE}/package.json`) as { version?: unknown }).version,
+  load: () => {
+    // Node itself is asked first whether the package is there. A bundler or a test runner that knows `mongodb`
+    // as an optional peer answers a missing one in words of its own, and those would read as "cannot be loaded".
+    try {
+      require.resolve(PACKAGE);
+    } catch (error) {
+      if (error instanceof Error && notThere(error)) return Promise.reject(error);
+    }
+    return import(PACKAGE);
+  },
+};
 
 /** The driver of the project, or an error in Polish that says what to install. */
 export async function loadMongoDriver(source: DriverSource = installed): Promise<MongoDriver> {

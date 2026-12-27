@@ -208,20 +208,31 @@ describe('the sentences themselves', () => {
       expect(sqliteProblemPl(other)).toBeUndefined();
   });
 
-  it('name models of Mongoose and dbt among the fields the database commands do not take from the map', () => {
+  it('say of models of Mongoose and dbt that this command does not cover them, in a sentence of their own', () => {
     const field = (id: string, source: string) => ({ id, source });
     const text = knownFromEntitiesOnly([
       field('Klient.email', 'mongoose'),
       field('zamowienia.email', 'dbt'),
       field('pacjenci.pesel', 'sql'),
     ]);
-    expect(text).toContain('pola (2) tylko ze schematu w kodzie');
-    expect(text).toContain('modele Mongoose, modele dbt');
-    expect(text).toContain('Klient.email, zamowienia.email');
-    // Without them the sentence is the one it was.
-    expect(knownFromEntitiesOnly([field('P.kod', 'doctrine')])).toContain(
-      'tylko ze schematu w kodzie (encje Doctrine, tabele Drizzle): P.kod.',
+    expect(text).toBe(
+      'ostrzeżenie: mapa danych zna pola (2) ze schematów, które nie opisują tej bazy (modele Mongoose, modele dbt): Klient.email, zamowienia.email. ' +
+        'To polecenie ich nie obejmuje, więc jego wynik nie mówi nic o tych danych. ' +
+        'Dokumenty MongoDB czyta osobne polecenie `stonekeep mongo`. Z hurtownią opisaną w dbt program się nie łączy.\n',
     );
+    // No advice to add SQL migrations for documents: that would not help.
+    expect(text).not.toContain('zrzut schematu SQL');
+    expect(knownFromEntitiesOnly([field('Opinia.autor', 'mongoose')])).not.toContain('dbt');
+    // The sentence about entities is the one it was, sign by sign, with or without the new one behind it.
+    const old =
+      'ostrzeżenie: mapa danych zna jedno pole tylko ze schematu w kodzie (encje Doctrine, tabele Drizzle): P.kod. ' +
+      'Polecenia działające na bazie nie biorą takich pól z mapy. Kolumny tych tabel rozpoznaję tylko regułami, po nazwach w bazie, ' +
+      'więc kolumna opisana tylko komentarzem albo decyzją w mapie może zostać pominięta. ' +
+      'Dodaj do projektu migracje albo zrzut schematu SQL i uruchom `stonekeep scan`, a mapa pozna kolumny bazy.\n';
+    expect(knownFromEntitiesOnly([field('P.kod', 'doctrine')])).toBe(old);
+    const both = knownFromEntitiesOnly([field('P.kod', 'doctrine'), field('O.autor', 'mongoose')]);
+    expect(both?.startsWith(old)).toBe(true);
+    expect(both?.split('\n').filter((l) => l.startsWith('ostrzeżenie:'))).toHaveLength(2);
   });
 });
 

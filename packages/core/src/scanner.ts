@@ -176,11 +176,9 @@ declare const STONEKEEP_PAGE: true | undefined;
 
 const nothingRead = (files: number): string =>
   `No schema was read: ${files === 0 ? 'no file of a known kind was found' : `${files} file${files === 1 ? '' : 's'} looked at, none defines a table or a model`}. ` +
-  'Stonekeep reads SQL migrations (.sql), Prisma (.prisma), TypeORM entities (.ts), Drizzle (.ts), Laravel migrations and Doctrine entities (.php), JSON Schema and OpenAPI (.json, .yaml)' +
-  // the page podglad.html reads none of these three (see STONEKEEP_PAGE below)
-  (typeof STONEKEEP_PAGE === 'undefined'
-    ? ', Mongoose schemas (.js, .ts), MongoDB validators (.js, .json) and dbt property files (.yml). '
-    : '. ') +
+  // One sentence for the program and for the page podglad.html: it says what Stonekeep reads. The page leaves some
+  // of these kinds to the program and names such a file.
+  'Stonekeep reads SQL migrations (.sql), Prisma (.prisma), TypeORM entities (.ts), Drizzle (.ts), Laravel migrations and Doctrine entities (.php), JSON Schema and OpenAPI (.json, .yaml), Mongoose (.js, .ts), MongoDB validators and dbt (.yml). ' +
   'It does not read Django, Rails or Hibernate models or Liquibase XML. Check the path and "exclude" in the config, ' +
   'or export the schema to SQL, commit it and run again, e.g. `pg_dump --schema-only`, `manage.py sqlmigrate` or `liquibase update-sql`';
 

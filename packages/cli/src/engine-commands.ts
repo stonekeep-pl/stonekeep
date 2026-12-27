@@ -311,29 +311,39 @@ export function printDiscovery(r: DiscoveryResult, io: Io): void {
 export function knownFromEntitiesOnly(
   fields: readonly { id: string; source: string }[],
 ): string | undefined {
+  const list = (ids: readonly string[]): string =>
+    ids.slice(0, 5).join(', ') + (ids.length > 5 ? ` i ${ids.length - 5} innych` : '');
+  const count = (n: number): string => (n === 1 ? 'jedno pole' : `pola (${n})`);
   // The engine takes from the map what a schema of SQL, Prisma or TypeORM says, and nothing else.
-  const others: Readonly<Record<string, string>> = {
-    mongoose: 'modele Mongoose',
-    dbt: 'modele dbt',
-  };
-  const known = fields.filter(
-    (f) => f.source === 'doctrine' || f.source === 'drizzle' || f.source in others,
-  );
-  const ids = known.map((f) => f.id);
-  if (ids.length === 0) return undefined;
-  const shown = ids.slice(0, 5).join(', ') + (ids.length > 5 ? ` i ${ids.length - 5} innych` : '');
+  const ids = fields
+    .filter((f) => f.source === 'doctrine' || f.source === 'drizzle')
+    .map((f) => f.id);
+  const entities =
+    ids.length === 0
+      ? ''
+      : `ostrzeżenie: mapa danych zna ${count(ids.length)} tylko ze schematu w kodzie (encje Doctrine, tabele Drizzle): ${list(ids)}. ` +
+        'Polecenia działające na bazie nie biorą takich pól z mapy. Kolumny tych tabel rozpoznaję tylko regułami, po nazwach w bazie, ' +
+        'więc kolumna opisana tylko komentarzem albo decyzją w mapie może zostać pominięta. ' +
+        'Dodaj do projektu migracje albo zrzut schematu SQL i uruchom `stonekeep scan`, a mapa pozna kolumny bazy.\n';
+  // Documents of MongoDB and models of a warehouse are not in this database at all: another advice.
+  const elsewhere = fields.filter((f) => f.source === 'mongoose' || f.source === 'dbt');
+  if (elsewhere.length === 0) return entities === '' ? undefined : entities;
   const kinds = [
-    'encje Doctrine',
-    'tabele Drizzle',
-    ...Object.keys(others)
-      .filter((k) => known.some((f) => f.source === k))
-      .map((k) => others[k] ?? k),
+    ...(elsewhere.some((f) => f.source === 'mongoose') ? ['modele Mongoose'] : []),
+    ...(elsewhere.some((f) => f.source === 'dbt') ? ['modele dbt'] : []),
+  ];
+  const advice = [
+    ...(elsewhere.some((f) => f.source === 'mongoose')
+      ? ['Dokumenty MongoDB czyta osobne polecenie `stonekeep mongo`.']
+      : []),
+    ...(elsewhere.some((f) => f.source === 'dbt')
+      ? ['Z hurtownią opisaną w dbt program się nie łączy.']
+      : []),
   ];
   return (
-    `ostrzeżenie: mapa danych zna ${ids.length === 1 ? 'jedno pole' : `pola (${ids.length})`} tylko ze schematu w kodzie (${kinds.join(', ')}): ${shown}. ` +
-    'Polecenia działające na bazie nie biorą takich pól z mapy. Kolumny tych tabel rozpoznaję tylko regułami, po nazwach w bazie, ' +
-    'więc kolumna opisana tylko komentarzem albo decyzją w mapie może zostać pominięta. ' +
-    'Dodaj do projektu migracje albo zrzut schematu SQL i uruchom `stonekeep scan`, a mapa pozna kolumny bazy.\n'
+    entities +
+    `ostrzeżenie: mapa danych zna ${count(elsewhere.length)} ze schematów, które nie opisują tej bazy (${kinds.join(', ')}): ${list(elsewhere.map((f) => f.id))}. ` +
+    `To polecenie ich nie obejmuje, więc jego wynik nie mówi nic o tych danych. ${advice.join(' ')}\n`
   );
 }
 
