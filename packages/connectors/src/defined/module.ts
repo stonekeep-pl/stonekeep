@@ -29,6 +29,8 @@ export interface ServiceModule {
   readOn: string;
   /** At least six rows; `not_documented` needs the note that says what keeps a wrong guess harmless. */
   assumptions: readonly AssumptionRow[];
+  /** Ids of `assumptions` whose claim was seen in the literal text of the page or specification. */
+  raw: readonly string[];
   /**
    * Ids of assumptions that the reading contract check can show: `key` when the key check answers,
    * `account` when the account call names an id, `nothing` when a search for nobody ends as documented.

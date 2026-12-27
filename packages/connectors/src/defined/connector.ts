@@ -110,6 +110,9 @@ const PHONE_FORMS = {
   national: (d: string): string => (d.length === 11 && d.startsWith('48') ? d.slice(2) : d),
 } as const;
 
+/** An address or a number that changes nothing in an expression around it. */
+const PLAIN_VALUE = /^[A-Za-z0-9._%+@-]{1,254}$/;
+
 /** Loopback and `.test` never lead to a provider (RFC 6761), so a stand-in may live there. */
 const isStandInHost = (host: string): boolean =>
   host === '127.0.0.1' || host === 'localhost' || host === '[::1]' || host.endsWith('.test');
@@ -123,7 +126,10 @@ function entrySchema(d: ServiceDefinition) {
         .regex(
           settingForm(s.form),
           `has to be ${s.form === 'id' ? 'an id' : 'a host name in small letters, without https:// and without a path'}`,
-        ),
+        )
+        .refine((v) => s.oneOf === undefined || s.oneOf.includes(v), {
+          message: `has to be one of: ${(s.oneOf ?? []).join(', ')}`,
+        }),
     ]),
   );
   return z
@@ -242,6 +248,7 @@ class DefinedConnector implements SaasConnector {
       auth: async () => ({
         ...header,
         ...(await bearer()),
+        ...d.headers,
         accept: d.accept ?? 'application/json',
       }),
       ...(auth.kind === 'token'
@@ -285,9 +292,23 @@ class DefinedConnector implements SaasConnector {
     return Object.fromEntries(
       Object.entries(query).map(([k, v]) => [
         k,
-        typeof v === 'string' && value !== undefined ? v.replaceAll('{value}', value) : v,
+        typeof v === 'string' && value !== undefined ? this.inside(v, value) : v,
       ]),
     );
+  }
+
+  /**
+   * The value in a parameter. Where the parameter is an expression around it, e.g. `email:{value}`
+   * or `equals(email,"{value}")`, a value with a quote, a space or a bracket could change what is
+   * asked. Such a value is not sent: the search ends as "not known", for a person to do by hand.
+   */
+  private inside(template: string, value: string): string {
+    if (template !== '{value}' && template.includes('{value}') && !PLAIN_VALUE.test(value))
+      throw new StonekeepError(
+        'IO',
+        `${this.name}: the value searched for has a character that the search expression of this service cannot carry safely (nie wiadomo, sprawdź ręcznie w panelu usługi)`,
+      );
+    return template.replaceAll('{value}', value);
   }
 
   /** The JSON body of a search that the service takes by POST. Sent as a read: it changes nothing. */
@@ -437,8 +458,19 @@ class DefinedConnector implements SaasConnector {
         seen.add(id);
       }
       if (paging.kind === 'cursor') {
-        const next = fieldAt(r.body, paging.nextAt);
+        let next = fieldAt(r.body, paging.nextAt);
         if (next === undefined || next === null || next === '') return rows;
+        if (paging.nextParam !== undefined) {
+          // The service gives the address of the next page. Only its cursor is taken: the address
+          // itself is never followed, so no answer can send the program to another host.
+          if (typeof next !== 'string' || next.length > 4000) throw this.unexpected('GET', f.path);
+          try {
+            next = new URL(next, 'https://next.invalid').searchParams.get(paging.nextParam);
+          } catch {
+            throw this.unexpected('GET', f.path);
+          }
+          if (next === null || next === '') throw this.unexpected('GET', f.path);
+        }
         const token =
           idOf(next) ?? (typeof next === 'string' && next.length <= 2000 ? next : undefined);
         // The same cursor again, or a page that brings nothing new: the list is not known to be whole.

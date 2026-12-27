@@ -54,6 +54,8 @@ export interface Case {
   entry: Record<string, unknown>;
   /** The path of the search as the stand-in sees it. */
   search: RegExp;
+  /** The path where a key is exchanged for a token: the only POST that is neither a search nor a write. */
+  tokenPath?: RegExp;
   /** `POST` for a search that goes as a JSON body. */
   searchMethod?: 'POST';
   write: { method: string; path: RegExp };

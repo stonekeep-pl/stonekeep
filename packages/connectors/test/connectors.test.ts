@@ -278,6 +278,7 @@ describe('registry and API key validation', () => {
       // described by data, see src/defined
       ...['brevo', 'mailerlite', 'freshdesk', 'pipedrive', 'woocommerce'],
       ...['idosell', 'smsapi', 'inpost', 'usercom', 'livespace'],
+      ...['hubspot', 'klaviyo', 'zendesk', 'intercom'],
     ]);
   });
 

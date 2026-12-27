@@ -30,7 +30,8 @@ export const brevo: ServiceDefinitionInput = {
       fields: {
         id: 'id',
         value: ['email'],
-        // The names of attributes belong to the account. The documentation shows these three pairs.
+        // The names of attributes belong to the account. The pages show FIRST_NAME and LAST_NAME in an answer, FNAME and LNAME
+        // in a request, FIRSTNAME in a filter: the other spellings are guesses that cost nothing.
         name: [
           ['attributes.FIRSTNAME', 'attributes.LASTNAME'],
           ['attributes.FNAME', 'attributes.LNAME'],

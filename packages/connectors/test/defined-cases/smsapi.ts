@@ -6,7 +6,7 @@ import { Standin, person, type Person } from '../defined-fakes.js';
 const KEY = 'smsapi-stand-in-token-0000';
 const digits = (v: string | undefined): string => (v ?? '').replace(/\D/g, '');
 
-/** SMSAPI.pl contacts as the documentation describes them. Statuses of errors are not documented. */
+/** SMSAPI.pl contacts as the published specification describes them. */
 export class FakeSmsapi extends Standin {
   readonly host = 'https://smsapi.test';
   protected readonly auth = ['authorization', `Bearer ${KEY}`] as const;
@@ -52,7 +52,7 @@ export class FakeSmsapi extends Standin {
       this.on('get', '/contacts', ({ url }) => {
         const number = url.searchParams.get('phone_number') ?? '';
         const offset = Number(url.searchParams.get('offset') ?? 0);
-        const limit = Number(url.searchParams.get('limit') ?? 20);
+        const limit = Number(url.searchParams.get('limit') ?? 5);
         if (limit > 200)
           return HttpResponse.json(
             { message: 'limit', error: 'invalid', errors: null },
@@ -60,6 +60,15 @@ export class FakeSmsapi extends Standin {
           );
         const all = this.people.filter((p) => digits(p.phone) === number);
         return HttpResponse.json(this.page(all.slice(offset, offset + limit), all.length));
+      }),
+      this.on('get', '/contacts/:id', ({ id }) => {
+        const p = this.by(id);
+        return p
+          ? HttpResponse.json(this.contact(p))
+          : HttpResponse.json(
+              { message: 'Contact not found', error: 'not_found', errors: null },
+              { status: 404 },
+            );
       }),
       this.on('delete', '/contacts/:id', ({ id }) => {
         if (!this.by(id))

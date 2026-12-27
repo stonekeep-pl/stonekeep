@@ -2,6 +2,9 @@ import type { ServiceModule } from '../module.js';
 
 const READ = '2026-12-27';
 const DOCS = 'https://www.smsapi.pl/docs';
+/** The published specifications, listed in https://www.smsapi.pl/rest/services.json. */
+const SPEC = 'https://www.smsapi.pl/rest/specifications/contacts_pl.yml';
+const PANEL = 'https://www.smsapi.pl/rest/specifications/panel_pl.yml';
 
 /**
  * SMSAPI.pl, the contacts database. Found by the phone number: a number is often shared, so a match
@@ -40,6 +43,7 @@ export const smsapi: ServiceModule = {
           phones: [],
         },
       },
+      read: { path: '/contacts/{id}', idAt: 'id', notFound: { status: 404 } },
       missingPl: [
         'wiadomości wysłane na ten numer i raporty doręczeń (dokumentacja nie pokazuje ich wyszukiwania po numerze)',
         'czarna lista i lista wypisanych',
@@ -48,10 +52,10 @@ export const smsapi: ServiceModule = {
       erase: {
         method: 'DELETE',
         path: '/contacts/{id}',
-        success: [200, 204],
-        readBack: false,
+        success: [204],
+        readBack: true,
         meansPl:
-          'wywołanie usuwa kontakt z bazy kontaktów. Dokumentacja nie podaje kodu odpowiedzi, nie pokazuje odczytu jednego kontaktu i nie mówi, co zostaje w historii wysłanych wiadomości.',
+          'wywołanie usuwa kontakt z bazy kontaktów i odpowiada kodem 204. Specyfikacja ma też kosz kontaktów z przywracaniem i nie mówi, czy usunięty kontakt do niego trafia, ani co zostaje w historii wysłanych wiadomości.',
       },
       manualPl: [
         'W panelu SMSAPI otwórz Kontakty i wyszukaj numer telefonu tej osoby.',
@@ -61,6 +65,16 @@ export const smsapi: ServiceModule = {
       ],
     },
     staying: [
+      {
+        resource: 'contacts_trash',
+        labelPl: 'Kosz kontaktów',
+        reasonPl:
+          'Specyfikacja SMSAPI ma kosz kontaktów z przywracaniem. Nie mówi, czy usunięty kontakt do niego trafia ani jak długo tam leży, a Stonekeep kosza nie czyta i nie opróżnia.',
+        stepsPl: [
+          'Po usunięciu kontaktu otwórz w panelu SMSAPI kosz kontaktów i sprawdź, czy kontakt tej osoby tam jest.',
+          'Jeśli jest, usuń go z kosza i zapisz datę. Opróżnienie całego kosza usuwa też kontakty innych osób, więc najpierw sprawdź, co w nim leży.',
+        ],
+      },
       {
         resource: 'message_history',
         labelPl: 'Historia wiadomości wysłanych na ten numer i raporty',
@@ -88,12 +102,14 @@ export const smsapi: ServiceModule = {
     limitsPl: [
       'Sam numer telefonu nie rozstrzyga, czyj jest kontakt. Bez zgodnego imienia i nazwiska Stonekeep zawsze pyta człowieka.',
       'Numer jest wysyłany w zapisie 48600100200 (z kierunkowym, bez plusa), jak w przykładach dokumentacji. Kontakt zapisany inaczej może zostać pominięty, dlatego brak wyniku nie znaczy, że kontaktu nie ma.',
-      'Sprawdzenie klucza czyta profil konta (nazwa, adres i numer właściciela). Lżejszego wywołania dokumentacja nie podaje.',
+      'Sprawdzenie klucza czyta profil konta (nazwa, adres i numer właściciela). Specyfikacja ma też lżejsze /ping, ale nie opisuje jego odpowiedzi na tyle, by na niej polegać.',
       'Obsługiwany jest adres api.smsapi.pl. Konta z api.smsapi.com i adres zapasowy api2 nie są obsługiwane.',
-      'Dokumentacja nie opisuje odpowiedzi, gdy nikogo nie znaleziono, ani domyślnego rozmiaru strony.',
+      'Dokumentacja nie opisuje odpowiedzi, gdy nikogo nie znaleziono. Domyślnie lista oddaje 5 kontaktów, więc Stonekeep zawsze sam podaje rozmiar strony (100).',
     ],
     docs: [
       { url: DOCS, checkedOn: READ },
+      { url: SPEC, checkedOn: READ },
+      { url: PANEL, checkedOn: READ },
       { url: 'https://www.smsapi.com/docs', checkedOn: READ },
     ],
   },
@@ -103,42 +119,62 @@ export const smsapi: ServiceModule = {
     [
       'check',
       'confirmed',
-      DOCS,
+      PANEL,
       'GET /profile answers with the name and the username of the account.',
     ],
-    ['account', 'confirmed', DOCS, 'The account is named by "username".'],
+    ['account', 'confirmed', PANEL, 'The account is named by "username".'],
     [
       'find_by_phone',
       'confirmed',
-      DOCS,
+      SPEC,
       'GET /contacts takes phone_number, offset and limit and answers with "size" and "collection".',
     ],
     [
       'phone_form',
       'not_documented',
-      DOCS,
+      SPEC,
       'A number is matched when it is sent as digits with the country code and no plus.',
-      'The examples write numbers so; rows are compared here by digits, and nothing found is never reported as absent.',
+      'The specification gives only the pattern of 8 to 16 digits; rows are compared here by digits, and nothing found is never reported as absent.',
     ],
     [
       'nothing',
       'not_documented',
-      DOCS,
+      SPEC,
       'Nobody found is 200 with an empty "collection".',
       'Only an empty list is taken for nothing; anything else is an unexpected answer.',
     ],
     [
       'limit',
       'confirmed',
+      SPEC,
+      'Without "limit" the list gives 5 rows, so the size of a page is always sent.',
+    ],
+    [
+      'limit_max',
+      'not_documented',
       'https://www.smsapi.com/docs',
-      'The list of contacts gives at most 200 rows a page (from the text of error 4004).',
+      'A page of 100 rows is accepted.',
+      'The specification names no upper bound; 200 stands only in the text of error 4004 on the English page. A refused size ends as an error.',
+    ],
+    [
+      'read',
+      'confirmed',
+      SPEC,
+      'GET /contacts/<id> answers 200 with the contact, 404 when there is none.',
     ],
     [
       'delete',
+      'confirmed',
+      SPEC,
+      'DELETE /contacts/<id> answers 204, and 404 when there is no such contact.',
+      'Erasing stays refused in the program.',
+    ],
+    [
+      'trash',
       'not_documented',
-      DOCS,
-      'DELETE /contacts/<id> answers 200 or 204 and the contact is gone.',
-      'The call is documented, its answer is not. Erasing is refused in the program.',
+      SPEC,
+      'A deleted contact is gone for good.',
+      'The specification has a trash of contacts with a restore call and does not say whether a deleted contact lands there. The trash is a manual step.',
     ],
     [
       'auth_error',
@@ -148,6 +184,7 @@ export const smsapi: ServiceModule = {
       'Any answer that is not the documented shape ends as an error, never as done.',
     ],
   ],
+  raw: ['check', 'account', 'find_by_phone', 'limit', 'read', 'delete'],
   marks: { key: ['host', 'auth', 'check'], account: ['account'], nothing: ['nothing'] },
   signs: {
     npm: ['smsapi'],

@@ -489,9 +489,11 @@ describe('services described by data: the check only reads', () => {
       if (!c) throw new Error(id);
       const fake = c.make();
       const methods: string[] = [];
+      const posts: string[] = [];
       server.resetHandlers(
         http.all('*', ({ request }) => {
           methods.push(request.method);
+          if (request.method !== 'GET') posts.push(new URL(request.url).pathname);
         }),
         ...fake.handlers(),
       );
@@ -501,9 +503,15 @@ describe('services described by data: the check only reads', () => {
       expect(contractExitCode(r)).toBe(0);
       expect(r.cleanedUp).toBeNull();
       // A search that the service takes by POST is a read too; nothing else may be sent.
+      // The exchange of a key for a token is the one other POST, and it goes to the token path only.
       expect(new Set(methods)).toEqual(
-        new Set(c.searchMethod === 'POST' ? ['GET', 'POST'] : ['GET']),
+        new Set(c.searchMethod === 'POST' || c.tokenPath !== undefined ? ['GET', 'POST'] : ['GET']),
       );
+      for (const path of posts)
+        expect(
+          (c.searchMethod === 'POST' && c.search.test(path)) || c.tokenPath?.test(path) === true,
+          path,
+        ).toBe(true);
       expect(fake.snapshot()).toBe(before);
       expect(r.assumptions.find((a) => a.id === 'auth')?.result).toBe('seen');
       expect(r.assumptions.some((a) => a.result === 'differs')).toBe(false);

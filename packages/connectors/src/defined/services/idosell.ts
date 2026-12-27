@@ -159,7 +159,7 @@ export const idosell: ServiceModule = {
       CRM,
       'params.resultsPage starts at 0 and params.resultsLimit is at most 100.',
     ],
-    ['nothing', 'confirmed', CRM, 'Nothing found is an answer with errors.faultCode 2.'],
+    ['nothing', 'confirmed', CRM, 'Nothing found is the answer 207 with errors.faultCode 2.'],
     [
       'delete',
       'confirmed',
@@ -174,6 +174,7 @@ export const idosell: ServiceModule = {
       'Erasing is refused in the program; the manual step tells a person to look at orders and the newsletter.',
     ],
   ],
+  raw: ['host', 'auth', 'check', 'account', 'find_by_email', 'paging', 'nothing', 'delete'],
   marks: { key: ['host', 'auth', 'check'], account: ['account'], nothing: ['nothing'] },
   signs: { hosts: ['idosell.com'], env: ['IDOSELL_API_KEY'] },
 };

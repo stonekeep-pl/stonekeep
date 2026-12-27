@@ -77,10 +77,10 @@ export const usercom: ServiceModule = {
       'Profil znaleziony tylko po numerze telefonu albo własnym identyfikatorze nie jest szukany.',
     ],
     docs: [
-      { url: `${DOCS}/get-started/basic-api-usage.html`, checkedOn: READ },
+      { url: `${DOCS}/guides/api/basic-api-usage`, checkedOn: READ },
       { url: `${DOCS}/guides/api/token-authentication`, checkedOn: READ },
       { url: `${DOCS}/api/application/application-info`, checkedOn: READ },
-      { url: `${DOCS}/users/find-user-by-email.html`, checkedOn: READ },
+      { url: `${DOCS}/api/users/find-user-by-email`, checkedOn: READ },
       { url: `${DOCS}/api/users/get-single-user-details`, checkedOn: READ },
       { url: `${DOCS}/api/users/delete-user`, checkedOn: READ },
       { url: `${DOCS}/guides/api/rate-limits`, checkedOn: READ },
@@ -90,7 +90,7 @@ export const usercom: ServiceModule = {
     [
       'host',
       'confirmed',
-      `${DOCS}/get-started/basic-api-usage.html`,
+      `${DOCS}/guides/api/basic-api-usage`,
       'The API is at https://<app>.user.com/api/public/ and wants the header Accept with version=2.',
     ],
     [
@@ -114,19 +114,19 @@ export const usercom: ServiceModule = {
     [
       'find_by_email',
       'confirmed',
-      `${DOCS}/users/find-user-by-email.html`,
+      `${DOCS}/api/users/find-user-by-email`,
       'GET users/search/?email=…&many=true answers with a plain array of every profile with the address, not paged.',
     ],
     [
       'nothing',
       'confirmed',
-      `${DOCS}/users/find-user-by-email.html`,
+      `${DOCS}/api/users/find-user-by-email`,
       'With "many" nobody found is 200 and an empty array.',
     ],
     [
       'letters',
       'not_documented',
-      `${DOCS}/users/find-user-by-email.html`,
+      `${DOCS}/api/users/find-user-by-email`,
       'The search by "email" is exact and its case rule is known.',
       'Several spellings are asked for, rows are compared here, and nothing found is never reported as absent.',
     ],
@@ -145,6 +145,7 @@ export const usercom: ServiceModule = {
       'Erasing is refused in the program; the manual step tells a person to look at conversations and tickets.',
     ],
   ],
+  raw: ['host', 'auth', 'check', 'account', 'find_by_email', 'nothing', 'read', 'delete'],
   marks: { key: ['host', 'auth', 'check'], account: ['account'], nothing: ['nothing'] },
   signs: { hosts: ['user.com/api/public'], env: ['USERCOM_API_KEY', 'USER_COM_API_KEY'] },
 };

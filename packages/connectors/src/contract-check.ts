@@ -39,7 +39,8 @@ export interface ContractResult {
   host: string | null;
   /** Whether the record made by this run is gone again. Null: no record was made. */
   cleanedUp: boolean | null;
-  assumptions: { id: string; result: Seen; note?: string }[];
+  /** `readAs`: whether the documentation behind it was seen in its literal text or in a summary. */
+  assumptions: { id: string; result: Seen; note?: string; readAs?: 'raw' | 'summary' }[];
 }
 
 export interface ContractCheckInfo {
@@ -780,7 +781,11 @@ function definedCheck(d: ServiceDefinition): Check {
           : auth.kind === 'basic'
             ? { authorization: basic(key, auth.second ? secret : (auth.password ?? '')) }
             : {};
-      const get = run.client(base, () => ({ ...header, accept: d.accept ?? 'application/json' }));
+      const get = run.client(base, () => ({
+        ...header,
+        ...d.headers,
+        accept: d.accept ?? 'application/json',
+      }));
       const marks = DEFINED_MARKS[d.id] ??
         SERVICE_MODULES.find((m) => m.definition.id === d.id)?.marks ?? {
           key: [],
@@ -812,7 +817,7 @@ function definedCheck(d: ServiceDefinition): Check {
             : { form: { ...auth.fields, ...(auth.send === 'form' ? both : {}) } }),
         });
         const token = fieldAt(t.body, auth.tokenAt);
-        if (t.status !== 200 || typeof token !== 'string' || token === '') {
+        if (t.status < 200 || t.status > 299 || typeof token !== 'string' || token === '') {
           for (const mark of marks.key) run.mark(mark, false, http(t));
           return base;
         }
@@ -931,6 +936,7 @@ export async function runContractCheck(
     (ASSUMPTIONS[provider] ?? []).map((a) => ({
       id: a.id,
       ...(run?.marks.get(a.id) ?? { result: 'not_checked' as const }),
+      ...(a.seenIn === undefined ? {} : { readAs: a.seenIn }),
     }));
   const nothing = (reasonPl: string): ContractResult => ({
     ...{ version: 1, provider, date, checked: false, reasonPl },

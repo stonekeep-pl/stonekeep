@@ -140,6 +140,7 @@ export const inpost: ServiceModule = {
       'DELETE /v1/shipments/<id> cancels a shipment that is not sent yet; no call erases the data of a receiver.',
     ],
   ],
+  raw: ['host', 'auth', 'check', 'account', 'find_by_email', 'fields', 'no_erase'],
   marks: { key: ['host', 'auth', 'check'], account: ['account'], nothing: ['nothing'] },
   signs: {
     hosts: ['api-shipx-pl.easypack24.net'],

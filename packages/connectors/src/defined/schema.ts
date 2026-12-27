@@ -39,16 +39,19 @@ const hostTemplate = z
   );
 
 const bodyKey = z.string().regex(/^[A-Za-z0-9_.[\]-]{1,40}$/);
-/** A JSON body of a search: plain values, one level of objects or lists of them. */
-const bodyValue = z.union([z.string().max(200), z.number(), z.boolean()]);
-const bodyTemplate = z.record(
-  bodyKey,
-  z.union([
-    bodyValue,
-    z.array(bodyValue).max(20),
-    z.record(bodyKey, z.union([bodyValue, z.array(bodyValue).max(20)])),
-  ]),
-);
+/** A JSON body of a search: plain values, lists and objects, four levels deep at most. */
+type BodyValue = string | number | boolean | BodyValue[] | { [key: string]: BodyValue };
+const bodyValue = (depth: number): z.ZodType<BodyValue> =>
+  depth === 0
+    ? z.union([z.string().max(200), z.number(), z.boolean()])
+    : z.union([
+        z.string().max(200),
+        z.number(),
+        z.boolean(),
+        z.array(bodyValue(depth - 1)).max(20),
+        z.record(bodyKey, bodyValue(depth - 1)),
+      ]);
+const bodyTemplate = z.record(bodyKey, bodyValue(4));
 
 const authSchema = z.discriminatedUnion('kind', [
   /** `format` holds `{secret}` once, e.g. `Bearer {secret}`. */
@@ -131,7 +134,12 @@ const pagingSchema = z.discriminatedUnion('kind', [
       param: z.string().regex(/^[A-Za-z_[\]]{1,20}$/),
       /** The next cursor in the answer. Missing or null ends the list. */
       nextAt: fieldPath,
-      sizeParam: z.string().regex(/^[A-Za-z_]{1,20}$/),
+      /** When `nextAt` holds a whole address of the next page: the parameter of it that is the cursor. */
+      nextParam: z
+        .string()
+        .regex(/^[A-Za-z_[\]]{1,20}$/)
+        .optional(),
+      sizeParam: z.string().regex(/^[A-Za-z_[\]]{1,20}$/),
       size: z.number().int().min(1).max(1000),
     })
     .strict(),
@@ -279,10 +287,31 @@ export const serviceDefinitionSchema = z
     settings: z
       .record(
         settingName,
-        z.object({ form: z.enum(['label', 'host', 'id']), labelPl: textPl }).strict(),
+        z
+          .object({
+            form: z.enum(['label', 'host', 'id']),
+            labelPl: textPl,
+            /** The only values the setting may take, e.g. the hosts of the regions of a service. */
+            oneOf: z.array(z.string().min(1).max(80)).min(1).max(8).optional(),
+          })
+          .strict()
+          .refine((s) => (s.oneOf ?? []).every((v) => SETTING_FORMS[s.form].test(v)), {
+            message: 'oneOf holds a value of another form',
+            path: ['oneOf'],
+          }),
       )
       .default({}),
     auth: authSchema,
+    /** Fixed headers the service wants with every call, e.g. a version. Never a secret. */
+    headers: z
+      .record(
+        z
+          .string()
+          .regex(/^[A-Za-z][A-Za-z0-9-]{1,40}$/)
+          .refine((h) => !/^(authorization|cookie|host|content-length)$/i.test(h), 'reserved'),
+        z.string().regex(/^[\x20-\x7e]{1,80}$/),
+      )
+      .default({}),
     /** The `Accept` header, when the service wants another one than `application/json`. */
     accept: z
       .string()

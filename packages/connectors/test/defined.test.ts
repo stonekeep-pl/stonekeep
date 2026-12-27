@@ -70,6 +70,7 @@ describe('a description is checked before anything is asked', () => {
       'pipedrive',
       'woocommerce',
       ...['idosell', 'smsapi', 'inpost', 'usercom', 'livespace'],
+      ...['hubspot', 'klaviyo', 'zendesk', 'intercom'],
     ]);
     const registry = createDefaultRegistry();
     for (const d of BUILTIN_DEFINITIONS) {

@@ -52,6 +52,7 @@ export const MODULE_ASSUMPTIONS: Readonly<Record<string, readonly Assumption[]>>
       m.definition.id,
       m.assumptions.map(([id, verdict, source, text, note]) => ({
         ...{ id, text, verdict, source, readOn: m.readOn },
+        seenIn: m.raw.includes(id) ? ('raw' as const) : ('summary' as const),
         ...(note !== undefined ? { note } : {}),
       })),
     ]),

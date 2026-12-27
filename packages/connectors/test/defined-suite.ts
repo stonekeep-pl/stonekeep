@@ -57,7 +57,10 @@ export async function connect(
       seen.push({
         method: request.method,
         path,
-        ...(c.searchMethod === request.method && c.search.test(path) ? { read: true } : {}),
+        ...((c.searchMethod === request.method && c.search.test(path)) ||
+        (request.method === 'POST' && c.tokenPath?.test(path) === true)
+          ? { read: true }
+          : {}),
       });
     }),
     ...fake.handlers(),
@@ -107,6 +110,9 @@ export function describeDefinedContract(c: Case): void {
       r.method === (c.searchMethod ?? 'GET') && c.search.test(r.path);
     describePluginContract({
       ...(c.searchMethod === 'POST' ? { isRead: isSearch } : {}),
+      ...(c.tokenPath === undefined
+        ? {}
+        : { isToken: (r) => r.method === 'POST' && c.tokenPath?.test(r.path) === true }),
       plugin: definedPlugin(d, { origin: 'builtin', erase }),
       entry: entryOf(c),
       env: c.env,

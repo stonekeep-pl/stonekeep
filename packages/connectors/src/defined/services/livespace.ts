@@ -88,7 +88,7 @@ export const livespace: ServiceModule = {
     ],
     lettersDocumented: true,
     permissionsPl: [
-      'klucz API v2 (ls_…) z zakresem crm:person:read; zakresy nadaje się przy tworzeniu klucza',
+      'klucz API v2 (ls_…) z zakresem crm:person:read; zakresy nadaje się przy tworzeniu klucza. Usuwanie wymagałoby zakresu crm:person:delete: nie nadawaj go, Stonekeep niczego tu nie usuwa',
       'na koncie musi być włączone API v2 (Livespace Labs)',
     ],
     limitsPl: [
@@ -142,10 +142,9 @@ export const livespace: ServiceModule = {
     ],
     [
       'email_shape',
-      'not_documented',
+      'confirmed',
       `${DOCS}/openapi.json`,
-      'The e-mails of a person in the answer are plain strings.',
-      'A row without her address is not taken; if the shape differs nothing is found and nothing is reported as absent.',
+      'The e-mails of a person in the answer are a list of plain strings (the Communication schema).',
     ],
     [
       'paging',
@@ -173,6 +172,7 @@ export const livespace: ServiceModule = {
       'DELETE /people/<id> answers 204 and moves the person to the trash, from where she can be restored.',
     ],
   ],
+  raw: ['host', 'check', 'find_by_email', 'email_shape', 'paging', 'read', 'delete'],
   marks: { key: ['host', 'auth', 'check'], account: [], nothing: ['nothing'] },
   signs: { hosts: ['livespace.io'], env: ['LIVESPACE_API_KEY'] },
 };

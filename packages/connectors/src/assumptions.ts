@@ -17,6 +17,11 @@ export interface Assumption {
   /** The page that was read, or tried. */
   source: string;
   readOn: string;
+  /**
+   * How the page was read, where that is known: `raw` when the literal text of the page or of the
+   * provider's published specification was seen, `summary` when only a summarising reader was used.
+   */
+  seenIn?: 'raw' | 'summary';
   /** For `contradicted`: what was changed. Otherwise: what the code does when the guess is wrong. */
   note?: string;
 }

@@ -6,9 +6,30 @@ import type { Assumption, Verdict } from '../assumptions.js';
 
 const READ = '2026-12-27';
 type Row = [id: string, verdict: Verdict, source: string, text: string, note?: string];
-const rows = (list: Row[]): Assumption[] =>
+/**
+ * The ids whose claim was seen again on 2026-12-27 in the literal text of the page or of the
+ * provider's published specification. Every other row was read through a summarising reader only.
+ */
+const RAW: Readonly<Record<string, readonly string[]>> = {
+  brevo: [
+    ...['account', 'find_by_email', 'phone_attribute', 'read_by_id', 'erase_call'],
+    'delete_refused',
+  ],
+  mailerlite: ['check', 'find_by_email', 'delete_keeps', 'forget_call'],
+  freshdesk: [
+    ...['account', 'find_by_email', 'find_hidden', 'paging', 'read_by_id'],
+    ...['hard_delete', 'hard_delete_tickets'],
+  ],
+  pipedrive: ['auth', 'account', 'search', 'cursor', 'read_by_id', 'delete', 'read_missing'],
+  woocommerce: [
+    ...['check', 'find_by_email', 'find_role', 'paging', 'read_by_id', 'delete'],
+    'delete_status',
+  ],
+};
+const rows = (service: string, list: Row[]): Assumption[] =>
   list.map(([id, verdict, source, text, note]) => ({
     ...{ id, text, verdict, source, readOn: READ },
+    seenIn: RAW[service]?.includes(id) === true ? ('raw' as const) : ('summary' as const),
     ...(note !== undefined ? { note } : {}),
   }));
 
@@ -24,7 +45,14 @@ const UNKNOWN_404 =
 const NOT_CALLED = 'The write is refused in the program; it runs against the stand-in only';
 
 export const DEFINED_ASSUMPTIONS: Readonly<Record<string, readonly Assumption[]>> = {
-  brevo: rows([
+  brevo: rows('brevo', [
+    [
+      'delete_refused',
+      'confirmed',
+      `${BR}/reference/delete-contact`,
+      'DELETE of a contact may also answer 405, for a contact that is a registered e-mail of the account',
+      'Erasing stays refused in the program; any answer but the documented success ends as an error',
+    ],
     [
       'auth',
       'confirmed',
@@ -131,7 +159,7 @@ export const DEFINED_ASSUMPTIONS: Readonly<Record<string, readonly Assumption[]>
       'Without the header the usual growing wait is used',
     ],
   ]),
-  mailerlite: rows([
+  mailerlite: rows('mailerlite', [
     [
       'auth',
       'confirmed',
@@ -212,7 +240,14 @@ export const DEFINED_ASSUMPTIONS: Readonly<Record<string, readonly Assumption[]>
       'Only the address is searched for',
     ],
   ]),
-  freshdesk: rows([
+  freshdesk: rows('freshdesk', [
+    [
+      'list_other_emails',
+      'not_documented',
+      FD,
+      'A row of the list of contacts carries other_emails',
+      'The sample of the list does not show the field, only the view of one contact does. A row without it is compared by its main address, and the copy is read from the view of the contact.',
+    ],
     [
       'auth',
       'confirmed',
@@ -284,7 +319,14 @@ export const DEFINED_ASSUMPTIONS: Readonly<Record<string, readonly Assumption[]>
     ],
     ['rate_limit', 'confirmed', FD, 'A limit per minute by plan; 429 with Retry-After'],
   ]),
-  pipedrive: rows([
+  pipedrive: rows('pipedrive', [
+    [
+      'read_missing',
+      'not_documented',
+      `${PD}/openapi-v2.yaml`,
+      'An unknown person id is answered with 404',
+      UNKNOWN_404,
+    ],
     [
       'auth',
       'confirmed',
@@ -366,7 +408,14 @@ export const DEFINED_ASSUMPTIONS: Readonly<Record<string, readonly Assumption[]>
       'Without the header the usual growing wait is used',
     ],
   ]),
-  woocommerce: rows([
+  woocommerce: rows('woocommerce', [
+    [
+      'delete_status',
+      'not_documented',
+      WC,
+      'DELETE of a customer answers 200: the page shows the body and no status',
+      NOT_CALLED,
+    ],
     ['auth', 'confirmed', WC, 'Over https: Basic with the consumer key and the consumer secret'],
     ['host', 'confirmed', WC, 'https://{shop}/wp-json/wc/v3 on the host of the shop'],
     [
