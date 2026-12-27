@@ -1,4 +1,6 @@
 import type { PluginCapabilities } from '../capabilities.js';
+import { withConnectorRun } from '../connector-runs.js';
+import { CONNECTOR_RUNS } from './connector-runs.js';
 
 /**
  * BaseLinker, as implemented in `plugins/baselinker.ts`: it finds orders by the address of a person
@@ -13,7 +15,8 @@ const read = (method: string): { url: string; checkedOn: string } => ({
   checkedOn: '2026-12-26',
 });
 
-export const baselinkerCapabilities: PluginCapabilities = {
+/** What is declared by hand. No `verified` here is above `mock`. */
+export const baselinkerDeclared: PluginCapabilities = {
   version: 1,
   labelPl: 'BaseLinker',
   resources: [
@@ -158,3 +161,10 @@ export const baselinkerCapabilities: PluginCapabilities = {
   ],
   gdprRole: 'to_be_assessed',
 };
+
+/** The declaration with what a recorded run of the connector on a test account showed, if there is one. */
+export const baselinkerCapabilities: PluginCapabilities = withConnectorRun(
+  baselinkerDeclared,
+  'baselinker',
+  CONNECTOR_RUNS.baselinker,
+);

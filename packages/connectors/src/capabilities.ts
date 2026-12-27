@@ -109,6 +109,27 @@ export const pluginCapabilitiesSchema = z
       .min(1)
       .optional(),
     /**
+     * A run of the plugin itself on a real test account, recorded from the result file of the
+     * contract check (`connector-runs.ts`). Never written by hand in a declaration.
+     */
+    connectorRan: z
+      .array(
+        z
+          .object({
+            on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+            /** Where, as the end of "sam program działał …". */
+            wherePl: z.string().min(1),
+            /** How much the run covered and what it could not. No semicolon. */
+            scopePl: z
+              .string()
+              .min(1)
+              .regex(/^[^;]+$/),
+          })
+          .strict(),
+      )
+      .min(1)
+      .optional(),
+    /**
      * Whether the provider is a processor or a separate controller depends on the contract and the
      * service. Stonekeep never decides it, so this is the only allowed value.
      */

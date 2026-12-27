@@ -1,4 +1,6 @@
 import type { PluginCapabilities } from '../capabilities.js';
+import { withConnectorRun } from '../connector-runs.js';
+import { CONNECTOR_RUNS } from './connector-runs.js';
 
 /**
  * Based on the README of https://github.com/fakturownia/API (read in full on 2026-12-26). The plugin ran only
@@ -9,7 +11,8 @@ import type { PluginCapabilities } from '../capabilities.js';
  * assumptions agreed, none differed (see `contractSeen` and `assumptions.ts`). No VAT invoice was
  * made, nothing was sent by e-mail and nothing about KSeF was called.
  */
-export const fakturowniaCapabilities: PluginCapabilities = {
+/** What is declared by hand. No `verified` here is above `mock`. */
+export const fakturowniaDeclared: PluginCapabilities = {
   version: 1,
   labelPl: 'Fakturownia',
   resources: [
@@ -163,3 +166,10 @@ export const fakturowniaCapabilities: PluginCapabilities = {
   ],
   gdprRole: 'to_be_assessed',
 };
+
+/** The declaration with what a recorded run of the connector on a test account showed, if there is one. */
+export const fakturowniaCapabilities: PluginCapabilities = withConnectorRun(
+  fakturowniaDeclared,
+  'fakturownia',
+  CONNECTOR_RUNS.fakturownia,
+);

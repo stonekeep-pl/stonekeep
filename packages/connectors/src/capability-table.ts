@@ -329,17 +329,29 @@ export function howCheckedPl(type: string, c: PluginCapabilities | undefined): s
         (n
           ? ` (założenia programu: potwierdzonych ${n.confirmed}, sprzecznych i poprawionych ${n.contradicted}, nieopisanych ${n.not_documented}, nieodczytanych ${n.not_readable})`
           : ''),
-    used.includes('mock') ? 'atrapa (program udający usługę): tak' : 'atrapa: nie',
-    used.includes('production')
-      ? 'prawdziwe konto: tak'
-      : used.includes('sandbox')
-        ? 'prawdziwe konto: tylko środowisko testowe dostawcy'
-        : c.contractSeen === undefined
-          ? 'prawdziwe konto: dotąd nie'
-          : // The check sent the calls, not the plugin: that difference is said every time.
-            `prawdziwe konto: sam program dotąd nie, a same założenia sprawdzono ${c.contractSeen
+    used.includes('mock') || c.connectorRan !== undefined
+      ? 'atrapa (program udający usługę): tak'
+      : 'atrapa: nie',
+    c.connectorRan !== undefined
+      ? // A run on a test account says where and how much. It is never the bare word "tak".
+        `prawdziwe konto: sam program działał ${c.connectorRan
+          .map((s) => `${s.on} ${s.wherePl} (${s.scopePl})`)
+          .join(' oraz ')}` +
+        (c.contractSeen === undefined
+          ? ''
+          : `, a założenia sprawdzono ${c.contractSeen
               .map((s) => `${s.on} ${s.wherePl} (${s.scopePl})`)
-              .join(' oraz ')}`,
+              .join(' oraz ')}`)
+      : used.includes('production')
+        ? 'prawdziwe konto: tak'
+        : used.includes('sandbox')
+          ? 'prawdziwe konto: tylko środowisko testowe dostawcy'
+          : c.contractSeen === undefined
+            ? 'prawdziwe konto: dotąd nie'
+            : // The check sent the calls, not the plugin: that difference is said every time.
+              `prawdziwe konto: sam program dotąd nie, a same założenia sprawdzono ${c.contractSeen
+                .map((s) => `${s.on} ${s.wherePl} (${s.scopePl})`)
+                .join(' oraz ')}`,
   ];
   return parts.join('; ');
 }

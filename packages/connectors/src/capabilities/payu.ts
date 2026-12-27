@@ -1,4 +1,6 @@
 import type { PluginCapabilities } from '../capabilities.js';
+import { withConnectorRun } from '../connector-runs.js';
+import { CONNECTOR_RUNS } from './connector-runs.js';
 
 /**
  * PayU (Poland), as implemented in `plugins/payu.ts`. `verified: 'mock'` means msw handlers in
@@ -8,7 +10,8 @@ import type { PluginCapabilities } from '../capabilities.js';
  * `verified` stays `mock`.
  * Docs compared again on 2026-12-26, the API reference in full (see `assumptions.ts`).
  */
-export const payuCapabilities: PluginCapabilities = {
+/** What is declared by hand. No `verified` here is above `mock`. */
+export const payuDeclared: PluginCapabilities = {
   version: 1,
   labelPl: 'PayU',
   resources: [
@@ -158,3 +161,10 @@ export const payuCapabilities: PluginCapabilities = {
   ],
   gdprRole: 'to_be_assessed',
 };
+
+/** The declaration with what a recorded run of the connector on a test account showed, if there is one. */
+export const payuCapabilities: PluginCapabilities = withConnectorRun(
+  payuDeclared,
+  'payu',
+  CONNECTOR_RUNS.payu,
+);

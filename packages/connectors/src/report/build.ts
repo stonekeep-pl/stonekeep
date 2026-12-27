@@ -1414,7 +1414,8 @@ function weakestCheck(c: PluginCapabilities | undefined): keyof typeof CHECKED_A
   );
   return (['none', 'mock', 'sandbox', 'production'] as const).find((v) => used.includes(v));
 }
-function checkedAgainst(c: PluginCapabilities | undefined): string {
+/** Against what the connection was checked, for the technical appendix of a report. */
+export function checkedAgainst(c: PluginCapabilities | undefined): string {
   const weakest = weakestCheck(c);
   if (!weakest) return 'brak deklaracji';
   // The day the provider's documentation was read stands beside it, so "mock" is not the whole story.
@@ -1423,7 +1424,13 @@ function checkedAgainst(c: PluginCapabilities | undefined): string {
   return (
     CHECKED_AGAINST[weakest] +
     (read !== null ? `; dokumentacja dostawcy czytana ${read}` : '') +
-    (real ? '; na prawdziwym koncie dotąd nie sprawdzono' : '')
+    (c?.connectorRan !== undefined
+      ? `; sam program działał ${c.connectorRan
+          .map((s) => `${s.on} ${s.wherePl} (${s.scopePl})`)
+          .join(' oraz ')}`
+      : real
+        ? '; na prawdziwym koncie dotąd nie sprawdzono'
+        : '')
   );
 }
 

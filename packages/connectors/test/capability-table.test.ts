@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { pluginCapabilitiesSchema, type PluginCapabilities } from '../src/capabilities.js';
+import { CONNECTOR_RUNS } from '../src/capabilities/connector-runs.js';
 import { createDefaultRegistry } from '../src/index.js';
 import {
   GDPR_ROLE_PL,
@@ -245,16 +246,21 @@ describe('declarations of the built-in plugins', () => {
       expect(row?.manual.length, type).toBeGreaterThan(0);
     }
     // Two were seen on a real account by the contract check, in part. The words say which part, and
-    // that the program itself did not run there.
+    // whether the program itself ran there: that follows from the recorded runs alone.
     const partly: Record<string, string> = {
-      payu: 'prawdziwe konto: sam program dotąd nie, a same założenia sprawdzono 2026-12-27 na publicznym sandboksie PayU (logowanie, pusta lista kart wymyślonego klienta i odmowa usunięcia cudzego tokenu, bez usunięcia prawdziwego tokenu karty)',
+      payu: 'założenia sprawdzono 2026-12-27 na publicznym sandboksie PayU (logowanie, pusta lista kart wymyślonego klienta i odmowa usunięcia cudzego tokenu, bez usunięcia prawdziwego tokenu karty)',
       fakturownia:
-        'prawdziwe konto: sam program dotąd nie, a same założenia sprawdzono 2026-12-27 na koncie próbnym Fakturowni (klienci i faktury proforma: wyszukanie, zmiana i usunięcie karty, lista faktur klienta, faktura po wyczyszczeniu i po usunięciu karty, bez zwykłej faktury VAT, bez KSeF i bez wysyłki e-mailem)',
+        'założenia sprawdzono 2026-12-27 na koncie próbnym Fakturowni (klienci i faktury proforma: wyszukanie, zmiana i usunięcie karty, lista faktur klienta, faktura po wyczyszczeniu i po usunięciu karty, bez zwykłej faktury VAT, bez KSeF i bez wysyłki e-mailem)',
     };
     for (const r of rows) {
+      const ran = CONNECTOR_RUNS[r.type];
+      if (ran !== undefined)
+        expect(r.checkedPl).toContain(`prawdziwe konto: sam program działał ${ran.on} `);
+      else if (partly[r.type] !== undefined)
+        expect(r.checkedPl).toContain('prawdziwe konto: sam program dotąd nie, a same założenia');
+      else expect(r.checkedPl).toContain('prawdziwe konto: dotąd nie');
       if (partly[r.type] !== undefined)
         expect(r.checkedPl.endsWith(partly[r.type] ?? '')).toBe(true);
-      else expect(r.checkedPl).toContain('prawdziwe konto: dotąd nie');
       expect(r.checkedPl).not.toContain('prawdziwe konto: tak');
       expect(r.checkedPl).toMatch(/dokumentacja dostawcy: czytana 2026-12-\d\d/);
       expect(r.checkedPl).toContain('atrapa (program udający usługę): tak');

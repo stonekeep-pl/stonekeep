@@ -31,6 +31,7 @@ import {
   type ServiceDefinition,
 } from './defined/index.js';
 import { HttpClient, HttpError, type HttpClientOptions, type HttpRequest } from './http.js';
+import { TEST_LABEL } from './connector-runs.js';
 import { createSaasConnectors } from './index.js';
 import type { ProviderCopy, SaasConnector, SaasOutcome, SubjectIdentity } from './types.js';
 
@@ -102,7 +103,6 @@ type Env = Readonly<Record<string, string | undefined>>;
 const PREFIX = 'STONEKEEP_CONTRACT_';
 /** The name by which a list, an audience or an account says that it exists for this check. */
 export const TEST_MARK = 'stonekeep-contract';
-const TEST_LABEL = /(^|[-.])(dev|test|staging|sandbox|stonekeep-contract)([-.]|$)/;
 
 /** Nothing was called. */
 class Refused extends Error {}
