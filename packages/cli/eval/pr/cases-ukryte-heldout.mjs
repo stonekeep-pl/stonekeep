@@ -1154,7 +1154,8 @@ export const SAFE = [
   {
     family: 'ustawienia bez nowego hosta',
     name: 'docker-compose: inny obraz bazy i port',
-    edit: (p) => p.swap('docker-compose.yml', 'postgres:16', 'postgres:17', '"3000:3000"', '"8080:3000"'),
+    edit: (p) =>
+      p.swap('docker-compose.yml', 'postgres:16', 'postgres:17', '"3000:3000"', '"8080:3000"'),
   },
   {
     family: 'ustawienia bez nowego hosta',
