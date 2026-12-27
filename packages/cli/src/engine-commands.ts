@@ -651,6 +651,38 @@ const ACTION: Readonly<Record<DeleteResult['steps'][number]['action'], string>> 
   anonymize: 'wyczyść',
 };
 
+/**
+ * The rows of one step and what happens inside them. Beside "zachowaj" a bare list of columns was read as
+ * "these are kept", and they are the ones that are emptied.
+ */
+export function stepRowsPl(s: DeleteResult['steps'][number]): string {
+  const rows = rowsPl(s.rows);
+  if (s.rows === 0 || s.columns.length === 0) return rows;
+  return s.action === 'anonymize'
+    ? `${rows}: ${s.columns.join(', ')}`
+    : `${rows}, wyczyść w ${s.rows === 1 ? 'nim' : 'nich'}: ${s.columns.join(', ')}`;
+}
+
+/** Rows that stay and lose their link. In the table of people each is the record of somebody else. */
+export function unlinkedPl(
+  u: { table: string; rows: number; columns: readonly string[] },
+  steps: DeleteResult['steps'],
+  dryRun: boolean,
+  people: string | undefined,
+): string {
+  const links = [
+    ...new Set(
+      steps.filter((s) => s.action === 'detach' && s.table === u.table).flatMap((s) => s.columns),
+    ),
+  ];
+  const whose = u.table === people ? (u.rows === 1 ? ' innej osoby' : ' innych osób') : '';
+  const stays = rowsStayPl(u.rows).slice(rowsPl(u.rows).length);
+  return (
+    `${u.table}: ${rowsPl(u.rows)}${whose}${stays}; ${dryRun ? 'zniknie' : 'znikło'} w ${u.rows === 1 ? 'nim' : 'nich'} tylko powiązanie z osobą z wniosku` +
+    `${links.length > 0 ? ` (${links.join(', ')})` : ''}.${u.columns.length > 0 ? ` Treść zostaje w kolumnach: ${u.columns.join(', ')}.` : ''}`
+  );
+}
+
 function printDelete(r: DeleteResult, io: Io): void {
   // nobody has this key: that comes first, and a plan of rows that are none would only hide it
   if (r.subjectFound === false) {
@@ -663,9 +695,8 @@ function printDelete(r: DeleteResult, io: Io): void {
   const person = r.personGoes ? (r.dryRun ? 'goes' : 'gone') : undefined;
   const w = r.steps.reduce((w, s) => Math.max(w, s.table.length), 5);
   for (const s of r.steps) {
-    const cols = s.columns.length > 0 ? `  [${s.columns.join(', ')}]` : '';
     const reason = s.reason !== undefined ? `  (${reasonPl(s.reason)})` : '';
-    const line = `  ${pad(ACTION[s.action], 10)} ${pad(s.table, w)}  ${pad(rowsPl(s.rows), 10)}${cols}${reason}`;
+    const line = `  ${pad(ACTION[s.action], 10)} ${pad(s.table, w)}  ${stepRowsPl(s)}${reason}`;
     io.stdout(`${line.trimEnd()}\n`);
   }
   for (const s of r.skipped)
@@ -709,9 +740,7 @@ function printDelete(r: DeleteResult, io: Io): void {
       `Ta osoba ma identyfikator w innym systemie: ${r.elsewhere.join(', ')}. Żaden łącznik z konfiguracji go nie używa, więc usuń tam dane ręcznie. Po usunięciu nikt już nie pozna tego identyfikatora.\n`,
     );
   for (const u of r.unlinked ?? [])
-    io.stdout(
-      `${u.table}: ${rowsStayPl(u.rows)}, ${r.dryRun ? 'zniknie' : 'znikło'} tylko powiązanie z osobą.${u.columns.length > 0 ? ` Treść zostaje w kolumnach: ${u.columns.join(', ')}.` : ''}\n`,
-    );
+    io.stdout(`${unlinkedPl(u, r.steps, r.dryRun, fileRules?.subject)}\n`);
   const looked = searchTime(r.searchedAt)?.time;
   for (const p of r.notFound ?? [])
     io.stdout(

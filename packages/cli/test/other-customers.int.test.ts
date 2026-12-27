@@ -1257,7 +1257,7 @@ describe('the way on: truthful answers close the request, and what is advised ca
     );
     // And it can be done: the same command with the answer finds her and plans her rows.
     const again = await run(url, ['--place', 'zamowienia.klient_id=hers']);
-    expect(again.out).toMatch(/odłącz +zamowienia +1 wiersz +\[klient_id\]/);
+    expect(again.out).toMatch(/odłącz +zamowienia +1 wiersz, wyczyść w nim: klient_id/);
     expect(again.out).toMatch(/Znika z nich tylko numer tej osoby \(klient_id\)/);
     // In the dialog the question about such a row says the same before the answer.
     const asked = await run(await start(way), [], ['2', '1']);

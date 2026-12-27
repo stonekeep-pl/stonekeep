@@ -16,6 +16,7 @@ import {
   type PgHarness,
 } from '../../core/test/integration/harness.js';
 import { canAsk } from '../src/index.js';
+import { printDecisions } from '../src/decisions.js';
 import { main } from './agreed.js';
 import { needsPlan, planned } from './planned.js';
 
@@ -215,6 +216,51 @@ describe('the words after a real run', () => {
     expect(r.code).toBe(4);
     expect(r.stdout).toContain('Raport jest niespójny');
     expect(r.stdout).not.toContain('się udało');
+  });
+});
+
+describe('the lines of the plan', () => {
+  it('say what is cleared in a row that stays, and whose row it is', async () => {
+    const { stdout } = await run(['delete', '--subject', '1']);
+    expect(stdout).toMatch(
+      /zachowaj +invoices +1 wiersz, wyczyść w nim: order_id, user_id, billing_email/,
+    );
+    expect(stdout).toMatch(/odłącz +users +1 wiersz, wyczyść w nim: manager_id/);
+    expect(stdout).toContain(
+      'users: 1 wiersz innej osoby zostaje; zniknie w nim tylko powiązanie z osobą z wniosku (manager_id).',
+    );
+    // a list in brackets beside "zachowaj" was read as "these stay"
+    expect(stdout).not.toMatch(/zachowaj.*\[/);
+  });
+
+  it('one table with two questions is asked about once', () => {
+    let out = '';
+    const place = (table: string) => ({
+      table,
+      reason: 'not_linked' as const,
+      rows: 1,
+      columns: ['body'],
+    });
+    printDecisions(
+      [
+        {
+          kind: 'owner',
+          table: 'support_tickets',
+          owned: [],
+          keys: [
+            { name: 'requester_id', columns: ['requester_id'], rows: 2, others: 0, required: true },
+          ],
+        },
+      ],
+      [place('support_tickets'), place('newsletter')],
+      { table: 'users', key: 'id' },
+      { stdout: (t) => (out += t), stderr: () => undefined, cwd: '.', env: {} },
+    );
+    expect(out).toContain(
+      'support_tickets (body): tu nie odpowiadaj. O tę tabelę jest pytanie wyżej',
+    );
+    expect(out).not.toContain('--place "support_tickets.body=hers"');
+    expect(out).toContain('--place "newsletter.body=hers"');
   });
 });
 

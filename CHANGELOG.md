@@ -858,6 +858,8 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   where it would change anything: not for deleted rows.
 - A retained table with 0 rows still needs its approval, and the text says why: an earlier `--mode anonymize` keeps the
   invoice and cuts its link, so the deletion after it counts none.
+- The plan says what is cleared in a row that stays ("zachowaj invoices 1 wiersz, wyczyść w nim: billing_email"), and
+  that a row which only loses its link is somebody else's. A table with two questions is asked about once.
 - A question is asked only where the output is a terminal as well. With the output in a file or a pipe
   `delete --apply` waited for an answer to a question nobody saw; now it ends with exit code 2 and says why.
 

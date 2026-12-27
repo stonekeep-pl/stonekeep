@@ -449,6 +449,14 @@ export function printDecisions(
       `\nMiejsca, których nic nie łączy z osobą. Dopóki nikt ich nie oceni, ${forCopy ? 'kopia nie będzie pełna' : 'sprawy nie da się zamknąć'}:\n`,
     );
     for (const u of open) {
+      // One table, two questions, and the answer above usually settles both. So one is asked; what it leaves
+      // open comes back by itself, because the next plan looks again.
+      if (decisions.some((d) => d.table === u.table)) {
+        io.stdout(
+          `  ${u.table}${u.columns?.length ? ` (${list(u.columns)})` : ''}: tu nie odpowiadaj. O tę tabelę jest pytanie wyżej i odpowiedź na nie zwykle rozstrzyga też to miejsce. Jeśli nie, następna próba zapyta o nie osobno.\n`,
+        );
+        continue;
+      }
       if (u.theirs) {
         io.stdout(
           `  ${theirsPl(u)}\n` +

@@ -178,8 +178,8 @@ it('names with Polish letters and spaces can be answered about', async () => {
   const r = await run([...DELETE, '--apply'], ['', '', '', '', 'tak']);
   expect(r.code).toBe(0);
   expect(readFileSync(file, 'utf8')).toContain('zamówienia hurt');
-  expect(r.stdout).toContain(
-    'zamówienia hurt: 1 wiersz zostaje, znikło tylko powiązanie z osobą. Treść zostaje w kolumnach: opis.',
+  expect(r.stdout).toMatch(
+    /zamówienia hurt: 1 wiersz zostaje; znikło w nim tylko powiązanie z osobą z wniosku \(\S+\)\. Treść zostaje w kolumnach: opis\./,
   );
   expect(await sql(url, 'SELECT * FROM "zamówienia hurt"')).toEqual([
     { id: 1, dodał_id: null, opis: null },
