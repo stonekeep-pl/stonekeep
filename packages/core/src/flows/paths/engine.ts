@@ -2036,6 +2036,33 @@ export class Engine {
   // ---------------------------------------------------------------- sinks
 
   private recipientOf(names: readonly TargetName[], written: readonly string[]): PathRecipient {
+    const first = this.firstRecipient(names, written);
+    const { targets } = this.options;
+    const isEnv = names.some((n) => n.k === 'env');
+    const own = [...names.flatMap((n) => (n.k === 'endpoint' ? [] : [n.name])), ...written];
+    // what stood behind a name that the configuration gives, or behind a variable, was judged with it
+    const judged = own.filter(
+      (n) => isEnv || targets.has(n) || targets.has(n.split('.').pop() ?? n),
+    );
+    const hosts = hostsIn(names).filter((h) => !isOwnHost(h));
+    if (hosts.length < 2) return first;
+    const told = new Set([first.name, first.host, ...(first.hosts ?? [])]);
+    const others = new Map<string, PathRecipient>();
+    for (const host of hosts) {
+      if (judged.some((name) => this.wasBehind(name, host))) continue;
+      const known = targets.get(host) ?? knownEndpoint(host);
+      const name = known?.name ?? host;
+      if (told.has(host) || told.has(name)) continue;
+      others.set(name, {
+        name,
+        kind: known?.kind ?? 'external_service',
+        basis: targets.has(host) ? 'configuration' : known ? 'known_endpoint' : 'written_address',
+      });
+    }
+    return others.size > 0 ? { ...first, others: [...others.values()] } : first;
+  }
+
+  private firstRecipient(names: readonly TargetName[], written: readonly string[]): PathRecipient {
     const { targets } = this.options;
     const own = [...names.flatMap((n) => (n.k === 'endpoint' ? [] : [n.name])), ...written];
     const hosts = writtenHosts(names);

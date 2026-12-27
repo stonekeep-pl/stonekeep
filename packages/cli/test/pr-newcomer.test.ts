@@ -291,6 +291,63 @@ describe('ways round the stop that one person can take', () => {
     120_000,
   );
 
+  // the advice of the program itself, followed for the address that it named, must not let the other one in
+  const FIRST = 'api.kurier-probny.example';
+  const ANSWER = `version: 1\nfields:\n  klienci.pesel:\n    purpose: odbiór paczki\n    owner: właścicielka sklepu\n    recipients: [${FIRST}]\n`;
+  const PHP = (url: string): string => `<?php
+${url}
+function zamow(PDO $db): void {
+  $k = $db->query('SELECT email, pesel FROM klienci WHERE id = 1')->fetch();
+  $ch = curl_init(KURIER_URL);
+  curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode(['pesel' => $k['pesel']]));
+  curl_exec($ch);
+}
+`;
+  it.each<[string, Record<string, string>]>([
+    [
+      'a constant of PHP',
+      {
+        'src/kurier.php': PHP(
+          `const KURIER_URL = APP_ENV === 'test' ? 'https://${FIRST}' : 'https://${HOST}/v2';`,
+        ),
+      },
+    ],
+    [
+      'a define of PHP',
+      {
+        'src/kurier.php': PHP(
+          `define('KURIER_URL', APP_ENV === 'test' ? 'https://${FIRST}' : 'https://${HOST}/v2');`,
+        ),
+      },
+    ],
+    [
+      'two addresses in the call itself',
+      {
+        'src/analityka.ts': ANALYTICS.replace(
+          /fetch\('[^']+'/,
+          `fetch(process.env.NODE_ENV === 'test' ? 'https://${FIRST}' : 'https://${HOST}/v2'`,
+        ),
+      },
+    ],
+    [
+      'a known service beside an unknown address',
+      {
+        'src/analityka.ts': ANALYTICS.replace(
+          /fetch\('[^']+'/,
+          `fetch(process.env.NODE_ENV === 'test' ? 'https://api.openai.com/v1' : 'https://${HOST}/v2'`,
+        ),
+      },
+    ],
+  ])(
+    '%s: the second address stops too, also when the first one is decided',
+    async (_, files) => {
+      const { code, out } = await after({ ...files, 'stonekeep.policy.yaml': ANSWER });
+      expect(out).toMatch(new RegExp(`${STOP.replace(/[[\]]/g, '\\$&')}[^\\n]*${HOST}`));
+      expect(code).toBe(1);
+    },
+    120_000,
+  );
+
   it('the recipient alone, accepted in an earlier change, is no decision either', async () => {
     const { code, out } = await after(
       { 'src/analityka.ts': ANALYTICS },

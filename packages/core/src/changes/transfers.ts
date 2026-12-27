@@ -91,6 +91,7 @@ export interface PathFindingV2 {
       name: string;
       host?: string | undefined;
       hosts?: readonly string[] | undefined;
+      others?: readonly PathFindingV2['sink']['recipient'][] | undefined;
       constant?: string | undefined;
       declared?: string | undefined;
       kind: string;
@@ -104,13 +105,23 @@ export interface PathFindingV2 {
 }
 
 /** An address that is one of several: each of them can get the data, so each one is a recipient. */
-const eachHost = (f: PathFindingV2): PathFindingV2[] =>
-  f.sink.recipient.host === undefined && f.sink.recipient.hosts !== undefined
-    ? f.sink.recipient.hosts.map((host) => ({
-        ...f,
-        sink: { ...f.sink, recipient: { ...f.sink.recipient, host } },
-      }))
-    : [f];
+const eachHost = (f: PathFindingV2): PathFindingV2[] => {
+  const { host, hosts, others = [] } = f.sink.recipient;
+  const first =
+    host === undefined && hosts !== undefined
+      ? hosts.map((h) => ({ ...f.sink.recipient, host: h }))
+      : [f.sink.recipient];
+  // the kind of a call by address follows who is there, not who is at the first address
+  const kindOf = ({ kind }: (typeof others)[number]): PathFindingV2['sink']['kind'] =>
+    kind === 'ai_service' ? 'ai' : kind === 'analytics' ? 'analytics' : 'http';
+  return [
+    ...first.map((recipient) => ({ ...f, sink: { ...f.sink, recipient } })),
+    ...others.map((recipient) => ({
+      ...f,
+      sink: { ...f.sink, kind: kindOf(recipient), recipient },
+    })),
+  ];
+};
 
 /** The whole answer of a query that was not read: nobody knows its columns. */
 export const UNREAD_ANSWER = 'cały wynik zapytania SQL, którego nie udało się odczytać';
