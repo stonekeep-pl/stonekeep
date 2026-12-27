@@ -76,6 +76,15 @@ describe.each(Object.entries(ENTRIES))('%s', (_type, entry) => {
     }
   });
 
+  // A DNS server is asked for these names, and one of the network may answer.
+  it.each(['http://atrapa.test', 'http://cokolwiek.localhost', 'http://localhost.:9'])(
+    'refuses %s: only an address that never leaves this computer goes without https',
+    async (apiBase) => {
+      expect(await use({ ...entry, apiBase })).toContain('https://');
+      expect(sent).not.toHaveBeenCalled();
+    },
+  );
+
   it('a trusted host does not trust its neighbours, and is not used without https', async () => {
     const env = { STONEKEEP_TRUSTED_HOSTS: '.example,,posrednik.example' };
     expect(await use({ ...entry, apiBase: 'https://zly.example' }, env)).toContain(

@@ -46,10 +46,13 @@ instances of one plugin, give each a `name`, for example `stripe-eu`.
   `reveal()`, which the HTTP layer calls when it builds the auth header.
 - **The project cannot choose where a key goes.** The connector file comes with a cloned repository, so an
   entry may name only the provider's own address over `https` (`apiBase`, or the Auth0 `domain` under
-  `auth0.com`) or this computer (`127.0.0.1`, `[::1]`, `localhost`, `*.localhost`, `*.test`). For a custom
+  `auth0.com`) or this computer (`127.0.0.1`, `[::1]`, `localhost`). Stand-ins under `*.localhost` and `*.test`
+  need `https`: a DNS server is asked for these names, and one of the network may answer. For a custom
   Auth0 domain, a GetResponse MAX address or an own proxy, name the host outside the project:
   `STONEKEEP_TRUSTED_HOSTS=login.example.com,proxy.example.com`. Every other address is refused before a key
   is read and before any request, in a dry run too.
+  Which **account** of Auth0 or Fakturownia it is (`sklep.eu.auth0.com`, `sklep.fakturownia.pl`), the project still
+  chooses, and the key goes to that provider. In somebody else's project read `domain` before the first run.
 - Key formats are checked offline:
   - Stripe keys must be `sk_` or `rk_`, so publishable keys are refused, and live keys need opt-in.
   - Auth0 client ids are checked for shape, and static tokens must be JWT-shaped.

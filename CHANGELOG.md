@@ -1173,8 +1173,8 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   Fakturownia and `domain` of Auth0 stand in `stonekeep.connector.yaml`, which comes with a cloned repository. In 0.9.0
   and in earlier builds of 0.10.0 any address was taken, so such a file could name `env:STONEKEEP_DATABASE_URL` as the
   key and a server of its author as the address, and `delete` sent it there in a dry run already, before any question.
-  Now an entry names the provider's own address over https or this computer (`127.0.0.1`, `[::1]`, `localhost`,
-  `*.localhost`, `*.test`); another one is refused before the key is read. **What to do:** with a custom Auth0 domain, a
+  Now an entry names the provider's own address over https or this computer (`127.0.0.1`, `[::1]`, `localhost`, and
+  over https `*.localhost` and `*.test`); another one is refused before the key is read. **What to do:** with a custom Auth0 domain, a
   GetResponse MAX address or a proxy set `STONEKEEP_TRUSTED_HOSTS=login.example.com` in the environment of the person or
   the server that runs the command. Whoever ran 0.9.0 with an `apiBase` they did not write should change that key.
 - **Files of a project name only files of that project.** `datamap` and `rulesFile` in `stonekeep.config.json` may

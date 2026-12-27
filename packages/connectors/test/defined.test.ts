@@ -144,6 +144,7 @@ describe('the entry of a project', () => {
     ['the right host with a path', 'https://api.brevo.com/proxy'],
     ['the right host with a user', 'https://user@api.brevo.com'],
     ['a host that only ends like a stand-in', 'https://brevo.test.evil.example'],
+    ['a stand-in that a DNS server is asked for, without https', 'http://brevo.test'],
   ])('apiBase: %s is refused', (_, apiBase) => {
     expect(schema('brevo').safeParse({ ...base, apiBase }).success).toBe(false);
   });

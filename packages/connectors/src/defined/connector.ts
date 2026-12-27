@@ -178,9 +178,13 @@ const READABLE_ADDRESS = /^[^\s@*]+@[^\s@*]+$/;
 /** A number with at least five digits and no mask. */
 const READABLE_PHONE = /^[^*xX]*(?:\d[^*xX]*){5,}$/;
 
-/** Loopback and `.test` never lead to a provider (RFC 6761), so a stand-in may live there. */
-const isStandInHost = (host: string): boolean =>
-  host === '127.0.0.1' || host === 'localhost' || host === '[::1]' || host.endsWith('.test');
+/**
+ * Where a stand-in may live: loopback, and names under `.test`, which nobody can register (RFC 6761). A DNS
+ * server is still asked for those, and one of the network may answer, so they need https.
+ */
+const isStandIn = (url: URL): boolean =>
+  ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) ||
+  (url.protocol === 'https:' && url.hostname.endsWith('.test'));
 
 function entrySchema(d: ServiceDefinition) {
   const settings = Object.fromEntries(
@@ -219,12 +223,12 @@ function entrySchema(d: ServiceDefinition) {
       const url = new URL(base);
       const named = url.protocol === 'https:' && url.hostname === hostOf(d, entry);
       const plain = url.pathname === '/' && url.search === '' && url.username === '';
-      if (!plain || !(named || isStandInHost(url.hostname)))
+      if (!plain || !(named || isStandIn(url)))
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['apiBase'],
           message:
-            'only the host of this service over https, or a stand-in on this computer or under .test ' +
+            'only the host of this service over https, or a stand-in on this computer, or under .test over https ' +
             '(tylko adres tej usługi przez https albo atrapa na tym komputerze)',
         });
     });

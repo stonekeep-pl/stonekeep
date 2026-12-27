@@ -6,7 +6,7 @@ Najważniejsze na początek:
 
 - W usłudze opisanej przez Ciebie Stonekeep **niczego nie usuwa**. Znajduje, kopiuje i mówi, co ma zrobić człowiek. Wniosek zostaje otwarty, dopóki człowiek nie potwierdzi.
 - Stonekeep mówi wprost, że to definicja własna i niesprawdzona: w `delete` i `export` przed pracą z usługą, w tabeli możliwości, w raporcie i w kopii danych.
-- Opis nie zawiera kodu ani kluczy. Program łączy się przez `https` z adresem nazwanym w opisie. Jedyny wyjątek to atrapa na tym komputerze (`apiBase` z adresem `127.0.0.1`, `localhost` albo nazwą kończącą się na `.test`), do której wolno iść także przez `http`.
+- Opis nie zawiera kodu ani kluczy. Program łączy się przez `https` z adresem nazwanym w opisie. Jedyny wyjątek to atrapa na tym komputerze (`apiBase` z adresem `127.0.0.1` albo `localhost`), do której wolno iść także przez `http`.
 - **Własna usługa działa dopiero po zatwierdzeniu przez człowieka na tym komputerze** (krok 4). Opis i wpis przychodzą razem z repozytorium, więc sklonowany projekt sam z siebie niczego nie wyśle: Stonekeep najpierw pokazuje, dokąd pójdą zapytania, które sekrety (same nazwy) i jakie dane osoby, i pyta o zgodę.
 
 ## Krok 1: plik z opisem
@@ -271,7 +271,7 @@ saas:
     identity: { email: { column: email }, name: { column: full_name } }
 ```
 
-`apiBase` przyjmuje tylko ten komputer (`127.0.0.1`, `localhost`) albo nazwę kończącą się na `.test`. Atrapą może być dowolny serwer, na przykład kilka linii w Node, który na `GET /v1/contacts?email=...` odpowiada `{"items": [...]}` z jednym zmyślonym kontaktem. Ustaw zmienną `USLUGA_MOJ_CRM_KEY` na dowolny zmyślony tekst, zatwierdź usługę (krok 4; zmiana `apiBase` to zmiana wpisu, więc potem zatwierdzasz jeszcze raz) i uruchom `stonekeep delete --dry-run` oraz `stonekeep export --with-providers` dla osoby z atrapy. Sprawdź też odpowiedzi, których nie chcesz zobaczyć jako „nie znaleziono”: pustą listę, błąd 500 i odpowiedź w innej postaci.
+`apiBase` przyjmuje tylko ten komputer (`127.0.0.1`, `localhost`) albo, wyłącznie przez `https`, nazwę kończącą się na `.test`. Atrapą może być dowolny serwer, na przykład kilka linii w Node, który na `GET /v1/contacts?email=...` odpowiada `{"items": [...]}` z jednym zmyślonym kontaktem. Ustaw zmienną `USLUGA_MOJ_CRM_KEY` na dowolny zmyślony tekst, zatwierdź usługę (krok 4; zmiana `apiBase` to zmiana wpisu, więc potem zatwierdzasz jeszcze raz) i uruchom `stonekeep delete --dry-run` oraz `stonekeep export --with-providers` dla osoby z atrapy. Sprawdź też odpowiedzi, których nie chcesz zobaczyć jako „nie znaleziono”: pustą listę, błąd 500 i odpowiedź w innej postaci.
 
 ## Czego się spodziewać
 
