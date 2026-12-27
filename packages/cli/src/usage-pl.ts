@@ -53,6 +53,17 @@ export function unknownCommandPl(command: string, known: Iterable<string>): stri
  * What `parseArgs` of Node.js refused, in Polish. `options`: the names this command knows, without `--`.
  * A sentence of Node.js that is not known here stays as it is.
  */
+/**
+ * `--lang` of a command whose documents exist only in Polish: `pl` is what it does anyway. Any other word
+ * is refused, because ignoring it would hand over a document in a language that was not asked for.
+ */
+export function polishOnlyProblem(command: string, lang: string | undefined): string | undefined {
+  if (lang === undefined || lang === 'pl') return undefined;
+  return lang === 'en'
+    ? `stonekeep ${command} writes only in Polish: leave out --lang en`
+    : `--lang przyjmuje tu tylko pl: dokumenty z polecenia stonekeep ${command} są po polsku`;
+}
+
 export function parseProblemPl(error: unknown, options: Iterable<string>): string {
   const message = errorMessage(error);
   const { code } = (error ?? {}) as { code?: string };

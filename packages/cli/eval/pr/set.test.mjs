@@ -32,7 +32,7 @@ test('100 and 40 safe changes, 40 and 22 violations, no family in two parts', ()
   assert.deepEqual(
     ['ukryte', 'ukryte-heldout'].map((part) => [count(part, true), count(part, false)]),
     [
-      [28, 28],
+      [32, 33],
       [34, 35],
     ],
   );

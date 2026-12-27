@@ -8,7 +8,7 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { StonekeepError, dateInZone, errorMessage, printableText } from '@stonekeep/core';
 import { settledLanguage, typed, unexpected } from './hint.js';
-import { parseProblemPl } from './usage-pl.js';
+import { parseProblemPl, polishOnlyProblem } from './usage-pl.js';
 import type { Io } from './index.js';
 import { resultProblem, saveResult } from './save-result.js';
 import { collect, isMissing } from './stats/model.js';
@@ -53,6 +53,7 @@ const OPTIONS = {
   'limit-czasu': { type: 'string', default: '600' },
   przeglady: { type: 'string', default: 'stonekeep-przeglady' },
   wnioski: { type: 'string', default: 'stonekeep-wnioski' },
+  lang: { type: 'string' },
   help: { type: 'boolean', short: 'h', default: false },
 } as const;
 
@@ -85,6 +86,8 @@ export async function runStatisticsCommand(args: readonly string[], io: Io): Pro
     io.stdout(typed(HELP, io.env));
     return 0;
   }
+  const language = polishOnlyProblem('statystyki', values.lang);
+  if (language !== undefined) return fail(language);
   const number = (name: 'miesiace' | 'zmiany' | 'limit-czasu', min: number, max: number) => {
     const given = values[name] ?? '';
     const n = Number(given);

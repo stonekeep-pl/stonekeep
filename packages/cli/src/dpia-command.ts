@@ -33,6 +33,7 @@ import {
 } from '@stonekeep/core';
 import { runGuide } from './dpia-guide.js';
 import type { Io } from './index.js';
+import { parseProblemPl, polishOnlyProblem } from './usage-pl.js';
 
 const HELP = `stonekeep dpia: czy ocena skutków jest potrzebna, analiza ryzyka i ocena skutków dla ochrony danych (art. 35 RODO)
 
@@ -147,6 +148,7 @@ const OPTIONS = {
   format: { type: 'string' },
   out: { type: 'string', short: 'o' },
   json: { type: 'boolean', default: false },
+  lang: { type: 'string' },
   help: { type: 'boolean', short: 'h', default: false },
 } as const;
 
@@ -1077,7 +1079,7 @@ export async function runDpiaCommand(
   try {
     parsed = parse(argv);
   } catch (error) {
-    io.stderr(`error: ${errorMessage(error)}\n\n${HELP}`);
+    io.stderr(`error: ${parseProblemPl(error, Object.keys(OPTIONS))}\n\n${HELP}`);
     return 2;
   }
   const { values, positionals, tokens } = parsed;
@@ -1085,6 +1087,11 @@ export async function runDpiaCommand(
   if (values.help || sub === 'help') {
     io.stdout(HELP);
     return 0;
+  }
+  const language = polishOnlyProblem('dpia', values.lang);
+  if (language !== undefined) {
+    io.stderr(`error: ${language}\n`);
+    return 2;
   }
   try {
     const now =

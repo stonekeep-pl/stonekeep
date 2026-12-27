@@ -29,7 +29,13 @@ const NEVER_REACHED: Readonly<Record<string, readonly string[]>> = {
   copy: ['::regclass'],
   // The cheap look of `LIKE ANY` before a phone is compared: MySQL and MariaDB compare every row instead.
   places: ['::text'],
+  // Not SQL: the name `file::memory:`, which SQLite gives to a database without a file.
+  sqlite: ['::memory'],
+  // The shared `count(*)::text` is found here, to be turned round.
+  'sqlite-sql': ['::text'],
 };
+/** Speaks to SQLite alone. Its words are not PostgreSQL's either, so these are looked through as well. */
+const SQLITE = ['sqlite', 'sqlite-catalog', 'sqlite-sql', 'sqlite-triggers'];
 /** No statement in them. */
 const NO_SQL = [
   ...['built-text', 'bundle', 'commit', 'config', 'context', 'graph', 'index', 'password-key'],
@@ -51,12 +57,17 @@ describe('SQL in the shared files of the engine', () => {
     const there = readdirSync(folder)
       .filter((f) => f.endsWith('.ts') && !f.startsWith('mysql'))
       .map((f) => f.slice(0, -3));
-    expect([...SHARED, ...OWN_WORDS, ...NO_SQL].sort()).toEqual(there.sort());
+    expect([...SHARED, ...OWN_WORDS, ...SQLITE, ...NO_SQL].sort()).toEqual(there.sort());
   });
 
-  it.each([...SHARED, ...NO_SQL])('%s.ts has nothing that only PostgreSQL understands', (file) => {
-    expect(foreign(readFileSync(`${folder}${file}.ts`, 'utf8'))).toEqual(NEVER_REACHED[file] ?? []);
-  });
+  it.each([...SHARED, ...SQLITE, ...NO_SQL])(
+    '%s.ts has nothing that only PostgreSQL understands',
+    (file) => {
+      expect(foreign(readFileSync(`${folder}${file}.ts`, 'utf8'))).toEqual(
+        NEVER_REACHED[file] ?? [],
+      );
+    },
+  );
 
   it('would have found the statement that ended every run', () => {
     const line = 'SELECT 1 FROM t WHERE btrim("precision"::text) = ANY ($1::text[]) LIMIT 1';

@@ -38,6 +38,7 @@ import {
 } from '@stonekeep/core';
 import { runAuditGuide } from './audyt-guide.js';
 import type { Io } from './index.js';
+import { parseProblemPl, polishOnlyProblem } from './usage-pl.js';
 
 const HELP = `stonekeep audyt: audyt ochrony danych w małej firmie, punkt po punkcie
 
@@ -134,6 +135,7 @@ const OPTIONS = {
   format: { type: 'string' },
   out: { type: 'string', short: 'o' },
   json: { type: 'boolean', default: false },
+  lang: { type: 'string' },
   help: { type: 'boolean', short: 'h', default: false },
 } as const;
 
@@ -876,7 +878,7 @@ export async function runAuditCommand(
   try {
     parsed = parse(argv);
   } catch (error) {
-    io.stderr(`error: ${errorMessage(error)}\n\n${HELP}`);
+    io.stderr(`error: ${parseProblemPl(error, Object.keys(OPTIONS))}\n\n${HELP}`);
     return 2;
   }
   const { values, positionals } = parsed;
@@ -884,6 +886,11 @@ export async function runAuditCommand(
   if (values.help || sub === 'help') {
     io.stdout(HELP);
     return 0;
+  }
+  const language = polishOnlyProblem('audyt', values.lang);
+  if (language !== undefined) {
+    io.stderr(`error: ${language}\n`);
+    return 2;
   }
   try {
     const now =

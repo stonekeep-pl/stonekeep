@@ -35,8 +35,10 @@ const OURS = ['core', 'connectors', 'ai', 'cli'];
 const ALSO_PUBLISHED = ['mcp', 'react'];
 const LIBRARIES = ['fflate', 'yaml', 'zod'];
 /** Half of it is zod, yaml and fflate. A limit against surprises, not a promise: raised from 10 for 0.10.0,
- * which brought the analysis of code, reports, retention, the panel, two providers and two databases. */
-const MAX_MB = 12;
+ * which brought the analysis of code, reports, retention, the panel, two providers and two databases, and
+ * from 12 for the version after it: Python, the impact assessment, the audit, statistics, SQLite, MongoDB
+ * and sixteen services. */
+const MAX_MB = 14;
 const windows = process.platform === 'win32';
 
 const say = (text) => process.stdout.write(`${text}\n`);

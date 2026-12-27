@@ -124,6 +124,14 @@ const SENTENCES: readonly (readonly [RegExp, (...parts: string[]) => string])[] 
     /^Could not parse (.+?): it has syntax errors, so its fields were not read$/,
     (f) => `${f}: błędy składni, więc pól nie odczytano`,
   ],
+  [
+    /^Could not parse (.+?): it has syntax errors, so its columns were not read$/,
+    (f) => `${f}: błędy składni, więc kolumn z tego pliku nie odczytano`,
+  ],
+  [
+    /^Could not parse (.+?): it is nested too deep, so its schemas were not read$/,
+    (f) => `${f}: zbyt głęboko zagnieżdżony kod, więc schematów z tego pliku nie odczytano`,
+  ],
   [/^Could not parse (.+)$/, (f) => `${f}: nie udało się odczytać pliku`],
   [
     /^Skipped (.+?): larger than (\d+) bytes, and (it has the marks of a schema|the data map has fields from it)\. Split it, or list it under "exclude" if it holds no schema$/,

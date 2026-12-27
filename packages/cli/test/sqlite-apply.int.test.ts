@@ -289,21 +289,25 @@ describe.each(DRIVERS)('stonekeep delete --apply on an SQLite file, %s', (sqlite
     expect(count(file, 'users', 'id = 1')).toBe(0);
   });
 
-  it('a file this user may not change: said, and not a byte of it is different', async () => {
-    const { dir, file } = project();
-    const plan = await code(dir, file);
-    const before = bytes(file);
-    chmodSync(file, 0o444);
-    try {
-      const r = await run(dir, ['delete', '--subject', '1', '--apply', '--plan', plan], file);
-      expect(r.code).not.toBe(EXIT_OK);
-      expect(r.stdout).not.toMatch(CARRIED_OUT);
-      expect(`${r.stdout}${r.stderr}`).toMatch(/SQLITE_READONLY|SQLITE_CANTOPEN/);
-      expect(bytes(file)).toBe(before);
-    } finally {
-      chmodSync(file, 0o644);
-    }
-  });
+  // root writes to a file without the right to write, so for root there is no such file
+  it.skipIf(process.getuid?.() === 0)(
+    'a file this user may not change: said, and not a byte of it is different',
+    async () => {
+      const { dir, file } = project();
+      const plan = await code(dir, file);
+      const before = bytes(file);
+      chmodSync(file, 0o444);
+      try {
+        const r = await run(dir, ['delete', '--subject', '1', '--apply', '--plan', plan], file);
+        expect(r.code).not.toBe(EXIT_OK);
+        expect(r.stdout).not.toMatch(CARRIED_OUT);
+        expect(`${r.stdout}${r.stderr}`).toMatch(/SQLITE_READONLY|SQLITE_CANTOPEN/);
+        expect(bytes(file)).toBe(before);
+      } finally {
+        chmodSync(file, 0o644);
+      }
+    },
+  );
 
   it('macOS and every other system nobody checked: refused before the file is opened, and the plan still works', async () => {
     const { dir, file } = project();
