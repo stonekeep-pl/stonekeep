@@ -262,6 +262,12 @@ code {
   font-weight: 600;
   line-height: 2.45rem;
 }
+/* why something of hers stays, and who answers for it */
+.kto-tak {
+  clear: both;
+  padding: 0 0 0.35rem;
+  color: var(--tusz-2);
+}
 .widoki {
   display: flex;
   justify-content: flex-end;

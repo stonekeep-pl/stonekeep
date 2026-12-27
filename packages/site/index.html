@@ -90,14 +90,15 @@
           <input type="radio" name="widok" id="w-po" />
           <input type="radio" name="widok" id="w-roznice" checked />
           <p class="widac">
-            <span class="tylko-przed">Anna i Bogdan są w bazie.</span><span class="tylko-po">Anna zniknęła. Bogdan został.</span
-            ><span class="tylko-roznice">Anna zniknęła. Bogdan został.</span>
+            <span class="tylko-przed">Anna jest w bazie.</span><span class="tylko-po">Anna zniknęła. Została jej faktura.</span
+            ><span class="tylko-roznice">Anna zniknęła. Została jej faktura.</span>
           </p>
           <div class="widoki">
             <label for="w-przed">Przed usunięciem <b>26</b></label>
             <label for="w-po">Po usunięciu <b>15</b></label>
-            <label for="w-roznice">Różnice <b>13</b></label>
+            <label for="w-roznice">Co się zmieniło</label>
           </div>
+          <p class="kto-tak">Tak zapisano w zasadach sklepu, a podstawę potwierdziła główna księgowa. Dane Bogdana i Celiny zostały.</p>
           <table class="baza">
             <caption class="sr">Wszystkie wiersze bazy sklepu, ułożone według osób, i co się z nimi stało</caption>
             <colgroup><col class="k-s" /><col class="k-t" /><col class="k-n" /><col /><col class="k-st" /></colgroup>
@@ -105,7 +106,7 @@
               <tr><td class="s"></td><th scope="col">Tabela</th><th scope="col" class="n">Nr</th><th scope="col">Zawartość wiersza</th><th scope="col">Co się stało</th></tr>
             </thead>
               <tbody id="w-anna">
-                <tr class="g"><th colspan="3" scope="rowgroup">Anna Kalina</th><td class="ile" colspan="2"><span class="tylko-przed">14 wierszy</span><span class="tylko-po">zostały 3 z 14</span><span class="tylko-roznice">usunięto 11, zmieniono 1</span></td></tr>
+                <tr class="g"><th colspan="3" scope="rowgroup">Anna Kalina</th><td class="ile" colspan="2"><span class="tylko-przed">14 wierszy</span><span class="tylko-po">została faktura</span><span class="tylko-roznice">usunięto 11, zostaje 3</span></td></tr>
                 <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span>users</span></th><td class="n"><span>1</span></td><td class="w"><span>Anna Kalina · anna.kalina@poczta.example · +48 000 100 200 · 198.51.100.23</span></td><td class="st"><span>usunięto</span></td></tr>
                 <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span>addresses</span></th><td class="n"><span>1</span></td><td class="w"><span>ul. Lipowa 7 · 00-000 · Lipowo</span></td><td class="st"><span>usunięto</span></td></tr>
                 <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span>orders</span></th><td class="n"><span>10</span></td><td class="w"><span>2500 · 2024-04-01</span></td><td class="st"><span>usunięto</span></td></tr>
@@ -117,9 +118,9 @@
                 <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span>login_events</span></th><td class="n"><span>2</span></td><td class="w"><span>anna.kalina@poczta.example · 198.51.100.24 · 2024-05-02</span></td><td class="st"><span>usunięto</span></td></tr>
                 <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span>support_tickets</span></th><td class="n"><span>1</span></td><td class="w"><span>… +48 000 100 200 w sprawie paczki</span></td><td class="st"><span>usunięto</span></td></tr>
                 <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span>support_tickets</span></th><td class="n"><span>2</span></td><td class="w"><span>Czy kubek jest jeszcze w sklepie?</span></td><td class="st"><span>usunięto</span></td></tr>
-                <tr class="z"><td class="s" aria-hidden="true"><span>±</span></td><th scope="row"><span>invoices</span></th><td class="n"><span>100</span></td><td class="w"><span>Anna Kalina · <del>anna.kalina@poczta.example</del> <ins>bez e-maila</ins> · 2500 · 2024-04-01</span></td><td class="st"><span>zmieniono</span></td></tr>
-                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span>invoice_lines</span></th><td class="n"><span>1</span></td><td class="w"><span>Herbata lipowa x2 · 2000</span></td><td class="st"><span>bez zmian</span></td></tr>
-                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span>invoice_lines</span></th><td class="n"><span>2</span></td><td class="w"><span>Kubek · 500</span></td><td class="st"><span>bez zmian</span></td></tr>
+                <tr class="z"><td class="s" aria-hidden="true"><span>±</span></td><th scope="row"><span>invoices</span></th><td class="n"><span>100</span></td><td class="w"><span>Anna Kalina · <del>anna.kalina@poczta.example</del> <ins>bez e-maila</ins> · 2500 · 2024-04-01</span></td><td class="st"><span>zostaje: faktura</span></td></tr>
+                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span>invoice_lines</span></th><td class="n"><span>1</span></td><td class="w"><span>Herbata lipowa x2 · 2000</span></td><td class="st"><span>zostaje: faktura</span></td></tr>
+                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span>invoice_lines</span></th><td class="n"><span>2</span></td><td class="w"><span>Kubek · 500</span></td><td class="st"><span>zostaje: faktura</span></td></tr>
               </tbody>
               <tbody id="w-bogdan">
                 <tr class="g"><th colspan="3" scope="rowgroup">Bogdan Sosna</th><td class="ile" colspan="2"><span class="tylko-przed">6 wierszy</span><span class="tylko-po">zostało 6 z 6</span><span class="tylko-roznice">usunięto 0, zmieniono 1</span></td></tr>
@@ -146,7 +147,7 @@
           <p class="stan-dolny" role="status">
             <span class="tylko-przed"><b>26 wierszy</b> w 9 tabelach</span>
             <span class="tylko-po"><b>15 wierszy.</b> Puste linie to miejsca po Annie</span>
-            <span class="tylko-roznice"><b>11 usunięto, 2 zmieniono, 13 bez zmian</b></span>
+            <span class="tylko-roznice"><b>11 wierszy usunięto, w 2 zmieniono część danych.</b> Reszta bez zmian</span>
             <span>Baza sklepu odtworzona z kopii. Prawdziwy PostgreSQL, wymyślone osoby. Długie wiersze skrócono.</span>
           </p>
         </fieldset>
