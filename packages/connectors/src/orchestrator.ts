@@ -340,6 +340,8 @@ const UNSUPPORTED_PL: Readonly<Record<UnsupportedReason, string>> = {
     'wyzwalacz zapisuje do widoku, do tabeli bez transakcji albo do miejsca, którego to konto nie widzi. Co dzieje się dalej, tego program nie sprawdzi, a wycofanie tego nie cofnie, więc zatwierdzenie wyzwalacza tu nie pomaga. Zmień wyzwalacz albo wyłącz go na czas usuwania',
   sqlite_table:
     'tej tabeli pliku SQLite program nie zmieni: to tabela wirtualna albo jej tabela pomocnicza, tabela bez klucza i bez rowid albo tabela z kluczem obcym, którego SQLite nie umie sprawdzić',
+  sqlite_trigger_virtual:
+    'wyzwalacz tej tabeli zapisuje do tabeli wirtualnej, na przykład do indeksu pełnotekstowego (FTS), który aplikacja sama utrzymuje wyzwalaczami. Tego, co moduł takiej tabeli zmienia we własnych tabelach, program nie policzy, więc każda zmiana skończyłaby się wycofaniem. Tych wierszy program tu nie zmieni: usuń je narzędziem aplikacji',
   sqlite_collation:
     'klucz obcy tej tabeli porównuje teksty według reguły (COLLATE), której program nie zna, więc nie policzy, których wierszy SQLite sam by dosięgnął. Zna BINARY, NOCASE i RTRIM',
 };

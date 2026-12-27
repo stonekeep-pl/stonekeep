@@ -191,6 +191,7 @@ What the write path does, and the test that shows it (each on both drivers):
 | `CHECK` and `UNIQUE` on new values                                                 | Values pass, or the column is left out before anything is written and named as staying                                                                                                                                                                                                                                                                                                                                                                            |
 | A table SQLite cannot check, a virtual table, a file whose SQL names our functions | Refused before the first change                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | A key whose parent column is `COLLATE NOCASE` or `RTRIM`                           | SQLite follows a key by the collation of the parent column: under `Bogna` the order `BOGNA` goes with a cascade too. Such rows are counted with SQLite's own comparison, for her rows only, and the plan refuses with `collation_key` and their number until a person has written the value the same way. NOCASE folds ASCII letters only (`żaneta` is not under `Żaneta`), RTRIM only spaces at the end. A collation of the application: refused with the reason |
+| A trigger that writes into a virtual table (a full-text index kept in step)        | The plan refuses with `sqlite_trigger_virtual` in both modes, and the real run changes nothing; a trigger that only has the name inside a longer one is not refused for it                                                                                                                                                                                                                                                                                        |
 | Another writer, held off in another process                                        | `SQLITE_BUSY` after `lockTimeoutMs`, nothing changed                                                                                                                                                                                                                                                                                                                                                                                                              |
 | A row added between the plan a person saw and the real run                         | `plan_changed`, rolled back                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
@@ -219,6 +220,19 @@ opened for writing in a read run, a failed COMMIT taken for success.
   or moves them, and plans again. The branch for a collation that this program does not know inside the gate
   (`sqlite_collation`) is not reached by any test: with such a file SQLite fails earlier, on the first
   comparison, and the run ends with the sentence about a collation of the application.
+- **A full-text table that the shop keeps in step by triggers: no deletion and no anonymization there.** A
+  trigger of a table of the plan that writes into a virtual table (FTS5 and the like) lets the module of that
+  table change rows in tables of its own. No count here follows them, so every such run would end with a
+  rollback. The plan says so already, as a refusal (`sqlite_trigger_virtual`), and does not only name the
+  trigger; the real run is refused before the first change. Her text stays in that index until the
+  application removes it. The trigger is recognised by the name of a virtual table, or of a table behind
+  one, in its text after `BEGIN`: a trigger that reaches such a table only through a view is not
+  recognised, and its run ends with the rollback as before.
+- **A WAL file in a folder where this user cannot write cannot be planned.** To read a file in WAL mode
+  SQLite needs the `-shm` file beside it and makes it when it is missing. Where it may not, even a
+  read-only connection fails (`SQLITE_READONLY` or `SQLITE_CANTOPEN`), and so do `discover`, the plan and
+  the copy. The program says so and changes nothing; it works from an account that may write in the folder,
+  or on a copy of the file together with its `-wal`. Not tested here: Windows has no such folder for a test.
 - `recursive_triggers` is OFF in our connection, the default of SQLite. An application that turns it on
   would see a trigger chain go further than we do. Either way a change outside the plan ends with a
   rollback.

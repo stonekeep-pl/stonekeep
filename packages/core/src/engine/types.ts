@@ -568,7 +568,13 @@ export type UnsupportedReason =
   /** SQLite: a virtual table or a table behind one, a table whose rows cannot be told apart, or a broken key. */
   | 'sqlite_table'
   /** SQLite: a foreign key compares by a collation this program does not know (not BINARY, NOCASE or RTRIM). */
-  | 'sqlite_collation';
+  | 'sqlite_collation'
+  /**
+   * SQLite: a trigger of a table of the plan writes into a virtual table, as a shop does that keeps a full-text
+   * index in step by triggers. The module changes rows in tables of its own that no count follows, so every
+   * such run would end with a rollback.
+   */
+  | 'sqlite_trigger_virtual';
 export type ScopeCause =
   /** ON DELETE CASCADE into a table the plan does not name. Refused. */
   | 'cascade_outside_plan'

@@ -844,6 +844,53 @@ describe.each(DRIVERS)('SQLite write path on %s (behind the refusal)', (driver) 
     });
   });
 
+  describe('a full-text index that the shop keeps in step by triggers', () => {
+    const FTS = `${SKLEP}
+      CREATE VIRTUAL TABLE szukaj USING fts5(email);
+      INSERT INTO szukaj (rowid, email) SELECT id, email FROM klienci;
+      CREATE TRIGGER klienci_ad AFTER DELETE ON klienci
+      BEGIN DELETE FROM szukaj WHERE rowid = old.id; END;
+      CREATE TRIGGER klienci_au AFTER UPDATE ON klienci
+      BEGIN UPDATE "Szukaj" SET email = new.email WHERE rowid = old.id; END;`;
+
+    // Catches: a plan that names the trigger and lets a person believe the run will work. The module of the
+    // index changes rows in its own tables, the count never agrees, and every run was taken back at the end.
+    // The plan says so before anything is tried.
+    it.each(['delete', 'anonymize'] as const)(
+      '%s: the plan already says that the run would be taken back, and the real run changes nothing',
+      async (mode) => {
+        const file = newFile(FTS);
+        const before = snapshot(file);
+        const seen = await connector(file, driver, { ...sklep(), writes: false }).delete('7', mode);
+        expect(seen.refusals).toContainEqual({
+          table: 'klienci',
+          cause: 'not_supported',
+          rows: null,
+          why: 'sqlite_trigger_virtual',
+        });
+        const f = await failure(apply(file, '7', mode));
+        expect(f.stop).toBe('scope_refused');
+        expect(f.text).toMatch(/sqlite_trigger_virtual/);
+        expect(snapshot(file)).toEqual(before);
+      },
+    );
+
+    // Catches: a refusal for every trigger. One that writes into a plain table is counted as before, and one
+    // whose text only holds the name inside a longer word is not taken for a writer of the index.
+    it('a trigger that only has the name of the index inside a longer name is not refused for it', async () => {
+      const file = newFile(`${SKLEP}
+        CREATE VIRTUAL TABLE szukaj USING fts5(email);
+        CREATE TABLE szukaj_dziennik (id INTEGER PRIMARY KEY, co TEXT);
+        CREATE TRIGGER klienci_ad AFTER DELETE ON klienci
+        BEGIN INSERT INTO szukaj_dziennik (co) VALUES ('usunieto'); END;`);
+      const seen = await connector(file, driver, { ...sklep(), writes: false }).delete(
+        '7',
+        'delete',
+      );
+      expect((seen.refusals ?? []).filter((r) => r.why === 'sqlite_trigger_virtual')).toEqual([]);
+    });
+  });
+
   describe('another writer', () => {
     const quick = {
       ...sklep(),

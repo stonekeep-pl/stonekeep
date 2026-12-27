@@ -98,6 +98,9 @@ const CONSTRAINTS: Readonly<Record<number, string>> = {
  * where SQLite itself names one. The text of SQLite is not kept: `RAISE(ABORT, …)` of a trigger puts whatever
  * the file says into it.
  */
+/** SQLite compares the names of tables without the case of ASCII letters. */
+const fold = (name: string): string => name.replace(/[A-Z]/g, (c) => c.toLowerCase());
+
 export function sqliteError(error: unknown): Error {
   if (error instanceof StonekeepError) return error;
   const {
@@ -621,6 +624,33 @@ export class SqliteConnector extends PostgresConnector {
     ];
     if (run.changing.size > 0 && texts.some((sql) => own.test(sql))) no(run.config.subject.table);
     for (const one of await this.byCollation(client, world)) out.push(one);
+    // A trigger that keeps a virtual table in step, as a shop does with its full-text index. The module of that
+    // table moves rows in tables of its own, so the count after the run can never agree with the plan: the plan
+    // says already that the run would be taken back, and does not only name the trigger.
+    const virtual = [...world.tables.values()]
+      .filter((t) => t.kind === 'virtual' || t.kind === 'shadow')
+      .map((t) => fold(t.name));
+    const names = (sql: string): boolean => {
+      const body = fold(sql.slice(sql.search(/\bbegin\b/i)));
+      return virtual.some((name) => {
+        for (let at = body.indexOf(name); at >= 0; at = body.indexOf(name, at + 1)) {
+          const around = `${body[at - 1] ?? ' '}${body[at + name.length] ?? ' '}`;
+          if (!/[\p{L}\p{N}_$]/u.test(around)) return true;
+        }
+        return false;
+      });
+    };
+    for (const trigger of world.triggers) {
+      const fires = trigger.onUpdate || (run.mode === 'delete' && trigger.onDelete);
+      if (!fires || !run.changing.has(trigger.table) || !names(trigger.sql)) continue;
+      if (!out.some((f) => f.table === trigger.table && f.why === 'sqlite_trigger_virtual'))
+        out.push({
+          table: trigger.table,
+          cause: 'not_supported',
+          rows: null,
+          why: 'sqlite_trigger_virtual',
+        });
+    }
     return out;
   }
 
