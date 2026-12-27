@@ -21,13 +21,15 @@ import {
   type ReviewResult,
   type ReviewSnapshot,
 } from '@stonekeep/core';
-import { checkText, plainName, sensitiveKind, type ReportLabels } from './build.js';
+import { checkText, issuedBy, plainName, sensitiveKind, type ReportLabels } from './build.js';
 import { commitLabel, type ReportContext } from './context.js';
 import { REPORT_VERSION, type ChangeReport, type ChangedField } from './types.js';
 
 export interface ChangeReportInput {
   /** Name of the business, as typed. */
   client: string;
+  /** Who makes the report: firm, role, contact. */
+  issuer?: string | undefined;
   project: string;
   /** Number of the change where the team keeps it, e.g. `PR-12`. */
   reference?: string | undefined;
@@ -131,6 +133,7 @@ export function buildChangeReport(input: ChangeReportInput): ChangeReport {
     simulation: input.demonstration === true,
     title: 'Co zmieniło się w danych osobowych',
     client: client.trim(),
+    ...issuedBy(input.issuer),
     project: project.trim(),
     reference: reference?.trim() || null,
     createdOn: today,

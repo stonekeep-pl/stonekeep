@@ -587,6 +587,7 @@ export async function compareRevisions(root: string, options: CompareOptions): P
       .sort(),
     unread,
     network: code.network,
+    isNewLine: (file: string, line: number) => code.newLines.has(`${file}:${line}`),
     recognised: Object.fromEntries(
       Object.entries(checked.reasons).map(([id, r]) => [id, because(r, 'pl')]),
     ),
@@ -844,6 +845,8 @@ interface CodeResult {
   network: NetworkCall[];
   /** Settings of both versions; empty when the project has no section `flows`. */
   settings: CodeSettings[];
+  /** `file:line` of the code that this change wrote. */
+  newLines: ReadonlySet<string>;
   /** Files of this version that the analysis skipped. */
   skipped: ReadonlySet<string>;
   /** Those of them that it did not get to, or not to the end of. */
@@ -874,6 +877,7 @@ async function codeTransfers(
     unchecked: [],
     network: [],
     settings: [],
+    newLines: new Set(),
     skipped: new Set(),
     unfinished: new Set(),
     broken: new Set(),
@@ -1195,10 +1199,11 @@ async function codeTransfers(
         [unread, unfinished].forEach((m) => m.now.add(f.path));
       return text;
     });
+    const textsBefore = changed
+      .filter((f) => isScript(f.movedFrom ?? f.path))
+      .flatMap((f) => textOf(folder, f.movedFrom ?? f.path));
     const network = await changedNetworkCalls(
-      changed
-        .filter((f) => isScript(f.movedFrom ?? f.path))
-        .flatMap((f) => textOf(folder, f.movedFrom ?? f.path)),
+      textsBefore,
       texts,
       different.map((s) => s.flows),
       map,
@@ -1252,6 +1257,7 @@ async function codeTransfers(
         ...elsewhere.values(),
       ],
       settings: different,
+      newLines: linesWritten(textsBefore, texts, nameNow),
       skipped: unread.now,
       unfinished: unfinished.now,
       broken: new Set([...broken, ...network.unreadable]),
@@ -1287,6 +1293,27 @@ async function codeTransfers(
   } finally {
     if (temp !== undefined) removeTemporary(temp);
   }
+}
+
+/** Lines that the earlier text of the same file did not have, as often as they stand there more. */
+function linesWritten(
+  before: readonly { path: string; text: string }[],
+  now: readonly { path: string; text: string }[],
+  nameNow: ReadonlyMap<string, string>,
+): Set<string> {
+  const out = new Set<string>();
+  const was = new Map(before.map((f) => [nameNow.get(f.path) ?? f.path, f.text]));
+  for (const { path, text } of now) {
+    const left = new Map<string, number>();
+    for (const l of (was.get(path) ?? '').split('\n'))
+      left.set(l.trim(), (left.get(l.trim()) ?? 0) + 1);
+    text.split('\n').forEach((l, n) => {
+      const known = left.get(l.trim()) ?? 0;
+      if (known > 0) left.set(l.trim(), known - 1);
+      else out.add(`${path}:${n + 1}`);
+    });
+  }
+  return out;
 }
 
 /** Names of own addresses that frameworks use: nobody else is behind them. */

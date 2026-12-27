@@ -24,6 +24,8 @@ export interface ClientItem {
   /** Where, in words the client knows: `sklep`, `PayU`. */
   system: string;
   status: ItemStatus;
+  /** With `done`: the system was checked and held nothing of this person, so nothing had to be done. */
+  nothing?: true | undefined;
   /** With `to_complete`: nobody knows what happened here, e.g. the run left this step out. */
   unknown?: true | undefined;
   /** One sentence: what happened or what is missing. */
@@ -40,6 +42,8 @@ export interface ClientReport {
   title: string;
   /** Name of the business as the user typed it. */
   client: string;
+  /** Who made the report: firm, role, contact, as typed. Missing: the page says that nobody is named. */
+  issuer?: string | undefined;
   project: string;
   caseNumber: string;
   createdOn: string;
@@ -123,6 +127,8 @@ export interface ChangeReport {
   simulation: boolean;
   title: string;
   client: string;
+  /** As in `ClientReport`. */
+  issuer?: string | undefined;
   project: string;
   /** Number of the change where the team keeps it, e.g. `PR-12`. */
   reference: string | null;

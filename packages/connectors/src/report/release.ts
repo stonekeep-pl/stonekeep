@@ -29,7 +29,7 @@ import {
   type FieldPolicy,
   type ReviewSnapshot,
 } from '@stonekeep/core';
-import { checkText, plainName, type ReportLabels } from './build.js';
+import { checkText, plainName, type ReportLabels, issuedBy } from './build.js';
 import { REPORT_VERSION } from './types.js';
 
 export const ANSWERS = ['purpose', 'owner', 'recipients', 'retention', 'noticeReview'] as const;
@@ -60,6 +60,8 @@ export interface ReleaseReport {
   simulation: boolean;
   title: string;
   client: string;
+  /** Who made the report: firm, role, contact, as typed. */
+  issuer?: string | undefined;
   project: string;
   createdOn: string;
   from: { label: string; on: string | null };
@@ -68,6 +70,11 @@ export interface ReleaseReport {
   fromKey: string;
   scopeKey: string;
   state: 'incomplete' | 'stopped' | 'to_decide' | 'settled' | 'no_change';
+  /**
+   * Why the version is stopped. `rule`: a rule that stood in the earlier version, so it was agreed. Anything else
+   * is named in `reasons`: an agency must not read in its own report that it broke what nobody agreed.
+   */
+  stoppedBy?: { rule: boolean; reasons: string[] } | undefined;
   gaps: string[];
   /** The earlier version had no data map, see `comparedWith` of `ChangeReview`. */
   firstList?: 'schema' | 'list' | undefined;
@@ -83,13 +90,20 @@ export interface ReleaseReport {
     appeared: string[];
   } | null;
   /** `files`: of `new`, the files that this version changed and nobody has read. */
-  /** `open`: places where something goes out and nobody knows what. */
-  notChecked: { new: number; files: number; open: number; sentences: string[] };
+  /** `open`: places where something goes out and nobody knows what. `old`: what an earlier version left open. */
+  notChecked: {
+    new: number;
+    old?: number | undefined;
+    files: number;
+    open: number;
+    sentences: string[];
+  };
   next: { who: string; what: string }[];
 }
 
 export interface ReleaseReportInput {
   client: string;
+  issuer?: string | undefined;
   project: string;
   /** YYYY-MM-DD */
   today: string;
@@ -667,6 +681,7 @@ export function buildReleaseReport(input: ReleaseReportInput): {
       simulation: input.demonstration === true,
       title: 'Dane osobowe w nowej wersji',
       client,
+      ...issuedBy(input.issuer),
       project,
       createdOn: today,
       from: input.from,
@@ -674,6 +689,7 @@ export function buildReleaseReport(input: ReleaseReportInput): {
       fromKey,
       scopeKey,
       state,
+      ...(state === 'stopped' && { stoppedBy: whoStopped(review) }),
       gaps,
       ...(review.comparedWith.firstMap && { firstList: review.comparedWith.firstMap }),
       entries: list,
@@ -688,6 +704,7 @@ export function buildReleaseReport(input: ReleaseReportInput): {
       since: since ?? null,
       notChecked: {
         new: count('file') + count('field') + count('table') + unread.length,
+        old: old.filter((u) => ['file', 'field', 'table'].includes(u.kind)).length,
         files: unread.length,
         open: openPlaces,
         sentences,
@@ -703,6 +720,35 @@ export function buildReleaseReport(input: ReleaseReportInput): {
         : [{ no, item }],
     ),
   };
+}
+
+/** Kinds that the program stops by itself, whatever the rules of the client say. */
+const OWN_STOP: ReadonlySet<ChangeKind> = new Set([
+  'unmapped-field',
+  'control-changed',
+  'open-question',
+]);
+function whoStopped(review: ChangeReview): NonNullable<ReleaseReport['stoppedBy']> {
+  const stopped = review.items.filter((i) => i.decision === 'block');
+  const isOwnPolicy = (because: string): boolean => because.startsWith('stonekeep.policy.yaml:');
+  const byRule = (i: ChangeItem, v: ChangeItem['accepted']): boolean =>
+    v.decision === 'block' && v.grave !== true && !isOwnPolicy(v.because) && !OWN_STOP.has(i.kind);
+  const isAgreed = (i: ChangeItem): boolean =>
+    review.policy.accepted !== null && byRule(i, i.accepted);
+  const reasons = stopped
+    .filter((i) => !isAgreed(i))
+    .map((i) =>
+      i.kind === 'unmapped-field'
+        ? 'w programie są dane, których nie ma jeszcze w spisie'
+        : i.kind === 'control-changed'
+          ? 'zmieniono zasady kontroli'
+          : [i.accepted, i.proposed].some((v) => v.decision === 'block' && v.grave === true)
+            ? 'dane szczególnie wrażliwe (np. PESEL, zdrowie, finanse) mogą trafić do nowego odbiorcy, a nikt nie zapisał na to decyzji'
+            : isOwnPolicy(i.because)
+              ? 'nie spełniono warunku, który zespół zapisał w projekcie'
+              : 'zatrzymuje ją zasada, którą dodano dopiero w tej wersji',
+    );
+  return { rule: stopped.some(isAgreed), reasons: [...new Set(reasons)] };
 }
 
 const NOT_KNOWN = 'odbiorca nieustalony';

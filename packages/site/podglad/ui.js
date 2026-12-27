@@ -314,7 +314,7 @@ function zmianyJako(z) {
     'div',
     el(
       'h3',
-      ile === 0 ? 'Spis pól jest taki jak w zapisanej mapie' : `Zmiany od zapisanej mapy: ${ile}`,
+      ile === 0 ? 'Spis pól jest taki sam jak w zapisanej mapie' : `Zmiany od zapisanej mapy: ${ile}`,
     ),
     ile > 0 &&
       prosta([
@@ -499,12 +499,6 @@ function stanSprawy(r) {
     : 'Sprawa zamknięta, ale nie wykonano wszystkiego.';
 }
 
-const STAN_ZMIANY = {
-  incomplete: 'Raport jest niepełny',
-  to_decide: 'Do decyzji',
-  decided: 'Każda zmiana w spisie ma zapisaną decyzję',
-  no_change: 'Spis danych osobowych się nie zmienił',
-};
 function decyzja(d) {
   const komu =
     d.recipients === null
@@ -532,10 +526,7 @@ function trescZmiany(r) {
   const reszta = r.other.filter((o) => !o.question);
   return el(
     'div',
-    el(
-      'h3',
-      `${STAN_ZMIANY[r.state]}${r.state === 'to_decide' ? `: ${r.openCount}` : ''}${r.toCheck.total > 0 ? `. Nierozpoznane pola: ${r.toCheck.total}` : ''}`,
-    ),
+    el('h3', r.slowo),
     el('p', 'Ten raport nie czyta kodu.'),
     r.simulation && el('p.uwaga', 'Przykład albo próba, nie prawdziwa zmiana.'),
     el(
@@ -643,7 +634,7 @@ function trescRaportu(r) {
         lista(
           r.items.map((i) => [
             `${i.label} (${i.system})`,
-            i.unknown ? 'Wynik nieznany' : STATUS[i.status],
+            i.unknown ? 'Wynik nieznany' : i.nothing ? 'Nie było danych' : STATUS[i.status],
             i.confirmation
               ? `${i.text} Potwierdza: ${i.confirmation.by}, ${kiedy(i.confirmation.on)}.`
               : i.text,

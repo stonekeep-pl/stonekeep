@@ -559,14 +559,14 @@ export function renderChangeText(r: ChangeReview): string {
     changeResult(r),
   ];
   for (const g of r.gaps) out.push(`  [${isDoubt(g) ? 'zakaz' : 'brakuje'}] ${printable(g)}`);
-  // the strictest come first, so what is cut is never stricter than what is shown
+  // grave data on its way out comes first, then the strictest
   for (const i of r.items.slice(0, MAX_TEXT_ITEMS))
     out.push(
       `  [${DECISION_PL[i.decision]}] ${changeMessage(i)}${i.location ? `  ${printable(place(i))}` : ''}`,
     );
   if (r.items.length > MAX_TEXT_ITEMS)
     out.push(
-      `  Pokazano ${MAX_TEXT_ITEMS} z ${r.items.length} pozycji, najpierw najsurowsze. Wszystkie zawiera wynik JSON i SARIF (--format json, --format sarif).`,
+      `  Pokazano ${MAX_TEXT_ITEMS} z ${r.items.length} pozycji, najpierw dane szczególnie wrażliwe, które wychodzą z programu, potem najsurowsze. Wszystkie zawiera wynik JSON i SARIF (--format json, --format sarif).`,
     );
   if (r.history.problems.length > 0) {
     out.push('Było już wcześniej, nie blokuje tej zmiany:');

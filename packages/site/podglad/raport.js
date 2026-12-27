@@ -3,7 +3,7 @@
  * The page in the folder is never shown: only texts of the checked JSON model leave this module.
  */
 import * as z from '../../core/node_modules/zod/index.js';
-import { renderChangeReportHtml } from '../../connectors/src/report/change-html.ts';
+import { changeStateWord, renderChangeReportHtml } from '../../connectors/src/report/change-html.ts';
 import { renderClientReportHtml } from '../../connectors/src/report/client-html.ts';
 import { verifyReportFolder } from '../../connectors/src/report/manifest.ts';
 import { napelnij, readFileSync } from './zamiast/fs.js';
@@ -24,6 +24,7 @@ const model = z
     simulation: z.boolean(),
     title: t,
     client: t,
+    issuer: t.optional(),
     project: t,
     caseNumber: t,
     createdOn: data,
@@ -43,6 +44,7 @@ const model = z
           system: t,
           status: z.enum(['done', 'kept', 'not_done', 'to_complete']),
           unknown: z.literal(true).optional(),
+          nothing: z.literal(true).optional(),
           text: t,
           confirmation: z.object({ by: t, on: t, evidence: t }).strict().optional(),
         })
@@ -86,6 +88,7 @@ const zmiana = z
     simulation: z.boolean(),
     title: t,
     client: t,
+    issuer: t.optional(),
     project: t,
     reference: t.nullable(),
     createdOn: data,
@@ -153,6 +156,8 @@ const RODZAJE = [
     rodzaj: 'change',
     schemat: zmiana,
     rysuj: renderChangeReportHtml,
+    // the heading of the page and of this view are one text
+    slowo: changeStateWord,
   },
   {
     plik: 'raport-dla-klienta.json',
@@ -207,5 +212,5 @@ export async function otworzRaport(pliki, suma) {
   } catch {
     // the folder has no page: nothing to compare
   }
-  return { ...baza, stan: wynik.ok ? 'zgodny' : 'zmieniony', strona, raport: sprawdzone.data };
+  return { ...baza, stan: wynik.ok ? 'zgodny' : 'zmieniony', strona, raport: { ...sprawdzone.data, slowo: rodzaj.slowo?.(sprawdzone.data) } };
 }

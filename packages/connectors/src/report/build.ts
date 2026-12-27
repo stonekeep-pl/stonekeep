@@ -64,6 +64,8 @@ export interface ReportLabels {
 export interface ReportInput {
   /** Name of the business, as typed. */
   client: string;
+  /** Who makes the report: firm, role, contact. */
+  issuer?: string | undefined;
   project: string;
   caseNumber: string;
   /** YYYY-MM-DD in the controller's time zone. */
@@ -267,6 +269,7 @@ export function buildReports(given: ReportInput): BuiltReports {
     simulation,
     title: input.review ? 'Raport zmian i realizacji wniosku' : 'Raport realizacji wniosku',
     client: input.client.trim(),
+    ...issuedBy(input.issuer),
     project,
     caseNumber,
     createdOn: today,
@@ -413,6 +416,22 @@ export function checkText(field: string, value: unknown): void {
     'CONFIG',
     `${field}: to wygląda na ${kind}. Podaj, gdzie jest dowód, zamiast go przepisywać.${hint} Raport nie powstał`,
   );
+}
+
+/** An address and a telephone number: the reader has to reach whoever made the report. */
+const CONTACT =
+  /[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?:\+\d{2}[ -]?)?(?<!\d)\d{3}[ -]?\d{3}[ -]?\d{3}(?!\d)/g;
+/**
+ * Firm, role and contact of whoever makes the report. The one text that may hold a contact, because it is typed for
+ * the reader to answer to. A PESEL, a key or a password in it is still refused.
+ */
+export function issuedBy(typed: string | undefined): { issuer?: string } {
+  const issuer = (typed ?? '').replace(/[\s\p{Cc}\p{Cf}]+/gu, ' ').trim();
+  if (issuer === '') return {};
+  if (issuer.length > 200)
+    throw new StonekeepError('CONFIG', 'Kto przygotował raport: najwyżej 200 znaków');
+  checkText('Kto przygotował raport', issuer.replace(CONTACT, ' '));
+  return { issuer };
 }
 
 /** Everything a person wrote that could reach a page. */
@@ -873,6 +892,7 @@ function toItem(
     system,
     status: settled ? 'done' : 'to_complete',
     ...(r.state === 'unknown' ? { unknown: true as const } : {}),
+    ...(r.state === 'no_match' ? { nothing: true as const } : {}),
     text: (r.resource === '*' ? failurePl(about.failure) : undefined) ?? describe(r),
   };
 }

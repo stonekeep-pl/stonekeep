@@ -1576,6 +1576,23 @@ nothing. Each kind has its rule in [flows.md](packages/docs/flows.md#co-jest-śl
   Now it says "Spis danych osobowych się nie zmienił", and under every state that it does not read the code and that
   `stonekeep pr` or `stonekeep wydanie` does, when the project has a `flows` section. The page podglad.html uses the
   same words. A report made by an earlier build opens there with the note that its page looks different.
+- **A report for a client no longer accuses the agency.** `wydanie` printed "Zmiana łamie zasady uzgodnione z klientem" for
+  every stopped version, also in a project without any rules of a client. It says that now only when a rule that
+  the earlier version already had stops the change. Otherwise the page names the program and its reason: grave data to
+  a recipient that nobody decided about, data missing in the map, a condition of the team, a rule added in this very
+  version. JSON: `stoppedBy`. A ban of the client also goes before the built-in stop in `pr`, where both apply.
+- **A PESEL newly written to a log asks, whatever was logged before.** Where a project already logged the whole patient, one
+  more line with the PESEL passed as "Nic nie wymaga decyzji". An open number of the state, health and other special
+  categories, financial data and passwords in one more place of a log are `new-path` now (`wymagaj przeglądu`), with the
+  line that the change wrote. Hidden values, contact data and moved files stay as they were. The exit code of a
+  question is still 0. Exceptions for `new-path` with the recipient `log` hold.
+- **The gravest line stands first**: in `pr` before fields that only miss in the map, in `flows` before a date of birth.
+- **One number, one meaning.** The report of a release said "nobody has reviewed: 0" at the top and listed 2 fields nobody
+  has explained. The top counts both: "2 (nowe: 0, z poprzedniej wersji: 2)". JSON: `notChecked.old`.
+- **The report of a request counts what was done apart from what was not there.** "Wykonane: 6" held three places without any data
+  of the person; they are "Nie było danych" now (`nothing` in the JSON). In a trial the word is "Wykonane w próbie".
+- **`--issuer`** for `report create` and `wydanie`: firm, role and contact of whoever made the report, at its top. Without it the
+  page says that nobody is named. It may hold an address or a telephone number, and no PESEL, key or password.
 - `init --from <config>` takes over the detection rules and the blocking rules of another project. Decisions,
   notes, excluded folders and rules that may name the other client stay there.
 - `packages/site/podglad.html`: opens a report folder or schema files in the browser, without sending them.

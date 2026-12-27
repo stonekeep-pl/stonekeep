@@ -8,6 +8,7 @@ import { own } from './own.js';
 import { SERVICES } from './services.js';
 import { nothingRead } from './analyse.js';
 import { escapeCode } from '../../review-render.js';
+import { isGraveCategory } from '../../changes/types.js';
 import { configWarningText } from '../render.js';
 import type {
   CoverageItem,
@@ -335,8 +336,13 @@ export function renderPath(f: PathFinding, full = true): string[] {
   return out;
 }
 
-function list(out: string[], title: string, findings: readonly PathFinding[]): void {
-  if (findings.length === 0) return;
+/** A PESEL or a diagnosis before a date of birth, open before hidden. Otherwise in the order of the code. */
+const weight = (f: PathFinding): number =>
+  (isGraveCategory(f.source.category) ? 0 : 2) + (f.transformations.length > 0 ? 1 : 0);
+
+function list(out: string[], title: string, all: readonly PathFinding[]): void {
+  if (all.length === 0) return;
+  const findings = [...all].sort((a, b) => weight(a) - weight(b));
   out.push('', `## ${title}: ${findings.length}`, '');
   for (const f of findings.slice(0, MAX_ROWS)) for (const one of renderPath(f)) out.push(one);
   if (findings.length > MAX_ROWS)

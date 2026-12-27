@@ -25,6 +25,7 @@ import { merge, placesInCode, recipientKey, transferId, unmerge, weakest } from 
 import {
   DECISIONS,
   GRAVE_CATEGORIES,
+  isGraveCategory,
   stricter,
   type ChangeItem,
   type ChangeKind,
@@ -94,6 +95,8 @@ export interface ReviewChangesInput {
   notReadNow?: readonly string[] | undefined;
   /** New or changed calls to the network that the settings do not describe. */
   network?: readonly NetworkCall[] | undefined;
+  /** Is this line of the new version one that the base did not have? Says which of several places is the new one. */
+  isNewLine?: ((file: string, line: number) => boolean) | undefined;
   /** Field id -> why the scanner took it for personal data. */
   recognised?: Readonly<Record<string, string>> | undefined;
   /**
@@ -700,7 +703,22 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
     ) {
       const old = new Set(placesInCode(was).map((p) => p.file));
       const added = placesInCode(t).find((p) => !old.has(p.file));
-      raws.push({ kind: 'new-place', ...about(t), ...(added && { location: at(added) }) });
+      // A log that already holds the patient is no permission to write the PESEL there once more: it asks, as
+      // the first place does. A place that hides the value is a line without a question.
+      const isOpenInLog =
+        t.sink === 'log' &&
+        isGraveCategory(t.category ?? fieldsNow.get(t.fieldId)?.category) &&
+        count(t, true) > count(was, true);
+      const open = placesInCode(t).filter((p) => p.protection === 'none');
+      const spot = isOpenInLog
+        ? (open.find((p) => input.isNewLine?.(p.file, p.line) === true) ??
+          open.find((p) => !old.has(p.file)))
+        : added;
+      raws.push({
+        kind: isOpenInLog ? 'new-path' : 'new-place',
+        ...about(t),
+        ...(spot && { location: at(spot) }),
+      });
     } else if (t.origin === 'code' && files(t) !== files(was)) {
       raws.push({ kind: 'moved', ...about(t), before: files(was), after: files(t) });
     }
@@ -871,6 +889,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
   ];
   const sorted = unique(items).sort(
     (a, b) =>
+      Number(isGraveWay(b)) - Number(isGraveWay(a)) ||
       DECISIONS.indexOf(b.decision) - DECISIONS.indexOf(a.decision) ||
       compareStrings(a.fieldId, b.fieldId) ||
       compareStrings(a.id, b.id),
@@ -993,6 +1012,10 @@ const at = ({
   line,
   ...(more.step !== undefined && { step: more.step }),
 });
+/** Grave data that leaves for a log or a recipient and waits for somebody: the reader has to meet it first. */
+const isGraveWay = (i: ChangeItem): boolean =>
+  i.decision !== 'show' && i.sink !== undefined && isGraveCategory(i.category);
+
 const files = (t: Transfer): string => [...new Set(placesInCode(t).map((p) => p.file))].join(', ');
 /** Paths in the code come first: they say where to look. */
 const order = (t: Transfer): number => (t.origin === 'code' ? 0 : 1);

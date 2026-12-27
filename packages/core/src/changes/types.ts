@@ -89,7 +89,10 @@ export const CHANGE_KINDS = [
   'new-field-decided',
   'new-recipient',
   'new-ai-transfer',
-  /** A new way out of the application without a known recipient: a log or a computed address. */
+  /**
+   * A new way out of the application without a known recipient: a log or a computed address. Also grave data
+   * written open to a log in one more place: that the same data was logged before excuses nothing.
+   */
   'new-path',
   /** The same field and the same recipient in one more place. */
   'new-place',
@@ -220,6 +223,10 @@ export const GRAVE_CATEGORIES: ReadonlySet<string> = new Set([
   'financial',
   'credential',
 ]);
+
+/** `government_id` (a PESEL, a number of a document), health, money, passwords: grave whatever happens to it. */
+export const isGraveCategory = (category: string | undefined): boolean =>
+  category !== undefined && GRAVE_CATEGORIES.has(category);
 
 export interface ChangeItem {
   /** Stable across runs: no line number. The same in every output format. */
