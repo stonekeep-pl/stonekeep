@@ -70,6 +70,9 @@ export const PY_BUILTINS = `${PY}builtins`;
 /** Values that this front end makes itself: a model, a form, a piece of a text. */
 export const PY_MODEL = `${PY}@model`;
 export const PY_FORM = `${PY}@form`;
+/** Marks in the path of a form: the fields it shows, or those it leaves out. */
+export const PY_FORM_ONLY = '@fields:';
+export const PY_FORM_OMIT = '@exclude:';
 
 const BUILTINS = new Set(
   [
@@ -229,6 +232,8 @@ interface Scope {
   /** `self` or `cls` of a method. */
   self?: { name: string; make: (pos: Pos) => Expr } | undefined;
   texts: Map<string, KeptText>;
+  /** Parameters that hold the body of a request, with the class of data that their type names. */
+  bodies?: Map<string, string>;
 }
 
 const EXPR_CHILDREN = (e: PyExpr): (PyExpr | null | undefined)[] => {
@@ -712,6 +717,48 @@ class FileLowering {
     return fn.id;
   }
 
+  /**
+   * `class Meta: fields = ["imie", "email"]` of a serializer or a form of a model: these fields and no
+   * others; `exclude`: all but these; `"__all__"` or nothing said: all. A class that computes fields
+   * itself (`get_…`, `to_representation`) can read any field, so all stay.
+   */
+  private shown(id: string): string[] {
+    const { owner, node } = this.shared.owners.get(id) ?? {};
+    if (!owner || !node) return [];
+    const meta = node.body.find((s): s is PyClass => s.kind === 'class' && s.name === 'Meta');
+    // a class without its own `Meta` may take that of a parent, with fields of its own: all stay
+    if (!meta) return [];
+    const computes = node.body.some(
+      (s) => s.kind === 'def' && /^(?:get_\w+|to_representation|to_internal_value)$/.test(s.name),
+    );
+    if (computes) return [];
+    const names = (key: string): string[] | undefined => {
+      const said = meta.body.flatMap((s) =>
+        s.kind === 'assign' && s.targets[0]?.kind === 'name' && s.targets[0].name === key
+          ? [s.value]
+          : [],
+      )[0];
+      if (said?.kind !== 'list' && said?.kind !== 'tuple') return undefined;
+      const out = said.items.map((x) => textOf(owner.text, x));
+      return out.every((x): x is string => x !== undefined) ? out : undefined;
+    };
+    const only = names('fields');
+    if (only) {
+      // `kontakt = CharField(source="email")`: the field of the answer is filled from another one
+      const sources = node.body.flatMap((s) =>
+        s.kind === 'assign' && s.value?.kind === 'call'
+          ? s.value.args.flatMap((x) =>
+              x.name === 'source' ? [textOf(owner.text, x.value)?.split('.')[0] ?? '*'] : [],
+            )
+          : [],
+      );
+      if (sources.includes('*')) return [];
+      return [`${PY_FORM_ONLY}${[...new Set([...only, ...sources])].join(',')}`];
+    }
+    const omit = names('exclude');
+    return omit ? [`${PY_FORM_OMIT}${omit.join(',')}`] : [];
+  }
+
   /** `Klient(imie=…)`: a record of a model, an object of data, a form, or an object of a class. */
   private construct(id: string, e: PyCall, pos: Pos): Expr {
     const info = this.info(id);
@@ -728,7 +775,12 @@ class FileLowering {
       return {
         k: 'call',
         pos,
-        callee: { k: 'import', pos, module: PY_FORM, path: [node?.name ?? 'form'] },
+        callee: {
+          k: 'import',
+          pos,
+          module: PY_FORM,
+          path: [node?.name ?? 'form', ...this.shown(id)],
+        },
         args: e.args.map((a) => this.arg(a)),
       };
     const hasInit = node?.body.some((s) => s.kind === 'def' && s.name === '__init__') === true;
@@ -768,6 +820,55 @@ class FileLowering {
   }
 
   // ---------------------------------------------------------------- functions
+
+  /**
+   * `klient: KlientIn` inside a model of a request: the fields of `KlientIn` stand for `klient`, as deep
+   * as the models go. A field of any other type stays itself.
+   */
+  private leaves(id: string, seen: Set<string>): string[] {
+    const info = this.info(id);
+    const { owner, node } = this.shared.owners.get(id) ?? {};
+    if (!owner || !node || seen.has(id) || seen.size > 8) return info.fields;
+    seen.add(id);
+    const types = new Map(
+      node.body.flatMap((s): [string, PyExpr][] =>
+        s.kind === 'assign' && s.annotation !== undefined && s.targets[0]?.kind === 'name'
+          ? [[s.targets[0].name, s.annotation]]
+          : [],
+      ),
+    );
+    const out = info.fields.flatMap((field) => {
+      const inner = owner.dataClass(types.get(field));
+      return inner === undefined || seen.has(inner) ? [field] : owner.leaves(inner, seen);
+    });
+    seen.delete(id);
+    return [...new Set(out)];
+  }
+
+  /** The class of data that a type names, through `Optional[…]`, `list[…]` and `… | None`. */
+  private dataClass(a: PyExpr | undefined, depth = 0): string | undefined {
+    if (!a || depth > 6) return undefined;
+    if (a.kind === 'string') {
+      const name = textOf(this.text, a) ?? '';
+      return /^[\p{L}_][\p{L}\p{N}_]*$/u.test(name)
+        ? this.dataClass({ kind: 'name', name, ...spanOf(a) }, depth + 1)
+        : undefined;
+    }
+    if (a.kind === 'binary' && a.op === '|')
+      return this.dataClass(a.left, depth + 1) ?? this.dataClass(a.right, depth + 1);
+    if (a.kind === 'sub') {
+      const holder = lastName(a.obj) ?? '';
+      if (!HOLDER_TYPE.test(holder) && !LIST_TYPE.test(holder)) return undefined;
+      const inner = a.index.kind === 'tuple' ? a.index.items : [a.index];
+      for (const x of inner) {
+        const found = this.dataClass(x, depth + 1);
+        if (found !== undefined) return found;
+      }
+      return undefined;
+    }
+    const ref = this.staticRef(a);
+    return ref?.k === 'cls' && this.info(ref.id).kind === 'data' ? ref.id : undefined;
+  }
 
   private hint(
     a: PyExpr | undefined,
@@ -817,7 +918,15 @@ class FileLowering {
           ...(isList && { list: true }),
         };
         if (info.hasMethods && !isRoute) return { hint: { k: 'inst', cls: ref.id } };
-        return { hint: isRoute && !isList ? { k: 'request_body', shape } : shape };
+        // the body of a request is flat for the engine: a model inside it gives its fields
+        if (isRoute && !isList)
+          return {
+            hint: {
+              k: 'request_body',
+              shape: { ...shape, fields: this.leaves(ref.id, new Set()) },
+            },
+          };
+        return { hint: shape };
       }
       return isList ? {} : { hint: { k: 'inst', cls: ref.id } };
     }
@@ -925,6 +1034,8 @@ class FileLowering {
         out.typeName = this.text.slice(p.annotation.start, p.annotation.end).slice(0, 80);
       const said = this.hint(p.annotation, isRoute);
       if (said.hint) out.hint = said.hint;
+      const body = said.hint?.k === 'request_body' ? this.dataClass(p.annotation) : undefined;
+      if (body !== undefined) (this.scope.bodies ??= new Map()).set(p.name, body);
       if (said.isPlain) out.isPlain = true;
       if (said.isScalar) out.isScalar = true;
       const fromRequest =
@@ -1860,9 +1971,52 @@ class FileLowering {
     return other ? { k: 'alt', pos, options: [read, this.expr(other)] } : read;
   }
 
+  /** `zam.klient` where `zam` is the body of a request and `klient` a model inside it: its class. */
+  private bodyPart(e: PyExpr, depth = 0): string | undefined {
+    if (e.kind === 'name') {
+      for (let s: Scope | undefined = this.scope; s; s = s.outer) {
+        if (s.isModule === true || s.globals.has(e.name)) return undefined;
+        const found = s.bodies?.get(e.name);
+        if (found !== undefined) return found;
+        if (s.locals.has(e.name) || s.refs.has(e.name)) return undefined;
+      }
+      return undefined;
+    }
+    if (e.kind !== 'attr' || depth > 6) return undefined;
+    const of = this.bodyPart(e.obj, depth + 1);
+    const { owner, node } = (of === undefined ? undefined : this.shared.owners.get(of)) ?? {};
+    if (!owner || !node) return undefined;
+    for (const st of node.body)
+      if (
+        st.kind === 'assign' &&
+        st.annotation !== undefined &&
+        st.targets[0]?.kind === 'name' &&
+        st.targets[0].name === e.name
+      )
+        return owner.dataClass(st.annotation);
+    return undefined;
+  }
+
   private attribute(e: Extract<PyExpr, { kind: 'attr' }>, pos: Pos): Expr {
     const ref = this.staticRef(e);
     if (ref) return this.refExpr(ref, this.text.slice(e.start, e.end).slice(0, 120), pos);
+    // a model inside the body of a request is a part of that body, with its own fields
+    const part = this.bodyPart(e);
+    if (part !== undefined)
+      return {
+        k: 'typed',
+        pos,
+        e: { k: 'lit', pos },
+        hint: {
+          k: 'request_body',
+          shape: {
+            k: 'shape',
+            name: this.shared.owners.get(part)?.node.name ?? '',
+            fields: this.leaves(part, new Set()),
+            props: {},
+          },
+        },
+      };
     const of = this.staticRef(e.obj);
     if (of?.k === 'cls') {
       const info = this.info(of.id);

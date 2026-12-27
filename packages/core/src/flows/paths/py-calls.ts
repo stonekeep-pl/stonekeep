@@ -32,6 +32,8 @@ const PY = 'py:';
 const PY_BUILTINS = 'py:builtins';
 const PY_MODEL = 'py:@model';
 const PY_FORM = 'py:@form';
+const PY_FORM_ONLY = '@fields:';
+const PY_FORM_OMIT = '@exclude:';
 /** What `select(Klient)` gives, and what a session gives for it. */
 const PY_SELECT = 'py:@select';
 const PY_RESULT = 'py:@result';
@@ -365,6 +367,25 @@ function listed(v: Val | undefined): string[] | undefined {
 
 const without = (eng: Engine, v: Val, keys: readonly string[]): Val =>
   keys.reduce((all, key) => eng.removeProp(all, key), v);
+
+/** `fields` and `exclude` of `class Meta`: see `shown` in the front. */
+function formFields(eng: Engine, given: Val, path: readonly string[]): Val {
+  const mark = (prefix: string): string[] | undefined =>
+    path
+      .find((p) => p.startsWith(prefix))
+      ?.slice(prefix.length)
+      .split(',')
+      .filter(Boolean);
+  const only = mark(PY_FORM_ONLY);
+  const omit = mark(PY_FORM_OMIT);
+  const one = (v: Val): Val => (only ? eng.keepOnly(v, only) : omit ? without(eng, v, omit) : v);
+  if (!only && !omit) return given;
+  // `many=True`: a list of rows, each of them with the same fields
+  return compact({
+    ...one(compact({ ...given, elem: undefined })),
+    elem: given.elem ? one(given.elem) : undefined,
+  });
+}
 
 const strings = (args: readonly Val[]): string[] =>
   args.flatMap((a) => (a.str !== undefined ? [a.str] : []));
@@ -970,12 +991,14 @@ export function pyLibCall(
     );
   }
   if (pkg === PY_FORM) {
-    if (path.length === 1) {
+    if (!path.includes('@inst')) {
       const given = arg(e, args, 'data', 0) ?? arg(e, args, 'instance') ?? EMPTY;
+      const shown = formFields(eng, given, path);
       const props = new Map<string, Val>();
-      for (const key of ['cleaned_data', 'validated_data', 'data', 'initial_data', 'instance'])
-        props.set(key, given);
-      return { props, lib: [{ pkg, path: [...path, '@inst'] }] };
+      // what came in and the row itself are whole; what the form lets through is its fields
+      for (const key of ['initial_data', 'instance']) props.set(key, given);
+      for (const key of ['cleaned_data', 'validated_data', 'data']) props.set(key, shown);
+      return { props, lib: [{ pkg, path: [path[0] ?? 'form', '@inst'] }] };
     }
     const given = receiver.props?.get('data') ?? EMPTY;
     if (last === 'is_valid' || last === 'full_clean' || last === 'validate') return EMPTY;
