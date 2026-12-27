@@ -130,6 +130,55 @@ Officer`, `Datenschutzbeauftragter`) and never decides. "Nie wyznaczono inspekto
   how many questions wait, saves every answer at once, and Enter answers no question of judgement.
   See [audyt.md](packages/docs/audyt.md); the example is `examples/sklep-rumianek`.
 
+### Schemas written in PHP
+
+- Laravel migrations are read. `scan`, `check`, `pr`, the map, the register and the reports get the tables of
+  `Schema::create` and `Schema::table`: column methods with their types, `comment()`, primary keys, `foreignId`,
+  `constrained`, `foreign()->references()->on()`, `dropColumn`, `renameColumn`, `rename`, `drop`, and SQL in
+  `DB::statement`, each with its file and line. The files are replayed in one history with the `.sql` files of the
+  project; the PHP is never run and `down()` is not read.
+- What a migration does not fix in its own text is named under "not checked" with file and line and is not guessed: a
+  name made at run time, a macro, a method of a trait, SQL put together from variables, a removal under a condition.
+- A schema dump of Laravel (`database/schema/*-schema.sql`) comes first, and the migrations it names are not run a
+  second time. Any other SQL file beside the migrations follows the rule for two SQL files.
+- The message of a project without a schema no longer sends a Laravel shop to `php artisan schema:dump`.
+- Entities of Doctrine ORM are read, as Symfony projects write them: PHP attributes (`#[ORM\Column]`) and annotations
+  in docblocks (`@ORM\Column`). An entity gets its properties with the table and column names the mapping says, types,
+  `options: comment`, primary keys and `ManyToOne`/`OneToOne` relations, and the columns of its mapped parents, traits
+  and embedded classes, each with its file and line. Doctrine migrations (`addSql`) are replayed like SQL files.
+- Where the SQL of the same project (migrations, a dump) has a column that a property maps, the field of the SQL
+  stays as it was and the property is not listed beside it. The entities add what the SQL does not know. A project
+  that was read from its SQL keeps every field under the same name.
+- XML mappings of Doctrine (`*.orm.xml`, the form Sylius uses) are read too: `entity`, `mapped-superclass`,
+  `embeddable`, `id`, `field` with its comment, `many-to-one`, `one-to-one`, `embedded`. The parent of a class comes from
+  its PHP file. The reader of XML is our own and strict: a file with a DOCTYPE or an entity of its own is named and not
+  read, nothing is expanded, and no other file is opened.
+- Named under "not checked" and not guessed: a parent, a trait or an embedded class that no file of the project
+  defines (the base classes of Sylius lie in its packages), an attribute that cannot be read, a mapping in YAML or PHP
+  code, an XML mapping with a DOCTYPE, overrides of the columns of a parent, documents of MongoDB ODM.
+- The data map may now hold fields with the source `doctrine`. A map written by this version with such fields is not
+  read by an older version. `delete`, `anonymize`, `export` and `mask` do not take these fields from the map: they
+  go on by the fields of the SQL, by the rules and by the columns of the database itself. When the map has such fields,
+  these commands say so and name them.
+- A project without PHP gets the same result as before.
+
+### Drizzle
+
+- Schemas of Drizzle ORM are read: `pgTable`, `mysqlTable`, `sqliteTable`, `singlestoreTable` and
+  `pgSchema().table`, in the object form and in the callback form, with column types, lengths, primary keys,
+  references and columns spread from a shared object, each with its file and line. Nothing is run.
+- Named under "not checked" and not guessed: a table name made at run time, a name changed by `pgTableCreator`,
+  columns from a variable or a package, a column given by a variable, views, and a `pgTable` that the file does not
+  import from `drizzle-orm` itself.
+- Where the SQL migrations of the same project have a column, the field of the SQL stays and the table of Drizzle
+  is not listed beside it. Fields with the new source `drizzle` are not taken from the map by `delete`, `anonymize`,
+  `export` and `mask`; these commands say so and name them.
+
+### SQL files
+
+- An SQL file with a megabyte inside one column definition (a very long comment, a long run of blanks) is read in
+  about a second. It took minutes before, because the cut of the column type tried every blank as a start.
+
 ## 0.10.0 (2026-12-25)
 
 ### In short, for a project on 0.9.0

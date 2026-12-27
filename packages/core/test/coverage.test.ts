@@ -457,11 +457,6 @@ describe('schema sources in a form that is not read', () => {
     ],
     ['Rails', 'db/schema.rb', 'create_table "users" do |t|\n  t.string "email"\nend\n'],
     [
-      'Laravel',
-      'database/migrations/2024_create_users.php',
-      "Schema::create('users', function (Blueprint $table) {});\n",
-    ],
-    [
       'Drizzle',
       'src/db/schema.ts',
       "export const users = pgTable('users', { email: text('email') });\n",
@@ -482,6 +477,16 @@ describe('schema sources in a form that is not read', () => {
   ])('names %s next to a schema that was read', (_name, file, text) => {
     const r = read({ 'db/a.sql': 'CREATE TABLE a (id int);', [file]: text });
     expect(r.notChecked).toEqual([expect.objectContaining({ file })]);
+  });
+
+  it('reads the migrations of Laravel, so it does not name them (see schema-laravel.test.ts)', () => {
+    const r = read({
+      'db/a.sql': 'CREATE TABLE a (id int);',
+      'database/migrations/2024_create_users.php':
+        "<?php\nSchema::create('users', function (Blueprint $table) { $table->string('email'); });\n",
+    });
+    expect(r.notChecked).toEqual([]);
+    expect(r.ids).toEqual(['a.id', 'users.email']);
   });
 
   it('stays quiet about ordinary code', () => {

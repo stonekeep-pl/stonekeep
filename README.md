@@ -14,7 +14,7 @@ What's included:
 
 | Stage | Capability                                                                                                                                                                                                                                   | Docs                                         |
 | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| 1     | **Scanner and CI check.** Find PII fields in SQL, Prisma, TypeORM and JSON/OpenAPI schemas, and block unmapped PII in pull requests                                                                                                          | below                                        |
+| 1     | **Scanner and CI check.** Find PII fields in SQL, Prisma, TypeORM, Laravel migrations, Doctrine entities, Drizzle and JSON/OpenAPI schemas, and block unmapped PII in pull requests                                                          | below                                        |
 | 2     | **Data engine.** Export, delete or anonymize one person's data in Postgres, honouring retention rules; mask production into staging                                                                                                          | [engine.md](packages/docs/engine.md)         |
 | 3     | **SaaS connectors.** Stripe, Auth0, PayU, Przelewy24, Mailchimp, GetResponse and Fakturownia plugins with secret references and 429 retries. `stonekeep delete` runs the database and every SaaS connector in parallel and prints one report | [connectors.md](packages/docs/connectors.md) |
 | 4     | **Consent.** A tamper-evident SQLite consent ledger, verifiable evidence exports and an erasure hook, plus a React SDK (`useConsent`, `<ConsentBanner>`)                                                                                     | [consent.md](packages/docs/consent.md)       |
@@ -51,13 +51,37 @@ not part of this repository (see [stonekeep.pl](https://stonekeep.pl)).
 
 ## Supported sources
 
-| Source            | Files                           | Notes                                                                                            |
-| ----------------- | ------------------------------- | ------------------------------------------------------------------------------------------------ |
-| SQL migrations    | `**/*.sql`                      | Replays `CREATE TABLE`, `ALTER TABLE ADD/DROP/RENAME/CHANGE`, `DROP TABLE` in natural file order |
-| Prisma            | `**/*.prisma`                   | Models and composite types, `@map`; relation fields are skipped                                  |
-| TypeORM           | `**/*.ts` containing `@Entity(` | `@Column` family decorators, `name` and `type` options                                           |
-| JSON Schema       | `**/*.json`, `**/*.y{a,}ml`     | `properties`, `$defs`/`definitions`, nested objects and arrays, `format`                         |
-| OpenAPI / Swagger | `**/*.json`, `**/*.y{a,}ml`     | `components.schemas` (v3) and `definitions` (v2)                                                 |
+| Source             | Files                                         | Notes                                                                                                                                                                |
+| ------------------ | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SQL migrations     | `**/*.sql`                                    | Replays `CREATE TABLE`, `ALTER TABLE ADD/DROP/RENAME/CHANGE`, `DROP TABLE` in natural file order                                                                     |
+| Prisma             | `**/*.prisma`                                 | Models and composite types, `@map`; relation fields are skipped                                                                                                      |
+| TypeORM            | `**/*.ts` containing `@Entity(`               | `@Column` family decorators, `name` and `type` options                                                                                                               |
+| Laravel migrations | `**/*.php` with `Schema::` calls              | Replays `up()`: `Schema::create/table/rename/drop`, Blueprint columns, keys, `DB::statement` SQL                                                                     |
+| Doctrine ORM       | `**/*.php` mapped with `Doctrine\ORM\Mapping` | Entities with attributes, annotations or XML mappings (`*.orm.xml`): `Column`, `Table`, `ManyToOne`, `Embedded`, mapped parents and traits; migrations with `addSql` |
+| Drizzle            | `**/*.ts` that import `drizzle-orm/*-core`    | `pgTable`, `mysqlTable`, `sqliteTable`, `singlestoreTable`, `pgSchema().table`: columns with types, keys, references, shared columns spread into tables              |
+| JSON Schema        | `**/*.json`, `**/*.y{a,}ml`                   | `properties`, `$defs`/`definitions`, nested objects and arrays, `format`                                                                                             |
+| OpenAPI / Swagger  | `**/*.json`, `**/*.y{a,}ml`                   | `components.schemas` (v3) and `definitions` (v2)                                                                                                                     |
+
+Laravel migrations are read as the SQL they stand for and replayed in one history with the `.sql` files
+of the project, so renames and removed columns are followed. The PHP is never run. What a migration does
+not fix in its own text is listed under "not checked" with file and line: a name made at run time, a macro,
+a method of a trait, SQL put together from variables, a removal under a condition. `down()` is not read.
+With a schema dump of Laravel (`database/schema/*-schema.sql`) the dump comes first and the migrations it
+names are not run again, as Laravel does it. Any other SQL file beside the migrations follows the rule for
+two SQL files: each column once in the data map, and a question only where the definitions differ.
+
+Entities of Doctrine ORM (Symfony, Sylius) are read from their attributes (`#[ORM\Column]`), annotations
+(`@ORM\Column`) and XML mappings (`*.orm.xml`): an entity with its properties, the table and column names the mapping says, types, comments
+and relations, with the columns of mapped parents, traits and embedded classes. Doctrine migrations
+(`addSql`) are replayed like SQL. Where the SQL of the same project (its migrations, a dump) has a column
+that a property maps, the field of the SQL stays and the property is not listed beside it; the entities
+add what the SQL does not know, and are the whole schema of a project without SQL. A parent, a trait or an embedded class from a package, a mapping in YAML or
+PHP code, an XML mapping with a DOCTYPE, and documents of MongoDB ODM are listed under "not checked".
+
+Tables of Drizzle are read from the text of the schema files: a table under the name the database has, a
+column under its key in the code, with the name of the column beside it. Where the SQL migrations Drizzle wrote lie in the same project, the fields of the SQL
+stay and the schema adds what they lack. A table name made at run time, a name changed by `pgTableCreator`,
+columns from a variable or a package, and views are listed under "not checked".
 
 ## Quick start
 

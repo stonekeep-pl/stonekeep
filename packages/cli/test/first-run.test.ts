@@ -26,14 +26,27 @@ async function run(...args: string[]) {
 }
 const USERS = 'CREATE TABLE users (id int PRIMARY KEY, email text, full_name text);\n';
 
-it('a Laravel shop is told the one command that gives a schema Stonekeep reads', async () => {
+it('a Laravel shop is read from its migrations, without a command to run first', async () => {
   put(
     'database/migrations/2024_01_01_000000_create_users_table.php',
     "<?php\nSchema::create('users', function ($table) { $table->string('email'); });\n",
   );
   const r = await run('init', '--ci', 'none');
+  expect(r.code).toBe(0);
+  expect(r.all).not.toContain('php artisan schema:dump');
+  const scan = await run('scan', '--json');
+  const map = JSON.parse(scan.out) as { fields: { id: string }[] };
+  expect(map.fields.map((f) => f.id)).toEqual(['users.email']);
+});
+
+it('a Django project is told the one command that gives a schema Stonekeep reads', async () => {
+  put(
+    'app/models.py',
+    'from django.db import models\nclass User(models.Model):\n    email = models.EmailField()\n',
+  );
+  const r = await run('init', '--ci', 'none');
   expect(r.code).toBe(2);
-  expect(r.all).toContain('php artisan schema:dump');
+  expect(r.all).toContain('manage.py sqlmigrate');
 });
 
 it('a place that cannot be written to is named, without a stack trace', async () => {

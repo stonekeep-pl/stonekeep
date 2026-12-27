@@ -39,7 +39,15 @@ const datamapSchema = z
           category: categorySchema,
           rule: z.string().min(1),
           confidence: z.number().min(0).max(1),
-          source: z.enum(['sql', 'prisma', 'typeorm', 'json-schema', 'openapi']),
+          source: z.enum([
+            'sql',
+            'prisma',
+            'typeorm',
+            'doctrine',
+            'drizzle',
+            'json-schema',
+            'openapi',
+          ]),
           location: z.object({ file: z.string(), line: z.number().int().nonnegative() }).strict(),
         })
         .strict(),

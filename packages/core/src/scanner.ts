@@ -39,6 +39,21 @@ import { ROPA_FILENAME } from './ropa.js';
 import { compareStrings } from './text.js';
 import { TimeUp, tick, withinTime } from './time-limit.js';
 import { schemaMarks } from './parsers/marks.js';
+import {
+  afterLaravelDumps,
+  isPhpMigrationPath,
+  looksLikePhpMigration,
+  readPhpMigrations,
+} from './parsers/php-migrations.js';
+import {
+  isEntityPath,
+  looksLikeDoctrine,
+  parseDoctrine,
+  phpClassHeads,
+  withoutEntityDoubles,
+} from './parsers/doctrine.js';
+import { isDoctrineXmlPath, looksLikeDoctrineXml } from './parsers/doctrine-xml.js';
+import { looksLikeDrizzle, parseDrizzle } from './parsers/drizzle.js';
 import { parsePrisma } from './parsers/prisma.js';
 import { mayBeSchema, parseSchemaDocument } from './parsers/schema.js';
 import { parseSql, type SourceFile } from './parsers/sql.js';
@@ -148,9 +163,9 @@ export interface ScanLimits {
 
 const nothingRead = (files: number): string =>
   `No schema was read: ${files === 0 ? 'no file of a known kind was found' : `${files} file${files === 1 ? '' : 's'} looked at, none defines a table or a model`}. ` +
-  'Stonekeep reads SQL migrations (.sql), Prisma (.prisma), TypeORM entities (.ts), JSON Schema and OpenAPI (.json, .yaml). ' +
-  'It does not read Django, Rails, Laravel or Hibernate models or Liquibase XML. Check the path and "exclude" in the config, ' +
-  'or export the schema to SQL, commit it and run again, e.g. `pg_dump --schema-only`, in Laravel `php artisan schema:dump`, `manage.py sqlmigrate` or `liquibase update-sql`';
+  'Stonekeep reads SQL migrations (.sql), Prisma (.prisma), TypeORM entities (.ts), Drizzle (.ts), Laravel migrations and Doctrine entities (.php), JSON Schema and OpenAPI (.json, .yaml). ' +
+  'It does not read Django, Rails or Hibernate models or Liquibase XML. Check the path and "exclude" in the config, ' +
+  'or export the schema to SQL, commit it and run again, e.g. `pg_dump --schema-only`, `manage.py sqlmigrate` or `liquibase update-sql`';
 
 const NON_SCHEMA_JSON = new Set([
   'package.json',
@@ -276,6 +291,13 @@ export function collectSchemaFields(
   const prisma: SourceFile[] = [];
   const typeorm: SourceFile[] = [];
   const schemaDocs: SourceFile[] = [];
+  /** Migrations written in PHP (Laravel, Doctrine): replayed with the SQL files. */
+  const php: SourceFile[] = [];
+  /** Files that import the column builders of Drizzle: tables, and objects of shared columns. */
+  const drizzle: SourceFile[] = [];
+  /** Classes mapped with Doctrine ORM, and the classes of the other PHP files with what they extend. */
+  const doctrine: SourceFile[] = [];
+  const plainPhpClasses = new Map<string, string | undefined>();
   /** Classes of files without columns: one of them may stand between an entity and its base. */
   const plainClasses = new Map<string, string | undefined>();
 
@@ -396,7 +418,48 @@ export function collectSchemaFields(
             ? schemaDocs
             : undefined;
     if (!bucket) {
-      if (mayBeUnsupported(rel)) noteUnsupported(rel, peek(rel));
+      const isPhp = lower.endsWith('.php');
+      const text = mayBeUnsupported(rel) || isPhp || isDoctrineXmlPath(rel) ? peek(rel) : undefined;
+      const migration = isPhp && text !== undefined && looksLikePhpMigration(text, rel);
+      // a schema of Drizzle in JavaScript or in a .tsx, in the folders where schemas lie
+      const scripted =
+        text !== undefined && /\.(?:[cm]?js|[jt]sx)$/.test(lower) && looksLikeDrizzle(text);
+      if (scripted) {
+        if (left() === 0) tooLate.push(rel);
+        else if (taken + text.length > bytes) tooMuch.push(rel);
+        else {
+          taken += text.length;
+          drizzle.push({ path: rel, content: text });
+          filesScanned++;
+        }
+        continue;
+      }
+      const mapped =
+        text !== undefined &&
+        (isPhp ? looksLikeDoctrine(text) : isDoctrineXmlPath(rel) && looksLikeDoctrineXml(text));
+      if (text !== undefined && (migration || mapped)) {
+        if (left() === 0) tooLate.push(rel);
+        else if (taken + text.length > bytes) tooMuch.push(rel);
+        else {
+          taken += text.length;
+          if (migration) php.push({ path: rel, content: text });
+          if (mapped) doctrine.push({ path: rel, content: text });
+          filesScanned++;
+        }
+      } else if (isPhp && text !== undefined) {
+        if (!noteUnsupported(rel, text))
+          for (const [name, base] of phpClassHeads(text)) plainPhpClasses.set(name, base);
+      } else if (
+        text === undefined &&
+        (isDoctrineXmlPath(rel) || (isPhp && (isPhpMigrationPath(rel) || isEntityPath(rel))))
+      )
+        skipped({
+          file: rel,
+          kind: 'form',
+          name: isPhp ? 'PHP' : 'Doctrine XML mapping',
+          what: `${isPhp ? (isPhpMigrationPath(rel) ? 'a PHP migration' : 'a PHP entity') : 'a Doctrine XML mapping'} that is larger than ${MAX_FILE_BYTES} bytes or no text; it was not read`,
+        });
+      else if (mayBeUnsupported(rel)) noteUnsupported(rel, text);
       continue;
     }
     if (left() === 0) {
@@ -406,6 +469,15 @@ export function collectSchemaFields(
     const content = read(rel, bucket === sql || bucket === prisma);
     if (content === undefined) continue;
     if (bucket === typeorm && !looksLikeTypeOrm(content)) {
+      if (looksLikeDrizzle(content)) {
+        if (taken + content.length > bytes) tooMuch.push(rel);
+        else {
+          taken += content.length;
+          drizzle.push({ path: rel, content });
+          filesScanned++;
+        }
+        continue;
+      }
       noteUnsupported(rel, content);
       for (const [name, base] of classHeads(content)) plainClasses.set(name, base);
       continue;
@@ -467,6 +539,12 @@ export function collectSchemaFields(
   );
   const sourceOf = (file: string): string | undefined =>
     named.find(([, globs]) => globs.some((re) => re.test(file)))?.[0];
+  // a migration in PHP stands for SQL statements, which run in one history with the SQL files
+  safely('PHP migrations', () => {
+    for (const file of readPhpMigrations(afterLaravelDumps(sql, php), report, skipped))
+      sql.push(file);
+    return [];
+  });
   for (const name of [undefined, ...named.map(([n]) => n)])
     safely('SQL migrations', () =>
       parseSql(
@@ -478,13 +556,17 @@ export function collectSchemaFields(
     );
   safely('Prisma schema', () => parsePrisma(prisma, report, skipped));
   safely('TypeORM entities', () => parseTypeOrm(typeorm, report, skipped, plainClasses));
+  safely('Doctrine entities', () => parseDoctrine(doctrine, report, skipped, plainPhpClasses));
+  safely('Drizzle tables', () => parseDrizzle(drizzle, report, skipped));
   // a file of the project names it, so it may be a link that leads out of the project
   const load = (path: string): string | undefined =>
     insideProject([config.root], path) === undefined ? undefined : peek(path);
   for (const f of schemaDocs)
     safely(f.path, () => parseSchemaDocument(f, report, { load, skipped }));
-  for (const f of fields) f.dataSource = sourceOf(f.location.file);
-  return { fields, filesScanned, warnings, incomplete, notChecked, unreadable };
+  // a column the SQL has and an entity of Doctrine maps is one column: the field of the SQL
+  const kept = withoutEntityDoubles(fields);
+  for (const f of kept) f.dataSource = sourceOf(f.location.file);
+  return { fields: kept, filesScanned, warnings, incomplete, notChecked, unreadable };
 }
 
 /** Categories that only a person can have, so one such column says whom the table describes. */

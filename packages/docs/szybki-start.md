@@ -13,7 +13,7 @@ bez konta i bez telemetrii.
 
 ## 1. Konfiguracja w jednej komendzie
 
-W katalogu projektu (tam, gdzie są migracje SQL, schemat Prisma, encje TypeORM albo OpenAPI):
+W katalogu projektu (tam, gdzie są migracje SQL, schemat Prisma, encje TypeORM, migracje Laravela, encje Doctrine, schemat Drizzle albo OpenAPI):
 
 ```bash
 npx @stonekeep/cli@0.10.0 init

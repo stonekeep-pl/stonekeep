@@ -1,0 +1,10 @@
+import { z } from 'zod';
+import { table } from './tabela-html';
+
+/** A form and an HTML table: the word "table" and a field called pesel, and no schema. */
+export const uczenFormularz = z.object({
+  pesel: z.string().length(11),
+  numerLegitymacji: z.string(),
+});
+
+export const widok = table('uczniowie', { pesel: 'PESEL', nazwisko: 'Nazwisko' });
