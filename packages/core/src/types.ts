@@ -5,7 +5,15 @@ export interface Location {
 }
 
 export type SourceKind =
-  'sql' | 'prisma' | 'typeorm' | 'doctrine' | 'drizzle' | 'json-schema' | 'openapi';
+  | 'sql'
+  | 'prisma'
+  | 'typeorm'
+  | 'doctrine'
+  | 'drizzle'
+  | 'django'
+  | 'sqlalchemy'
+  | 'json-schema'
+  | 'openapi';
 
 /** Coarse storage type used by classification heuristics. */
 export const COARSE_TYPES = [

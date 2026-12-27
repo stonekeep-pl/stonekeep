@@ -96,6 +96,14 @@ const SENTENCES: readonly (readonly [RegExp, (...parts: string[]) => string])[] 
     (f, l) => `${at(f, l)}: błąd składni PHP, więc tabel z tej migracji nie odczytano`,
   ],
   [
+    /^Could not parse (.+?): the Python is broken near line (\d+) \(.*\), so its tables were not read$/,
+    (f, l) => `${at(f, l)}: błąd składni Pythona, więc tabel z tego pliku nie odczytano`,
+  ],
+  [
+    /^Could not parse (.+?): the Python could not be read, so its tables were not read$/,
+    (f) => `${f}: nie udało się odczytać pliku Pythona, więc jego tabel nie odczytano`,
+  ],
+  [
     /^Could not parse (.+?): its tables were not read$/,
     (f) => `${f}: nie udało się odczytać migracji, więc jej tabel nie odczytano`,
   ],

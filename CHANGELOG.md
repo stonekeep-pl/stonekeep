@@ -14,6 +14,36 @@ and the audit stand on them, there is a connector for BaseLinker, and one page c
   had nothing to read either. A schema without a map, a named map that is not there and a change that takes the schema
   or the map away still get no green result.
 
+### Python is read: the code and the schemas
+
+- **`flows` and `pr` read Python** with a lexer and a parser of our own: no Python is run and none has to be
+  installed, there is no new dependency. Sources: Django ORM, SQLAlchemy, SQLModel, SQL written in the code for
+  psycopg, sqlite3 and MySQL drivers, requests of Flask, FastAPI and Django, Django forms and DRF serializers. Sinks:
+  `logging`, `print`, structlog, loguru, `requests`, `httpx`, `aiohttp`, `urllib`, OpenAI, Anthropic, Google,
+  LangChain, `smtplib` and Django mail, `boto3`, files, ORM writes and `INSERT`/`UPDATE` in a query text. A package
+  that is not known gives a question about the recipient, never a stop. A Python file that cannot be read is named as
+  unread; a changed Python file is no longer listed as "a language that is not read". `flows --popraw` proposes no
+  edit in Python.
+- **The scan reads Django, SQLAlchemy, SQLModel and Alembic**: models (`db_table`, `db_column`, abstract parents,
+  `Column`, `Mapped`, Flask-SQLAlchemy, `Table(…)`, plain parent classes with columns) and migrations (Django
+  operations per app in the order of the file names, Alembic `upgrade()` in the order of `down_revision`). A table
+  that a model defines is taken from the model. `RunSQL`, `RunPython`, `op.execute` and a name made at run time
+  are listed under "not checked". A project with only `models.py` is no longer told that no schema was read and
+  to export it with `manage.py sqlmigrate`. The database commands do not take such fields from the map and say so,
+  as for Doctrine.
+- **The rules against false alarms hold for Python**: a branch under a constant in capitals that the file sets once,
+  a private function (`_name`) that nothing names, the domain of an address, a mask judged by what stays, an own
+  service at an inner address. See [flows.md](packages/docs/flows.md#co-jest-śledzone).
+- **Measured** on invented shop projects only: a held-out set written before the front end, at first sight 74 of 80
+  paths with no false one (precision 1.00, recall 0.93); four of the six misses are the address a mail is sent to,
+  which is not counted as data given away in any language. In `pnpm eval:pr` the three changes in Python are now
+  stopped; before, the file was only named. What is not read is in
+  [not-covered.md](packages/docs/not-covered.md) and [flows.md](packages/docs/flows.md); the numbers are in
+  [`packages/core/eval/flows/README.md`](packages/core/eval/flows/README.md#python). The names of PyPI packages were
+  written from memory and not compared with the index.
+- **The lean start grows**: a scan loads six more files (the reader of Python schemas and its parser), because the
+  scanner is synchronous. The front end of the code analysis is loaded only for a project that has Python.
+
 ### Scan: more schemas are read
 
 - **Laravel migrations**: `Schema::create` and `Schema::table` with column methods, `comment()`, keys, `foreignId`,
@@ -381,6 +411,8 @@ that npm has on the disk, so name the version: `npx @stonekeep/cli@0.10.0`.
 9. The consent banner of `@stonekeep/react` asks more of your backend (see "The consent banner stores and sends
    nothing" below).
 10. Documents made by `dokumenty` and `ropa` of 0.9.0 should be made again.
+11. `apiBase` or an Auth0 `domain` outside the provider's own addresses needs `STONEKEEP_TRUSTED_HOSTS` (see "A project
+    that somebody else wrote").
 
 **What is new.**
 
@@ -1040,6 +1072,14 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   once, never with exit 0; the temporary folders of a stopped run are removed by the next run on the same machine or in
   the same container, and any of ours older than a day, only of the same user and never through a link. A temporary
   folder that disappears during a run is named as such.
+- **A project cannot send your key to its own server.** `apiBase` of Stripe, PayU, Przelewy24, GetResponse and
+  Fakturownia and `domain` of Auth0 stand in `stonekeep.connector.yaml`, which comes with a cloned repository. In 0.9.0
+  and in earlier builds of 0.10.0 any address was taken, so such a file could name `env:STONEKEEP_DATABASE_URL` as the
+  key and a server of its author as the address, and `delete` sent it there in a dry run already, before any question.
+  Now an entry names the provider's own address over https or this computer (`127.0.0.1`, `[::1]`, `localhost`,
+  `*.localhost`, `*.test`); another one is refused before the key is read. **What to do:** with a custom Auth0 domain, a
+  GetResponse MAX address or a proxy set `STONEKEEP_TRUSTED_HOSTS=login.example.com` in the environment of the person or
+  the server that runs the command. Whoever ran 0.9.0 with an `apiBase` they did not write should change that key.
 - **Files of a project name only files of that project.** `datamap` and `rulesFile` in `stonekeep.config.json` may
   not lead out of the folder: not by `..`, another drive, a share or a link. `"datamap": "../../x.json"` let `scan`
   write over any file. A map next to the project is named by a person: `stonekeep scan --datamap <file>`, and the

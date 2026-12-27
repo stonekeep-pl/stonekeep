@@ -7,7 +7,7 @@ import { makeTemporary, removeTemporary } from '../../temp-folders.js';
 import { assertRef, failed, git } from '../../review-base.js';
 
 /** Only what the analysis opens; images and the like stay in the repository. */
-const NEEDED = /\.(?:[cm]?[jt]sx?|php|phtml|inc|json)$/i;
+const NEEDED = /\.(?:[cm]?[jt]sx?|php|phtml|inc|pyw?|json)$/i;
 
 export interface BaseVersion {
   dir: string;

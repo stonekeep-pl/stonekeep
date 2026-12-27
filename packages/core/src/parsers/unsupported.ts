@@ -5,7 +5,8 @@
  * Read, and so not listed here: SQL, Prisma, TypeORM, JSON Schema, OpenAPI, the migrations of Laravel
  * and of Doctrine (`php-migrations.ts`) and entities of Doctrine mapped with attributes or annotations
  * (`doctrine.ts`) or in XML (`doctrine-xml.ts`), and tables of Drizzle in files that import
- * `drizzle-orm` themselves (`drizzle.ts`; the form below names the others). A mapping of Doctrine in YAML is not read.
+ * `drizzle-orm` themselves (`drizzle.ts`; the form below names the others), and the models and migrations
+ * of Django, SQLAlchemy, SQLModel and Alembic (`python.ts`). A mapping of Doctrine in YAML is not read.
  *
  * Paths decide which files are opened at all, so ordinary code costs nothing.
  */
@@ -16,16 +17,6 @@ interface Form {
 }
 
 const FORMS: readonly Form[] = [
-  {
-    name: 'Django',
-    path: /(?:^|\/)(?:migrations\/[^/]+|models|models\/[^/]+)\.py$/,
-    text: /\bmigrations\.(?:CreateModel|AddField)\b|\bmodels\.Model\b/,
-  },
-  {
-    name: 'SQLAlchemy or Alembic',
-    path: /\.py$/,
-    text: /\b__tablename__\s*=|\bop\.(?:create_table|add_column)\s*\(|\bmapped_column\s*\(/,
-  },
   {
     name: 'Rails',
     path: /(?:^|\/)(?:db\/schema|db\/migrate\/[^/]+)\.rb$/,

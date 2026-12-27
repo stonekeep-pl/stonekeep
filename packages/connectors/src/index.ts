@@ -27,6 +27,7 @@ export {
   unapproved,
   type ApprovalNeed,
 } from './defined/approval.js';
+import { refuseForeignHosts } from './trusted-hosts.js';
 import type { PluginContext, SaasConnector } from './types.js';
 
 export * from './types.js';
@@ -103,6 +104,7 @@ export {
   type StoppedRun,
 } from './orchestrator.js';
 
+export { TRUSTED_HOSTS_VARIABLE } from './trusted-hosts.js';
 export * from './defined/index.js';
 export * from './defined/propose.js';
 export * from './defined/explain.js';
@@ -152,7 +154,7 @@ export function ownServiceNoticePl(
 }
 
 /** Instantiate the `saas:` entries of a connector config with env/file secrets. */
-export function createSaasConnectors(
+export async function createSaasConnectors(
   entries: readonly unknown[],
   env: Readonly<Record<string, string | undefined>>,
   options: Partial<PluginContext> & {
@@ -168,15 +170,10 @@ export function createSaasConnectors(
       : createProjectRegistry(projectDir),
     ...ctx
   } = options;
+  refuseForeignHosts(entries, env);
   // an own service of the project runs only in the form a person on this computer has approved
-  if (projectDir !== undefined) {
-    try {
-      assertOwnApproved(entries, env, projectDir);
-    } catch (error) {
-      return Promise.reject(error instanceof Error ? error : new Error(String(error)));
-    }
-  }
-  return registry.createAll(entries, {
+  if (projectDir !== undefined) assertOwnApproved(entries, env, projectDir);
+  return await registry.createAll(entries, {
     secrets: ctx.secrets ?? defaultSecretResolver(env),
     ...ctx,
   });

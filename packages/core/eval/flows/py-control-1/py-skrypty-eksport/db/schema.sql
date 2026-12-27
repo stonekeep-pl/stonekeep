@@ -1,0 +1,36 @@
+CREATE TABLE klienci (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    imie VARCHAR(80) NOT NULL,
+    nazwisko VARCHAR(120) NOT NULL,
+    email VARCHAR(255) NOT NULL,
+    telefon VARCHAR(20),
+    pesel CHAR(11),
+    data_urodzenia DATE,
+    ulica VARCHAR(160),
+    kod_pocztowy CHAR(6),
+    miasto VARCHAR(80),
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE zamowienia (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    klient_id INT NOT NULL,
+    numer_zamowienia VARCHAR(20) NOT NULL,
+    total DECIMAL(10, 2) NOT NULL,
+    status VARCHAR(20) NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (klient_id) REFERENCES klienci (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE eksporty (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    liczba INT NOT NULL,
+    status VARCHAR(20) NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE usunieci (
+    klient_id INT PRIMARY KEY,
+    skrot CHAR(64) NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

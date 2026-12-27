@@ -56,6 +56,7 @@ import {
 } from './engine.js';
 import { PIECES, isEmail, isNumber, piecesAt, without } from './cuts.js';
 import type { Expr, Pos } from './ir.js';
+import { pyLibCall, pyMethod, pyPackage, type PyHelpers } from './py-calls.js';
 import type { PathRecipient } from './report.js';
 import {
   isHelper,
@@ -335,12 +336,15 @@ function toService(
  */
 function unlisted(
   eng: Engine,
-  { pkg, names }: Pick<Lib, 'pkg' | 'names'>,
+  { pkg: written, names }: Pick<Lib, 'pkg' | 'names'>,
   method: string,
   e: CallExpr,
   args: readonly Val[],
   frame: Frame,
 ): void {
+  // a package of Python is asked about by the name it is imported under
+  const pkg = written.startsWith('py:') ? pyPackage(written) : written;
+  if (written.startsWith('py:@')) return;
   if (pkg === 'js' || pkg === 'php' || /^[.@~]\//.test(pkg) || isHelper(pkg)) return;
   // a client that was made with an address sends there, whatever is done with its answer
   if (!eng.isForEffect(e, method) && !names?.length) return;
@@ -418,6 +422,7 @@ export function callLib(
     }
     return compact(mergeAll(out));
   }
+  if (frame.fn.lang === 'py') return pyMethod(eng, receiver, method, e, args, frame, PY_HELPERS);
   const written = e.callee.k === 'prop' ? dotted(e.callee.obj) : undefined;
   const last = written?.split('.').pop() ?? '';
   if (!php) {
@@ -499,6 +504,7 @@ function libCall(
   const last = path[path.length - 1] ?? '';
   const first = args[0] ?? EMPTY;
   if (/^(?:permanentR|r)edirect$/.test(last)) sendTo(eng, last, e, args, frame);
+  if (pkg.startsWith('py:')) return pyLibCall(eng, l, receiver, e, args, frame, PY_HELPERS);
   if (pkg === EXIT) {
     const api = path[0] ?? '';
     if (STREAM_WRITES.test(last)) leave(eng, api, l.names ?? [], payload(e.args, args), e, frame);
@@ -669,6 +675,14 @@ function libCall(
   }
   return undefined;
 }
+
+/** What the calls of Python share with those of the other languages. */
+const PY_HELPERS: PyHelpers = {
+  httpRequest: (eng, api, base, e, args, frame) => httpRequest(eng, api, base, e, args, frame),
+  fileWrite: (eng, api, data, pos, frame) => fileWrite(eng, api, data, pos, frame),
+  sourceMethod: (eng, receiver, method, e, args, frame) =>
+    sourceMethod(eng, receiver, method, e, args, frame),
+};
 
 function fileWrite(
   eng: Engine,
