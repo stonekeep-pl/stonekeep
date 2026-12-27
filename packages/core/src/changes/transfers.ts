@@ -102,6 +102,8 @@ export interface PathFindingV2 {
   alsoAt: readonly { file: string; line: number }[];
   certainty: 'followed' | 'uncertain' | 'needs_review';
   limits?: readonly string[] | undefined;
+  /** Every place is in a function that nothing in the project calls. */
+  uncalled?: true | undefined;
 }
 
 /** An address that is one of several: each of them can get the data, so each one is a recipient. */
@@ -157,7 +159,7 @@ export function transfersFromPaths(
   return merge(
     findings
       .flatMap(eachHost)
-      .flatMap(({ source, transformations, sink, alsoAt, certainty, limits }) => {
+      .flatMap(({ source, transformations, sink, alsoAt, certainty, limits, uncalled }) => {
         const to = sinkOf(sink);
         const protection = transformations.some((t) => t.kind !== 'mask')
           ? ('hashed' as const)
@@ -216,8 +218,11 @@ export function transfersFromPaths(
               line,
               protection,
               // the question is what is in the field, and not how it got there
+              // the program does not come to a function that nothing calls: such a way can only ask
               certain:
-                certainty === 'followed' || (source.unassessed === true && limits?.length === 0),
+                uncalled !== true &&
+                (certainty === 'followed' || (source.unassessed === true && limits?.length === 0)),
+              ...(uncalled === true && { uncalled: true as const }),
             },
           })),
         );
@@ -295,7 +300,14 @@ export function merge(
   const seen = new Set<string>();
   for (const { place, ...t } of list) {
     const id = transferId(t.scope, t.fieldId, t.sink, t.recipient);
-    const key = JSON.stringify([id, place.file, place.line, place.protection, place.certain]);
+    const key = JSON.stringify([
+      id,
+      place.file,
+      place.line,
+      place.protection,
+      place.certain,
+      place.uncalled,
+    ]);
     if (seen.has(key)) continue;
     seen.add(key);
     const known = out.get(id);

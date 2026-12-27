@@ -223,6 +223,18 @@ false` w tym samym pliku albo zaimportowana, pole `Object.freeze({ … })` i `{ 
 środowiskowej, ustawienia z pliku albo bazy, `let`, pola zwykłego obiektu, stałych serwera takich jak `WP_DEBUG`. Kod
 po `return` i `throw` też się nie wykona. Gdy ktoś zmieni stałą na `true`, ścieżki spod niej są dla `pr` nowe.
 
+**Funkcje, których nic nie wywołuje.** Funkcja modułu, która nie jest eksportowana i której nazwy nic w pliku nie
+używa, oraz metoda prywatna, której klasa nigdzie nie używa, mają w raporcie osobną część: „W funkcjach, których nic
+w projekcie nie wywołuje”. Te ścieżki nie liczą się do znalezionych, nie zatrzymują `--fail-on-new` i nie da się ich
+zaakceptować. W JSON są w polu `uncalled`. `pr` o nową taką ścieżkę pyta, a nie zatrzymuje zmiany, i podaje powód:
+„nic w projekcie nie wywołuje tej funkcji”. Ta sama ścieżka zatrzyma zmianę, gdy tylko coś zacznie tę funkcję
+wywoływać. Stonekeep patrzy na nazwę, nie na wywołanie: funkcja jest używana, gdy jej nazwa stoi gdziekolwiek poza nią
+samą, także w tekście (`add_action('init', 'funkcja')`, `[$this, 'metoda']`, `'Klasa@metoda'`). Za używane uznaje
+też metody z dekoratorem, metody o nazwach, które woła framework (`ngOnInit`, `onModuleInit`, `componentDidMount`),
+metody magiczne PHP, wszystkie metody prywatne w pliku, w którym nazwa metody powstaje w trakcie działania
+(`$this->$nazwa()`, `call_user_func`, `__call`, refleksja, `this[nazwa]()`), funkcje zwykłego skryptu strony
+i wszystkie funkcje PHP poza klasami.
+
 ## Gdzie kończy się to, co da się ustalić
 
 Raport ma część „Zakres analizy”. Wymienia w niej, z liczbą i miejscem w kodzie:

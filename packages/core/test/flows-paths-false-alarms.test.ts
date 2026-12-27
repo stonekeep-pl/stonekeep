@@ -181,6 +181,167 @@ export function f(k: Klient) {
   });
 });
 
+describe('a function that nothing calls', () => {
+  it('is listed apart, with its reason, and never dropped', async () => {
+    const { ways, apart, report } = await read({
+      'a.ts': `interface Klient { email: string }
+function stare(k: Klient) {
+  console.log(k.email);
+}
+function uzywane(k: Klient) {
+  console.log(k.email);
+}
+export class Usluga {
+  private nieuzywana(k: Klient) {
+    console.log(k.email);
+  }
+  private uzywana(k: Klient) {
+    console.log(k.email);
+  }
+  wyslij(k: Klient) {
+    this.uzywana(k);
+    uzywane(k);
+  }
+}
+`,
+      'a.php': `<?php
+class Usluga {
+  private function nieuzywana() {
+    error_log($_POST['email']);
+  }
+  private function uzywana() {
+    error_log($_POST['email']);
+  }
+  private function zaczep() {
+    error_log($_POST['email']);
+  }
+  public function start() {
+    $this->uzywana();
+    add_action('init', [$this, 'zaczep']);
+  }
+}
+`,
+    });
+    expect(apart).toEqual(['3: email -> console', '4: email -> error_log', '10: email -> console']);
+    expect(ways).toEqual([
+      '6: email -> console',
+      '7: email -> error_log',
+      '10: email -> error_log',
+      '13: email -> console',
+    ]);
+    expect(report.uncalled?.every((f) => f.uncalled === true && !f.fixable)).toBe(true);
+    const text = renderPaths(report);
+    expect(text).toContain('Znalezione: 2 możliwe ścieżki.');
+    expect(text).toContain(
+      'Osobno, poza tą liczbą: 2 możliwe ścieżki w funkcjach, których nic w projekcie nie wywołuje.',
+    );
+    expect(text).toContain('## W funkcjach, których nic w projekcie nie wywołuje: 2');
+    expect(text).toContain('  - Nic w projekcie nie wywołuje tej funkcji');
+  });
+
+  it('says so to the client of the agency as well', async () => {
+    const { report } = await read({
+      'a.ts': `import axios from 'axios';\ninterface Klient { email: string }\nfunction stare(k: Klient) {\n  return axios.post('https://api.crm-przyklad.pl/kontakty', { email: k.email });\n}\nexport const x = 1;\n`,
+    });
+    expect(report.findings).toEqual([]);
+    expect(renderPathsForClient(report)).toContain('| kod, którego program dziś nie używa |');
+  });
+
+  it.each([
+    ['a name in a text', "export const tablica = { a: 'stare' };"],
+    ['an export at the end', 'export { stare };'],
+    ['a callback', 'export const lista = [1].map(() => stare);'],
+    ['a default export', 'export default stare;'],
+  ])('is in use by %s', async (_name, line) => {
+    const { ways, apart } = await read({
+      'a.ts': `interface Klient { email: string }\nfunction stare(k: Klient) {\n  console.log(k.email);\n}\n${line}\n`,
+    });
+    expect(apart).toEqual([]);
+    expect(ways).toEqual(['3: email -> console']);
+  });
+
+  it('keeps a function of a plain script, a lifecycle method and a decorated one in use', async () => {
+    const { ways, apart } = await read({
+      'skrypt.js': `function poKliknieciu(form) {\n  console.log(form.email.value, document.querySelector('#email').value);\n}\n`,
+      'a.ts': `interface Klient { email: string }
+declare const OnEvent: (n: string) => MethodDecorator;
+export class Widok {
+  klient!: Klient;
+  private ngOnInit() {
+    console.log(this.klient.email);
+  }
+  @OnEvent('klient.nowy')
+  private poZdarzeniu(k: Klient) {
+    console.log(k.email);
+  }
+}
+`,
+    });
+    expect(apart).toEqual([]);
+    expect(ways.filter((w) => w.includes('email'))).toContain('10: email -> console');
+  });
+
+  it('keeps every private method of PHP in use when a name is computed at run time', async () => {
+    const { ways, apart } = await read({
+      'a.php': `<?php
+class Usluga {
+  private function eksport() {
+    error_log($_POST['email']);
+  }
+  public function __call($nazwa, $argumenty) {
+    return $this->$nazwa(...$argumenty);
+  }
+}
+`,
+    });
+    expect(apart).toEqual([]);
+    expect(ways).toEqual(['4: email -> error_log']);
+  });
+
+  it('leaves a helper that a function in use calls as well among the followed ways, once', async () => {
+    const { ways, apart } = await read({
+      'a.ts': `interface Klient { email: string }
+function wspolna(k: Klient) {
+  console.log(k.email);
+}
+function stara(k: Klient) {
+  wspolna(k);
+}
+export function nowa(k: Klient) {
+  wspolna(k);
+}
+`,
+      'a.php': `<?php
+class U {
+  private function pomoc($e) { error_log($e); }
+  private function martwa() { $this->pomoc($_POST['email']); }
+  public function zywa() { $this->pomoc($_POST['telefon']); }
+}
+`,
+    });
+    expect(ways).toEqual(['3: email -> console', '3: telefon -> error_log']);
+    expect(apart).toEqual(['3: email -> error_log']);
+  });
+
+  it('is apart when only itself or another unused function names it', async () => {
+    const { ways, apart } = await read({
+      'a.ts': `interface Klient { email: string }
+function pierwsza(k: Klient, n: number): void {
+  console.log(k.email);
+  if (n > 0) pierwsza(k, n - 1);
+  druga(k);
+}
+function druga(k: Klient): void {
+  console.error(k.email);
+}
+export const x = 1;
+`,
+    });
+    expect(ways).toEqual([]);
+    expect(apart).toEqual(['3: email -> console', '8: email -> console']);
+  });
+});
+
 describe('a service of the company itself', () => {
   it('at an address inside is an own system and no other company', async () => {
     const { report } = await read({

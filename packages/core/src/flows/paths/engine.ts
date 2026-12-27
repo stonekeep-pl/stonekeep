@@ -141,6 +141,8 @@ export interface RawFinding {
   within: readonly string[];
   /** Function the abstract run started from. */
   entry: string;
+  /** Every run that came here started in a function that nothing in the project calls. */
+  uncalled?: true | undefined;
 }
 
 interface CallSite {
@@ -264,6 +266,9 @@ export class Engine {
   /** Callbacks of WordPress hooks by name, for `do_action`. */
   private readonly hooks = new Map<string, Val>();
   private readonly findings = new Map<string, RawFinding>();
+  /** Findings that a run from a function in use came to. */
+  private readonly live = new Set<string>();
+  private readonly apart = new Map<string, boolean>();
   private readonly contexts = new Map<string, number>();
   private readonly deferred = new Map<string, { raw: RawFinding; handle: string }>();
   private readonly gaps = new Map<string, { code: string; pos: Pos }>();
@@ -347,15 +352,18 @@ export class Engine {
     lost: Escape[];
     tooDeep: string[];
   } {
-    const deferred = [...this.deferred.values()].map(({ raw, handle }): RawFinding => {
+    const marked = (key: string, raw: RawFinding): RawFinding =>
+      this.live.has(key) ? raw : { ...raw, uncalled: true };
+    const deferred = [...this.deferred].map(([key, { raw, handle }]): RawFinding => {
       const target = this.httpSink(raw.sink.api, this.handles.get(handle) ?? [], []);
-      return { ...raw, sink: { ...raw.sink, ...target } };
+      return marked(key, { ...raw, sink: { ...raw.sink, ...target } });
     });
     // What a parameter may hold by its type or name is dropped when the project itself calls the
     // function: then the real values were followed.
     const isReal = ({ taint }: { taint: Taint }): boolean =>
       taint.given === undefined || !this.invoked.has(taint.given);
-    const all = [...this.findings.values(), ...deferred].filter(isReal);
+    const found = [...this.findings].map(([key, raw]) => marked(key, raw));
+    const all = [...found, ...deferred].filter(isReal);
     // a call with the address written in its argument is reported itself, with this field in it
     // a function nobody knows says less than the address: the rules of a client name the host
     const isInside = (inner: RawFinding, outer: RawFinding): boolean =>
@@ -534,6 +542,20 @@ export class Engine {
     if (fn.module === true || fn.entry !== true) return false;
     const isHinted = fn.params.some((p) => p.hint !== undefined && !isGiven(p.hint));
     return isHinted || !this.invoked.has(fn.id);
+  }
+
+  /** This run began in a function that nothing in the project calls, or in one made inside of it. */
+  private startsApart(): boolean {
+    let known = this.apart.get(this.entry);
+    if (known === undefined) {
+      known = false;
+      for (let fn = this.program.fns.get(this.entry); fn;) {
+        if (fn.unused === true) known = true;
+        fn = fn.parent === undefined ? undefined : this.program.fns.get(fn.parent);
+      }
+      this.apart.set(this.entry, known);
+    }
+    return known;
   }
 
   /** Code nested too deeply for the stack costs this entry, not the whole run. */
@@ -2263,16 +2285,17 @@ export class Engine {
           within,
           entry: this.entry,
         };
-        if (handle !== undefined)
-          this.deferred.set(`${handle}|${pos.file}|${pos.start}|${taintKey(found)}`, {
-            raw,
-            handle,
-          });
-        else {
+        const isLive = !this.startsApart();
+        if (handle !== undefined) {
+          const id = `${handle}|${pos.file}|${pos.start}|${taintKey(found)}`;
+          this.deferred.set(id, { raw, handle });
+          if (isLive) this.live.add(id);
+        } else {
           const id = `${pos.file}|${pos.start}|${what.kind}|${what.api}|${what.recipient.name}|${way}|${taintKey(found)}`;
           const old = this.findings.get(id);
           if (old === undefined || old.taint.steps.length > found.steps.length)
             this.findings.set(id, raw);
+          if (isLive) this.live.add(id);
         }
       };
       collect(v, {

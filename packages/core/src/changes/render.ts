@@ -323,9 +323,11 @@ function why(i: ChangeItem, quote: Quote): string {
     );
   if (i.certain === false)
     out.push(
-      isServerEnvFile(i.location?.file ?? '')
-        ? 'adres jest w pliku z ustawieniami serwera, a z kodu nie widać, czy serwer czyta ten plik'
-        : 'części drogi w kodzie nie dało się odczytać',
+      i.uncalled === true
+        ? 'nic w projekcie nie wywołuje tej funkcji, więc program tylko pyta, a nie zatrzymuje'
+        : isServerEnvFile(i.location?.file ?? '')
+          ? 'adres jest w pliku z ustawieniami serwera, a z kodu nie widać, czy serwer czyta ten plik'
+          : 'części drogi w kodzie nie dało się odczytać',
     );
   return out.filter((x) => x !== '').join('; ');
 }

@@ -95,27 +95,29 @@ export function pathsToSarif(report: PathReport): PathSarifLog {
             ],
           },
         ],
-        results: [...report.findings, ...(report.questions ?? [])].map((f) => ({
-          ruleId: RULE.id,
-          level: 'note',
-          message: { text: pathMessage(f) },
-          locations: [sarifLocation(f.sink.location)],
-          partialFingerprints: { 'stonekeepPath/v2': f.variant },
-          codeFlows: [
-            {
-              threadFlows: [
-                {
-                  locations: [
-                    ...f.path.map((s) => ({
-                      location: sarifLocation(s.location, s.name ?? s.step),
-                    })),
-                    { location: sarifLocation(f.sink.location, f.sink.api) },
-                  ],
-                },
-              ],
-            },
-          ],
-        })),
+        results: [...report.findings, ...(report.questions ?? []), ...(report.uncalled ?? [])].map(
+          (f) => ({
+            ruleId: RULE.id,
+            level: 'note',
+            message: { text: pathMessage(f) },
+            locations: [sarifLocation(f.sink.location)],
+            partialFingerprints: { 'stonekeepPath/v2': f.variant },
+            codeFlows: [
+              {
+                threadFlows: [
+                  {
+                    locations: [
+                      ...f.path.map((s) => ({
+                        location: sarifLocation(s.location, s.name ?? s.step),
+                      })),
+                      { location: sarifLocation(f.sink.location, f.sink.api) },
+                    ],
+                  },
+                ],
+              },
+            ],
+          }),
+        ),
       },
     ],
   };

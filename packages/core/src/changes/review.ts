@@ -123,6 +123,7 @@ type Raw = Subject &
     | 'isHost'
     | 'isName'
     | 'inCode'
+    | 'uncalled'
   > & {
     /** The older check already blocks this. */
     blockedBy?: string | undefined;
@@ -342,6 +343,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       answer: raw.answer ?? (letIn ? answered : undefined),
       isNewAnswer: letIn ? sinceWhen(raw, answered) : undefined,
       certain: raw.certain,
+      uncalled: raw.uncalled,
       unread: raw.unread,
       via: raw.via,
       isHost: raw.isHost,
@@ -625,6 +627,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       inCode: t.inCode,
       ...(isAi(t) && { ai: true as const }),
       certain: placesInCode(t).some((p) => p.certain),
+      ...(placesInCode(t).every((p) => p.uncalled === true) && { uncalled: true as const }),
       ...(place.file !== '' && { location: at(place) }),
     };
   };

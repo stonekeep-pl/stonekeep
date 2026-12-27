@@ -280,6 +280,8 @@ export interface Fn {
   arrow?: boolean | undefined;
   /** Exported, or a PHP function/method: may be called from outside the project. */
   entry?: boolean | undefined;
+  /** Nothing in the project names it and nothing outside can: see `unused.ts`. */
+  unused?: true | undefined;
 }
 
 export interface Cls {

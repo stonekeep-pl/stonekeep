@@ -40,6 +40,7 @@ import {
   type Span,
 } from './php/ast.js';
 import { phpTextSays } from './cuts.js';
+import { unusedPhpMethods } from './unused.js';
 import { parsePhp } from './php/parser.js';
 import { literalFacts, type SourceText } from './ts-front.js';
 
@@ -92,6 +93,8 @@ export function lowerPhp(options: PhpFrontOptions): {
   const tooDeep: string[] = [];
   const late: string[] = [];
   const parsed: FileLowering[] = [];
+  const trees: Parameters<typeof unusedPhpMethods>[0][number][] = [];
+  const shared: { unused: ReadonlySet<object> } = { unused: new Set() };
   for (const { file, text } of options.files) {
     // what is read has to be followed as well
     if (options.isLate(0.5)) {
@@ -100,7 +103,8 @@ export function lowerPhp(options: PhpFrontOptions): {
     }
     try {
       const tree = parsePhp(text);
-      const lowering = new FileLowering(options, file, text, tree);
+      trees.push({ file, text, tree });
+      const lowering = new FileLowering(options, file, text, tree, shared);
       // names first: a function may be used before its file is read
       lowering.declare();
       parsed.push(lowering);
@@ -111,6 +115,7 @@ export function lowerPhp(options: PhpFrontOptions): {
       else throw error;
     }
   }
+  shared.unused = unusedPhpMethods(trees);
   for (const l of parsed) {
     if (options.isLate(1)) {
       late.push(l.file);
@@ -171,6 +176,8 @@ class FileLowering {
     readonly file: string,
     private readonly text: string,
     private readonly tree: PhpFile,
+    /** Private methods that nothing names: known when every file is parsed. */
+    private readonly shared: { unused: ReadonlySet<object> },
   ) {
     this.program = options.program;
     this.forms = foreignForms(text);
@@ -370,6 +377,7 @@ class FileLowering {
         const fn = this.program.fns.get(fnId);
         if (fn) {
           fn.cls = id;
+          if (this.shared.unused.has(m)) fn.unused = true;
           fn.isStatic = m.isStatic;
           const first = fn.params[0];
           // PrestaShop calls `hookActionValidateOrder($params)` by the name of the hook

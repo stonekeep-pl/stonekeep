@@ -185,6 +185,15 @@ nothing. Each kind has its rule in [flows.md](packages/docs/flows.md#co-jest-śl
   same file or imported, a member of `Object.freeze({…})` or `{…} as const`, a PHP `const`, `define()` or class
   constant. Never an environment variable, a setting, `let`, a member of a plain object or a constant of the server
   such as `WP_DEBUG`. Changing the constant shows the paths under it as new in `pr`.
+- **A function that nothing calls is listed apart.** A function of a module that is neither exported nor named, and a
+  private method that its class never names, are in a part of their own ("W funkcjach, których nic w projekcie nie
+  wywołuje", `uncalled` in JSON, also in SARIF and the client report). They do not count as findings and cannot be
+  accepted. `pr` asks about a new one with the reason "nic w projekcie nie wywołuje tej funkcji" instead of stopping,
+  also under a ban, and stops once something calls the function. In use is everything whose name stands anywhere
+  else, also in a text (`add_action('init', 'f')`, `[$this, 'm']`, `'Klasa@m'`), every decorated method, lifecycle
+  names of frameworks, PHP magic methods, every private method of a file with a computed call (`$this->$x()`,
+  `call_user_func`, `__call`, reflection, `this[x]()`), the functions of a plain page script and all PHP functions
+  outside classes.
 
 ## 0.10.0 (2026-12-25)
 

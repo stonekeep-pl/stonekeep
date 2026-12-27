@@ -114,9 +114,11 @@ async function flows(path: string, flags: FlowsFlags, io: Io): Promise<number> {
   if (flags.base !== undefined) await compare(report, options, config, flags.base, io);
 
   if (flags.show !== undefined) {
-    const found = [...report.findings, ...(report.questions ?? [])].filter(
-      (f) => f.id === flags.show,
-    );
+    const found = [
+      ...report.findings,
+      ...(report.questions ?? []),
+      ...(report.uncalled ?? []),
+    ].filter((f) => f.id === flags.show);
     if (found.length === 0)
       throw new StonekeepError('CONFIG', 'there is no path with this id in the project');
     io.stdout(
@@ -411,6 +413,14 @@ function accept(
     throw new StonekeepError(
       'CONFIG',
       'tego pola nikt jeszcze nie ocenił, więc nie ma czego akceptować. Najpierw wpisz jego „category” albo „ignore” w „overrides” w stonekeep.config.json',
+    );
+  if (
+    report.uncalled?.some((f) => f.id === id) === true &&
+    !report.findings.some((f) => f.id === id)
+  )
+    throw new StonekeepError(
+      'CONFIG',
+      'ta ścieżka jest w funkcji, której nic w projekcie nie wywołuje, więc nie ma czego akceptować. Usuń tę funkcję albo zacznij jej używać: wtedy ścieżka trafi na zwykłą listę',
     );
   const fresh = decide(report, id, { owner, reason, until, today });
   const variants = new Set(fresh.map((d) => d.variant));

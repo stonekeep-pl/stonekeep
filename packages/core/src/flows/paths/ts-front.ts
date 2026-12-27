@@ -16,6 +16,7 @@ import { ADDRESS_PROPS, OPENED } from './exits.js';
 import { own } from './own.js';
 import type ts from 'typescript';
 import { regexSays } from './cuts.js';
+import { unusedInSource } from './unused.js';
 import { FlowBudgetError } from '../internal.js';
 import type { TypeScript } from '../internal.js';
 import type { FlowConfigWarning } from '../types.js';
@@ -619,6 +620,8 @@ class FileLowering {
   private readonly pendingBases: { cls: Cls; file: string; name: string }[] = [];
   private pendingHints: PendingHint[] = [];
   private readonly exportsSym: string;
+  /** Functions and private methods of this file that nothing names. */
+  private readonly unused: ReadonlySet<ts.Node>;
   private counter = 0;
 
   constructor(
@@ -635,6 +638,7 @@ class FileLowering {
     this.lang = /\.[cm]?tsx?$/.test(compiled(info.file)) ? 'ts' : 'js';
     this.starts = info.source.getLineStarts();
     this.exportsSym = `exports:${info.file}`;
+    this.unused = unusedInSource(options.ts, info.source, info.file);
   }
 
   run(): void {
@@ -1052,6 +1056,7 @@ class FileLowering {
       entry: extra.entry ?? (parent.module === true && extra.cls === undefined ? true : undefined),
     };
     if (extra.cls === undefined) fn.cls = undefined;
+    if (this.unused.has(node)) fn.unused = true;
     this.options.program.fns.set(id, fn);
     this.stack.push(fn);
     const route =
