@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="google-site-verification" content="CFOmnhonMQMDTxkmDPOT_1Jha8oOHqYkNWMT-oQvzB4" />
-    <title>{{home.heading}} Protokół próby usunięcia danych | Stonekeep</title>
+    <title>Stonekeep: {{h1}} Protokół próby usunięcia do ankiety klienta</title>
     <meta
       name="description"
       content="Próba usunięcia danych jednej osoby z bazy PostgreSQL odtworzonej z kopii. Porównanie przed i po narzędziem, które nie jest nasze, i protokół na jedną stronę do ankiety klienta."
@@ -16,7 +16,7 @@
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="pl_PL" />
     <meta property="og:site_name" content="Stonekeep" />
-    <meta property="og:title" content="{{home.heading}} Stonekeep" />
+    <meta property="og:title" content="Stonekeep: {{h1}}" />
     <meta
       property="og:description"
       content="Próba usunięcia danych jednej osoby, porównanie przed i po, protokół na jedną stronę do ankiety klienta."
@@ -77,7 +77,8 @@
       <section class="czesc pierwsza" id="baza" aria-labelledby="baza-h">
         <div class="zdanie">
           <p class="dla">Dla firm, które prowadzą własną aplikację na PostgreSQL</p>
-          <h1 id="baza-h">{{home.heading}}</h1>
+          <!-- the heading stands only here: title and og:title take it from this line -->
+          <h1 id="baza-h">Czy dane zniknęły?</h1>
           <p class="lead">Duży klient pyta w ankiecie, czy umieją Państwo usunąć dane jednej osoby i jak to sprawdzają.</p>
           <p>
             Stonekeep pomaga odpowiedzieć na jednej stronie. Usuwa jedną osobę próbnie, z bazy odtworzonej z kopii, a bazę

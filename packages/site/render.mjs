@@ -190,6 +190,9 @@ export function render(html, cfg) {
       present(get(cfg, key)) ? '' : body,
     );
   } while (html !== prev);
+  // {{h1}}: the heading of the page itself, for its title and the preview of a link, so that it is written only once
+  const h1 = text(html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1] ?? '');
+  html = html.replaceAll('{{h1}}', () => esc(h1.charAt(0).toLowerCase() + h1.slice(1)));
   html = spojniki(html);
   if (html.includes('<!--jsonld-->')) html = html.replace('<!--jsonld-->', jsonLd(html, cfg));
   // {{raw:key}}: for use inside a JSON string in the page (quotes and < escaped, no HTML escaping)
@@ -234,7 +237,6 @@ export function validate(cfg) {
     warnings.push('analytics.src is empty: no visits or conversions are measured');
   if (!present(cfg.links?.github))
     warnings.push('links.github is empty: the free-start section has no repository link');
-  if (!present(cfg.home?.heading)) errors.push('home.heading is empty (the heading of the home page)');
   if (!present(cfg.founder?.name))
     warnings.push('founder.name is empty: "Kto za tym stoi" does not name a person');
   if (present(cfg.demoEndpoint) && !present(cfg.privacy?.forms))

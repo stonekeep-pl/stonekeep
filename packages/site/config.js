@@ -25,17 +25,12 @@ window.STONEKEEP_SITE = {
     krs: '', // only for a company registered in KRS
   },
 
-  // The heading of the home page. It stands here once and is used in the page, the title and the preview of a link.
-  home: {
-    heading: 'Czy dane zniknęły?',
-  },
-
   // Who the visitor talks to. The "Kto za tym stoi" section is hidden while name is empty.
   founder: {
     name: 'Sarmat Dzarakhokhov',
-    role: '', // optional; e.g. 'założyciel i programista' (stands after the name, without a full stop)
+    role: '', // optional; e.g. 'Założyciel, programista'
     bio: '', // optional; one or two sentences, Polish
-    photo: '', // path inside packages/site, e.g. 'img/founder.webp' (upright 4:5, 840x1050 px, under 120 KB)
+    photo: '', // path inside packages/site, e.g. 'img/founder.jpg' (square, at least 400 px)
     linkedin: '',
     github: '',
   },
