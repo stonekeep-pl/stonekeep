@@ -43,6 +43,8 @@ import {
   changedEnvAddresses,
   changedSettingsAddresses,
   envAddresses,
+  envFilesOf,
+  isProductionEnv,
   isBesideCode,
   outsideHosts,
   settingsKind,
@@ -90,6 +92,7 @@ import {
   type FieldIdentity,
   type DataMap,
   type BesideFile,
+  type ServerEnvFile,
   type EnvChange,
   type FlowsConfigInput,
   type LoadedChangePolicy,
@@ -988,17 +991,31 @@ async function codeTransfers(
         })),
       // the same host in one more file is no new address
     ).filter((c) => knownBefore.get(c.name)?.includes(c.host) !== true);
-    // a variable that a `.env` of the server sets is asked about there: nobody knows which file wins
+    // a variable that a `.env` of a developer sets is asked about there: nobody knows which file wins
+    // over a pattern. What compose, CI or an `.env` for the server says, no file of one machine takes away.
     const ofServer = new Set(
       listFiles(config.root, [], () => undefined)
-        .filter(isServerEnvFile)
+        .filter((p) => isServerEnvFile(p) && !isProductionEnv(p))
         .flatMap((p) => envAddresses(sourceText(join(config.root, p)) ?? '').map((a) => a.name)),
     );
     const hostsIn = (files: readonly BesideFile[]): ((name: string) => readonly string[]) => {
-      const hosts = outsideHosts(files);
-      return (name) => (ofServer.has(name) ? [] : (hosts.get(name) ?? []));
+      const server = outsideHosts(files, 'server');
+      const pattern = outsideHosts(files, 'pattern');
+      return (name) => server.get(name) ?? (ofServer.has(name) ? [] : (pattern.get(name) ?? []));
     };
-    const hostsOf = { before: hostsIn(beside.before), now: hostsIn(beside.now) };
+    const [hostsBeforeIn, hostsNowIn] = [
+      hostsIn([...beside.before, ...beside.env.before]),
+      hostsIn([...beside.now, ...beside.env.now]),
+    ];
+    const hostsOf = {
+      before: hostsBeforeIn,
+      // a change that takes the address out of the settings does not make the recipient unknown: the
+      // repository has named it, and nothing in it says that the server got another one
+      now: (name: string): readonly string[] => {
+        const now = hostsNowIn(name);
+        return now.length > 0 ? now : hostsBeforeIn(name);
+      },
+    };
     const besideRead = { n8n: 0, make: 0, shell: 0, ci: 0 };
     // one time for both versions: what the first one leaves goes to the second
     const until = performance.now() + PATHS_TIME_BUDGET_MS;
@@ -1108,7 +1125,15 @@ async function codeTransfers(
       };
       for (const kind of ['n8n', 'make', 'shell', 'ci'] as const)
         besideRead[kind] = Math.max(besideRead[kind], besideOf.now.read[kind].length);
-      const throughEnv = findingsThroughEnv(now, [...envChanges, ...settingsChanges], named);
+      const way = (f: PathFinding): string =>
+        `${f.source.entity}.${f.source.field}\u0000${f.sink.recipient.name}`;
+      const waysBefore = new Set(before.map(way));
+      const throughEnv = findingsThroughEnv(
+        now,
+        [...envChanges, ...settingsChanges],
+        named,
+        (f) => !waysBefore.has(way(f)),
+      );
       for (const c of throughEnv.used) envUsed.add(c);
       out.before.push(
         ...transfersFromPaths(
@@ -1331,7 +1356,12 @@ function besideFiles(
   base: ReviewWithVersions['base'],
   changed: readonly ChangedFile[],
   settings: readonly CodeSettings[],
-): { before: BesideFile[]; now: BesideFile[] } {
+): {
+  before: BesideFile[];
+  now: BesideFile[];
+  /** Lists of variables for the server: `.env.production`, and what compose loads with `env_file`. */
+  env: { before: ServerEnvFile[]; now: ServerEnvFile[] };
+} {
   const inCi = CI_FOLDERS.flatMap((folder) => {
     try {
       return readdirSync(join(root, ...folder.split('/')), { recursive: true })
@@ -1345,15 +1375,41 @@ function besideFiles(
   const paths = [
     ...new Set([...listFiles(root, [], () => undefined), ...inCi, ...touched.keys()]),
   ].filter((p) => isBesideCode(p) && leftOut(p, settings) === undefined);
-  const out = { before: [] as BesideFile[], now: [] as BesideFile[] };
-  for (const path of paths) {
+  const out = {
+    before: [] as BesideFile[],
+    now: [] as BesideFile[],
+    env: { before: [] as ServerEnvFile[], now: [] as ServerEnvFile[] },
+  };
+  const read = (
+    path: string,
+    isNamed = false,
+  ): { before: string | undefined; now: string | undefined } => {
     const change = touched.get(path);
-    const now = change?.deleted === true ? undefined : sourceText(join(root, path));
-    if (now !== undefined && change?.mode.startsWith('100') !== false)
-      out.now.push({ path, text: now });
-    const before = change === undefined ? now : base.readFile(change.movedFrom ?? change.path);
+    // a path that a file of the project names may lead anywhere: nothing outside of the folder is opened
+    const text =
+      change?.deleted === true || (isNamed && !isInside(root, path))
+        ? undefined
+        : sourceText(join(root, path));
+    const now = change?.mode.startsWith('100') !== false ? text : undefined;
+    const before = change === undefined ? text : base.readFile(change.movedFrom ?? change.path);
+    return { before, now };
+  };
+  for (const path of paths) {
+    const { before, now } = read(path);
+    if (now !== undefined) out.now.push({ path, text: now });
     // under the name of today, so that a file that was only moved is the same place
     if (before !== undefined) out.before.push({ path, text: before });
+  }
+  const everything = [...new Set([...listFiles(root, [], () => undefined), ...touched.keys()])];
+  for (const side of ['before', 'now'] as const) {
+    const named = new Set([
+      ...everything.filter((p) => isProductionEnv(p) && leftOut(p, settings) === undefined),
+      ...out[side].flatMap(envFilesOf),
+    ]);
+    for (const path of [...named].sort()) {
+      const text = read(path, true)[side];
+      if (text !== undefined) out.env[side].push({ path, text, isEnv: true });
+    }
   }
   return out;
 }

@@ -423,6 +423,18 @@ nothing. Each kind has its rule in [flows.md](packages/docs/flows.md#co-jest-śl
   names of frameworks, PHP magic methods, every private method of a file with a computed call (`$this->$x()`,
   `call_user_func`, `__call`, reflection, `this[x]()`), the functions of a plain page script and all PHP functions
   outside classes.
+- **An outside host that the repository names stops, however the change hides it.** `.env.production`, `.env.prod`
+  and `.env.staging`, and any file that compose loads with `env_file`, say what runs on the server as compose does:
+  grave data to their host stop the change. An `.env` of one machine no longer takes away what compose, CI or a file
+  for the server says. A change that rewrites the pattern to `localhost` while the code sends keeps the host the
+  repository named before. `PARTNER_HOST=api.partner.example` is read when the name of the variable ends in `HOST`,
+  `HOSTNAME`, `DOMAIN` or `SERVER`. An example value (`example.com`, `twoja-domena.pl`, an inner address) still only
+  asks.
+- **`pr` does not report a call that a constant closes.** A new outside address under `if (FLAG)` with a constant
+  `false` of the same file or an imported one, a member of `{…} as const` or `Object.freeze({…})`, or after
+  `if (!FLAG) return;`, was shown as an unknown recipient though `flows` followed nothing there.
+- **A named recipient and its host are one line.** A new path to a recipient that the settings name for a variable
+  was listed twice when `.env.example` gave the variable a host in the same change.
 - **A function is "not called" only where nothing could reach it.** An outside review reached a private method from
   running code in ways the rule did not see, and `pr` asked where it had to stop. The burden of proof is turned
   round: a private method is in use as soon as its name stands anywhere in the project (code, any text, a template of

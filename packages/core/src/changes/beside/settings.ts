@@ -6,12 +6,15 @@
  *
  * A host is taken for another company only when it is a real name of the public network. `example.com`,
  * `localhost`, the name of a service of compose and an address inside of the own network prove nothing.
- * `.env` itself and its kinds for a server stay with `env-files.ts`: nobody can tell from the code whether
- * the server reads them, so they only ask.
+ * `.env` itself and its kinds for the machine of a developer (`.env.local`, `.env.development`) stay with
+ * `env-files.ts`: nobody can tell from the code whether the server reads them, so they only ask. A file that
+ * is named for the server (`.env.production`, `.env.staging`) and a file that compose loads with `env_file`
+ * say what runs there, as compose itself does.
  */
+import { posix } from 'node:path';
 import { LineCounter, isAlias, isMap, isScalar, isSeq, parseDocument, visit } from 'yaml';
 import { hostOf, isOwnHost } from '../../flows/paths/address.js';
-import { envAddresses } from '../env-files.js';
+import { bareHost, envAddresses } from '../env-files.js';
 import type { BesideFile } from './common.js';
 
 const ENV_EXAMPLE = /(?:^|\/)\.env(?:\.[\w-]+)*\.(?:example|sample|dist|template|tpl|defaults?)$/i;
@@ -24,6 +27,16 @@ const CI =
 const MAX_SIZE = 500_000;
 
 export type SettingsKind = 'env-example' | 'compose' | 'dockerfile' | 'ci';
+
+/** `.env.production`, `.env.staging`: written for the server. `.env.production.local` is of one machine again. */
+const SERVER_ENV =
+  /(?:^|\/)\.env\.(?:production|prod|staging|stage|live|release|preprod)(?:\.(?!local$)[\w-]+)*$/i;
+export const isProductionEnv = (path: string): boolean => SERVER_ENV.test(path);
+
+/** A list of variables that says what runs on the server, whatever its name: see `envFilesOf`. */
+export interface ServerEnvFile extends BesideFile {
+  isEnv: true;
+}
 
 export const settingsKind = (path: string): SettingsKind | undefined =>
   ENV_EXAMPLE.test(path)
@@ -66,8 +79,10 @@ export const isRealOutsideHost = (host: string): boolean =>
 const defaultOf = (value: string): string =>
   /^\$\{[A-Za-z_]\w*:?-(.*)\}$/.exec(value.trim())?.[1] ?? value;
 
-function hostIn(value: string): string | undefined {
+function hostIn(value: string, name = ''): string | undefined {
   const text = defaultOf(value.trim().replace(/^(["'])(.*)\1$/, '$2'));
+  const bare = bareHost(name, text);
+  if (bare !== undefined) return bare;
   // a value of the run (`${{ secrets.X }}`, `$HOST`) is no address that anybody can read here
   if (/\$[{(A-Za-z_]/.test(text.split(/[/?#]/).slice(0, 3).join('/'))) return undefined;
   const host = hostOf([text])?.host;
@@ -85,7 +100,7 @@ function fromYaml(text: string): SettingsAddress[] {
   const add = (name: unknown, value: unknown, node: unknown): void => {
     if (typeof name !== 'string' || typeof value !== 'string') return;
     if (!/^[A-Za-z_][A-Za-z0-9_.]*$/.test(name)) return;
-    const host = hostIn(value);
+    const host = hostIn(value, name);
     if (host !== undefined) out.push({ name, host, line: lineAt(node) });
   };
   visit(doc, {
@@ -134,22 +149,56 @@ function fromDockerfile(text: string): SettingsAddress[] {
     const pairs = [...rest.matchAll(/([A-Za-z_][A-Za-z0-9_]*)=("(?:[^"\\]|\\.)*"|'[^']*'|\S*)/g)];
     if (pairs.length > 0)
       for (const m of pairs) {
-        const host = hostIn(m[2] ?? '');
+        const host = hostIn(m[2] ?? '', m[1]);
         if (host !== undefined) out.push({ name: m[1] ?? '', host, line: first + 1 });
       }
     else {
       // the older form: `ENV NAME value`
       const [, name, value] = /^([A-Za-z_][A-Za-z0-9_]*)\s+(.+)$/.exec(rest.trim()) ?? [];
-      const host = name === undefined || value === undefined ? undefined : hostIn(value);
+      const host = name === undefined || value === undefined ? undefined : hostIn(value, name);
       if (name !== undefined && host !== undefined) out.push({ name, host, line: first + 1 });
     }
   }
   return out;
 }
 
+/**
+ * The files that a compose file loads the variables of a service from: `env_file: ./a.env`, a list of them,
+ * or `- path: ./a.env`. As paths of the repository; one that leads out of it is left out.
+ */
+export function envFilesOf(file: BesideFile): string[] {
+  if (!COMPOSE.test(file.path) || file.text.length > MAX_SIZE) return [];
+  const out = new Set<string>();
+  const add = (value: unknown): void => {
+    if (typeof value !== 'string' || value.includes('$') || /^(?:[\\/]|[A-Za-z]:|~)/.test(value))
+      return;
+    const path = posix.normalize(posix.join(posix.dirname(file.path), value.replaceAll('\\', '/')));
+    if (path !== '..' && !path.startsWith('../') && path !== '.') out.add(path);
+  };
+  try {
+    const doc = parseDocument(file.text, { merge: true, uniqueKeys: false });
+    visit(doc, {
+      Pair(_, pair) {
+        if (!isScalar(pair.key) || pair.key.value !== 'env_file') return;
+        const value = isAlias(pair.value) ? pair.value.resolve(doc) : pair.value;
+        if (isScalar(value)) add(value.value);
+        else if (isSeq(value))
+          for (const item of value.items)
+            if (isScalar(item)) add(item.value);
+            else if (isMap(item)) add(item.get('path'));
+      },
+    });
+  } catch {
+    return [];
+  }
+  return [...out].sort();
+}
+
+const isEnvList = (file: BesideFile): boolean => (file as Partial<ServerEnvFile>).isEnv === true;
+
 /** The variables of a file of settings that hold an address whose host is written out. */
 export function settingsAddresses(file: BesideFile): SettingsAddress[] {
-  const kind = settingsKind(file.path);
+  const kind = isEnvList(file) ? 'env-example' : settingsKind(file.path);
   if (kind === undefined || file.text.length > MAX_SIZE) return [];
   try {
     if (kind === 'env-example') return envAddresses(file.text);
@@ -161,15 +210,30 @@ export function settingsAddresses(file: BesideFile): SettingsAddress[] {
   }
 }
 
-/** For each variable, the hosts of other companies that the files of one version give it. */
-export function outsideHosts(files: readonly BesideFile[]): Map<string, string[]> {
+/**
+ * Does this file say what runs on the server? compose, a Dockerfile, CI, an `.env` for the server. A pattern
+ * to copy from (`.env.example`) says what a developer is to type on a machine of their own.
+ */
+export const saysServer = (file: BesideFile): boolean =>
+  isEnvList(file) || (settingsKind(file.path) ?? 'env-example') !== 'env-example';
+
+/**
+ * For each variable, the hosts of other companies that the files of one version give it. `only`: of the
+ * files that say what runs on the server, or of the patterns alone.
+ */
+export function outsideHosts(
+  files: readonly BesideFile[],
+  only?: 'server' | 'pattern',
+): Map<string, string[]> {
   const out = new Map<string, string[]>();
-  for (const file of [...files].sort((a, b) => (a.path < b.path ? -1 : 1)))
+  for (const file of [...files].sort((a, b) => (a.path < b.path ? -1 : 1))) {
+    if (only !== undefined && saysServer(file) !== (only === 'server')) continue;
     for (const { name, host } of settingsAddresses(file)) {
       if (!isRealOutsideHost(host)) continue;
       const list = out.get(name) ?? [];
       if (!list.includes(host)) out.set(name, [...list, host]);
     }
+  }
   return out;
 }
 

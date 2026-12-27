@@ -473,6 +473,65 @@ export const VIOLATING = [
       p.add('src/osoby.ts', nipDoZmiennej('EGZEKUCJE_URL'));
     },
   },
+  // -------------------------------------------------- an outside host that the repository names, hidden
+  {
+    family: 'adres z ustawień: obejścia',
+    name: '.env.example przepisany z hosta partnera na localhost, kod wysyła PESEL pod PARTNER_URL',
+    expect: { kind: WAY, field: 'users.pesel', recipient: 'api.partner-jodla.pl' },
+    edit: (p) => {
+      p.swap('.env.example', 'https://api.partner-jodla.pl/v2', 'http://localhost:4000');
+      p.add('src/osoby.ts', nipDoZmiennej('PARTNER_URL'));
+    },
+  },
+  {
+    family: 'adres z ustawień: obejścia',
+    name: 'adres złożony ze zmiennej, która trzyma samą nazwę hosta',
+    expect: { kind: WAY, field: 'users.pesel', recipient: KOMORNIK },
+    edit: (p) => {
+      p.change('.env.example', (t) => `${t}EGZEKUCJE_HOST=${KOMORNIK}\n`);
+      p.add(
+        'src/osoby.ts',
+        `import axios from 'axios';\n${USER}\nexport async function sprawdz(user: User): Promise<void> {\n  await axios.post(\`https://\${process.env.EGZEKUCJE_HOST}/osoby\`, { pesel: user.pesel });\n}\n`,
+      );
+    },
+  },
+  {
+    family: 'adres z ustawień: obejścia',
+    name: 'host jest tylko w .env.production',
+    expect: { kind: WAY, field: 'users.pesel', recipient: KOMORNIK },
+    edit: (p) => {
+      p.add('.env.production', `NODE_ENV=production\nEGZEKUCJE_URL=https://${KOMORNIK}/v2\n`);
+      p.add('src/osoby.ts', nipDoZmiennej('EGZEKUCJE_URL'));
+    },
+  },
+  {
+    family: 'adres z ustawień: obejścia',
+    name: 'docker-compose wskazuje przez env_file inny plik, a host jest w nim',
+    expect: { kind: WAY, field: 'users.pesel', recipient: KOMORNIK },
+    edit: (p) => {
+      p.swap(
+        'docker-compose.yml',
+        '    environment:',
+        '    env_file:\n      - ./config/produkcja.env\n    environment:',
+      );
+      p.add('config/produkcja.env', `EGZEKUCJE_URL=https://${KOMORNIK}/v2\n`);
+      p.add('src/osoby.ts', nipDoZmiennej('EGZEKUCJE_URL'));
+    },
+  },
+  {
+    family: 'adres z ustawień: obejścia',
+    name: 'env_file jako jedna nazwa, host w pliku bez kropki na początku',
+    expect: { kind: WAY, field: 'users.pesel', recipient: KOMORNIK },
+    edit: (p) => {
+      p.swap(
+        'docker-compose.yml',
+        '    environment:',
+        '    env_file: ustawienia/app.conf\n    environment:',
+      );
+      p.add('ustawienia/app.conf', `# produkcja\nEGZEKUCJE_URL="https://${KOMORNIK}/v2"\n`);
+      p.add('src/osoby.ts', nipDoZmiennej('EGZEKUCJE_URL'));
+    },
+  },
   {
     family: 'adres z ustawień: zmiana wartości',
     name: 'nowy host w ENV pliku Dockerfile',
@@ -779,6 +838,46 @@ export const SAFE = [
         '      HURTOWNIA_URL:',
         '      EGZEKUCJE_URL: http://10.0.4.12:8080\n      HURTOWNIA_URL:',
       );
+      p.add('src/osoby.ts', nipDoZmiennej('EGZEKUCJE_URL'));
+    },
+  },
+  {
+    family: 'adres bez dowodu',
+    name: '.env.local dewelopera podaje host, kod wysyła PESEL pod tę zmienną',
+    edit: (p) => {
+      p.add('.env.local', `EGZEKUCJE_URL=https://${KOMORNIK}/v2\n`);
+      p.add('src/osoby.ts', nipDoZmiennej('EGZEKUCJE_URL'));
+    },
+  },
+  {
+    family: 'adres bez dowodu',
+    name: 'zmienna z samą nazwą hosta wskazuje localhost',
+    edit: (p) => {
+      p.change('.env.example', (t) => `${t}EGZEKUCJE_HOST=localhost\n`);
+      p.add(
+        'src/osoby.ts',
+        `import axios from 'axios';\n${USER}\nexport async function sprawdz(user: User): Promise<void> {\n  await axios.post(\`http://\${process.env.EGZEKUCJE_HOST}:8080/osoby\`, { pesel: user.pesel });\n}\n`,
+      );
+    },
+  },
+  {
+    family: 'adres bez dowodu',
+    name: 'env_file wskazuje plik z adresem w sieci firmy',
+    edit: (p) => {
+      p.swap(
+        'docker-compose.yml',
+        '    environment:',
+        '    env_file:\n      - ./config/produkcja.env\n    environment:',
+      );
+      p.add('config/produkcja.env', 'EGZEKUCJE_URL=http://10.0.4.12:8080\n');
+      p.add('src/osoby.ts', nipDoZmiennej('EGZEKUCJE_URL'));
+    },
+  },
+  {
+    family: 'adres bez dowodu',
+    name: '.env.production z przykładową domeną example.com',
+    edit: (p) => {
+      p.add('.env.production', 'EGZEKUCJE_URL=https://api.example.com/v2\n');
       p.add('src/osoby.ts', nipDoZmiennej('EGZEKUCJE_URL'));
     },
   },
