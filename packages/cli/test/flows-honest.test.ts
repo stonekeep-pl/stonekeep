@@ -34,6 +34,8 @@ interface Report {
 }
 async function report(): Promise<{ code: number; err: string; r: Report }> {
   const { code, out, err } = await run('flows', 'p', '--format', 'json');
+  // Once, on a busy machine, there was no output at all: say then what the command said instead.
+  if (out.trim() === '') throw new Error(`flows wrote nothing, exit code ${code}: ${err}`);
   return { code, err, r: JSON.parse(out) as Report };
 }
 

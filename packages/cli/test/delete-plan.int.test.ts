@@ -57,7 +57,8 @@ beforeAll(async () => {
     const body =
       path === '/v1/account'
         ? { id: 'acct_Sklep', settings: { dashboard: { display_name: 'Jan Nowak Handel' } } }
-        : path.startsWith('/v1/customers/cus_') && !/\/(payment_methods|tax_ids)$/.test(path)
+        : path.startsWith('/v1/customers/cus_') &&
+            !/\/(payment_methods|tax_ids|sources)$/.test(path)
           ? {
               // The customer after the update, as Stripe documents it.
               id: path.split('/').pop(),
