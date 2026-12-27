@@ -59,7 +59,11 @@ node packages/connectors/scripts/sprawdz-konta.mjs payu
 
 **Stan na 27 grudnia 2026:** na koncie próbnym sprawdzono klientów i faktury. Zgodnych było osiemnaście założeń, żadne się nie różniło, a wszystko, co program dodał, zostało usunięte. Faktury były fakturami proforma; zwykłej faktury VAT, wysyłki e-mailem i KSeF nie sprawdzano. **Nie zamykaj jeszcze tego konta.** Dotąd zapytania wysyłało sprawdzenie, a nie sam Stonekeep. Potrzebne jest jeszcze jedno uruchomienie, w którym na tym koncie działa sam program. Konto próbne działa 30 dni.
 
-**Trzecie uruchomienie: sam program.** To jest krok, którego jeszcze brakuje.
+**Trzecie uruchomienie: sam program (wykonane 27 grudnia 2026, wynik negatywny).** Program nie znalazł wymyślonych klientów, którzy byli na koncie, więc niczego nie usunął ani nie wyczyścił. Wszystko, co dodało sprawdzenie, zostało usunięte. Przyczyna nie jest jeszcze znana, bo tamto uruchomienie nie zapisało, co odpowiedziała usługa.
+
+**Czwarte uruchomienie: to samo polecenie jeszcze raz.** Program jest poprawiony, a sprawdzenie zapisuje teraz kształt odpowiedzi usługi (status, liczbę wierszy, nazwy pól, bez wartości) i każdą odpowiedź programu. Uruchom to samo polecenie z nową nazwą pliku, `--out fakturownia-lacznik-2.json`, i odpowiedz tak samo jak poprzednio. Nie zamykaj konta przed tym uruchomieniem.
+
+**Jak wyglądało trzecie uruchomienie.**
 
 ```
 node packages/connectors/scripts/sprawdz-konta.mjs fakturownia --out fakturownia-lacznik.json
