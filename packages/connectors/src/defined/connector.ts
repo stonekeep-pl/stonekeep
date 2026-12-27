@@ -10,6 +10,7 @@
  * a real run reads, says what it found and gives the manual step; the write path exists and is run only
  * against stand-ins.
  */
+import { domainToASCII, domainToUnicode } from 'node:url';
 import { StonekeepError } from '@stonekeep/core';
 import { z } from 'zod';
 import type { OperationSupport, PluginCapabilities } from '../capabilities.js';
@@ -49,7 +50,7 @@ import {
   type SaasPlugin,
   type SubjectIdentity,
 } from '../types.js';
-import { settingForm, type ServiceDefinition } from './schema.js';
+import { oneLineDeep, settingForm, type ServiceDefinition } from './schema.js';
 
 export interface DefinedOptions {
   /** `user`: a file of the user. Nobody but the user has read it, and every text says so. */
@@ -104,6 +105,45 @@ export function phoneDigits(v: unknown): string {
   if (digits.length < 7) return '';
   return digits.length === 9 ? `48${digits}` : digits;
 }
+/** Nine digits and no country: the number was read as a Polish one. A miss has to say so. */
+export const readAsPolish = (v: unknown): boolean => {
+  const raw = typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '';
+  return !raw.startsWith('+') && !raw.startsWith('00') && raw.replace(/\D/g, '').length === 9;
+};
+
+/**
+ * One form of an address for comparing: composed letters (NFC), small letters, and the domain in
+ * its ASCII form. `Zoë@Bücher.example` typed with a combining mark and `zoë@xn--bcher-kva.example`
+ * are the same address.
+ */
+export function addressForm(v: string): string {
+  const text = v.trim().normalize('NFC').toLowerCase();
+  const at = text.lastIndexOf('@');
+  if (at < 0) return text;
+  const domain = text.slice(at + 1);
+  const ascii = domainToASCII(domain);
+  return `${text.slice(0, at)}@${ascii === '' ? domain : ascii}`;
+}
+
+/** The spellings of an address a service is asked for: as given and composed, each with both domains. */
+function addressForms(email: string | null | undefined): string[] {
+  const given = email?.trim() ?? '';
+  if (!given.includes('@')) return [];
+  const forms = [given, given.normalize('NFC')].flatMap((one) => {
+    const at = one.lastIndexOf('@');
+    const local = one.slice(0, at);
+    const domain = one.slice(at + 1).toLowerCase();
+    const ascii = domainToASCII(domain);
+    const unicode = domainToUnicode(domain);
+    return [
+      one,
+      ...(ascii === '' ? [] : [`${local}@${ascii}`]),
+      ...(unicode === '' ? [] : [`${local}@${unicode}`]),
+    ];
+  });
+  return emailForms(...forms);
+}
+
 const PHONE_FORMS = {
   plus: (d: string): string => `+${d}`,
   digits: (d: string): string => d,
@@ -438,6 +478,13 @@ class DefinedConnector implements SaasConnector {
   /** The last search met a 404 that the documentation does not describe. */
   private loose404 = false;
 
+  /** For a miss: a number given without a country was searched for as a Polish one. */
+  private readAsPl(identity: SubjectIdentity, lead = '; '): string {
+    return this.d.record.find.by === 'phone' && readAsPolish(identity.phone)
+      ? `${lead}numer podano bez prefiksu kraju, więc szukano go jako polskiego (+48); numer z innego kraju trzeba podać z prefiksem`
+      : '';
+  }
+
   private unknown404(path: string): StonekeepError {
     return new StonekeepError(
       'IO',
@@ -516,8 +563,8 @@ class DefinedConnector implements SaasConnector {
     if (f.rowsKeyed) {
       if (!isObject(at)) throw this.unexpected('GET', f.path);
       // Keyed by the address asked for: an answer that does not speak about it says nothing.
-      const asked = value.trim().toLowerCase();
-      if (!Object.keys(at).some((k) => k.trim().toLowerCase() === asked))
+      const asked = addressForm(value);
+      if (!Object.keys(at).some((k) => addressForm(k) === asked))
         throw this.unexpected('GET', f.path);
       // A value without the record says "not found" for its key only in the documented words.
       list = Object.values(at).filter((v) => {
@@ -714,14 +761,12 @@ class DefinedConnector implements SaasConnector {
   private async find(identity: SubjectIdentity, known?: RecordHistory): Promise<Found> {
     const f = this.d.record.find;
     const phone = f.by === 'phone';
-    const wanted = phone
-      ? phoneDigits(identity.phone)
-      : (identity.email?.trim().toLowerCase() ?? '');
+    const wanted = phone ? phoneDigits(identity.phone) : addressForm(identity.email ?? '');
     const forms = phone
       ? wanted === ''
         ? []
         : [...new Set(f.phoneForms.map((form) => PHONE_FORMS[form](wanted)))]
-      : emailForms(identity.email);
+      : addressForms(identity.email);
     const records = new Map<string, Candidate>();
     this.loose404 = false;
     for (const form of forms) {
@@ -733,7 +778,7 @@ class DefinedConnector implements SaasConnector {
         if (!values.some((v) => (phone ? READABLE_PHONE.test(v) : READABLE_ADDRESS.test(v.trim()))))
           throw this.unreadableRow(f.path);
         const has = values.some((v) =>
-          phone ? phoneDigits(v) === wanted : v.trim().toLowerCase() === wanted,
+          phone ? phoneDigits(v) === wanted : addressForm(v) === wanted,
         );
         // The answer to "the record with this address" has another address: not what was asked.
         if (!has && f.result === 'one') throw this.unexpected('GET', f.path);
@@ -815,6 +860,15 @@ class DefinedConnector implements SaasConnector {
       records,
       undecided: found.undecided,
       missingPl: [
+        // only for a miss: a found record shows that the number was read as the service holds it
+        ...(records.length === 0 && this.readAsPl(identity) !== ''
+          ? [
+              this.readAsPl(identity, '').replace(
+                /^numer/,
+                'wpisy pod numerem z innym prefiksem kraju: numer',
+              ),
+            ]
+          : []),
         ...missingPl,
         ...this.d.staying.flatMap((s) => (s.missingPl === undefined ? [] : [s.missingPl])),
         ...(found.others > 0
@@ -934,7 +988,7 @@ class DefinedConnector implements SaasConnector {
       undecided > 0
         ? `nie wiadomo, czy znaleziony wpis należy do tej osoby${whyPl(found)}; niczego nie zmieniono${decidedPl(found.decided)}`
         : targets.length === 0
-          ? `nie znaleziono tej osoby w usłudze ${this.d.labelPl}; ${this.lettersPl()}${decidedPl(found.decided)}`
+          ? `nie znaleziono tej osoby w usłudze ${this.d.labelPl}; ${this.lettersPl()}${this.readAsPl(identity)}${decidedPl(found.decided)}`
           : !writes
             ? `znaleziono wpis tej osoby i niczego nie zmieniono. ${how === undefined ? 'Dokumentacja usługi nie opisuje usuwania przez API.' : NOT_PROVEN_PL} Krok ręczny jest w instrukcji${decidedPl(found.decided)}`
             : found.decided > 0
@@ -1083,9 +1137,12 @@ export function capabilitiesOf(d: ServiceDefinition, options: DefinedOptions): P
 
 /** A plugin made from a description. The description has passed `parseServiceDefinition`. */
 export function definedPlugin(
-  definition: ServiceDefinition,
+  given: ServiceDefinition,
   options: DefinedOptions = { origin: 'builtin', erase: 'refused' },
 ): SaasPlugin<Json> {
+  // The texts of somebody's own description are printed in a terminal: whatever the check let
+  // through, no character of them moves the cursor or starts a line.
+  const definition = options.origin === 'user' ? oneLineDeep(given) : given;
   return {
     type: definition.id,
     description:

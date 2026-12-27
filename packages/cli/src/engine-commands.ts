@@ -903,7 +903,9 @@ function printExportFile(r: ExportResult, io: Io): void {
 
 const COPY_PL: Readonly<Record<ProviderCopyResult['state'], string>> = {
   copied: 'w kopii',
-  nothing_found: 'nie ma danych tej osoby',
+  // Never "this person has no data there": a search by one identifier cannot prove that.
+  nothing_found:
+    'nie znaleziono wpisu tej osoby po podanym identyfikatorze. To nie dowód, że usługa nie ma jej danych: wpis zapisany inaczej mógł zostać, sprawdź w panelu usługi',
   several_records:
     'pasuje kilka wpisów i nie wiadomo, czyje są, więc nic nie trafiło do kopii. Podaj numer właściwego (--saas-identity-env)',
   shared_identifier:
@@ -912,6 +914,17 @@ const COPY_PL: Readonly<Record<ProviderCopyResult['state'], string>> = {
   by_hand: 'łącznik nie umie zrobić kopii. Pobierz dane z panelu dostawcy albo poproś go o nie',
   failed: 'BŁĄD, danych nie ma w kopii',
 };
+
+/** One line about the copy from one service. The real reason, not a general one. */
+export function copyStatePl(c: Pick<ProviderCopyResult, 'state' | 'undecided'>): string {
+  // One record under her address with another name is not "several records".
+  if (c.state === 'several_records' && c.undecided === 1)
+    return (
+      'jest jeden wpis z tym identyfikatorem, ale jego imię i nazwisko nie zgadzają się z osobą z wniosku albo nie da się ich porównać, ' +
+      'więc nie wiadomo, czy to ona, i nic nie trafiło do kopii. Jeśli to jej wpis, podaj jego numer (--saas-identity-env)'
+    );
+  return COPY_PL[c.state];
+}
 
 function printProviderCopies(
   copies: readonly ProviderCopyResult[],
@@ -924,7 +937,7 @@ function printProviderCopies(
     for (const r of c.records) counts.set(r.resource, (counts.get(r.resource) ?? 0) + 1);
     const list = [...counts].map(([k, n]) => `${k}: ${n}`).join(', ');
     io.stdout(
-      `  ${c.connector}: ${COPY_PL[c.state]}${list === '' ? '' : ` (${list})`}${c.error ? ` (${mapProblemPl(c.error.message)})` : ''}\n`,
+      `  ${c.connector}: ${copyStatePl(c)}${list === '' ? '' : ` (${list})`}${c.error ? ` (${mapProblemPl(c.error.message)})` : ''}\n`,
     );
     for (const m of c.missingPl) io.stdout(`    poza kopią: ${m}\n`);
   }

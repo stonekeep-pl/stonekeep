@@ -108,7 +108,11 @@ const saved = () =>
 it('configured lists read and nothing found: the lists outside the configuration keep the copy open, exit 4', async () => {
   const r = await run(...ALL);
   expect(r.code).toBe(4);
-  expect(r.stdout).toContain('getresponse: nie ma danych tej osoby');
+  // Was 'nie ma danych tej osoby': a search by one address cannot say that.
+  expect(r.stdout).toContain(
+    'getresponse: nie znaleziono wpisu tej osoby po podanym identyfikatorze',
+  );
+  expect(r.stdout).not.toContain('nie ma danych tej osoby');
   expect(r.stdout).toContain('na listach, których nie ma w konfiguracji (campaignIds)');
   expect(r.stdout).toContain('Kopia danych z usług nie jest pełna');
   expect(saved()).toMatchObject({ complete: false, providers: [{ state: 'nothing_found' }] });

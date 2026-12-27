@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { copyStatePl } from '../src/engine-commands.js';
 import { main } from '../src/index.js';
 
 const own = {
@@ -155,5 +156,22 @@ describe('uslugi zatwierdz', () => {
 
   it('a built-in service or an unknown name has nothing to approve', async () => {
     expect((await run(['zatwierdz', 'brevo'], ['tak'])).code).toBe(2);
+  });
+});
+
+describe('the line about a copy from a service', () => {
+  it('nothing found is never "this person has no data"', () => {
+    const text = copyStatePl({ state: 'nothing_found', undecided: 0 });
+    expect(text).toContain('nie znaleziono');
+    expect(text).toContain('To nie dowód');
+    expect(text).not.toContain('nie ma danych tej osoby');
+  });
+
+  it('one record with another name is not called several records', () => {
+    expect(copyStatePl({ state: 'several_records', undecided: 1 })).toContain('jest jeden wpis');
+    expect(copyStatePl({ state: 'several_records', undecided: 1 })).not.toContain('kilka');
+    expect(copyStatePl({ state: 'several_records', undecided: 2 })).toContain(
+      'pasuje kilka wpisów',
+    );
   });
 });

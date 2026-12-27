@@ -11,7 +11,7 @@ import { dirname, join, relative, resolve, isAbsolute } from 'node:path';
 import { StonekeepError } from '@stonekeep/core';
 import { definedHost } from './connector.js';
 import { OWN_DEFINITIONS_FOLDER, readOwnDefinitions } from './own.js';
-import type { ServiceDefinition } from './schema.js';
+import { oneLine, type ServiceDefinition } from './schema.js';
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -41,14 +41,7 @@ function canonical(value: unknown): string {
   return value === undefined ? 'null' : JSON.stringify(value);
 }
 
-/** Control characters would let a file draw its own lines in the terminal. */
-export function oneLine(text: string): string {
-  return text.replace(
-    // eslint-disable-next-line no-control-regex -- these are exactly what has to be made visible
-    /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g,
-    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`,
-  );
-}
+export { oneLine };
 
 const SECRET_REF = /^[a-z][a-z0-9-]*:\S+$/;
 

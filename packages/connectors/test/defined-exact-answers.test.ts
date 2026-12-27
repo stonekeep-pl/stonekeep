@@ -17,6 +17,8 @@ import {
   shopifyCustomer,
 } from './defined-cases/shopify.js';
 import { ALICE, FakeBrevo, FakeMailerlite, person } from './defined-fakes.js';
+import { addressForm, readAsPolish } from '../src/defined/connector.js';
+import { FakeSmsapi, smsapiCase } from './defined-cases/smsapi.js';
 import { connect, of, run, server, useServer } from './defined-suite.js';
 
 useServer();
@@ -223,5 +225,69 @@ describe('the total the service sends is compared with what was read', () => {
       ),
     );
     await expect(run(c, HER, true)).rejects.toThrow(UNKNOWN);
+  });
+});
+
+describe('the same address in another form', () => {
+  it.each([
+    [
+      'composed and decomposed letters',
+      'zoe\u0308@wonderland-mail.net',
+      'zo\u00eb@wonderland-mail.net',
+    ],
+    [
+      'a domain in letters and in its ASCII form',
+      'alice@b\u00fccher.example',
+      'alice@xn--bcher-kva.example',
+    ],
+    ['capital letters', 'Alice@Wonderland-Mail.NET', 'alice@wonderland-mail.net'],
+  ])('%s is one address', (_n, a, b) => {
+    expect(addressForm(a)).toBe(addressForm(b));
+  });
+
+  it('different addresses stay different', () => {
+    expect(addressForm('zoe@wonderland-mail.net')).not.toBe(
+      addressForm('zo\u00eb@wonderland-mail.net'),
+    );
+  });
+
+  it.each([
+    [
+      'typed decomposed, kept composed',
+      'zoe\u0308@wonderland-mail.net',
+      'zo\u00eb@wonderland-mail.net',
+    ],
+    ['typed in letters, kept in ASCII', 'alice@b\u00fccher.example', 'alice@xn--bcher-kva.example'],
+    ['typed in ASCII, kept in letters', 'alice@xn--bcher-kva.example', 'alice@b\u00fccher.example'],
+  ])('hubspot, %s: her record is found', async (_n, typed, kept) => {
+    const fake = new FakeHubspot();
+    fake.people = [person('101', kept, 'Alice', 'Liddell')];
+    const { c } = await connect(hubspotCase, fake);
+    expect(
+      of(await run(c, { email: typed, name: 'Alice Liddell' }, true), 'contact'),
+    ).toMatchObject([{ count: 1 }]);
+  });
+});
+
+describe('a number of nine digits', () => {
+  it('is read as Polish only without a country', () => {
+    expect(readAsPolish('600 100 200')).toBe(true);
+    expect(readAsPolish(600100200)).toBe(true);
+    for (const v of ['+48 600 100 200', '0048600100200', '48600100200', '+420 600100200', ''])
+      expect([v, readAsPolish(v)]).toEqual([v, false]);
+  });
+
+  it('smsapi: a miss says how the number was read, in the outcome and in the copy', async () => {
+    const fake = new FakeSmsapi();
+    const { c } = await connect(smsapiCase, fake);
+    const out = await run(c, { phone: '700 700 700', name: 'No Body' }, true);
+    expect(out.note).toContain('szukano go jako polskiego (+48)');
+    const copy = await c.export?.({ phone: '700 700 700', name: 'No Body' });
+    expect(copy?.missingPl.join('\n')).toContain('szukano go jako polskiego (+48)');
+    // with the country nothing is assumed, so nothing is said
+    const full = await run(c, { phone: '+48 700 700 700', name: 'No Body' }, true);
+    expect(full.note).not.toContain('polskiego');
+    const hers = await c.export?.({ phone: '600 100 200', name: 'Alice Liddell' });
+    expect(hers?.missingPl.join('\n')).not.toContain('polskiego');
   });
 });

@@ -3,7 +3,7 @@
  * for the person who writes such a file.
  */
 import type { ZodIssue } from 'zod';
-import { serviceDefinitionSchema } from './schema.js';
+import { oneLine, serviceDefinitionSchema } from './schema.js';
 
 /** The messages the schema gives itself, in Polish. */
 const OWN_MESSAGES: Readonly<Record<string, string>> = {
@@ -25,6 +25,8 @@ const OWN_MESSAGES: Readonly<Record<string, string>> = {
     'stronicowanie link działa tylko przy wyszukiwaniu metodą GET',
   'oneOf holds a value of another form': 'oneOf zawiera wartość w innej postaci niż form',
   reserved: 'tego nagłówka nie można ustawić w opisie',
+  'one line':
+    'tekst musi być w jednej linii: bez znaku nowej linii, tabulatora, znaków sterujących i znaków zmiany kierunku pisma',
 };
 
 function issuePl(i: ZodIssue): string {
@@ -73,6 +75,7 @@ export function explainDefinitionPl(text: string): DefinitionVerdict {
   if (r.success) return { ok: true, problemsPl: [] };
   return {
     ok: false,
-    problemsPl: r.error.issues.map((i) => `${i.path.join('.') || 'plik'}: ${issuePl(i)}`),
+    // a refused text is quoted nowhere, and a name of a field is made visible
+    problemsPl: r.error.issues.map((i) => oneLine(`${i.path.join('.') || 'plik'}: ${issuePl(i)}`)),
   };
 }
