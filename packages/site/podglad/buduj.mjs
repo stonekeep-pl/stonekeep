@@ -185,7 +185,7 @@ const zamienniki = {
       path: join(tu, 'zamiast/znaki.js'),
     }));
     // schemas that only the program reads: the page tells them and names them (zamiast/czytniki.js)
-    b.onResolve({ filter: /^\.\/parsers\/(?:php-migrations|doctrine|doctrine-xml|drizzle)\.js$/ }, () => ({
+    b.onResolve({ filter: /^\.\/parsers\/(?:php-migrations|doctrine|doctrine-xml|drizzle|python)\.js$/ }, () => ({
       path: join(tu, 'zamiast/czytniki.js'),
     }));
     b.onResolve({ filter: /^@stonekeep\/core$/ }, () => ({ path: join(tu, 'zamiast/rdzen.js') }));

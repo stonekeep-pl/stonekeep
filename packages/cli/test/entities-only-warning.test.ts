@@ -29,6 +29,19 @@ it('counts tables of Drizzle as well', () => {
   expect(knownFromEntitiesOnly([field('uczniowie.pesel', 'drizzle')])).toContain('uczniowie.pesel');
 });
 
+it('counts models written in Python as well, and names them', () => {
+  const text = knownFromEntitiesOnly([
+    field('sklep_klient.pesel', 'django'),
+    field('zamowienia.telefon', 'sqlalchemy'),
+  ]);
+  expect(text).toContain(
+    'pola (2) tylko ze schematu w kodzie (modele Django, SQLAlchemy i SQLModel): sklep_klient.pesel, zamowienia.telefon.',
+  );
+  expect(
+    knownFromEntitiesOnly([field('Pacjent.pesel', 'doctrine'), field('a.pesel', 'django')]),
+  ).toContain('(encje Doctrine, tabele Drizzle, modele Django, SQLAlchemy i SQLModel)');
+});
+
 it('shows five of many and counts the rest', () => {
   const many = Array.from({ length: 12 }, (_, i) => field(`Pacjent.p${i}`, 'doctrine'));
   const text = knownFromEntitiesOnly(many) ?? '';
