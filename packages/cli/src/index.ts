@@ -729,7 +729,7 @@ export const COMMAND_NAMES: readonly string[] = [
   ...['transparency', 'panel', 'porady', 'advise', 'dokumenty', 'documents', 'ropa', 'breach'],
   ...['breach-card', 'ankieta', 'questionnaire', 'setup', 'skill', 'discover', 'delete', 'export'],
   ...['mask', 'request-status', 'retention', 'przechowywanie', 'evidence', 'zamowienia', 'orders'],
-  ...['shop', 'sklep', 'help'],
+  ...['shop', 'sklep', 'mongo', 'help'],
 ];
 
 const REPOSITORY_COMMANDS = new Set([
@@ -903,6 +903,11 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
   if (argv[0] === 'statystyki' || argv[0] === 'stats') {
     const { runStatisticsCommand } = await import('./statystyki-command.js');
     return runStatisticsCommand(argv.slice(1), io);
+  }
+  if (argv[0] === 'mongo') {
+    // own options and Polish help: see `stonekeep mongo --help`
+    const { runMongoCommand } = await import('./mongo-commands.js');
+    return runMongoCommand(argv.slice(1), io);
   }
   if (argv[0] === 'panel') {
     const { runPanelCommand } = await import('./panel-command.js');
