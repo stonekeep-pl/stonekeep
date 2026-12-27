@@ -1675,7 +1675,7 @@ nothing. Each kind has its rule in [flows.md](packages/docs/flows.md#co-jest-śl
 ### Detection
 
 Measured on a labelled corpus of 327 field names (`packages/core/test/detection-corpus.json`): the
-0.8.0 rules got 142 of them wrong, these rules get all of them right. The corpus includes the
+0.8.0 rules got 142 of them wrong, these rules get all of them right. The rules were tuned on this corpus, so that is no measure of new names. The corpus includes the
 languages added below, so part of that gap is new coverage.
 
 - **The table name settles ambiguous fields.** `users.name`, `customers.city` and `patients.weight`
