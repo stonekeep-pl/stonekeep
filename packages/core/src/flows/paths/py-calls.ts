@@ -7,12 +7,14 @@
  * `undefined` means unknown: the caller then asks about the package when it gets personal data.
  */
 import { LANGCHAIN_PROVIDERS, LOGGER_NAME } from './apis.js';
+import { PIECES, isEmail, isNumber, piecesAt, without as cutAway } from './cuts.js';
 import { payload, serviceSink, step, type Engine, type Frame, type SinkTarget } from './engine.js';
 import type { Arg, Expr, Pos, PyModel } from './ir.js';
 import type { PathRecipient } from './report.js';
 import { SERVICES } from './services.js';
 import {
   EMPTY,
+  TEXT,
   compact,
   hasData,
   merge,
@@ -117,6 +119,36 @@ const sdk = (name: string, kind: PathRecipient['kind']): PathRecipient => ({
   kind,
   basis: 'sdk',
 });
+
+/** So few characters cut off one end leave the value what it was; so few kept are a mask. */
+const FEW = 3;
+const SHORT_PIECE = 12;
+
+/** `email.index("@") + 1`, `email.find("@")`: the place where the domain begins. */
+function isAtPlace(x: Expr | undefined): boolean {
+  if (x?.k === 'tmpl' && x.concat)
+    return (
+      x.parts.some(isAtPlace) &&
+      x.parts.every((p) => isAtPlace(p) || (p.k === 'lit' && p.num !== undefined && p.num >= 0))
+    );
+  return (
+    x?.k === 'call' &&
+    x.callee.k === 'prop' &&
+    /^r?(?:index|find)$/.test(x.callee.name ?? '') &&
+    x.args.some((a) => a.e.k === 'lit' && a.e.says === 'at')
+  );
+}
+
+/**
+ * A text with places of it covered by a mask, when the pattern is written and says how much that is: as
+ * `coveredBy` of `calls.ts` judges it for the other languages. Undefined: a mask of a part.
+ */
+function coveredBy(eng: Engine, text: Val, says: string | undefined, pos: Pos): Val | undefined {
+  const flat = eng.scalar(text, pos);
+  if (says === 'all') return cutAway(flat, () => true);
+  if (says === 'digits') return cutAway(flat, isNumber);
+  return says === 'narrow' ? flat : undefined;
+}
 
 /** Call a function value with these arguments, named ones by their names. */
 function run(
@@ -735,6 +767,11 @@ function builtin(
       eng.sink(what, payload(e.args, args).slice(1), e.pos, frame);
       return EMPTY;
     }
+    case '@last': {
+      if (first.says !== PIECES) return args[1] ?? EMPTY;
+      const keys = [...(first.props?.keys() ?? [])].sort();
+      return first.props?.get(keys[keys.length - 1] ?? '') ?? EMPTY;
+    }
     case '@data':
       return first.cls?.length ? { ...(args[1] ?? EMPTY), inst: first.cls } : (args[1] ?? EMPTY);
     case '@pick':
@@ -755,11 +792,26 @@ function builtin(
     case '@slice': {
       const [, lower, upper] = e.args;
       if (!first.t?.length || first.props || first.elem || first.src) return first;
-      const kept = upper?.e.k === 'lit' ? upper.e.num : undefined;
-      const fromEnd = lower?.e.k === 'arith';
-      return (kept !== undefined && kept <= 12) || fromEnd
-        ? eng.transform(first, 'mask', 'slice', e.pos)
-        : first;
+      const none = (x: Arg | undefined): boolean =>
+        x === undefined || (x.e.k === 'lit' && x.e.nullish === true);
+      // `email[email.index("@") + 1:]`: the domain; `email[:email.index("@")]`: the person
+      if (none(upper) && isAtPlace(lower?.e)) return cutAway(first, isEmail);
+      if (none(lower) && isAtPlace(upper?.e)) return first;
+      const num = (x: Arg | undefined): number | undefined =>
+        x?.e.k === 'lit' ? x.e.num : undefined;
+      const a = none(lower) ? 0 : num(lower);
+      const b = num(upper);
+      // a mask is judged by what stays: all but a few characters at one end is the value itself
+      let kept: number | undefined;
+      if (a === undefined) kept = undefined;
+      else if (a < 0) kept = none(upper) ? -a : undefined;
+      else if (none(upper)) kept = a <= FEW ? Infinity : undefined;
+      else if (b === undefined) kept = undefined;
+      else if (b < 0) kept = a === 0 && -b <= FEW ? Infinity : undefined;
+      else kept = b - a;
+      return kept !== undefined && kept > SHORT_PIECE
+        ? first
+        : eng.transform(first, 'mask', 'slice', e.pos);
     }
     case 'str':
     case 'repr':
@@ -1173,8 +1225,17 @@ export function pyLibCall(
     case 're':
       if (/^sub[n]?$/.test(last)) {
         const text = args[2] ?? EMPTY;
+        // a count says how many places are covered: a few
+        const isCounted = e.args.length > 3 || e.args.some((a) => a.name === 'count');
+        const says = isCounted && first.says !== undefined ? 'narrow' : first.says;
+        // `re.sub(r"^.*@", "", email)`: the domain
+        if (says === 'to_at' && args[1]?.str === '')
+          return cutAway(eng.scalar(text, e.pos), isEmail);
         if (args[1]?.mask === true || args[1]?.str === '' || args[1]?.str === '0')
-          return eng.transform(text, 'mask', 're.sub', e.pos);
+          return (
+            coveredBy(eng, text, args[1].str === '' ? undefined : says, e.pos) ??
+            eng.transform(text, 'mask', 're.sub', e.pos)
+          );
         return merge(eng.scalar(text, e.pos), args[1] ? eng.scalar(args[1], e.pos) : EMPTY);
       }
       if (/^(?:match|search|fullmatch|findall|finditer|split)$/.test(last)) {
@@ -1182,7 +1243,9 @@ export function pyLibCall(
           path.includes('()') && path.length > 2 ? first : (args[1] ?? EMPTY),
           e.pos,
         );
-        return text.t?.length ? { elem: text, t: text.t } : EMPTY;
+        // `re.search(r"@(.+)$", email)`: what the pattern finds begins at the `@`
+        const found = first.says === 'at_on' && last !== 'split' ? cutAway(text, isEmail) : text;
+        return found.t?.length ? { elem: found, t: found.t } : EMPTY;
       }
       if (/^(?:group|groups|groupdict)$/.test(last))
         return compact({ t: receiver.t ?? receiver.elem?.t });
@@ -1674,6 +1737,20 @@ function pyValue(
     case 'partition':
     case 'rpartition': {
       const whole = eng.scalar(receiver, pos);
+      // `email.split("@")`: the piece before the `@` is the person, the piece behind it only the domain
+      if (first0(args).says === 'at' && whole.t?.length && !/lines$/.test(method)) {
+        const pieces = piecesAt(whole);
+        if (!/partition$/.test(method)) return pieces;
+        const [person, domain] = [pieces.props?.get('0') ?? EMPTY, pieces.props?.get('1') ?? EMPTY];
+        return {
+          props: new Map([
+            ['0', person],
+            ['1', TEXT],
+            ['2', domain],
+          ]),
+          says: PIECES,
+        };
+      }
       return whole.t?.length ? { elem: whole } : whole;
     }
     default:

@@ -425,6 +425,182 @@ def uruchom(conn, kolejka):
   });
 });
 
+describe('the four rules against false alarms, as for the other languages', () => {
+  it('reads no branch that a constant of the file settles, and reads what a setting decides', async () => {
+    const r = await analyse({
+      'baza.py': BAZA,
+      'flagi.py': 'STARY_EKSPORT = False\nNOWY = True\n',
+      'settings.py': 'WYSYLKA = False\n',
+      'a.py': `import logging
+from baza import klient_po_id
+from flagi import STARY_EKSPORT, NOWY
+from settings import WYSYLKA
+
+log = logging.getLogger(__name__)
+tryb = False
+
+def uruchom(conn):
+    k = klient_po_id(conn, 1)
+    if STARY_EKSPORT:
+        log.info("stary %s", k["email"])
+    if not NOWY:
+        print(k["email"])
+    if NOWY and STARY_EKSPORT:
+        log.warning("oba %s", k["telefon"])
+    if False:
+        log.error("nigdy %s", k["imie"])
+    if WYSYLKA:
+        log.info("wysylka %s", k["telefon"])
+    if tryb:
+        print(k["imie"])
+`,
+    });
+    expect(lines(r)).toEqual(['a.py:20 telefon -> log', 'a.py:22 imie -> log']);
+  });
+
+  it('lists apart what a private function sends that nothing names', async () => {
+    const r = await analyse({
+      'baza.py': BAZA,
+      'a.py': `import logging
+from baza import klient_po_id
+
+log = logging.getLogger(__name__)
+
+def _stary_eksport(conn):
+    k = klient_po_id(conn, 1)
+    log.info("stary %s", k["email"])
+
+def _uzywana(conn):
+    k = klient_po_id(conn, 1)
+    log.info("nowy %s", k["telefon"])
+
+def publiczna(conn):
+    k = klient_po_id(conn, 1)
+    print(k["imie"])
+
+def _z_nazwy(conn):
+    k = klient_po_id(conn, 1)
+    print(k["telefon"])
+
+ZADANIA = {"nocne": "_z_nazwy"}
+
+class Raport:
+    def __init__(self, conn):
+        self.conn = conn
+
+    def _martwa(self):
+        print(klient_po_id(self.conn, 2)["email"])
+
+    def __str__(self):
+        return self._zywa()
+
+    def _zywa(self):
+        return "raport"
+
+def start(conn):
+    _uzywana(conn)
+`,
+    });
+    expect(lines(r)).toEqual([
+      'a.py:12 telefon -> log',
+      'a.py:16 imie -> log',
+      'a.py:20 telefon -> log',
+    ]);
+    const apart = (r.uncalled ?? []).map(
+      (f) => `${f.sink.location.file}:${f.sink.location.line} ${f.source.field}`,
+    );
+    expect(apart.sort()).toEqual(['a.py:29 email', 'a.py:8 email']);
+  });
+
+  it('keeps a private function in use when a decorator or a computed name may call it', async () => {
+    const r = await analyse({
+      'baza.py': BAZA,
+      'a.py': `import logging
+from baza import klient_po_id
+from celery import shared_task
+
+log = logging.getLogger(__name__)
+
+@shared_task
+def _zadanie(conn):
+    log.info("zadanie %s", klient_po_id(conn, 1)["email"])
+`,
+      'b.py': `from baza import klient_po_id
+
+def _krok_eksport(conn):
+    print(klient_po_id(conn, 1)["telefon"])
+
+def wykonaj(nazwa, conn):
+    return globals()["_krok_" + nazwa](conn)
+`,
+    });
+    expect(lines(r)).toEqual(['a.py:9 email -> log', 'b.py:4 telefon -> log']);
+    expect(r.uncalled ?? []).toEqual([]);
+  });
+
+  it('takes the domain of an address for no person, in the ways Python cuts it', async () => {
+    const r = await analyse({
+      'baza.py': BAZA,
+      'a.py': `import logging
+import re
+from baza import klient_po_id
+
+log = logging.getLogger(__name__)
+
+def uruchom(conn):
+    k = klient_po_id(conn, 1)
+    email = k["email"]
+    log.info("domena %s", email.split("@")[1])
+    log.info("domena %s", email.split("@")[-1])
+    log.info("domena %s", email.rsplit("@", 1)[-1])
+    log.info("domena %s", email.partition("@")[2])
+    log.info("domena %s", email[email.index("@") + 1:])
+    log.info("domena %s", re.sub(r"^.*@", "", email))
+    _, domena = email.split("@")
+    log.info("domena %s", domena)
+    print(email.split("@")[0])
+`,
+    });
+    expect(lines(r)).toEqual(['a.py:18 email -> log']);
+  });
+
+  it('judges a mask by what stays of the value', async () => {
+    const r = await analyse({
+      'baza.py': BAZA,
+      'a.py': `import logging
+import re
+from baza import klient_po_id
+
+log = logging.getLogger("a")
+
+def uruchom(conn, plik):
+    k = klient_po_id(conn, 1)
+    tel = k["telefon"]
+    log.info("zakryty %s", re.sub(r"\\d", "*", tel))
+    print(tel[2:])
+    plik.write(tel[-3:])
+`,
+    });
+    expect(lines(r)).toEqual(['a.py:11 telefon -> log', 'a.py:12 telefon -> export [mask]']);
+  });
+
+  it('takes a service at an inner address for the own system of the firm', async () => {
+    const r = await analyse({
+      'baza.py': BAZA,
+      'a.py': `import requests
+from baza import klient_po_id
+
+def uruchom(conn):
+    k = klient_po_id(conn, 1)
+    requests.post("http://10.0.4.12:8080/etykiety", json={"tel": k["telefon"]})
+    requests.post("https://api.kurier.example/v1", json={"tel": k["telefon"]})
+`,
+    });
+    const kinds = r.findings.map((f) => `${f.sink.location.line} ${f.sink.recipient.kind}`).sort();
+    expect(kinds).toEqual(['6 own_service', '7 external_service']);
+  });
+});
+
 describe('what cannot be read is said', () => {
   it('names a broken file as unread and reads the others', async () => {
     const r = await analyse({

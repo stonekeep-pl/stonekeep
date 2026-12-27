@@ -45,7 +45,9 @@ import {
   unescape,
   type PyOrm,
 } from './py/models.js';
+import { patternSays } from './cuts.js';
 import { parsePython } from './py/parser.js';
+import { unusedPython } from './py/unused.js';
 import { PY, PyProject, topNames, type ModuleNames, type Ref } from './py/project.js';
 import { isSelect, readSql, SQL_HOLE } from './sql-read.js';
 import { literalFacts, type SourceText } from './ts-front.js';
@@ -142,6 +144,8 @@ interface ClassInfo {
 }
 
 interface Shared {
+  /** Private functions and methods that nothing names: known when every file is parsed. */
+  unused: ReadonlySet<PyDef>;
   project: PyProject;
   owners: Map<string, { owner: FileLowering; node: PyClass }>;
   infos: Map<string, ClassInfo>;
@@ -161,7 +165,9 @@ export function lowerPython(options: PyFrontOptions): {
     project: new PyProject(new Set([...(options.all ?? []), ...options.files.map((f) => f.file)])),
     owners: new Map(),
     infos: new Map(),
+    unused: new Set(),
   };
+  const trees: Parameters<typeof unusedPython>[0][number][] = [];
   for (const { file, text } of options.files) {
     // what is read has to be followed as well
     if (options.isLate(0.5)) {
@@ -170,6 +176,7 @@ export function lowerPython(options: PyFrontOptions): {
     }
     try {
       const tree = parsePython(text);
+      trees.push({ file, text, tree });
       const lowering = new FileLowering(options, shared, file, text, tree);
       // names first: a function may be used before its file is read
       lowering.declare();
@@ -181,6 +188,7 @@ export function lowerPython(options: PyFrontOptions): {
       else throw error;
     }
   }
+  shared.unused = unusedPython(trees);
   for (const l of parsed) {
     if (options.isLate(1)) {
       late.push(l.file);
@@ -196,6 +204,13 @@ export function lowerPython(options: PyFrontOptions): {
   }
   return { syntaxErrors, tooDeep, late };
 }
+
+/** Where an installation says what it is: read as one case of many, never as a constant. */
+const SETTINGS_FILE =
+  /(?:^|\/)(?:settings|local_settings|config|conf|configuration|ustawienia|konfiguracja|env|local)\w*\.py$|(?:^|\/)(?:settings|config|conf)\/[^/]+\.py$/i;
+const OF_THE_SERVER = /^(?:DEBUG|TESTING|TEST|ENV|ENVIRONMENT|DEVELOPMENT|PRODUCTION|STAGING)$/;
+/** Functions of `re` whose first argument is the pattern. */
+const RE_CALL = /^re\.(?:sub|subn|search|match|fullmatch|findall|finditer|split|compile)$/;
 
 interface KeptText {
   first: PyExpr;
@@ -834,6 +849,7 @@ class FileLowering {
     const id = `${this.file}#fn${node.start}${how.suffix ?? ''}`;
     const fn = this.newFn(id, how.name, this.pos(node.nameSpan));
     if (how.entry) fn.entry = true;
+    if (this.shared.unused.has(node)) fn.unused = true;
     fn.parent = how.outer?.fn.id;
     if (how.method !== undefined && this.cls) {
       fn.cls = this.cls.id;
@@ -1128,7 +1144,14 @@ class FileLowering {
               pos,
               e: { k: 'assign', pos, op: '=', target: this.expr(t), value },
             });
-          else out.push({ k: 'let', pos, pattern: this.target(t), value });
+          else
+            out.push({
+              k: 'let',
+              pos,
+              pattern: this.target(t),
+              value,
+              ...(this.isConstant(s, t) && { isConst: true as const }),
+            });
         }
         return;
       }
@@ -1339,11 +1362,25 @@ class FileLowering {
     return a.name !== undefined ? { e, name: a.name, pos } : { e, pos };
   }
 
+  /**
+   * A constant, as far as Python has one: a name in capitals that the top of the file sets once and no
+   * function declares `global`. A file of settings says what one installation has, not what every one has.
+   */
+  private isConstant(s: Extract<PyStmt, { kind: 'assign' }>, target: PyExpr): boolean {
+    if (target.kind !== 'name' || !/^[A-Z][A-Z0-9_]*$/.test(target.name)) return false;
+    if (!this.tree.body.includes(s) || this.scope.isModule !== true) return false;
+    const top = this.names.top.get(target.name);
+    if (top?.k !== 'var' || top.count !== 1) return false;
+    if (SETTINGS_FILE.test(this.file) || OF_THE_SERVER.test(target.name)) return false;
+    return !new RegExp(`\\bglobal\\b[^\\n]*\\b${target.name}\\b`).test(this.text);
+  }
+
   private literal(text: string, pos: Pos): Expr {
     return {
       k: 'lit',
       pos,
       ...literalFacts(text),
+      ...(text === '@' && { says: 'at' as const }),
       ...(/^\.{0,2}\//.test(text) && { start: text.slice(0, 4) }),
     };
   }
@@ -1918,7 +1955,10 @@ class FileLowering {
         return this.template(texts, parts, partPos, pos);
       }
       case 'const':
-        return e.value === 'None' ? { k: 'lit', pos, nullish: true } : { k: 'lit', pos };
+        if (e.value === 'None') return { k: 'lit', pos, nullish: true };
+        return e.value === 'True' || e.value === 'False'
+          ? { k: 'lit', pos, truth: e.value === 'True' }
+          : { k: 'lit', pos };
       case 'tuple':
       case 'list':
       case 'set':
@@ -1955,6 +1995,32 @@ class FileLowering {
           const n = this.text.slice(index.start, index.end);
           if (/^\d+$/.test(n)) return { k: 'prop', pos, obj, name: n, index: true };
         }
+        // `czesci[-1]`: the last one
+        if (
+          index.kind === 'unary' &&
+          index.op === '-' &&
+          index.expr.kind === 'number' &&
+          this.text.slice(index.expr.start, index.expr.end) === '1'
+        )
+          return {
+            k: 'call',
+            pos,
+            callee: { k: 'import', pos, module: PY_BUILTINS, path: ['@last'] },
+            args: [
+              { e: obj, pos: obj.pos },
+              {
+                e: {
+                  k: 'prop',
+                  pos,
+                  obj,
+                  name: null,
+                  key: { k: 'arith', pos, parts: [this.expr(index.expr)] },
+                  index: true,
+                },
+                pos,
+              },
+            ],
+          };
         if (index.kind === 'slice') {
           // `email[:3]` is a piece of the text, `rows[:10]` are some of the rows
           const args: Arg[] = [{ e: obj, pos: obj.pos }];
@@ -1971,21 +2037,41 @@ class FileLowering {
       }
       case 'slice':
         return { k: 'lit', pos };
-      case 'call':
-        return this.call(e, pos);
+      case 'call': {
+        const made = this.call(e, pos);
+        // a pattern says what it finds: `re.sub(r"\d", "*", telefon)` covers every digit
+        const [pattern] = e.args;
+        const lowered = made.k === 'call' ? made.args[0]?.e : undefined;
+        if (
+          pattern?.value.kind === 'string' &&
+          lowered?.k === 'lit' &&
+          RE_CALL.test(dottedName(e.callee) ?? '')
+        )
+          lowered.says = patternSays(textOf(this.text, pattern.value) ?? '', true);
+        return made;
+      }
       case 'lambda':
         return this.lambda(e, pos, name);
       case 'unary':
-        return e.op === 'not'
-          ? { k: 'bool', pos, parts: [this.expr(e.expr)] }
-          : { k: 'arith', pos, parts: [this.expr(e.expr)] };
+        if (e.op === 'not') return { k: 'bool', pos, parts: [this.expr(e.expr)], not: true };
+        if (e.op === '-' && e.expr.kind === 'number') {
+          const inner = this.expr(e.expr);
+          if (inner.k === 'lit' && inner.num !== undefined)
+            return { k: 'lit', pos, num: -inner.num };
+        }
+        return { k: 'arith', pos, parts: [this.expr(e.expr)] };
       case 'binary':
         return this.binary(e, pos);
       case 'bool': {
         const values = e.values.map((x) => this.expr(x));
         if (e.op === 'or') return { k: 'alt', pos, options: values };
-        const last = values.pop();
-        return last ? { k: 'alt', pos, evaluated: values, options: [last] } : { k: 'lit', pos };
+        // `a and b and c` is `a and (b and c)`: each part is a condition of what follows it
+        let made = values.pop() ?? { k: 'lit', pos };
+        while (values.length > 0) {
+          const test = values.pop();
+          if (test) made = { k: 'alt', pos, evaluated: [test], options: [made] };
+        }
+        return made;
       }
       case 'compare':
         return { k: 'bool', pos, parts: e.parts.map((x) => this.expr(x)) };
