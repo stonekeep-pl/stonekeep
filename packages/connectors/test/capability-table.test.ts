@@ -249,7 +249,7 @@ describe('declarations of the built-in plugins', () => {
     const partly: Record<string, string> = {
       payu: 'prawdziwe konto: sam program dotąd nie, a same założenia sprawdzono 2026-12-27 na publicznym sandboksie PayU (logowanie, pusta lista kart wymyślonego klienta i odmowa usunięcia cudzego tokenu, bez usunięcia prawdziwego tokenu karty)',
       fakturownia:
-        'prawdziwe konto: sam program dotąd nie, a same założenia sprawdzono 2026-12-27 na koncie próbnym Fakturowni (tylko klienci: wyszukanie, zmiana i usunięcie karty bez faktur, bez żadnego założenia o fakturach)',
+        'prawdziwe konto: sam program dotąd nie, a same założenia sprawdzono 2026-12-27 na koncie próbnym Fakturowni (klienci i faktury proforma: wyszukanie, zmiana i usunięcie karty, lista faktur klienta, faktura po wyczyszczeniu i po usunięciu karty, bez zwykłej faktury VAT, bez KSeF i bez wysyłki e-mailem)',
     };
     for (const r of rows) {
       if (partly[r.type] !== undefined)

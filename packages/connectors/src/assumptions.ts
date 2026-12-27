@@ -1,8 +1,9 @@
 /**
  * What each connector takes for granted about its provider, and what the provider's public
  * documentation said about it on the day it was read. Nothing here was seen on a real account, but
- * for the rows that say so: those of PayU on its public sandbox, and those of Fakturownia about
- * clients on a trial account, both on 2026-12-27. The contract check (`contract-check.ts`) is what
+ * for the rows that say so: those of PayU on its public sandbox, and those of Fakturownia on a
+ * trial account (clients and proformas; no VAT invoice, no KSeF, no e-mail), all on 2026-12-27. The
+ * contract check (`contract-check.ts`) is what
  * can show the rest, and its result is a file, not this list.
  *
  * `confirmed`: the page says so. `contradicted`: the page says otherwise; `repair` names what was
@@ -735,7 +736,7 @@ export const ASSUMPTIONS: Readonly<Record<string, readonly Assumption[]>> = {
       'not_documented',
       FA,
       'What a deletion answers, and what it does to a client with invoices',
-      'Seen on a trial account on 2026-12-27 for a client without invoices: 200. A card with invoices is never deleted, and the card is read again afterwards',
+      'Seen on a trial account on 2026-12-27: 200 for a client without invoices, and a client with a proforma was deleted too, its proforma stayed. A card with invoices is never deleted here, and the card is read again afterwards',
     ],
     [
       'missing_client',
@@ -761,7 +762,7 @@ export const ASSUMPTIONS: Readonly<Record<string, readonly Assumption[]>> = {
       'not_documented',
       FA,
       'An invoice in a list says client_id, number and the data of the buyer',
-      'A row without the asked client_id stops the run',
+      'Seen on a trial account on 2026-12-27 for proformas. A row without the asked client_id stops the run',
     ],
     ['no_search_by_buyer', 'confirmed', FA, 'No filter finds invoices by the address of the buyer'],
     ['categories', 'confirmed', FA, 'GET /categories.json lists categories, which hold nobody'],
@@ -771,7 +772,7 @@ export const ASSUMPTIONS: Readonly<Record<string, readonly Assumption[]>> = {
       'not_documented',
       FA,
       '401, 404, 429 and limits of requests',
-      'Every unknown answer stops the run',
+      'Seen on a trial account on 2026-12-27: 401 for a wrong token, 404 for an invoice that is gone; 429 and limits were not. Every unknown answer stops the run',
     ],
     [
       'invoice_calls',
@@ -784,14 +785,14 @@ export const ASSUMPTIONS: Readonly<Record<string, readonly Assumption[]>> = {
       'not_documented',
       FA,
       'Emptying the contact fields of a card changes nothing on its invoices, and the buyer stays on them',
-      'The invoices are compared before and after, and they are reported as kept',
+      'Seen on a trial account on 2026-12-27 for one proforma. The invoices are compared before and after, and they are reported as kept',
     ],
     [
       'invoice_after_client_delete',
       'not_documented',
       FA,
       'An invoice keeps the data of the buyer when its client is deleted, or the deletion is refused',
-      'A card with invoices is never deleted here; invoices without a card are named as out of reach in every report',
+      'Seen on a trial account on 2026-12-27 for one proforma: the client was deleted and the proforma stayed with the buyer on it; the list by the number of the deleted client was then no list. A card with invoices is never deleted here; invoices without a card are named as out of reach in every report',
     ],
     [
       'no_sandbox',

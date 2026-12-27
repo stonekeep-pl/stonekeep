@@ -120,6 +120,10 @@ describe('an empty test account', () => {
       'klient usunięty, faktura została z danymi nabywcy',
     );
     expect(r.remarksPl?.join(' ')).toContain('faktury bez karty tej osoby');
+    // as on the real account: the list by the number of a client that is gone is no list
+    expect(r.remarksPl?.join(' ')).toContain(
+      'lista faktur po dawnym numerze klienta: odpowiedź nie jest listą (HTTP 404)',
+    );
     silent(r);
   });
 
@@ -407,5 +411,15 @@ describe('a break in the middle', () => {
     expect(r.cleanedUp).toBe(true);
     expect(fa.invoices).toEqual([]);
     expect(fa.clients).toEqual([]);
+  });
+});
+
+describe('Fakturownia: the list of invoices of a client that is gone', () => {
+  it('a service that answers with a list is told so, with the number of invoices', async () => {
+    fa.listOfGoneClient = 'list';
+    const r = await check();
+    expect(differs(r)).toEqual([]);
+    expect(r.remarksPl?.join(' ')).toContain('lista faktur po dawnym numerze klienta: faktur 1.');
+    silent(r);
   });
 });

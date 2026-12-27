@@ -29,6 +29,11 @@ export class Trial {
   /** What the creation of the second invoice answers instead. */
   secondInvoice: Response | 'throw' | undefined = undefined;
   govStatus: string | null = null;
+  /**
+   * The list of invoices asked for a client that is gone. The real account answered something that
+   * was no list on 2026-12-27; its status was not written down, so 404 here is a guess.
+   */
+  listOfGoneClient: 'missing' | 'list' = 'missing';
 
   handlers(): HttpHandler[] {
     const json = (body: unknown, status = 200): Response =>
@@ -116,6 +121,12 @@ export class Trial {
         guarded((_r, _id, q) => {
           const client = q.get('client_id');
           const buyer = this.buyerFilter ? (q.get('buyer_email') ?? q.get('email')) : null;
+          if (
+            client !== null &&
+            this.listOfGoneClient === 'missing' &&
+            !this.clients.some((c) => String(c.id) === client)
+          )
+            return missing();
           return page(
             q,
             this.invoices

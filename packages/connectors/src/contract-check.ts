@@ -13,8 +13,8 @@
  *
  * It was run against the stand-ins of the tests, and on 2026-12-27 against two real accounts: its
  * PayU part against the public sandbox point of sale that PayU's documentation gives to anybody,
- * and the part of Fakturownia about clients against a trial account of the owner. The part of
- * Fakturownia about invoices, and every other provider, is not known until somebody runs it there.
+ * and the parts of Fakturownia about clients and about invoices (proformas only) against a trial
+ * account of the owner. Every other provider is not known until somebody runs it there.
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { ASSUMPTIONS } from './assumptions.js';
@@ -1120,9 +1120,14 @@ const fakturownia: Check = {
           : `usługa nie usunęła klienta z fakturą (${http(d)})`,
       );
       if (cardC.status === 404 && kept) {
-        const byOldCard = await listed({ client_id: c.id });
+        // The connector never asks this: it reads the invoices of a card that is there.
+        const byOldCard = await call({
+          method: 'GET',
+          path: '/invoices.json',
+          query: { period: 'all', per_page: 100, page: 1, client_id: c.id },
+        });
         run.remarks.push(
-          `po usunięciu klienta jego faktura została w usłudze z danymi nabywcy; wyszukanie po dawnym numerze klienta zwróciło faktur: ${byOldCard?.length ?? '?'}. Takiej faktury program nie znajdzie przez kartę klienta i zawsze zgłasza to jako „faktury bez karty tej osoby”`,
+          `po usunięciu klienta jego faktura została w usłudze z danymi nabywcy; lista faktur po dawnym numerze klienta: ${Array.isArray(byOldCard.body) ? `faktur ${byOldCard.body.length}` : `odpowiedź nie jest listą (${http(byOldCard)})`}. Takiej faktury program nie znajdzie przez kartę klienta i zawsze zgłasza to jako „faktury bez karty tej osoby”`,
         );
       }
       // 404 for an invoice that is gone comes from the removal below.

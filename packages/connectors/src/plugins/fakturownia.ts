@@ -52,8 +52,11 @@ import {
  * It has no search for invoices by the buyer's address: invoices of a card that was deleted or lost
  * its e-mail cannot be found, and every report says so.
  *
- * Seen on a trial account on 2026-12-27, by the contract check and for clients only: the search by
- * e-mail took the whole address, a deletion answered 200 and the card answered 404 afterwards.
+ * Seen on a trial account on 2026-12-27, by the contract check and not by this class: the search by
+ * e-mail took the whole address, a deletion answered 200 and the card answered 404 afterwards. With
+ * proformas only (no VAT invoice, no KSeF, no e-mail): the list of a client held her invoices alone,
+ * no filter found one by the buyer's address, emptying a card left its proforma as it was, and a
+ * proforma stayed, with the buyer on it, after its client was deleted.
  */
 export const fakturowniaConfigSchema = z
   .object({

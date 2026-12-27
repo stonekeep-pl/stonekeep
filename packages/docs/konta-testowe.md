@@ -55,7 +55,7 @@ node packages/connectors/scripts/sprawdz-konta.mjs payu
 
 ## Fakturownia
 
-**Stan na 27 grudnia 2026:** na koncie próbnym sprawdzono część dotyczącą klientów. Zgodnych było sześć założeń, żadne się nie różniło, a wymyślony klient został usunięty. **Nie zamykaj jeszcze tego konta.** Potrzebne jest do drugiego uruchomienia, które sprawdza faktury, czyli to, czego sklep potrzebuje najbardziej. Konto próbne działa 30 dni.
+**Stan na 27 grudnia 2026:** na koncie próbnym sprawdzono klientów i faktury. Zgodnych było osiemnaście założeń, żadne się nie różniło, a wszystko, co program dodał, zostało usunięte. Faktury były fakturami proforma; zwykłej faktury VAT, wysyłki e-mailem i KSeF nie sprawdzano. **Nie zamykaj jeszcze tego konta.** Dotąd zapytania wysyłało sprawdzenie, a nie sam Stonekeep. Potrzebne jest jeszcze jedno uruchomienie, w którym na tym koncie działa sam program. Konto próbne działa 30 dni.
 
 **Drugie uruchomienie: faktury.** Uruchom to samo polecenie co poprzednio, podaj nazwę konta i kod API, a na pytanie „Czy sprawdzić też faktury?” odpowiedz `tak`.
 
