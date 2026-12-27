@@ -138,6 +138,65 @@ and the audit stand on them, there is a connector for BaseLinker, and one page c
   token that only reads. The connector sends three reading methods, and a test fails on any other name.
   `contract-check.mjs baselinker` reads with an invented address and changes nothing.
 
+### Second group of described services: HubSpot, Klaviyo, Zendesk, Intercom
+
+- **Four more services** (`type: hubspot`, `klaviyo`, `zendesk`, `intercom`), each from its public documentation
+  and published specification read on 2026-12-27 and run against a stand-in written from it. Erasing is refused
+  in all of them; Klaviyo documents no plain deletion of a profile and gets a manual step. No real account so far.
+- **Token exchange in use.** Zendesk takes a client id and secret, exchanged for a token (answer 201) that lives
+  for one run and is asked for again once when the service refuses it.
+- **A description can now say** a search body with lists inside, fixed headers such as an API version, a cursor
+  that comes inside the address of the next page (only the cursor is taken, the address is never followed), and a
+  setting limited to a fixed list of hosts.
+- **A value inside a search expression** (`email:…`, `equals(email,"…")`) is sent only when it cannot change the
+  expression; otherwise the search ends as "nie wiadomo, sprawdź ręcznie".
+- **SMSAPI corrected from its published specification:** one contact can be read, a deletion answers 204 and is
+  read back, the default page is 5 rows, and the trash of contacts is a manual step.
+- **Every assumption of a described service says how it was read:** `raw` (the literal page or the provider's
+  specification) or `summary`.
+- **Not added, with the reason and the manual way in `packages/docs/integracje.md`:** SendGrid, Twilio, Shopify
+  (the answer or the paging has a form a description cannot express: our limit), Sentry, Mixpanel, Amplitude,
+  Firebase Auth, Supabase Auth.
+- **Accounting and payments by hand:** one table of steps for a shop that uses inFakt, wFirma, iFirma or Tpay.
+- **`stonekeep init --lang en`** names what it saw in English (`variable:`, `address:`).
+
+### Polish services described by data: IdoSell, SMSAPI, InPost ShipX, User.com, Livespace
+
+- **Five more services** (`type: idosell`, `smsapi`, `inpost`, `usercom`, `livespace`), each from its public
+  documentation read on 2026-12-27 and run against a stand-in written from it. Erasing is refused in all of them;
+  InPost documents no erasure of a receiver at all and gets a manual step. No real account so far.
+- **Search by phone.** A service may be found by the phone number (SMSAPI). `+48 600 100 200`, `0048600100200` and
+  `600 100 200` are one number; a match by the number alone always ends as a question for a person.
+- **A description can now say** a search sent as a JSON body, a list that comes whole, a documented "nothing found"
+  code, a token exchange, and that the documentation shows no read of one record.
+- **Dropped, with the reason in `packages/docs/integracje.md`:** Shoper, inFakt, Tpay (documentation not readable),
+  wFirma, iFirma, SerwerSMS, Allegro, Edrone, SALESmanago, FreshMail (no documented way to find a person, or a
+  sign-in a description cannot express).
+- **`stonekeep init`** names a described service whose package or variable name it sees, with the entry for
+  `stonekeep.connector.yaml`. It proposes and writes nothing.
+- **Your own service:** the page `packages/docs/wlasna-usluga.md` with a whole example that a test runs, and
+  `node packages/connectors/scripts/check-definition.mjs <file>`, which checks a description without any network
+  call and says every error in Polish.
+
+### Services described by data: Brevo, MailerLite, Freshdesk, Pipedrive, WooCommerce find and copy, erase nothing
+
+- **One mechanism.** A service is a checked description (host, sign-in, search by the address, paging, the record,
+  the documented erasure, what stays, the pages of the documentation with the day they were read), and one engine
+  runs it with the guarantees of the hand-written plugins: an address never decides whose a record is, no redirect is
+  followed and no other host is asked, nothing of a person stands in logs or reports, and "not found" is never
+  "not there". The eight hand-written plugins are unchanged.
+- **Five services** (`type: brevo`, `mailerlite`, `freshdesk`, `pipedrive`, `woocommerce`), each from its public
+  documentation read on 2026-12-27 and run against a stand-in written from that documentation. No real account so far.
+- **Erasing is refused in all of them.** A real run finds the record, changes nothing, reports `manual_required`
+  with the new reason `erase_not_proven` and gives the manual step in Polish; the request stays open until a person
+  confirms. The write path exists and is tested against the stand-ins; no setting of a project opens it.
+- **Your own service:** `stonekeep.uslugi/<id>.json` beside `stonekeep.connector.yaml`. Checked as a whole before any
+  request, https only, only the host it names, no code. Stonekeep calls it the user's own and unproven in the run, the
+  table, the report and the copy.
+- **Contract check:** `node packages/connectors/scripts/contract-check.mjs <service>` reads only (the key, the
+  account, a search for an invented address) and needs `STONEKEEP_CONTRACT_<SERVICE>_ACCOUNT=test`.
+- See [integracje.md](packages/docs/integracje.md).
+
 ### `stonekeep statystyki`: what the program stopped and what waits for people, in Polish
 
 - **One page about one or several projects.** What needs somebody now with the next step, what the program stopped and
