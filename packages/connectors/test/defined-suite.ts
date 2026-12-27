@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return -- answers of stand-ins are edited freely */
+ 
 /**
  * What every service that is described by data has to pass, whatever it is: the plugin contract twice
  * (as shipped, and with the write path against the stand-in) and the behaviour of the engine with it.
