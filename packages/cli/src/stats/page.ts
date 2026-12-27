@@ -342,10 +342,10 @@ function projectView(p: ProjectStats, program: string, asOf: string): string {
     ? missing(p.recipients)
     : p.recipients.length === 0
       ? '<p>W najnowszej wersji kod nie przekazuje nikomu pól z danymi osobowymi, które program umie prześledzić.</p>'
-      : `<table class="lista"><caption>Kto może dostać dane w najnowszej wersji</caption><thead><tr><th scope="col">Odbiorca</th><th scope="col">Pól</th><th scope="col">Pierwszy raz w policzonej historii</th></tr></thead><tbody>${p.recipients
+      : `<table class="lista"><caption>Kto może dostać dane w najnowszej wersji</caption><thead><tr><th scope="col">Odbiorca</th><th scope="col">Pól</th><th scope="col">Pierwszy raz w policzonej historii</th><th scope="col">W rejestrze czynności</th></tr></thead><tbody>${p.recipients
           .map(
             (r) =>
-              `<tr><th scope="row">${esc(r.name)}</th><td class="n">${r.fields}</td><td>${r.since === undefined ? 'przed pierwszą policzoną zmianą' : nb(r.since)}</td></tr>`,
+              `<tr><th scope="row">${esc(r.name)}</th><td class="n">${r.fields}</td><td>${r.since === undefined ? 'przed pierwszą policzoną zmianą' : nb(r.since)}</td><td>${r.inRecord === undefined ? '<span class="nil">nie dotyczy albo brak rejestru</span>' : r.inRecord ? 'jest' : '<b>nie ma</b>'}</td></tr>`,
           )
           .join(
             '',
@@ -360,6 +360,10 @@ function projectView(p: ProjectStats, program: string, asOf: string): string {
     from: isMissing(p.history) ? undefined : p.history.from,
     points: p.points,
     recipients: p.recipients,
+    requests: p.requests,
+    dpia: p.dpia,
+    audit: p.audit,
+    survey: p.survey,
     left: { waiting: [], changes: [], data: [], recipients: [] },
   };
   return `${overview(panel)}
@@ -378,9 +382,13 @@ ${collectedNote(p)}`,
     'Pola z danymi osobowymi, mapa i decyzje.',
     `${periodViews((period) => dataSection(p.today, period, ''))}${trend}`,
   ],
-  ['Wnioski osób', 'Usunięcie, eksport i stan spraw.', REQUESTS_LATER],
-  ['Odbiorcy', 'Dokąd dane mogą wychodzić z aplikacji.', recipients],
-  ['Ryzyko i audyt', 'Oceny skutków, audyty i ankiety.', RISK_LATER],
+  [
+    'Wnioski osób',
+    'Terminy spraw i to, co zrobiły przebiegi usuwania.',
+    requestsSection(p.requests),
+  ],
+  ['Odbiorcy', 'Dokąd dane mogą wychodzić z aplikacji.', recipients + declaredNote(p)],
+  ['Ryzyko i audyt', 'Ocena skutków, audyt i ankieta.', riskSection(p)],
 ])}
 ${p.notes.length > 0 ? `<ul class="uwagi">${p.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}`;
 }
@@ -395,10 +403,228 @@ function sections(view: string, parts: readonly (readonly [string, string, strin
     .join('\n');
 }
 
-const LATER = (what: string): string =>
-  `<p class="brak"><b>Jeszcze nie liczone.</b> Ta wersja programu nie czyta jeszcze ${esc(what)}. To nie jest zero i nie jest to brak plików w projekcie.</p>`;
-const REQUESTS_LATER = LATER('raportów z wniosków osób (usunięcie, eksport, stan sprawy)');
-const RISK_LATER = LATER('plików DPIA, audytu i ankiet');
+// --- 4. requests of persons ---------------------------------------------------------------------------
+
+function requestsSection(r: ProjectStats['requests']): string {
+  if (isMissing(r)) return missing(r);
+  const c = r.cases;
+  const runs = r.runs;
+  const cases = isMissing(c)
+    ? missing(c)
+    : `<p class="lead">${
+        c.open === 0
+          ? 'Żaden wniosek nie jest otwarty.'
+          : `${form(c.open, 'Otwarty jest', 'Otwarte są', 'Otwartych jest')} <b>${counted(c.open, 'wniosek', 'wnioski', 'wniosków')}</b>${c.overdue > 0 ? `, z tego <b>${c.overdue} po terminie</b>` : ''}.`
+      }</p>
+${ledger(
+  [
+    row(c.total, form(c.total, 'sprawa w plikach', 'sprawy w plikach', 'spraw w plikach')),
+    row(c.open, form(c.open, 'otwarta', 'otwarte', 'otwartych')),
+    row(c.overdue, 'po terminie odpowiedzi', '', c.overdue > 0 ? 'stop' : ''),
+    row(c.closed, form(c.closed, 'zamknięta', 'zamknięte', 'zamkniętych')),
+    row(c.closedLate, 'zamkniętych po terminie'),
+    ...(c.daysToClose === undefined
+      ? []
+      : [
+          row(c.daysToClose.median, 'dni od wpływu do zamknięcia, mediana'),
+          row(c.daysToClose.longest, 'dni trwała najdłuższa sprawa'),
+        ]),
+  ].join(''),
+  'Sprawy z wniosków osób',
+)}
+${
+  c.due.length === 0
+    ? ''
+    : `<h3 class="pod">Terminy otwartych spraw</h3>${folded(
+        c.due.map(
+          (d) =>
+            `<li><span class="kiedy">termin: ${nb(d.on)}</span> ${d.daysLeft < 0 ? `<b>${counted(-d.daysLeft, 'dzień', 'dni', 'dni')} po terminie</b>` : `zostało ${counted(d.daysLeft, 'dzień', 'dni', 'dni')}`}</li>`,
+        ),
+        'ul',
+        'terminy',
+      )}<p class="zrodlo">Numerów spraw tu nie ma: są w plikach spraw.</p>`
+}`;
+  const ran = isMissing(runs)
+    ? missing(runs)
+    : `${ledger(
+        [
+          row(
+            runs.real,
+            form(runs.real, 'przebieg usuwania', 'przebiegi usuwania', 'przebiegów usuwania'),
+          ),
+          row(
+            runs.dry,
+            form(
+              runs.dry,
+              'próba bez zmian (dry run)',
+              'próby bez zmian (dry run)',
+              'prób bez zmian (dry run)',
+            ),
+          ),
+          row(runs.stoppedDry, 'prób, które program zatrzymał, zanim cokolwiek zmienił'),
+          row(runs.stoppedReal, 'przebiegów zatrzymanych przed zmianą'),
+          row(runs.rows.deleted, 'wierszy usuniętych'),
+          row(runs.rows.anonymised, 'wierszy zanonimizowanych'),
+          row(runs.rows.detached, 'wierszy odłączonych od osoby'),
+          row(
+            runs.rows.kept,
+            `wierszy zachowanych ${inTablesPl(runs.keptTables)}; powód każdej tabeli jest w raporcie przebiegu`,
+          ),
+          row(
+            runs.manualSteps,
+            `kroków do wykonania ręcznie w systemach, w ${counted(runs.manualRuns, 'przebiegu', 'przebiegach', 'przebiegach')}`,
+            '',
+            runs.manualSteps > 0 ? 'ask' : '',
+          ),
+          row(runs.closable, 'przebiegów, po których według raportu wniosek można zamknąć'),
+        ].join(''),
+        'Przebiegi usuwania',
+      )}
+<div class="trzy">${
+        Object.keys(runs.stoppedWhy).length === 0
+          ? ''
+          : `<div><h4>Dlaczego program się zatrzymał</h4><ul class="podzial">${Object.entries(
+              runs.stoppedWhy,
+            )
+              .sort(([, a], [, b]) => b - a)
+              .map(([k, n]) => `<li><span class="n">${n}</span> ${esc(k)}</li>`)
+              .join('')}</ul></div>`
+      }<div><h4>Systemy, do których doszły przebiegi</h4><ul class="podzial">${Object.entries(
+        runs.systems,
+      )
+        .sort(([, a], [, b]) => b - a)
+        .map(([k, n]) => `<li><span class="n">${n}</span> ${esc(k)}</li>`)
+        .join('')}</ul></div></div>
+<p class="zrodlo"><b>Skąd te liczby:</b> raporty stonekeep delete w folderze projektu${
+        runs.from !== undefined && runs.to !== undefined
+          ? `, ${nb(runs.from)} – ${nb(runs.to)}`
+          : ''
+      }. Wiersze są policzone tak, jak podają je raporty prawdziwych przebiegów; próby (dry run) do nich nie wchodzą. Jeden wniosek może mieć kilka przebiegów, więc przebiegów nie należy czytać jako wniosków. Eksportów danych program tu nie liczy, bo ich pliki zawierają dane osób i nie są otwierane.</p>`;
+  return `${cases}<h3 class="pod">Co zrobiły przebiegi usuwania</h3>${ran}${
+    r.leftOut > 0
+      ? `<p class="zrodlo">Pominięto ${counted(r.leftOut, 'plik', 'pliki', 'plików')}, których program nie umie odczytać; ich nazwy wypisano w terminalu.</p>`
+      : ''
+  }`;
+}
+
+// --- 5 and 6: the record, the assessment, the audit, the survey ------------------------------------------
+
+function declaredNote(p: ProjectStats): string {
+  const d = p.declared;
+  if (isMissing(d)) return `<h3 class="pod">Odbiorcy w rejestrze czynności</h3>${missing(d)}`;
+  const absent = isMissing(p.recipients)
+    ? []
+    : p.recipients.filter((r) => r.inRecord === false).map((r) => r.name);
+  return `<h3 class="pod">Odbiorcy w rejestrze czynności</h3>
+${ledger(
+  [
+    row(
+      d.named,
+      `${form(d.named, 'odbiorca wpisany', 'odbiorców wpisanych', 'odbiorców wpisanych')} w ${counted(d.activities, 'czynności', 'czynnościach', 'czynnościach')}`,
+    ),
+    row(d.transfers, 'przekazań poza Europejski Obszar Gospodarczy'),
+    row(d.toFill, 'wpisów do uzupełnienia (TODO)', '', d.toFill > 0 ? 'ask' : ''),
+    row(
+      absent.length,
+      'odbiorców z kodu, których nazwy nie ma w rejestrze',
+      '',
+      absent.length > 0 ? 'ask' : '',
+    ),
+  ].join(''),
+  'Rejestr czynności',
+)}
+${absent.length > 0 ? `<p>W kodzie, a nie w rejestrze: ${absent.map(esc).join(', ')}. Dopisz ich do czynności w stonekeep.ropa.yaml albo sprawdź, czy to ten sam podmiot pod inną nazwą. ${cmd('stonekeep ropa')}</p>` : ''}
+<p class="zrodlo"><b>Skąd te liczby:</b> stonekeep.ropa.yaml, tak jak jest dziś. Nazw z rejestru strona nie pokazuje, bo wpisuje je człowiek; porównanie z kodem idzie po nazwie, bez formy prawnej i wielkości liter.</p>`;
+}
+
+function riskSection(p: ProjectStats): string {
+  const d = p.dpia;
+  const a = p.audit;
+  const q = p.survey;
+  const dpiaPart = isMissing(d)
+    ? missing(d)
+    : `${ledger(
+        [
+          row(`${d.assessed} z ${d.activities}`, 'czynności z rozpoczętą oceną skutków'),
+          row(
+            d.risks.described,
+            form(d.risks.described, 'opisane ryzyko', 'opisane ryzyka', 'opisanych ryzyk'),
+          ),
+          row(d.risks.highBefore, 'z prawdopodobieństwem i wagą co najmniej 3 z 4, przed środkami'),
+          row(
+            d.risks.highToday,
+            'takich dziś, ze środkami, które już działają',
+            '',
+            d.risks.highToday > 0 ? 'stop' : '',
+          ),
+          row(d.risks.highAfter, 'takich po wdrożeniu zaplanowanych środków'),
+          row(d.risks.notAssessed, 'ryzyk bez oceny prawdopodobieństwa albo wagi'),
+          row(
+            d.measuresOpen,
+            `środków do wdrożenia, z tego po terminie: ${d.measuresOverdue}`,
+            '',
+            d.measuresOverdue > 0 ? 'stop' : '',
+          ),
+          row(
+            d.stale,
+            'odpowiedzi nieaktualnych, bo pliki projektu się zmieniły',
+            '',
+            d.stale > 0 ? 'ask' : '',
+          ),
+          row(d.toConfirm, 'odpowiedzi do potwierdzenia'),
+          row(d.reviewPassed, 'ocen po dniu przeglądu'),
+        ].join(''),
+        'Ocena skutków dla ochrony danych',
+      )}
+${
+  d.measures.length === 0
+    ? ''
+    : `<h4>Środki do wdrożenia</h4>${folded(
+        d.measures.map(
+          (m) =>
+            `<li><span class="kiedy">termin: ${nb(m.due)}</span>${m.overdue ? ' <b>po terminie</b>' : ''} <span class="kto">odpowiada: ${esc(m.owner)}</span></li>`,
+        ),
+        'ul',
+        'terminy',
+      )}`
+}
+<p class="zrodlo"><b>Skąd te liczby:</b> stonekeep.dpia.yaml z rejestrem czynności i mapą danych, policzone tak jak w ${cmd('stonekeep dpia sprawdz')}. Skale mają cztery stopnie; strona nie nadaje ryzyku własnej nazwy poziomu.</p>`;
+  const auditPart = isMissing(a)
+    ? missing(a)
+    : `${ledger(
+        [
+          row(a.findings.open, 'działań po audycie otwartych, w terminie'),
+          row(a.findings.overdue, 'działań po terminie', '', a.findings.overdue > 0 ? 'stop' : ''),
+          row(a.findings.done, 'działań przyjętych jako wykonane'),
+          ...Object.entries(a.bySeverity).map(([k, n]) =>
+            row(
+              n,
+              `niewykonanych o wadze: ${esc({ duza: 'duża', srednia: 'średnia', mala: 'mała' }[k] ?? 'nieznana')}`,
+            ),
+          ),
+        ].join(''),
+        'Audyt',
+      )}
+<p class="zrodlo"><b>Skąd te liczby:</b> stonekeep.audyt.yaml. Szczegóły, punkty przejęte z innych odpowiedzi i dowody pokazuje ${cmd('stonekeep audyt sprawdz')}</p>`;
+  const surveyPart = isMissing(q)
+    ? missing(q)
+    : `${ledger(
+        [
+          row(
+            q.questions,
+            form(q.questions, 'pytanie w ankiecie', 'pytania w ankiecie', 'pytań w ankiecie'),
+          ),
+          row(q.withEvidence, 'odpowiedzi z dowodem', '', 'ok'),
+          row(q.partial, 'z dowodem na część odpowiedzi', '', 'ask'),
+          row(q.withoutEvidence, 'bez dowodu', '', q.withoutEvidence > 0 ? 'stop' : ''),
+          row(q.needsReview, 'do przeglądu, także gdy dowód się zmienił albo wygasł'),
+          row(q.unanswered, 'bez oceny'),
+        ].join(''),
+        'Ankieta',
+      )}
+<p class="zrodlo"><b>Skąd te liczby:</b> stonekeep.ankieta.json, z dowodami sprawdzonymi w plikach projektu na dziś. ${cmd('stonekeep ankieta status')}</p>`;
+  return `<h3 class="pod pierwszy">Ocena skutków (DPIA)</h3>${dpiaPart}<h3 class="pod">Audyt</h3>${auditPart}<h3 class="pod">Ankieta od klienta</h3>${surveyPart}`;
+}
 
 const sumTally = (a: Tally, b: Tally): Tally => ({
   checked: a.checked + b.checked,
@@ -414,6 +640,25 @@ const mergeCounts = <K extends string>(
   const out = { ...a } as Record<string, number>;
   for (const [k, n] of Object.entries(b)) out[k] = (out[k] ?? 0) + (n as number);
   return out as Record<K, number>;
+};
+
+/** Numbers add up, lists join, records go key by key: the sum of what several projects have. */
+function addUp<T>(a: T, b: T): T {
+  if (typeof a === 'number' && typeof b === 'number') return (a + b) as T;
+  if (Array.isArray(a) && Array.isArray(b)) return [...(a as unknown[]), ...(b as unknown[])] as T;
+  if (typeof a === 'object' && a !== null && typeof b === 'object' && b !== null) {
+    const out: Record<string, unknown> = { ...(a as Record<string, unknown>) };
+    for (const [k, v] of Object.entries(b as Record<string, unknown>))
+      out[k] = k in out && out[k] !== undefined ? addUp(out[k], v) : v;
+    return out as T;
+  }
+  return a;
+}
+const totalOf = <T extends object>(items: readonly (Missing | T)[], why: string): Missing | T => {
+  const known = items.filter((i): i is T => !isMissing(i));
+  return known.length === 0
+    ? { missing: true, why }
+    : known.slice(1).reduce((sum, i) => addUp(sum, i), known[0] as T);
 };
 
 const SEE_PROJECT = ' Polecenie dla każdego projektu jest w jego widoku.';
@@ -560,6 +805,87 @@ function allView(s: Statistics): string {
       '',
     )}</tbody></table><p class="zrodlo"><b>Skąd te liczby:</b> drogi w kodzie i odbiorcy wpisani w decyzjach, w najnowszej wersji każdego projektu. Ten sam dostawca w dwóch projektach jest liczony dwa razy: to dwa przekazania. Droga w kodzie nie dowodzi, że dane wysłano.</p>`;
   const starts = ps.flatMap((p) => (isMissing(p.history) ? [] : [p.history.from])).sort();
+  const withRequests = ps.flatMap((p) => (isMissing(p.requests) ? [] : [p.requests]));
+  const sumCases = totalOf(
+    withRequests.map((r) => r.cases),
+    'żaden projekt nie ma plików spraw',
+  );
+  const allRequests: ProjectStats['requests'] =
+    withRequests.length === 0
+      ? { missing: true, why: 'żaden projekt nie ma folderu z raportami wniosków' }
+      : {
+          files: withRequests.reduce((n, r) => n + r.files, 0),
+          leftOut: withRequests.reduce((n, r) => n + r.leftOut, 0),
+          // a median of medians is no median: the days of closing stay in the view of each project
+          cases: isMissing(sumCases)
+            ? sumCases
+            : {
+                ...sumCases,
+                daysToClose: undefined,
+                due: [...sumCases.due].sort((x, y) => (x.on < y.on ? -1 : 1)),
+              },
+          runs: totalOf(
+            withRequests.map((r) => r.runs),
+            'żaden projekt nie ma raportów przebiegów',
+          ),
+        };
+  const cellOf = (value: Missing | number | string): string =>
+    typeof value === 'object'
+      ? '<td class="nil">brak danych</td>'
+      : `<td class="n">${esc(value)}</td>`;
+  const tableOf = (
+    caption: string,
+    heads: readonly string[],
+    cells: (p: ProjectStats) => (Missing | number | string)[],
+  ): string =>
+    `<table class="lista"><caption>${esc(caption)}</caption><thead><tr><th scope="col">Projekt</th>${heads.map((h) => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${ps
+      .map((p) => `<tr><th scope="row">${esc(p.name)}</th>${cells(p).map(cellOf).join('')}</tr>`)
+      .join('')}</tbody></table>`;
+  const gap: Missing = { missing: true, why: '' };
+  const requestsTable = `${tableOf(
+    'Wnioski osób według projektu',
+    [
+      'Otwarte',
+      'Po terminie',
+      'Zamknięte',
+      'Przebiegi usuwania',
+      'Zatrzymane przed zmianą',
+      'Kroki ręczne',
+    ],
+    (p) => {
+      const r = p.requests;
+      if (isMissing(r)) return [gap, gap, gap, gap, gap, gap];
+      const c = r.cases;
+      const u = r.runs;
+      return [
+        isMissing(c) ? gap : c.open,
+        isMissing(c) ? gap : c.overdue,
+        isMissing(c) ? gap : c.closed,
+        isMissing(u) ? gap : u.real,
+        isMissing(u) ? gap : u.stoppedDry + u.stoppedReal,
+        isMissing(u) ? gap : u.manualSteps,
+      ];
+    },
+  )}<p class="zrodlo"><b>Skąd te liczby:</b> pliki spraw i raporty stonekeep delete w folderze każdego projektu. Wiersze, terminy i powody zatrzymania są w widoku projektu.</p>`;
+  const riskTable = `${tableOf(
+    'Ryzyko i audyt według projektu',
+    [
+      'Ryzyka 3 lub 4 w obu skalach dziś',
+      'Po środkach',
+      'Środki po terminie',
+      'Działania po audycie otwarte',
+      'Po terminie',
+      'Ankieta: z dowodem',
+    ],
+    (p) => [
+      isMissing(p.dpia) ? gap : p.dpia.risks.highToday,
+      isMissing(p.dpia) ? gap : p.dpia.risks.highAfter,
+      isMissing(p.dpia) ? gap : p.dpia.measuresOverdue,
+      isMissing(p.audit) ? gap : p.audit.findings.open + p.audit.findings.overdue,
+      isMissing(p.audit) ? gap : p.audit.findings.overdue,
+      isMissing(p.survey) ? gap : `${p.survey.withEvidence} z ${p.survey.questions}`,
+    ],
+  )}<p class="zrodlo"><b>Skąd te liczby:</b> stonekeep.dpia.yaml, stonekeep.audyt.yaml i stonekeep.ankieta.json każdego projektu, na dziś. „Brak danych” znaczy, że projekt nie ma takiego pliku; polecenie, które go zakłada, jest w widoku projektu.</p>`;
   const panel: PanelData = {
     view: 'all',
     asOf: s.asOf,
@@ -577,6 +903,19 @@ function allView(s: Statistics): string {
     recipients: ps.some((p) => !isMissing(p.recipients))
       ? everyone
       : { missing: true, why: 'żaden projekt nie ma historii git' },
+    requests: allRequests,
+    dpia: totalOf(
+      ps.map((p) => p.dpia),
+      'żaden projekt nie ma pliku stonekeep.dpia.yaml',
+    ),
+    audit: totalOf(
+      ps.map((p) => p.audit),
+      'żaden projekt nie ma pliku stonekeep.audyt.yaml',
+    ),
+    survey: totalOf(
+      ps.map((p) => p.survey),
+      'żaden projekt nie ma pliku stonekeep.ankieta.json',
+    ),
     left: {
       waiting: names((p) => isMissing(p.waiting)),
       changes: names((p) => isMissing(p.history)),
@@ -597,9 +936,9 @@ ${sections('all', [
     'Pola z danymi osobowymi, mapa i decyzje.',
     `<p class="lead">W ${counted(known.length, 'projekcie', 'projektach', 'projektach')} ${form(fields, 'jest', 'są', 'jest')} razem <b>${fieldsPl(fields)}</b> z danymi osobowymi.</p>${data}<p class="zrodlo"><b>Skąd te liczby:</b> pliki schematu, mapa danych i decyzje w folderze każdego projektu, tak jak są dziś na dysku. Trend i kategorie są w widoku projektu.</p>`,
   ],
-  ['Wnioski osób', 'Usunięcie, eksport i stan spraw.', REQUESTS_LATER],
+  ['Wnioski osób', 'Terminy spraw i to, co zrobiły przebiegi usuwania.', requestsTable],
   ['Odbiorcy', 'Dokąd dane mogą wychodzić z aplikacji.', recipients],
-  ['Ryzyko i audyt', 'Oceny skutków, audyty i ankiety.', RISK_LATER],
+  ['Ryzyko i audyt', 'Ocena skutków, audyt i ankieta.', riskTable],
 ])}`;
 }
 
@@ -642,6 +981,10 @@ h2{font:700 25px/1.12 Georgia,"Times New Roman","Noto Serif",serif;letter-spacin
 .bok p{margin:0;color:#4b4e46;font-size:14.5px}
 h3{font:700 18px/1.25 Georgia,"Times New Roman","Noto Serif",serif;margin:0 0 6px}
 h3.pod{margin:30px 0 10px;padding-top:12px;border-top:1px solid #1115173d}
+h3.pod.pierwszy{margin-top:0;border-top:0;padding-top:0}
+.terminy{list-style:none;margin:0 0 8px;padding:0;max-width:640px}
+.terminy li{padding:4px 0;border-bottom:1px solid #11151724;font-size:14.5px}
+.terminy .kiedy{margin-left:0}
 h4{font:600 12px/1.2 Consolas,"Liberation Mono",Menlo,monospace;letter-spacing:.1em;text-transform:uppercase;color:#4b4e46;margin:0 0 6px}
 p{margin:0 0 10px}
 .lead{font:400 27px/1.22 Georgia,"Times New Roman","Noto Serif",serif;letter-spacing:-.01em;margin:0 0 18px;max-width:30ch}

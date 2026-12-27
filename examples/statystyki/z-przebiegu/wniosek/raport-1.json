@@ -1,0 +1,566 @@
+{
+  "id": "ccf89344-7f3e-4ac8-8de8-65b42ea32497",
+  "operation": "delete",
+  "mode": "delete",
+  "dryRun": false,
+  "status": "partial",
+  "startedAt": "2026-12-27T00:14:33.478Z",
+  "finishedAt": "2026-12-27T00:14:36.865Z",
+  "durationMs": 3387,
+  "planned": [
+    "postgres",
+    "getresponse",
+    "fakturownia",
+    "payu",
+    "przelewy24"
+  ],
+  "connectors": [
+    {
+      "connector": "postgres",
+      "type": "postgres",
+      "status": "succeeded",
+      "durationMs": 346,
+      "database": {
+        "operation": "delete",
+        "mode": "delete",
+        "dryRun": false,
+        "steps": [
+          {
+            "table": "orders",
+            "action": "retain",
+            "rows": 2,
+            "columns": [
+              "user_id",
+              "adres_dostawy",
+              "telefon_odbiorcy"
+            ],
+            "reason": "Zamówienie jest dowodem sprzedaży; adres dostawy zostaje zanonimizowany",
+            "remaining": 0
+          },
+          {
+            "table": "newsletter",
+            "action": "delete",
+            "rows": 1,
+            "columns": [],
+            "remaining": 0
+          },
+          {
+            "table": "users",
+            "action": "delete",
+            "rows": 1,
+            "columns": [],
+            "remaining": 0
+          }
+        ],
+        "totalRows": 4,
+        "skipped": [],
+        "subjectFound": true,
+        "uncovered": [
+          {
+            "table": "invoices",
+            "reason": "kept_with_parent",
+            "parent": "orders"
+          }
+        ],
+        "staying": [
+          {
+            "table": "orders",
+            "column": "kwota",
+            "cause": "retained"
+          },
+          {
+            "table": "orders",
+            "column": "uwagi",
+            "cause": "retained"
+          }
+        ],
+        "plan": {
+          "database": "ce78535522a7f1b74a1ca14a630cbca016bcd814cac4746b8c5a33abae879f48",
+          "schema": "cbfacfd13c2265742ef26fb265b05a6add1ce6383516c996a33cb1b7dd5030f5",
+          "config": "1a625a3296e703a592f157e39226c0273182f0a52251f0c6e5bfa4ad4a12ab59",
+          "rules": "f3c34b827e8c5a105564c17b4e8e47575dd3639434cae630fb940ab8369c3833",
+          "rows": {
+            "orders retain": 2,
+            "newsletter delete": 1,
+            "users delete": 1
+          },
+          "keys": "9c1be28a350d924e712c0dafcfbb362f1a61858372268315e84302ec02bff8ae"
+        },
+        "personGoes": true,
+        "looked": [
+          {
+            "table": "invoices",
+            "columns": [
+              {
+                "name": "id",
+                "state": "searched"
+              },
+              {
+                "name": "order_id",
+                "state": "key"
+              },
+              {
+                "name": "numer",
+                "state": "searched"
+              },
+              {
+                "name": "nabywca_nazwa",
+                "state": "searched"
+              },
+              {
+                "name": "nabywca_adres",
+                "state": "searched"
+              },
+              {
+                "name": "nabywca_nip",
+                "state": "searched"
+              },
+              {
+                "name": "wystawiona",
+                "state": "no_value"
+              }
+            ]
+          },
+          {
+            "table": "newsletter",
+            "columns": [
+              {
+                "name": "id",
+                "state": "searched"
+              },
+              {
+                "name": "user_id",
+                "state": "key"
+              },
+              {
+                "name": "email",
+                "state": "searched"
+              },
+              {
+                "name": "zgoda_od",
+                "state": "searched"
+              }
+            ]
+          },
+          {
+            "table": "orders",
+            "columns": [
+              {
+                "name": "id",
+                "state": "searched"
+              },
+              {
+                "name": "user_id",
+                "state": "key"
+              },
+              {
+                "name": "adres_dostawy",
+                "state": "searched"
+              },
+              {
+                "name": "kwota",
+                "state": "searched"
+              },
+              {
+                "name": "status",
+                "state": "searched"
+              },
+              {
+                "name": "created_at",
+                "state": "no_value"
+              },
+              {
+                "name": "telefon_odbiorcy",
+                "state": "searched"
+              },
+              {
+                "name": "uwagi",
+                "state": "searched"
+              }
+            ]
+          },
+          {
+            "table": "users",
+            "columns": [
+              {
+                "name": "id",
+                "state": "searched"
+              },
+              {
+                "name": "email",
+                "state": "searched"
+              },
+              {
+                "name": "imie_nazwisko",
+                "state": "searched"
+              },
+              {
+                "name": "telefon",
+                "state": "searched"
+              },
+              {
+                "name": "created_at",
+                "state": "no_value"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "connector": "getresponse",
+      "type": "getresponse",
+      "status": "succeeded",
+      "durationMs": 170,
+      "steps": [
+        {
+          "action": "delete",
+          "resource": "contact",
+          "count": 1
+        },
+        {
+          "action": "confirm",
+          "resource": "contact",
+          "count": 0
+        }
+      ],
+      "records": [
+        {
+          "basis": "named",
+          "does": "delete",
+          "count": 1
+        }
+      ],
+      "retained": [
+        {
+          "resource": "inactive_contact",
+          "count": 0,
+          "countKnown": false,
+          "reason": "GetResponse trzyma usunięty kontakt jeszcze do 60 dni; szybciej usunie go tylko obsługa GetResponse"
+        }
+      ],
+      "coverage": [
+        {
+          "resource": "contact",
+          "state": "no_match",
+          "reason": "not_found_by_exact_id",
+          "count": 0
+        },
+        {
+          "resource": "other_contact",
+          "state": "unknown",
+          "reason": "not_measured",
+          "count": 1,
+          "cause": "other_records"
+        },
+        {
+          "resource": "other_list",
+          "state": "unknown",
+          "reason": "not_covered",
+          "count": null,
+          "cause": "out_of_reach"
+        },
+        {
+          "resource": "inactive_contact",
+          "state": "unknown",
+          "reason": "not_covered",
+          "count": null,
+          "cause": "out_of_reach"
+        }
+      ]
+    },
+    {
+      "connector": "fakturownia",
+      "type": "fakturownia",
+      "status": "failed",
+      "durationMs": 2619,
+      "error": {
+        "message": "fakturownia: PUT /clients/{id}.json failed with HTTP 503 (symulacja) after 5 attempts",
+        "status": 503,
+        "code": "symulacja",
+        "attempts": 5,
+        "outcome": "unknown"
+      }
+    },
+    {
+      "connector": "payu",
+      "type": "payu",
+      "status": "succeeded",
+      "durationMs": 17,
+      "steps": [
+        {
+          "action": "delete",
+          "resource": "card_token",
+          "count": 2
+        }
+      ],
+      "retained": [
+        {
+          "resource": "order",
+          "count": 0,
+          "countKnown": false,
+          "reason": "zamówienia są zachowywane jako dokumenty księgowe i nie są ruszane; wymagają decyzji osoby odpowiedzialnej"
+        }
+      ],
+      "note": "API PayU nie podaje liczby zamówień",
+      "coverage": [
+        {
+          "resource": "card_token",
+          "state": "executed",
+          "reason": "acknowledged_by_system",
+          "count": 2
+        },
+        {
+          "resource": "blik_token",
+          "state": "no_match",
+          "reason": "not_found_by_exact_id",
+          "count": 0
+        },
+        {
+          "resource": "order",
+          "state": "retained",
+          "reason": "kept_by_rule",
+          "count": null
+        }
+      ]
+    },
+    {
+      "connector": "przelewy24",
+      "type": "przelewy24",
+      "status": "skipped",
+      "durationMs": 1,
+      "steps": [],
+      "retained": [
+        {
+          "resource": "transaction",
+          "count": 0,
+          "countKnown": false,
+          "reason": "transakcje pozostają w Przelewy24, które nie ma w API usuwania; wniosek o usunięcie danych trzeba wysłać ręcznie"
+        }
+      ],
+      "note": "krok ręczny: jeśli osoba chce usunięcia danych także w Przelewy24, przekaż tam jej wniosek",
+      "coverage": [
+        {
+          "resource": "transaction",
+          "state": "manual_required",
+          "reason": "no_erase_api",
+          "count": null
+        },
+        {
+          "resource": "blik_alias",
+          "state": "manual_required",
+          "reason": "no_erase_api",
+          "count": null
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "Jeszcze nie powtarzaj: fakturownia. Odpowiedź zaginęła, a zmiana mogła zostać wykonana. Najpierw sprawdź u dostawcy, potem potwierdź wynik w pliku decyzji request-status albo uruchom ponownie.",
+    "Uruchom ponownie, żeby powtórzyć: fakturownia. Odpowiedź mogła zaginąć już po zmianie u dostawcy, więc przed zamknięciem wniosku porównaj raport ze stanem u dostawcy.",
+    "Identyfikatorów tej osoby nie ma już w bazie. Bez kodu tego przebiegu następny nikogo nie znajdzie i nie wywoła żadnego dostawcy. Identyfikatory zewnętrzne podaj przez zmienną środowiskową (--saas-identity-env <system>.<pole>=<ZMIENNA>, np. stripe.customerId=STRIPE_ID) razem z --finish-earlier-erasure ccf89344-7f3e-4ac8-8de8-65b42ea32497.741.1798330474232.fakturownia,getresponse,payu,przelewy24.c14e2b61bd617c3b90fd6f7f8ce04f63",
+    "Podanego identyfikatora getresponse.contactIds nie dało się porównać z bazą: nie ma go przy tej osobie. Upewnij się, czyj jest."
+  ],
+  "request": {
+    "version": 1,
+    "decision": "open",
+    "canConfirm": false,
+    "resources": [
+      {
+        "connector": "postgres",
+        "resource": "orders",
+        "state": "retained",
+        "reason": "kept_by_rule",
+        "count": 2,
+        "approval": {
+          "connector": "postgres",
+          "resource": "orders",
+          "reference": "PRZYKLAD-zamowienia",
+          "approvedBy": "właścicielka sklepu (przykład)",
+          "approvedOn": "2026-12-27"
+        }
+      },
+      {
+        "connector": "postgres",
+        "resource": "newsletter",
+        "state": "executed",
+        "reason": "acknowledged_by_system",
+        "count": 1
+      },
+      {
+        "connector": "postgres",
+        "resource": "users",
+        "state": "executed",
+        "reason": "acknowledged_by_system",
+        "count": 1
+      },
+      {
+        "connector": "postgres",
+        "resource": "invoices",
+        "state": "retained",
+        "reason": "kept_with_parent",
+        "count": null,
+        "parent": "orders",
+        "approval": {
+          "connector": "postgres",
+          "resource": "invoices",
+          "reference": "PRZYKLAD-faktury",
+          "approvedBy": "właścicielka sklepu (przykład)",
+          "approvedOn": "2026-12-27"
+        }
+      },
+      {
+        "connector": "getresponse",
+        "resource": "contact",
+        "state": "no_match",
+        "reason": "not_found_by_exact_id",
+        "count": 0
+      },
+      {
+        "connector": "getresponse",
+        "resource": "other_contact",
+        "state": "unknown",
+        "reason": "not_measured",
+        "count": 1,
+        "cause": "other_records"
+      },
+      {
+        "connector": "getresponse",
+        "resource": "other_list",
+        "state": "unknown",
+        "reason": "not_covered",
+        "count": null,
+        "cause": "out_of_reach"
+      },
+      {
+        "connector": "getresponse",
+        "resource": "inactive_contact",
+        "state": "unknown",
+        "reason": "not_covered",
+        "count": null,
+        "cause": "out_of_reach",
+        "approval": {
+          "connector": "getresponse",
+          "resource": "inactive_contact",
+          "reference": "PRZYKLAD-60-dni",
+          "approvedBy": "właścicielka sklepu (przykład)",
+          "approvedOn": "2026-12-27"
+        }
+      },
+      {
+        "connector": "fakturownia",
+        "resource": "*",
+        "state": "unknown",
+        "reason": "not_measured",
+        "count": null,
+        "cause": "answer_lost"
+      },
+      {
+        "connector": "payu",
+        "resource": "card_token",
+        "state": "executed",
+        "reason": "acknowledged_by_system",
+        "count": 2
+      },
+      {
+        "connector": "payu",
+        "resource": "blik_token",
+        "state": "no_match",
+        "reason": "not_found_by_exact_id",
+        "count": 0
+      },
+      {
+        "connector": "payu",
+        "resource": "order",
+        "state": "retained",
+        "reason": "kept_by_rule",
+        "count": null,
+        "approval": {
+          "connector": "payu",
+          "resource": "order",
+          "reference": "PRZYKLAD-platnosci",
+          "approvedBy": "właścicielka sklepu (przykład)",
+          "approvedOn": "2026-12-27"
+        }
+      },
+      {
+        "connector": "przelewy24",
+        "resource": "transaction",
+        "state": "manual_required",
+        "reason": "no_erase_api",
+        "count": null
+      },
+      {
+        "connector": "przelewy24",
+        "resource": "blik_alias",
+        "state": "manual_required",
+        "reason": "no_erase_api",
+        "count": null
+      }
+    ],
+    "nextActions": [
+      {
+        "code": "check_with_provider",
+        "connector": "getresponse",
+        "resource": "other_contact",
+        "cause": "other_records"
+      },
+      {
+        "code": "check_table",
+        "connector": "getresponse",
+        "resource": "other_list",
+        "cause": "out_of_reach"
+      },
+      {
+        "code": "check_with_provider",
+        "connector": "fakturownia",
+        "cause": "answer_lost"
+      },
+      {
+        "code": "do_manual_step",
+        "connector": "przelewy24",
+        "resource": "transaction"
+      },
+      {
+        "code": "do_manual_step",
+        "connector": "przelewy24",
+        "resource": "blik_alias"
+      }
+    ]
+  },
+  "plan": {
+    "version": 1,
+    "code": "plan1-hueoe-bb65e47e4d864f027b2a6e66344a3341-1777298d5dd8d33259d6fbb5",
+    "issuedAt": "2026-12-27T00:14:00.000Z",
+    "expiresAt": "2026-12-30T00:14:00.000Z",
+    "rows": {
+      "orders retain": 2,
+      "newsletter delete": 1,
+      "users delete": 1
+    },
+    "accounts": [
+      {
+        "connector": "getresponse",
+        "state": "accepted",
+        "mark": "d9fd49dc0ff122b4"
+      },
+      {
+        "connector": "fakturownia",
+        "state": "accepted",
+        "mark": "450ceae0f9e92b72"
+      },
+      {
+        "connector": "payu",
+        "state": "accepted",
+        "mark": "d64927f8c54c144c"
+      },
+      {
+        "connector": "przelewy24",
+        "state": "not_supported",
+        "mark": null
+      }
+    ],
+    "coversPerson": true
+  },
+  "seal": "402651ee7972c3cac9c284f16ac28159"
+}

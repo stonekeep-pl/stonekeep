@@ -20,8 +20,20 @@
   without a purpose or an owner, recipients and new ones; each cell leads to its section, and a
   comparison with the period before is said in words with its sign, never as a colour. Long lists show
   five things and fold the rest. The command beside a stopped thing names the version before it, so it
-  shows that thing. First part: requests of persons, DPIA, audit and survey packages are not counted
-  yet, and the page says "jeszcze nie liczone" there.
+  shows that thing. Requests of persons come from a folder of the project (`--wnioski`, by default
+  `stonekeep-wnioski`): reports of `stonekeep delete` give runs, runs stopped before a change, rows
+  deleted, anonymised and kept, manual steps and systems; case files give open, closed and late
+  requests, days to closing and the days that count. The record of processing says which recipient of
+  the code it names; the impact assessment, the audit and the survey are read by their own modules
+  (risks today and after measures, measures and actions with day and role, answers with evidence).
+  What they leave for a person stands in "Co wymaga reakcji teraz". No number of a case, no name of a
+  file and no text of a reason reaches the page.
+- **The history is read ahead.** Judging a past change started git about 33 times; on Windows that
+  was most of the time. `statystyki` now reads the commits, folders and files of the whole history
+  in a few starts of `git cat-file --batch` and answers the same questions from memory, byte for byte
+  as git prints them; a question it cannot answer so goes to git as before. Nothing is kept outside
+  the run. The example history of 21 changes: 37.6 s before, 8.5 s after, with the same result of
+  `pr` for every change. Tags are points of the trend.
 
 ### Risk analysis and impact assessment (Art. 35), the record of a processor (Art. 30(2))
 

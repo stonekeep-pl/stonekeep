@@ -33,6 +33,8 @@ Opcje:
   --limit-czasu <s>      Ile sekund wolno liczyć historię, razem (domyślnie 60)
   --przeglady <folder>   Folder w projekcie z zapisanymi wynikami stonekeep pr --format json
                          (domyślnie stonekeep-przeglady); data z początku nazwy pliku: RRRR-MM-DD
+  --wnioski <folder>     Folder w projekcie z raportami wniosków osób: raporty stonekeep delete
+                         i pliki spraw, także w podfolderach (domyślnie stonekeep-wnioski)
 
 Kody wyjścia:
   0  strona albo JSON powstały
@@ -47,6 +49,7 @@ const OPTIONS = {
   zmiany: { type: 'string', default: '60' },
   'limit-czasu': { type: 'string', default: '60' },
   przeglady: { type: 'string', default: 'stonekeep-przeglady' },
+  wnioski: { type: 'string', default: 'stonekeep-wnioski' },
   help: { type: 'boolean', short: 'h', default: false },
 } as const;
 
@@ -93,6 +96,8 @@ export async function runStatisticsCommand(args: readonly string[], io: Io): Pro
     if (new Set(roots).size !== roots.length) return fail('ten sam folder podano dwa razy');
     if (!/^[\w.-]+(?:\/[\w.-]+)*$/.test(values.przeglady) || values.przeglady.includes('..'))
       return fail('--przeglady to nazwa folderu wewnątrz projektu, np. stonekeep-przeglady');
+    if (!/^[\w.-]+(?:\/[\w.-]+)*$/.test(values.wnioski) || values.wnioski.includes('..'))
+      return fail('--wnioski to nazwa folderu wewnątrz projektu, np. stonekeep-wnioski');
     let jsonFile: string | undefined;
     if (values.zapisz !== undefined) {
       if (!values.zapisz.startsWith('json=') || values.zapisz.length === 5)
@@ -117,6 +122,7 @@ export async function runStatisticsCommand(args: readonly string[], io: Io): Pro
       maxChanges: number('zmiany', 0, 500),
       seconds: number('limit-czasu', 1, 3600),
       reviewsFolder: values.przeglady,
+      requestsFolder: values.wnioski,
       timed,
       warn: (line) => io.stderr(`uwaga: ${printableText(line)}\n`),
     });

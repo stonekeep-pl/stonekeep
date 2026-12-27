@@ -80,11 +80,22 @@ export function barsChart(records: readonly ChangeRecord[], from: string, to: st
 }
 
 /** The same bars without axis and table, for the overview; the whole chart with its table stands below. */
-export function miniBars(records: readonly ChangeRecord[], from: string, to: string): string {
-  return bars(records, from, to, true);
+export function miniBars(
+  records: readonly ChangeRecord[],
+  from: string,
+  to: string,
+  periodFrom?: string,
+): string {
+  return bars(records, from, to, true, periodFrom?.slice(0, 7));
 }
 
-function bars(records: readonly ChangeRecord[], from: string, to: string, mini: boolean): string {
+function bars(
+  records: readonly ChangeRecord[],
+  from: string,
+  to: string,
+  mini: boolean,
+  clearFrom?: string,
+): string {
   if (records.length === 0) return '';
   const months = monthsBetween(from, to);
   const counts = months.map((month) => {
@@ -125,12 +136,21 @@ function bars(records: readonly ChangeRecord[], from: string, to: string, mini: 
         return `<rect x="${num(x)}" y="${num(y1)}" width="${bar}" height="${num(Math.max(1, h))}" fill="${s.fill}"/>`;
       }).join('');
       const sum = total(c);
-      return `${parts}${sum > 0 ? `<text x="${num(x + bar / 2)}" y="${num(y(sum) - 5)}" text-anchor="middle" fill="${INK}" font-weight="600">${sum}</text>` : ''}<text x="${num(x + bar / 2)}" y="${height - 6}" text-anchor="middle" fill="${MUTED}">${monthShort(months[i] ?? '')}</text>`;
+      const drawn = `${parts}${sum > 0 ? `<text x="${num(x + bar / 2)}" y="${num(y(sum) - 5)}" text-anchor="middle" fill="${INK}" font-weight="600">${sum}</text>` : ''}<text x="${num(x + bar / 2)}" y="${height - 6}" text-anchor="middle" fill="${MUTED}">${monthShort(months[i] ?? '')}</text>`;
+      // the months before the chosen period stay, paler
+      return clearFrom !== undefined && (months[i] ?? '') < clearFrom
+        ? `<g opacity="0.3">${drawn}</g>`
+        : drawn;
     })
     .join('');
   const all = counts.reduce((n, c) => n + total(c), 0);
+  const firstClear = clearFrom === undefined ? -1 : months.findIndex((m) => m >= clearFrom);
+  const chosen =
+    firstClear > 0
+      ? `<rect x="${num(left + firstClear * pitch + 2)}" y="${num(up + plot + 1)}" width="${num((months.length - firstClear) * pitch - 4)}" height="2.5" fill="${INK}"/>`
+      : '';
   if (mini)
-    return `<svg class="mini" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="Zmiany według miesięcy: ${all} w ${months.length} miesiącach. Wykres z tabelą jest niżej.">${grid}${marks}</svg>`;
+    return `<svg class="mini" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="Zmiany według miesięcy: ${all} w ${months.length} miesiącach. Wykres z tabelą jest niżej.">${grid}${marks}${chosen}</svg>`;
   const table = `<details><summary>Tabela</summary><table><thead><tr><th scope="col">Miesiąc</th>${used.map((s) => `<th scope="col">${s.label}</th>`).join('')}<th scope="col">razem</th></tr></thead><tbody>${months
     .map(
       (m, i) =>

@@ -18,15 +18,16 @@ stonekeep statystyki klient-a klient-b    # kilka projektów na jednej stronie, 
 stonekeep statystyki --json               # te same liczby jako JSON, bez strony
 ```
 
-| Opcja                  | Znaczenie                                                                                 |
-| ---------------------- | ----------------------------------------------------------------------------------------- |
-| `-o, --out <plik>`     | plik strony; polecenie zastępuje tylko stronę, którą samo zapisało                        |
-| `--json`               | wypisuje liczby jako JSON zamiast zapisywać stronę                                        |
-| `--zapisz json=<plik>` | zapisuje JSON obok strony                                                                 |
-| `--miesiace <n>`       | ile miesięcy historii czytać (domyślnie 12, najwyżej 36)                                  |
-| `--zmiany <n>`         | ile najnowszych zmian ocenić na nowo w każdym projekcie (domyślnie 60)                    |
-| `--limit-czasu <s>`    | ile sekund wolno liczyć historię, razem dla wszystkich projektów (domyślnie 60)           |
-| `--przeglady <folder>` | folder w projekcie z zapisanymi wynikami `stonekeep pr` (domyślnie `stonekeep-przeglady`) |
+| Opcja                  | Znaczenie                                                                                    |
+| ---------------------- | -------------------------------------------------------------------------------------------- |
+| `-o, --out <plik>`     | plik strony; polecenie zastępuje tylko stronę, którą samo zapisało                           |
+| `--json`               | wypisuje liczby jako JSON zamiast zapisywać stronę                                           |
+| `--zapisz json=<plik>` | zapisuje JSON obok strony                                                                    |
+| `--miesiace <n>`       | ile miesięcy historii czytać (domyślnie 12, najwyżej 36)                                     |
+| `--zmiany <n>`         | ile najnowszych zmian ocenić na nowo w każdym projekcie (domyślnie 60)                       |
+| `--limit-czasu <s>`    | ile sekund wolno liczyć historię, razem dla wszystkich projektów (domyślnie 60)              |
+| `--wnioski <folder>`   | folder w projekcie z raportami wniosków osób i plikami spraw (domyślnie `stonekeep-wnioski`) |
+| `--przeglady <folder>` | folder w projekcie z zapisanymi wynikami `stonekeep pr` (domyślnie `stonekeep-przeglady`)    |
 
 Filtr projektu i okresu (30 dni, 90 dni, cały policzony okres) działa bez skryptów i z klawiatury.
 Strona drukuje się na A4 w tym widoku, który jest wybrany.
@@ -42,8 +43,10 @@ telefonu. Każde pole panelu prowadzi do swojej części niżej:
 - **Co wiemy o danych**: ile jest pól z danymi osobowymi, ile z nich to szczególne kategorie (art. 9),
   ile jest poza mapą danych, ile nie ma celu albo osoby odpowiedzialnej.
 - **Odbiorcy**: ilu ich jest i ilu przybyło w wybranym okresie.
-- **Wnioski osób**, **Ryzyko i audyt**: ta wersja programu jeszcze ich nie liczy i strona mówi to
-  wprost ("jeszcze nie liczone"). To nie jest zero.
+- **Wnioski osób**: ile wniosków jest otwartych, ile po terminie, ile dni do najbliższego terminu,
+  ile wierszy usunięto i zachowano.
+- **Ryzyko i audyt**: ryzyka z oceny skutków dziś i po środkach, działania po audycie, odpowiedzi
+  w ankiecie z dowodem.
 
 Panel nie ma własnych liczb. Każda stoi jeszcze raz w swojej części, z tym, co liczy i skąd pochodzi.
 Porównanie z poprzednim okresem jest zapisane słowami i znakiem ("o 2 więcej niż w poprzednich
@@ -96,6 +99,37 @@ Dla pola poza mapą, nowego pola i nowej drogi do odbiorcy program sprawdza pó�
 - **bez dalszego śladu**: dla pozostałych rodzajów zmian (na przykład zmiany zasad albo okresu
   przechowywania) pliki nie mówią, czy ktoś je przejrzał, więc program tego nie zgaduje.
 
+## Wnioski osób
+
+Program czyta folder `stonekeep-wnioski` w projekcie (inny: `--wnioski`), razem z podfolderami:
+
+- **raporty `stonekeep delete`** (zapisane przez `-o`): ile było przebiegów i prób, ile program
+  zatrzymał, zanim cokolwiek zmienił, ile wierszy usunięto, zanonimizowano, odłączono i zachowano,
+  ile kroków zostało do wykonania ręcznie, do jakich systemów doszły przebiegi;
+- **pliki spraw** (te, które bierze `stonekeep report create --case-file`): ile wniosków jest
+  otwartych, zamkniętych, po terminie, ile dni trwały (mediana i najdłuższa) i terminy otwartych.
+
+Wiersze są policzone tak, jak podają je raporty prawdziwych przebiegów. Jeden wniosek może mieć kilka
+przebiegów, więc liczba przebiegów nie jest liczbą wniosków. Bez plików spraw terminów nie ma i strona
+mówi "brak danych". Raport w starszym formacie, raport, który nie zgadza się sam ze sobą, i uszkodzony
+plik są pomijane: ich nazwy trafiają do terminala, a strona podaje tylko ich liczbę. Eksportów danych
+program nie otwiera, bo zawierają dane osób. Na stronie nie ma numerów spraw, nazw plików ani tekstu
+powodów.
+
+## Odbiorcy, ocena skutków, audyt, ankieta
+
+- **Odbiorcy**: obok odbiorców z kodu strona pokazuje, czy rejestr czynności (`stonekeep.ropa.yaml`)
+  ma odbiorcę o tej nazwie. Nazw z rejestru nie pokazuje, bo wpisuje je człowiek.
+- **Ocena skutków** (`stonekeep.dpia.yaml`): ryzyka, w których prawdopodobieństwo i waga mają co
+  najmniej 3 z 4, przed środkami, dziś i po zaplanowanych środkach; środki do wdrożenia z terminem
+  i rolą; odpowiedzi nieaktualne. Liczy to moduł `stonekeep dpia`, więc wynik jest taki sam jak
+  w `stonekeep dpia sprawdz`.
+- **Audyt** (`stonekeep.audyt.yaml`): działania otwarte, po terminie i przyjęte jako wykonane.
+- **Ankieta** (`stonekeep.ankieta.json`): odpowiedzi z dowodem, z dowodem na część, bez dowodu.
+
+Każdy z tych plików czyta jego własny moduł. Plik w nowszej wersji, niż program zna, jest pomijany
+z powodem w terminalu.
+
 ## Brak danych to nie zero
 
 Gdy źródła nie ma, strona pisze „Brak danych”, podaje powód i polecenie, które da dane. Tak jest, gdy
@@ -131,6 +165,12 @@ jak są w plikach. Przeczytaj stronę, zanim ją komuś wyślesz.
 `examples/statystyki/historia.mjs` buduje ich repozytoria: dwadzieścia zmian Sklepu Wisła od czerwca do
 grudnia 2026 i krótką historię Sklepu Rumianek. Wyników nikt nie wpisał: ocenił je program, a test
 `examples/statystyki/statystyki.test.mjs` sprawdza, że strona powstaje od nowa taka sama.
+
+Raporty wniosku, plik sprawy, rejestr czynności i ankieta Sklepu Wisła leżą w
+`examples/statystyki/z-przebiegu`. Zostawił je prawdziwy przebieg `examples/sklep-wisla/przebieg.mjs`
+(trzy przebiegi usuwania jednego wniosku), nikt ich nie pisał ręcznie. Przebieg używa zegara komputera,
+więc te pliki są w repozytorium, a nie powstają przy każdym teście. Ocena skutków i audyt pochodzą
+z `examples/sklep-rumianek`.
 
 ```bash
 pnpm build

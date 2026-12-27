@@ -4,18 +4,26 @@
  * let a word that a person typed come out.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { git, gitStarts, openGitRun, openPastTree } from '@stonekeep/core';
+import { compareRevisions } from '../src/changes.js';
 import { main, type Io } from '../src/index.js';
-import { isMissing, roleShown, type Statistics } from '../src/stats/model.js';
+import { collect, isMissing, roleShown, type Statistics } from '../src/stats/model.js';
 import { cmd } from '../src/stats/html.js';
 import { compared } from '../src/stats/overview.js';
 import { changesPl, fieldsPl, form, inTablesPl, ofCheckedPl } from '../src/stats/words.js';
 
 const TODAY = '2026-12-22';
+const EXAMPLES = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'examples');
+/** Files that a real walk of the example shop left: three runs of one request, its case, a survey. */
+const FROM_WALK = join(EXAMPLES, 'statystyki', 'z-przebiegu');
+const starts = (): number => gitStarts();
+const failed = (out: Buffer | { stderr: string }): out is { stderr: string } =>
+  !Buffer.isBuffer(out);
 const EPOCH = String(Date.parse(`${TODAY}T11:00:00Z`) / 1000);
 let work: string;
 
@@ -429,6 +437,216 @@ describe('a source that is missing', () => {
     expect(readFileSync(html, 'utf8')).toMatch(
       /Policzono \d+ najnowszych zmian z 2|Zabrakło czasu/,
     );
+  });
+});
+
+describe('the history read ahead', () => {
+  it('answers as git does, question by question', async () => {
+    const p = await small();
+    p.write('dok/a/uwagi.txt', 'tekst\n');
+    p.write('dok/obraz.png', 'nie obraz');
+    p.commit('2026-12-05', 'folder');
+    const text = (out: Buffer | { stderr: string }) =>
+      failed(out) ? `failed` : out.toString('latin1');
+    const log = text(git(p.dir, ['log', '--format=%H']))
+      .trim()
+      .split('\n');
+    const [head = '', parent = ''] = log;
+    const blob = text(git(p.dir, ['rev-parse', `${head}:db/001.sql`])).trim();
+    const questions: [string[], string?][] = [
+      [['ls-tree', '--full-tree', '-z', head, '--', 'db/001.sql']],
+      [['ls-tree', '--full-tree', '-z', head, '--', 'dok']],
+      [['ls-tree', '--full-tree', '-z', head, '--', 'dok/a/uwagi.txt']],
+      [['ls-tree', '--full-tree', '-z', parent, '--', 'dok/a/uwagi.txt']],
+      [['ls-tree', '--full-tree', '-z', head, '--', 'nie-ma/pliku.txt']],
+      [['ls-tree', '--full-tree', '-z', head, '--', 'db/001.sql/dalej']],
+      [['ls-tree', '-r', '-z', '-l', '--full-tree', head]],
+      [['ls-tree', '-r', '-z', '-l', '--full-tree', parent]],
+      [['show', '--no-textconv', `${head}:stonekeep.policy.yaml`]],
+      [['show', '--no-textconv', `${parent}:db/002.sql`]],
+      [['rev-parse', '--verify', '--quiet', `${parent}^{commit}`]],
+      [['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']],
+      [['merge-base', head, parent]],
+      [['merge-base', head, head]],
+      [['cat-file', '--batch'], `${blob}\n`],
+      [['ls-files', '--others', '--exclude-standard', '-z']],
+      [['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z']],
+    ];
+    const answers = (plain: boolean): { said: string[]; starts: number } => {
+      const tree = openPastTree(p.dir, { plain });
+      if ('stderr' in tree) throw new Error(tree.stderr);
+      try {
+        if (!plain) expect(tree.readAhead(log)).toBe(true);
+        expect(tree.show(head)).toBeUndefined();
+        const before = starts();
+        const said = questions.map(([args, input]) => text(git(tree.top, args, input)));
+        return { said, starts: starts() - before };
+      } finally {
+        tree.close();
+      }
+    };
+    const real = answers(true);
+    const quick = answers(false);
+    expect(quick.said).toEqual(real.said);
+    expect(real.said.filter((a) => a === 'failed')).toEqual([]);
+    expect(real.said[0]).toContain('db/001.sql');
+    expect(real.starts).toBe(questions.length);
+    // every one of them from memory
+    expect(quick.starts).toBe(0);
+  });
+
+  it('gives the same result of pr for every change, with a few starts of git', async () => {
+    const p = await small();
+    const close = openGitRun();
+    try {
+      const log = git(p.dir, ['log', '--first-parent', '--format=%H %P']);
+      if (failed(log)) throw new Error(log.stderr);
+      const changes = log
+        .toString()
+        .trim()
+        .split('\n')
+        .map((l) => l.split(' '))
+        .filter((x) => x[1] !== undefined && x[1] !== '');
+      expect(changes).toHaveLength(2);
+      const results = async (plain: boolean) => {
+        const tree = openPastTree(p.dir, { plain });
+        if ('stderr' in tree) throw new Error(tree.stderr);
+        try {
+          if (!plain) tree.readAhead(changes.flat());
+          const out: string[] = [];
+          const before = starts();
+          for (const [commit = '', base = ''] of changes) {
+            expect(tree.show(commit)).toBeUndefined();
+            const whole = await compareRevisions(tree.top, { base, today: TODAY });
+            out.push(
+              JSON.stringify(whole).replaceAll(JSON.stringify(tree.top).slice(1, -1), 'TOP'),
+            );
+          }
+          return { out, starts: starts() - before };
+        } finally {
+          tree.close();
+        }
+      };
+      const real = await results(true);
+      const quick = await results(false);
+      expect(quick.out).toEqual(real.out);
+      expect(real.out.join('')).toContain('users.telefon');
+      // the files of the commit and what changed since its parent: no start for each question
+      expect(quick.starts).toBeLessThanOrEqual(3 * changes.length);
+      expect(real.starts).toBeGreaterThan(20 * changes.length);
+    } finally {
+      close();
+    }
+  });
+
+  it('counts the same with it and without it', async () => {
+    const p = await small();
+    const options = {
+      today: TODAY,
+      windowMonths: 12,
+      maxChanges: 60,
+      seconds: 600,
+      timed: false,
+      reviewsFolder: 'stonekeep-przeglady',
+      requestsFolder: 'stonekeep-wnioski',
+      warn: () => undefined,
+    };
+    const quick = await collect([p.dir], options);
+    const real = await collect([p.dir], { ...options, plainGit: true });
+    expect(quick).toEqual(real);
+    expect(quick.projects[0]?.replayed).toHaveLength(2);
+  });
+});
+
+describe('requests of persons, the assessment, the audit and the survey', () => {
+  it('counts the reports and the case of a folder, and leaves a broken file out', async () => {
+    const p = project('wnioski');
+    p.write('db/001.sql', SCHEMA);
+    await p.scan();
+    cpSync(join(FROM_WALK, 'wniosek'), join(p.dir, 'stonekeep-wnioski', 'wniosek'), {
+      recursive: true,
+    });
+    cpSync(join(FROM_WALK, 'stonekeep.ankieta.json'), join(p.dir, 'stonekeep.ankieta.json'));
+    p.write('stonekeep-wnioski/zepsuty.json', '{"operation": "delete", "connectors": [');
+    // a report of an older program: the same file without the part that judges the request
+    const old = JSON.parse(
+      readFileSync(join(FROM_WALK, 'wniosek', 'raport-3.json'), 'utf8'),
+    ) as Record<string, unknown>;
+    delete old['request'];
+    p.write('stonekeep-wnioski/Jan Kowalski stary.json', JSON.stringify(old));
+    const { data, page, json, err } = await stats([p.dir]);
+    const [s] = data.projects;
+    if (s === undefined || isMissing(s.requests)) throw new Error('no requests');
+    expect(s.requests.files).toBe(4);
+    expect(s.requests.leftOut).toBe(2);
+    // one request that is open; its last day is a month after the receipt in the case file
+    expect(s.requests.cases).toMatchObject({
+      total: 1,
+      open: 1,
+      closed: 0,
+      overdue: 0,
+      closedLate: 0,
+      due: [{ on: '2027-01-26' }],
+    });
+    // three real runs of that one request: in raport-*.json, 2 rows deleted and 2 kept in all
+    expect(s.requests.runs).toMatchObject({
+      real: 3,
+      dry: 0,
+      stoppedDry: 0,
+      stoppedReal: 0,
+      rows: { deleted: 2, anonymised: 0, detached: 0, kept: 2 },
+      keptTables: 1,
+      manualRuns: 3,
+      manualSteps: 6,
+    });
+    expect(s.survey).toMatchObject({ questions: 20 });
+    expect(isMissing(s.dpia) && isMissing(s.audit)).toBe(true);
+    expect(page).toContain('wierszy usuniętych');
+    expect(page).toContain('Pominięto 2 pliki');
+    expect(err).toContain('zepsuty.json');
+    // no address of the person, no number of the case, no name of a file with a name in it
+    const person = /"(?:email|value)": "([^"]+@[^"]+)"/.exec(
+      readFileSync(join(FROM_WALK, 'wniosek', 'raport-1.json'), 'utf8'),
+    )?.[1];
+    const caseId = (
+      JSON.parse(readFileSync(join(FROM_WALK, 'wniosek', 'sprawa.json'), 'utf8')) as { id: string }
+    ).id;
+    for (const text of [page, json]) {
+      if (person !== undefined) expect(text).not.toContain(person);
+      expect(text).not.toContain(caseId);
+      expect(text).not.toContain('Kowalski');
+    }
+  });
+
+  it('says that a folder is missing, and reads the assessment and the audit of a project', async () => {
+    const dir = join(work, 'rumianek');
+    cpSync(join(EXAMPLES, 'sklep-rumianek', 'projekt'), dir, { recursive: true });
+    const { data, page } = await stats([dir]);
+    const [s] = data.projects;
+    if (s === undefined || isMissing(s.dpia) || isMissing(s.audit)) throw new Error('not read');
+    expect(s.requests).toMatchObject({
+      missing: true,
+      command: expect.stringContaining('stonekeep delete --dry-run') as string,
+    });
+    // as `stonekeep dpia sprawdz` and `stonekeep audyt sprawdz` say of this example on that day
+    expect(s.dpia).toMatchObject({
+      activities: 3,
+      assessed: 3,
+      risks: { described: 7, notAssessed: 0, highBefore: 2, highToday: 0, highAfter: 0 },
+      stale: 0,
+      measuresOpen: 1,
+      measuresOverdue: 0,
+      measures: [{ due: '2027-03-31', owner: 'programista', overdue: false }],
+    });
+    expect(s.audit).toMatchObject({
+      findings: { open: 2, overdue: 0, done: 1 },
+      bySeverity: { srednia: 1, duza: 1 },
+      late: [],
+    });
+    expect(s.survey).toMatchObject({ missing: true });
+    expect(s.declared).toMatchObject({ activities: 3 });
+    expect(page).toContain('czynności z rozpoczętą oceną skutków');
+    expect(page).toContain('działań po audycie otwartych');
   });
 });
 

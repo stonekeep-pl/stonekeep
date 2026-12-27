@@ -30,7 +30,13 @@ const WISLA = join(HERE, '..', 'sklep-wisla');
 const RUMIANEK = join(HERE, '..', 'sklep-rumianek');
 const MARKER = '.przyklad-stonekeep';
 /** Dzień, w którym „dziś” jest dla strony przykładu: taka sama każdego dnia i na każdym komputerze. */
-export const TODAY = '2026-12-22';
+export const TODAY = '2026-12-30';
+/**
+ * Pliki, które zostawił prawdziwy przebieg `examples/sklep-wisla/przebieg.mjs`: raporty trzech przebiegów
+ * usuwania jednego wniosku, plik sprawy, rejestr czynności i ankieta. Nikt ich nie pisał ręcznie; przebieg
+ * używa zegara komputera, więc leżą tu jako pliki, a nie powstają przy każdym teście.
+ */
+const Z_PRZEBIEGU = join(HERE, 'z-przebiegu');
 const epoch = (day) => String(Date.parse(`${day}T11:00:00Z`) / 1000);
 
 function run(command, args, cwd, env = {}) {
@@ -275,6 +281,12 @@ function wisla(project) {
   // 20. sam tekst
   write('README.md', '# Sklep Wisła\n\nSklep zmyślony na potrzeby przykładu.\n');
   commit('2026-12-16', 'opis projektu');
+
+  // 21. raporty wniosku osoby, rejestr czynności i ankieta: pliki z prawdziwego przebiegu sklepu
+  cpSync(join(Z_PRZEBIEGU, 'wniosek'), join(project, 'stonekeep-wnioski'), { recursive: true });
+  for (const file of ['stonekeep.ropa.yaml', 'stonekeep.ankieta.json'])
+    cpSync(join(Z_PRZEBIEGU, file), join(project, file));
+  commit('2026-12-28', 'raporty wniosku, rejestr czynności i ankieta', { scan: false });
 }
 
 /** Sklep Rumianek: krótka historia, za to z danymi o zdrowiu i z oceną skutków. */

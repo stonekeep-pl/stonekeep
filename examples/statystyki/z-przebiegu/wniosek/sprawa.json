@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "id": "WISLA-DEMO-1",
+  "timeZone": "Europe/Warsaw",
+  "events": [
+    {
+      "type": "received",
+      "at": "2026-12-26T00:14:47.987Z",
+      "by": "osoba prowadząca sprawę",
+      "reason": "symulacja: zgodnie z planem",
+      "receivedAt": "2026-12-26T00:13:47.987Z",
+      "rights": [
+        "erasure"
+      ],
+      "recipientListRequested": false
+    },
+    {
+      "type": "step_settled",
+      "at": "2026-12-26T00:15:47.987Z",
+      "by": "osoba prowadząca sprawę",
+      "reason": "symulacja: zgodnie z planem",
+      "evidence": "symulacja: notatka match_person",
+      "step": "match_person",
+      "outcome": "done"
+    },
+    {
+      "type": "step_settled",
+      "at": "2026-12-26T00:16:47.987Z",
+      "by": "osoba prowadząca sprawę",
+      "reason": "symulacja: zgodnie z planem",
+      "evidence": "symulacja: notatka confirm_identity",
+      "step": "confirm_identity",
+      "outcome": "done"
+    },
+    {
+      "type": "step_settled",
+      "at": "2026-12-26T00:17:47.987Z",
+      "by": "osoba prowadząca sprawę",
+      "reason": "symulacja: zgodnie z planem",
+      "evidence": "symulacja: notatka record_recipients",
+      "step": "record_recipients",
+      "outcome": "done"
+    },
+    {
+      "type": "step_settled",
+      "at": "2026-12-26T00:18:47.987Z",
+      "by": "osoba prowadząca sprawę",
+      "reason": "symulacja: zgodnie z planem",
+      "evidence": "symulacja: notatka decide_erasure",
+      "step": "decide_erasure",
+      "outcome": "done"
+    },
+    {
+      "type": "step_attempted",
+      "at": "2026-12-27T00:14:47.987Z",
+      "by": "osoba prowadząca sprawę",
+      "reason": "symulacja: zgodnie z planem",
+      "evidence": "symulacja: raport z wykonania",
+      "step": "erase",
+      "closure": {
+        "reportId": "ccf89344-7f3e-4ac8-8de8-65b42ea32497",
+        "decision": "open",
+        "canConfirm": false
+      }
+    },
+    {
+      "type": "step_attempted",
+      "at": "2026-12-27T00:15:47.987Z",
+      "by": "osoba prowadząca sprawę",
+      "reason": "symulacja: zgodnie z planem",
+      "evidence": "symulacja: raport-2.json",
+      "step": "erase",
+      "closure": {
+        "reportId": "3a36cfc7-f891-40e4-ad3a-d909fda13cee",
+        "decision": "open",
+        "canConfirm": false
+      }
+    },
+    {
+      "type": "step_attempted",
+      "at": "2026-12-27T00:16:47.987Z",
+      "by": "osoba prowadząca sprawę",
+      "reason": "symulacja: zgodnie z planem",
+      "evidence": "symulacja: raport-3.json",
+      "step": "erase",
+      "closure": {
+        "reportId": "b89070f3-d16e-47f6-bf71-2b618dc15f25",
+        "decision": "open",
+        "canConfirm": false
+      }
+    },
+    {
+      "type": "step_settled",
+      "at": "2026-12-27T00:17:47.987Z",
+      "by": "osoba prowadząca sprawę",
+      "reason": "symulacja: zgodnie z planem",
+      "evidence": "symulacja: raport-3.json i decyzje.yaml",
+      "step": "erase",
+      "outcome": "done",
+      "closure": {
+        "reportId": "b89070f3-d16e-47f6-bf71-2b618dc15f25",
+        "decision": "closable",
+        "canConfirm": true
+      }
+    }
+  ]
+}

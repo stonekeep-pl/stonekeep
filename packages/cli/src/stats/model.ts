@@ -44,6 +44,19 @@ import {
 } from '@stonekeep/core';
 import { compareRevisions } from '../changes.js';
 import { nameOfProject } from '../project-name.js';
+import {
+  auditOf,
+  declaredOf,
+  dpiaOf,
+  requestsOf,
+  sameName,
+  surveyOf,
+  type AuditStats,
+  type DeclaredRecipients,
+  type DpiaStats,
+  type RequestStats,
+  type SurveyStats,
+} from './sources.js';
 
 /** A source that is not there. `command`: what would give the numbers. */
 export interface Missing {
@@ -169,7 +182,12 @@ export interface WaitingGroup {
     | 'question'
     | 'unread-schema'
     | 'review-soon'
-    | 'exception-soon';
+    | 'exception-soon'
+    | 'request-overdue'
+    | 'request-soon'
+    | 'finding-overdue'
+    | 'measure-overdue'
+    | 'dpia-stale';
   level: 'now' | 'soon';
   title: string;
   /** One line per thing: an identifier with what is missing, a day, a role. */
@@ -227,8 +245,23 @@ export interface ProjectStats {
   collected: Missing | CollectedReviews;
   waiting: Missing | WaitingGroup[];
   /** Who can get which fields in the newest commit. */
-  recipients: Missing | { name: string; fields: number; since?: string | undefined }[];
+  recipients:
+    | Missing
+    | {
+        name: string;
+        fields: number;
+        since?: string | undefined;
+        /** The record of processing names it. Absent where there is no record or for the log. */
+        inRecord?: boolean | undefined;
+      }[];
   periods: PeriodStats[];
+  /** Requests of persons, from the reports and case files in a folder of the project. */
+  requests: Missing | RequestStats;
+  /** Recipients the record of processing names: what was declared, beside what the code does. */
+  declared: Missing | DeclaredRecipients;
+  dpia: Missing | DpiaStats;
+  audit: Missing | AuditStats;
+  survey: Missing | SurveyStats;
   notes: string[];
 }
 
@@ -248,9 +281,13 @@ export interface CollectOptions {
   maxChanges: number;
   /** When the work has to end, as `Date.now()`. */
   deadline: number;
+  /** Ask git every question anew: for the test that the answers kept in memory are the same. */
+  plainGit?: boolean | undefined;
   /** Write how long it took into the result. */
   timed: boolean;
   reviewsFolder: string;
+  /** The folder in the project with reports of requests and case files. */
+  requestsFolder: string;
   /** Names of input files that were left out go here, never into the result. */
   warn: (line: string) => void;
 }
@@ -913,6 +950,83 @@ function collectedOf(
 const slugOf = (index: number): string => `p${index + 1}`;
 
 /** Everything about one project. Never throws for a broken file: it names what is missing. */
+/** What the reports, the assessment and the audit leave for a person, each with its day and role. */
+function waitingOfSources(
+  requests: Missing | RequestStats,
+  assessment: Missing | DpiaStats,
+  findings: Missing | AuditStats,
+): WaitingGroup[] {
+  const out: WaitingGroup[] = [];
+  if (!isMissing(requests) && !isMissing(requests.cases)) {
+    const late = requests.cases.due.filter((d) => d.daysLeft < 0);
+    const soon = requests.cases.due.filter((d) => d.daysLeft >= 0 && d.daysLeft <= 7);
+    if (late.length > 0)
+      out.push({
+        kind: 'request-overdue',
+        level: 'now',
+        title: 'Wnioski osób po terminie odpowiedzi',
+        items: late.map((d) => ({ text: 'wniosek bez ostatecznej odpowiedzi', due: d.on })),
+        next: 'Osoba prowadząca sprawę wysyła odpowiedź i zapisuje ją w pliku sprawy. Polecenie pokazuje, co w raporcie przebiegu jest jeszcze otwarte.',
+        command: 'stonekeep request-status --report <raport.json>',
+      });
+    if (soon.length > 0)
+      out.push({
+        kind: 'request-soon',
+        level: 'soon',
+        title: 'Wnioski osób z terminem w ciągu 7 dni',
+        items: soon.map((d) => ({ text: 'wniosek otwarty', due: d.on })),
+        next: 'Termin jest w pliku sprawy.',
+        command: 'stonekeep request-status --report <raport.json>',
+      });
+  }
+  if (!isMissing(findings) && findings.late.length > 0)
+    out.push({
+      kind: 'finding-overdue',
+      level: 'now',
+      title: 'Działania po audycie po terminie',
+      items: findings.late.map((f) => ({
+        text: `działanie naprawcze, waga: ${SEVERITY_PL[f.severity] ?? 'nieznana'}`,
+        due: f.due,
+        owner: f.owner,
+      })),
+      next: 'Osoba odpowiedzialna wykonuje działanie, a ktoś inny przyjmuje je na podstawie dowodu; albo termin zostaje zmieniony z powodem.',
+      command: 'stonekeep audyt sprawdz',
+    });
+  if (!isMissing(assessment)) {
+    const late = assessment.measures.filter((m) => m.overdue);
+    if (late.length > 0)
+      out.push({
+        kind: 'measure-overdue',
+        level: 'now',
+        title: 'Środki z oceny skutków po terminie',
+        items: late.map((m) => ({
+          text: 'środek ograniczający ryzyko',
+          due: m.due,
+          owner: m.owner,
+        })),
+        next: 'Osoba odpowiedzialna wdraża środek albo zapisuje nowy termin. Do tego czasu ryzyko jest takie jak dziś, a nie takie jak po środkach.',
+        command: 'stonekeep dpia sprawdz',
+      });
+    if (assessment.stale > 0)
+      out.push({
+        kind: 'dpia-stale',
+        level: 'now',
+        title: 'Odpowiedzi w ocenie skutków, które pliki projektu wyprzedziły',
+        items: assessment.staleKeys.map((key) => ({ text: key })),
+        next: 'Polecenie pokazuje, co się zmieniło przy każdej z nich; osoba, która ją pisała, potwierdza ją albo pisze od nowa.',
+        command: 'stonekeep dpia sprawdz',
+      });
+  }
+  return out;
+}
+const SEVERITY_PL: Readonly<Record<string, string>> = {
+  duza: 'duża',
+  srednia: 'średnia',
+  mala: 'mała',
+};
+
+const shownRole = (text: string): string => roleShown(text) ?? 'nie wpisano';
+
 export async function collectProject(
   root: string,
   index: number,
@@ -979,17 +1093,28 @@ export async function collectProject(
       if (!months.has(month)) monthEnds.add(c.id);
       months.add(month);
     }
-    const wanted = commits.filter((c) => judged.has(c.id) || monthEnds.has(c.id));
+    // a release is a point too: the newest ones, so that a project of many tags stays within its time
+    const tagged = new Set(
+      commits
+        .filter((c) => c.tags.length > 0)
+        .slice(0, 24)
+        .map((c) => c.id),
+    );
+    const wanted = commits.filter(
+      (c) => judged.has(c.id) || monthEnds.has(c.id) || tagged.has(c.id),
+    );
     let failed = 0;
     let cut: HistoryFacts['cut'] =
       withParent.length > o.maxChanges || listed.more ? 'count' : 'none';
     const sub = pathInRepository(root) ?? '';
-    const tree = openPastTree(root);
+    const tree = openPastTree(root, { plain: o.plainGit === true });
     if ('stderr' in tree)
       history = { missing: true, why: 'git nie odczytał historii tego repozytorium' };
     else {
       let done = 0;
       try {
+        // the whole history in a few starts of git; where that fails, git is asked commit by commit
+        tree.readAhead(wanted.flatMap((c) => (c.parent === undefined ? [c.id] : [c.id, c.parent])));
         for (const c of wanted) {
           const left = o.deadline - Date.now();
           if (left <= 0) {
@@ -1077,6 +1202,24 @@ export async function collectProject(
     for (const n of snap.receives.keys())
       if (!firstSeen.has(n)) firstSeen.set(n, i === 0 ? undefined : snap.date);
   });
+  const requests = requestsOf(join(root, o.requestsFolder), o.requestsFolder, o.today, o.warn);
+  let assessment: Missing | DpiaStats;
+  try {
+    assessment = dpiaOf(root, loadConfig(root).datamapPath, o.today, shownRole, o.warn);
+  } catch (error) {
+    assessment = broken(error, 'ustawienia projektu');
+  }
+  const findings = auditOf(root, o.today, shownRole, o.warn);
+  const record = declaredOf(root, o.warn);
+  const inRecord = (name: string): boolean | undefined =>
+    isMissing(record) ? undefined : record.names.has(sameName(name));
+  const fromSources = waitingOfSources(requests, assessment, findings);
+  const fromFiles: Missing | WaitingGroup[] =
+    disk === undefined ? (today as Missing) : waitingOf(disk, rules, replayed, o.today);
+  const order = (groups: WaitingGroup[]): WaitingGroup[] => [
+    ...groups.filter((g) => g.level === 'now'),
+    ...groups.filter((g) => g.level === 'soon'),
+  ];
   return {
     id: slugOf(index),
     name,
@@ -1089,7 +1232,11 @@ export async function collectProject(
       `stonekeep pr --base origin/main --zapisz json=${o.reviewsFolder}/<data>-<wersja>.json`,
       o.warn,
     ),
-    waiting: disk === undefined ? (today as Missing) : waitingOf(disk, rules, replayed, o.today),
+    waiting: isMissing(fromFiles)
+      ? fromSources.length > 0
+        ? order(fromSources)
+        : fromFiles
+      : order([...fromSources, ...fromFiles]),
     recipients:
       newest === undefined
         ? {
@@ -1103,8 +1250,22 @@ export async function collectProject(
             name: r.recipient === null ? 'dziennik aplikacji' : id(r.recipient),
             fields: r.fields.length,
             since: firstSeen.get(r.recipient === null ? '' : id(r.recipient)),
+            ...(r.recipient !== null &&
+              inRecord(r.recipient) !== undefined && { inRecord: inRecord(r.recipient) }),
           })),
     periods: periodsOf(o.today, history, replayed, points, written),
+    requests,
+    declared: isMissing(record)
+      ? record
+      : {
+          named: record.named,
+          activities: record.activities,
+          toFill: record.toFill,
+          transfers: record.transfers,
+        },
+    dpia: assessment,
+    audit: findings,
+    survey: surveyOf(root, `${o.today}T12:00:00.000Z`, o.warn),
     notes,
   };
 }

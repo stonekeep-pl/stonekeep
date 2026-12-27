@@ -51,3 +51,5 @@ packages/cli/test/most/z-panelu
 # Written by `stonekeep statystyki`; a test compares these bytes with what the command writes
 examples/statystyki/statystyki.html
 examples/statystyki/statystyki.json
+# Left by a real run of examples/sklep-wisla/przebieg.mjs; kept as the run wrote them
+examples/statystyki/z-przebiegu/

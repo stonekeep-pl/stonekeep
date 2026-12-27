@@ -2,7 +2,7 @@
   "version": 1,
   "kind": "stonekeep-statistics",
   "program": "0.10.0",
-  "asOf": "2026-12-22",
+  "asOf": "2026-12-30",
   "windowMonths": 12,
   "limits": {
     "changes": 60,
@@ -38,17 +38,47 @@
         "unreadSchemaFiles": 0
       },
       "history": {
-        "commits": 21,
+        "commits": 22,
         "from": "2026-06-08",
-        "to": "2026-12-16",
-        "replayed": 20,
-        "changesInWindow": 20,
+        "to": "2026-12-28",
+        "replayed": 21,
+        "changesInWindow": 21,
         "failed": 0,
         "shallow": false,
         "cut": "none",
         "dirty": false
       },
       "points": [
+        {
+          "date": "2026-06-08",
+          "commit": "dee99afbab",
+          "tags": [
+            "v1.0"
+          ],
+          "state": {
+            "fields": 11,
+            "inMap": 11,
+            "outsideMap": 0,
+            "byCategory": {
+              "contact": 3,
+              "government_id": 1,
+              "identity": 2,
+              "location": 2,
+              "other": 3
+            },
+            "special": 0,
+            "tables": 4,
+            "tablesRead": 4,
+            "columnsRead": 22,
+            "questions": 0,
+            "tablesNotAssessed": 0,
+            "withPurpose": 8,
+            "withOwner": 8,
+            "withRetention": 0,
+            "decided": 8,
+            "unreadSchemaFiles": 0
+          }
+        },
         {
           "date": "2026-06-15",
           "commit": "1a5d71414b",
@@ -637,6 +667,36 @@
             "decided": 11,
             "unreadSchemaFiles": 0
           }
+        },
+        {
+          "date": "2026-12-28",
+          "commit": "eb13db7c9f",
+          "tags": [],
+          "state": {
+            "fields": 15,
+            "inMap": 15,
+            "outsideMap": 0,
+            "byCategory": {
+              "contact": 4,
+              "demographic": 1,
+              "government_id": 2,
+              "health": 1,
+              "identity": 2,
+              "location": 2,
+              "other": 3
+            },
+            "special": 1,
+            "tables": 4,
+            "tablesRead": 5,
+            "columnsRead": 31,
+            "questions": 1,
+            "tablesNotAssessed": 1,
+            "withPurpose": 11,
+            "withOwner": 11,
+            "withRetention": 3,
+            "decided": 11,
+            "unreadSchemaFiles": 0
+          }
         }
       ],
       "replayed": [
@@ -1024,6 +1084,16 @@
           "items": [],
           "shown": 0,
           "newQuestions": 0
+        },
+        {
+          "commit": "eb13db7c9f",
+          "base": "00538ebf70",
+          "date": "2026-12-28",
+          "tags": [],
+          "outcome": "clean",
+          "items": [],
+          "shown": 0,
+          "newQuestions": 0
         }
       ],
       "collected": {
@@ -1113,41 +1183,44 @@
         {
           "name": "Asystent Fala",
           "fields": 2,
-          "since": "2026-07-22"
+          "since": "2026-07-22",
+          "inRecord": false
         },
         {
           "name": "Kurier Bałtyk",
-          "fields": 3
+          "fields": 3,
+          "inRecord": true
         },
         {
           "name": "Raty Odra",
           "fields": 1,
-          "since": "2026-09-16"
+          "since": "2026-09-16",
+          "inRecord": false
         }
       ],
       "periods": [
         {
           "key": "30",
           "label": "ostatnie 30 dni",
-          "from": "2026-11-23",
-          "to": "2026-12-22",
+          "from": "2026-12-01",
+          "to": "2026-12-30",
           "changes": {
             "checked": 3,
-            "clean": 1,
-            "asked": 1,
+            "clean": 2,
+            "asked": 0,
             "stopped": 1,
             "incomplete": 0,
             "previous": {
-              "checked": 1,
+              "checked": 2,
               "clean": 0,
-              "asked": 1,
+              "asked": 2,
               "stopped": 0,
               "incomplete": 0,
-              "from": "2026-10-24",
-              "to": "2026-11-22"
+              "from": "2026-11-01",
+              "to": "2026-11-30"
             },
             "stoppedThings": 1,
-            "askedThings": 2,
+            "askedThings": 1,
             "fates": {
               "removed": 0,
               "accepted": 0,
@@ -1166,7 +1239,7 @@
             }
           },
           "dataBefore": {
-            "date": "2026-11-09",
+            "date": "2026-11-25",
             "fields": 15,
             "decided": 11,
             "special": 1
@@ -1178,25 +1251,25 @@
         {
           "key": "90",
           "label": "ostatnie 90 dni",
-          "from": "2026-09-24",
-          "to": "2026-12-22",
+          "from": "2026-10-02",
+          "to": "2026-12-30",
           "changes": {
             "checked": 8,
-            "clean": 3,
-            "asked": 3,
+            "clean": 4,
+            "asked": 2,
             "stopped": 2,
             "incomplete": 0,
             "previous": {
               "checked": 10,
-              "clean": 4,
-              "asked": 3,
+              "clean": 3,
+              "asked": 4,
               "stopped": 3,
               "incomplete": 0,
-              "from": "2026-06-26",
-              "to": "2026-09-23"
+              "from": "2026-07-04",
+              "to": "2026-10-01"
             },
             "stoppedThings": 2,
-            "askedThings": 4,
+            "askedThings": 3,
             "fates": {
               "removed": 1,
               "accepted": 0,
@@ -1217,7 +1290,7 @@
             }
           },
           "dataBefore": {
-            "date": "2026-09-18",
+            "date": "2026-10-01",
             "fields": 14,
             "decided": 11,
             "special": 0
@@ -1230,10 +1303,10 @@
           "key": "all",
           "label": "cały policzony okres",
           "from": "2026-06-08",
-          "to": "2026-12-22",
+          "to": "2026-12-30",
           "changes": {
-            "checked": 20,
-            "clean": 8,
+            "checked": 21,
+            "clean": 9,
             "asked": 7,
             "stopped": 5,
             "incomplete": 0,
@@ -1268,6 +1341,73 @@
           }
         }
       ],
+      "requests": {
+        "files": 4,
+        "leftOut": 0,
+        "cases": {
+          "total": 1,
+          "open": 1,
+          "closed": 0,
+          "overdue": 0,
+          "closedLate": 0,
+          "due": [
+            {
+              "on": "2027-01-26",
+              "daysLeft": 27
+            }
+          ]
+        },
+        "runs": {
+          "real": 3,
+          "dry": 0,
+          "stoppedDry": 0,
+          "stoppedReal": 0,
+          "stoppedWhy": {},
+          "rows": {
+            "deleted": 2,
+            "anonymised": 0,
+            "detached": 0,
+            "kept": 2
+          },
+          "keptTables": 1,
+          "tables": 3,
+          "manualRuns": 3,
+          "manualSteps": 6,
+          "systems": {
+            "postgres": 3,
+            "getresponse": 3,
+            "fakturownia": 3,
+            "payu": 3
+          },
+          "closable": 0,
+          "from": "2026-12-27",
+          "to": "2026-12-27"
+        }
+      },
+      "declared": {
+        "named": 1,
+        "activities": 4,
+        "toFill": 0,
+        "transfers": 0
+      },
+      "dpia": {
+        "missing": true,
+        "why": "w projekcie nie ma pliku stonekeep.dpia.yaml",
+        "command": "stonekeep dpia sprawdz"
+      },
+      "audit": {
+        "missing": true,
+        "why": "w projekcie nie ma pliku stonekeep.audyt.yaml",
+        "command": "stonekeep audyt sprawdz"
+      },
+      "survey": {
+        "questions": 20,
+        "withEvidence": 0,
+        "partial": 0,
+        "withoutEvidence": 0,
+        "needsReview": 1,
+        "unanswered": 19
+      },
       "notes": []
     },
     {
@@ -1312,7 +1452,7 @@
       "points": [
         {
           "date": "2026-10-12",
-          "commit": "80b0eb4756",
+          "commit": "1aea28e320",
           "tags": [],
           "state": {
             "fields": 11,
@@ -1341,7 +1481,7 @@
         },
         {
           "date": "2026-12-03",
-          "commit": "d6289e0e8c",
+          "commit": "dbf5b7b213",
           "tags": [],
           "state": {
             "fields": 13,
@@ -1372,8 +1512,8 @@
       ],
       "replayed": [
         {
-          "commit": "d6289e0e8c",
-          "base": "80b0eb4756",
+          "commit": "dbf5b7b213",
+          "base": "1aea28e320",
           "date": "2026-12-03",
           "tags": [],
           "outcome": "asked",
@@ -1411,6 +1551,51 @@
         "command": "stonekeep pr --base origin/main --zapisz json=stonekeep-przeglady/<data>-<wersja>.json"
       },
       "waiting": [
+        {
+          "kind": "dpia-stale",
+          "level": "now",
+          "title": "Odpowiedzi w ocenie skutków, które pliki projektu wyprzedziły",
+          "items": [
+            {
+              "text": "zlecenia-nfz: opis"
+            },
+            {
+              "text": "zlecenia-nfz: skala"
+            },
+            {
+              "text": "zlecenia-nfz: tajemnica"
+            },
+            {
+              "text": "zlecenia-nfz: drogi"
+            },
+            {
+              "text": "zlecenia-nfz: niezbednosc"
+            },
+            {
+              "text": "zlecenia-nfz: ryzyko:nieuprawniony-dostep"
+            },
+            {
+              "text": "zlecenia-nfz: ryzyko:niepozadana-zmiana"
+            },
+            {
+              "text": "zlecenia-nfz: ryzyko:utrata-danych"
+            },
+            {
+              "text": "zlecenia-nfz: ryzyko:zdrowie"
+            },
+            {
+              "text": "zlecenia-nfz: ryzyko:dane-wrazliwe-u-odbiorcy"
+            },
+            {
+              "text": "zlecenia-nfz: ryzyko:wlasne-1"
+            },
+            {
+              "text": "zlecenia-nfz: inne-ryzyka"
+            }
+          ],
+          "next": "Polecenie pokazuje, co się zmieniło przy każdej z nich; osoba, która ją pisała, potwierdza ją albo pisze od nowa.",
+          "command": "stonekeep dpia sprawdz"
+        },
         {
           "kind": "undecided",
           "level": "now",
@@ -1467,8 +1652,8 @@
         {
           "key": "30",
           "label": "ostatnie 30 dni",
-          "from": "2026-11-23",
-          "to": "2026-12-22",
+          "from": "2026-12-01",
+          "to": "2026-12-30",
           "changes": {
             "checked": 1,
             "clean": 0,
@@ -1481,8 +1666,8 @@
               "asked": 0,
               "stopped": 0,
               "incomplete": 0,
-              "from": "2026-10-24",
-              "to": "2026-11-22"
+              "from": "2026-11-01",
+              "to": "2026-11-30"
             },
             "stoppedThings": 0,
             "askedThings": 2,
@@ -1512,8 +1697,8 @@
         {
           "key": "90",
           "label": "ostatnie 90 dni",
-          "from": "2026-09-24",
-          "to": "2026-12-22",
+          "from": "2026-10-02",
+          "to": "2026-12-30",
           "changes": {
             "checked": 1,
             "clean": 0,
@@ -1543,7 +1728,7 @@
           "key": "all",
           "label": "cały policzony okres",
           "from": "2026-10-12",
-          "to": "2026-12-22",
+          "to": "2026-12-30",
           "changes": {
             "checked": 1,
             "clean": 0,
@@ -1570,6 +1755,71 @@
           }
         }
       ],
+      "requests": {
+        "missing": true,
+        "why": "w projekcie nie ma folderu stonekeep-wnioski z raportami wniosków, więc nie wiadomo, ile ich było",
+        "command": "stonekeep delete --dry-run -o stonekeep-wnioski/<data>-raport.json"
+      },
+      "declared": {
+        "named": 5,
+        "activities": 3,
+        "toFill": 0,
+        "transfers": 0
+      },
+      "dpia": {
+        "activities": 3,
+        "assessed": 3,
+        "risks": {
+          "described": 7,
+          "notAssessed": 0,
+          "highBefore": 2,
+          "highToday": 0,
+          "highAfter": 0
+        },
+        "stale": 12,
+        "staleKeys": [
+          "zlecenia-nfz: opis",
+          "zlecenia-nfz: skala",
+          "zlecenia-nfz: tajemnica",
+          "zlecenia-nfz: drogi",
+          "zlecenia-nfz: niezbednosc",
+          "zlecenia-nfz: ryzyko:nieuprawniony-dostep",
+          "zlecenia-nfz: ryzyko:niepozadana-zmiana",
+          "zlecenia-nfz: ryzyko:utrata-danych",
+          "zlecenia-nfz: ryzyko:zdrowie",
+          "zlecenia-nfz: ryzyko:dane-wrazliwe-u-odbiorcy",
+          "zlecenia-nfz: ryzyko:wlasne-1",
+          "zlecenia-nfz: inne-ryzyka"
+        ],
+        "toConfirm": 4,
+        "measuresOpen": 1,
+        "measuresOverdue": 0,
+        "measures": [
+          {
+            "due": "2027-03-31",
+            "owner": "programista",
+            "overdue": false
+          }
+        ],
+        "reviewPassed": 0
+      },
+      "audit": {
+        "findings": {
+          "open": 2,
+          "overdue": 0,
+          "done": 1
+        },
+        "bySeverity": {
+          "srednia": 1,
+          "duza": 1
+        },
+        "late": []
+      },
+      "survey": {
+        "missing": true,
+        "why": "w projekcie nie ma pliku stonekeep.ankieta.json",
+        "command": "stonekeep ankieta import <plik>"
+      },
       "notes": []
     }
   ]

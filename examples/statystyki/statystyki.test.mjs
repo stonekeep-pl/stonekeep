@@ -29,6 +29,14 @@ test('strona i liczby przykładu powstają od nowa takie same', { timeout: 900_0
     const fates = new Set(wisla.replayed.flatMap((r) => r.items.map((i) => i.fate)));
     for (const f of ['removed', 'accepted', 'mapped', 'open']) assert.ok(fates.has(f), f);
     assert.equal(rumianek.replayed.length, 1);
+    // wnioski pochodzą z plików prawdziwego przebiegu, ocena skutków i audyt z przykładu Rumianek
+    assert.equal(wisla.requests.runs.real, 3);
+    assert.equal(wisla.requests.cases.open, 1);
+    assert.equal(rumianek.dpia.activities, 3);
+    assert.ok(rumianek.audit.findings.open > 0);
+    // w raportach przebiegu są adresy zmyślonych osób; na stronie nie ma żadnego adresu
+    for (const text of [made.html, made.json])
+      assert.doesNotMatch(text, /[\w.-]+@[\w-]+\.[a-z]{2,}/i);
     // w wyniku nie ma ścieżek folderu roboczego
     assert.ok(!made.html.includes(work) && !made.json.includes(work));
   } finally {

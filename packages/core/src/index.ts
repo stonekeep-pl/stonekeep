@@ -122,6 +122,7 @@ export {
   failed as gitFailed,
   git,
   openGitRun,
+  gitStarts,
   openPastTree,
   pathInRepository,
   type GitFailure,
