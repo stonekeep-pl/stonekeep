@@ -275,6 +275,8 @@ describe('registry and API key validation', () => {
     ).toEqual([
       ...['stripe', 'auth0', 'payu', 'przelewy24', 'mailchimp', 'getresponse', 'fakturownia'],
       'baselinker',
+      // described by data, see src/defined
+      ...['brevo', 'mailerlite', 'freshdesk', 'pipedrive', 'woocommerce'],
     ]);
   });
 

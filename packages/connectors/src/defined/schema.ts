@@ -1,0 +1,323 @@
+/**
+ * A service described by data instead of code: where it is, how one signs in, how one person is found,
+ * copied and erased there, what stays, and which page of the documentation says so.
+ *
+ * The description cannot do more than the engine in `connector.ts` allows: it names requests, never code.
+ * Everything is checked here, before any request: only https, only the hosts it names, only paths and
+ * fields of a plain form. A description that asks for anything else is refused as a whole.
+ */
+import { z } from 'zod';
+
+/** A field of an answer: `data.items`, `attributes.SMS`. No brackets, no wildcards. */
+const fieldPath = z
+  .string()
+  .regex(/^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*$/, 'is not a plain field path');
+const textPl = z.string().min(3).max(600);
+/** `{name}` stands for a setting of the entry, for the record id or for the value searched for. */
+const pathTemplate = z
+  .string()
+  .regex(/^\/[A-Za-z0-9_\-./{}]*$/, 'must be a path such as /v3/contacts/{id}')
+  .refine((p) => !p.includes('..') && !p.includes('//'), 'must not leave the host');
+const queryValue = z.union([z.string().max(200), z.number().int().nonnegative()]);
+const query = z.record(z.string().regex(/^[A-Za-z0-9_.[\]-]{1,40}$/), queryValue);
+
+const settingName = z.string().regex(/^[a-z][A-Za-z0-9]{1,30}$/);
+/** One DNS label or a whole host name, as the setting says. Never a path, a port or a user. */
+const SETTING_FORMS = {
+  label: /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/,
+  host: /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/,
+  id: /^[A-Za-z0-9_-]{1,64}$/,
+} as const;
+export const settingForm = (form: keyof typeof SETTING_FORMS): RegExp => SETTING_FORMS[form];
+
+/** `api.brevo.com`, or with one setting in front: `{domain}.freshdesk.com`, or the setting alone. */
+const hostTemplate = z
+  .string()
+  .regex(
+    /^(?:\{[a-z][A-Za-z0-9]{1,30}\}|(?:\{[a-z][A-Za-z0-9]{1,30}\}\.)?(?:[a-z0-9-]+\.)+[a-z]{2,63})$/,
+    'must be a host name, with at most one {setting} in front',
+  );
+
+const authSchema = z.discriminatedUnion('kind', [
+  /** `format` holds `{secret}` once, e.g. `Bearer {secret}`. */
+  z
+    .object({
+      kind: z.literal('header'),
+      header: z.string().regex(/^[A-Za-z][A-Za-z0-9-]{1,40}$/),
+      format: z
+        .string()
+        .max(60)
+        .refine((f) => f.split('{secret}').length === 2, 'needs {secret} exactly once'),
+    })
+    .strict(),
+  /** HTTP Basic. With `password` the secret is the user name, as some services want it. */
+  z
+    .object({
+      kind: z.literal('basic'),
+      /** A second secret of the entry (`apiSecret`) is the password. */
+      second: z.boolean().default(false),
+      /** A fixed word the documentation asks for instead of a password. */
+      password: z
+        .string()
+        .regex(/^[A-Za-z0-9]{1,20}$/)
+        .optional(),
+    })
+    .strict(),
+]);
+
+const expectNotFound = z
+  .object({
+    status: z.literal(404),
+    /** Where the documented code of "no such record" stands, and what it is. */
+    codeAt: fieldPath.optional(),
+    code: z.union([z.string().max(60), z.number().int()]).optional(),
+  })
+  .strict()
+  .refine((n) => (n.codeAt === undefined) === (n.code === undefined), {
+    message: 'codeAt and code go together',
+  });
+
+const pagingSchema = z.discriminatedUnion('kind', [
+  z
+    .object({
+      kind: z.literal('page'),
+      param: z.string().regex(/^[A-Za-z_]{1,20}$/),
+      first: z.number().int().min(0).max(1).default(1),
+      sizeParam: z.string().regex(/^[A-Za-z_]{1,20}$/),
+      size: z.number().int().min(1).max(1000),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('offset'),
+      param: z.string().regex(/^[A-Za-z_]{1,20}$/),
+      sizeParam: z.string().regex(/^[A-Za-z_]{1,20}$/),
+      size: z.number().int().min(1).max(1000),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('cursor'),
+      param: z.string().regex(/^[A-Za-z_[\]]{1,20}$/),
+      /** The next cursor in the answer. Missing or null ends the list. */
+      nextAt: fieldPath,
+      sizeParam: z.string().regex(/^[A-Za-z_]{1,20}$/),
+      size: z.number().int().min(1).max(1000),
+    })
+    .strict(),
+]);
+
+const findSchema = z
+  .object({
+    /** What of the person is searched for; `{value}` stands for it. Only the address so far: the question for a person is about an address. */
+    by: z.enum(['email']),
+    path: pathTemplate,
+    query: query.default({}),
+    /** `one`: the answer is the record, or the documented "not there". `list`: rows, page by page. */
+    result: z.enum(['one', 'list']),
+    /** For `one`. */
+    notFound: expectNotFound.optional(),
+    /** For `list`: where the rows are. Missing: the answer is the array. */
+    rowsAt: fieldPath.optional(),
+    /** For `list`: the record inside a row, e.g. `item`. */
+    rowAt: fieldPath.optional(),
+    paging: pagingSchema.optional(),
+    /** The record of `one` inside its answer, e.g. `data`. */
+    at: fieldPath.optional(),
+    fields: z
+      .object({
+        id: fieldPath,
+        /** Where the address or the phone searched for stands. A field may hold a list of them. */
+        value: z.array(fieldPath).min(1).max(4),
+        /** Inside an element of such a list, when it is an object: `value`. */
+        valueIn: fieldPath.optional(),
+        /** Whole names. Each entry is one field, or two fields that make one name. */
+        name: z
+          .array(z.union([fieldPath, z.tuple([fieldPath, fieldPath])]))
+          .max(4)
+          .default([]),
+        phones: z.array(fieldPath).max(4).default([]),
+      })
+      .strict(),
+  })
+  .strict()
+  .superRefine((f, ctx) => {
+    const uses = `${f.path} ${Object.values(f.query).join(' ')}`.includes('{value}');
+    if (!uses)
+      ctx.addIssue({ code: 'custom', message: 'the search has to use {value}', path: ['path'] });
+    if (f.result === 'one' && f.notFound === undefined)
+      ctx.addIssue({ code: 'custom', message: 'needs notFound', path: ['notFound'] });
+    if (f.result === 'list' && f.paging === undefined)
+      ctx.addIssue({ code: 'custom', message: 'a list needs paging', path: ['paging'] });
+    if (f.result === 'one' && (f.paging !== undefined || f.rowsAt !== undefined))
+      ctx.addIssue({ code: 'custom', message: 'one record has no rows', path: ['result'] });
+  });
+
+const readSchema = z
+  .object({
+    /** `{id}` is the record. */
+    path: pathTemplate.refine((p) => p.includes('{id}'), 'needs {id}'),
+    query: query.default({}),
+    at: fieldPath.optional(),
+    idAt: fieldPath,
+    notFound: expectNotFound,
+  })
+  .strict();
+
+const eraseSchema = z
+  .object({
+    method: z.enum(['DELETE', 'POST', 'PUT']),
+    path: pathTemplate.refine((p) => p.includes('{id}'), 'needs {id}'),
+    query: query.default({}),
+    /** The statuses the documentation gives for a change that was made. */
+    success: z.array(z.number().int().min(200).max(299)).min(1),
+    /** `anonymize`: the record stays and her data in it are emptied. */
+    fate: z.enum(['delete', 'anonymize']).default('delete'),
+    /**
+     * Whether the documentation says that reading the record afterwards answers "not there". Without
+     * it nothing is read back, and the report says "accepted", not "gone".
+     */
+    readBack: z.boolean(),
+    /** What the documentation says really happens, in Polish, for the report. */
+    meansPl: textPl,
+  })
+  .strict();
+
+const stayingSchema = z
+  .object({
+    resource: z.string().regex(/^[a-z][a-z0-9_]*$/),
+    labelPl: textPl,
+    /** Why it stays or cannot be reached, for the report. */
+    reasonPl: textPl,
+    /** What a person does about it. */
+    stepsPl: z.array(textPl).min(1).max(6),
+    /** In her copy this is missing. */
+    missingPl: textPl.optional(),
+  })
+  .strict();
+
+export const serviceDefinitionSchema = z
+  .object({
+    version: z.literal(1),
+    /** The `type` of the entry in `saas:`. */
+    id: z.string().regex(/^[a-z][a-z0-9_-]{1,30}$/),
+    labelPl: z.string().min(2).max(60),
+    descriptionEn: z.string().min(10).max(200),
+    /** The host of every request. Nothing is sent anywhere else. */
+    host: hostTemplate,
+    /** What the entry has to say besides the key: the part of a host, an id of a list. */
+    settings: z
+      .record(
+        settingName,
+        z.object({ form: z.enum(['label', 'host', 'id']), labelPl: textPl }).strict(),
+      )
+      .default({}),
+    auth: authSchema,
+    /** A read that holds nobody's data and proves the key. */
+    check: z.object({ path: pathTemplate, query: query.default({}) }).strict(),
+    /** Whose account the key opens. Missing: the documentation names no such call. */
+    account: z
+      .object({
+        path: pathTemplate,
+        query: query.default({}),
+        idAt: fieldPath,
+        nameAt: fieldPath.optional(),
+      })
+      .strict()
+      .optional(),
+    record: z
+      .object({
+        resource: z.string().regex(/^[a-z][a-z0-9_]*$/),
+        labelPl: textPl,
+        /** In the question for a person: "nie wiadomo, czy <recordPl> z adresem ...". */
+        recordPl: z.string().min(2).max(40),
+        /** Where a person looks it up in the panel of the service. */
+        lookPl: z.string().min(2).max(120),
+        find: findSchema,
+        read: readSchema,
+        /** What her copy from this service never holds. */
+        missingPl: z.array(textPl).max(6).default([]),
+        erase: eraseSchema.optional(),
+        /** What a person does when Stonekeep does not erase here. */
+        manualPl: z.array(textPl).min(1).max(6),
+      })
+      .strict(),
+    staying: z.array(stayingSchema).max(8).default([]),
+    /** Whether the documentation says how letters of an address are compared. */
+    lettersDocumented: z.boolean().default(false),
+    permissionsPl: z.array(textPl).min(1).max(6),
+    limitsPl: z.array(textPl).min(1).max(12),
+    docs: z
+      .array(
+        z
+          .object({
+            url: z.string().url().startsWith('https://'),
+            checkedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(12),
+  })
+  .strict()
+  .superRefine((d, ctx) => {
+    const named = [...d.host.matchAll(/\{([A-Za-z0-9]+)\}/g)].map((m) => m[1] ?? '');
+    for (const name of named) {
+      const setting = d.settings[name];
+      if (setting === undefined || setting.form === 'id')
+        ctx.addIssue({
+          code: 'custom',
+          path: ['host'],
+          message: `the host uses {${name}}, which has to be a setting of the form label or host`,
+        });
+      else if ((d.host === `{${name}}`) !== (setting.form === 'host'))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['host'],
+          message: 'a whole host needs the form host, a part of one the form label',
+        });
+    }
+    const allowed = new Set(['id', 'value', ...Object.keys(d.settings)]);
+    const paths: [string, (string | number)[]][] = [
+      [d.check.path, ['check', 'path']],
+      [d.account?.path ?? '/', ['account', 'path']],
+      [d.record.find.path, ['record', 'find', 'path']],
+      [d.record.read.path, ['record', 'read', 'path']],
+      [d.record.erase?.path ?? '/', ['record', 'erase', 'path']],
+    ];
+    for (const [path, at] of paths)
+      for (const m of path.matchAll(/\{([^}]*)\}/g))
+        if (!allowed.has(m[1] ?? ''))
+          ctx.addIssue({ code: 'custom', path: at, message: `unknown {${m[1]}}` });
+    for (const [path, at] of paths.slice(0, 2))
+      if (/\{(id|value)\}/.test(path))
+        ctx.addIssue({ code: 'custom', path: at, message: 'this call must hold no person' });
+    const resources = [d.record.resource, `other_${d.record.resource}`];
+    for (const [i, s] of d.staying.entries())
+      if (
+        resources.includes(s.resource) ||
+        d.staying.findIndex((o) => o.resource === s.resource) !== i
+      )
+        ctx.addIssue({ code: 'custom', path: ['staying', i, 'resource'], message: 'used twice' });
+    if (d.auth.kind === 'basic' && d.auth.second === (d.auth.password !== undefined))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['auth'],
+        message: 'basic needs either a second secret or a fixed password',
+      });
+  });
+
+export type ServiceDefinition = z.output<typeof serviceDefinitionSchema>;
+export type ServiceDefinitionInput = z.input<typeof serviceDefinitionSchema>;
+
+/** The definition, or every reason why it is refused. Nothing of a refused one is used. */
+export function parseServiceDefinition(
+  input: unknown,
+): { ok: true; definition: ServiceDefinition } | { ok: false; problems: string[] } {
+  const r = serviceDefinitionSchema.safeParse(input);
+  if (r.success) return { ok: true, definition: r.data };
+  return {
+    ok: false,
+    problems: r.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`),
+  };
+}

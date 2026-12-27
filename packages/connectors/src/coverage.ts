@@ -52,6 +52,8 @@ export const COVERAGE_REASONS = [
   'identifier_not_available',
   'no_erase_api',
   'not_supported_by_api',
+  /** The provider documents the erasure, and this program has never run it on a real account, so it does not. */
+  'erase_not_proven',
   'column_not_changeable',
   'kept_by_rule',
   /** Only unlinked from the person's account; the provider keeps the record itself. */
@@ -233,7 +235,9 @@ const ALLOWED: Readonly<
     ],
   },
   missing_identifier: { reasons: ['identifier_not_available'] },
-  manual_required: { reasons: ['no_erase_api', 'not_supported_by_api', 'column_not_changeable'] },
+  manual_required: {
+    reasons: ['no_erase_api', 'not_supported_by_api', 'erase_not_proven', 'column_not_changeable'],
+  },
   retained: { reasons: ['kept_by_rule', 'kept_with_parent', 'detached_only', 'link_removed'] },
   error: { reasons: ['operation_failed'] },
 };

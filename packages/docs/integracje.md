@@ -115,12 +115,17 @@ do korespondencji i rachunek. Jak długo zostaje reszta i na jakiej podstawie, z
 | --- | --- | --- | --- | --- | --- |
 | Auth0 | Profil użytkownika; Inne konta z tym samym adresem e-mail | Nic | Profil użytkownika (Usuwa profil bez cofnięcia, także w trybie czyszczenia danych (anonymize).) | Nic | dokumentacja dostawcy: czytana 2026-12-15 do 2026-12-26 (założenia programu: potwierdzonych 11, sprzecznych i poprawionych 1, nieopisanych 6, nieodczytanych 1); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
 | BaseLinker | Zamówienia z adresem e-mail tej osoby; Inne zamówienia z tym samym adresem e-mail | Zamówienia z adresem e-mail tej osoby | Nic | Zamówienia z adresem e-mail tej osoby; Zamówienia, których wyszukiwanie mogło nie zwrócić (archiwalne, niepotwierdzone, bardzo stare); Zwroty, faktury, paragony i karta klienta w CRM | dokumentacja dostawcy: czytana 2026-12-26 (założenia programu: potwierdzonych 13, sprzecznych i poprawionych 0, nieopisanych 10, nieodczytanych 1); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
+| Brevo | Kontakt w Brevo; Inne wpisy z tym samym adresem (kontakt) | Kontakt w Brevo | Nic | Kontakt w Brevo; Logi i treść wiadomości transakcyjnych do tej osoby; Adres na liście zablokowanych i w statystykach kampanii | dokumentacja dostawcy: czytana 2026-12-27 (założenia programu: potwierdzonych 10, sprzecznych i poprawionych 0, nieopisanych 6, nieodczytanych 0); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
 | Fakturownia | Karta klienta; Dane kontaktowe na karcie klienta z fakturami; Inne karty z tym samym adresem e-mail; Faktury i inne dokumenty klienta | Karta klienta; Faktury i inne dokumenty klienta | Karta klienta (Tylko gdy klient nie ma żadnej faktury. Dokumentacja nie mówi, co usunięcie karty robi z fakturami, dlatego karta z fakturami zostaje.); Dane kontaktowe na karcie klienta z fakturami (Czyści e-mail, telefony, notatkę, osobę kontaktową, adres do korespondencji i rachunek. Nazwa, adres i NIP zostają.) | Faktury bez karty tej osoby | dokumentacja dostawcy: czytana 2026-12-19 do 2026-12-26 (założenia programu: potwierdzonych 11, sprzecznych i poprawionych 0, nieopisanych 6, nieodczytanych 1); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
+| Freshdesk | Kontakt w Freshdesk; Inne wpisy z tym samym adresem (kontakt) | Kontakt w Freshdesk | Nic | Kontakt w Freshdesk; Kontakty zablokowane i wcześniej usunięte (do przywrócenia) | dokumentacja dostawcy: czytana 2026-12-27 (założenia programu: potwierdzonych 9, sprzecznych i poprawionych 0, nieopisanych 4, nieodczytanych 0); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
 | GetResponse | Kontakt na wybranych listach; Inne kontakty z tym samym adresem na listach z konfiguracji | Kontakt na wybranych listach | Kontakt na wybranych listach (Usuwa kontakt z wybranych list. Kopia zostaje na liście nieaktywnych do 60 dni.) | Ten sam adres na listach spoza konfiguracji; Ślad po usuniętych kontaktach (lista nieaktywnych) | dokumentacja dostawcy: czytana 2026-12-26 (założenia programu: potwierdzonych 10, sprzecznych i poprawionych 2, nieopisanych 5, nieodczytanych 2); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
 | Mailchimp | Subskrybent w wybranych odbiorcach (audience); Inne listy odbiorców | Nic | Subskrybent w wybranych odbiorcach (audience) (Trwałe usunięcie (delete-permanent): kasuje dane osobowe i blokuje ponowny import. Archiwizacja to co innego.) | Nic | dokumentacja dostawcy: czytana 2026-12-15 do 2026-12-26 (założenia programu: potwierdzonych 14, sprzecznych i poprawionych 1, nieopisanych 4, nieodczytanych 0); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
+| MailerLite | Subskrybent w MailerLite; Inne wpisy z tym samym adresem (subskrybent) | Subskrybent w MailerLite | Nic | Subskrybent w MailerLite; Dane subskrybenta do czasu, aż MailerLite je skasuje (do 30 dni) | dokumentacja dostawcy: czytana 2026-12-27 (założenia programu: potwierdzonych 7, sprzecznych i poprawionych 0, nieopisanych 5, nieodczytanych 0); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
 | PayU | Zapisane karty (tokeny kartowe); Zapisane tokeny BLIK | Nic | Zapisane karty (tokeny kartowe) (Usuwa token karty. Odpowiedź 404 nie jest uznawana za potwierdzenie.) | Zapisane tokeny BLIK | dokumentacja dostawcy: czytana 2026-12-26 (założenia programu: potwierdzonych 10, sprzecznych i poprawionych 1, nieopisanych 4, nieodczytanych 1); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
+| Pipedrive | Osoba kontaktowa w Pipedrive; Inne wpisy z tym samym adresem (wpis osoby) | Osoba kontaktowa w Pipedrive | Nic | Osoba kontaktowa w Pipedrive; Szanse sprzedaży, aktywności, notatki, poczta i pliki tej osoby; Wpis osoby do czasu trwałego usunięcia (30 dni) | dokumentacja dostawcy: czytana 2026-12-27 (założenia programu: potwierdzonych 9, sprzecznych i poprawionych 0, nieopisanych 5, nieodczytanych 0); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
 | Przelewy24 | Nic | Nic | Nic | Transakcje; Aliasy BLIK | dokumentacja dostawcy: czytana 2026-12-26 (założenia programu: potwierdzonych 8, sprzecznych i poprawionych 0, nieopisanych 1, nieodczytanych 0); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
 | Stripe | Klient (obiekt Customer); Inni klienci z tym samym adresem e-mail; Zapisane metody płatności; Numery podatkowe klienta; Faktury; Subskrypcje; Płatności i obciążenia przypisane do klienta | Nic | Klient (obiekt Customer) (Stonekeep nie usuwa klienta: czyści imię i nazwę, e-mail, telefon, opis, adresy i metadane. Obiekt klienta zostaje w Stripe.); Numery podatkowe klienta | Płatności gości (bez obiektu Customer) | dokumentacja dostawcy: czytana 2026-12-15 do 2026-12-26 (założenia programu: potwierdzonych 22, sprzecznych i poprawionych 1, nieopisanych 3, nieodczytanych 0); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
+| WooCommerce | Konto klienta w WooCommerce; Inne wpisy z tym samym adresem (konto klienta) | Konto klienta w WooCommerce | Nic | Konto klienta w WooCommerce; Zamówienia z danymi do faktury i dostawy, także gości; Opinie o produktach podpisane adresem tej osoby | dokumentacja dostawcy: czytana 2026-12-27 (założenia programu: potwierdzonych 8, sprzecznych i poprawionych 0, nieopisanych 8, nieodczytanych 0); atrapa (program udający usługę): tak; prawdziwe konto: dotąd nie |
 <!-- generated:integration-state:end -->
 
 Pełną listę założeń, które program przyjmuje o każdej usłudze, razem ze stroną dokumentacji i wynikiem porównania, zawiera plik `packages/connectors/src/assumptions.ts`. Jak sprawdzić integrację na własnym koncie testowym, opisuje rozdział „Sprawdzenie na koncie testowym” niżej.
@@ -151,7 +156,7 @@ Samo polecenie przetestowano tylko na atrapach. Dopóki nikt nie uruchomi go na 
 Poniższe zestawienie pokazuje dla każdej usługi, co Stonekeep robi automatycznie, co wymaga udziału człowieka i co leży poza zakresem. Pomija to, czego nie wiadomo. Wtyczka bez deklaracji możliwości jest opisana jako „Nie wiadomo: brak deklaracji”.
 
 <!-- generated:capabilities-summary:start -->
-**Sprawdzone tylko na atrapie API, nie na prawdziwym dostawcy: Auth0, BaseLinker, Fakturownia, GetResponse, Mailchimp, PayU, Stripe.**
+**Sprawdzone tylko na atrapie API, nie na prawdziwym dostawcy: Auth0, BaseLinker, Brevo, Fakturownia, Freshdesk, GetResponse, Mailchimp, MailerLite, PayU, Pipedrive, Stripe, WooCommerce.**
 
 Zestawienie pochodzi wyłącznie z deklaracji w kodzie; to, czego nie wiadomo, pominięto (szczegóły w pełnej tabeli w dokumentacji). Wypisanie z wiadomości to nie usunięcie danych. Stonekeep nie rozstrzyga, czy dostawca jest podmiotem przetwarzającym, czy odrębnym administratorem. Zależy to od umowy i usługi, a ocena należy do osoby odpowiedzialnej.
 
@@ -159,12 +164,17 @@ Zestawienie pochodzi wyłącznie z deklaracji w kodzie; to, czego nie wiadomo, p
 | --- | --- | --- | --- |
 | Auth0 | Profil użytkownika: wyszukiwanie, usunięcie danych (Usuwa profil bez cofnięcia, także w trybie czyszczenia danych (anonymize).); Inne konta z tym samym adresem e-mail: wyszukiwanie | Inne konta z tym samym adresem e-mail: pozostaje: potrzebna zatwierdzona podstawa; wyszukiwanie po polu email: wynik prawdopodobny, nie dowodzi kompletności; sprawdza człowiek | Dzienniki zdarzeń (logi): wyszukiwanie (API dostawcy pozwala, Stonekeep jeszcze nie); Sesje i tokeny odświeżania: usunięcie danych (API dostawcy pozwala, Stonekeep jeszcze nie) |
 | BaseLinker | Zamówienia z adresem e-mail tej osoby: wyszukiwanie, eksport danych; Inne zamówienia z tym samym adresem e-mail: wyszukiwanie | Zamówienia z adresem e-mail tej osoby: krok ręczny, Stonekeep podaje liczbę zamówień tej osoby. Decyduje i usuwa człowiek.; Inne zamówienia z tym samym adresem e-mail: pozostaje: potrzebna zatwierdzona podstawa; Zamówienia, których wyszukiwanie mogło nie zwrócić (archiwalne, niepotwierdzone, bardzo stare): krok ręczny, Każdy raport o tym przypomina.; Zwroty, faktury, paragony i karta klienta w CRM: krok ręczny, Każdy raport o tym przypomina.; wyszukiwanie po polu email: wynik prawdopodobny, nie dowodzi kompletności; sprawdza człowiek | Zamówienia z adresem e-mail tej osoby: usunięcie danych (API dostawcy pozwala, Stonekeep jeszcze nie); Zamówienia, których wyszukiwanie mogło nie zwrócić (archiwalne, niepotwierdzone, bardzo stare): wyszukiwanie (dostawca tego nie opisuje); Zwroty, faktury, paragony i karta klienta w CRM: wyszukiwanie (API dostawcy pozwala, Stonekeep jeszcze nie), eksport danych (API dostawcy pozwala, Stonekeep jeszcze nie), usunięcie danych (dostawca tego nie opisuje) |
+| Brevo | Kontakt w Brevo: wyszukiwanie, eksport danych; Inne wpisy z tym samym adresem (kontakt): wyszukiwanie | Kontakt w Brevo: krok ręczny, Stonekeep podaje, ile wpisów znalazł, i zostawia sprawę otwartą do potwierdzenia przez człowieka.; Inne wpisy z tym samym adresem (kontakt): pozostaje: potrzebna zatwierdzona podstawa; Logi i treść wiadomości transakcyjnych do tej osoby: krok ręczny, Dokumentacja opisuje osobne usuwanie logów wiadomości transakcyjnych po adresie odbiorcy. Stonekeep go nie wywołuje.; Adres na liście zablokowanych i w statystykach kampanii: krok ręczny, Dokumentacja nie mówi, czy po usunięciu kontaktu adres zostaje na liście zablokowanych i w statystykach kampanii.; wyszukiwanie po polu email: wynik prawdopodobny, nie dowodzi kompletności; sprawdza człowiek | Kontakt w Brevo: usunięcie danych (API dostawcy pozwala, Stonekeep jeszcze nie) |
 | Fakturownia | Karta klienta: wyszukiwanie, eksport danych, usunięcie danych (Tylko gdy klient nie ma żadnej faktury. Dokumentacja nie mówi, co usunięcie karty robi z fakturami, dlatego karta z fakturami zostaje.), potwierdzenie zmiany; Dane kontaktowe na karcie klienta z fakturami: wyszukiwanie, usunięcie danych (Czyści e-mail, telefony, notatkę, osobę kontaktową, adres do korespondencji i rachunek. Nazwa, adres i NIP zostają.), potwierdzenie zmiany; Inne karty z tym samym adresem e-mail: wyszukiwanie; Faktury i inne dokumenty klienta: wyszukiwanie, eksport danych | Inne karty z tym samym adresem e-mail: pozostaje: potrzebna zatwierdzona podstawa; Faktury i inne dokumenty klienta: pozostaje: potrzebna zatwierdzona podstawa; Faktury bez karty tej osoby: krok ręczny, Każdy raport o tym przypomina: sprawdź w panelu albo zatwierdź raz.; wyszukiwanie po polu email: wynik prawdopodobny, nie dowodzi kompletności; sprawdza człowiek | Faktury i inne dokumenty klienta: usunięcie danych (API dostawcy pozwala, Stonekeep jeszcze nie); Faktury bez karty tej osoby: wyszukiwanie (dostawca tego nie opisuje); Wydatki i dokumenty magazynowe: wyszukiwanie (API dostawcy pozwala, Stonekeep jeszcze nie) |
+| Freshdesk | Kontakt w Freshdesk: wyszukiwanie, eksport danych; Inne wpisy z tym samym adresem (kontakt): wyszukiwanie | Kontakt w Freshdesk: krok ręczny, Stonekeep podaje, ile wpisów znalazł, i zostawia sprawę otwartą do potwierdzenia przez człowieka.; Inne wpisy z tym samym adresem (kontakt): pozostaje: potrzebna zatwierdzona podstawa; Kontakty zablokowane i wcześniej usunięte (do przywrócenia): krok ręczny, Lista kontaktów pokazuje domyślnie tylko kontakty niezablokowane i nieusunięte. Stonekeep nie przegląda pozostałych.; wyszukiwanie po polu email: wynik prawdopodobny, nie dowodzi kompletności; sprawdza człowiek | Kontakt w Freshdesk: usunięcie danych (API dostawcy pozwala, Stonekeep jeszcze nie) |
 | GetResponse | Kontakt na wybranych listach: wyszukiwanie, eksport danych, usunięcie danych (Usuwa kontakt z wybranych list. Kopia zostaje na liście nieaktywnych do 60 dni.), potwierdzenie zmiany; Inne kontakty z tym samym adresem na listach z konfiguracji: wyszukiwanie | Inne kontakty z tym samym adresem na listach z konfiguracji: pozostaje: potrzebna zatwierdzona podstawa; Ten sam adres na listach spoza konfiguracji: krok ręczny, Każdy raport o tym przypomina.; Ślad po usuniętych kontaktach (lista nieaktywnych): krok ręczny, Każdy raport o tym przypomina: zatwierdź to raz albo poproś o szybsze usunięcie.; wyszukiwanie po polu email: wynik prawdopodobny, nie dowodzi kompletności; sprawdza człowiek | Kontakt na wybranych listach: wypisanie z wiadomości (API dostawcy pozwala, Stonekeep jeszcze nie); Ten sam adres na listach spoza konfiguracji: wyszukiwanie (dostawca tego nie opisuje); Ślad po usuniętych kontaktach (lista nieaktywnych): wyszukiwanie (dostawca tego nie opisuje), usunięcie danych (dostawca tego nie opisuje); Otwarcia, kliknięcia i zgody kontaktu: eksport danych (API dostawcy pozwala, Stonekeep jeszcze nie) |
 | Mailchimp | Subskrybent w wybranych odbiorcach (audience): wyszukiwanie, usunięcie danych (Trwałe usunięcie (delete-permanent): kasuje dane osobowe i blokuje ponowny import. Archiwizacja to co innego.); Inne listy odbiorców: wyszukiwanie | Inne listy odbiorców: pozostaje: potrzebna zatwierdzona podstawa; wyszukiwanie po polu email: wynik prawdopodobny, nie dowodzi kompletności; sprawdza człowiek | Subskrybent w wybranych odbiorcach (audience): eksport danych (API dostawcy pozwala, Stonekeep jeszcze nie), wypisanie z wiadomości (API dostawcy pozwala, Stonekeep jeszcze nie) |
+| MailerLite | Subskrybent w MailerLite: wyszukiwanie, eksport danych; Inne wpisy z tym samym adresem (subskrybent): wyszukiwanie | Subskrybent w MailerLite: krok ręczny, Stonekeep podaje, ile wpisów znalazł, i zostawia sprawę otwartą do potwierdzenia przez człowieka.; Inne wpisy z tym samym adresem (subskrybent): pozostaje: potrzebna zatwierdzona podstawa; Dane subskrybenta do czasu, aż MailerLite je skasuje (do 30 dni): krok ręczny, MailerLite kasuje dane w ciągu 30 dni od wywołania. API nie pokazuje, czy to już się stało ani czy coś zostaje potem.; wyszukiwanie po polu email: wynik prawdopodobny, nie dowodzi kompletności; sprawdza człowiek | Subskrybent w MailerLite: usunięcie danych (API dostawcy pozwala, Stonekeep jeszcze nie) |
 | PayU | Zapisane karty (tokeny kartowe): wyszukiwanie, usunięcie danych (Usuwa token karty. Odpowiedź 404 nie jest uznawana za potwierdzenie.); Zapisane tokeny BLIK: wyszukiwanie | Zapisane tokeny BLIK: krok ręczny; wyszukiwanie po polu email: wynik prawdopodobny, nie dowodzi kompletności; sprawdza człowiek | Zapisane karty (tokeny kartowe): potwierdzenie zmiany (API dostawcy pozwala, Stonekeep jeszcze nie); Zapisane tokeny BLIK: usunięcie danych (dostawca tego nie opisuje); Zamówienia i płatności: wyszukiwanie (dostawca tego nie opisuje), eksport danych (API dostawcy pozwala, Stonekeep jeszcze nie), usunięcie danych (dostawca tego nie opisuje); Prawdziwe dane (środowisko produkcyjne): wyszukiwanie (dostawca tego nie opisuje) |
+| Pipedrive | Osoba kontaktowa w Pipedrive: wyszukiwanie, eksport danych; Inne wpisy z tym samym adresem (wpis osoby): wyszukiwanie | Osoba kontaktowa w Pipedrive: krok ręczny, Stonekeep podaje, ile wpisów znalazł, i zostawia sprawę otwartą do potwierdzenia przez człowieka.; Inne wpisy z tym samym adresem (wpis osoby): pozostaje: potrzebna zatwierdzona podstawa; Szanse sprzedaży, aktywności, notatki, poczta i pliki tej osoby: krok ręczny, Dokumentacja nie mówi, co dzieje się z nimi po usunięciu osoby. Stonekeep ich nie czyta ani nie zmienia.; Wpis osoby do czasu trwałego usunięcia (30 dni): krok ręczny, Pipedrive trzyma usunięty wpis jeszcze 30 dni. Dokumentacja nie opisuje, jak sprawdzić ani przyspieszyć trwałe usunięcie.; wyszukiwanie po polu email: wynik prawdopodobny, nie dowodzi kompletności; sprawdza człowiek | Osoba kontaktowa w Pipedrive: usunięcie danych (API dostawcy pozwala, Stonekeep jeszcze nie) |
 | Przelewy24 | Nic | Transakcje: krok ręczny, Stonekeep zgłasza krok ręczny; liczby transakcji nie zna.; Aliasy BLIK: krok ręczny, Stonekeep przypomina o sprawdzeniu aliasów w Przelewy24. | Transakcje: wyszukiwanie (API dostawcy pozwala, Stonekeep jeszcze nie), usunięcie danych (dostawca tego nie opisuje); Aliasy BLIK: wyszukiwanie (API dostawcy pozwala, Stonekeep jeszcze nie), usunięcie danych (dostawca tego nie opisuje) |
 | Stripe | Klient (obiekt Customer): wyszukiwanie, usunięcie danych (Stonekeep nie usuwa klienta: czyści imię i nazwę, e-mail, telefon, opis, adresy i metadane. Obiekt klienta zostaje w Stripe.); Inni klienci z tym samym adresem e-mail: wyszukiwanie; Zapisane metody płatności: wyszukiwanie, ograniczenie przetwarzania; Numery podatkowe klienta: wyszukiwanie, usunięcie danych; Faktury: wyszukiwanie; Subskrypcje: wyszukiwanie; Płatności i obciążenia przypisane do klienta: wyszukiwanie | Inni klienci z tym samym adresem e-mail: pozostaje: potrzebna zatwierdzona podstawa; Zapisane metody płatności: pozostaje: potrzebna zatwierdzona podstawa; Faktury: pozostaje: potrzebna zatwierdzona podstawa; Subskrypcje: pozostaje: potrzebna zatwierdzona podstawa; Płatności i obciążenia przypisane do klienta: pozostaje: potrzebna zatwierdzona podstawa; Płatności gości (bez obiektu Customer): krok ręczny, Każdy raport wymienia je jako sprawę do sprawdzenia w panelu Stripe albo do zatwierdzenia.; wyszukiwanie po polu email: wynik prawdopodobny, nie dowodzi kompletności; sprawdza człowiek | Klient (obiekt Customer): eksport danych (API dostawcy pozwala, Stonekeep jeszcze nie), ograniczenie przetwarzania (dostawca tego nie opisuje), potwierdzenie zmiany (API dostawcy pozwala, Stonekeep jeszcze nie); Zapisane metody płatności: usunięcie danych (dostawca tego nie opisuje); Płatności gości (bez obiektu Customer): usunięcie danych (dostawca tego nie opisuje) |
+| WooCommerce | Konto klienta w WooCommerce: wyszukiwanie, eksport danych; Inne wpisy z tym samym adresem (konto klienta): wyszukiwanie | Konto klienta w WooCommerce: krok ręczny, Stonekeep podaje, ile wpisów znalazł, i zostawia sprawę otwartą do potwierdzenia przez człowieka.; Inne wpisy z tym samym adresem (konto klienta): pozostaje: potrzebna zatwierdzona podstawa; Zamówienia z danymi do faktury i dostawy, także gości: krok ręczny, Zamówienie trzyma własną kopię danych (adres, telefon, adres IP). Dokumentacja REST nie ma wywołania, które je anonimizuje, ani wyszukiwania zamówień gościa po adresie e-mail.; Opinie o produktach podpisane adresem tej osoby: krok ręczny, Dokumentacja opisuje wyszukiwanie opinii po adresie autora. Stonekeep go nie wywołuje.; wyszukiwanie po polu email: wynik prawdopodobny, nie dowodzi kompletności; sprawdza człowiek | Konto klienta w WooCommerce: usunięcie danych (API dostawcy pozwala, Stonekeep jeszcze nie) |
 <!-- generated:capabilities-summary:end -->
 
 ## Szczegóły
@@ -260,6 +270,43 @@ Tego Stonekeep nie sprawdza: Członkostwo w organizacjach.
 
 **Rola w rozumieniu RODO.** Stonekeep nie rozstrzyga, czy dostawca jest podmiotem przetwarzającym, czy odrębnym administratorem. Zależy to od umowy i usługi, a ocena należy do osoby odpowiedzialnej.
 
+### Brevo (brevo)
+
+| Rodzaj danych | Wyszukiwanie | Eksport danych | Ograniczenie przetwarzania | Wypisanie z wiadomości | Usunięcie danych | Potwierdzenie zmiany | Krok ręczny |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Kontakt w Brevo | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Po adresie e-mail. Adresy porównuje Stonekeep. Gdy nie wiadomo, czyj jest wpis, Stonekeep się zatrzymuje i pyta. | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy | **Nie wiadomo** | **Nie wiadomo** | **API dostawcy na to pozwala, Stonekeep jeszcze nie**. Stonekeep jeszcze tu nie usuwa: zapisu nie sprawdzono na prawdziwym koncie tej usługi. Znajduje wpis, robi kopię i podaje krok ręczny. Według dokumentacji: wywołanie usuwa kontakt (odpowiedź 204). Dokumentacja nie mówi, czy trwale, czy da się go przywrócić ani co po nim zostaje. | **Nie wiadomo** | **Ręcznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Stonekeep podaje, ile wpisów znalazł, i zostawia sprawę otwartą do potwierdzenia przez człowieka. |
+| Inne wpisy z tym samym adresem (kontakt) | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Stonekeep podaje, ile ich jest, i nie zmienia ich bez decyzji człowieka. | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** |
+| Logi i treść wiadomości transakcyjnych do tej osoby | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Ręcznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Dokumentacja opisuje osobne usuwanie logów wiadomości transakcyjnych po adresie odbiorcy. Stonekeep go nie wywołuje. |
+| Adres na liście zablokowanych i w statystykach kampanii | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Ręcznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Dokumentacja nie mówi, czy po usunięciu kontaktu adres zostaje na liście zablokowanych i w statystykach kampanii. |
+
+**Dopasowanie osoby**
+
+- email: Prawdopodobne (wymaga potwierdzenia przez człowieka). Sam adres nie dowodzi, czyj to wpis: musi się zgadzać też pełne imię z nazwiskiem, nic nie może przeczyć, a innego wpisu z tym adresem nigdy nie było. Inaczej rozstrzyga człowiek.
+
+**Próba bez zmian.** Próba bez zmian (dry run) wywołuje API dostawcy tylko do odczytu i niczego nie zapisuje.
+
+**Uprawnienia danych dostępowych.** klucz API konta (api-key); gdy konto ogranicza adresy IP, także adres tego komputera
+
+**Dokumentacja dostawcy**
+
+- <https://developers.brevo.com/reference/get-contact-info>, sprawdzona 2026-12-27
+- <https://developers.brevo.com/reference/delete-contact>, sprawdzona 2026-12-27
+- <https://developers.brevo.com/reference/get-account>, sprawdzona 2026-12-27
+- <https://developers.brevo.com/docs/api-key-authentication>, sprawdzona 2026-12-27
+- <https://developers.brevo.com/docs/api-limits>, sprawdzona 2026-12-27
+- <https://developers.brevo.com/reference/delete-an-smtp-transactional-log>, sprawdzona 2026-12-27
+
+**Ograniczenia**
+
+- Sprawdzone tylko na lokalnej atrapie zrobionej według dokumentacji, nie na prawdziwym koncie.
+- Stonekeep jeszcze tu nie usuwa: zapisu nie sprawdzono na prawdziwym koncie tej usługi. Znajduje wpis, robi kopię i podaje krok ręczny.
+- Dokumentacja nie mówi, jak usługa porównuje adres przy wyszukiwaniu, więc „nie znaleziono” nie znaczy „nie ma”.
+- Imię i nazwisko Brevo trzyma w atrybutach, których nazwy ustala konto. Stonekeep czyta FIRSTNAME i LASTNAME, FNAME i LNAME oraz FIRST\_NAME i LAST\_NAME; przy innych nazwach zapyta człowieka.
+- Sprawdzenie klucza i konta liczy się do limitu 100 wywołań na godzinę (plan podstawowy).
+- Dokumentacja nie opisuje odpowiedzi 401 i 403.
+
+**Rola w rozumieniu RODO.** Stonekeep nie rozstrzyga, czy dostawca jest podmiotem przetwarzającym, czy odrębnym administratorem. Zależy to od umowy i usługi, a ocena należy do osoby odpowiedzialnej.
+
 ### Fakturownia (fakturownia)
 
 | Rodzaj danych | Wyszukiwanie | Eksport danych | Ograniczenie przetwarzania | Wypisanie z wiadomości | Usunięcie danych | Potwierdzenie zmiany | Krok ręczny |
@@ -295,6 +342,39 @@ Tego Stonekeep nie sprawdza: Członkostwo w organizacjach.
 - Faktur Stonekeep nigdy nie zmienia, nie anuluje i nie usuwa. Faktury w KSeF też zostają.
 - Przed wyczyszczeniem danych kontaktowych sprawdź, czy klient nie ma nieopłaconych faktur.
 - Wydatków, dokumentów magazynowych i płatności Stonekeep nie sprawdza.
+
+**Rola w rozumieniu RODO.** Stonekeep nie rozstrzyga, czy dostawca jest podmiotem przetwarzającym, czy odrębnym administratorem. Zależy to od umowy i usługi, a ocena należy do osoby odpowiedzialnej.
+
+### Freshdesk (freshdesk)
+
+| Rodzaj danych | Wyszukiwanie | Eksport danych | Ograniczenie przetwarzania | Wypisanie z wiadomości | Usunięcie danych | Potwierdzenie zmiany | Krok ręczny |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Kontakt w Freshdesk | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Po adresie e-mail. Adresy porównuje Stonekeep. Gdy nie wiadomo, czyj jest wpis, Stonekeep się zatrzymuje i pyta. | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy | **Nie wiadomo** | **Nie wiadomo** | **API dostawcy na to pozwala, Stonekeep jeszcze nie**. Stonekeep jeszcze tu nie usuwa: zapisu nie sprawdzono na prawdziwym koncie tej usługi. Znajduje wpis, robi kopię i podaje krok ręczny. Według dokumentacji: trwałe usunięcie kontaktu usuwa też wszystkie jego zgłoszenia i nie da się go cofnąć. Zwykłe usunięcie tylko przenosi kontakt do usuniętych, skąd można go przywrócić. | **Nie wiadomo** | **Ręcznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Stonekeep podaje, ile wpisów znalazł, i zostawia sprawę otwartą do potwierdzenia przez człowieka. |
+| Inne wpisy z tym samym adresem (kontakt) | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Stonekeep podaje, ile ich jest, i nie zmienia ich bez decyzji człowieka. | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** |
+| Kontakty zablokowane i wcześniej usunięte (do przywrócenia) | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Ręcznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Lista kontaktów pokazuje domyślnie tylko kontakty niezablokowane i nieusunięte. Stonekeep nie przegląda pozostałych. |
+
+**Dopasowanie osoby**
+
+- email: Prawdopodobne (wymaga potwierdzenia przez człowieka). Sam adres nie dowodzi, czyj to wpis: musi się zgadzać też pełne imię z nazwiskiem, nic nie może przeczyć, a innego wpisu z tym adresem nigdy nie było. Inaczej rozstrzyga człowiek.
+
+**Próba bez zmian.** Próba bez zmian (dry run) wywołuje API dostawcy tylko do odczytu i niczego nie zapisuje.
+
+**Uprawnienia danych dostępowych.** klucz API agenta; dokumentacja nie mówi, jaka rola może czytać dane konta
+
+**Dokumentacja dostawcy**
+
+- <https://developers.freshdesk.com/api/>, sprawdzona 2026-12-27
+
+**Ograniczenia**
+
+- Sprawdzone tylko na lokalnej atrapie zrobionej według dokumentacji, nie na prawdziwym koncie.
+- Stonekeep jeszcze tu nie usuwa: zapisu nie sprawdzono na prawdziwym koncie tej usługi. Znajduje wpis, robi kopię i podaje krok ręczny.
+- Dokumentacja nie mówi, jak usługa porównuje adres przy wyszukiwaniu, więc „nie znaleziono” nie znaczy „nie ma”.
+- Trwałe usunięcie kontaktu w Freshdesk kasuje też wszystkie jego zgłoszenia.
+- Dokumentacja nie mówi, czy filtr po adresie obejmuje dodatkowe adresy kontaktu (other\_emails) ani jak porównuje litery.
+- Dokumentacja nie opisuje odpowiedzi, gdy nikogo nie znaleziono. Stonekeep przyjmuje tylko pustą listę.
+- Limit zależy od planu (od 50 wywołań na minutę w wersji próbnej).
+- Adres własny helpdesku (CNAME) nie działa z API: potrzebny jest adres w domenie freshdesk.com.
 
 **Rola w rozumieniu RODO.** Stonekeep nie rozstrzyga, czy dostawca jest podmiotem przetwarzającym, czy odrębnym administratorem. Zależy to od umowy i usługi, a ocena należy do osoby odpowiedzialnej.
 
@@ -379,6 +459,40 @@ Tego Stonekeep nie sprawdza: Zarchiwizowane kontakty, Raporty kampanii, Klienci 
 
 **Rola w rozumieniu RODO.** Stonekeep nie rozstrzyga, czy dostawca jest podmiotem przetwarzającym, czy odrębnym administratorem. Zależy to od umowy i usługi, a ocena należy do osoby odpowiedzialnej.
 
+### MailerLite (mailerlite)
+
+| Rodzaj danych | Wyszukiwanie | Eksport danych | Ograniczenie przetwarzania | Wypisanie z wiadomości | Usunięcie danych | Potwierdzenie zmiany | Krok ręczny |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Subskrybent w MailerLite | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Po adresie e-mail. Adresy porównuje Stonekeep. Gdy nie wiadomo, czyj jest wpis, Stonekeep się zatrzymuje i pyta. | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy | **Nie wiadomo** | **Nie wiadomo** | **API dostawcy na to pozwala, Stonekeep jeszcze nie**. Stonekeep jeszcze tu nie usuwa: zapisu nie sprawdzono na prawdziwym koncie tej usługi. Znajduje wpis, robi kopię i podaje krok ręczny. Według dokumentacji: wywołanie „forget” usuwa subskrybenta z konta, a jego dane MailerLite kasuje w ciągu 30 dni. Zwykłe usunięcie (DELETE) zostawia wszystkie dane, więc Stonekeep go nie używa. | **Nie wiadomo** | **Ręcznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Stonekeep podaje, ile wpisów znalazł, i zostawia sprawę otwartą do potwierdzenia przez człowieka. |
+| Inne wpisy z tym samym adresem (subskrybent) | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Stonekeep podaje, ile ich jest, i nie zmienia ich bez decyzji człowieka. | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** |
+| Dane subskrybenta do czasu, aż MailerLite je skasuje (do 30 dni) | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Ręcznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. MailerLite kasuje dane w ciągu 30 dni od wywołania. API nie pokazuje, czy to już się stało ani czy coś zostaje potem. |
+
+**Dopasowanie osoby**
+
+- email: Prawdopodobne (wymaga potwierdzenia przez człowieka). Sam adres nie dowodzi, czyj to wpis: musi się zgadzać też pełne imię z nazwiskiem, nic nie może przeczyć, a innego wpisu z tym adresem nigdy nie było. Inaczej rozstrzyga człowiek.
+
+**Próba bez zmian.** Próba bez zmian (dry run) wywołuje API dostawcy tylko do odczytu i niczego nie zapisuje.
+
+**Uprawnienia danych dostępowych.** token API (Bearer); przestaje działać, gdy konto jego autora zostanie usunięte
+
+**Dokumentacja dostawcy**
+
+- <https://developers.mailerlite.com/getting-started>, sprawdzona 2026-12-27
+- <https://developers.mailerlite.com/api/subscribers>, sprawdzona 2026-12-27
+- <https://developers.mailerlite.com/api/fields>, sprawdzona 2026-12-27
+
+**Ograniczenia**
+
+- Sprawdzone tylko na lokalnej atrapie zrobionej według dokumentacji, nie na prawdziwym koncie.
+- Stonekeep jeszcze tu nie usuwa: zapisu nie sprawdzono na prawdziwym koncie tej usługi. Znajduje wpis, robi kopię i podaje krok ręczny.
+- Dokumentacja nie mówi, jak usługa porównuje adres przy wyszukiwaniu, więc „nie znaleziono” nie znaczy „nie ma”.
+- Dokumentacja nie podaje wywołania, które mówi, czyje to konto. Stonekeep nie potwierdzi więc sam, że klucz otwiera właściwe konto.
+- Wyszukiwanie tylko po adresie e-mail: dokumentacja nie opisuje szukania po telefonie ani po własnym numerze.
+- Dokumentacja nie pokazuje treści odpowiedzi 404, więc każde 404 przy wyszukiwaniu Stonekeep czyta tylko jako „nie znaleziono”, nigdy jako „nie ma”.
+- Limit: 120 wywołań na minutę. Po przekroczeniu Stonekeep czeka tyle, ile każe nagłówek Retry-After.
+
+**Rola w rozumieniu RODO.** Stonekeep nie rozstrzyga, czy dostawca jest podmiotem przetwarzającym, czy odrębnym administratorem. Zależy to od umowy i usługi, a ocena należy do osoby odpowiedzialnej.
+
 ### PayU (payu)
 
 | Rodzaj danych | Wyszukiwanie | Eksport danych | Ograniczenie przetwarzania | Wypisanie z wiadomości | Usunięcie danych | Potwierdzenie zmiany | Krok ręczny |
@@ -413,6 +527,43 @@ Tego Stonekeep nie sprawdza: Zarchiwizowane kontakty, Raporty kampanii, Klienci 
 - Liczba zamówień klienta nie jest dostępna przez API.
 - Dokumentacja PayU zapisuje nazwę pola z numerem klienta na dwa sposoby (extCustomerId i ext\_customer\_id). Stonekeep wysyła oba.
 - Dokumentacja nie mówi, co PayU odpowiada dla numeru klienta, którego nie zna. Pusta lista kart dowodzi więc tylko tego, że pod tym numerem i adresem nie ma kart.
+
+**Rola w rozumieniu RODO.** Stonekeep nie rozstrzyga, czy dostawca jest podmiotem przetwarzającym, czy odrębnym administratorem. Zależy to od umowy i usługi, a ocena należy do osoby odpowiedzialnej.
+
+### Pipedrive (pipedrive)
+
+| Rodzaj danych | Wyszukiwanie | Eksport danych | Ograniczenie przetwarzania | Wypisanie z wiadomości | Usunięcie danych | Potwierdzenie zmiany | Krok ręczny |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Osoba kontaktowa w Pipedrive | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Po adresie e-mail. Adresy porównuje Stonekeep. Gdy nie wiadomo, czyj jest wpis, Stonekeep się zatrzymuje i pyta. | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy | **Nie wiadomo** | **Nie wiadomo** | **API dostawcy na to pozwala, Stonekeep jeszcze nie**. Stonekeep jeszcze tu nie usuwa: zapisu nie sprawdzono na prawdziwym koncie tej usługi. Znajduje wpis, robi kopię i podaje krok ręczny. Według dokumentacji: wywołanie oznacza osobę jako usuniętą, a po 30 dniach Pipedrive usuwa ją trwale. Dokumentacja nie opisuje ani natychmiastowego usunięcia, ani tego, co dzieje się z jej szansami, notatkami i pocztą. | **Nie wiadomo** | **Ręcznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Stonekeep podaje, ile wpisów znalazł, i zostawia sprawę otwartą do potwierdzenia przez człowieka. |
+| Inne wpisy z tym samym adresem (wpis osoby) | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Stonekeep podaje, ile ich jest, i nie zmienia ich bez decyzji człowieka. | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** |
+| Szanse sprzedaży, aktywności, notatki, poczta i pliki tej osoby | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Ręcznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Dokumentacja nie mówi, co dzieje się z nimi po usunięciu osoby. Stonekeep ich nie czyta ani nie zmienia. |
+| Wpis osoby do czasu trwałego usunięcia (30 dni) | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Ręcznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Pipedrive trzyma usunięty wpis jeszcze 30 dni. Dokumentacja nie opisuje, jak sprawdzić ani przyspieszyć trwałe usunięcie. |
+
+**Dopasowanie osoby**
+
+- email: Prawdopodobne (wymaga potwierdzenia przez człowieka). Sam adres nie dowodzi, czyj to wpis: musi się zgadzać też pełne imię z nazwiskiem, nic nie może przeczyć, a innego wpisu z tym adresem nigdy nie było. Inaczej rozstrzyga człowiek.
+
+**Próba bez zmian.** Próba bez zmian (dry run) wywołuje API dostawcy tylko do odczytu i niczego nie zapisuje.
+
+**Uprawnienia danych dostępowych.** token API użytkownika (x-api-token); widzi tylko to, co widzi ten użytkownik
+
+**Dokumentacja dostawcy**
+
+- <https://developers.pipedrive.com/docs/api/v1/Persons>, sprawdzona 2026-12-27
+- <https://developers.pipedrive.com/docs/api/v1/Users>, sprawdzona 2026-12-27
+- <https://developers.pipedrive.com/docs/api/v1/openapi-v2.yaml>, sprawdzona 2026-12-27
+- <https://pipedrive.readme.io/docs/core-api-concepts-authentication>, sprawdzona 2026-12-27
+- <https://pipedrive.readme.io/docs/core-api-concepts-pagination>, sprawdzona 2026-12-27
+- <https://pipedrive.readme.io/docs/core-api-concepts-rate-limiting>, sprawdzona 2026-12-27
+
+**Ograniczenia**
+
+- Sprawdzone tylko na lokalnej atrapie zrobionej według dokumentacji, nie na prawdziwym koncie.
+- Stonekeep jeszcze tu nie usuwa: zapisu nie sprawdzono na prawdziwym koncie tej usługi. Znajduje wpis, robi kopię i podaje krok ręczny.
+- Token widzi tylko osoby widoczne dla swojego użytkownika. Wpisów ukrytych przed nim Stonekeep nie znajdzie.
+- Dokumentacja nie mówi, czy wyszukiwanie pokazuje osoby już oznaczone jako usunięte, ani po jakim czasie nowy wpis da się wyszukać.
+- Wyszukiwanie jest drogie w limicie Pipedrive (20 jednostek) i ograniczone do 10 wywołań na 2 sekundy.
+- Dokumentacja nie opisuje odpowiedzi, gdy nikogo nie znaleziono. Stonekeep przyjmuje tylko pustą listę.
 
 **Rola w rozumieniu RODO.** Stonekeep nie rozstrzyga, czy dostawca jest podmiotem przetwarzającym, czy odrębnym administratorem. Zależy to od umowy i usługi, a ocena należy do osoby odpowiedzialnej.
 
@@ -510,6 +661,41 @@ Tego Stonekeep nie sprawdza: Prawdziwe dane (tryb produkcyjny).
 - Inni klienci z tym samym adresem e-mail są wymieniani, ale bez potwierdzenia człowieka nie są zmieniani.
 - Stripe opisuje własne narzędzie do trwałej redakcji danych (Redaction Jobs: wersja próbna, dostęp na wniosek). Stonekeep go nie używa.
 - Brak odczytu kontrolnego po zapisie.
+
+**Rola w rozumieniu RODO.** Stonekeep nie rozstrzyga, czy dostawca jest podmiotem przetwarzającym, czy odrębnym administratorem. Zależy to od umowy i usługi, a ocena należy do osoby odpowiedzialnej.
+
+### WooCommerce (woocommerce)
+
+| Rodzaj danych | Wyszukiwanie | Eksport danych | Ograniczenie przetwarzania | Wypisanie z wiadomości | Usunięcie danych | Potwierdzenie zmiany | Krok ręczny |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Konto klienta w WooCommerce | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Po adresie e-mail. Adresy porównuje Stonekeep. Gdy nie wiadomo, czyj jest wpis, Stonekeep się zatrzymuje i pyta. | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy | **Nie wiadomo** | **Nie wiadomo** | **API dostawcy na to pozwala, Stonekeep jeszcze nie**. Stonekeep jeszcze tu nie usuwa: zapisu nie sprawdzono na prawdziwym koncie tej usługi. Znajduje wpis, robi kopię i podaje krok ręczny. Według dokumentacji: wywołanie usuwa konto klienta trwale (kosza nie ma). Dokumentacja nie mówi, co dzieje się z jego zamówieniami. | **Nie wiadomo** | **Ręcznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Stonekeep podaje, ile wpisów znalazł, i zostawia sprawę otwartą do potwierdzenia przez człowieka. |
+| Inne wpisy z tym samym adresem (konto klienta) | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Stonekeep podaje, ile ich jest, i nie zmienia ich bez decyzji człowieka. | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** |
+| Zamówienia z danymi do faktury i dostawy, także gości | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Ręcznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Zamówienie trzyma własną kopię danych (adres, telefon, adres IP). Dokumentacja REST nie ma wywołania, które je anonimizuje, ani wyszukiwania zamówień gościa po adresie e-mail. |
+| Opinie o produktach podpisane adresem tej osoby | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Ręcznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Dokumentacja opisuje wyszukiwanie opinii po adresie autora. Stonekeep go nie wywołuje. |
+
+**Dopasowanie osoby**
+
+- email: Prawdopodobne (wymaga potwierdzenia przez człowieka). Sam adres nie dowodzi, czyj to wpis: musi się zgadzać też pełne imię z nazwiskiem, nic nie może przeczyć, a innego wpisu z tym adresem nigdy nie było. Inaczej rozstrzyga człowiek.
+
+**Próba bez zmian.** Próba bez zmian (dry run) wywołuje API dostawcy tylko do odczytu i niczego nie zapisuje.
+
+**Uprawnienia danych dostępowych.** klucz REST API sklepu z prawem odczytu (Consumer Key i Consumer Secret); do usuwania potrzebne byłoby prawo zapisu
+
+**Dokumentacja dostawcy**
+
+- <https://woocommerce.github.io/woocommerce-rest-api-docs/>, sprawdzona 2026-12-27
+
+**Ograniczenia**
+
+- Sprawdzone tylko na lokalnej atrapie zrobionej według dokumentacji, nie na prawdziwym koncie.
+- Stonekeep jeszcze tu nie usuwa: zapisu nie sprawdzono na prawdziwym koncie tej usługi. Znajduje wpis, robi kopię i podaje krok ręczny.
+- Dokumentacja nie mówi, jak usługa porównuje adres przy wyszukiwaniu, więc „nie znaleziono” nie znaczy „nie ma”.
+- Dokumentacja nie podaje wywołania, które mówi, czyje to konto. Stonekeep nie potwierdzi więc sam, że klucz otwiera właściwe konto.
+- Stonekeep łączy się tylko przez https. Sklep bez https wymaga innego logowania (OAuth 1.0a), którego Stonekeep nie obsługuje.
+- Dokumentacja nie podaje żadnego numeru sklepu, więc Stonekeep nie potwierdzi sam, że klucz otwiera właściwy sklep.
+- Dokumentacja nie mówi, czy filtr po adresie obejmuje adres do faktury ani jak porównuje litery.
+- Sklep w podkatalogu albo ze zmienionym adresem wp-json nie jest obsługiwany.
+- Dokumentacja nie opisuje odpowiedzi 403 i 429 ani limitów.
 
 **Rola w rozumieniu RODO.** Stonekeep nie rozstrzyga, czy dostawca jest podmiotem przetwarzającym, czy odrębnym administratorem. Zależy to od umowy i usługi, a ocena należy do osoby odpowiedzialnej.
 <!-- generated:capabilities:end -->

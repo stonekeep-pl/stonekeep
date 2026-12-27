@@ -16,6 +16,7 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { ASSUMPTIONS } from './assumptions.js';
+import { BUILTIN_DEFINITIONS, fieldAt, type ServiceDefinition } from './defined/index.js';
 import { HttpClient, HttpError, type HttpClientOptions, type HttpRequest } from './http.js';
 
 export type Seen = 'seen' | 'differs' | 'not_checked';
@@ -719,7 +720,122 @@ const baselinker: Check = {
   },
 };
 
+// ------------------------------------------------- services described by data
+
+/**
+ * Which assumptions the three reads of `definedCheck` can show: the key is taken, the account is
+ * named, and a search for an address that nobody has ends in the documented "nothing".
+ */
+const DEFINED_MARKS: Readonly<
+  Record<string, { key: string[]; account: string[]; nothing: string[] }>
+> = {
+  brevo: { key: ['auth'], account: ['account'], nothing: ['find_404'] },
+  mailerlite: { key: ['auth', 'check'], account: [], nothing: [] },
+  freshdesk: { key: ['auth'], account: ['account'], nothing: [] },
+  pipedrive: { key: ['auth', 'host'], account: ['account'], nothing: [] },
+  woocommerce: { key: ['auth', 'host', 'check'], account: [], nothing: [] },
+};
+
+/**
+ * Reads only: these services erase nothing in the program, so the check makes no record either. It
+ * asks what the program asks first: the key, the account, and a search for an invented address.
+ * None of these services has a sandbox, so the owner says that the account is a test one.
+ */
+function definedCheck(d: ServiceDefinition): Check {
+  const id = d.id.toUpperCase().replace(/[^A-Z0-9]/g, '_');
+  const settings = Object.keys(d.settings);
+  const second = d.auth.kind === 'basic' && d.auth.second;
+  const name = (part: string): string => `${PREFIX}${id}_${part.toUpperCase()}`;
+  return {
+    provider: d.id,
+    env: [name('key'), ...(second ? [name('secret')] : []), ...settings.map(name), name('account')],
+    accountPl: `${d.labelPl} nie ma sandboksu. Potrzebne jest osobne konto testowe i jego klucz API; że to konto testowe, potwierdzasz sam, wpisując ${name('account')}=test. Sprawdzenie tylko czyta: klucz, konto i wyszukanie zmyślonego adresu. Niczego nie tworzy i niczego nie usuwa.`,
+    async run(run, env, options) {
+      const v = need(env, this.env);
+      if (v[`${id}_ACCOUNT`] !== 'test')
+        throw new Refused(
+          `${name('account')} musi mieć wartość test: tak potwierdzasz, że klucz jest z konta testowego`,
+        );
+      const values = Object.fromEntries(
+        settings.map((s) => [s, v[`${id}_${s.toUpperCase()}`] ?? '']),
+      );
+      for (const [s, value] of Object.entries(values))
+        if (!/^[a-z0-9][a-z0-9.-]{0,252}$/.test(value))
+          throw new Refused(`${name(s)} nie jest nazwą (małe litery, cyfry, kropki i myślniki)`);
+      const host = d.host.replace(/\{(\w+)\}/g, (_, s: string) => values[s] ?? '');
+      const base = options.standInBaseUrl ?? `https://${host}`;
+      const key = v[`${id}_KEY`] ?? '';
+      const auth = d.auth;
+      const header: Record<string, string> =
+        auth.kind === 'header'
+          ? { [auth.header.toLowerCase()]: auth.format.replace('{secret}', key) }
+          : {
+              authorization: `Basic ${Buffer.from(`${key}:${second ? (v[`${id}_SECRET`] ?? '') : (auth.password ?? '')}`).toString('base64')}`,
+            };
+      const get = run.client(base, () => ({ ...header, accept: 'application/json' }));
+      const marks = DEFINED_MARKS[d.id] ?? { key: [], account: [], nothing: [] };
+      const params = (path: string, more: Record<string, string> = {}): Record<string, string> =>
+        Object.fromEntries(
+          [...path.matchAll(/\{(\w+)\}/g)].map(([, n = '']) => [
+            n,
+            { ...values, ...more }[n] ?? '',
+          ]),
+        );
+
+      const first = await get({
+        method: 'GET',
+        path: d.check.path,
+        params: params(d.check.path),
+        query: d.check.query,
+      });
+      const taken = first.status === 200 && typeof first.body === 'object' && first.body !== null;
+      for (const mark of marks.key) run.mark(mark, taken, http(first));
+      if (!taken) return base;
+
+      if (d.account !== undefined) {
+        const a = await get({
+          method: 'GET',
+          path: d.account.path,
+          params: params(d.account.path),
+          query: d.account.query,
+        });
+        const named = a.status === 200 && !empty(fieldAt(a.body, d.account.idAt));
+        for (const mark of marks.account) run.mark(mark, named, http(a));
+      }
+
+      // Nobody has this address, so no record of anybody is read.
+      const email = inventedEmail(env, run.tag);
+      const f = d.record.find;
+      const query = Object.fromEntries(
+        Object.entries(f.query).map(([k, q]) => [
+          k,
+          typeof q === 'string' ? q.replaceAll('{value}', email) : q,
+        ]),
+      );
+      const found = await get({
+        method: 'GET',
+        path: f.path,
+        params: params(f.path, { value: email }),
+        query: f.paging === undefined ? query : { ...query, [f.paging.sizeParam]: f.paging.size },
+      });
+      const rows = fieldAt(found.body, f.rowsAt);
+      const nothing =
+        f.result === 'one'
+          ? found.status === 404
+          : found.status === 200 && Array.isArray(rows) && rows.length === 0;
+      for (const mark of marks.nothing) run.mark(mark, nothing, http(found));
+      // The search itself is an assumption of every one of them.
+      const searchId = ASSUMPTIONS[d.id]?.find(
+        (a) => a.id === 'find_by_email' || a.id === 'search',
+      )?.id;
+      if (searchId !== undefined && !nothing) run.mark(searchId, false, http(found));
+      return base;
+    },
+  };
+}
+
 const CHECKS: readonly Check[] = [
+  ...BUILTIN_DEFINITIONS.map(definedCheck),
   baselinker,
   stripe,
   auth0,

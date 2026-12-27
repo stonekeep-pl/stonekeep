@@ -21,6 +21,8 @@ export interface Assumption {
   note?: string;
 }
 
+import { DEFINED_ASSUMPTIONS } from './defined/assumptions.js';
+
 export const ASSUMPTIONS_READ_ON = '2026-12-26';
 
 const ST = 'https://docs.stripe.com';
@@ -40,6 +42,7 @@ const rows = (list: Row[]): Assumption[] =>
   }));
 
 export const ASSUMPTIONS: Readonly<Record<string, readonly Assumption[]>> = {
+  ...DEFINED_ASSUMPTIONS,
   stripe: rows([
     [
       'auth',

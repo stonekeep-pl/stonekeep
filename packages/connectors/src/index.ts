@@ -1,3 +1,5 @@
+import { definedPlugins } from './defined/index.js';
+import { readOwnDefinitions, registerOwnDefinitions } from './defined/own.js';
 import { auth0Plugin } from './plugins/auth0.js';
 import { baselinkerPlugin } from './plugins/baselinker.js';
 import { fakturowniaPlugin } from './plugins/fakturownia.js';
@@ -84,9 +86,16 @@ export {
   type StoppedRun,
 } from './orchestrator.js';
 
-/** A registry with the built-in plugins. */
+export * from './defined/index.js';
+export {
+  OWN_DEFINITIONS_FOLDER,
+  readOwnDefinitions,
+  registerOwnDefinitions,
+} from './defined/own.js';
+
+/** A registry with the built-in plugins: the hand-written ones, then the described ones. */
 export function createDefaultRegistry(): ConnectorRegistry {
-  return new ConnectorRegistry()
+  const registry = new ConnectorRegistry()
     .register(stripePlugin)
     .register(auth0Plugin)
     .register(payuPlugin)
@@ -95,6 +104,18 @@ export function createDefaultRegistry(): ConnectorRegistry {
     .register(getresponsePlugin)
     .register(fakturowniaPlugin)
     .register(baselinkerPlugin);
+  for (const plugin of definedPlugins()) registry.register(plugin);
+  return registry;
+}
+
+/**
+ * The built-in plugins and the services this project describes itself (`stonekeep.uslugi/*.json`).
+ * Throws when one of those files is refused.
+ */
+export function createProjectRegistry(projectDir: string): ConnectorRegistry {
+  const registry = createDefaultRegistry();
+  registerOwnDefinitions(registry, readOwnDefinitions(projectDir));
+  return registry;
 }
 
 /** Instantiate the `saas:` entries of a connector config with env/file secrets. */
