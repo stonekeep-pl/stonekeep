@@ -199,6 +199,7 @@ export const payuDeclared: PluginCapabilities = {
     'Liczba zamówień klienta nie jest dostępna przez API.',
     'Dokumentacja PayU zapisuje nazwę pola z numerem klienta na dwa sposoby (extCustomerId i ext_customer_id). Stonekeep wysyła oba.',
     'Sandbox PayU wydaje token także dla numeru klienta, którego nie zna, i odpowiada pustą listą (sprawdzone 2026-12-27; dokumentacja tego nie opisuje). Pusta lista kart dowodzi więc tylko tego, że pod tym numerem i adresem nie ma kart.',
+    'Znane ograniczenie: gdy sklep poda zły numer klienta (extCustomerId), raport mówi „nie znaleziono”, choć karty tej osoby mogą być zapisane pod innym numerem. PayU nie daje sposobu, żeby to odróżnić, więc numer musi pochodzić z bazy sklepu, a nie z pamięci.',
   ],
   contractSeen: [
     {

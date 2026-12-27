@@ -81,6 +81,24 @@ stonekeep request-status raport.json --decisions decyzje.yaml \
 
 Cały przebieg na zmyślonych danych i lokalnych atrapach: `node examples/sklep-wisla/dostawcy/scenariusz.mjs`.
 
+### Miejsca, do których program nie zagląda
+
+Każdy łącznik wymienia w każdym wyniku wszystkie miejsca ze swojej tabeli: na próbę, naprawdę, dla osoby
+nieznanej i wtedy, gdy brakuje identyfikatora. Wniosek nie wygląda więc na zamknięty tylko dlatego, że o jakimś
+miejscu nikt nie wspomniał.
+
+- Miejsce, którego program nie umie sprawdzić (np. dziennik zdarzeń Auth0, archiwum i raporty kampanii Mailchimp,
+  aktywność kontaktu i dane sklepu w GetResponse, faktury kosztowe w Fakturowni), stoi w raporcie jako „do
+  sprawdzenia” razem z krokami dla człowieka. Zamyka je potwierdzenie osoby, która tam zajrzała, albo jedno
+  zatwierdzenie w `retentionApprovals`, jeśli sklep z tego miejsca nie korzysta.
+- „Nie znaleziono” program mówi tylko po odczycie, którego pusta odpowiedź tego dowodzi. Po wyszukiwaniu, które
+  mogło kogoś pominąć, mówi „nie wiadomo”.
+- Kroki, które brzmią tak samo dla kilku miejsc jednej usługi, `request-status` pokazuje w jednej linii
+  z nazwami tych miejsc. Zatwierdzenie i potwierdzenie nadal dotyczą każdego miejsca osobno.
+- Raport z wykonania zapisany starszą wersją nie wymienia nowych miejsc. Program mówi wtedy, że ocena nie
+  wynika z raportu, i każe zrobić ją jeszcze raz (`stonekeep request-status raport.json --json`). Nowa ocena
+  pokaże te miejsca jako „brak w raporcie”: uruchom dla tej osoby usuwanie jeszcze raz albo sprawdź je ręcznie.
+
 ## Dlaczego GetResponse i Fakturownia
 
 Wybór z 19 grudnia 2026, po jednej usłudze na kategorię. Inne dodamy, gdy poprosi o nie klient.
@@ -985,6 +1003,7 @@ Każda komórka mówi to samo słowami: czy krok wykonuje Stonekeep automatyczni
 - Liczba zamówień klienta nie jest dostępna przez API.
 - Dokumentacja PayU zapisuje nazwę pola z numerem klienta na dwa sposoby (extCustomerId i ext\_customer\_id). Stonekeep wysyła oba.
 - Sandbox PayU wydaje token także dla numeru klienta, którego nie zna, i odpowiada pustą listą (sprawdzone 2026-12-27; dokumentacja tego nie opisuje). Pusta lista kart dowodzi więc tylko tego, że pod tym numerem i adresem nie ma kart.
+- Znane ograniczenie: gdy sklep poda zły numer klienta (extCustomerId), raport mówi „nie znaleziono”, choć karty tej osoby mogą być zapisane pod innym numerem. PayU nie daje sposobu, żeby to odróżnić, więc numer musi pochodzić z bazy sklepu, a nie z pamięci.
 
 **Rola w rozumieniu RODO.** Stonekeep nie rozstrzyga, czy dostawca jest podmiotem przetwarzającym, czy odrębnym administratorem. Zależy to od umowy i usługi, a ocena należy do osoby odpowiedzialnej.
 
