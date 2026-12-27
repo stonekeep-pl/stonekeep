@@ -109,8 +109,16 @@ const expectNotFound = z
      * The body has to be a JSON object with a text or a non-empty list there.
      */
     keyAt: fieldPath.optional(),
+    /**
+     * For a list at `keyAt`: the member that every entry of it has in the documentation, e.g.
+     * `message`. Each entry has to be an object with a text there.
+     */
+    itemKey: bodyKey.optional(),
   })
   .strict()
+  .refine((n) => n.itemKey === undefined || n.keyAt !== undefined, {
+    message: 'itemKey needs keyAt',
+  })
   .refine((n) => (n.codeAt === undefined) === (n.code === undefined), {
     message: 'codeAt and code go together',
   })
@@ -209,7 +217,16 @@ const findSchema = z
      * with it, and another number (or none) leaves the search unknown.
      */
     totalAt: fieldPath.optional(),
-    /** For `list`: the documented mark of an error that may come inside a 200, e.g. `status: error`. */
+    /**
+     * The documentation shows the number at `totalAt` but does not promise it or say what it
+     * counts: it is compared when it is there, and its absence says nothing.
+     */
+    totalOptional: z.boolean().default(false),
+    /**
+     * For `list`: the documented mark of an error that may come inside a 200, e.g. `status: error`.
+     * With or without it the common marks are refused as well: a member `error` or `errors` that
+     * holds something, `success: false`, and a `status` that says `error` or `failed`.
+     */
     fault: z
       .object({ at: fieldPath, code: z.union([z.string().max(60), z.number().int()]) })
       .strict()

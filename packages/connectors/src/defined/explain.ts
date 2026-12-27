@@ -138,6 +138,10 @@ function warnings(d: ServiceDefinition): string[] {
     out.push(
       'record.find.notFound: bez codeAt i code albo keyAt każda odpowiedź 404 przy wyszukiwaniu jest nierozstrzygnięta, a kopia danych po takiej odpowiedzi kończy się jako „nie wiadomo, sprawdź ręcznie”. Jeśli dokumentacja pokazuje treść odpowiedzi 404, podaj ją',
     );
+  if (d.record.find.result === 'list' && d.record.find.fault === undefined)
+    out.push(
+      'record.find.fault: opis nie podaje, jak usługa oznacza błąd w odpowiedzi 200. Stonekeep stosuje wtedy tylko znaki domyślne: pole error albo errors z treścią, success: false oraz status o wartości error albo failed. Po takiej odpowiedzi wynik to „nie wiadomo, sprawdź ręcznie”, a nie „nie znaleziono”. Jeśli dokumentacja usługi podaje własny znak błędu, wpisz go w fault',
+    );
   return out.map(oneLine);
 }
 

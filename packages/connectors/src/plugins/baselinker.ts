@@ -27,6 +27,7 @@ import {
   notConclusive,
   open,
   restOf,
+  saysError,
   whose,
   whyPl,
   type Whose,
@@ -104,6 +105,7 @@ const COPIED_OF_PRODUCT = ['name', 'sku', 'ean', 'attributes', 'price_brutto', '
 
 const pick = (from: Order, fields: readonly string[]): Order =>
   Object.fromEntries(fields.flatMap((f) => (f in from ? [[f, from[f]]] : [])));
+const filled = (v: unknown): boolean => v !== undefined && v !== null && v !== '';
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -141,7 +143,12 @@ class BaselinkerConnector implements SaasConnector {
       readsOnly: true,
     });
     if (!isObject(body)) throw this.unexpected(method);
-    if (body.status === 'SUCCESS') return body;
+    if (body.status === 'SUCCESS') {
+      // "SUCCESS" beside an error is neither: an empty list of orders in it says nothing.
+      if (saysError(body) || filled(body.error_code) || filled(body.error_message))
+        throw this.unexpected(method);
+      return body;
+    }
     if (body.status !== 'ERROR') throw this.unexpected(method);
     // The codes are not documented, so none is read as "wrong token" or "too many requests": the
     // run stops and shows the code. The message of the provider can quote what was sent.

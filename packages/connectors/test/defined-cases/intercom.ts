@@ -34,11 +34,11 @@ export class FakeIntercom extends Standin {
       updated_at: 1767607200,
     };
   }
-  page(rows: Person[], next?: string): Record<string, unknown> {
+  page(rows: Person[], next?: string, total = rows.length): Record<string, unknown> {
     return {
       type: 'list',
       data: rows.map((p) => this.contact(p)),
-      total_count: rows.length,
+      total_count: total,
       pages: {
         type: 'pages',
         page: 1,
@@ -73,7 +73,11 @@ export class FakeIntercom extends Standin {
         const all = this.people.filter((p) => p.email === q.value);
         const more = from + size < all.length;
         return HttpResponse.json(
-          this.page(all.slice(from, from + size), more ? String(from + size) : undefined),
+          this.page(
+            all.slice(from, from + size),
+            more ? String(from + size) : undefined,
+            all.length,
+          ),
         );
       }),
       this.on('get', '/contacts/:id', ({ id }) => {

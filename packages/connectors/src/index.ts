@@ -2,8 +2,10 @@ import { definedPlugins } from './defined/index.js';
 import {
   OWN_DEFINITIONS_FOLDER,
   readOwnDefinitions,
+  readOwnFiles,
   registerOwnDefinitions,
 } from './defined/own.js';
+import type { ServiceDefinition } from './defined/schema.js';
 import { auth0Plugin } from './plugins/auth0.js';
 import { baselinkerPlugin } from './plugins/baselinker.js';
 import { fakturowniaPlugin } from './plugins/fakturownia.js';
@@ -111,7 +113,9 @@ export * from './defined/explain.js';
 export {
   OWN_DEFINITIONS_FOLDER,
   readOwnDefinitions,
+  readOwnFiles,
   registerOwnDefinitions,
+  type OwnFile,
 } from './defined/own.js';
 
 /** A registry with the built-in plugins: the hand-written ones, then the described ones. */
@@ -133,9 +137,13 @@ export function createDefaultRegistry(): ConnectorRegistry {
  * The built-in plugins and the services this project describes itself (`stonekeep.uslugi/*.json`).
  * Throws when one of those files is refused.
  */
-export function createProjectRegistry(projectDir: string): ConnectorRegistry {
+export function createProjectRegistry(
+  projectDir: string,
+  /** The descriptions when the caller has read them already. */
+  own: readonly ServiceDefinition[] = readOwnDefinitions(projectDir),
+): ConnectorRegistry {
   const registry = createDefaultRegistry();
-  registerOwnDefinitions(registry, readOwnDefinitions(projectDir));
+  registerOwnDefinitions(registry, own);
   return registry;
 }
 
@@ -163,16 +171,22 @@ export async function createSaasConnectors(
     projectDir?: string;
   } = {},
 ): Promise<SaasConnector[]> {
-  const {
-    projectDir,
-    registry = projectDir === undefined
+  const { projectDir, registry: given, ...ctx } = options;
+  // One read of the project's descriptions: the approval is checked against the very bytes that
+  // become the connector.
+  const files =
+    projectDir === undefined || given !== undefined ? undefined : readOwnFiles(projectDir);
+  const registry =
+    given ??
+    (projectDir === undefined
       ? createDefaultRegistry()
-      : createProjectRegistry(projectDir),
-    ...ctx
-  } = options;
+      : createProjectRegistry(
+          projectDir,
+          files?.map((f) => f.definition),
+        ));
   refuseForeignHosts(entries, env);
   // an own service of the project runs only in the form a person on this computer has approved
-  if (projectDir !== undefined) assertOwnApproved(entries, env, projectDir);
+  if (projectDir !== undefined) assertOwnApproved(entries, env, projectDir, files);
   return await registry.createAll(entries, {
     secrets: ctx.secrets ?? defaultSecretResolver(env),
     ...ctx,

@@ -46,6 +46,10 @@ export const intercom: ServiceModule = {
         pagingAt: 'pagination',
         result: 'list',
         rowsAt: 'data',
+        // "A count of the total number of objects": of the matches, as far as the page lets one read it.
+        totalAt: 'total_count',
+        totalOptional: true,
+        fault: { at: 'type', code: 'error.list' },
         paging: {
           kind: 'cursor',
           param: 'starting_after',
@@ -95,6 +99,7 @@ export const intercom: ServiceModule = {
       'token dostępu aplikacji prywatnej (Developer Hub, Authentication) z uprawnieniem odczytu użytkowników i firm oraz odczytu jednego administratora. Uprawnień do zapisu nie nadawaj: Stonekeep niczego tu nie usuwa',
     ],
     limitsPl: [
+      'Dokumentacja pokazuje liczbę wyników w polu total_count, ale nie mówi wprost, co ona liczy. Gdy usługa ją przysyła, Stonekeep porównuje ją z liczbą odczytanych wpisów i przy różnicy kończy wynikiem „nie wiadomo, sprawdź ręcznie”. Gdy jej nie ma, niczego z tego nie wnioskuje.',
       'Trzeba podać adres API regionu konta. Dokumentacja nie mówi, jak poznać region przed pierwszym wywołaniem; widać go w ustawieniach konta.',
       'Dokumentacja nie pokazuje wyszukiwania po adresie e-mail na przykładzie: zapytanie jest złożone z opisu pól i operatorów. Nie wiadomo, jak porównywane są litery.',
       'Intercom oddaje imię i adres z zamienionymi znakami specjalnymi (np. apostrof). Kontakt z takim znakiem w adresie może zostać pominięty.',

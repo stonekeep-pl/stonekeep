@@ -21,7 +21,9 @@ zatwierdz  Pokazuje, dokąd własna usługa wyśle zapytania, które sekrety (sa
            użytkownika tego komputera, i dotyczy dokładnie tego opisu i tego wpisu
            w stonekeep.connector.yaml. Po każdej zmianie jednego z nich trzeba zatwierdzić ponownie.
            Bez zatwierdzenia delete i export odmawiają pracy z własną usługą, także na sucho.
-           Działa tylko w terminalu, w którym ktoś może odpowiedzieć.
+           Działa tylko w terminalu, w którym ktoś może odpowiedzieć; dla CI nie ma osobnego
+           sposobu. Zgoda jest trwała: następne uruchomienia nie pytają aż do zmiany opisu,
+           wpisu albo folderu projektu.
 
 Sekrety własnej usługi: tylko zmienne środowiska o nazwie USLUGA_<ID>_..., na przykład
 env:USLUGA_MOJ_CRM_KEY dla usługi moj-crm. Nigdy adres bazy ani plik.
@@ -143,7 +145,7 @@ async function approve(id: string, configFile: string, io: Io): Promise<number> 
   if (!io.ask)
     throw new StonekeepError(
       'CONFIG',
-      'Zatwierdzić może tylko człowiek w terminalu: tu nie ma kogo zapytać. Niczego nie zapisano.',
+      'Zatwierdzenie wymaga terminala, w którym ktoś odpowie na pytanie, a tu nie ma kogo zapytać. Niczego nie zapisano. W skrypcie i w CI usługi zatwierdzić się nie da.',
     );
   for (const need of missing) {
     io.stdout(`${c.approvalCardPl(need).join('\n')}\n`);
@@ -159,7 +161,19 @@ async function approve(id: string, configFile: string, io: Io): Promise<number> 
   return 0;
 }
 
+/** A mistake of the person who typed the command is one line, as in `delete` and `export`. */
 export async function runServicesCommand(args: readonly string[], io: Io): Promise<number> {
+  try {
+    return await services(args, io);
+  } catch (error) {
+    if (!(error instanceof StonekeepError)) throw error;
+    const c = await import('@stonekeep/connectors');
+    for (const line of error.message.split('\n')) io.stderr(`error: ${c.oneLine(line)}\n`);
+    return 2;
+  }
+}
+
+async function services(args: readonly string[], io: Io): Promise<number> {
   const [verb, ...rest] = args;
   if (verb === undefined || verb === '--help' || verb === '-h' || rest.includes('--help')) {
     io.stdout(HELP);

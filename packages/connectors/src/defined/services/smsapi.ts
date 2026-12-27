@@ -35,6 +35,9 @@ export const smsapi: ServiceModule = {
         query: { phone_number: '{value}' },
         result: 'list',
         rowsAt: 'collection',
+        // Shown in examples only.
+        totalAt: 'size',
+        totalOptional: true,
         paging: { kind: 'offset', param: 'offset', sizeParam: 'limit', size: 100 },
         fields: {
           id: 'id',
@@ -100,6 +103,7 @@ export const smsapi: ServiceModule = {
     lettersDocumented: false,
     permissionsPl: ['token OAuth z panelu SMSAPI z dostępem do stref contacts i profile'],
     limitsPl: [
+      'Dokumentacja pokazuje liczbę wyników w polu size, ale nie mówi wprost, co ona liczy. Gdy usługa ją przysyła, Stonekeep porównuje ją z liczbą odczytanych wpisów i przy różnicy kończy wynikiem „nie wiadomo, sprawdź ręcznie”. Gdy jej nie ma, niczego z tego nie wnioskuje.',
       'Sam numer telefonu nie rozstrzyga, czyj jest kontakt. Bez zgodnego imienia i nazwiska Stonekeep zawsze pyta człowieka.',
       'Numer jest wysyłany z kierunkowym i bez plusa (48 i dziewięć cyfr), jak w przykładach dokumentacji. Kontakt zapisany inaczej może zostać pominięty, dlatego brak wyniku nie znaczy, że kontaktu nie ma.',
       'Sprawdzenie klucza czyta profil konta (nazwa, adres i numer właściciela). Specyfikacja ma też lżejsze /ping, ale nie opisuje jego odpowiedzi na tyle, by na niej polegać.',

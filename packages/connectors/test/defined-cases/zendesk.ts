@@ -45,12 +45,12 @@ export class FakeZendesk extends Standin {
       updated_at: '2026-01-05T10:00:00Z',
     };
   }
-  page(rows: Person[], next: string | null = null): Record<string, unknown> {
+  page(rows: Person[], next: string | null = null, count = rows.length): Record<string, unknown> {
     return {
       users: rows.map((p) => this.user(p)),
       next_page: next,
       previous_page: null,
-      count: rows.length,
+      count,
     };
   }
   handlers(): RequestHandler[] {
@@ -83,7 +83,11 @@ export class FakeZendesk extends Standin {
         const rows = all.slice((page - 1) * size, page * size);
         const more = page * size < all.length;
         return HttpResponse.json(
-          this.page(rows, more ? `${this.host}/api/v2/users/search.json?page=${page + 1}` : null),
+          this.page(
+            rows,
+            more ? `${this.host}/api/v2/users/search.json?page=${page + 1}` : null,
+            all.length,
+          ),
         );
       }),
       this.on('get', '/api/v2/users/:id', ({ id }) => {

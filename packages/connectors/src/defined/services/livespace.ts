@@ -39,6 +39,9 @@ export const livespace: ServiceModule = {
         paging: { kind: 'page', param: 'page', first: 1, sizeParam: 'perPage', size: 100 },
         result: 'list',
         rowsAt: 'data',
+        // Documented as capped at 10 000; whether the list of people sends it was not confirmed.
+        totalAt: 'extra.totalCount',
+        totalOptional: true,
         fields: {
           id: 'id',
           value: ['communication.email'],
@@ -94,6 +97,7 @@ export const livespace: ServiceModule = {
       'na koncie musi być włączone API v2 (Livespace Labs)',
     ],
     limitsPl: [
+      'Dokumentacja podaje liczbę wyników w polu extra.totalCount (najwyżej 10 000), ale nie potwierdziliśmy, że lista osób ją przysyła. Gdy jest, Stonekeep porównuje ją z liczbą odczytanych wpisów i przy różnicy kończy wynikiem „nie wiadomo, sprawdź ręcznie”.',
       'API v2 było wersją beta w dniu czytania dokumentacji: adresy i nagłówki limitów mogą się zmienić.',
       'Klucz znajduje tylko osoby, które widzi w całości. Wpisów ukrytych przed nim Stonekeep nie znajdzie.',
       'Sprawdzenie klucza czyta dane użytkownika integracji (imię, nazwisko, adres). Nazwy konta dokumentacja nie podaje.',

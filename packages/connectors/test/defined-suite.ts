@@ -1,4 +1,3 @@
- 
 /**
  * What every service that is described by data has to pass, whatever it is: the plugin contract twice
  * (as shipped, and with the write path against the stand-in) and the behaviour of the engine with it.

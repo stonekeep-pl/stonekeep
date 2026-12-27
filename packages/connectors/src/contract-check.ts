@@ -899,8 +899,15 @@ function definedCheck(d: ServiceDefinition): Check {
         (f.notFound?.codeAt === undefined ||
           fieldAt(found.body, f.notFound.codeAt) === f.notFound.code) &&
         (f.notFound?.keyAt === undefined ||
-          (typeof key404 === 'string' && key404 !== '') ||
-          (Array.isArray(key404) && key404.length > 0));
+          (f.notFound.itemKey === undefined && typeof key404 === 'string' && key404 !== '') ||
+          (Array.isArray(key404) &&
+            key404.length > 0 &&
+            key404.every((e) => {
+              const item = f.notFound?.itemKey;
+              if (item === undefined) return true;
+              const text = fieldAt(e, item);
+              return typeof text === 'string' && text !== '';
+            })));
       const nothing =
         f.result === 'one'
           ? documented404

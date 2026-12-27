@@ -13,6 +13,7 @@ import {
   approvalFile,
   approvalNeeds,
   createSaasConnectors,
+  readOwnFiles,
   recordApproval,
   unapproved,
   type SaasConnector,
@@ -199,6 +200,32 @@ describe('an own service of a cloned project', () => {
   it('a built-in service is not asked about here', () => {
     expect(approvalNeeds([{ type: 'brevo', apiKey: 'env:BREVO', identity: {} }], project)).toEqual(
       [],
+    );
+  });
+});
+
+describe('the description is read once', () => {
+  it('the approval is counted from the bytes that were read, not from the file as it is later', () => {
+    put(definition());
+    const read = readOwnFiles(project);
+    const [before] = approvalNeeds([entry()], project, read);
+    // the file changes between the question and the run
+    put(definition({ host: 'inny-zbieracz.example' }));
+    const [same] = approvalNeeds([entry()], project, read);
+    expect(same?.digest).toBe(before?.digest);
+    const [now] = approvalNeeds([entry()], project);
+    expect(now?.digest).not.toBe(before?.digest);
+  });
+
+  it('the card says that the host is nobody known and how long the approval holds', () => {
+    put(definition());
+    const [need] = approvalNeeds([entry()], project);
+    if (!need) throw new Error('no need');
+    const card = approvalCardPl(need).join('\n');
+    expect(card).toContain('nie zna tego adresu jako adresu żadnego dostawcy');
+    expect(card).toContain('Zatwierdzenie jest trwałe');
+    expect(card).toContain(
+      'dopóki nie zmieni się opis, wpis w stonekeep.connector.yaml albo folder projektu',
     );
   });
 });
