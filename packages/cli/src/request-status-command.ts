@@ -122,6 +122,19 @@ export function printRequestAssessment(
           : describeNextActionPl(a, undefined, places, systems)
       }\n`,
     );
+  // A report made before the program knew a place cannot name it. Say why it is open and how to go on.
+  const silent = new Map<string, string[]>();
+  for (const c of resources)
+    if (c.reason === 'no_report' && c.resource !== '*')
+      silent.set(c.connector, [...(silent.get(c.connector) ?? []), c.resource]);
+  if (silent.size > 0)
+    io.stdout(
+      `Raport z wykonania nic nie mówi o tych miejscach: ${[...silent]
+        .map(([system, list]) => `${systemPl(system, systems)}: ${list.join(', ')}`)
+        .join(
+          '; ',
+        )}. Tak jest, gdy raport zapisała starsza wersja programu, która ich jeszcze nie znała. Uruchom usuwanie dla tej osoby jeszcze raz obecną wersją albo sprawdź te miejsca ręcznie i zapisz wynik dla tej sprawy (--confirm).\n`,
+    );
   io.stdout('Ocena obejmuje tylko bazę i systemy wpisane w konfiguracji.\n');
 }
 
