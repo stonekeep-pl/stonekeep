@@ -25,8 +25,8 @@ test('other bytes are refused', () => {
   assert.throws(() => compare(Buffer.from('pnpM'), sum), /checksum/);
 });
 
-test('what the CLI installs has exact versions: it does not change under the customer by itself', () => {
-  for (const name of ['core', 'connectors', 'ai', 'cli'])
+test('what our programs install has exact versions: they do not change under the customer by themselves', () => {
+  for (const name of ['core', 'connectors', 'ai', 'cli', 'mcp'])
     for (const [library, version] of Object.entries(
       JSON.parse(read(`packages/${name}/package.json`)).dependencies,
     ))
@@ -36,4 +36,11 @@ test('what the CLI installs has exact versions: it does not change under the cus
 test('a new version of a dependency waits before it enters the lock file', () => {
   const days = Number(/^minimumReleaseAge: (\d+)/m.exec(read('pnpm-workspace.yaml'))?.[1]) / 1440;
   assert.ok(days >= 3, `it waits ${days} days`);
+  // Dependabot has to wait longer than pnpm, for every kind of dependency it looks after
+  const bot = read('.github/dependabot.yml');
+  const waits = [...bot.matchAll(/^    cooldown: \{ default-days: (\d+) \}$/gm)].map((m) =>
+    Number(m[1]),
+  );
+  assert.equal(waits.length, [...bot.matchAll(/package-ecosystem:/g)].length);
+  assert.ok(Math.min(...waits) > days, `Dependabot waits ${waits} days, pnpm ${days}`);
 });
