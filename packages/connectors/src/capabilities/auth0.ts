@@ -1,6 +1,13 @@
 import type { PluginCapabilities } from '../capabilities.js';
 
 /** Based on the Management API v2 pages listed in `docs`; the mock in test/fakes.ts is the only run. */
+/** One step for what hangs on a profile: sessions and memberships are checked in one look. */
+const AFTER_PROFILE_PL = [
+  'Po usunięciu profilu wyszukaj w panelu Auth0 identyfikator albo adres e-mail tej osoby. Sprawdź, czy nie została aktywna sesja, token odświeżania ani członkostwo w organizacji.',
+  'Jeśli coś zostało, usuń to w panelu Auth0.',
+  'Zapisz, co i kiedy sprawdzono. Jeśli nie używasz organizacji ani tokenów odświeżania, osoba odpowiedzialna może to raz zatwierdzić w retentionApprovals.',
+];
+
 export const auth0Capabilities: PluginCapabilities = {
   version: 1,
   labelPl: 'Auth0',
@@ -61,10 +68,15 @@ export const auth0Capabilities: PluginCapabilities = {
         },
         manual: {
           api: 'unknown',
-          implemented: false,
-          verified: 'none',
+          implemented: true,
+          verified: 'mock',
           notePl:
             'Auth0 trzyma logi od 1 do 30 dni, zależnie od planu. Okres dla Twojego konta sprawdź w panelu Auth0.',
+          stepsPl: [
+            'Sprawdź w panelu Auth0, jak długo Twój plan trzyma logi (od 1 do 30 dni). W logach zostaje adres e-mail i adres IP tej osoby.',
+            'Jeśli logi trafiają też do innego systemu (eksport logów), usuń lub zanonimizuj je tam osobno.',
+            'Osoba odpowiedzialna może raz zatwierdzić ten okres w retentionApprovals. Bez tego każdy wniosek zostaje otwarty, dopóki ktoś nie zapisze, że to sprawdził.',
+          ],
         },
       },
     },
@@ -80,6 +92,12 @@ export const auth0Capabilities: PluginCapabilities = {
           notePl:
             'Auth0 pozwala usunąć sesje użytkownika, ale Stonekeep tego nie robi. Usunięcie profilu nie jest tu potwierdzone jako koniec sesji.',
         },
+        manual: {
+          api: 'unknown',
+          implemented: true,
+          verified: 'mock',
+          stepsPl: AFTER_PROFILE_PL,
+        },
       },
     },
     {
@@ -92,6 +110,12 @@ export const auth0Capabilities: PluginCapabilities = {
           implemented: false,
           verified: 'none',
           notePl: 'Nie wiemy, czy członkostwa znikają razem z profilem.',
+        },
+        manual: {
+          api: 'unknown',
+          implemented: true,
+          verified: 'mock',
+          stepsPl: AFTER_PROFILE_PL,
         },
       },
     },

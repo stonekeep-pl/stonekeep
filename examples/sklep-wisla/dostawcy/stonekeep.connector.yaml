@@ -52,6 +52,18 @@ retentionApprovals:
     reference: PRZYKLAD-60-dni
     approvedBy: właścicielka sklepu (przykład)
     approvedOn: 2026-12-01
+  # Miejsca, do których program nie zagląda, a z których ten sklep nie korzysta: zatwierdzone raz,
+  # żeby nie wracały jako krok ręczny przy każdym wniosku.
+  - connector: getresponse
+    resource: shop_customer
+    reference: PRZYKLAD-sklep-niepodlaczony-do-getresponse
+    approvedBy: właścicielka sklepu (przykład)
+    approvedOn: 2026-12-01
+  - connector: fakturownia
+    resource: cost_invoice
+    reference: PRZYKLAD-klienci-nie-sa-dostawcami
+    approvedBy: właścicielka sklepu (przykład)
+    approvedOn: 2026-12-01
   - connector: payu
     resource: order
     reference: PRZYKLAD-platnosci

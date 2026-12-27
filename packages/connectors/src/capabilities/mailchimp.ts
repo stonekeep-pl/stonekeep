@@ -5,6 +5,13 @@ import type { PluginCapabilities } from '../capabilities.js';
  * in test/contract.test.ts (search and permanent delete), so nothing is above `mock`. Unsubscribe, archive and permanent delete are three different
  * things: only the permanent delete is called, and only it is declared as `erase`.
  */
+/** One step for the three places that only the panel of Mailchimp shows. */
+const IN_PANEL_PL = [
+  'Wyszukaj adres e-mail tej osoby w panelu Mailchimp. Sprawdź trzy miejsca: zarchiwizowane kontakty, raporty kampanii (otwarcia i kliknięcia) oraz klientów i zamówienia podłączonego sklepu.',
+  'Usuń trwale to, co znajdziesz. Archiwizacja nie wystarcza, bo zostawia dane osoby.',
+  'Zapisz, co i kiedy sprawdzono. Jeśli nie masz podłączonego sklepu, osoba odpowiedzialna może to raz zatwierdzić w retentionApprovals.',
+];
+
 export const mailchimpCapabilities: PluginCapabilities = {
   version: 1,
   labelPl: 'Mailchimp',
@@ -58,6 +65,12 @@ export const mailchimpCapabilities: PluginCapabilities = {
             'Dokumentacja nie mówi, czy wyszukiwanie ich znajduje. Archiwizacja zostawia dane osoby, więc sprawdź zarchiwizowane kontakty w panelu.',
         },
         erase: { api: 'unknown', implemented: false, verified: 'none' },
+        manual: {
+          api: 'unknown',
+          implemented: true,
+          verified: 'mock',
+          stepsPl: IN_PANEL_PL,
+        },
       },
     },
     {
@@ -67,9 +80,10 @@ export const mailchimpCapabilities: PluginCapabilities = {
         search: { api: 'unknown', implemented: false, verified: 'none' },
         manual: {
           api: 'unknown',
-          implemented: false,
-          verified: 'none',
+          implemented: true,
+          verified: 'mock',
           notePl: 'Dane o otwarciach i kliknięciach sprawdź w panelu.',
+          stepsPl: IN_PANEL_PL,
         },
       },
     },
@@ -79,6 +93,12 @@ export const mailchimpCapabilities: PluginCapabilities = {
       operations: {
         search: { api: 'unknown', implemented: false, verified: 'none' },
         erase: { api: 'unknown', implemented: false, verified: 'none' },
+        manual: {
+          api: 'unknown',
+          implemented: true,
+          verified: 'mock',
+          stepsPl: IN_PANEL_PL,
+        },
       },
     },
     {

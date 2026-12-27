@@ -25,7 +25,8 @@ export const fakturowniaDeclared: PluginCapabilities = {
           api: 'documented',
           implemented: true,
           verified: 'mock',
-          notePl: 'Po numerze klienta ze sklepu (external_id) albo po e-mailu.',
+          notePl:
+            'Po numerze klienta ze sklepu (external_id) albo po e-mailu. Gdy wyszukiwanie nikogo nie znajdzie, Stonekeep nie twierdzi, że karty nie ma: na prawdziwym koncie próbnym (2026-12-27) sam program nie znalazł kart, które tam były.',
         },
         export: { api: 'documented', implemented: true, verified: 'mock' },
         erase: {
@@ -123,6 +124,16 @@ export const fakturowniaDeclared: PluginCapabilities = {
       labelPl: 'Wydatki i dokumenty magazynowe',
       operations: {
         search: { api: 'documented', implemented: false, verified: 'none' },
+        manual: {
+          api: 'documented',
+          implemented: true,
+          verified: 'mock',
+          stepsPl: [
+            'Wyszukaj w panelu Fakturowni nazwisko, NIP albo adres e-mail tej osoby w zakładkach Wydatki i Magazyn. Osoba może tam być dostawcą albo odbiorcą.',
+            'Dokumenty księgowe zostają na podstawie przepisów podatkowych. Okres i podstawę zatwierdza administrator danych w retentionApprovals.',
+            'Zapisz, co i kiedy sprawdzono.',
+          ],
+        },
       },
     },
   ],
@@ -150,6 +161,7 @@ export const fakturowniaDeclared: PluginCapabilities = {
     { url: 'https://dziennikustaw.gov.pl/D2025000077501.pdf', checkedOn: '2026-12-19' },
   ],
   limitsPl: [
+    'UWAGA: 27 grudnia 2026 sam program działał na prawdziwym koncie próbnym i nie znalazł wymyślonych klientów, którzy tam byli. Wysłał po dwa zapytania o listę klientów, niczego nie zmienił i nie zgłosił błędu. Przyczyna nie jest ustalona: tamto uruchomienie nie zapisało, co odpowiedziała usługa. Od tej wersji Stonekeep czyta numer ze sklepu także na karcie znalezionej po adresie e-mail, a gdy wyszukiwanie po numerze nikogo nie znajdzie, pisze „nie wiadomo”, a nie „nie znaleziono”. Dopóki kolejne uruchomienie na prawdziwym koncie nie pokaże, że program znajduje karty, traktuj wynik „nie znaleziono” z Fakturowni jako niepewny i sprawdź osobę w panelu.',
     'Dokumentacja nie pokazuje treści odpowiedzi 404 dla karty, której nie ma. Po usunięciu karty Stonekeep czyta ją jeszcze raz i szuka jej na liście: usunięcie liczy się tylko wtedy, gdy lista jej nie zawiera, a odpowiedź 404 jest odpowiedzią API w JSON. Strona serwera pośredniczącego, pusta odpowiedź 404 albo 404 na samo usunięcie kończą się wynikiem „nie wiadomo”.',
     'Na prawdziwym koncie próbnym (2026-12-27) osobne sprawdzenie, a nie sam program, potwierdziło założenia dotyczące klientów: wyszukanie po całym adresie e-mail i po numerze, zmianę karty oraz usunięcie karty bez faktur (odpowiedź 200, a potem 404). Tego samego dnia sprawdzono tam założenia o fakturach, tylko na fakturach proforma: lista faktur klienta, brak wyszukiwania po adresie nabywcy, faktura bez zmian po wyczyszczeniu karty. Po usunięciu klienta przez API jego proforma została z danymi nabywcy, bez karty. Zwykłej faktury VAT, wysyłki e-mailem i KSeF nie sprawdzano. Czy na takim koncie działał też sam program, mówi stan w tabeli.',
     'Dokumentacja podaje tylko błąd 422 (odrzucona zmiana). Nie podaje limitów zapytań, odpowiedzi 401, 404 i 429 ani treści odpowiedzi na usunięcie. Stonekeep czeka po odpowiedzi 429 i czyta wynik jeszcze raz.',

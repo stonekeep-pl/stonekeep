@@ -33,6 +33,9 @@ import {
   whyPl,
   type Candidate,
   type Whose,
+  beyond,
+  everyPlace,
+  without,
 } from './shared.js';
 
 /**
@@ -82,6 +85,12 @@ function mailchimpErrorCode(body: unknown): string | undefined {
   // Titles are short machine-ish strings ("Resource Not Found"); keep only code-like values.
   return safeCode(typeof b.title === 'string' ? b.title.replace(/\s+/g, '_') : b.status);
 }
+
+/**
+ * Where Mailchimp may keep data of hers and the program does not look: archived contacts, the
+ * reports of campaigns, and the customers and orders of a connected shop.
+ */
+const STAYING = ['archived_contact', 'campaign_report', 'ecommerce_customer'] as const;
 
 class MailchimpConnector implements SaasConnector {
   readonly type = 'mailchimp';
@@ -235,12 +244,8 @@ class MailchimpConnector implements SaasConnector {
         steps: [],
         retained: [],
         coverage: [
-          {
-            resource: 'subscriber',
-            state: 'missing_identifier',
-            reason: 'identifier_not_available',
-            count: null,
-          },
+          ...['subscriber', 'other_audience'].map(without('no_identifier', dryRun)),
+          ...STAYING.map(beyond),
         ],
         note: 'brak adresu e-mail tej osoby',
       };
@@ -329,7 +334,7 @@ class MailchimpConnector implements SaasConnector {
       status: 'succeeded',
       steps: [{ action: 'delete', resource: 'subscriber', count: deleted }],
       retained: [],
-      coverage,
+      coverage: everyPlace(coverage, STAYING.map(beyond)),
       ...(found.undecided > 0
         ? {
             note: `nie wiadomo, czy subskrybent z tym adresem to ta osoba${whyPl(found)}; nikogo nie usunięto${decidedPl(found.decided)}`,

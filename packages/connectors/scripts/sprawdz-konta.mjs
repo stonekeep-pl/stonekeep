@@ -196,6 +196,8 @@ const DOES = {
     'invoice.search': 'policzenie faktur klienta, które zostają',
     'invoice.export': 'kopia faktury z pozycjami',
     'invoice_not_linked.manual': 'ostrzeżenie o fakturach, do których nie prowadzi żadna karta',
+    'cost_invoice.manual':
+      'przypomnienie o wydatkach i dokumentach magazynowych, których program nie sprawdza',
   },
   baselinker: {
     'order.search': 'wyszukanie zamówień po adresie e-mail',

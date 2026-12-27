@@ -79,7 +79,7 @@ describe('what a result file proves', () => {
         ...['client_contact.search', 'invoice.export', 'invoice.search'],
         ...['invoice_not_linked.manual', 'other_client.search'],
       ],
-      nothing: [],
+      nothing: ['cost_invoice.manual'],
     });
   });
 
@@ -233,6 +233,46 @@ describe('what a recorded run changes in a declaration', () => {
     );
     for (const [provider, recorded] of Object.entries(CONNECTOR_RUNS))
       expect(recorded?.on, provider).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+});
+
+// The owner's run of 2026-12-27 in invented form: a trial account, everything cleaned up, and the
+// connector did something else in ten of eleven operations. Nothing of it may raise `verified`.
+describe('a run in which the connector did not do what it should', () => {
+  const OPERATIONS = [
+    ...['client_card.search', 'client_card.export', 'client_card.erase', 'client_card.confirm'],
+    ...['client_contact.search', 'client_contact.erase', 'client_contact.confirm'],
+    ...['other_client.search', 'invoice.search', 'invoice.export'],
+  ];
+  const result = {
+    ...{ version: 1, provider: 'fakturownia', date: '2026-12-27', checked: true },
+    ...{ host: 'przyklad-test.fakturownia.pl', cleanedUp: true },
+    assumptions: [
+      { id: 'host', result: 'seen' },
+      { id: 'auth', result: 'seen', note: 'HTTP 200' },
+      { id: 'client_search', result: 'seen', note: 'HTTP 200' },
+    ],
+    connector: [
+      ...OPERATIONS.map((o) => ({
+        ...{ resource: o.split('.')[0], operation: o.split('.')[1] },
+        ...{ result: 'differs', on: o === 'invoice.search' ? 'nothing' : 'record' },
+      })),
+      { resource: 'invoice_not_linked', operation: 'manual', result: 'seen', on: 'record' },
+    ],
+  };
+
+  it('is refused, although one operation was seen and the account was left clean', () => {
+    expect(() => connectorRunFrom(result)).toThrow(
+      'not a result that can be recorded: the connector did something else than expected',
+    );
+  });
+
+  it('is refused also when only one operation differs', () => {
+    const [first, ...rest] = result.connector;
+    const connector = [first, ...rest.map((o) => ({ ...o, result: 'seen' }))];
+    expect(() => connectorRunFrom({ ...result, connector })).toThrow(
+      'something else than expected',
+    );
   });
 });
 

@@ -15,7 +15,7 @@ import {
   type SaasPlugin,
   type SubjectIdentity,
 } from '../types.js';
-import { TEST_DATA, sandboxStaysSandbox, saysError } from './shared.js';
+import { TEST_DATA, sandboxStaysSandbox, saysError, without } from './shared.js';
 
 const HOSTS = { production: 'https://secure.payu.com', sandbox: 'https://secure.snd.payu.com' };
 
@@ -125,6 +125,9 @@ function unknownTokenLists(body: unknown): { field: string; count: number | null
     return [{ field, count: Array.isArray(value) ? value.length : null }];
   });
 }
+
+/** Every kind of stored token that a result names. */
+const TOKEN_LISTS = ['card_token', 'blik_token', 'pex_token', 'other_token'] as const;
 
 const notMeasured = (resource: string, count: number | null): ResourceCoverage => ({
   resource,
@@ -241,13 +244,9 @@ class PayuConnector implements SaasConnector {
         steps: [],
         retained: [],
         coverage: [
-          ...['card_token', 'blik_token'].map((resource): ResourceCoverage => ({
-            resource,
-            state: 'missing_identifier',
-            reason: 'identifier_not_available',
-            count: null,
-          })),
+          ...TOKEN_LISTS.map(without('no_identifier', dryRun)),
           ORDER_COVERAGE,
+          ...(this.environment === 'sandbox' ? [TEST_DATA] : []),
         ],
         note: 'PayU wymaga adresu e-mail i extCustomerId tej osoby',
       };
@@ -311,11 +310,21 @@ class PayuConnector implements SaasConnector {
         reason: 'not_supported_by_api',
         count: pex.count,
       });
-    else if (!pex.recognised && cards.recognised) coverage.push(notMeasured('pex_token', null));
+    else
+      coverage.push(
+        pex.recognised ? coverageOfFound('pex_token', 0, dryRun) : notMeasured('pex_token', null),
+      );
     const strangeCount = strange.every((s) => s.count !== null)
       ? strange.reduce((n, s) => n + (s.count ?? 0), 0)
       : null;
-    if (strange.length > 0) coverage.push(notMeasured('other_token', strangeCount));
+    // The answer was read anyway: without a further list in it there is nothing of that kind.
+    coverage.push(
+      strange.length > 0
+        ? notMeasured('other_token', strangeCount)
+        : cards.recognised
+          ? coverageOfFound('other_token', 0, dryRun)
+          : notMeasured('other_token', null),
+    );
     coverage.push(ORDER_COVERAGE);
     if (this.environment === 'sandbox') coverage.push(TEST_DATA);
     return {

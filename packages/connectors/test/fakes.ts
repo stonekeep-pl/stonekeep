@@ -106,6 +106,8 @@ export class FakeStripe extends FakeApi {
   paymentMethods: { id: string; customer: string | null; billing_details: { email: string } }[] =
     [];
   taxIds: { id: string; customer: string; value: string }[] = [];
+  /** Cards, bank accounts and sources saved the older way: a list of their own at the real Stripe. */
+  sources: { id: string; object: string; customer: string }[] = [];
   subscriptions: { id: string; customer: string; status: string }[] = [];
   charges: { id: string; customer: string; payment_intent: string | null }[] = [];
   paymentIntents: { id: string; customer: string }[] = [];
@@ -221,6 +223,16 @@ export class FakeStripe extends FakeApi {
         return HttpResponse.json(
           FakeStripe.list(
             this.paymentMethods.filter((p) => p.customer === params.id),
+            g.url,
+          ),
+        );
+      }),
+      http.get(`${b}/v1/customers/:id/sources`, async ({ request, params }) => {
+        const g = await guard(request);
+        if (g.res) return g.res;
+        return HttpResponse.json(
+          FakeStripe.list(
+            this.sources.filter((p) => p.customer === params.id),
             g.url,
           ),
         );

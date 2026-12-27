@@ -1309,6 +1309,54 @@ export function describePluginContract(o: ContractOptions): void {
           expect(problems.join('\n'), 'declaration and code disagree').toBe('');
         },
       );
+
+      // A place that the declaration names and a result does not would let a request read as
+      // finished while data of hers may stay there. On an error the plugin throws and the whole
+      // connector is one open row (`*`), so there is no result to look at.
+      check(
+        'caps.every_place',
+        'every declared resource stands in every result: trial, real, nobody, no identifier',
+        async () => {
+          const caps = o.plugin.capabilities;
+          if (!caps)
+            throw new Error(`plugin "${type}" has no \`capabilities\` (see caps.declared)`);
+          const cases: [string, RunOptions][] = [
+            ['real run', {}],
+            ['trial run', { dryRun: true }],
+            ['no identifier', { identity: {} }],
+            ['no identifier, trial run', { identity: {}, dryRun: true }],
+          ];
+          if (o.absent) {
+            cases.push(['unknown person', { identity: o.absent.identity }]);
+            cases.push([
+              'unknown person, trial run',
+              { identity: o.absent.identity, dryRun: true },
+            ]);
+          }
+          if (o.ambiguous)
+            cases.push([
+              'several records',
+              { fake: o.ambiguous.fake(), identity: o.ambiguous.identity },
+            ]);
+          for (const [i, x] of (o.extraRuns ?? []).entries())
+            cases.push([`extra run ${i + 1}`, { fake: x.fake(), identity: x.identity }]);
+          const problems: string[] = [];
+          let looked = 0;
+          for (const [name, options] of cases) {
+            const run = await execute(options);
+            for (const result of run.results) {
+              if (!result.ok || !result.outcome) continue;
+              looked++;
+              const named = new Set((result.outcome.coverage ?? []).map((c) => c.resource));
+              if (named.has('*')) continue;
+              for (const r of caps.resources)
+                if (!named.has(r.resource)) problems.push(`${name}: ${r.resource} is not named`);
+            }
+          }
+          expect(looked, 'no result was looked at').toBeGreaterThan(0);
+          expect(problems, 'a declared place is missing in a result').toEqual([]);
+        },
+      );
     });
 
     describe('copy for the person', () => {
