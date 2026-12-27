@@ -86,6 +86,8 @@ export interface MongoFindResult {
 /** The documents themselves, for a copy. Never printed. */
 export interface MongoFound {
   result: MongoFindResult;
+  /** What the server said of itself, where the caller read it. A copy names it when it is not the checked one. */
+  serverVersion?: string;
   hers: Map<string, Doc[]>;
   shared: Map<string, Doc[]>;
 }

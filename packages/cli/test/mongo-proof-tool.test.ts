@@ -1,6 +1,6 @@
 /**
- * `tools/mongo-proof/run.mjs`, the script for the first run against a real MongoDB server. No server was at
- * hand, so what is shown here is that the script itself works: it refuses an address that is not this
+ * `tools/mongo-proof/run.mjs`, the script for a run against a real MongoDB server. It ran on one on
+ * 2026-12-27 (`packages/docs/mongodb.md`); no server is asked here, so what is shown is that the script itself works: it refuses an address that is not this
  * computer, and, with the official driver against the local imitation of the protocol, it goes through
  * every one of its checks and cleans up after itself. The imitation says of itself that it is one, and the
  * script then ends with 3: nothing about a server was shown.
@@ -35,7 +35,7 @@ function runScript(
   });
 }
 
-describe('the script for the first run against a real server', () => {
+describe('the script for a run against a real server', () => {
   it('refuses an address that is not this computer before it loads anything, and does not repeat the address', async () => {
     for (const url of [
       `mongodb://root:${PASSWORD}@db.sklep.example.pl:27017/`,

@@ -40,7 +40,7 @@ import {
   type RequestDates,
 } from './request-dates.js';
 import { readRunNote } from './run-journal.js';
-import { MONGO_OPEN_PL, keptOpen, mongoOpen } from './mongo-open.js';
+import { MONGO_CHECKED_SHORT, MONGO_OPEN_PL, keptOpen, mongoOpen } from './mongo-open.js';
 import type { Io } from './index.js';
 
 const pad = (s: string, n: number): string => s.padEnd(n);
@@ -505,7 +505,7 @@ export function runRequestStatus(file: string, flags: StatusFlags, io: Io): numb
                 mongodb: {
                   covered: false,
                   deletion: 'by_administrator',
-                  checked: 'nie sprawdzono na prawdziwym serwerze',
+                  checked: MONGO_CHECKED_SHORT,
                 },
               }
             : {}),

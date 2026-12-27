@@ -91,27 +91,56 @@ export interface MongoDriver {
 /** Major versions of `mongodb` that are taken. Any other is refused before it is loaded. */
 export const WRITTEN_FOR = [6, 7, 8] as const;
 /**
- * The majors the tests were run with: the official driver over a socket, against a local imitation of the
- * wire protocol that is not a server. The others are written for from their documentation and never run.
+ * The majors that were run against a real server: 8.0.0, 7.10.1 and 6.22.0, each through the whole of
+ * `tools/mongo-proof/run.mjs` (34 checks). Other releases of a major were not run.
  */
-export const RUN_WITH = [8] as const;
+export const RUN_WITH = [6, 7, 8] as const;
 
 /**
- * The oldest Node.js each major runs on. That of 8 stands in the package itself (`engines` of 8.0.0);
- * those of 6 and 7 are from their documentation, and both are older than the Node.js Stonekeep needs.
+ * The one real server the adapter was run against, and the day. MongoDB 8.3.18 (image `mongo:8`), access
+ * control on, on a disposable machine with invented data; driver 8.0.0 on Node.js 24.22.3, drivers 7.10.1
+ * and 6.22.0 on Node.js 22.23.5. See `packages/docs/mongodb.md`.
+ */
+export const CHECKED_SERVER = '8.3.18';
+export const CHECKED_DATE = '2026-12-27';
+export const CHECKED_DRIVERS = ['8.0.0', '7.10.1', '6.22.0'] as const;
+
+/**
+ * The oldest Node.js each major runs on, as its own package says (`engines` of 6.0.0 and 6.22.0, of 7.0.0
+ * and 7.10.1, of 8.0.0). The run on the server does not show a minimum: 6.22.0 and 7.10.1 ran on Node.js
+ * 22.23.5, 8.0.0 on 24.22.3.
  */
 const NODE_FOR: Readonly<Record<number, string>> = { 6: '16.20.1', 7: '20.19.0', 8: '22.24.0' };
 
-const list = (items: readonly number[]): string =>
+const list = (items: readonly (number | string)[]): string =>
   items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} i ${String(items.at(-1))}`;
-const notRun = WRITTEN_FOR.filter((v) => !RUN_WITH.some((r) => r === v));
 
-/** True of every major: no MongoDB server was ever asked. */
-export const NOT_CHECKED = 'nie sprawdzono na prawdziwym serwerze';
+const day = CHECKED_DATE.split('-').reverse().join('.');
+/** What no run has shown. It stands beside every sentence that says what was checked. */
+const OPEN_PL =
+  'innych wersji serwera, zestawu replik z kilku węzłów, przełączenia na inny węzeł po awarii, shardingu, adresów mongodb+srv ani usługi Atlas';
+
+/** The short form, for a place that is about something else (`request-status`). */
+export const CHECKED_SHORT = `odczyt sprawdzono na prawdziwym serwerze MongoDB ${CHECKED_SERVER} (${day})`;
 /** What was checked and what was not, exactly. The field `checked` of every JSON and of the manifest. */
-export const CHECKED = `${NOT_CHECKED}; sprawdzono z oficjalnym sterownikiem mongodb ${list(RUN_WITH)} na lokalnej imitacji protokołu, a wersji ${list(notRun)} sterownika nie uruchomiono`;
+export const CHECKED = `${CHECKED_SHORT} ze sterownikami mongodb ${list(CHECKED_DRIVERS)}; nie sprawdzono ${OPEN_PL}`;
 /** In every output of the adapter. */
-export const NOT_CHECKED_PL = `Uwaga: tej części ${NOT_CHECKED} MongoDB. Testy przeszła z oficjalnym sterownikiem mongodb ${list(RUN_WITH)} na lokalnej imitacji protokołu, która serwerem nie jest, a wersji ${list(notRun)} sterownika nie uruchomiono, więc pierwszy wynik porównaj ręcznie z bazą.`;
+export const CHECKED_PL = `Uwaga: tę część sprawdzono na jednym prawdziwym serwerze, MongoDB ${CHECKED_SERVER} (${day}), ze sterownikami mongodb ${list(CHECKED_DRIVERS)}. Nie sprawdzono ${OPEN_PL}, więc tam pierwszy wynik porównaj ręcznie z bazą.`;
+
+/**
+ * For a server that says another version than the one checked: one sentence more. Nothing where the
+ * version is the checked one, and nothing where the server did not say it (a login may be refused
+ * `buildInfo`); the sentence in every output names the checked version anyway.
+ */
+export const otherServerPl = (version: string | undefined): string | undefined =>
+  version === undefined || version === CHECKED_SERVER
+    ? undefined
+    : `Ten serwer podaje wersję ${version}, a sprawdzono tylko ${CHECKED_SERVER}.`;
+/** `checked` of one result: `CHECKED`, and what `otherServerPl` says of this server. */
+export const checkedFor = (version: string | undefined): string => {
+  const other = otherServerPl(version);
+  return other === undefined ? CHECKED : `${CHECKED}. ${other}`;
+};
 
 const parts = (version: string): number[] => version.split('.').map((n) => Number.parseInt(n, 10));
 /** Is Node.js `node` at least `least`? Both as `22.24.0`. */
@@ -142,7 +171,7 @@ export class MissingMongoDriverError extends StonekeepError {
     super(
       'CONFIG',
       found === undefined
-        ? `Brakuje pakietu mongodb. Niczego nie odczytano. Stonekeep nie pobiera go sam, bo potrzebuje go tylko polecenie „stonekeep mongo”. Zainstaluj go w projekcie: ${install}, potem uruchom to samo polecenie jeszcze raz. Adapter napisano dla wersji ${versions} sterownika (${needs}) i ${NOT_CHECKED}.`
+        ? `Brakuje pakietu mongodb. Niczego nie odczytano. Stonekeep nie pobiera go sam, bo potrzebuje go tylko polecenie „stonekeep mongo”. Zainstaluj go w projekcie: ${install}, potem uruchom to samo polecenie jeszcze raz. Adapter napisano dla wersji ${versions} sterownika (${needs}).`
         : nodeNeeded !== undefined
           ? `W projekcie jest mongodb ${found}, które wymaga Node.js ${nodeNeeded} lub nowszego, a tu działa Node.js ${node}. Niczego nie odczytano. Uruchom Stonekeep na nowszym Node.js albo zainstaluj starszy sterownik: ${install}.`
           : `W projekcie jest mongodb ${found}, a adapter napisano dla wersji ${versions} sterownika. Niczego nie odczytano. Zainstaluj jedną z nich: ${install}.`,
