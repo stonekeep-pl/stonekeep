@@ -17,7 +17,17 @@ import {
 } from '../../src/engine/index.js';
 import { PROOF, SqliteConnector, WRITES_REFUSED } from '../../src/engine/sqlite.js';
 import { CONNECTOR_YAML, loadFixture, sql, startHarness, type PgHarness } from './harness.js';
-import { connector, count, DRIVERS, newFile, open, query, shopSql } from './sqlite-harness.js';
+import {
+  connector,
+  count,
+  DRIVERS,
+  newFile,
+  open,
+  otherProcess,
+  otherProcessOnce,
+  query,
+  shopSql,
+} from './sqlite-harness.js';
 
 const ctx = loadEngineContext(CONNECTOR_YAML);
 
@@ -257,10 +267,10 @@ describe.each(DRIVERS)('SQLite write path on %s (behind the refusal)', (driver) 
       const file = newFile(SKLEP);
       expect(query(file, 'PRAGMA journal_mode')).toEqual([{ journal_mode: 'delete' }]);
       const before = snapshot(file);
-      const reader = open(file);
+      const reader = await otherProcess(file);
       try {
-        reader.exec('BEGIN');
-        reader.all('SELECT count(*) FROM klienci');
+        await reader.exec('BEGIN');
+        await reader.all('SELECT count(*) FROM klienci');
         const options = {
           ...sklep(),
           config: (c: ReturnType<typeof parseConnectorConfig>['config']) => ({
@@ -273,9 +283,9 @@ describe.each(DRIVERS)('SQLite write path on %s (behind the refusal)', (driver) 
         expect(Date.now() - started).toBeLessThan(15_000);
         expect(f.text).toMatch(/SQLITE_BUSY/);
         expect(f.text).not.toMatch(/CommitUnknown|may or may not/i);
-        reader.exec('ROLLBACK');
+        await reader.exec('ROLLBACK');
       } finally {
-        reader.close();
+        await reader.close();
       }
       expect(snapshot(file)).toEqual(before);
       expect(existsSync(`${file}-journal`)).toBe(false);
@@ -406,19 +416,19 @@ describe.each(DRIVERS)('SQLite write path on %s (behind the refusal)', (driver) 
     // and a reader whose picture changes under it.
     it('a reader that holds its picture of the file keeps it; everybody after the COMMIT sees her gone', async () => {
       const file = walFile();
-      const reader = open(file);
+      const reader = await otherProcess(file);
       try {
-        reader.exec('PRAGMA wal_autocheckpoint = 0; BEGIN');
-        expect(reader.all('SELECT count(*) AS n FROM klienci')).toEqual([{ n: 3 }]);
+        await reader.exec('PRAGMA wal_autocheckpoint = 0; BEGIN');
+        expect(await reader.all('SELECT count(*) AS n FROM klienci')).toEqual([{ n: 3 }]);
         const done = await apply(file, '7');
         expect(done.steps.find((s) => s.table === 'klienci')?.rows).toBe(1);
         // The reader is still inside its transaction: its picture is the old one.
-        expect(reader.all('SELECT count(*) AS n FROM klienci')).toEqual([{ n: 3 }]);
+        expect(await reader.all('SELECT count(*) AS n FROM klienci')).toEqual([{ n: 3 }]);
         expect(count(file, 'klienci')).toBe(2);
-        reader.exec('COMMIT');
-        expect(reader.all('SELECT count(*) AS n FROM klienci')).toEqual([{ n: 2 }]);
+        await reader.exec('COMMIT');
+        expect(await reader.all('SELECT count(*) AS n FROM klienci')).toEqual([{ n: 2 }]);
       } finally {
-        reader.close();
+        await reader.close();
       }
       sound(file);
     });
@@ -427,11 +437,11 @@ describe.each(DRIVERS)('SQLite write path on %s (behind the refusal)', (driver) 
     // committed deletion her e-mail is still in the bytes of the file, until a checkpoint and VACUUM.
     it('a deleted row is still in the bytes of the file until a checkpoint and VACUUM, and the test says so', async () => {
       const file = walFile();
-      const holder = open(file);
+      const holder = await otherProcess(file);
       try {
         // Somebody keeps the file open, as an application does: no checkpoint happens by itself.
-        holder.exec('PRAGMA wal_autocheckpoint = 0');
-        holder.all('SELECT 1 FROM klienci');
+        await holder.exec('PRAGMA wal_autocheckpoint = 0');
+        await holder.all('SELECT 1 FROM klienci');
         await apply(file, '7');
         expect(count(file, 'klienci', 'id = 7')).toBe(0);
         const bytes = (): string =>
@@ -441,12 +451,12 @@ describe.each(DRIVERS)('SQLite write path on %s (behind the refusal)', (driver) 
           ]).toString('latin1');
         expect(statSync(`${file}-wal`).size).toBeGreaterThan(0);
         expect(bytes()).toContain('bogna.lis@poczta-wymyslona.example');
-        holder.exec('PRAGMA wal_checkpoint(TRUNCATE)');
-        holder.exec('VACUUM');
-        holder.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+        await holder.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+        await holder.exec('VACUUM');
+        await holder.exec('PRAGMA wal_checkpoint(TRUNCATE)');
         expect(bytes()).not.toContain('bogna.lis@poczta-wymyslona.example');
       } finally {
-        holder.close();
+        await holder.close();
       }
     });
   });
@@ -680,18 +690,18 @@ describe.each(DRIVERS)('SQLite write path on %s (behind the refusal)', (driver) 
     it('a second connection that is writing: SQLITE_BUSY after our time limit, and nothing changed', async () => {
       const file = newFile(SKLEP);
       const before = snapshot(file);
-      const writer = open(file);
+      const writer = await otherProcess(file);
       try {
-        writer.exec('BEGIN IMMEDIATE');
+        await writer.exec('BEGIN IMMEDIATE');
         const started = Date.now();
         const f = await failure(apply(file, '7', 'delete', quick));
         const took = Date.now() - started;
         expect(f.text).toMatch(/SQLITE_BUSY/);
         expect(took).toBeGreaterThanOrEqual(300);
         expect(took).toBeLessThan(20_000);
-        writer.exec('ROLLBACK');
+        await writer.exec('ROLLBACK');
       } finally {
-        writer.close();
+        await writer.close();
       }
       expect(snapshot(file)).toEqual(before);
     });
@@ -740,15 +750,13 @@ describe.each(DRIVERS)('SQLite write path on %s (behind the refusal)', (driver) 
       let tried = false;
       await apply(file, '7', 'delete', sklep(), {
         confirm: () => {
-          const other = open(file);
-          try {
-            expect(() => {
-              other.exec("INSERT INTO adresy (id, klient_id, ulica) VALUES (60, 7, 'ul. Nowa 1')");
-            }).toThrow(/locked|busy/i);
-            tried = true;
-          } finally {
-            other.close();
-          }
+          // Another process, while this one stands inside its transaction.
+          const other = otherProcessOnce(
+            file,
+            "INSERT INTO adresy (id, klient_id, ulica) VALUES (60, 7, 'ul. Nowa 1')",
+          );
+          expect(other.error).toMatch(/locked|busy/i);
+          tried = true;
           return [];
         },
       });

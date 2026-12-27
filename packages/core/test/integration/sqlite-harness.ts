@@ -2,10 +2,13 @@
  * SQLite files for the integration tests, with invented data only. Each file is made in a folder of its own
  * and goes with its test. Every suite runs on both drivers: the module of Node.js and `better-sqlite3`.
  */
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
 import { onTestFinished } from 'vitest';
 import type { ConnectorConfig } from '../../src/engine/config.js';
 import { loadEngineContext, parseConnectorConfig } from '../../src/engine/index.js';
@@ -50,6 +53,61 @@ export function open(path: string, options: { timeout?: number } = {}): Plain {
       db.close();
     },
   };
+}
+
+const OTHER = fileURLToPath(new URL('./sqlite-other-process.mjs', import.meta.url));
+
+/**
+ * The same file open in ANOTHER process, as the application of the shop has it. A second connection inside the
+ * process of the test proves nothing about locks: with `better-sqlite3` there are two SQLite libraries in one
+ * process then, and on Linux and macOS a lock belongs to the process, so they do not see each other's.
+ */
+export interface OtherProcess {
+  exec: (sql: string) => Promise<void>;
+  all: <T = Record<string, unknown>>(sql: string) => Promise<T[]>;
+  close: () => Promise<void>;
+}
+interface Answer {
+  ready?: true;
+  rows?: unknown[];
+  error?: string;
+}
+export async function otherProcess(path: string): Promise<OtherProcess> {
+  const child = spawn(process.execPath, [OTHER, path], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  const answer = async (): Promise<Answer> => {
+    const next = await lines.next();
+    if (next.done === true) throw new Error('the other process ended early');
+    return JSON.parse(next.value) as Answer;
+  };
+  const ask = async (sql: string, rows: boolean): Promise<unknown[]> => {
+    child.stdin.write(`${JSON.stringify({ sql, rows })}\n`);
+    const said = await answer();
+    if (said.error !== undefined) throw new Error(said.error);
+    return said.rows ?? [];
+  };
+  let closed = false;
+  const close = async (): Promise<void> => {
+    if (closed) return;
+    closed = true;
+    const ended = new Promise((resolve) => child.once('exit', resolve));
+    child.stdin.end(`${JSON.stringify({ end: true })}\n`);
+    await ended;
+  };
+  onTestFinished(close);
+  if ((await answer()).ready !== true) throw new Error('the other process did not open the file');
+  return {
+    exec: async (sql) => {
+      await ask(sql, false);
+    },
+    all: async <T>(sql: string) => (await ask(sql, true)) as T[],
+    close,
+  };
+}
+/** One statement of another process, while this one waits: what it answered, an error as text. */
+export function otherProcessOnce(path: string, sql: string): { error?: string } {
+  const done = spawnSync(process.execPath, [OTHER, path, sql], { encoding: 'utf8' });
+  return JSON.parse(done.stdout.trim()) as { error?: string };
 }
 
 /** A new file with this SQL in it. The folder goes when the test ends. */
