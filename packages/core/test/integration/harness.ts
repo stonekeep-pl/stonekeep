@@ -230,6 +230,12 @@ export async function loadSchema(url: string): Promise<void> {
   await sql(url, SCHEMA_SQL);
 }
 
+/** The name the server gives, which `--database` has to repeat. PGlite calls every database so, whatever the address says. */
+export const databaseIn = (url: string): string => {
+  const name = decodeURIComponent(new URL(url).pathname.slice(1));
+  return name === 'postgres' ? 'template1' : name;
+};
+
 /** `accounts: false`: nobody has an account at Stripe or Auth0, so a request can close without them. */
 export async function loadFixture(url: string, given: { accounts?: false } = {}): Promise<void> {
   await sql(url, SCHEMA_SQL);

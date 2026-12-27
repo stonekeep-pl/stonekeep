@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll } from 'vitest';
 import { sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
-import { main, type Io } from '../src/index.js';
+import type { Io } from '../src/index.js';
+import { main } from './agreed.js';
 
 export const TWO = `CREATE TABLE klienci (id int PRIMARY KEY, email text); INSERT INTO klienci VALUES (1,'ola@sklep.test'),(2,'jan@sklep.test');`;
 export const ORDERS = `${TWO} CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int, kwota int); INSERT INTO zamowienia VALUES (1,1,10),(2,1,20),(3,2,30);`;

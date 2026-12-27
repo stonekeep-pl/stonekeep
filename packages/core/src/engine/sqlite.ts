@@ -16,7 +16,7 @@ import {
   realpathSync,
   statSync,
 } from 'node:fs';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type pg from 'pg';
 import { CommitUnknownError, StonekeepError } from '../errors.js';
@@ -47,6 +47,7 @@ import { eventsThatReach } from './sqlite-triggers.js';
 import { defineFunctions, FUNCTIONS, render } from './sqlite-sql.js';
 import {
   CONFIRMED_BY_RUN,
+  type DatabaseTarget,
   type ErasureCheck,
   type ScopeFinding,
   type UncoveredTable,
@@ -370,6 +371,11 @@ export class SqliteConnector extends PostgresConnector {
   /** Results and reports name the database: a person reads "SQLite" and not the id of the connector. */
   override get server(): 'sqlite' {
     return 'sqlite';
+  }
+
+  protected override targetOf(): Promise<DatabaseTarget> {
+    const database = basename(sqlitePath(this.url));
+    return Promise.resolve({ server: 'sqlite', host: null, port: null, database, user: null });
   }
 
   /** The file, checked before anything is opened: it is there, and it is a file. */

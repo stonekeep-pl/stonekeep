@@ -11,7 +11,8 @@ import {
   startHarness,
   type PgHarness,
 } from '../../core/test/integration/harness.js';
-import { EXIT_ERROR, EXIT_OK, main, type Io } from '../src/index.js';
+import { EXIT_ERROR, EXIT_OK, type Io } from '../src/index.js';
+import { main } from './agreed.js';
 import { notCarriedOut } from './carried-out.js';
 import { needsPlan, planned } from './planned.js';
 

@@ -7,7 +7,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
-import { main, type Io } from '../src/index.js';
+import type { Io } from '../src/index.js';
+import { main } from './agreed.js';
 
 let harness: PgHarness;
 let url: string;

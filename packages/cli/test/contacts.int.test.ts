@@ -24,7 +24,8 @@ import {
   contact,
 } from '../../connectors/test/polish-fakes.js';
 import { identityHint } from '../src/identity-hint.js';
-import { main, type Io } from '../src/index.js';
+import type { Io } from '../src/index.js';
+import { main } from './agreed.js';
 import { RECORDS_FILENAME } from '../src/records-file.js';
 import { needsPlan, planned } from './planned.js';
 

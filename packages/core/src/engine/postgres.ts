@@ -102,6 +102,7 @@ import type {
   DeleteOptions,
   DeleteResult,
   ErasureCheck,
+  DatabaseTarget,
   DiscoveryResult,
   EngineLogger,
   ExportOptions,
@@ -439,7 +440,29 @@ export class PostgresConnector implements Connector {
   private place: string | undefined;
 
   private async remember(client: pg.Client): Promise<void> {
+    this.where ??= await this.targetOf(client);
     this.place ??= (await this.serverMark(client)) ?? this.address();
+  }
+
+  private where: DatabaseTarget | undefined;
+  /** Which database this is, for the eyes of a person. Known after `identify()`; missing when it did not answer. */
+  get target(): DatabaseTarget | undefined {
+    return this.where;
+  }
+  protected async targetOf(client: pg.Client): Promise<DatabaseTarget> {
+    const r = await client.query<{ d: string; u: string }>(
+      'SELECT current_database()::text AS d, current_user::text AS u',
+    );
+    const database = r.rows[0]?.d ?? '';
+    const inAddress = client.database;
+    return {
+      server: 'postgresql',
+      host: client.host,
+      port: client.port,
+      database,
+      ...(inAddress !== undefined && inAddress !== database ? { inAddress } : {}),
+      user: r.rows[0]?.u ?? null,
+    };
   }
 
   private address(): string {
@@ -449,7 +472,7 @@ export class PostgresConnector implements Connector {
 
   /** Before `finishCode`. A server that does not answer is told by its address; the run reports the rest. */
   async identify(): Promise<void> {
-    if (this.place !== undefined) return;
+    if (this.place !== undefined && this.where !== undefined) return;
     try {
       await this.withClient('subject key', rawTypes, (client) => this.remember(client));
     } catch {

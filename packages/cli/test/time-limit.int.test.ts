@@ -10,7 +10,8 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
 import { searchesIn, watching } from '../../core/test/integration/statements.js';
 import { printDecisions } from '../src/decisions.js';
-import { main, type Io } from '../src/index.js';
+import type { Io } from '../src/index.js';
+import { main } from './agreed.js';
 
 let harness: PgHarness;
 let url: string;

@@ -158,6 +158,11 @@ async function scenariusz({ work, stops, say, projekt, dane, zgoda, poPrzebiegu 
   ].flatMap((k) => ['--accept-account', k]);
   const raport = (name) => JSON.parse(readFileSync(join(work, name), 'utf8'));
   const system = (r, name) => r.connectors.find((c) => c.connector === name);
+  // What a person reads in the plan and says back: which database, and which services besides it.
+  const slowa = (p) => [
+    ...['--database', p.target.database, '--services'],
+    p.planned.filter((name) => name !== 'postgres' && name !== 'consent-ledger').join(','),
+  ];
 
   // Asked in a process started like the CLI. 192.0.2.1 is reserved for documentation (RFC 5737): nobody
   // is there, so even a broken guard reaches no service. This one is blocked on purpose, so it alone does
@@ -214,7 +219,10 @@ async function scenariusz({ work, stops, say, projekt, dane, zgoda, poPrzebiegu 
     system(pierwszyPlan, 'getresponse').coverage.some((c) => c.cause === 'several_records'),
     'plan mówi o dwóch kontaktach',
   );
-  await stonekeep(['delete', ...KTO, '--apply', '--plan', pierwszyPlan.plan.code], { kod: 5 });
+  await stonekeep(
+    ['delete', ...KTO, '--apply', '--plan', pierwszyPlan.plan.code, ...slowa(pierwszyPlan)],
+    { kod: 5 },
+  );
   await bezZmian('niejasny kontakt zatrzymuje wszystko, także bazę');
   krok('Adres ma w GetResponse dwa kontakty z różnymi imionami: Stonekeep nie zgaduje i staje', 5);
 
@@ -263,6 +271,7 @@ async function scenariusz({ work, stops, say, projekt, dane, zgoda, poPrzebiegu 
       '--apply',
       '--plan',
       plan.plan.code,
+      ...slowa(plan),
       '-o',
       'raport-1.json',
     ],
@@ -322,9 +331,10 @@ async function scenariusz({ work, stops, say, projekt, dane, zgoda, poPrzebiegu 
   const dokoncz = async (file, kodWyjscia, nr) => {
     const p = JSON.parse((await stonekeep(['delete', ...DALEJ, '--json'], { kod: 0 })).stdout);
     await zgoda(p.plan.code, nr);
-    await stonekeep(['delete', ...DALEJ, '--apply', '--plan', p.plan.code, '-o', file], {
-      kod: kodWyjscia,
-    });
+    await stonekeep(
+      ['delete', ...DALEJ, '--apply', '--plan', p.plan.code, ...slowa(p), '-o', file],
+      { kod: kodWyjscia },
+    );
     await poPrzebiegu(join(work, file), nr);
     return raport(file);
   };

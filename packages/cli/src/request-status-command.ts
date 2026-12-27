@@ -41,6 +41,7 @@ import {
   type RequestDates,
 } from './request-dates.js';
 import { copiesPl, searchedAtPl, succeededPl } from './after-run.js';
+import { targetPl } from './where.js';
 import { readRunNote } from './run-journal.js';
 import { MONGO_CHECKED_SHORT, MONGO_OPEN_PL, keptOpen, mongoOpen } from './mongo-open.js';
 import type { Io } from './index.js';
@@ -551,13 +552,9 @@ export function runRequestStatus(file: string, flags: StatusFlags, io: Io): numb
     const shown = mongoHere ? keptOpen(request) : request;
     const first = succeededPl(report, shown, true);
     if (first !== undefined) io.stdout(`${first}\n`);
-    printRequestAssessment(
-      shown,
-      io,
-      report.id,
-      '',
-      report.connectors,
-    );
+    const where = targetPl((report as { target?: unknown }).target);
+    if (where !== undefined) io.stdout(`${where}\n`);
+    printRequestAssessment(shown, io, report.id, '', report.connectors);
     printManualRoute(manualSteps, dates.receivedOn, io);
     if (manualSteps.length > 0) printDates(dates, dateProblems, manualSteps, today, io);
     if (mongoHere) io.stdout(`${MONGO_OPEN_PL}\n`);

@@ -12,7 +12,8 @@ import {
   type PgHarness,
 } from '../../core/test/integration/harness.js';
 import { FakeAuth0, FakeStripe } from '../../connectors/test/fakes.js';
-import { main, type Io } from '../src/index.js';
+import type { Io } from '../src/index.js';
+import { main } from './agreed.js';
 import { needsPlan, planned } from './planned.js';
 import { EXIT_PARTIAL } from '../src/engine-commands.js';
 import { notCarriedOut } from './carried-out.js';

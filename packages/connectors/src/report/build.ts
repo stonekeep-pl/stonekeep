@@ -1383,7 +1383,8 @@ function toScope(
   // columns belong to the technical side, and the reason in the config is free text. Tables that are
   // kept on purpose have their own lines already.
   for (const c of input.deletion?.report.connectors ?? []) {
-    const at = input.deletion?.report.dryRun === false ? searchTime(c.database?.searchedAt) : undefined;
+    const at =
+      input.deletion?.report.dryRun === false ? searchTime(c.database?.searchedAt) : undefined;
     if (at !== undefined && about.tied)
       notChecked.push(
         `${names.system(c.connector)}: zapisy późniejsze niż szukanie danych tej osoby (${at.day}, ${at.time}, przed zmianą)`,

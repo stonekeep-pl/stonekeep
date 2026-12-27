@@ -680,6 +680,19 @@ export interface UntriedValue {
   accept: string[];
 }
 
+/** The database as the server itself names it, and the address the driver connected to. Never a password. */
+export interface DatabaseTarget {
+  server: 'postgresql' | 'mysql' | 'mariadb' | 'sqlite';
+  /** `null` for an SQLite file. */
+  host: string | null;
+  port: number | null;
+  /** For SQLite the name of the file, without its folder. */
+  database: string;
+  /** The name in the address, where it is another one: a pooler may give a database a name of its own. */
+  inAddress?: string;
+  user: string | null;
+}
+
 export interface DeleteResult {
   notes?: RunNote[];
   /** As in `ExportResult`: the result says nothing about any other database of the server. */

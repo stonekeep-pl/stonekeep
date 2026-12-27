@@ -827,6 +827,18 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
 - Connectors no longer read every 404 as "gone", and an incomplete list stops the run before any write.
 - A dry run no longer creates or touches the consent ledger file.
 
+### A real deletion says where it works, and needs it said back
+
+- **Scripts must change:** `delete --apply --plan <code>` without a terminal needs `--database <name>`, and with services
+  under `saas` also `--services <names>` or `--only-database`. Without them it ends with exit code 2 before the first
+  connection. With the address of another database in the variable the same two commands had changed that one, with
+  exit code 0, and nothing on the screen or in the report named it.
+- In a terminal the person types the name of the database instead of "tak", also with `--plan`.
+- Plan, output, report (`target`) and `request-status` name database, server, port and user, never the password.
+- The plan lists the outside services it would change, with test or real account where the key or the address tells, and
+  they need a yes of their own. A restored copy with the settings of production erased the customer in the real
+  service. `--only-database` leaves them out: no request is sent, no key is read, and the request stays open.
+
 ### The proof of a deletion, read by somebody in a hurry
 
 - **A request that closed before may stay open now.** The row of the person held `stripe_customer_id`, the config had
@@ -835,7 +847,7 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   the report, in `request-status` and in the report for the client, and a saved report is judged anew. Two ways to
   settle it: put the service into `saas`, or delete her there by hand (or find out that the account is closed) and say
   so for this one report: `request-status raport.json --decisions decyzje.yaml --confirm
-  "postgres:elsewhere:stripe_customer_id" --role "właściciel sklepu" --evidence "konto zamknięte, sprawa 14"`. An
+"postgres:elsewhere:stripe_customer_id" --role "właściciel sklepu" --evidence "konto zamknięte, sprawa 14"`. An
   approval for every case does not settle it, because each person has an account of her own.
 - The report has the time of the search (`searchedAt`), and `delete`, `request-status` and the client report say that
   rows written after it are not covered. The limit is in [engine.md](packages/docs/engine.md#known-limitations).

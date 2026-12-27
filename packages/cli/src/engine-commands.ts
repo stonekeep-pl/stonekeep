@@ -62,6 +62,14 @@ import {
 import { parseAcceptedAccounts, readAccounts, saveAccounts } from './accounts-file.js';
 import { copiesPl, searchedAtPl, succeededPl } from './after-run.js';
 import { Interrupted, interrupted } from './hint.js';
+import {
+  askWhere,
+  assertDatabase,
+  needsWords,
+  servicesPl,
+  targetPl,
+  type Service,
+} from './where.js';
 import { identityHint } from './identity-hint.js';
 import { RECORDS_FILENAME, openRecords, passwordIn } from './records-file.js';
 import { databaseDriver, hasLedger, openConfiguredLedger } from './evidence-commands.js';
@@ -113,6 +121,12 @@ export interface EngineFlags {
   place?: string[] | undefined;
   mode?: string | undefined;
   out?: string | undefined;
+  /** delete: the name of the database that `--apply` changes, typed by a person. */
+  database?: string | undefined;
+  /** delete: the services of the config that may be changed as well, exactly these. */
+  services?: string[] | undefined;
+  /** delete: leave the services of the config alone. */
+  onlyDatabase?: boolean | undefined;
   apply: boolean;
   dryRun: boolean;
   truncate: boolean;
@@ -789,6 +803,17 @@ const BASIS_PL: Readonly<Record<PickedRecords['basis'], string>> = {
 };
 const FATE_PL = { delete: 'usunięcia', anonymize: 'wyczyszczenia' } as const;
 
+/** The outside services of a report, without the database, the ledger and those that were left out. */
+const servicesOf = (r: DeletionReport): Service[] =>
+  r.connectors
+    .filter(
+      (c) =>
+        c.connector !== 'postgres' &&
+        c.type !== 'ledger' &&
+        c.coverage?.some((x) => x.cause === 'left_out') !== true,
+    )
+    .map((c) => ({ name: c.connector, type: c.type, environment: c.environment }));
+
 export function printDeletionReport(
   r: DeletionReport,
   io: Io,
@@ -798,11 +823,12 @@ export function printDeletionReport(
   strict = false,
 ): void {
   const first = succeededPl(r, r.request, strict);
+  const where = targetPl(r.target);
   const label = r.stopped
     ? 'ZATRZYMANO'
     : { completed: 'ZAKOŃCZONO', partial: 'CZĘŚCIOWY BŁĄD', failed: 'BŁĄD' }[r.status];
   io.stdout(
-    `${label}  ${MODE_PL[r.mode]}, ${systemsPl(r.connectors.length)} (${r.durationMs} ms)${r.dryRun ? ', próba' : ''}\n${first === undefined ? '' : `${first}\n`}\n`,
+    `${label}  ${MODE_PL[r.mode]}, ${systemsPl(r.connectors.length)} (${r.durationMs} ms)${r.dryRun ? ', próba' : ''}\n${first === undefined ? '' : `${first}\n`}${where === undefined ? '' : `${where}\n`}${servicesPl(servicesOf(r), r.dryRun)}\n`,
   );
   for (const c of r.connectors) {
     const server = systemPl(c.connector, r.connectors);
@@ -1143,8 +1169,9 @@ const YES = /^(?:t|tak|y|yes)$/i;
 
 /** `--plan`: the code of a dry run, or the file its `-o` wrote. */
 function planFrom(value: string, io: Io): unknown {
-  if (/^plan\d*-/.test(value)) return value;
   const file = resolve(io.cwd, value);
+  // `-o plan-1.json` is a file of the dry run, whatever its name begins with
+  if (/^plan\d*-/.test(value) && !existsSync(file)) return value;
   let plan: unknown;
   try {
     plan = (JSON.parse(readFileSync(file, 'utf8')) as { plan?: unknown } | null)?.plan;
@@ -1225,22 +1252,32 @@ export function nextAfterPlan(
   pilot: boolean = PILOT,
   /** Answers of the dialog that are kept nowhere: the plan counts on them, so the line repeats them. */
   said: readonly PlaceAnswer[] = [],
+  /** Services this plan changes as well. */
+  services: readonly string[] = [],
+  onlyDatabase = false,
 ): string {
-  const places = placeArgs(said);
+  const places = `${placeArgs(said)}${onlyDatabase ? ' --only-database' : ''}`;
   return pilot
     ? '\nTu kończy się wersja pilotażowa: pokazuje plan i niczego nie usuwa. Pełna wersja zapyta o zgodę, wykona dokładnie ten plan i zapisze dowód.\n'
     : (said.length > 0
         ? `\nOdpowiedzi o wierszach, których z tą osobą nie łączy żaden klucz (${said.length}), dotyczą tylko tej sprawy. Nie ma ich w konfiguracji, więc następne polecenie musi je powtórzyć:${places}\n`
         : '') +
         `\nKod tego planu, ważny do ${plan.expiresAt}:\n  ${plan.code}\n` +
-        `Aby wykonać dokładnie ten plan, powtórz polecenie z: --apply --plan ${plan.code}${places}\n`;
+        `Aby wykonać dokładnie ten plan, powtórz polecenie z: --apply --plan ${plan.code}${places}\n` +
+        `Program zapyta o nazwę bazy. W skrypcie dodaj ją sam: --database <nazwa>${services.length > 0 ? `, a zgodę na zmiany w usługach tak: --services ${services.join(',')}` : ''}.\n`;
 }
 
-function printPlanCode(report: DeletionReport, io: Io, said: readonly PlaceAnswer[]): void {
+function printPlanCode(
+  report: DeletionReport,
+  io: Io,
+  said: readonly PlaceAnswer[],
+  services: readonly string[],
+  onlyDatabase: boolean,
+): void {
   const { plan } = report;
   if (!plan || !report.dryRun || report.stopped) return;
   io.stdout(
-    nextAfterPlan(plan, PILOT, said) +
+    nextAfterPlan(plan, PILOT, said, services, onlyDatabase) +
       (plan.coversPerson
         ? ''
         : 'Uwaga: kod nie obejmuje osoby, bo połączenie z bazą nie ma hasła i nie ma rejestru zgód. Sprawdź klucz sam.\n'),
@@ -1480,7 +1517,9 @@ async function runDelete(
   if (flags.apply && flags.plan === undefined && (!io.ask || flags.json))
     throw new StonekeepError(
       'CONFIG',
-      `${flags.json ? '' : 'Nie mogę tu pokazać planu i zapytać o zgodę, bo wejście albo wyjście tego polecenia nie jest terminalem. '}` +
+      (flags.json
+        ? ''
+        : 'Nie mogę tu pokazać planu i zapytać o zgodę, bo wejście albo wyjście tego polecenia nie jest terminalem. ') +
         'Niczego nie zmieniono. --apply wymaga planu, który ktoś obejrzał: uruchom to samo polecenie bez --apply, ' +
         'obejrzyj plan i podaj jego kod w --plan. W skrypcie: pole „plan.code” z wyniku --json.',
     );
@@ -1489,8 +1528,15 @@ async function runDelete(
     await import('@stonekeep/connectors');
   const { config, ledgerPath, retentionRulesPath } = ctx.connector;
   const projectDir = dirname(connectorPath);
-  await (await import('./uslugi-command.js')).approveOwnServices(config.saas, projectDir, io);
-  const saas = await createSaasConnectors(config.saas, io.env, { projectDir });
+  const onlyDatabase = flags.onlyDatabase === true;
+  /** Left out: not even their keys are read, and nobody asks them anything. */
+  const leftOut = onlyDatabase
+    ? config.saas.map((c) => ({ name: c.name ?? c.type, type: c.type }))
+    : [];
+  if (!onlyDatabase)
+    await (await import('./uslugi-command.js')).approveOwnServices(config.saas, projectDir, io);
+  const saas = onlyDatabase ? [] : await createSaasConnectors(config.saas, io.env, { projectDir });
+  needsWords(flags, saas, io.ask !== undefined && !flags.json);
   for (const line of ownServiceNoticePl(projectDir, saas)) io.stderr(`${line}\n`);
   const retention = retentionFrom(retentionRulesPath, flags, io);
   const dir = dirname(connectorPath);
@@ -1522,8 +1568,22 @@ async function runDelete(
     ...(io.sqliteDriver !== undefined ? { sqliteDriver: io.sqliteDriver } : {}),
   });
   // A database that does not answer is reported by the run itself.
-  const subject = await database.canonicalKey(typed).catch(() => typed);
+  let unanswered: unknown;
+  const subject = await database.canonicalKey(typed).catch((error: unknown) => {
+    unanswered = error;
+    return typed;
+  });
   await database.identify();
+  const { target } = database;
+  assertDatabase(flags, target);
+  // Nobody could say which database this is, so nobody can agree to change it.
+  if (flags.apply && target === undefined)
+    throw unanswered instanceof Error
+      ? unanswered
+      : new StonekeepError(
+          'DATABASE',
+          'Niczego nie zmieniono: baza nie podała swojej nazwy, więc nie wiadomo, co miałoby się zmienić. Uruchom polecenie jeszcze raz.',
+        );
   const marks: NoteMarks = {
     person: database.finishCode(subject, 'run-note'),
     key: database.finishCode('', 'run-note key'),
@@ -1556,6 +1616,7 @@ async function runDelete(
         subject,
         mode,
         dryRun,
+        ...(leftOut.length > 0 ? { leftOut } : {}),
         identityOverrides: parseSaasIdentities(flags, io.env),
         acceptedAccounts: accepted,
         records: {
@@ -1618,7 +1679,13 @@ async function runDelete(
     const hint = report.dryRun ? identityHint(ctx) : undefined;
     if (hint !== undefined) io.stdout(`${hint}\n`);
     printAccounts(shown, io);
-    printPlanCode(report, io, talk.places.slice(talk.given));
+    printPlanCode(
+      report,
+      io,
+      talk.places.slice(talk.given),
+      saas.map((c) => c.name),
+      onlyDatabase,
+    );
     const saved = savedPl(talk);
     if (report.dryRun && saved !== undefined)
       io.stdout(`\nW bazie niczego nie zmieniono. ${saved}\n`);
@@ -1658,13 +1725,17 @@ async function runDelete(
       io.stdout(
         'Raport zobaczysz tylko na ekranie. To jedyny dowód usunięcia: żeby go zapisać, przerwij i dodaj -o raport.json.\n',
       );
-    const answer = await io.ask('Wykonać dokładnie ten plan? Tego nie da się cofnąć. [tak/nie] ');
-    if (!YES.test(answer.trim())) {
-      io.stdout('Niczego nie zmieniono.\n');
-      return EXIT_STOPPED;
-    }
     expectedPlan = seen.plan;
   }
+  // Also with --plan: the person who typed the code has not read here which database it goes to.
+  if (
+    flags.apply &&
+    target !== undefined &&
+    io.ask &&
+    !flags.json &&
+    (await askWhere(flags, target, saas, io.ask, io.stdout)) === 'stopped'
+  )
+    return EXIT_STOPPED;
 
   /** The dry run nobody had to answer anything about is the result. A second one would say the same. */
   let seenNow: DeletionReport | undefined;

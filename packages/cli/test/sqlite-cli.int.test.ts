@@ -18,7 +18,8 @@ import {
   refusedOnSqlite,
   noSqliteModulePl,
 } from '../src/engine-commands.js';
-import { EXIT_ERROR, EXIT_OK, main, type Io } from '../src/index.js';
+import { EXIT_ERROR, EXIT_OK, type Io } from '../src/index.js';
+import { main } from './agreed.js';
 import {
   SQLITE_BYTES_STAY_PL,
   SQLITE_WRITES_REFUSED_PL,

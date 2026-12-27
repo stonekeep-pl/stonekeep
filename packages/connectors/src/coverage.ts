@@ -105,6 +105,8 @@ export const COVERAGE_CAUSES = [
   'shared_rows',
   /** Her number at another system: nobody was asked there, and after the run nobody knows the number. */
   'other_system',
+  /** A person said that this run changes the database only. */
+  'left_out',
   'still_needed',
   'record_needs',
   'large_object',
@@ -167,6 +169,7 @@ const STANDING: Readonly<Record<CoverageCause, boolean>> = {
   linked_text: true,
   shared_rows: true,
   other_system: false,
+  left_out: false,
   still_needed: true,
   record_needs: true,
   large_object: true,
@@ -1110,6 +1113,8 @@ const CAUSE_PL: Readonly<Record<CoverageCause, string>> = {
     'Nie udało się odczytać tych danych, najczęściej dlatego, że klucz nie ma do nich prawa. Nie wiadomo, czy coś tam jest. Dodaj kluczowi prawo odczytu i uruchom ponownie albo sprawdź w panelu dostawcy i zapisz wynik',
   similar_key:
     'W rejestrze zgód są wpisy pod kluczem, który różni się tylko zapisem (wielkość liter, spacja, zera na początku). Nie usunięto ich, bo mogą należeć do kogoś innego. Sprawdź, czyje to zgody, i zapisz wynik',
+  left_out:
+    'Tej usługi nie ruszono: przebieg miał zmienić tylko bazę (--only-database). Dane tej osoby nadal tam są. Dokończ to z kodem --finish-earlier-erasure i numerem tej osoby w usłudze albo usuń je tam ręcznie',
   other_system:
     'Ta osoba ma numer w innym systemie, a żaden łącznik z konfiguracji go nie używa, więc nikt tam nie szukał ani nie usuwał. Usuń tam jej dane ręcznie i zapisz wynik. Jeśli numeru nie ma już w bazie, weź go z kopii danych zrobionej wcześniej albo z wniosku',
   text_stays:

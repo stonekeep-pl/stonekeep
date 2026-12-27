@@ -16,7 +16,8 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { EXIT_ERROR, EXIT_OK, main, type Io } from '../src/index.js';
+import { EXIT_ERROR, EXIT_OK, type Io } from '../src/index.js';
+import { main } from './agreed.js';
 
 const FIXTURE = fileURLToPath(new URL('./from-0.9.0', import.meta.url));
 const temps: string[] = [];

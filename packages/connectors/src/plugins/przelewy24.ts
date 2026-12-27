@@ -56,9 +56,11 @@ class Przelewy24Connector implements SaasConnector {
   readonly name: string;
   readonly identityColumns: Readonly<Record<string, string>>;
   private readonly http: HttpClient;
+  readonly environment: 'live' | 'test';
 
   constructor(config: Przelewy24Config, apiKey: string, ctx: PluginContext) {
     this.name = config.name ?? 'przelewy24';
+    this.environment = config.environment === 'production' ? 'live' : 'test';
     this.identityColumns = config.identity.email ? { email: config.identity.email.column } : {};
     const basic = Buffer.from(`${config.posId}:${apiKey}`).toString('base64');
     this.http = new HttpClient({

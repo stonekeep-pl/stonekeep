@@ -78,7 +78,7 @@ export function succeededPl(
   return (
     `${done} Wniosek jest jeszcze otwarty, bo człowiek musi coś sprawdzić albo zatwierdzić` +
     `${shown.length > 0 ? `: ${shown.join('; ')}${more > 0 ? ` i jeszcze ${more}` : ''}` : ''}.` +
-    `${endsWith4 ? ' Tylko to znaczy kod wyjścia 4: nie jest to błąd usuwania.' : ''}`
+    (endsWith4 ? ' Tylko to znaczy kod wyjścia 4: nie jest to błąd usuwania.' : '')
   );
 }
 

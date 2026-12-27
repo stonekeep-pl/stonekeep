@@ -15,7 +15,8 @@ import {
   startHarness,
   type PgHarness,
 } from '../../core/test/integration/harness.js';
-import { canAsk, main } from '../src/index.js';
+import { canAsk } from '../src/index.js';
+import { main } from './agreed.js';
 import { needsPlan, planned } from './planned.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'stonekeep-after-run-'));
@@ -95,8 +96,11 @@ describe('an account at a service that no connector of the config handles', () =
 
     const status = await run(['request-status', done.file]);
     expect(status.code).toBe(4);
-    for (const step of ['postgres:elsewhere:stripe_customer_id', 'postgres:elsewhere:auth0_user_id'])
-      expect(status.stdout).toContain(`${step}`);
+    for (const step of [
+      'postgres:elsewhere:stripe_customer_id',
+      'postgres:elsewhere:auth0_user_id',
+    ])
+      expect(status.stdout).toContain(step);
     expect(status.stdout).toContain('Kroki, które robi człowiek:');
     // The number went with her row, so the step says where to take it from.
     expect(status.stdout).toContain('W bazie tego numeru już nie ma: weź go z kopii danych');
@@ -137,9 +141,7 @@ describe('the time of the search', () => {
     const at = report.connectors[0]?.database.searchedAt ?? '';
     expect(at >= report.startedAt && at <= report.finishedAt).toBe(true);
     const time = new Date(at).toLocaleTimeString('sv-SE', { timeZone: 'Europe/Warsaw' });
-    expect(done.stdout).toContain(
-      `newsletter (email): sprawdzono o ${time}, nie ma tu tej osoby.`,
-    );
+    expect(done.stdout).toContain(`newsletter (email): sprawdzono o ${time}, nie ma tu tej osoby.`);
     for (const out of [done.stdout, (await run(['request-status', done.file])).stdout]) {
       expect(out).toContain(`o ${time} (czas polski), przed zmianą.`);
       expect(out).toContain('Późniejszych zapisów to nie obejmuje');
@@ -150,10 +152,7 @@ describe('the time of the search', () => {
     await sql(url, NEWSLETTER);
     let came = '';
     // Between the search and the transaction that deletes, as the shop would do it.
-    Reflect.set(pg.Client.prototype, 'query', async function (
-      this: pg.Client,
-      ...args: unknown[]
-    ) {
+    Reflect.set(pg.Client.prototype, 'query', async function (this: pg.Client, ...args: unknown[]) {
       if (came === '' && /^BEGIN ISOLATION LEVEL READ COMMITTED/.test(String(args[0]))) {
         came = new Date().toISOString();
         await plain.call(
@@ -244,7 +243,12 @@ describe('the alarm about rows outside the plan', () => {
     config('unrelatedTables: { dziennik: { reason: dziennik zmian, columns: [d] } }');
     const r = await erase('1');
     expect(r.code).toBe(5);
-    const at = ['UWAGA:', 'Najpierw ktoś musi przeczytać', 'niczego nie naprawia', 'trigger-table:'];
+    const at = [
+      'UWAGA:',
+      'Najpierw ktoś musi przeczytać',
+      'niczego nie naprawia',
+      'trigger-table:',
+    ];
     const places = at.map((x) => r.stdout.indexOf(x));
     expect(places.every((p) => p >= 0)).toBe(true);
     expect([...places].sort((a, b) => a - b)).toEqual(places);

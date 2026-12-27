@@ -4,6 +4,7 @@ import type {
   Decision,
   DeleteMode,
   DeleteOptions,
+  DatabaseTarget,
   DeleteResult,
   ErasureCheck,
   PendingErasure,
@@ -33,6 +34,8 @@ import type { RetainedRecords, SaasConnector, SaasStep, SubjectIdentity } from '
 export interface DatabaseConnector {
   /** MySQL or MariaDB; nothing for PostgreSQL. Names the database in every text, also when it fails. */
   readonly server?: 'mysql' | 'mariadb' | 'sqlite' | undefined;
+  /** Which database this is. Known after `identify`; missing when it did not answer. */
+  readonly target?: DatabaseTarget | undefined;
   lookupSubject(
     subject: string,
     columns: readonly string[],
@@ -109,6 +112,8 @@ export interface ConnectorReport {
   type: string;
   status: ConnectorStatus;
   durationMs: number;
+  /** Of an outside service: does its key open real data? Missing where nothing tells. */
+  environment?: 'live' | 'test';
   /** Postgres plan/result (identifiers and counts only). */
   database?: DeleteResult;
   /** For the database: MySQL or MariaDB, also when there is no result. */
@@ -136,6 +141,8 @@ export interface DeletionReport {
   operation: 'delete';
   mode: DeleteMode;
   dryRun: boolean;
+  /** Which database this was. Missing when it did not answer. */
+  target?: DatabaseTarget;
   /**
    * Technical status only. completed: nothing failed · partial: some connectors failed · failed:
    * everything failed or aborted. `completed` does NOT mean the request was fulfilled: see `request`.
@@ -193,6 +200,8 @@ export interface ShownAccount {
 export interface DeletionOptions {
   database: DatabaseConnector;
   saas: readonly SaasConnector[];
+  /** Services of the config that a person left out of this run. Nobody asks them, and the request stays open. */
+  leftOut?: readonly { name: string; type: string }[];
   subject: string;
   mode: DeleteMode;
   /** Default true. */
@@ -548,7 +557,15 @@ interface StopDetails {
 
 function stoppedRun(
   reason: StoppedRun['reason'],
-  { names = [], why = [], accept = [], partly = [], late = [], writes = [], here = false }: StopDetails = {},
+  {
+    names = [],
+    why = [],
+    accept = [],
+    partly = [],
+    late = [],
+    writes = [],
+    here = false,
+  }: StopDetails = {},
 ): StoppedRun {
   const list = names.join(', ');
   // Only where everything that ran is known. A function with a hidden text may have written past the rollback.
@@ -825,6 +842,8 @@ function overallStatus(reports: readonly ConnectorReport[]): DeletionReport['sta
  */
 export async function runDeletion(given: DeletionOptions): Promise<DeletionReport> {
   const report = await runOnce(given);
+  const { target } = given.database;
+  if (target !== undefined) report.target = target;
   report.seal = sealOf(report);
   const ran = given.database.ownCode?.() ?? [];
   if (report.stopped) report.stopped.messagePl = truly(report.stopped.messagePl, ran);
@@ -855,6 +874,7 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
   const options: DeletionOptions = { ...given, subject: asked ?? given.subject };
   const id = randomUUID();
   const dryRun = options.dryRun ?? true;
+  const leftOut = options.leftOut ?? [];
   const log = options.logger ?? (() => undefined);
   const { overrideRetention, retention } = options;
   if (
@@ -877,10 +897,33 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
       );
   }
   const finish = (
-    given: ConnectorReport[],
+    reports: ConnectorReport[],
     extra: Partial<DeletionReport> = {},
   ): DeletionReport => {
     const server = options.database.server;
+    const given = [
+      ...reports.map((c) => {
+        const environment = options.saas.find((s) => s.name === c.connector)?.environment;
+        return environment === undefined ? c : { ...c, environment };
+      }),
+      ...leftOut.map((c): ConnectorReport => ({
+        connector: c.name,
+        type: c.type,
+        status: 'skipped',
+        durationMs: 0,
+        note: 'pominięto na życzenie: ten przebieg obejmuje tylko bazę (--only-database). Usługi o nic nie pytano',
+        coverage: [
+          {
+            resource: '*',
+            // By hand or by a later run: a person can settle it either way.
+            state: 'manual_required',
+            reason: 'no_connector',
+            count: null,
+            cause: 'left_out',
+          },
+        ],
+      })),
+    ];
     const connectors =
       server === undefined
         ? given
@@ -901,6 +944,7 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
       planned: [
         'postgres',
         ...options.saas.map((c) => c.name),
+        ...leftOut.map((c) => c.name),
         ...(options.postErasure ?? []).map((s) => s.name),
       ],
       connectors,
@@ -1217,6 +1261,8 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
           options.mode,
           overrideRetention !== undefined,
           options.finishEarlierErasure !== undefined,
+          // only where something was left out: every other plan keeps its code
+          ...(leftOut.length > 0 ? [['left out', ...leftOut.map((c) => c.name).sort()]] : []),
         ],
       },
       at,
@@ -1241,7 +1287,8 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
     const { subjectFound, complete } = state;
     // A person who was never there, or is there still, must not get a code.
     if (options.mode !== 'delete' || !subjectFound || !complete) return;
-    const systems = options.saas.map((c) => c.name).sort();
+    // Also those that were left out: a later run must not forget them.
+    const systems = [...options.saas, ...leftOut].map((c) => c.name).sort();
     code = finishCode(
       options,
       [
@@ -1623,6 +1670,15 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
             (r) => failedSteps.includes(r.connector) && r.error?.code === 'SAFETY',
           ),
         }),
+    );
+  }
+  if (leftOut.length > 0 && !dryRun && db.ok) {
+    const names = leftOut.map((c) => c.name).join(', ');
+    hints.push(
+      `Usług nie ruszono, bo przebieg miał zmienić tylko bazę: ${names}. Jeśli to była kopia bazy, nic więcej nie rób: usługi są prawdziwe. ` +
+        (options.mode === 'delete' && code !== undefined
+          ? `Jeśli to baza, z której korzysta sklep, dokończ: to samo polecenie z --finish-earlier-erasure ${code} i identyfikatorami zewnętrznymi (--saas-identity-env), bez --only-database.`
+          : 'Jeśli to baza, z której korzysta sklep, dokończ u dostawców ręcznie i zapisz wynik.'),
     );
   }
   if (rowsLeft) {
