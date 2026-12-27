@@ -121,9 +121,12 @@ function retyped(value: unknown, as: KeyType, driver: FindInput['driver']): unkn
         ? (keyOf(value) ?? '').slice(2)
         : now === 'number'
           ? String(value)
-          : undefined;
+          : now === 'long'
+            ? // a 64-bit integer, as `bigint` or as the class of the driver: its digits
+              (keyOf(value) ?? '').slice(2)
+            : undefined;
   if (as === 'number')
-    return now === 'number'
+    return now === 'number' || now === 'long'
       ? value
       : now === 'string' && NUMBER.test(value as string)
         ? Number(value)
@@ -247,7 +250,7 @@ export async function findPerson(input: FindInput): Promise<MongoFound> {
   // What the database has. A collection of the config that is not there is said, not passed over.
   let infos: CollectionInfo[];
   try {
-    infos = await db.listCollections({}, { nameOnly: false }).toArray();
+    infos = await db.listCollections({}, { nameOnly: false, ...time }).toArray();
   } catch (error) {
     throw sanitizeMongoError(error, 'listing the collections');
   }

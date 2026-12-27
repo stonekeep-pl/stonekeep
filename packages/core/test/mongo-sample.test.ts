@@ -193,6 +193,43 @@ describe('values, for keys and for a copy', () => {
   });
 });
 
+describe('classes of BSON that print themselves as "[object Object]"', () => {
+  /** As the classes of the `bson` package are: the mark on the prototype, the value in fields. */
+  const marked = (type: string, fields: object): object =>
+    Object.assign(
+      Object.create({
+        get _bsontype() {
+          return type;
+        },
+      }) as object,
+      fields,
+    );
+
+  it('are written into a copy by their fields, as Extended JSON names them', () => {
+    const exported = toExport({
+      kod: marked('Code', { code: 'function () {}', scope: null }),
+      zakres: marked('Code', { code: 'f(x)', scope: { x: oid(5) } }),
+      odnosnik: marked('DBRef', { collection: 'klienci', oid: oid(1), db: 'sklep' }),
+      bez_bazy: marked('DBRef', { collection: 'klienci', oid: 7 }),
+      min: marked('MinKey', {}),
+      max: marked('MaxKey', {}),
+      wzor: marked('BSONRegExp', { pattern: 'ab+c', options: 'i' }),
+      wzor_js: /ab+c/i,
+    });
+    expect(exported).toEqual({
+      kod: { $code: 'function () {}' },
+      zakres: { $code: 'f(x)', $scope: { x: { $oid: '000000000000000000000005' } } },
+      odnosnik: { $ref: 'klienci', $id: { $oid: '000000000000000000000001' }, $db: 'sklep' },
+      bez_bazy: { $ref: 'klienci', $id: 7 },
+      min: { $minKey: 1 },
+      max: { $maxKey: 1 },
+      wzor: { $regularExpression: { pattern: 'ab+c', options: 'i' } },
+      wzor_js: { $bson: 'regex', text: '/ab+c/i' },
+    });
+    expect(JSON.stringify(exported)).not.toContain('[object Object]');
+  });
+});
+
 describe('a sample of a collection', () => {
   const info = (name: string, type = 'collection') => ({ name, type, options: {} });
   const limits = { sample: 50, timeoutMs: 1000 };

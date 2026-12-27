@@ -1,7 +1,8 @@
 /**
  * MongoDB beside the relational engine: the collections and the names of their fields, the documents of
  * one person, a copy of them. Reads only; deletion is refused by the command. Not run against a real
- * server: see `packages/docs/mongodb.md`.
+ * server; run with the official driver 8 against a local imitation of the protocol: see
+ * `packages/docs/mongodb.md`.
  */
 import type { ExportManifest } from '../engine/bundle.js';
 import type { MongoConfig } from './config.js';
@@ -18,8 +19,10 @@ export {
 } from './config.js';
 export {
   MissingMongoDriverError,
+  CHECKED,
   NOT_CHECKED,
   NOT_CHECKED_PL,
+  RUN_WITH,
   WRITTEN_FOR,
   isTimeLimit,
   loadMongoDriver,
@@ -28,6 +31,7 @@ export {
   type Doc,
   type DriverSource,
   type FindOptions,
+  type ListOptions,
   type MongoClient,
   type MongoClientOptions,
   type MongoCollection,

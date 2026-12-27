@@ -2,7 +2,8 @@
  * `stonekeep mongo`: the collections of a MongoDB database and the names of their fields, the documents of
  * one person, a copy of them. Reads only. Deletion is refused before anything is opened.
  *
- * Not run against a real server: every output says so. Nothing printed here holds a value of a document
+ * Not run against a real server: every output says so, and says what it was run against (the official
+ * driver 8 over a local imitation of the protocol). Nothing printed here holds a value of a document
  * or the key of the person: names of collections and fields, words for types, counts.
  */
 import { existsSync } from 'node:fs';
@@ -37,7 +38,8 @@ Użycie:
   stonekeep mongo delete                      Odmawia: usuwania z MongoDB jeszcze nie ma (alias: usun)
 
 Adres bazy program czyta ze zmiennej środowiskowej, którą nazywa plik ${mongo.MONGO_CONFIG_FILENAME}
-(domyślnie STONEKEEP_MONGO_URL). Potrzebny jest pakiet mongodb w wersji ${mongo.WRITTEN_FOR.join(' albo ')}: npm install mongodb
+(domyślnie STONEKEEP_MONGO_URL). Potrzebny jest pakiet mongodb w wersji 6, 7 albo 8: npm install mongodb@8
+(wersja 8 wymaga Node.js 22.24 lub nowszego; na starszym: npm install mongodb@7).
 
 Opcje:
       --config <plik>     Plik konfiguracji (domyślnie: ${mongo.MONGO_CONFIG_FILENAME})
@@ -151,7 +153,9 @@ async function schema(
   const read = await mongo.withMongo(driver, config, io.env, async (db, server) => {
     let infos: mongo.CollectionInfo[];
     try {
-      infos = await db.listCollections({}, { nameOnly: false }).toArray();
+      infos = await db
+        .listCollections({}, { nameOnly: false, maxTimeMS: config.connection.timeoutMs })
+        .toArray();
     } catch (error) {
       throw mongo.sanitizeMongoError(error, 'listing the collections');
     }
@@ -185,8 +189,9 @@ async function schema(
       `${JSON.stringify(
         {
           adapter: 'mongodb',
-          checked: mongo.NOT_CHECKED,
+          checked: mongo.CHECKED,
           driverWrittenFor: mongo.WRITTEN_FOR,
+          driverRunWith: mongo.RUN_WITH,
           database: config.connection.database,
           ...read,
           proposedReferences: proposed,
@@ -324,8 +329,9 @@ async function person(
       `${JSON.stringify(
         {
           adapter: 'mongodb',
-          checked: mongo.NOT_CHECKED,
+          checked: mongo.CHECKED,
           driverWrittenFor: mongo.WRITTEN_FOR,
+          driverRunWith: mongo.RUN_WITH,
           database: config.connection.database,
           ...result,
           ...(command === 'export' ? { written, dryRun } : {}),
@@ -415,7 +421,7 @@ export async function runMongoCommand(
   if (command === 'delete') {
     if (values.json)
       io.stdout(
-        `${JSON.stringify({ adapter: 'mongodb', checked: mongo.NOT_CHECKED, deletion: 'refused', changed: false, closable: false }, null, 2)}\n`,
+        `${JSON.stringify({ adapter: 'mongodb', checked: mongo.CHECKED, deletion: 'refused', changed: false, closable: false }, null, 2)}\n`,
       );
     io.stderr(`error: ${MONGO_DELETE_REFUSED}\n${INSTEAD}\n${mongo.NOT_CHECKED_PL}\n`);
     return 5;

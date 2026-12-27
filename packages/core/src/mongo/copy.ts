@@ -2,7 +2,7 @@
 import { buildExportZip, type ExportManifest, type ExportTable } from '../engine/bundle.js';
 import { toExport } from './bson.js';
 import type { MongoConfig } from './config.js';
-import { NOT_CHECKED, type Doc } from './driver.js';
+import { CHECKED, type Doc } from './driver.js';
 import type { MongoFound } from './find.js';
 
 /**
@@ -58,6 +58,6 @@ export function buildMongoCopy(
     ...(leftOut.length > 0 ? { leftOut } : {}),
     ...(alsoOthers.length > 0 ? { alsoOthers } : {}),
     // never a copy from MongoDB without it
-    checked: NOT_CHECKED,
+    checked: CHECKED,
   });
 }

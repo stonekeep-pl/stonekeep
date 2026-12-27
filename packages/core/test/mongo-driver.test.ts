@@ -1,12 +1,15 @@
 /**
  * The loading of the driver the user installed, and the stand-in itself: what it takes for equal is what
  * the manual of MongoDB says, so that the other tests of the adapter mean something. No server was asked.
+ * The official driver is not loaded here; `mongo-real.test.ts` does that where it is installed.
  */
 import { describe, expect, it } from 'vitest';
 import {
+  CHECKED,
   MissingMongoDriverError,
   NOT_CHECKED,
   NOT_CHECKED_PL,
+  RUN_WITH,
   WRITTEN_FOR,
   isTimeLimit,
   loadMongoDriver,
@@ -24,18 +27,71 @@ const notFound = (name: string): Error =>
   );
 
 describe('the driver of the user', () => {
-  it('is not here: the adapter was never run against it, and the real loader says what to install', async () => {
+  const missing = (major: number): string =>
+    `Brakuje pakietu mongodb. Niczego nie odczytano. Stonekeep nie pobiera go sam, bo potrzebuje go tylko polecenie „stonekeep mongo”. Zainstaluj go w projekcie: npm install mongodb@${String(major)}, potem uruchom to samo polecenie jeszcze raz. Adapter napisano dla wersji 6, 7 i 8 sterownika (wersja 8 wymaga Node.js 22.24 lub nowszego) i nie sprawdzono na prawdziwym serwerze.`;
+
+  it('is not among the packages of Stonekeep, and the real loader says what to install on this Node.js', async () => {
     const error = await loadMongoDriver().catch((e: unknown) => e);
     expect(error).toBeInstanceOf(MissingMongoDriverError);
+    const [major = 0, minor = 0] = process.versions.node.split('.').map(Number);
     expect((error as Error).message).toBe(
-      'Brakuje pakietu mongodb. Niczego nie odczytano. Stonekeep nie pobiera go sam, bo potrzebuje go tylko polecenie „stonekeep mongo”. Zainstaluj go w projekcie: npm install mongodb@7, potem uruchom to samo polecenie jeszcze raz. Adapter napisano dla wersji 6 i 7 sterownika i nie sprawdzono na prawdziwym serwerze.',
+      missing(major > 22 || (major === 22 && minor >= 24) ? 8 : 7),
     );
+  });
+
+  it('the driver it tells to install is one that runs on the Node.js at hand', async () => {
+    const on = (node: string): Promise<string> =>
+      loadMongoDriver({
+        version: () => undefined,
+        node: () => node,
+        load: () => Promise.reject(notFound('mongodb')),
+      }).then(
+        () => 'loaded',
+        (e: unknown) => (e as Error).message,
+      );
+    expect(await on('20.19.0')).toBe(missing(7));
+    expect(await on('22.13.0')).toBe(missing(7));
+    expect(await on('22.23.9')).toBe(missing(7));
+    expect(await on('22.24.0')).toBe(missing(8));
+    expect(await on('24.0.0')).toBe(missing(8));
+  });
+
+  it('a driver that needs a newer Node.js is refused before it is loaded, with both versions named', async () => {
+    let loaded = false;
+    const source = (node: string, needsNode: () => unknown) => ({
+      version: () => '8.0.0',
+      needsNode,
+      node: () => node,
+      load: () => {
+        loaded = true;
+        return Promise.resolve(standIn({}).driver);
+      },
+    });
+    const error = await loadMongoDriver(source('22.13.1', () => '>=22.24.0')).catch(
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(MissingMongoDriverError);
+    expect((error as Error).message).toBe(
+      'W projekcie jest mongodb 8.0.0, które wymaga Node.js 22.24.0 lub nowszego, a tu działa Node.js 22.13.1. Niczego nie odczytano. Uruchom Stonekeep na nowszym Node.js albo zainstaluj starszy sterownik: npm install mongodb@7.',
+    );
+    expect(loaded).toBe(false);
+    // new enough, or a range this does not read, or none said: the driver is loaded and decides for itself
+    await loadMongoDriver(source('22.24.0', () => '>=22.24.0'));
+    await loadMongoDriver(source('26.1.0', () => '>=22.24.0'));
+    await loadMongoDriver(source('20.19.0', () => '^22.24.0 || >=24'));
+    await loadMongoDriver(
+      source('20.19.0', () => {
+        throw new Error('no package.json exported');
+      }),
+    );
+    expect(loaded).toBe(true);
   });
 
   it('a version it was not written for is refused before it is loaded', async () => {
     let loaded = false;
     const error = await loadMongoDriver({
       version: () => '5.9.2',
+      node: () => '26.1.0',
       load: () => {
         loaded = true;
         return Promise.resolve({});
@@ -43,15 +99,26 @@ describe('the driver of the user', () => {
     }).catch((e: unknown) => e);
     expect((error as MissingMongoDriverError).found).toBe('5.9.2');
     expect((error as Error).message).toBe(
-      'W projekcie jest mongodb 5.9.2, a adapter napisano dla wersji 6 i 7 sterownika. Niczego nie odczytano. Zainstaluj jedną z nich: npm install mongodb@7.',
+      'W projekcie jest mongodb 5.9.2, a adapter napisano dla wersji 6, 7 i 8 sterownika. Niczego nie odczytano. Zainstaluj jedną z nich: npm install mongodb@8.',
     );
     expect(loaded).toBe(false);
-    expect(WRITTEN_FOR).toEqual([6, 7]);
+    expect(WRITTEN_FOR).toEqual([6, 7, 8]);
+    // a major nobody has looked at yet is refused in the same way
+    const nine = await loadMongoDriver({
+      version: () => '9.0.0',
+      node: () => '26.1.0',
+      load: () => {
+        loaded = true;
+        return Promise.resolve({});
+      },
+    }).catch((e: unknown) => e);
+    expect((nine as MissingMongoDriverError).found).toBe('9.0.0');
+    expect(loaded).toBe(false);
   });
 
-  it('versions 6 and 7 are taken, as a module or as its default', async () => {
+  it('versions 6, 7 and 8 are taken, as a module or as its default', async () => {
     const { driver } = standIn({});
-    for (const version of ['6.21.0', '7.0.0']) {
+    for (const version of ['6.21.0', '7.0.0', '8.0.0']) {
       const got = await loadMongoDriver({
         version: () => version,
         load: () => Promise.resolve(driver),
@@ -89,9 +156,14 @@ describe('the driver of the user', () => {
   it('the sentence that goes into every output', () => {
     expect(NOT_CHECKED).toBe('nie sprawdzono na prawdziwym serwerze');
     expect(NOT_CHECKED_PL).toBe(
-      'Uwaga: tej części nie sprawdzono na prawdziwym serwerze MongoDB. Testy przeszła tylko na atrapie sterownika, więc pierwszy wynik porównaj ręcznie z bazą.',
+      'Uwaga: tej części nie sprawdzono na prawdziwym serwerze MongoDB. Testy przeszła z oficjalnym sterownikiem mongodb 8 na lokalnej imitacji protokołu, która serwerem nie jest, a wersji 6 i 7 sterownika nie uruchomiono, więc pierwszy wynik porównaj ręcznie z bazą.',
     );
     expect(NOT_CHECKED_PL).not.toMatch(/[—–]/);
+    // what a program reads: never less than "not on a real server", and which driver was run at all
+    expect(CHECKED).toBe(
+      'nie sprawdzono na prawdziwym serwerze; sprawdzono z oficjalnym sterownikiem mongodb 8 na lokalnej imitacji protokołu, a wersji 6 i 7 sterownika nie uruchomiono',
+    );
+    expect(RUN_WITH).toEqual([8]);
   });
 
   it('a time limit is told from other errors by its number or name, never by its text', () => {

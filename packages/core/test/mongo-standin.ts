@@ -1,15 +1,20 @@
 /**
- * A stand-in for the `mongodb` driver and a server behind it, in memory. No driver and no server were at hand,
- * so everything the MongoDB adapter is shown to do, it is shown to do against THIS, written from the
- * documentation of MongoDB 7 and of the driver 6 and 7. It is as strict as could be made: an operator, a
- * stage or a method that the adapter was not written for throws, so a test cannot pass by an accident of
- * the stand-in being kinder than a server.
+ * A stand-in for the `mongodb` driver and a server behind it, in memory, written from the documentation of
+ * MongoDB 7 and of the driver 6 and 7. No server was at hand. It is as strict as could be made: an operator,
+ * a stage, an option or a method that the adapter was not written for throws, so a test cannot pass by an
+ * accident of the stand-in being kinder than a server.
+ *
+ * Its side that faces the adapter was since compared with the official `mongodb` 8.0.0, call by call
+ * (`mongo-real.test.ts`, which runs where that driver is installed): the options it takes are options the
+ * driver takes, it refuses the time limit beside a command that the driver would drop without a word, and it
+ * hands out 64-bit integers the way the driver does (`bigint` with `useBigInt64`; else a plain number
+ * where one holds it, and the class beyond 2^53). Its side that plays the SERVER was compared with nothing.
  *
  * Where a real server may differ, and a first run against one has to look:
  * - equality of texts is by code points here, as with the simple collation; a collection with a collation
  *   of its own compares by that collation on a server, and then finds what this does not;
- * - numbers: JS numbers, Long and Decimal128 are compared by value; NaN, -0 and numbers beyond 2^53 are not
- *   modelled;
+ * - numbers: JS numbers, Long and Decimal128 are compared by value, 64-bit integers exactly; NaN, -0 and a
+ *   Decimal128 with more digits than a double holds are not modelled;
  * - a path enters arrays as the manual describes; a position written as a number (`a.0.b`) is not read;
  * - `$sample` is a shuffle with a fixed seed here; a server may use another plan and can return a
  *   document twice on a collection that is written to meanwhile;
@@ -26,6 +31,7 @@ import type {
   CollectionInfo,
   Doc,
   FindOptions,
+  ListOptions,
   MongoClientOptions,
   MongoDriver,
 } from '../src/mongo/index.js';
@@ -108,19 +114,29 @@ const isBson = (v: unknown): v is { _bsontype: string; toString(): string } =>
   typeof v === 'object' && v !== null && !Object.hasOwn(v, '_bsontype') && '_bsontype' in v;
 const isDoc = (v: unknown): v is Doc =>
   typeof v === 'object' && v !== null && !Array.isArray(v) && !(v instanceof Date) && !isBson(v);
-const numeric = (v: unknown): number | undefined =>
-  typeof v === 'number'
+const numeric = (v: unknown): number | bigint | undefined =>
+  typeof v === 'number' || typeof v === 'bigint'
     ? v
-    : isBson(v) && ['Long', 'Decimal128', 'Double', 'Int32'].includes(v._bsontype)
-      ? Number(v.toString())
-      : undefined;
+    : isBson(v) && v._bsontype === 'Long'
+      ? BigInt(v.toString())
+      : isBson(v) && ['Decimal128', 'Double', 'Int32'].includes(v._bsontype)
+        ? Number(v.toString())
+        : undefined;
+/** By value and exactly: a 64-bit integer is never rounded to a double on the way. */
+const sameNumber = (x: number | bigint, y: number | bigint): boolean =>
+  typeof x === typeof y
+    ? x === y
+    : typeof x === 'bigint'
+      ? Number.isInteger(y) && BigInt(y) === x
+      : Number.isInteger(x) && BigInt(x) === y;
 
 /** Equality of two values as BSON compares them: by type first. Embedded documents by keys in order. */
 export function bsonEqual(a: unknown, b: unknown): boolean {
   if (a === null || a === undefined || b === null || b === undefined)
     return (a ?? null) === (b ?? null);
   const [x, y] = [numeric(a), numeric(b)];
-  if (x !== undefined || y !== undefined) return x !== undefined && y !== undefined && x === y;
+  if (x !== undefined || y !== undefined)
+    return x !== undefined && y !== undefined && sameNumber(x, y);
   if (
     typeof a === 'string' ||
     typeof b === 'string' ||
@@ -228,13 +244,39 @@ export function matches(doc: Doc, filter: Doc): boolean {
   });
 }
 
-/** A copy as the driver would hand out: a new object every time, the BSON values as they are. */
-function clone<T>(value: T): T {
-  if (Array.isArray(value)) return value.map(clone) as T;
+/**
+ * A copy as the driver hands out: a new object every time. A 64-bit integer comes as `bigint` when the
+ * client was made with `useBigInt64`. Otherwise one that a JS number holds exactly comes as a number, its
+ * type lost, and a larger one as the class. The other BSON values come as their classes.
+ */
+function clone<T>(value: T, big = true): T {
+  if (Array.isArray(value)) return value.map((v: unknown) => clone(v, big)) as T;
+  if (value instanceof Long) {
+    const exact = BigInt(value.toString());
+    const safe = exact >= -9007199254740991n && exact <= 9007199254740991n;
+    return (big ? exact : safe ? Number(exact) : value) as T;
+  }
   if (isDoc(value))
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, clone(v)])) as T;
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, clone(v, big)])) as T;
   return value;
 }
+
+/** An option the adapter was not written to give is refused, by name. */
+function known(options: object | undefined, allowed: readonly string[], what: string): void {
+  const odd = Object.keys(options ?? {}).filter((key) => !allowed.includes(key));
+  if (odd.length > 0) throw new Error(`stand-in: ${what} option ${odd.join(', ')}`);
+}
+
+/** The options of the client that the official driver 8.0.0 was seen to take from the adapter. */
+export const CLIENT_OPTIONS = [
+  'readPreference',
+  'serverSelectionTimeoutMS',
+  'connectTimeoutMS',
+  'socketTimeoutMS',
+  'appName',
+  'retryWrites',
+  'useBigInt64',
+];
 
 export interface StandInCollection {
   docs: Doc[];
@@ -303,6 +345,7 @@ export function standIn(
     spec: StandInCollection | undefined,
     produce: () => Doc[],
     maxTimeMS: number | undefined,
+    big: boolean,
   ) => {
     let closed = false;
     return only(
@@ -314,7 +357,7 @@ export function standIn(
             throw serverError(50, 'MaxTimeMSExpired', `operation exceeded time limit on ${name}`);
           for (const doc of produce()) {
             if (closed) return;
-            yield clone(doc);
+            yield clone(doc, big);
           }
         },
         close: () => {
@@ -327,7 +370,7 @@ export function standIn(
     );
   };
 
-  const collectionOf = (dbName: string, name: string) => {
+  const collectionOf = (dbName: string, name: string, big: boolean) => {
     const raw = databases[dbName]?.[name];
     const spec: StandInCollection | undefined = Array.isArray(raw) ? { docs: raw } : raw;
     const docs = spec?.docs ?? []; // a collection that does not exist reads as empty, as on a server
@@ -340,10 +383,7 @@ export function standIn(
       {
         find(filter: Doc, options: FindOptions = {}) {
           said('find', name, { filter, options });
-          const unknown = Object.keys(options).filter(
-            (k) => !['limit', 'maxTimeMS', 'projection'].includes(k),
-          );
-          if (unknown.length > 0) throw new Error(`stand-in: find option ${unknown.join(', ')}`);
+          known(options, ['limit', 'maxTimeMS', 'projection'], 'find');
           if (options.projection !== undefined)
             throw new Error('stand-in: projections are not modelled');
           return cursorOf(
@@ -355,10 +395,12 @@ export function standIn(
               return options.limit ? found.slice(0, options.limit) : found;
             },
             options.maxTimeMS,
+            big,
           );
         },
         countDocuments(filter: Doc, options: { maxTimeMS?: number } = {}) {
           said('countDocuments', name, { filter, options });
+          known(options, ['maxTimeMS'], 'countDocuments');
           return Promise.resolve().then(() => {
             timed(options.maxTimeMS);
             return docs.filter((d) => matches(d, filter)).length;
@@ -366,6 +408,7 @@ export function standIn(
         },
         estimatedDocumentCount(options: { maxTimeMS?: number } = {}) {
           said('estimatedDocumentCount', name);
+          known(options, ['maxTimeMS'], 'estimatedDocumentCount');
           return Promise.resolve().then(() => {
             if (spec?.type === 'view')
               throw serverError(166, 'CommandNotSupportedOnView', `${dbName}.${name} is a view`);
@@ -375,6 +418,7 @@ export function standIn(
         },
         aggregate(pipeline: Doc[], options: { maxTimeMS?: number } = {}) {
           said('aggregate', name, { pipeline, options });
+          known(options, ['maxTimeMS'], 'aggregate');
           const [stage, ...rest] = pipeline;
           const size = (stage?.['$sample'] as { size?: unknown } | undefined)?.size;
           if (rest.length > 0 || typeof size !== 'number' || Object.keys(stage ?? {}).length !== 1)
@@ -383,19 +427,20 @@ export function standIn(
               'Location40324',
               `unrecognized pipeline ${JSON.stringify(pipeline)}`,
             );
-          return cursorOf(name, spec, () => shuffled(docs).slice(0, size), options.maxTimeMS);
+          return cursorOf(name, spec, () => shuffled(docs).slice(0, size), options.maxTimeMS, big);
         },
       },
       'collection',
     );
   };
 
-  const dbOf = (dbName: string) =>
+  const dbOf = (dbName: string, big: boolean) =>
     only(
       {
-        listCollections(filter: Doc = {}) {
-          said('listCollections');
+        listCollections(filter: Doc = {}, options: ListOptions = {}) {
+          said('listCollections', undefined, { options });
           if (Object.keys(filter).length > 0) throw new Error('stand-in: listCollections filter');
+          known(options, ['nameOnly', 'maxTimeMS'], 'listCollections');
           return only(
             {
               toArray: (): Promise<CollectionInfo[]> =>
@@ -414,10 +459,18 @@ export function standIn(
             'listCollections cursor',
           );
         },
-        collection: (name: string) => collectionOf(dbName, name),
-        command(command: Doc) {
-          const [name] = Object.keys(command);
+        collection: (name: string) => collectionOf(dbName, name, big),
+        command(command: Doc, ...beside: unknown[]) {
+          const [name, ...more] = Object.keys(command);
           said('command', undefined, name);
+          // The driver takes `session`, `readPreference` and `timeoutMS` here and drops anything else
+          // without a word, a `maxTimeMS` too: the command would then run with no limit of the server.
+          if (beside.some((o) => o !== undefined))
+            throw new Error(
+              'stand-in: options beside a command; its time limit stands in the command',
+            );
+          if (more.some((key) => key !== 'maxTimeMS') || typeof command['maxTimeMS'] !== 'number')
+            throw new Error('stand-in: a command is its name and its maxTimeMS');
           return Promise.resolve().then((): Doc => {
             if (name === 'ping') return { ok: 1 };
             if (name === 'buildInfo') {
@@ -439,6 +492,7 @@ export function standIn(
   class MongoClient {
     private readonly record: StandIn['clients'][number];
     constructor(url: string, options?: MongoClientOptions) {
+      known(options, CLIENT_OPTIONS, 'client');
       if (!/^mongodb(\+srv)?:\/\/[^/\s]+/.test(url))
         throw Object.assign(new Error(`Invalid connection string "${url}"`), {
           name: 'MongoParseError',
@@ -459,7 +513,7 @@ export function standIn(
     }
     db(name?: string) {
       if (name === undefined) throw new Error('stand-in: db() without a name');
-      return dbOf(name);
+      return dbOf(name, this.record.options?.useBigInt64 === true);
     }
     close(): Promise<void> {
       this.record.closed = true;

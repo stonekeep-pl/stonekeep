@@ -121,7 +121,8 @@ export function valuesAt(doc: unknown, path: string): unknown[] {
 
 /**
  * A value as it is written into a copy: JSON with the types of BSON kept in the way of Extended JSON
- * (`{"$oid": …}`, `{"$date": …}`, `{"$numberDecimal": …}`, `{"$numberLong": …}`, `{"$binary": …}`).
+ * (`{"$oid": …}`, `{"$date": …}`, `{"$numberDecimal": …}`, `{"$numberLong": …}`, `{"$binary": …}`,
+ * `{"$ref": …, "$id": …}`, `{"$code": …}`, `{"$minKey": 1}`, `{"$maxKey": 1}`).
  */
 export function toExport(value: unknown, depth = 0): unknown {
   if (depth > 100) return { $tooDeep: true };
@@ -164,8 +165,43 @@ export function toExport(value: unknown, depth = 0): unknown {
         },
       };
     }
-    default:
-      // a regular expression, a timestamp, code: the type is said, the text is what the class prints
+    // The classes below print themselves as "[object Object]", so their fields are read, as Extended JSON
+    // names them. A regular expression comes from the driver as a RegExp of JS and goes to `default`.
+    case 'minKey':
+      return { $minKey: 1 };
+    case 'maxKey':
+      return { $maxKey: 1 };
+    case 'code': {
+      const { code, scope } = value as { code?: unknown; scope?: unknown };
+      return {
+        $code: typeof code === 'string' ? code : '',
+        ...(scope !== null && scope !== undefined ? { $scope: toExport(scope, depth + 1) } : {}),
+      };
+    }
+    case 'dbRef': {
+      const { collection, oid, db } = value as {
+        collection?: unknown;
+        oid?: unknown;
+        db?: unknown;
+      };
+      return {
+        $ref: typeof collection === 'string' ? collection : '',
+        $id: toExport(oid, depth + 1),
+        ...(typeof db === 'string' && db.length > 0 ? { $db: db } : {}),
+      };
+    }
+    default: {
+      if (type === 'regex' && !(value instanceof RegExp)) {
+        const { pattern, options } = value as { pattern?: unknown; options?: unknown };
+        return {
+          $regularExpression: {
+            pattern: typeof pattern === 'string' ? pattern : '',
+            options: typeof options === 'string' ? options : '',
+          },
+        };
+      }
+      // a regular expression of JS, a timestamp, a symbol: the type is said, the text is what it prints
       return { $bson: type, text: text(value as object) };
+    }
   }
 }
