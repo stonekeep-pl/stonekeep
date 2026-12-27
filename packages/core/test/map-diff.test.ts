@@ -229,7 +229,7 @@ describe('reviewChanges: decisions', () => {
 
 describe('reviewChanges: „nie ustalono”', () => {
   const answers = (more: object) => ({
-    fields: { 'users.pesel': { purpose: 'p', owner: 'o', ...more } },
+    fields: { 'users.pesel': { purpose: 'dostawa', owner: 'sklep', ...more } },
   });
   const asked = (more: object) =>
     review(snap([email]), snap([email, field('users.pesel')], answers(more)));
@@ -240,13 +240,15 @@ describe('reviewChanges: „nie ustalono”', () => {
       { purpose: 'nie ustalono' },
       { purpose: 'Nie  ustalono.' },
       { owner: 'NIE USTALONO' },
+      { purpose: '-' },
+      { owner: 'do ustalenia' },
     ])
       expect(asked(more).join()).toContain('decision-missing');
   });
 
   it('replaced by an answer is no changed decision; an answer taken back is', () => {
     const was = (more: object) =>
-      snap([email], { fields: { 'users.email': { purpose: 'p', ...more } } });
+      snap([email], { fields: { 'users.email': { purpose: 'dostawa', ...more } } });
     const changed = (a: object, b: object) =>
       review(was(a), was(b)).join().includes('decision-changed');
     expect(changed({ retention: 'nie ustalono' }, { retention: '5 lat' })).toBe(false);

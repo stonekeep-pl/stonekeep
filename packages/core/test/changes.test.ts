@@ -203,7 +203,7 @@ describe('kinds of change', () => {
 
   it('a changed retention answer and a changed rule are both seen', () => {
     const answer = (retention: string) => ({
-      'users.telefon': { purpose: 'p', owner: 'o', retention },
+      'users.telefon': { purpose: 'dostawa', owner: 'sklep', retention },
     });
     expect(brief(compare({ answers: answer('rok') }, { answers: answer('10 lat') }))).toEqual([
       'review retention-changed users.telefon',
@@ -259,7 +259,11 @@ describe('a ban of the client', () => {
   it('works the same for a recipient that only the schema side declares', () => {
     const r = compare(
       { rules: rules(NO_AI), answers: {} },
-      { answers: { 'users.telefon': { purpose: 'p', owner: 'o', recipients: ['asystent'] } } },
+      {
+        answers: {
+          'users.telefon': { purpose: 'dostawa', owner: 'sklep', recipients: ['asystent'] },
+        },
+      },
     );
     expect(r.items[0]).toMatchObject({ decision: 'block', because: 'kontakt-nie-do-ai' });
   });
@@ -274,7 +278,7 @@ describe('a ban of the client', () => {
     const ban = rules(
       'prohibitions:\n  - id: bez-pesel\n    categories: [government_id]\n    reason: nie zbieramy\n',
     );
-    const answers = { 'users.pesel': { purpose: 'p', owner: 'o' } };
+    const answers = { 'users.pesel': { purpose: 'dostawa', owner: 'sklep' } };
     const r = compare({ rules: ban, answers: {} }, { fields: [email, phone, pesel], answers });
     expect(r.items[0]).toMatchObject({ decision: 'block', because: 'bez-pesel' });
   });

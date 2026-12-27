@@ -437,6 +437,97 @@ export function mapAboveEn(message: string): string {
     : `No data map in this folder: ${gone?.[1] ?? ''}\nThe map of this project is above: ${above}\nRun the command in ${dirname(above)} (where that map is). Do not run scan here: it would write a second map, for this subfolder only.`;
 }
 
+/** What the two files of rules and decisions expect, in the words of `policy.ts` and `changes/policy-file.ts`. */
+const EXPECTED_PL: readonly (readonly [RegExp, string])[] = [
+  [/^is required$/, 'tego brakuje'],
+  [/^is required for this rule$/, 'ta zasada wymaga tego wpisu'],
+  [
+    /^is required here, "log" for the log\. An exception never covers another recipient$/,
+    'tego brakuje; dla dziennika wpisz log. Wyjątek nigdy nie obejmuje innego odbiorcy',
+  ],
+  [/^must be 1(?:, the only policy version this release reads)?$/, 'wpisz 1'],
+  [/^must be one of: (.+)$/, 'dozwolone wartości: $1'],
+  [
+    /^expected string(?:, got \w+)?(?:: put the value in quotes)?$/,
+    'to ma być tekst; weź go w cudzysłów',
+  ],
+  [/^expected array(?:, got \w+)?$/, 'to ma być lista, np. [a, b]'],
+  [/^expected object(?:, got \w+)?$/, 'to ma być grupa wpisów, każdy z nazwą i dwukropkiem'],
+  [/^unknown key$/, 'nieznana nazwa wpisu'],
+  [/^unknown key\. Known keys here: (.+)$/, 'nieznana nazwa wpisu. Tu można wpisać: $1'],
+  [/^must not be empty$/, 'nie może być puste'],
+  [/^must have at most (\d+) characters$/, 'najwięcej $1 znaków'],
+  [
+    /^must say who or why, not a sign or "nie ustalono"$/,
+    'wpisz, kto odpowiada albo dlaczego; znak, „TODO” ani „nie ustalono” nie wystarczy',
+  ],
+  [/^must be one line without control characters$/, 'to ma być jeden wiersz zwykłego tekstu'],
+  [/^must not contain control characters$/, 'to ma być zwykły tekst, bez znaków sterujących'],
+  [
+    /^must not contain an e-mail address: name a role(?: or a team)?$/,
+    'bez adresu e-mail: wpisz rolę albo zespół',
+  ],
+  [
+    /^must be lowercase words joined by "-"$/,
+    'wpisz małe litery i cyfry, słowa połącz znakiem „-”',
+  ],
+  [
+    /^must be an activity id: lowercase kebab\/snake case$/,
+    'wpisz identyfikator czynności: małe litery, cyfry, „-” albo „_”',
+  ],
+  [
+    /^must be a (?:calendar )?date\b.*$/,
+    'wpisz prawdziwą datę w postaci RRRR-MM-DD, z lat 2000–2099',
+  ],
+  [
+    /^needs "categories" or "fields": a ban on everything is a mistake$/,
+    'wpisz categories albo fields: zakaz wszystkiego to pomyłka',
+  ],
+  [
+    /^the id is the name of a kind of change: choose another$/,
+    'tak nazywa się rodzaj zmiany: wybierz inną nazwę',
+  ],
+  [
+    /^no kind of change and no prohibition is called so$/,
+    'nie ma takiego rodzaju zmiany ani takiego zakazu',
+  ],
+  [/^this kind of change cannot be excepted$/, 'od tego rodzaju zmiany nie ma wyjątków'],
+  [/^does not belong to this rule$/, 'ten wpis nie pasuje do tej zasady'],
+  [/^two have the same id$/, 'dwa wpisy mają tę samą nazwę (id)'],
+  [
+    /^duplicate key: one of the two would be lost$/,
+    'ta nazwa jest dwa razy, jeden z wpisów by przepadł',
+  ],
+  [/^key is not allowed$/, 'takiej nazwy nie można użyć'],
+  [
+    /^YAML (?:aliases|anchors|tags|anchors and aliases)\b.*$/,
+    'skróty YAML (&nazwa, *nazwa, !nazwa) są niedozwolone: wpisz wartość wprost',
+  ],
+  [/^the file cannot be read as YAML$/, 'tego pliku nie da się odczytać jako YAML'],
+  [/^the file is larger than (\d+) bytes$/, 'plik jest większy niż $1 bajtów'],
+  [/^and (\d+) more$/, 'i jeszcze: $1'],
+  [/^invalid YAML \((.+)\)$/, 'to nie jest poprawny YAML ($1)'],
+];
+/** `Invalid rules in …` and `Invalid policy …`: the head and each line, or the line as it is when it is not known. */
+function rulesFilePl(message: string): string | undefined {
+  const m = /^Invalid (?:rules in|policy) (.+?):\n([\s\S]+)$/.exec(message);
+  if (!m) return undefined;
+  const lines = (m[2] ?? '').split('\n').map((l) => {
+    const [, mark = '', row, rest = ''] = /^(\s*- )(?:line (\d+): )?(.*)$/.exec(l) ?? [];
+    if (mark === '') return l;
+    const cut = rest.indexOf(': ');
+    for (const [at, what] of [
+      ['', rest],
+      [rest.slice(0, cut + 2), rest.slice(cut + 2)],
+    ] as const)
+      for (const [en, pl] of EXPECTED_PL)
+        if (en.test(what))
+          return `${mark}${row === undefined ? '' : `wiersz ${row}: `}${at.replace(/^the file: $/, 'cały plik: ')}${what.replace(en, pl)}`;
+    return l;
+  });
+  return `Plik ${m[1] ?? ''} ma błędy i niczego z niego nie użyto:\n${lines.join('\n')}`;
+}
+
 export function mapProblemPl(message: string): string {
   const refused =
     refusedDatabasePl(message) ??
@@ -445,7 +536,8 @@ export function mapProblemPl(message: string): string {
     gitProblemPl(message) ??
     missingVariablePl(message) ??
     usageProblemPl(message) ??
-    missingFilePl(message);
+    missingFilePl(message) ??
+    rulesFilePl(message);
   if (refused !== undefined) return refused;
   if (/^The data map would have /.test(message)) return mapTooLargePl(message);
   const policy = /^Policy (.+?) is too large: more than ([\d.]+) MB/.exec(message);

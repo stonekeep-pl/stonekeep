@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { LineCounter, isAlias, parseDocument, visit } from 'yaml';
 import { z } from 'zod';
 import { StonekeepError } from '../errors.js';
+import { saysNothing } from '../review-types.js';
 import { categorySchema } from '../rules.js';
 import {
   CHANGE_KINDS,
@@ -42,6 +43,9 @@ const line = (max: number) =>
     .max(max, `must have at most ${max} characters`)
     .refine((v) => !UNSAFE.test(v), 'must be one line without control characters')
     .refine((v) => !/[^\s@]@[^\s@]/.test(v), 'must not contain an e-mail address: name a role');
+/** Who answers and why: `-` or `TODO` is neither. */
+const said = (max: number) =>
+  line(max).refine((v) => !saysNothing(v), 'must say who or why, not a sign or "nie ustalono"');
 const id = z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/, 'must be lowercase words joined by "-"');
 const day = z
   .string()
@@ -100,8 +104,8 @@ const schema = z
             /** Instead of `field`, for the rules about files. */
             file: line(500).optional(),
             recipient: line(80).optional(),
-            owner: line(120),
-            reason: line(500),
+            owner: said(120),
+            reason: said(500),
             expiresOn: day,
           })
           .strict(),

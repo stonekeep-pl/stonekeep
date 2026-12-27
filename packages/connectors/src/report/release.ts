@@ -19,6 +19,7 @@ import {
   UNDETERMINED,
   dataCategoryLabel,
   isUndetermined,
+  saysNothing,
   type UnreadReason,
   type ChangeItem,
   type ChangeKind,
@@ -352,7 +353,7 @@ export function buildReleaseReport(input: ReleaseReportInput): {
   const declares = (id: string, recipient: string | undefined): boolean => {
     if (recipient === undefined) return false;
     const p = policy && Object.hasOwn(policy.fields, id) ? policy.fields[id] : undefined;
-    const said = [p?.purpose, p?.owner].every((x) => flat(x) !== '' && !isUndetermined(x));
+    const said = [p?.purpose, p?.owner].every((x) => !saysNothing(x));
     const same = (x: string): string => flat(x).toLowerCase();
     return said && (p?.recipients ?? []).some((r) => same(r) === same(recipient));
   };

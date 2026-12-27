@@ -63,7 +63,7 @@ describe('reviewChanges: expectations derived from the requirement', () => {
   });
 
   it('a removed field with a leftover policy entry is also dangling', () => {
-    const pol = policy({ fields: { 'users.phone': { purpose: 'x', owner: 'y' } } });
+    const pol = policy({ fields: { 'users.phone': { purpose: 'dostawa', owner: 'sklep' } } });
     const r = reviewChanges(
       snap([field('users.phone', 'phone')], { policy: pol }),
       snap([], { policy: pol }),

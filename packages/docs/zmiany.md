@@ -47,8 +47,14 @@ w [`stonekeep.policy.yaml`](decyzje.md) działają jak dotąd.
 Jeden rodzaj zmiany zatrzymuje się sam, także bez tego pliku: nowy odbiorca danych z kategorii `government_id`
 (PESEL, NIP, numer dokumentu), `health`, `special_category`, `financial` albo `credential`. Taka zmiana ma kod wyjścia 1,
 dopóki ktoś nie zapisze decyzji o tym polu i tym odbiorcy. Są na to dwa miejsca: odbiorca wpisany przy polu
-w [`stonekeep.policy.yaml`](decyzje.md) (`recipients`, razem z celem i osobą odpowiedzialną) albo [wyjątek](#wyjątki)
+w [`stonekeep.policy.yaml`](decyzje.md) (`recipients`, razem z celem i osobą odpowiedzialną; sam odbiorca nie wystarczy) albo [wyjątek](#wyjątki)
 z `rule: new-recipient` (dla usługi AI: `rule: new-ai-transfer`). Zapisanie mapy danych odpowiada tylko na pytanie o nowe pola, a nie o odbiorcę.
+Cel i osoba odpowiedzialna muszą coś mówić: znak „-”, jedna litera, „TODO”, „nie wiem” ani „nie ustalono” to nie decyzja.
+Program nie oceni, czy cel jest prawdziwy, dlatego pokazuje go razem z osobą odpowiedzialną i mówi, że decyzję zapisano
+w tej samej zmianie. Zmiana kategorii pola albo jego pominięcie (`overrides`, `stonekeep-ignore`) nie znosi zatrzymania w tej samej zmianie,
+działa od następnej. O tym, że host dopisano do `flows.targets` jako własną usługę (`own_service`), program mówi osobno.
+Kategorię rozpoznaje po nazwie kolumny: numer PESEL w kolumnie `nr_ewidencyjny` nie zostanie uznany za numer dokumentu,
+dopóki nie wpiszesz jego kategorii.
 Stonekeep pyta, a nie zatrzymuje, gdy części drogi w kodzie nie da się odczytać, gdy tabela jest tylko odgadnięta
 z nazwy albo gdy odbiorcą jest własna usługa. Jeśli wpiszesz w `decisions` własną decyzję dla `new-recipient`
 albo `new-ai-transfer`, obowiązuje ona, także łagodniejsza. Dane kontaktowe (e-mail, telefon, adres) nadal tylko

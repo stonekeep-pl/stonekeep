@@ -6,6 +6,7 @@
  * announced format version 2. The rules never see the analysis itself.
  */
 import { QUERY_RESULT } from '../flows/paths/values.js';
+import { isOwnHost } from '../flows/paths/address.js';
 import type { FlowFinding } from '../flows/types.js';
 import type { ReviewSnapshot } from '../review-types.js';
 import { compareStrings } from '../text.js';
@@ -89,6 +90,7 @@ export interface PathFindingV2 {
     recipient: {
       name: string;
       host?: string | undefined;
+      hosts?: readonly string[] | undefined;
       constant?: string | undefined;
       declared?: string | undefined;
       kind: string;
@@ -100,6 +102,15 @@ export interface PathFindingV2 {
   certainty: 'followed' | 'uncertain' | 'needs_review';
   limits?: readonly string[] | undefined;
 }
+
+/** An address that is one of several: each of them can get the data, so each one is a recipient. */
+const eachHost = (f: PathFindingV2): PathFindingV2[] =>
+  f.sink.recipient.host === undefined && f.sink.recipient.hosts !== undefined
+    ? f.sink.recipient.hosts.map((host) => ({
+        ...f,
+        sink: { ...f.sink, recipient: { ...f.sink.recipient, host } },
+      }))
+    : [f];
 
 /** The whole answer of a query that was not read: nobody knows its columns. */
 export const UNREAD_ANSWER = 'cały wynik zapytania SQL, którego nie udało się odczytać';
@@ -121,6 +132,9 @@ export function transfersFromPaths(
     else byName.set(plain(f.field), [f]);
   }
   const sinkOf = ({ kind, recipient }: PathFindingV2['sink']): Sink => {
+    // `const ADRES = 'https://api.firma.example'`: the code says who that is, the constant hides nothing
+    if (recipient.kind === 'unnamed' && recipient.host !== undefined && !isOwnHost(recipient.host))
+      return kind === 'http' || kind === 'ai' ? 'external' : kind;
     // a constant or a computed address: nobody has said who that is, so an exception cannot either
     if (recipient.kind === 'unnamed' || recipient.kind === 'unknown') return 'unknown';
     if (recipient.kind === 'own_service') return 'own';
@@ -128,70 +142,73 @@ export function transfersFromPaths(
     return kind;
   };
   return merge(
-    findings.flatMap(({ source, transformations, sink, alsoAt, certainty, limits }) => {
-      const to = sinkOf(sink);
-      const protection = transformations.some((t) => t.kind !== 'mask')
-        ? ('hashed' as const)
-        : transformations.length > 0
-          ? ('masked' as const)
-          : ('none' as const);
-      // one entry for each table that fits: an exception and a decision are about one field
-      const meant = source.field === '*' ? [] : (source.fieldIds ?? []);
-      const guess = meant.length > 0 ? [] : (byName.get(plain(source.field)) ?? []);
-      const ids = meant.length > 0 ? meant : guess.map((f) => f.id);
-      // the answer of a query that was not read has no table: the field is named, and where it came from
-      const own =
-        source.entity === ''
-          ? source.field
-          : source.entity === QUERY_RESULT
-            ? source.field === '*'
-              ? UNREAD_ANSWER
-              : `${source.field} (z wyniku zapytania)`
-            : `${source.entity}.${source.field}`;
-      const names = ids.length > 0 ? ids : [own];
-      const constant =
-        sink.recipient.host === undefined ? sink.recipient.constant : sink.recipient.name;
-      const places = [sink.location, ...alsoAt];
-      return places.flatMap(({ file, line }) =>
-        names.map((fieldId) => ({
-          origin: 'code' as const,
-          scope,
-          fieldId,
-          ...(ids.length > 1 && { maybe: ids }),
-          ...(source.model !== undefined && { model: source.model }),
-          ...(guess.length > 0 && { likely: true as const }),
-          ...(source.unassessed && { unassessed: true as const }),
-          ...(certainty === 'needs_review' &&
-            limits?.includes('origin_guessed') === true && { untyped: true as const }),
-          category: guess.find((f) => f.id === fieldId)?.category ?? source.category,
-          sink: to,
-          ...(to !== 'log' &&
-            sink.recipient.kind !== 'unknown' && {
-              recipient: sink.recipient.host ?? sink.recipient.name,
+    findings
+      .flatMap(eachHost)
+      .flatMap(({ source, transformations, sink, alsoAt, certainty, limits }) => {
+        const to = sinkOf(sink);
+        const protection = transformations.some((t) => t.kind !== 'mask')
+          ? ('hashed' as const)
+          : transformations.length > 0
+            ? ('masked' as const)
+            : ('none' as const);
+        // one entry for each table that fits: an exception and a decision are about one field
+        const meant = source.field === '*' ? [] : (source.fieldIds ?? []);
+        const guess = meant.length > 0 ? [] : (byName.get(plain(source.field)) ?? []);
+        const ids = meant.length > 0 ? meant : guess.map((f) => f.id);
+        // the answer of a query that was not read has no table: the field is named, and where it came from
+        const own =
+          source.entity === ''
+            ? source.field
+            : source.entity === QUERY_RESULT
+              ? source.field === '*'
+                ? UNREAD_ANSWER
+                : `${source.field} (z wyniku zapytania)`
+              : `${source.entity}.${source.field}`;
+        const names = ids.length > 0 ? ids : [own];
+        const constant =
+          sink.recipient.host === undefined ? sink.recipient.constant : sink.recipient.name;
+        const places = [sink.location, ...alsoAt];
+        return places.flatMap(({ file, line }) =>
+          names.map((fieldId) => ({
+            origin: 'code' as const,
+            scope,
+            fieldId,
+            ...(ids.length > 1 && { maybe: ids }),
+            ...(source.model !== undefined && { model: source.model }),
+            ...(guess.length > 0 && { likely: true as const }),
+            ...(source.unassessed && { unassessed: true as const }),
+            ...(certainty === 'needs_review' &&
+              limits?.includes('origin_guessed') === true && { untyped: true as const }),
+            category: guess.find((f) => f.id === fieldId)?.category ?? source.category,
+            sink: to,
+            ...(to !== 'log' &&
+              sink.recipient.kind !== 'unknown' && {
+                recipient: sink.recipient.host ?? sink.recipient.name,
+              }),
+            ...(constant !== undefined && {
+              aliases: [constant, sink.recipient.declared ?? []].flat(),
+              inCode: constant,
             }),
-          ...(constant !== undefined && {
-            aliases: [constant, sink.recipient.declared ?? []].flat(),
-            inCode: constant,
-          }),
-          ...((sink.recipient.host !== undefined || sink.recipient.basis === 'written_address') && {
-            isHost: true as const,
-          }),
-          ...(sink.recipient.host === undefined &&
-            sink.recipient.basis === 'constant_name' && { isName: true as const }),
-          ...((sink.kind === 'ai' || sink.recipient.kind === 'ai_service') && {
-            ai: true as const,
-          }),
-          place: {
-            file,
-            line,
-            protection,
-            // the question is what is in the field, and not how it got there
-            certain:
-              certainty === 'followed' || (source.unassessed === true && limits?.length === 0),
-          },
-        })),
-      );
-    }),
+            ...((sink.recipient.host !== undefined ||
+              sink.recipient.basis === 'written_address') && {
+              isHost: true as const,
+            }),
+            ...(sink.recipient.host === undefined &&
+              sink.recipient.basis === 'constant_name' && { isName: true as const }),
+            ...((sink.kind === 'ai' || sink.recipient.kind === 'ai_service') && {
+              ai: true as const,
+            }),
+            place: {
+              file,
+              line,
+              protection,
+              // the question is what is in the field, and not how it got there
+              certain:
+                certainty === 'followed' || (source.unassessed === true && limits?.length === 0),
+            },
+          })),
+        );
+      }),
   );
 }
 
@@ -249,6 +266,7 @@ export function transfersFromSchema(snapshot: ReviewSnapshot, scope: Scope): Tra
             ...(fields.get(id)?.location ?? { file: '', line: 0 }),
             protection: 'none' as const,
             certain: true,
+            isDeclared: true as const,
           },
         })),
     ),
@@ -272,6 +290,12 @@ export function merge(
       known.places.push(place);
       if (t.aliases?.some((a) => known.aliases?.includes(a) !== true))
         known.aliases = [...new Set([...(known.aliases ?? []), ...t.aliases])];
+      // declared and found: what the code shows is the stronger fact. As a declaration alone the way would
+      // pass the stop for grave data, so one line in the answers would lift it.
+      if (known.origin === 'schema' && t.origin === 'code') {
+        const { places, aliases } = known;
+        out.set(id, { ...t, ...(aliases && { aliases }), id, places });
+      }
     } else out.set(id, { ...t, id, places: [place] });
   }
   return [...out.values()]
@@ -288,8 +312,14 @@ export const unmerge = (
 ): (Omit<Transfer, 'id' | 'places'> & { place: Place })[] =>
   list.flatMap(({ places, ...t }) => places.map((place) => ({ ...t, place })));
 
+/** The places in the code; for a recipient that is only written down, where that is. */
+export const placesInCode = (t: Transfer): readonly Place[] => {
+  const found = t.places.filter((p) => p.isDeclared !== true);
+  return found.length > 0 ? found : t.places;
+};
+
 export const weakest = (t: Transfer): Place =>
-  t.places.reduce((a, b) =>
+  placesInCode(t).reduce((a, b) =>
     PROTECTIONS.indexOf(b.protection) < PROTECTIONS.indexOf(a.protection) ||
     (b.protection === a.protection && b.certain && !a.certain)
       ? b
