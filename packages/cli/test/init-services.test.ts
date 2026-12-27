@@ -40,9 +40,24 @@ describe('init proposes a described service it can see', () => {
     const text = serviceProposalLines(dir, 'en').join('\n');
     expect(text).toContain('WooCommerce (composer: automattic/woocommerce)');
     expect(text).toContain('apiSecret: env:WOOCOMMERCE_API_SECRET');
-    expect(text).toContain('Brevo (zmienna: BREVO_API_KEY)');
+    // English output names the sign in English.
+    expect(text).toContain('Brevo (variable: BREVO_API_KEY)');
+    expect(text).not.toContain('zmienna');
+    expect(serviceProposalLines(dir, 'pl').join('\n')).toContain('Brevo (zmienna: BREVO_API_KEY)');
     expect(text).not.toContain('xkeysib');
     expect(text).toContain('nothing was written');
+  });
+
+  it('a service of the second group is proposed with both of its secrets', () => {
+    const dir = project({
+      'package.json': JSON.stringify({ dependencies: { 'node-zendesk': '^5.0.0' } }),
+      '.env.example': 'KLAVIYO_API_KEY=\n',
+    });
+    const text = serviceProposalLines(dir, 'en').join('\n');
+    expect(text).toContain('Zendesk (npm: node-zendesk)');
+    expect(text).toContain('apiSecret: env:ZENDESK_API_SECRET');
+    expect(text).toContain('subdomain:');
+    expect(text).toContain('Klaviyo (variable: KLAVIYO_API_KEY)');
   });
 
   it('nothing seen, a broken file or no file at all: no line', () => {

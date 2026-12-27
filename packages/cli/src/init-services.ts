@@ -8,6 +8,8 @@ import { join } from 'node:path';
 import { proposeServices } from '@stonekeep/connectors';
 
 const MAX_BYTES = 500_000;
+/** How a sign is named in the English output; the Polish wording comes with the proposal. */
+const SIGN_EN = { npm: 'npm', composer: 'composer', host: 'address', env: 'variable' } as const;
 
 function read(root: string, name: string): string | undefined {
   try {
@@ -62,7 +64,7 @@ export function serviceProposalLines(root: string, lang: 'pl' | 'en'): string[] 
   return [
     head,
     ...proposals.flatMap((p) => [
-      `  ${p.labelPl} (${p.seen}): ${add}`,
+      `  ${p.labelPl} (${lang === 'pl' ? p.seen : `${SIGN_EN[p.sign.kind]}: ${p.sign.name}`}): ${add}`,
       ...p.snippet.split('\n').map((l) => `    ${l}`),
       `    # ${lang === 'pl' ? 'dokumentacja dostawcy' : "the provider's documentation"}: ${p.docs}`,
     ]),

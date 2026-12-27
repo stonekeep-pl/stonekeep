@@ -48,14 +48,17 @@ export interface ProjectSigns {
 export interface ServiceProposal {
   id: string;
   labelPl: string;
-  /** What gave it away, e.g. `npm: smsapi`. */
+  /** What gave it away, in Polish, e.g. `npm: smsapi` or `zmienna: BREVO_API_KEY`. */
   seen: string;
+  /** The same as data, for a caller that words it in another language. */
+  sign: { kind: 'npm' | 'composer' | 'host' | 'env'; name: string };
   /** Lines for `stonekeep.connector.yaml`, under `saas:`. */
   snippet: string;
   /** The provider's page the description was written from. */
   docs: string;
 }
 
+const SIGN_PL = { npm: 'npm', composer: 'composer', host: 'adres', env: 'zmienna' } as const;
 const SAFE_NAME = /^[\w@./-]{1,80}$/;
 
 /** The entry of a described service as a person would write it. Names of variables, never values. */
@@ -91,21 +94,22 @@ export function proposeServices(project: ProjectSigns): ServiceProposal[] {
     const byComposer = signs.composer?.find((p) => composer.has(p));
     const byHost = signs.hosts?.find((h) => hosts.some((seen) => seen.includes(h)));
     const byEnv = signs.env?.find((n) => names.has(n));
-    const seen =
+    const sign: ServiceProposal['sign'] | undefined =
       byNpm !== undefined
-        ? `npm: ${byNpm}`
+        ? { kind: 'npm', name: byNpm }
         : byComposer !== undefined
-          ? `composer: ${byComposer}`
+          ? { kind: 'composer', name: byComposer }
           : byHost !== undefined
-            ? `adres: ${byHost}`
+            ? { kind: 'host', name: byHost }
             : byEnv !== undefined
-              ? `zmienna: ${byEnv}`
+              ? { kind: 'env', name: byEnv }
               : undefined;
-    if (seen === undefined) continue;
+    if (sign === undefined) continue;
     out.push({
       id: d.id,
       labelPl: d.labelPl,
-      seen,
+      seen: `${SIGN_PL[sign.kind]}: ${sign.name}`,
+      sign,
       snippet: connectorSnippet(d),
       docs: d.docs[0]?.url ?? '',
     });
