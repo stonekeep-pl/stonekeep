@@ -904,6 +904,10 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
     const { runStatisticsCommand } = await import('./statystyki-command.js');
     return runStatisticsCommand(argv.slice(1), io);
   }
+  if (argv[0] === 'uslugi' || argv[0] === 'usługi' || argv[0] === 'services') {
+    const { runServicesCommand } = await import('./uslugi-command.js');
+    return runServicesCommand(argv.slice(1), io);
+  }
   if (argv[0] === 'panel') {
     const { runPanelCommand } = await import('./panel-command.js');
     return runPanelCommand(argv.slice(1), io);

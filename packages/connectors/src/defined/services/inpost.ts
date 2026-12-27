@@ -38,6 +38,7 @@ export const inpost: ServiceModule = {
         query: { receiver_email: '{value}' },
         result: 'list',
         rowsAt: 'items',
+        totalAt: 'count',
         paging: { kind: 'page', param: 'page', first: 1, sizeParam: 'per_page', size: 100 },
         fields: {
           id: 'id',

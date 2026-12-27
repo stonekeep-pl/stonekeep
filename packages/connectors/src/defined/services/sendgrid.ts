@@ -35,7 +35,8 @@ export const sendgrid: ServiceModule = {
         rowsAt: 'result',
         rowsKeyed: true,
         rowAt: 'contact',
-        notFound: { status: 404 },
+        notFound: { status: 404, keyAt: 'errors' },
+        rowNothing: { at: 'error', code: 'contact not found' },
         fields: {
           id: 'id',
           value: ['email', 'alternate_emails'],
@@ -95,7 +96,7 @@ export const sendgrid: ServiceModule = {
     limitsPl: [
       'Obsługiwany jest adres api.sendgrid.com. Dla kontaktów Marketing Campaigns specyfikacja nie wymienia adresu regionu UE, więc kont regionalnych Stonekeep nie obsługuje.',
       'Wyszukiwanie obejmuje adres główny i adresy dodatkowe kontaktu. SendGrid trzyma adresy małymi literami.',
-      'Gdy nikogo nie znaleziono, SendGrid odpowiada kodem 404. Taki sam kod daje zły adres wywołania, więc „nie znaleziono” nigdy nie znaczy „nie ma”.',
+      'Gdy nikogo nie znaleziono, SendGrid odpowiada kodem 404 z listą errors. Odpowiedź 404 w innej postaci (na przykład strona pośrednika) Stonekeep traktuje jako nieznaną. Także „nie znaleziono” nigdy nie znaczy „nie ma”.',
       'Sprawdzenie klucza czyta listę uprawnień klucza, bez danych osób. Nazwy konta Stonekeep nie pokazuje.',
       'Dokumentacja nie podaje limitów dla wywołań kontaktów ani nagłówka Retry-After.',
     ],
@@ -147,8 +148,8 @@ export const sendgrid: ServiceModule = {
       'nothing',
       'confirmed',
       CONTACTS,
-      'When no contact is found the answer is 404.',
-      'A 404 is never reported as "not there": a wrong path answers the same.',
+      'When no contact is found the answer is 404 with a list "errors"; in a 200 an address that is not found carries error "contact not found".',
+      'Only these two forms mean "nobody found"; any other 404 or error under the address is unknown, and none is reported as "not there".',
     ],
     [
       'key_form',

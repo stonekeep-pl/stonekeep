@@ -67,7 +67,7 @@ export const mailerlite: ServiceDefinitionInput = {
   permissionsPl: ['token API (Bearer); przestaje działać, gdy konto jego autora zostanie usunięte'],
   limitsPl: [
     'Wyszukiwanie tylko po adresie e-mail: dokumentacja nie opisuje szukania po telefonie ani po własnym numerze.',
-    'Dokumentacja nie pokazuje treści odpowiedzi 404, więc każde 404 przy wyszukiwaniu Stonekeep czyta tylko jako „nie znaleziono”, nigdy jako „nie ma”.',
+    'Dokumentacja nie pokazuje treści odpowiedzi 404, więc Stonekeep nie odróżni „nie ma takiego subskrybenta” od złego adresu wywołania. Przy usuwaniu takie wyszukiwanie zostaje nierozstrzygnięte, a kopii danych po odpowiedzi 404 Stonekeep nie uznaje za pustą: każe sprawdzić w panelu.',
     'Limit: 120 wywołań na minutę. Po przekroczeniu Stonekeep czeka tyle, ile każe nagłówek Retry-After.',
   ],
   docs: [
