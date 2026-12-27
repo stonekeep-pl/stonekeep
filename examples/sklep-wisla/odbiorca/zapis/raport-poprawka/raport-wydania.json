@@ -5,23 +5,23 @@
   "title": "Dane osobowe w nowej wersji",
   "client": "Sklep Wisła",
   "project": "Sklep internetowy",
-  "createdOn": "2026-12-25",
+  "createdOn": "2026-12-27",
   "from": {
     "label": "przed",
-    "on": "2026-12-25"
+    "on": "2026-12-27"
   },
   "to": {
     "label": "po poprawce",
-    "on": "2026-12-25"
+    "on": "2026-12-27"
   },
-  "fromKey": "6ddb847494ab3531",
+  "fromKey": "697b802849a713e4",
   "scopeKey": "78b94631b948ec64",
   "state": "no_change",
   "gaps": [],
   "entries": [],
   "facts": [],
   "since": {
-    "on": "2026-12-25",
+    "on": "2026-12-27",
     "settled": [],
     "gone": [
       "Dane mogą trafić do usługi AI: telefon (klienci), Asystent Fala"
@@ -34,7 +34,7 @@
     "files": 0,
     "open": 0,
     "sentences": [
-      "Drogę danych w programie sprawdzono w plikach TypeScript, JavaScript i PHP, także między funkcjami, ale tylko tam, gdzie program umiał ją prześledzić. Kodu bibliotek i innych języków nie sprawdzono.",
+      "Drogę danych w programie sprawdzono w plikach TypeScript, JavaScript, PHP i Python, także między funkcjami, ale tylko tam, gdzie program umiał ją prześledzić. Kodu bibliotek i innych języków nie sprawdzono.",
       "Nie sprawdzono baz danych, kopii zapasowych, ustawień na serwerze ani umów z odbiorcami."
     ]
   },

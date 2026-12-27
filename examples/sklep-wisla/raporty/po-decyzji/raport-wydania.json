@@ -78,7 +78,7 @@
       "Miejsca, w których program coś wysyła albo zapisuje, a nie ustalono, czy są to dane osobowe: 1.",
       "Nowe dane, których nazwa nie mówi, co w nich jest: 1. To: uwagi do zamówienia (zamówienia). Programista powinien powiedzieć, co tam trafia.",
       "Dokładne miejsca są w pliku szczegoly-techniczne.txt, który ma zespół programistów.",
-      "Drogę danych w programie sprawdzono w plikach TypeScript, JavaScript i PHP, także między funkcjami, ale tylko tam, gdzie program umiał ją prześledzić. Kodu bibliotek i innych języków nie sprawdzono.",
+      "Drogę danych w programie sprawdzono w plikach TypeScript, JavaScript, PHP i Python, także między funkcjami, ale tylko tam, gdzie program umiał ją prześledzić. Kodu bibliotek i innych języków nie sprawdzono.",
       "Nie sprawdzono baz danych, kopii zapasowych, ustawień na serwerze ani umów z odbiorcami."
     ]
   },
