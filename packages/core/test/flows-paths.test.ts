@@ -112,13 +112,16 @@ describe('the end of the provable chain', () => {
       'a.js': `export function f(user, key) { console.log(user[key]); eval('1'); }\n`,
       'b.php': `<?php\nfunction g($o, $name) { error_log($o->$name); call_user_func($name, $o); }\n`,
       'c.py': 'print(1)\n',
+      'd.rb': 'puts 1\n',
       'zle.ts': 'export const = ;\n',
     });
     expect(gaps(r)).toMatchObject({ eval: 1 });
     expect(gaps(r).dynamic_property).toBeGreaterThanOrEqual(2);
     expect(gaps(r).dynamic_call).toBeGreaterThanOrEqual(1);
     expect(r.coverage.unread).toEqual([{ file: 'zle.ts', reason: 'syntax' }]);
-    expect(r.coverage.unsupported).toEqual([{ extension: '.py', files: 1 }]);
+    // Python is read since the front end of py-front.ts; a language without one is still counted
+    expect(r.coverage.files.py).toBe(1);
+    expect(r.coverage.unsupported).toEqual([{ extension: '.rb', files: 1 }]);
   });
 
   it('tells masking, hashing and deletion apart', async () => {

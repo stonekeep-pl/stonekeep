@@ -135,6 +135,8 @@ export interface SrcObj {
   written?: 'form' | 'type' | undefined;
   /** The answer of a query whose text was not read: its rows and their fields are all that is known. */
   queried?: true | undefined;
+  /** A request of a Python framework: its parts have other names (`form`, `args`, `POST`). */
+  py?: true | undefined;
   pos: Pos;
 }
 
@@ -270,7 +272,8 @@ export const isForeign = (v: Val): boolean =>
       !BUILT_IN_MODULE.test(l.pkg) &&
       !(l.pkg === 'js' && (l.path[0] ?? '') in globalThis),
   );
-export const BUILT_IN_MODULE = /^(?:node:|(?:crypto|path|os|util|url|fs)$)/;
+export const BUILT_IN_MODULE =
+  /^(?:node:|(?:crypto|path|os|util|url|fs)$|py:(?:builtins|os|sys|re|json|datetime|time|math|uuid|random|secrets|decimal|pathlib|string|textwrap|hashlib|hmac|base64|itertools|functools|collections|operator|copy|typing|enum|dataclasses|locale|calendar|zoneinfo|html|urllib\.parse)(?:\.|$))/;
 
 /** Made of nothing but written texts and numbers. */
 export const isKnown = (v: Val, depth = 0): boolean => {
@@ -351,7 +354,7 @@ function unionBy<T>(
 
 const srcKey = kept(
   (s: SrcObj): string =>
-    `${s.kind}|${s.entity}|${s.origin}|${s.list === true ? 1 : 0}|${[...(s.removed ?? [])].sort().join(',')}|${s.only ? [...s.only].sort().join(',') : '*'}|${s.review === true ? 1 : 0}|${s.vague === true ? 1 : 0}|${s.given ?? ''}|${s.fields?.join(',') ?? ''}|${s.open ?? ''}|${s.unnamed ? 1 : 0}|${s.asks ? `${s.asks.entity}.${s.asks.field}` : ''}|${s.written ?? ''}`,
+    `${s.kind}|${s.entity}|${s.origin}|${s.list === true ? 1 : 0}|${[...(s.removed ?? [])].sort().join(',')}|${s.only ? [...s.only].sort().join(',') : '*'}|${s.review === true ? 1 : 0}|${s.vague === true ? 1 : 0}|${s.given ?? ''}|${s.fields?.join(',') ?? ''}|${s.open ?? ''}|${s.unnamed ? 1 : 0}|${s.asks ? `${s.asks.entity}.${s.asks.field}` : ''}|${s.written ?? ''}|${s.py ? 1 : 0}`,
 );
 const libKey = (l: Lib): string =>
   `${l.pkg}|${l.path.join('.')}|${l.entity ?? ''}|${l.provider ?? ''}|${l.foreign ? 1 : 0}|${(l.names ?? []).map(nameKey).join(',')}`;

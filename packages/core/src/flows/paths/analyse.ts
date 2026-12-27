@@ -30,6 +30,7 @@ import {
   DECLARATIONS,
   JS_FILE,
   PHP_FILE,
+  PY_FILE,
   TS_FILE,
   TWIG_FILE,
   isBundle,
@@ -69,7 +70,7 @@ const MAX_PLACES = 20;
 
 /** Code that may handle data and that this analysis does not read. */
 const OTHER_CODE =
-  /\.(?:py|rb|java|kt|kts|cs|go|rs|scala|swift|dart|ex|exs|vue|svelte|astro|twig|tpl|pl|lua|groovy)$/i;
+  /\.(?:ipynb|rb|java|kt|kts|cs|go|rs|scala|swift|dart|ex|exs|vue|svelte|astro|twig|tpl|pl|lua|groovy)$/i;
 
 export interface Unassessed {
   fields: readonly { entity: string; field: string }[];
@@ -203,6 +204,7 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
       Number(wanted.has(y.file)) - Number(wanted.has(x.file));
     project.ts.sort(order);
     project.php.sort(order);
+    project.py.sort(order);
   }
   if (options.noSchema === true) coverage.dataMap = 'none';
   const libraries = knownLibraries(project.php);
@@ -248,6 +250,20 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
     unread(php.syntaxErrors, 'syntax');
     unread(php.tooDeep, 'too_deep');
     unread(php.late, 'time');
+    if (project.py.length > 0) {
+      // a project without Python never loads its parser
+      const { lowerPython } = await import('./py-front.js');
+      const py = lowerPython({
+        files: project.py,
+        all: project.paths.filter((p) => PY_FILE.test(p)),
+        program,
+        entityOf: (name) => entities.of(name),
+        ...stage(READ_ALL),
+      });
+      unread(py.syntaxErrors, 'syntax');
+      unread(py.tooDeep, 'too_deep');
+      unread(py.late, 'time');
+    }
     const judge = fieldJudge(options, entities, config.models);
     engine = new Engine({
       program,
@@ -394,7 +410,7 @@ function stages(
 
 /** No code was read at all: the result says nothing, and least of all that there is no path. */
 export function nothingRead({ files }: PathCoverage): boolean {
-  return files.ts + files.js + files.php === 0;
+  return files.ts + files.js + files.php + (files.py ?? 0) === 0;
 }
 
 /** [name, how code uses it, what only its own code defines] */
@@ -426,6 +442,7 @@ interface ProjectFiles {
   known: Set<string>;
   ts: SourceText[];
   php: SourceText[];
+  py: SourceText[];
   texts: Map<string, string>;
   /** File -> place of an expression in its template -> the company whose form sends it. */
   sentBy: Map<string, ReadonlyMap<number, string>>;
@@ -453,6 +470,7 @@ function readProject(
     known: new Set(),
     ts: [],
     php: [],
+    py: [],
     texts: new Map(),
     sentBy: new Map(),
     coverage,
@@ -491,7 +509,8 @@ function readProject(
     // whether it holds code is seen when it has been parsed
     const isTypes = DECLARATIONS.test(file);
     const isJs = JS_FILE.test(file);
-    if (!isPhp && !isTs && !isJs) {
+    const isPy = PY_FILE.test(file);
+    if (!isPhp && !isTs && !isJs && !isPy) {
       const ext = OTHER_CODE.exec(file)?.[0].toLowerCase();
       if (ext !== undefined) other.set(ext, (other.get(ext) ?? 0) + 1);
       const twig = TWIG_FILE.test(file) ? readSource(root, file) : undefined;
@@ -529,7 +548,9 @@ function readProject(
     if (
       !wanted.has(file) &&
       !isTypes &&
-      /^\s*(?:\/\/|\/?\*+).*@generated\b/m.test(text.slice(0, 4096))
+      (isPy ? /^\s*#.*@generated\b/m : /^\s*(?:\/\/|\/?\*+).*@generated\b/m).test(
+        text.slice(0, 4096),
+      )
     ) {
       coverage.unread.push({ file, reason: 'generated' });
       continue;
@@ -538,7 +559,10 @@ function readProject(
       skip('library_file', file);
       continue;
     }
-    if (isPhp) {
+    if (isPy) {
+      coverage.files.py = (coverage.files.py ?? 0) + 1;
+      out.py.push({ file, text });
+    } else if (isPhp) {
       if (!text.includes('<?')) continue;
       coverage.files.php++;
       out.php.push({ file, text });
@@ -588,10 +612,13 @@ function leadsToUnreadCode(root: string, rel: string): boolean {
     const isInside = real === top || real.startsWith(top + sep);
     const inside = isInside ? real.slice(top.length).split(sep) : [];
     if (isInside && !inside.some((part) => DEFAULT_EXCLUDED_DIRS.includes(part))) return false;
-    return statSync(real).isDirectory() || [PHP_FILE, TS_FILE, JS_FILE].some((x) => x.test(real));
+    return (
+      statSync(real).isDirectory() ||
+      [PHP_FILE, TS_FILE, JS_FILE, PY_FILE].some((x) => x.test(real))
+    );
   } catch {
     // it leads nowhere
-    return [PHP_FILE, TS_FILE, JS_FILE].some((x) => x.test(rel));
+    return [PHP_FILE, TS_FILE, JS_FILE, PY_FILE].some((x) => x.test(rel));
   }
 }
 

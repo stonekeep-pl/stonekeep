@@ -991,8 +991,8 @@ async function codeTransfers(
           unread[side].add(
             w.code === 'import_not_matched' ? w.location.file : `modelModules: ${w.type}`,
           );
-        const { ts, js, php } = coverage.files;
-        if (side === 'now') filesRead = Math.max(filesRead, ts + js + php);
+        const { ts, js, php, py = 0 } = coverage.files;
+        if (side === 'now') filesRead = Math.max(filesRead, ts + js + php + py);
       }
       if (isSame) {
         found.before = found.now;

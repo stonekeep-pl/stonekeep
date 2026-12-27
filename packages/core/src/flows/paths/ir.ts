@@ -15,7 +15,7 @@ export interface Pos {
   end: number;
 }
 
-export type Lang = 'ts' | 'js' | 'php';
+export type Lang = 'ts' | 'js' | 'php' | 'py';
 
 export type Expr =
   /** A literal. `str`: identifier-like text only. `host`: lower-case host of an absolute URL. */
@@ -230,6 +230,8 @@ export type ParamHint =
 export interface Param {
   pattern: Pattern;
   rest?: boolean | undefined;
+  /** Python `**kwargs`: every named argument that no other parameter takes. */
+  named?: boolean | undefined;
   /** PHP `&$x`: changes are seen by the caller. Objects of JavaScript always are. */
   byRef?: boolean | undefined;
   default?: Expr | undefined;
@@ -300,6 +302,20 @@ export interface FrontGap {
   pos: Pos;
 }
 
+/** A class of Python that an ORM maps to a table. */
+export interface PyModel {
+  orm: 'django' | 'sqlalchemy' | 'sqlmodel';
+  table: string;
+  /** The table, or the name of the class when the data map knows that one and not the table. */
+  entity: string;
+  name: string;
+  columns: string[];
+  /** Names that lead to records of other models. */
+  relations: string[];
+  /** The same with the class they lead to, and the name the other side reads them under. */
+  links?: { name: string; to?: string; list: boolean; back?: string }[];
+}
+
 export interface Program {
   fns: Map<string, Fn>;
   classes: Map<string, Cls>;
@@ -308,6 +324,8 @@ export interface Program {
   /** PHP: functions and classes by lower-case name. */
   phpFunctions: Map<string, string>;
   phpClasses: Map<string, string>;
+  /** Python: models of an ORM by the id of their class. */
+  pyModels: Map<string, PyModel>;
   gaps: FrontGap[];
 }
 
@@ -318,6 +336,7 @@ export function emptyProgram(): Program {
     modules: [],
     phpFunctions: new Map(),
     phpClasses: new Map(),
+    pyModels: new Map(),
     gaps: [],
   };
 }
