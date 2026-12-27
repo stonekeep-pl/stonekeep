@@ -1,7 +1,8 @@
 /**
  * What each connector takes for granted about its provider, and what the provider's public
- * documentation said about it on the day it was read. Nothing here was seen on a real account: the
- * contract check (`contract-check.ts`) is what can show that, and its result is a file, not this list.
+ * documentation said about it on the day it was read. Nothing here was seen on a real account, but
+ * for the rows of PayU that say so: those were seen on its public sandbox on 2026-12-27. The contract
+ * check (`contract-check.ts`) is what can show the rest, and its result is a file, not this list.
  *
  * `confirmed`: the page says so. `contradicted`: the page says otherwise; `repair` names what was
  * changed. `not_documented`: the pages that were read do not say; `guard` names what keeps a wrong
@@ -362,8 +363,8 @@ export const ASSUMPTIONS: Readonly<Record<string, readonly Assumption[]>> = {
       'unknown_customer',
       'not_documented',
       `${PU}/api/`,
-      'A token for a customer PayU does not know is refused',
-      'Declared as a limit: an empty list is no proof for another number of the customer',
+      'A token is given also for a customer PayU does not know, and her list of cards is empty',
+      'Seen on the public sandbox on 2026-12-27; the pages do not say it. Declared as a limit: an empty list is no proof for another number of the customer',
     ],
     [
       'paymethods',
@@ -375,16 +376,16 @@ export const ASSUMPTIONS: Readonly<Record<string, readonly Assumption[]>> = {
       'blik_tokens',
       'confirmed',
       `${PU}/api/`,
-      'The same answer has blikTokens',
-      'Only the example of the reference shows it; without the array the result is unknown',
+      'The same answer has blikTokens when the customer has BLIK tokens, and leaves it out when she has none',
+      'The example of the reference shows it; the public sandbox left it out on 2026-12-27. Left out beside the list of cards it is read as none; anything else in its place is unknown',
     ],
     ['delete_token', 'confirmed', `${PU}/api/`, 'DELETE /api/v2_1/tokens/{token} answers 204'],
     [
       'not_found',
       'not_documented',
       `${PU}/api/`,
-      'A 404 means that the token or the customer is not there',
-      'A 404 is never counted as done or as nothing',
+      'The deletion of a token that the customer does not hold answers 403 with status.statusCode, not 404',
+      'Seen on the public sandbox on 2026-12-27 with an invented token; the pages name neither. A 403 stops the run and a 404 is never counted as done or as nothing',
     ],
     [
       'blik_not_deletable',

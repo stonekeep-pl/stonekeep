@@ -268,41 +268,120 @@ describe('Auth0 stand-in', () => {
 describe('PayU stand-in', () => {
   const HOST = 'https://secure.snd.payu.com';
   const secret = 'payu-client-secret-0123456789abcdef';
-  const standIn = (knowsNobody: boolean) => [
+  /**
+   * Answers as secure.snd.payu.com did on 2026-12-27 for the public point of sale of PayU's
+   * documentation and an invented customer. `over` puts another answer in place of one of them.
+   */
+  const DENIED = {
+    status: {
+      statusCode: 'ERROR_VALUE_INVALID',
+      code: '8062',
+      codeLiteral: 'INVALID_AUTH_FOR_THIS_ORDER',
+      statusDesc: 'Permission denied for given action',
+    },
+  };
+  const METHODS = {
+    cardTokens: [],
+    payByLinks: [
+      { value: 'blik', name: 'BLIK', status: 'ENABLED', minAmount: 1, maxAmount: 4999999 },
+      { value: 'c', name: 'Płatność online kartą płatniczą', status: 'ENABLED', minAmount: 0 },
+    ],
+    status: { statusCode: 'SUCCESS' },
+  };
+  const standIn = (
+    over: { person?: Response; methods?: Record<string, unknown>; remove?: Response } = {},
+  ) => [
     http.post(`${HOST}/pl/standard/user/oauth/authorize`, async ({ request }) => {
       const f = new URLSearchParams(await request.text());
-      if (f.get('client_secret') !== secret) return json({ error: 'invalid_client' }, 401);
-      if (f.get('grant_type') === 'trusted_merchant' && knowsNobody)
-        return json({ error: 'access_denied' }, 401);
-      return json({ access_token: `t-${f.get('grant_type') ?? ''}`, expires_in: 43199 });
+      const grant = f.get('grant_type') ?? '';
+      if (f.get('client_secret') !== secret)
+        return json({ error: 'invalid_client', error_description: 'Bad client credentials' }, 401);
+      if (grant === 'trusted_merchant' && over.person) return over.person;
+      return json({
+        access_token: `00000000-0000-4000-8000-${grant.length.toString().padStart(12, '0')}`,
+        token_type: 'bearer',
+        expires_in: 43199,
+        grant_type: grant,
+      });
     }),
-    http.get(`${HOST}/api/v2_1/paymethods`, () =>
-      json({ status: { statusCode: 'SUCCESS' }, cardTokens: [], blikTokens: [] }),
-    ),
-    http.delete(`${HOST}/api/v2_1/tokens/:token`, () =>
-      json({ status: { statusCode: 'DATA_NOT_FOUND' } }, 404),
-    ),
+    http.get(`${HOST}/api/v2_1/paymethods`, () => json(over.methods ?? METHODS)),
+    http.delete(`${HOST}/api/v2_1/tokens/:token`, () => over.remove ?? json(DENIED, 403)),
   ];
   const env = { [`${P}PAYU_CLIENT_ID`]: '300746', [`${P}PAYU_CLIENT_SECRET`]: secret };
 
-  it('calls the sandbox only; a customer nobody knows is refused, as assumed', async () => {
-    server.use(...standIn(true));
+  it('the answers of the real sandbox: all that can be asked without a card agrees', async () => {
+    server.use(...standIn());
     const r = await runContractCheck('payu', env, options);
     expect(r).toMatchObject({ checked: true, host: 'secure.snd.payu.com', cleanedUp: null });
-    expect(seen(r).sort()).toEqual(['hosts', 'token', 'unknown_customer']);
-    expect(new Set(calls)).toEqual(new Set(['POST secure.snd.payu.com']));
+    expect(seen(r).sort()).toEqual(
+      ['blik_tokens', 'hosts', 'not_found', 'paymethods', 'token', 'unknown_customer'].sort(),
+    );
+    expect(r.assumptions.filter((a) => a.result === 'differs')).toEqual([]);
+    expect(new Set(calls)).toEqual(
+      new Set([
+        'POST secure.snd.payu.com',
+        'GET secure.snd.payu.com',
+        'DELETE secure.snd.payu.com',
+      ]),
+    );
+    // two logins, one list and one deletion of a token that nobody has: no order, no payment
+    expect(calls).toHaveLength(4);
+    expect(contractExitCode(r)).toBe(0);
     silent(r, [secret]);
   });
 
-  it('a sandbox that gives a token for anybody: the assumption differs and the rest is read', async () => {
-    server.use(...standIn(false));
+  it('what no call of the check can show stays unchecked', async () => {
+    server.use(...standIn());
     const r = await runContractCheck('payu', env, options);
-    expect(resultOf(r, 'unknown_customer')).toBe('differs');
-    expect(seen(r)).toEqual(
-      expect.arrayContaining(['customer_field', 'paymethods', 'blik_tokens', 'not_found']),
-    );
     // no card could be saved without a browser, so the deletion itself stays unchecked
     expect(resultOf(r, 'delete_token')).toBe('not_checked');
+    // a token is given to anybody, so it does not say which spelling of the field PayU read
+    expect(resultOf(r, 'customer_field')).toBe('not_checked');
+    expect(resultOf(r, 'blik_not_deletable')).toBe('not_checked');
+  });
+
+  it('a wrong secret: the login differs and nothing else is called', async () => {
+    server.use(...standIn());
+    const wrong = 'payu-wrong-secret-fedcba9876543210';
+    const r = await runContractCheck(
+      'payu',
+      { ...env, [`${P}PAYU_CLIENT_SECRET`]: wrong },
+      options,
+    );
+    expect(r.checked).toBe(false);
+    expect(resultOf(r, 'token')).toBe('differs');
+    expect(calls).toEqual(['POST secure.snd.payu.com']);
+    expect(contractExitCode(r)).toBe(1);
+    silent(r, [wrong]);
+  });
+
+  it('a sandbox that refuses a customer nobody knows: differs, and nothing more is asked', async () => {
+    server.use(...standIn({ person: json({ error: 'access_denied' }, 401) }));
+    const r = await runContractCheck('payu', env, options);
+    expect(resultOf(r, 'unknown_customer')).toBe('differs');
+    expect(seen(r).sort()).toEqual(['hosts', 'token']);
+    expect(new Set(calls)).toEqual(new Set(['POST secure.snd.payu.com']));
+    expect(contractExitCode(r)).toBe(1);
+  });
+
+  it.each([
+    ['an empty blikTokens', { ...METHODS, blikTokens: [] }, 'seen'],
+    ['a BLIK token of a customer who was invented', { ...METHODS, blikTokens: [{}] }, 'differs'],
+    ['blikTokens that is no list', { ...METHODS, blikTokens: null }, 'differs'],
+    ['no list of cards', { payByLinks: [], status: { statusCode: 'SUCCESS' } }, 'differs'],
+  ])('%s: blik_tokens is %s', async (_n, methods, result) => {
+    server.use(...standIn({ methods }));
+    expect(resultOf(await runContractCheck('payu', env, options), 'blik_tokens')).toBe(result);
+  });
+
+  it.each([
+    ['a 404', json({ status: { statusCode: 'DATA_NOT_FOUND' } }, 404)],
+    ['a 403 without a status code', json({}, 403)],
+    ['a 204, as if a token of nobody had been deleted', new HttpResponse(null, { status: 204 })],
+  ])('the deletion of a token nobody has answered with %s: differs', async (_n, remove) => {
+    server.use(...standIn({ remove }));
+    const r = await runContractCheck('payu', env, options);
+    expect(resultOf(r, 'not_found')).toBe('differs');
     expect(contractExitCode(r)).toBe(1);
   });
 });

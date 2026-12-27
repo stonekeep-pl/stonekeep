@@ -34,6 +34,12 @@ const HOSTS = { production: 'https://secure.payu.com', sandbox: 'https://secure.
  * https://developers.payu.com/europe/api/ (404 is not documented for either call). The deletion of a
  * token answers 204 with no body (same page, checked 2026-12-17); PayU puts errors into
  * `status.statusCode`, so a 200 is not a confirmation.
+ *
+ * Seen on the public sandbox of PayU on 2026-12-27 (the point of sale that its documentation gives
+ * to anybody; a customer invented for the check, no order, no card): a `trusted_merchant` token is
+ * given for a customer PayU never saw; her list is `cardTokens: []`, `payByLinks` and
+ * `status.statusCode: SUCCESS`, with no `blikTokens` at all; the deletion of a token that is not
+ * hers answers 403 `ERROR_VALUE_INVALID`. The deletion of a real token was not seen.
  */
 export const payuConfigSchema = z
   .object({
@@ -69,6 +75,10 @@ interface PayuToken {
 /**
  * Tokens of one kind from a `paymethods` response. `recognised` is false when the response does not
  * have the documented shape; the list may then be incomplete and must not be read as "no tokens".
+ *
+ * `cardTokens` has to be there, empty or not. `blikTokens` is left out by PayU when the customer has
+ * none (the sandbox, 2026-12-27, and the example of the page about stored cards), so its absence in
+ * an answer that has the list of cards is "none". Anything else in its place is not a list.
  */
 function readTokens(
   status: number,
@@ -77,7 +87,7 @@ function readTokens(
 ): { count: number; values: string[]; recognised: boolean } {
   const b = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
   const code = (b.status as { statusCode?: unknown } | null | undefined)?.statusCode;
-  const raw = b[key];
+  const raw = key === 'blikTokens' && !(key in b) && Array.isArray(b.cardTokens) ? [] : b[key];
   if (!Array.isArray(raw)) return { count: 0, values: [], recognised: false };
   const values = raw.flatMap((t: unknown) => {
     const value = (t as { value?: unknown } | null | undefined)?.value;
