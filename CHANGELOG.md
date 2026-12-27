@@ -101,7 +101,7 @@ One table for all of them, in Polish: [bazy.md](packages/docs/bazy.md). PostgreS
   review. It does not erase bytes from the file: that needs a checkpoint and `VACUUM`, and every plan of a
   deletion on SQLite says so already.
 - **`stonekeep mongo schema|find|export`: MongoDB, not checked on a real server.** Through the `mongodb` driver
-  the user installs (an optional peer, never downloaded): collections, names and types of fields from a sample and
+  the user installs (named in no package.json of Stonekeep and never downloaded; written for versions 6 and 7): collections, names and types of fields from a sample and
   never a value, the documents of one person by the keys of `stonekeep.mongo.yaml`, and a ZIP copy. A document that
   two people share, a key kept in another type and a collection the config does not name are questions, and the
   result then says that it is not whole. `stonekeep mongo delete` refuses, and no request can be closed through

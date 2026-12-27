@@ -114,8 +114,9 @@ const notThere = (error: unknown): boolean =>
 const installed: DriverSource = {
   version: () => (require(`${PACKAGE}/package.json`) as { version?: unknown }).version,
   load: () => {
-    // Node itself is asked first whether the package is there. A bundler or a test runner that knows `mongodb`
-    // as an optional peer answers a missing one in words of its own, and those would read as "cannot be loaded".
+    // Node itself is asked first whether the package is there. A bundler or a test runner may answer a missing
+    // package in words of its own, and those would read as "cannot be loaded". The package is named in no
+    // package.json of Stonekeep: it is the user's own, and the versions it was written for are `WRITTEN_FOR`.
     try {
       require.resolve(PACKAGE);
     } catch (error) {

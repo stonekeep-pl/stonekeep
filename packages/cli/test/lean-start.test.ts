@@ -61,7 +61,7 @@ describe('what the first run downloads', () => {
 
   it('names the others as optional peers, so npm does not fetch them', () => {
     for (const [name, peers] of [
-      ['core', ['@faker-js/faker', 'better-sqlite3', 'mongodb', 'mysql2', 'pg']],
+      ['core', ['@faker-js/faker', 'better-sqlite3', 'mysql2', 'pg']],
       ['ai', ['@anthropic-ai/sdk']],
     ] as const) {
       const m = manifest(name);
@@ -70,6 +70,26 @@ describe('what the first run downloads', () => {
         expect(m.peerDependenciesMeta?.[peer]?.optional, peer).toBe(true);
       }
     }
+  });
+
+  // The driver of MongoDB is the user's own and is named in no manifest: a peer that the lockfile does not know
+  // breaks `pnpm install --frozen-lockfile`, and a new entry of the lockfile needs the owner's yes.
+  it('names the driver of MongoDB in no manifest and in no lockfile, so nothing fetches it', () => {
+    for (const name of ['core', 'cli', 'connectors', 'mcp']) {
+      const m = manifest(name) as Record<string, unknown>;
+      for (const kind of [
+        'dependencies',
+        'devDependencies',
+        'optionalDependencies',
+        'peerDependencies',
+        'peerDependenciesMeta',
+      ])
+        expect(Object.keys((m[kind] as object | undefined) ?? {}), `${name} ${kind}`).not.toContain(
+          'mongodb',
+        );
+    }
+    const lock = readFileSync(join(PACKAGES, '..', 'pnpm-lock.yaml'), 'utf8');
+    expect(/^\s+'?mongodb'?[@:]/m.test(lock)).toBe(false);
   });
 
   it('keeps the MCP server whole: its tools use the database engine', () => {
