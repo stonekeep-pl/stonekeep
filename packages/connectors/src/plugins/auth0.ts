@@ -230,6 +230,14 @@ class Auth0Connector implements SaasConnector {
       const user = u as Partial<Record<string, unknown>> | null;
       const id = user?.['user_id'];
       if (typeof id !== 'string' || id === '') throw this.unexpected(path);
+      // The search is by the exact address. An account with another address, or with none, was not
+      // asked for: her name on it proves nothing, and it must never be deleted.
+      const address = user?.['email'];
+      if (
+        typeof address !== 'string' ||
+        address.trim().toLowerCase() !== email.trim().toLowerCase()
+      )
+        throw this.unexpected(path);
       // Auth0 puts the address into `name` when it knows no name. `whose` takes that for no name.
       const names = [user?.['name'], fullName(user?.['given_name'], user?.['family_name'])];
       return {

@@ -55,6 +55,29 @@ export async function allPages<T extends object>(
 }
 
 /**
+ * A 200 that carries an error beside its data is not the documented answer: an empty list in it does
+ * not say "nothing there". True for a member `error` or `errors` that holds something, for
+ * `success: false`, and for a `status` that is a word for a failure.
+ */
+export function saysError(body: unknown): boolean {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return false;
+  const b = body as Record<string, unknown>;
+  const holds = (v: unknown): boolean =>
+    v !== undefined &&
+    v !== null &&
+    v !== false &&
+    v !== '' &&
+    !(Array.isArray(v) && v.length === 0) &&
+    !(typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 0);
+  return (
+    holds(b['error']) ||
+    holds(b['errors']) ||
+    b['success'] === false ||
+    (typeof b['status'] === 'string' && /^(error|fail(ed|ure)?)$/i.test(b['status']))
+  );
+}
+
+/**
  * Spellings under which a provider with a case-sensitive search may hold this address. They are
  * only searched for: whether two spellings are one person is never decided here.
  */

@@ -144,6 +144,7 @@ export const mailchimpCapabilities: PluginCapabilities = {
   ],
   limitsPl: [
     'Sprawdzone tylko na lokalnej atrapie Mailchimpa, nie na prawdziwym koncie.',
+    '„Osoby nie ma w liście” Stonekeep przyjmuje tylko po odpowiedzi 404 w postaci opisanej przez Mailchimpa (tytuł „Resource Not Found”). Strona o błędach podaje ten tytuł, ale nie pokazuje całej odpowiedzi 404. Każda inna odpowiedź 404, na przykład strona serwera pośredniczącego, kończy się wynikiem „nie wiadomo, sprawdź ręcznie”.',
     'Gdy nie ma osoby w liście, sprawdzamy jeszcze, czy lista istnieje. Przy błędnym identyfikatorze listy wynik to „nie wiadomo”, a nie „osoby nie ma”.',
     'Raporty kampanii i dane sklepu nie są sprawdzane.',
     'Dokumentacja Mailchimpa nie mówi, czy wyszukiwanie po adresie znajduje kontakty zarchiwizowane. Sprawdź je w panelu.',

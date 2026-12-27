@@ -211,6 +211,7 @@ Tego Stonekeep nie sprawdza: Członkostwo w organizacjach.
 **Ograniczenia**
 
 - Sprawdzone tylko na lokalnej atrapie, nie na prawdziwym Auth0.
+- Konto z odpowiedzi na wyszukiwanie po adresie musi mieć ten adres. Konto z innym adresem albo bez adresu kończy się wynikiem „nie wiadomo, sprawdź ręcznie” i nie jest usuwane.
 - Logi, sesje, tokeny odświeżania i członkostwa w organizacjach nie są sprawdzane ani usuwane.
 - Usunięcie profilu jest nieodwracalne.
 - Przy własnej domenie Auth0 wpisz w konfiguracji audience z adresem dzierżawy (np. https://nazwa.eu.auth0.com/api/v2/). Bez tego Stonekeep nie zaczyna pracy.
@@ -330,6 +331,7 @@ Tego Stonekeep nie sprawdza: Zarchiwizowane kontakty, Raporty kampanii, Klienci 
 **Ograniczenia**
 
 - Sprawdzone tylko na lokalnej atrapie Mailchimpa, nie na prawdziwym koncie.
+- „Osoby nie ma w liście” Stonekeep przyjmuje tylko po odpowiedzi 404 w postaci opisanej przez Mailchimpa (tytuł „Resource Not Found”). Strona o błędach podaje ten tytuł, ale nie pokazuje całej odpowiedzi 404. Każda inna odpowiedź 404, na przykład strona serwera pośredniczącego, kończy się wynikiem „nie wiadomo, sprawdź ręcznie”.
 - Gdy nie ma osoby w liście, sprawdzamy jeszcze, czy lista istnieje. Przy błędnym identyfikatorze listy wynik to „nie wiadomo”, a nie „osoby nie ma”.
 - Raporty kampanii i dane sklepu nie są sprawdzane.
 - Dokumentacja Mailchimpa nie mówi, czy wyszukiwanie po adresie znajduje kontakty zarchiwizowane. Sprawdź je w panelu.
@@ -367,6 +369,7 @@ Tego Stonekeep nie sprawdza: Zarchiwizowane kontakty, Raporty kampanii, Klienci 
 **Ograniczenia**
 
 - Wszystkie testy działają na lokalnej atrapie PayU, nie na prawdziwym PayU.
+- Lista tokenów liczy się tylko ze statusem SUCCESS i bez pola błędu. Pusta lista obok błędu to „nie wiadomo”, a nie „brak kart”.
 - Tokeny BLIK i zamówienia pozostają; wymagają decyzji osoby odpowiedzialnej albo kontaktu z PayU.
 - Liczba zamówień klienta nie jest dostępna przez API.
 - Dokumentacja PayU zapisuje nazwę pola z numerem klienta na dwa sposoby (extCustomerId i ext\_customer\_id). Stonekeep wysyła oba.
@@ -461,6 +464,7 @@ Tego Stonekeep nie sprawdza: Prawdziwe dane (tryb produkcyjny).
 **Ograniczenia**
 
 - Wszystkie testy działają na lokalnej atrapie Stripe, nie na prawdziwym Stripe.
+- Klient z odpowiedzi na wyszukiwanie po adresie musi mieć ten adres, a faktura, subskrypcja i płatność muszą należeć do klienta, o którego pytano. Inna odpowiedź, także lista z polem błędu, kończy się wynikiem „nie wiadomo, sprawdź ręcznie” i niczego nie zmienia.
 - Klient nie jest usuwany. Stonekeep czyści imię, e-mail, telefon, opis, adresy i metadane, a identyfikator klienta, historia i dane w fakturach mogą zostać w Stripe. To, co zostaje, nadal może być danymi osobowymi.
 - Pola „nazwa osoby” (individual\_name) i „nazwa firmy” (business\_name) są czyszczone, gdy są wypełnione.
 - Dokumentacja Stripe nie mówi, że pusta wartość czyści pola klienta inne niż metadane. Dlatego zmiana liczy się dopiero wtedy, gdy odpowiedź Stripe pokazuje te pola puste.

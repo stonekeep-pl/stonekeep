@@ -139,6 +139,7 @@ export const payuCapabilities: PluginCapabilities = {
   ],
   limitsPl: [
     'Wszystkie testy działają na lokalnej atrapie PayU, nie na prawdziwym PayU.',
+    'Lista tokenów liczy się tylko ze statusem SUCCESS i bez pola błędu. Pusta lista obok błędu to „nie wiadomo”, a nie „brak kart”.',
     'Tokeny BLIK i zamówienia pozostają; wymagają decyzji osoby odpowiedzialnej albo kontaktu z PayU.',
     'Liczba zamówień klienta nie jest dostępna przez API.',
     'Dokumentacja PayU zapisuje nazwę pola z numerem klienta na dwa sposoby (extCustomerId i ext_customer_id). Stonekeep wysyła oba.',
