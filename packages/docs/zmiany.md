@@ -116,11 +116,11 @@ Zmianę samego pliku zasad zatwierdza człowiek: chroń go przez `CODEOWNERS` al
 Wynik bez zatrzymania dotyczy tylko plików, które program przeczytał. Każdy inny zmieniony plik jest wymieniony z powodem,
 a nagłówek mówi na przykład: „Bez zatrzymania, ale 2 zmienione pliki nie zostały sprawdzone”. Powody:
 
-- język, którego Stonekeep nie czyta (np. Python, Java, szablony Vue i Twig), albo nieznany rodzaj pliku,
+- język, którego Stonekeep nie czyta (np. Java, Ruby, szablony Vue i Twig), albo nieznany rodzaj pliku,
 - plik w miejscu pominiętym w ustawieniach (`exclude`) wersji bazowej albo schemat w katalogu, którego program nie czyta
   (np. `dist`, `vendor`),
 - test programu albo zminimalizowana biblioteka,
-- kod w projekcie bez sekcji `flows`.
+- kod w projekcie bez sekcji `flows` (nie dotyczy projektu bez schematu bazy: tam program czyta kod zawsze).
 
 Inaczej jest z plikiem z kodem, który program miał przeczytać, a nie przeczytał: ma błąd składni, jest za duży, nie jest
 zwykłym plikiem (potok albo urządzenie, którego program nigdy nie otwiera), prowadzi
@@ -168,8 +168,9 @@ plik ignorowany tylko u niej jest w wyniku nowym plikiem, tak samo jak u każdeg
 
 Na listę nie trafiają pliki, które nie wysyłają danych: obrazy, kroje pisma, nagrania, style, dokumenty (Markdown, AsciiDoc,
 tekst, PDF, Word), pliki blokady zależności, deklaracje `.d.ts`, strony HTML bez skryptu i formularza oraz ustawienia i dane
-(JSON, YAML, TOML, XML, CSV, `Dockerfile`, `Makefile`, pliki z kropką na początku). Scenariusz automatyzacji zapisany w JSON
-lub YAML też na nią nie trafi. Nie ma na niej usuniętych plików ani tych, które tylko przeniesiono.
+(JSON, YAML, TOML, XML, CSV, `Dockerfile`, `Makefile`, pliki z kropką na początku). Scenariusze n8n i Make, skrypty
+powłoki i pliki z adresami program czyta osobno: [Dane, które wychodzą obok kodu](#dane-które-wychodzą-obok-kodu).
+Scenariusz innego narzędzia, zapisany w JSON lub YAML, na listę nie trafi i nikt go nie przeczyta. Nie ma na niej usuniętych plików ani tych, które tylko przeniesiono.
 
 Plików spoza katalogu projektu program nie wymienia, bo mogą należeć do innego klienta. Podaje tylko ich liczbę.
 
@@ -199,6 +200,62 @@ exceptions:
 ```
 
 Połączenia z adresem, którego nie da się nazwać, nie można dopuścić wyjątkiem.
+
+## Dane, które wychodzą obok kodu
+
+Dane osobowe opuszczają firmę nie tylko przez kod aplikacji. `pr` czyta też cztery rodzaje plików, które leżą
+w repozytorium obok kodu. Wynik jest taki sam jak dla kodu: pole, odbiorca, plik i wiersz, a dla scenariusza także nazwa
+kroku. Obowiązują te same zasady klienta i ta sama reguła o danych szczególnie wrażliwych. Polecenie `stonekeep flows`
+tych plików jeszcze nie czyta.
+
+**Scenariusze n8n i Make zapisane w JSON.** Program rozpoznaje plik po treści: eksport n8n ma `nodes` i `connections`,
+schemat Make ma `flow` z modułami. Idzie po połączeniach od kroku, który czyta dane (baza, formularz, webhook, sklep),
+do kroku, który je wysyła: zapytanie HTTP, poczta, arkusz, czat, CRM, model językowy. Czyta wyrażenia
+`{{ $json.email }}`, `$json["email"]`, `$node["Krok"].json.email`, `$('Krok').item.json.email` i w Make `{{1.email}}`.
+
+- Kolumna z zapytania SQL albo z tabeli to pole z mapy danych. Taka droga jest pewna i dla numeru PESEL, NIP czy danych
+  o zdrowiu zatrzymuje zmianę.
+- Pole z formularza albo webhooka program zna tylko z nazwy. Wtedy pyta i nigdy nie zatrzymuje.
+- Krok, którego rodzaju program nie zna, a który dostaje pole osobowe, trafia do pytań pod własną nazwą, np.
+  „węzeł n8n fakturki”. Nie jest pomijany.
+- Krok wyłączony, zapis do własnej bazy, magazyn danych Make, warunki i węzły `Code` nie są odbiorcami. Za węzłem `Code`
+  program nie wie, co zostało z danych, więc o dalsze kroki tylko pyta.
+- Adres osoby w polu „do” listu nie jest treścią, którą dostaje ktoś obcy.
+
+Skąd znamy oba formaty: klucze eksportu n8n (`nodes`, `connections`, `parameters`, `type`) pochodzą z kodu n8n
+(`packages/workflow/src/interfaces.ts`, czytane 27.12.2026, pakiety `n8n-nodes-base` i `@n8n/n8n-nodes-langchain` 3.8.0,
+węzeł HTTP Request w wersji 4), a `{{ $json.… }}` z dokumentacji n8n. Klucze schematu Make (`flow`, `module`, `mapper`,
+`parameters`) pochodzą z dokumentacji API Make. Nazwy rodzajów węzłów i modułów, nazwy ich parametrów, pozostałe formy
+wyrażeń n8n i trasy routera Make znamy z pamięci, nie ze specyfikacji. Żadnego scenariusza nie sprawdziliśmy na prawdziwym
+koncie n8n ani Make.
+
+**Skrypty powłoki i kroki CI.** W plikach `.sh`, `.bash`, `.zsh`, w skryptach z `#!/bin/sh` w pierwszym wierszu oraz
+w krokach `run` i `script` plików GitHub Actions, GitLab CI i CircleCI program szuka danych z bazy, które wychodzą na
+zewnątrz. Źródłem jest `psql`, `mysql`, `mariadb`, `sqlite3` z zapytaniem albo `pg_dump`, `mysqldump`, `mongoexport`.
+Wyjściem jest `curl`, `wget`, `http` (HTTPie), `mail`, `mailx`, `mutt`, `sendmail`, `scp`, `rsync`, `ssh`, `sftp`, `nc`
+oraz narzędzia chmury (`aws s3`, `gsutil`, `az`, `rclone`). Program łączy je przez potok, plik, zmienną skryptu,
+`$(…)` i dokument w skrypcie (`<<EOF`). Zrzut całej bazy to wszystkie pola z mapy danych, zrzut samego schematu to nic.
+O narzędzia chmury i własne hosty tylko pyta. Skryptu program nie uruchamia.
+
+**Polecenia uruchamiane z kodu.** Gdy kod TypeScript, JavaScript albo PHP uruchamia `curl`, `wget` albo HTTPie
+(`child_process.exec`, `execFile`, `spawn`, `execa`, `exec`, `shell_exec`, `system`, `passthru`, `proc_open`), odbiorcą
+jest host z tego polecenia, a nie nazwa funkcji. Wcześniej program pytał o „child_process.exec”.
+
+**Adres, który podaje plik z ustawieniami.** Kod często zna tylko nazwę zmiennej, np. `process.env.PARTNER_URL`. Gdy
+`.env.example` (także `.sample`, `.dist`, `.template`), `docker-compose.yml`, `ENV` albo `ARG` w pliku `Dockerfile`
+lub `env` i `variables` w pliku CI podają dla niej adres zewnętrznej firmy, odbiorcą jest ten host i obowiązuje go to
+samo, co adres wpisany w kodzie: dane szczególnie wrażliwe zatrzymują zmianę. Zmiana wartości w takim pliku to zmiana
+odbiorcy.
+
+- Wartość przykładowa niczego nie dowodzi: `example.com` i inne nazwy zastrzeżone, `localhost`, nazwa usługi
+  z `docker-compose`, adres wewnętrzny, `twoja-domena.pl`. Wtedy program pyta o nazwę zmiennej, jak dotąd.
+- Zmiennej, którą ustawia plik `.env` serwera, to nie dotyczy. O niej decyduje ten plik i program nadal tylko pyta.
+- Z pliku program bierze nazwę zmiennej i nazwę hosta. Nie pokazuje reszty adresu, haseł ani kluczy.
+- Sekretu CI (`${{ secrets.X }}`) i wartości złożonej z innych zmiennych program nie zna.
+
+Czego tu nadal nie ma: plików Kubernetes i Helm, ustawień w panelu hostingu, skryptów PowerShell i `.bat`, skryptu,
+który dostaje adres albo plik jako argument, poczty i potoków (`pg_dump | curl`) wewnątrz polecenia zapisanego w kodzie,
+zmiennej z samą nazwą hosta bez `https://`, scenariuszy Zapiera, Pipedream i Power Automate.
 
 ## GitHub Actions
 
@@ -273,6 +330,10 @@ stonekeep wydanie --base v1.4.0 --client "Sklep Wisła" --release 1.5.0 -o rapor
 Raport jest krótki i po polsku: wersje, zmiany, odpowiedzi, otwarte pytania i następny krok. Nie ma w nim ścieżek,
 identyfikatorów wersji ani wartości danych. Szczegóły z plikami i wierszami są w osobnym folderze, pod tymi samymi numerami.
 
+Usługa, wtyczka albo front bez własnego schematu bazy nie ma z czego zrobić mapy danych. Program ocenia wtedy sam kod:
+dane osobowe rozpoznaje po nazwach, kolumn bazy nie zna i mówi o tym w wyniku. Gdy w projekcie jest plik schematu,
+najpierw potrzebne jest `stonekeep scan`. Gdy zmiana usuwa schemat albo mapę, wynik nie jest zielony.
+
 Gdy wcześniejsza wersja nie miała mapy danych, program odczytuje jej schemat i porównuje z nim, więc nowe jest tylko to, czego
 wtedy nie było. Gdy tego schematu nie da się odczytać w całości, raport mówi, że to pierwszy spis, a nie porównanie, i niczego
 nie nazywa nowym.
@@ -332,8 +393,11 @@ otworzy, a polecenie powie, kto według niego odpowiedział.
 
 ## Czego kontrola nie widzi
 
-- Poleceń uruchomionych z kodu, np. `curl` przez `child_process`, i zmiennej zmienionej poza funkcją, która wysyła.
-- Kodu bez sekcji [`flows`](flows.md) w konfiguracji, innych języków niż TypeScript, JavaScript i PHP oraz kodu bibliotek.
+- Zmiennej zmienionej poza funkcją, która wysyła, i poleceń uruchomionych z kodu innych niż `curl`, `wget` i HTTPie.
+- Scenariuszy automatyzacji innych niż n8n i Make, plików Kubernetes i ustawień w panelu hostingu:
+  [Dane, które wychodzą obok kodu](#dane-które-wychodzą-obok-kodu).
+- Kodu bez sekcji [`flows`](flows.md) w konfiguracji (chyba że projekt nie ma schematu bazy), innych języków niż TypeScript,
+  JavaScript i PHP oraz kodu bibliotek.
 - Czy funkcja maskująca spoza projektu naprawdę coś zakrywa. Maskowanie napisane w projekcie Stonekeep czyta: numer
   z zakrytą każdą cyfrą nie jest ścieżką, a wartość, z której ucięto najwyżej trzy znaki, idzie jako cała. Zasady są
   w [flows.md](flows.md#co-jest-śledzone).

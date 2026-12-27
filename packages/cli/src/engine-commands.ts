@@ -303,20 +303,24 @@ export function printDiscovery(r: DiscoveryResult, io: Io): void {
 }
 
 /**
- * Fields the map knows from entities of Doctrine or tables of Drizzle alone. The commands that work on the database do not
+ * Fields the map knows from entities of Doctrine, tables of Drizzle or models written in Python alone. The commands that work on the database do not
  * take them from the map (an entity says a class and a property, not the table and the column of the
  * database for sure), so the person who runs the command is told.
  */
 export function knownFromEntitiesOnly(
   fields: readonly { id: string; source: string }[],
 ): string | undefined {
-  const ids = fields
-    .filter((f) => f.source === 'doctrine' || f.source === 'drizzle')
-    .map((f) => f.id);
+  const php = fields.filter((f) => f.source === 'doctrine' || f.source === 'drizzle');
+  const python = fields.filter((f) => f.source === 'django' || f.source === 'sqlalchemy');
+  const ids = fields.filter((f) => php.includes(f) || python.includes(f)).map((f) => f.id);
   if (ids.length === 0) return undefined;
+  const kinds = [
+    ...(php.length > 0 ? ['encje Doctrine, tabele Drizzle'] : []),
+    ...(python.length > 0 ? ['modele Django, SQLAlchemy i SQLModel'] : []),
+  ].join(', ');
   const shown = ids.slice(0, 5).join(', ') + (ids.length > 5 ? ` i ${ids.length - 5} innych` : '');
   return (
-    `ostrzeżenie: mapa danych zna ${ids.length === 1 ? 'jedno pole' : `pola (${ids.length})`} tylko ze schematu w kodzie (encje Doctrine, tabele Drizzle): ${shown}. ` +
+    `ostrzeżenie: mapa danych zna ${ids.length === 1 ? 'jedno pole' : `pola (${ids.length})`} tylko ze schematu w kodzie (${kinds}): ${shown}. ` +
     'Polecenia działające na bazie nie biorą takich pól z mapy. Kolumny tych tabel rozpoznaję tylko regułami, po nazwach w bazie, ' +
     'więc kolumna opisana tylko komentarzem albo decyzją w mapie może zostać pominięta. ' +
     'Dodaj do projektu migracje albo zrzut schematu SQL i uruchom `stonekeep scan`, a mapa pozna kolumny bazy.\n'
@@ -1413,10 +1417,12 @@ async function runDelete(
         'obejrzyj plan i podaj jego kod w --plan. W skrypcie: pole „plan.code” z wyniku --json.',
     );
 
-  const { consentLedgerStep, createSaasConnectors, runDeletion, withAnswers } =
+  const { consentLedgerStep, createSaasConnectors, ownServiceNoticePl, runDeletion, withAnswers } =
     await import('@stonekeep/connectors');
   const { config, ledgerPath, retentionRulesPath } = ctx.connector;
-  const saas = await createSaasConnectors(config.saas, io.env);
+  const projectDir = dirname(connectorPath);
+  const saas = await createSaasConnectors(config.saas, io.env, { projectDir });
+  for (const line of ownServiceNoticePl(projectDir, saas)) io.stderr(`${line}\n`);
   const retention = retentionFrom(retentionRulesPath, flags, io);
   const dir = dirname(connectorPath);
   const given = parseAcceptedAccounts(flags.acceptAccount);
@@ -1776,7 +1782,9 @@ export async function runEngineCommand(
             );
             providers = await copyFromProviders({
               database: copy,
-              saas: await createSaasConnectors(saas, io.env),
+              saas: await createSaasConnectors(saas, io.env, {
+                projectDir: dirname(connectorPath),
+              }),
               subject: await copy.canonicalKey(subject),
               identityOverrides: parseSaasIdentities(flags, io.env),
               known: book.known(),

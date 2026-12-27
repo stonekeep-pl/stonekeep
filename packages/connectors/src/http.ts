@@ -60,6 +60,8 @@ export interface HttpResponse<T> {
   status: number;
   body: T;
   attempts: number;
+  /** The `Link` header of the answer, for a provider that pages with it. Never logged. */
+  link?: string;
 }
 
 export interface HttpEvent {
@@ -372,7 +374,13 @@ export class HttpClient {
             code: write ? 'change_not_proved' : 'answer_not_understood',
             ...(write ? { outcome: 'unknown' } : {}),
           });
-        return { status, body: parsed as T, attempts: attempt };
+        const link = response.headers.get('link');
+        return {
+          status,
+          body: parsed as T,
+          attempts: attempt,
+          ...(link === null ? {} : { link }),
+        };
       }
 
       if (

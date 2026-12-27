@@ -120,6 +120,7 @@ export const COVERAGE_TEXT: Readonly<Record<string, string>> = {
   eval: 'kod tworzony i uruchamiany w trakcie działania',
   reflection: 'odwołanie do pól przez refleksję',
   php_unsupported: 'konstrukcja PHP, której Stonekeep nie rozkłada',
+  py_unsupported: 'instrukcja Pythona, której Stonekeep nie rozkłada',
   test_file: 'plik testów, pominięty',
   library_file: 'zminimalizowana biblioteka, pominięta',
   many_objects: 'dane w obiektach zagnieżdżonych w kolejnych obiektach; dalej ich nie śledzono',
@@ -468,7 +469,7 @@ function renderCoverage(out: string[], report: PathReport): void {
     '',
     '## Zakres analizy',
     '',
-    `Przeczytane pliki: TypeScript ${files.ts}, JavaScript ${files.js}, PHP ${files.php}.`,
+    `Przeczytane pliki: TypeScript ${files.ts}, JavaScript ${files.js}, PHP ${files.php}${files.py ? `, Python ${files.py}` : ''}.`,
   );
   const libraries = report.coverage.knownLibraries ?? [];
   if (libraries.length > 0)

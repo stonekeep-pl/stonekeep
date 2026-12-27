@@ -9,7 +9,7 @@ import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import {
   PROVIDER_CONTACTS,
-  createDefaultRegistry,
+  createProjectRegistry,
   judgeRun,
   type AssessableReport,
   type ManualConfirmation,
@@ -301,13 +301,13 @@ const canonical = (v: unknown): string =>
  * The assessment is worked out again from the report and from what people approved and confirmed in it.
  * A byte that changed before the signature is signed like any other, so this is the place to notice it.
  */
-function assessedFrom(files: Files): void {
+function assessedFrom(files: Files, projectDir: string): void {
   const run = object(files.get('raport.json') ?? '', '--report') as unknown as AssessableReport;
   const status = object(files.get('ocena.json') ?? '', '--status');
   const listOf = (v: unknown): Json[] => (Array.isArray(v) ? v.filter(isObject) : []);
   const judged = listOf(status['resources']);
   const again = judgeRun(run, {
-    capabilities: createDefaultRegistry().listCapabilities(),
+    capabilities: createProjectRegistry(projectDir).listCapabilities(),
     approvals: judged.flatMap((r) =>
       isObject(r['approval']) ? [r['approval'] as unknown as RetentionApproval] : [],
     ),
@@ -393,7 +393,7 @@ function toPanel(flags: Flags, io: Io): number {
     known,
     names,
   );
-  if (typ === 'sprawa') assessedFrom(files);
+  if (typ === 'sprawa') assessedFrom(files, io.cwd);
   if (flags.key !== undefined) sign(files, project, flags, io);
   const bridge = {
     kind: KIND,

@@ -20,6 +20,7 @@ export type Subject = Pick<
   | 'maybe'
   | 'model'
   | 'likely'
+  | 'graveByName'
   | 'untyped'
   | 'unassessed'
   | 'category'
@@ -107,7 +108,7 @@ const receiver = (s: Subject): string =>
 
 /**
  * A new recipient of grave data whose whole way the code shows, when the client has decided nothing about
- * new recipients. A guessed table, a part of the way that could not be read and a service of the company
+ * new recipients. A guessed table (unless the name alone says the same grave category), a part of the way that could not be read and a service of the company
  * itself only ask, as a ban does.
  */
 const isGrave = (s: Subject, policy: ChangePolicy | undefined): boolean =>
@@ -120,7 +121,7 @@ const isGrave = (s: Subject, policy: ChangePolicy | undefined): boolean =>
   s.sink !== 'own' &&
   s.sink !== 'unknown' &&
   s.certain !== false &&
-  s.likely !== true &&
+  (s.likely !== true || s.graveByName === true) &&
   s.untyped !== true &&
   s.unassessed !== true &&
   s.isPlain !== true &&

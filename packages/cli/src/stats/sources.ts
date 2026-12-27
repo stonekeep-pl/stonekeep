@@ -26,12 +26,14 @@ import {
   readPolicy,
   readRopaFile,
   ROPA_FILENAME,
+  SPECIAL_CATEGORIES,
   viewCase,
   type DataMap,
 } from '@stonekeep/core';
-import { createDefaultRegistry, judgeRun } from '@stonekeep/connectors';
+import { createDefaultRegistry, createProjectRegistry, judgeRun } from '@stonekeep/connectors';
 import { auditStatusOf } from '../audyt-command.js';
-import type { Missing } from './model.js';
+import { mapProblemPl } from '../parser-pl.js';
+import type { Missing, UnreadFile } from './model.js';
 
 export interface RequestStats {
   /** Files read as a case or as the report of a run. */
@@ -47,6 +49,8 @@ export interface RequestStats {
    * address or a long number. They are in `cases`.
    */
   casesRefused: number;
+  /** Every file of the folder that was left out, a case or not, each with its cause: things to do. */
+  unreadFiles: UnreadFile[];
   cases:
     | Missing
     | {
@@ -88,6 +92,44 @@ export interface RequestStats {
 }
 
 const none = (why: string, command?: string): Missing => ({ missing: true, why, command });
+
+/** A name of a file as the page may show it: one that looks like a person stays on the terminal. */
+export const shownFile = (name: string): string =>
+  looksPersonal(name) || /\p{Lu}\p{Ll}+[\s_.-]+\p{Lu}\p{Ll}+/u.test(name)
+    ? 'plik, którego nazwę program wypisał tylko w terminalu'
+    : printable(name).slice(0, 120);
+
+/**
+ * Why a file was refused, in the words of its reader: the first lines of the message, without the folder of
+ * the project and without anything that looks like data of a person.
+ */
+export function causeOf(error: unknown, root = ''): string {
+  // the readers speak English; the page is Polish, as the terminal is
+  let text = error instanceof Error ? mapProblemPl(error.message) : '';
+  for (const path of new Set([root, root.replace(/\\/g, '/'), root.replace(/\//g, '\\')]))
+    if (path !== '') text = text.split(path).join('.');
+  const lines = text
+    .split('\n')
+    .map((l) => printable(l).trim())
+    .filter((l) => l !== '');
+  let said = lines
+    .slice(0, 2)
+    .join(' ')
+    .replace(/\.[\\/](?=[\w.-]+\.(?:ya?ml|json)\b)/g, '')
+    .replace(/^Cannot parse (?:datamap )?/, 'Nie można odczytać ')
+    .replace(/not valid (YAML|JSON)/g, 'to nie jest poprawny $1')
+    .replace(/\(line (\d+)\)/g, '(wiersz $1)');
+  // the name of the file stands before the cause already
+  said = said.replace(/^Nie można odczytać [\w./-]+: /, '');
+  if (said.length > 220) {
+    const sentence = said.lastIndexOf('. ', 220);
+    said =
+      sentence > 40
+        ? said.slice(0, sentence + 1)
+        : `${said.slice(0, said.lastIndexOf(' ', 220))} …`;
+  }
+  return said === '' || looksPersonal(said) ? 'powód program wypisał w terminalu' : said;
+}
 
 const median = (sorted: readonly number[]): number => {
   const mid = Math.floor(sorted.length / 2);
@@ -170,6 +212,7 @@ function refusal(error: unknown): string {
 }
 
 export function requestsOf(
+  root: string,
   folder: string,
   shown: string,
   today: string,
@@ -181,12 +224,27 @@ export function requestsOf(
       `w projekcie nie ma folderu ${shown} z raportami wniosków, więc nie wiadomo, ile ich było`,
       how,
     );
-  const capabilities = createDefaultRegistry().listCapabilities();
   const views: { view: ReturnType<typeof viewCase>; closedOn?: string | undefined }[] = [];
   const runs: Rec[] = [];
   let leftOut = 0;
   let casesUnread = 0;
   let casesRefused = 0;
+  const unreadFiles: UnreadFile[] = [];
+  const unread = (name: string, cause: string, command?: string): void => {
+    unreadFiles.push({ file: `${shown}/${shownFile(name)}`, cause, ...(command && { command }) });
+  };
+  // a run may name a service that the project describes itself: without its description the report looks broken
+  let registry;
+  try {
+    registry = createProjectRegistry(root);
+  } catch (error) {
+    registry = createDefaultRegistry();
+    const cause =
+      'opis własnej usługi jest odrzucony, więc raport przebiegu z tą usługą może tu wyglądać na niezgodny sam ze sobą';
+    warn(`stonekeep.uslugi: ${cause}. ${refusal(error)}`);
+    unreadFiles.push({ file: 'stonekeep.uslugi', cause });
+  }
+  const capabilities = registry.listCapabilities();
   const add = (parsed: ReturnType<typeof parseCase>): void => {
     const closing = parsed.events.find((e) => e.type === 'closed');
     views.push({
@@ -203,6 +261,10 @@ export function requestsOf(
     } catch {
       leftOut++;
       warn(`pominięto ${name}: pliku nie da się odczytać jako JSON`);
+      unread(
+        name,
+        'pliku nie da się odczytać jako JSON; może to być plik sprawy albo raport przebiegu',
+      );
       continue;
     }
     if (json === undefined) continue;
@@ -217,6 +279,11 @@ export function requestsOf(
         leftOut++;
         warn(
           `pominięto ${name}: raport przebiegu jest w starszym albo nieznanym formacie albo nie zgadza się sam ze sobą (stonekeep request-status powie, co dokładnie)`,
+        );
+        unread(
+          name,
+          'raport przebiegu jest w starszym albo nieznanym formacie albo nie zgadza się sam ze sobą',
+          'stonekeep request-status <raport.json>',
         );
         continue;
       }
@@ -241,8 +308,16 @@ export function requestsOf(
           );
         } catch (second) {
           casesUnread++;
+          const cause =
+            refusal(keys.length === 0 ? error : second) ||
+            'plik jest uszkodzony albo w wersji, której program nie zna';
           warn(
-            `nie odczytano pliku sprawy ${name}, więc tego wniosku nie ma w żadnej liczbie: ${refusal(keys.length === 0 ? error : second) || 'plik jest uszkodzony albo w wersji, której program nie zna'}`,
+            `nie odczytano pliku sprawy ${name}, więc tego wniosku nie ma w żadnej liczbie: ${cause}`,
+          );
+          unread(
+            name,
+            `plik sprawy nieodczytany, więc tego wniosku nie ma w żadnej liczbie, także wśród otwartych i po terminie: ${cause}`,
+            'stonekeep report create --case-file <sprawa.json>',
           );
         }
       }
@@ -364,6 +439,7 @@ export function requestsOf(
     leftOut,
     casesUnread,
     casesRefused,
+    unreadFiles,
     cases,
     runs: ran,
   };
@@ -442,18 +518,40 @@ export interface RecordFacts extends DeclaredRecipients {
   names: Set<string>;
   /** Fields of the map that an activity with a purpose in words covers. */
   withPurpose: Set<string>;
+  /**
+   * Fields of a special category (Art. 9) that an activity covers without both naming the field and giving
+   * a condition of Art. 9(2). They are not in `withPurpose`: a purpose alone does not carry such a field.
+   */
+  special: Map<string, SpecialGap>;
+}
+export interface SpecialGap {
+  /** The name of the activity, or its id where the name looks like a person. */
+  activity: string;
+  namesField: boolean;
+  hasCondition: boolean;
 }
 
 const missingFile = (file: string, command: string): Missing =>
   none(`w projekcie nie ma pliku ${file}`, command);
-const broken = (file: string, warn: (line: string) => void, error: unknown): Missing => {
+/** A file that is there and that its reader refuses: missing numbers, and a thing to do with the cause. */
+export function brokenFile(
+  file: string,
+  warn: (line: string) => void,
+  error: unknown,
+  command: string,
+  root = '',
+): Missing {
+  const cause = causeOf(error, root);
   warn(
     `pominięto ${file}: ${printable(error instanceof Error ? (error.message.split('\n')[0] ?? '') : '')}`,
   );
-  return none(
-    `plik ${file} jest uszkodzony albo w wersji, której ten program nie zna; powód wypisano w terminalu`,
-  );
-};
+  return {
+    missing: true,
+    why: `plik ${file} jest w projekcie, ale nie daje się odczytać (${cause})`,
+    command,
+    unread: { file, cause, command },
+  };
+}
 
 export function dpiaOf(
   root: string,
@@ -520,7 +618,7 @@ export function dpiaOf(
         .length,
     };
   } catch (error) {
-    return broken(dpia.DPIA_FILENAME, warn, error);
+    return brokenFile(dpia.DPIA_FILENAME, warn, error, 'stonekeep dpia sprawdz', root);
   }
 }
 
@@ -580,7 +678,7 @@ export function auditOf(
       })),
     };
   } catch (error) {
-    return broken(audit.AUDIT_FILENAME, warn, error);
+    return brokenFile(audit.AUDIT_FILENAME, warn, error, 'stonekeep audyt sprawdz', root);
   }
 }
 
@@ -607,7 +705,13 @@ export function surveyOf(
       unanswered: counts['bez oceny'] ?? 0,
     };
   } catch (error) {
-    return broken(questionnaire.QUESTIONNAIRE_FILENAME, warn, error);
+    return brokenFile(
+      questionnaire.QUESTIONNAIRE_FILENAME,
+      warn,
+      error,
+      'stonekeep ankieta status',
+      root,
+    );
   }
 }
 
@@ -633,23 +737,41 @@ export function declaredOf(
     const names = new Set(all.filter((r) => !/^\s*TODO\b/i.test(r)).map(sameName));
     names.delete('');
     const withPurpose = new Set<string>();
+    const special = new Map<string, SpecialGap>();
     if (map !== undefined)
       try {
-        for (const a of buildRopa(ropa, map, { asOf: '2000-01-01' }).activities)
-          if (a.purposes.some((p) => !/^\s*TODO\b/i.test(p)))
-            for (const c of a.dataCategories) for (const f of c.fields) withPurpose.add(f);
+        const written = new Map(ropa.activities.map((a) => [a.id, a]));
+        for (const a of buildRopa(ropa, map, { asOf: '2000-01-01' }).activities) {
+          if (!a.purposes.some((p) => !/^\s*TODO\b/i.test(p))) continue;
+          const namesField = new Set(written.get(a.id)?.fields ?? []);
+          const hasCondition = a.specialCategoryConditions.length > 0;
+          for (const c of a.dataCategories)
+            for (const f of c.fields) {
+              if (!SPECIAL_CATEGORIES.has(c.category)) withPurpose.add(f);
+              else if (namesField.has(f) && hasCondition) {
+                withPurpose.add(f);
+                special.delete(f);
+              } else if (!withPurpose.has(f) && !special.has(f))
+                special.set(f, {
+                  activity: shownFile(a.name) === printable(a.name).slice(0, 120) ? a.name : a.id,
+                  namesField: namesField.has(f),
+                  hasCondition,
+                });
+            }
+        }
       } catch {
         // the record does not fit the map: then no field is said to have its purpose there
       }
     return {
       names,
       withPurpose,
+      special,
       named: names.size,
       activities: ropa.activities.length,
       toFill,
       transfers: ropa.activities.reduce((n, a) => n + a.transfers.length, 0),
     };
   } catch (error) {
-    return broken(ROPA_FILENAME, warn, error);
+    return brokenFile(ROPA_FILENAME, warn, error, 'stonekeep ropa', root);
   }
 }

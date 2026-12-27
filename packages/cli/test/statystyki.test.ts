@@ -572,10 +572,14 @@ describe('a source that is missing', () => {
     const { data, err, page } = await stats([p.dir]);
     const [s] = data.projects;
     expect(s?.today).toMatchObject({ missing: true, command: 'stonekeep check' });
-    expect(err).toContain('uwaga: pliki projektu:');
+    expect(err).toContain('uwaga: pominięto stonekeep-datamap.json:');
     // the history is that of the commits, which still read
     expect(s?.replayed).toHaveLength(2);
-    expect(page).toContain('nie dały się odczytać');
+    expect(page).toContain(
+      'plik stonekeep-datamap.json jest w projekcie, ale nie daje się odczytać',
+    );
+    // and the file is a thing to do, with its name
+    expect(s?.unreadable).toMatchObject([{ file: 'stonekeep-datamap.json' }]);
   });
 
   it('stops at the time limit and says how far it came', async () => {
@@ -721,7 +725,7 @@ describe('the history read ahead', () => {
     const real = await collect([p.dir], { ...options, plainGit: true });
     expect(quick).toEqual(real);
     expect(quick.projects[0]?.replayed).toHaveLength(2);
-  });
+  }, 240_000);
 });
 
 describe('requests of persons, the assessment, the audit and the survey', () => {

@@ -100,11 +100,12 @@ describe('Stonekeep MCP server', () => {
   });
 
   it('never calls a project it could not read a project without personal data', async () => {
+    // a schema of Rails: models of Django stood here until they were read
     const dir = join(workspace, 'django');
-    mkdirSync(dir);
+    mkdirSync(join(dir, 'db'), { recursive: true });
     writeFileSync(
-      join(dir, 'models.py'),
-      'class User(models.Model):\n    pesel = models.CharField()\n',
+      join(dir, 'db', 'schema.rb'),
+      'create_table "users" do |t|\n  t.string "pesel"\nend\n',
     );
     const client = await connect();
     const scanned = await call(client, 'scan_codebase', { path: 'django' });

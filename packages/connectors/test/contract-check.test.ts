@@ -15,6 +15,7 @@ import {
   runContractCheck,
   type ContractResult,
 } from '../src/contract-check.js';
+import { ALL_CASES as DEFINED_CASES, type Case } from './defined-cases.js';
 import { FakeAuth0, FakeStripe, testHttp, type FakeCustomer } from './fakes.js';
 import {
   FA,
@@ -463,5 +464,102 @@ describe('Fakturownia stand-in', () => {
     expect(resultOf(r, 'address_compare')).toBe('differs');
     expect(fa.cards).toHaveLength(before);
     silent(r, [FA_TOKEN]);
+  });
+});
+
+describe('services described by data: the check only reads', () => {
+  const P2 = 'STONEKEEP_CONTRACT_';
+  const envOf = (c: Case): Record<string, string> => {
+    const id = c.id.toUpperCase();
+    return {
+      [`${P2}${id}_KEY`]: c.env['KEY'] ?? '',
+      ...(c.env['SECRET'] === undefined ? {} : { [`${P2}${id}_SECRET`]: c.env['SECRET'] }),
+      ...Object.fromEntries(
+        Object.entries(c.entry)
+          .filter(([k]) => k !== 'apiSecret')
+          .map(([k, v]) => [`${P2}${id}_${k.toUpperCase()}`, String(v)]),
+      ),
+      [`${P2}${id}_ACCOUNT`]: 'test',
+    };
+  };
+  it.each(DEFINED_CASES.map((c) => c.id))(
+    '%s: key, account and a search for nobody, no write',
+    async (id) => {
+      const c = DEFINED_CASES.find((one) => one.id === id);
+      if (!c) throw new Error(id);
+      const fake = c.make();
+      const methods: string[] = [];
+      const posts: string[] = [];
+      server.resetHandlers(
+        http.all('*', ({ request }) => {
+          methods.push(request.method);
+          if (request.method !== 'GET') posts.push(new URL(request.url).pathname);
+        }),
+        ...fake.handlers(),
+      );
+      const before = fake.snapshot();
+      const r = await runContractCheck(id, envOf(c), { ...options, standInBaseUrl: fake.host });
+      expect(r.checked).toBe(true);
+      expect(contractExitCode(r)).toBe(0);
+      expect(r.cleanedUp).toBeNull();
+      // A search that the service takes by POST is a read too; nothing else may be sent.
+      // The exchange of a key for a token is the one other POST, and it goes to the token path only.
+      expect(new Set(methods)).toEqual(
+        new Set(c.searchMethod === 'POST' || c.tokenPath !== undefined ? ['GET', 'POST'] : ['GET']),
+      );
+      for (const path of posts)
+        expect(
+          (c.searchMethod === 'POST' && c.search.test(path)) || c.tokenPath?.test(path) === true,
+          path,
+        ).toBe(true);
+      expect(fake.snapshot()).toBe(before);
+      expect(r.assumptions.find((a) => a.id === 'auth')?.result).toBe('seen');
+      expect(r.assumptions.some((a) => a.result === 'differs')).toBe(false);
+      const text = JSON.stringify(r);
+      for (const secret of Object.values(c.env)) expect(text).not.toContain(secret);
+      expect(text).not.toContain('@');
+    },
+  );
+
+  it.each(DEFINED_CASES.map((c) => c.id))(
+    '%s: without the word test, or without a key, nothing is called',
+    async (id) => {
+      const c = DEFINED_CASES.find((one) => one.id === id);
+      if (!c) throw new Error(id);
+      let calls = 0;
+      server.resetHandlers(
+        http.all('*', () => {
+          calls++;
+          return HttpResponse.json({});
+        }),
+      );
+      const env = envOf(c);
+      const key = `${P2}${id.toUpperCase()}`;
+      for (const bad of [
+        { ...env, [`${key}_ACCOUNT`]: 'produkcja' },
+        { ...env, [`${key}_KEY`]: '' },
+        {},
+      ]) {
+        const r = await runContractCheck(id, bad, { ...options, standInBaseUrl: c.make().host });
+        expect(r.checked).toBe(false);
+        expect(contractExitCode(r)).toBe(2);
+        expect(r.reasonPl).toContain('Niczego nie wywołano');
+      }
+      expect(calls).toBe(0);
+    },
+  );
+
+  it('a wrong key is a difference, not a pass', async () => {
+    const c = DEFINED_CASES.find((one) => one.id === 'brevo');
+    if (!c) throw new Error('brevo');
+    const fake = c.make();
+    server.resetHandlers(...fake.handlers());
+    const env = { ...envOf(c), [`${P2}BREVO_KEY`]: 'another-key-0000' };
+    const r = await runContractCheck('brevo', env, { ...options, standInBaseUrl: fake.host });
+    expect(contractExitCode(r)).toBe(1);
+    expect(r.assumptions.find((a) => a.id === 'auth')).toMatchObject({
+      result: 'differs',
+      note: 'HTTP 401',
+    });
   });
 });

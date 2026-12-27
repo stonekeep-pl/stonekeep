@@ -5,7 +5,6 @@
  * Exit codes, the same as of `check`: 0 nothing blocks (a review may still be required), 1 something
  * blocks or the comparison is not complete, 2 the command could not run.
  */
-import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import {
@@ -23,6 +22,7 @@ import { settledLanguage, typed, unexpected } from './hint.js';
 import { mapProblemPl } from './parser-pl.js';
 import { parseProblemPl } from './usage-pl.js';
 import type { Io } from './index.js';
+import { resultProblem, saveResult } from './save-result.js';
 
 const FORMATS = ['text', 'markdown', 'json', 'sarif', 'github', 'gitlab'] as const;
 type PrFormat = (typeof FORMATS)[number];
@@ -124,6 +124,12 @@ export async function runPrCommand(args: readonly string[], io: Io): Promise<num
       return fail(`--zapisz wymaga zapisu format=plik (formaty: ${FORMATS.join(', ')})`);
     files.push({ format: f, path: resolve(io.cwd, entry.slice(at + 1)) });
   }
+  // said before the comparison, not after a minute of it
+  const project = resolve(io.cwd, positionals[0] ?? '.');
+  for (const f of files) {
+    const problem = resultProblem(project, f.path);
+    if (problem !== undefined) return fail(`--zapisz: ${problem}`);
+  }
   try {
     const from = (p: string | undefined) => (p === undefined ? undefined : resolve(io.cwd, p));
     // a result for a program gets no word, also where a person happens to watch
@@ -136,7 +142,7 @@ export async function runPrCommand(args: readonly string[], io: Io): Promise<num
       allowIncomplete: values['allow-incomplete'],
     });
     for (const f of files)
-      writeFileSync(f.path, renderChanges(changes, f.format, review.pathPrefix));
+      saveResult(project, f.path, renderChanges(changes, f.format, review.pathPrefix));
     io.stdout(renderChanges(changes, format, review.pathPrefix));
     if (!changes.ok) return 1;
     return values['przeglad-zatrzymuje'] && changes.decision === 'review' ? 1 : 0;

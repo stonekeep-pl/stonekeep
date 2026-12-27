@@ -41,7 +41,7 @@ export function wordsOf(text: string, into: Set<string>): void {
   }
 }
 
-interface Candidate<T> {
+export interface Candidate<T> {
   node: T;
   name: string;
   file: string;
@@ -50,14 +50,17 @@ interface Candidate<T> {
   /** A private method of a trait: the class that uses it may name it in another file. */
   isShared?: boolean;
 }
-interface Mention {
+export interface Mention {
   name: string;
   file: string;
   at: number;
 }
 
 /** Those whose name stands nowhere but in themselves and in each other. */
-function unnamed<T>(candidates: readonly Candidate<T>[], mentions: readonly Mention[]): Set<T> {
+export function unnamed<T>(
+  candidates: readonly Candidate<T>[],
+  mentions: readonly Mention[],
+): Set<T> {
   const unused = new Set(candidates);
   const byName = new Map<string, Mention[]>();
   for (const m of mentions) {

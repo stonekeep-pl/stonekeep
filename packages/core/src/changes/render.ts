@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
 import { isInnerAddress, isOwnHost } from '../flows/paths/address.js';
 import { isServerEnvFile } from './env-files.js';
+import { settingsKind } from './beside/settings.js';
 import { dataCategoryLabel } from '../ropa-render.js';
 import { escapeCode } from '../review-render.js';
 import { printable } from '../review-types.js';
@@ -327,7 +328,11 @@ function why(i: ChangeItem, quote: Quote): string {
         ? 'nic w projekcie nie wywołuje tej funkcji, więc program tylko pyta, a nie zatrzymuje'
         : isServerEnvFile(i.location?.file ?? '')
           ? 'adres jest w pliku z ustawieniami serwera, a z kodu nie widać, czy serwer czyta ten plik'
-          : 'części drogi w kodzie nie dało się odczytać',
+          : settingsKind(i.location?.file ?? '') !== undefined && i.location?.step === undefined
+            ? 'adres jest w pliku z ustawieniami, a z kodu nie widać, czy serwer bierze go stamtąd'
+            : i.location?.step !== undefined
+              ? 'w scenariuszu nie widać na pewno, skąd pochodzi to pole: rozpoznano je po nazwie albo zmienia się po drodze'
+              : 'części drogi w kodzie nie dało się odczytać',
     );
   return out.filter((x) => x !== '').join('; ');
 }
@@ -343,7 +348,9 @@ export function changeMessage(i: ChangeItem): string {
 }
 
 const place = (i: ChangeItem): string =>
-  i.location ? `${i.location.file}:${Math.max(1, i.location.line)}` : '';
+  i.location
+    ? `${i.location.file}:${Math.max(1, i.location.line)}${i.location.step === undefined ? '' : ` (krok „${i.location.step.replace(/\s+/g, ' ').slice(0, 60)}”)`}`
+    : '';
 
 const of = (r: ChangeReview, d: Decision): ChangeItem[] => r.items.filter((i) => i.decision === d);
 

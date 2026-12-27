@@ -66,6 +66,14 @@ describe('a new recipient of grave data, when the client has decided nothing abo
       expect(verdictOf(to(more), undefined, TODAY).decision, JSON.stringify(more)).toBe('review');
   });
 
+  it('stops where only the table is guessed and the name says the same grave category by itself', () => {
+    const more = { likely: true as const, graveByName: true as const };
+    expect(verdictOf(to(more), undefined, TODAY).decision).toBe('block');
+    expect(verdictOf(to({ ...more, answered: true }), undefined, TODAY).decision).toBe('review');
+    expect(verdictOf(to({ ...more, untyped: true }), undefined, TODAY).decision).toBe('review');
+    expect(verdictOf(to({ ...more, certain: false }), undefined, TODAY).decision).toBe('review');
+  });
+
   it('only asks when the answers for the field name this recipient', () => {
     expect(verdictOf(to({ answered: true }), undefined, TODAY)).toEqual({
       decision: 'review',

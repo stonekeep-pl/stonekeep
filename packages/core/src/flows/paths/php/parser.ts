@@ -27,7 +27,7 @@ import type {
 } from './ast.js';
 import { PhpSyntaxError } from './ast.js';
 import { LineIndex, tokenize } from './lexer.js';
-import type { Token, TplPart, TplTok } from './lexer.js';
+import type { CommandHost, Token, TplPart, TplTok } from './lexer.js';
 
 const MAX_DEPTH = 500;
 
@@ -155,6 +155,7 @@ class Parser {
     private readonly toks: Token[],
     readonly skipped: PhpFile['skipped'],
     private depth = 0,
+    private readonly commandHost?: CommandHost,
   ) {
     this.eof = this.toks[this.toks.length - 1] ?? {
       k: 'eof',
@@ -1706,8 +1707,8 @@ class Parser {
   }
 
   private subExpr(from: number, to: number): PhpExpr {
-    const toks = tokenize(this.text, from, to, true);
-    const sub = new Parser(this.text, this.lines, toks, this.skipped, this.depth);
+    const toks = tokenize(this.text, from, to, true, this.commandHost);
+    const sub = new Parser(this.text, this.lines, toks, this.skipped, this.depth, this.commandHost);
     const e = sub.parseExpr(0);
     if (sub.t.k !== 'eof') throw new Bail('interpolation_syntax');
     return e;
@@ -1787,8 +1788,8 @@ class Parser {
 }
 
 /** Parses PHP source text into the tree of ast.ts. Throws PhpSyntaxError only for a broken file. */
-export function parsePhp(text: string): PhpFile {
-  const toks = tokenize(text);
+export function parsePhp(text: string, commandHost?: CommandHost): PhpFile {
+  const toks = tokenize(text, 0, text.length, false, commandHost);
   const lines = new LineIndex(text);
-  return new Parser(text, lines, toks, []).parseFile();
+  return new Parser(text, lines, toks, [], 0, commandHost).parseFile();
 }

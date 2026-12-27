@@ -227,9 +227,23 @@ describe('declarations of the built-in plugins', () => {
   it('the state table claims no real account and no erasure where there is none', () => {
     const rows = buildStateModel(declared);
     expect(rows.map((r) => r.type).sort()).toEqual([
-      ...['auth0', 'baselinker', 'fakturownia', 'getresponse', 'mailchimp', 'payu'],
-      ...['przelewy24', 'stripe'],
+      ...['auth0', 'baselinker', 'brevo', 'fakturownia', 'freshdesk', 'getresponse', 'hubspot'],
+      ...['idosell', 'inpost', 'intercom', 'klaviyo', 'livespace', 'mailchimp', 'mailerlite'],
+      ...['payu', 'pipedrive', 'przelewy24', 'sendgrid', 'shopify', 'smsapi', 'stripe'],
+      ...['usercom', 'woocommerce', 'zendesk'],
     ]);
+    // The services described by data find and copy, name a manual step, and erase nothing.
+    for (const type of [
+      ...['brevo', 'mailerlite', 'freshdesk', 'pipedrive', 'woocommerce'],
+      ...['idosell', 'smsapi', 'inpost', 'usercom', 'livespace'],
+      ...['hubspot', 'klaviyo', 'zendesk', 'intercom'],
+      ...['shopify', 'sendgrid'],
+    ]) {
+      const row = rows.find((r) => r.type === type);
+      expect(row?.erases, type).toEqual([]);
+      expect(row?.finds.length, type).toBeGreaterThan(0);
+      expect(row?.manual.length, type).toBeGreaterThan(0);
+    }
     for (const r of rows) {
       expect(r.checkedPl).toContain('prawdziwe konto: dotąd nie');
       expect(r.checkedPl).toMatch(/dokumentacja dostawcy: czytana 2026-12-\d\d/);

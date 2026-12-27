@@ -95,7 +95,8 @@ describe('a changed file that nobody read', () => {
   it('is named with the reason', async () => {
     write('web/sms.rb', 'fetch(u, { body: user.telefon });\n');
     write('panel/stary.pl', '<?php error_log($user->telefon);\n');
-    write('skrypty/a.py', 'print(1)\n');
+    // Go: Python stood here until it was read
+    write('skrypty/a.go', 'package main\n');
     write('skrypty/wyslij', '#!/bin/sh\ncurl -d "$T" "$U"\n');
     write('dane/x.dziwne', 'abc\n');
     write('dane/y.zip', Buffer.from([0x50, 0x4b, 0, 0]));
@@ -116,7 +117,7 @@ describe('a changed file that nobody read', () => {
       'unknown-type dane/x.dziwne',
       'unknown-type dane/y.zip',
       'language panel/stary.pl',
-      'language skrypty/a.py',
+      'language skrypty/a.go',
       'language skrypty/wyslij',
       'size src/duzy.ts',
       'syntax src/urwany.ts',

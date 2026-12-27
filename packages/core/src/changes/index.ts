@@ -62,3 +62,23 @@ export {
 } from './env-files.js';
 export { recipientKey } from './transfers.js';
 export { verdictOf } from './verdict.js';
+export {
+  SETTINGS_PL,
+  besideFindings,
+  changedSettingsAddresses,
+  isBesideCode,
+  isCiFile,
+  isRealOutsideHost,
+  isShellScript,
+  mayBeScenario,
+  outsideHosts,
+  settingsAddresses,
+  settingsKind,
+  withSettingsHosts,
+  type BesideContext,
+  type BesideFile,
+  type BesideRead,
+  type SettingsAddress,
+  type SettingsChange,
+  type SettingsKind,
+} from './beside/index.js';

@@ -157,7 +157,8 @@ export interface CoverageItem {
 }
 
 export interface PathCoverage {
-  files: { ts: number; js: number; php: number };
+  /** `py` is there only when the project has Python: a report of a project without it stays as it was. */
+  files: { ts: number; js: number; php: number; py?: number | undefined };
   /** The project has no schema, so fields are known by their names and by the API of the shop. */
   dataMap?: 'none' | undefined;
   /**

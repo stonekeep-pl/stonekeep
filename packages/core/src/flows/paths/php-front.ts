@@ -11,6 +11,7 @@ import {
   addresses,
   addressPieces,
   hostBefore,
+  hostOfCommand,
   marker,
   pieceBefore,
 } from './address.js';
@@ -117,7 +118,7 @@ export function lowerPhp(options: PhpFrontOptions): {
       continue;
     }
     try {
-      const tree = parsePhp(text);
+      const tree = parsePhp(text, hostOfCommand);
       trees.push({ file, text, tree });
       const lowering = new FileLowering(options, file, text, tree, shared);
       // names first: a function may be used before its file is read

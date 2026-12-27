@@ -9,7 +9,7 @@
  * the schema, names of recipients from the settings, roles and days only.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import {
   CHANGE_POLICY_FILENAME,
   POLICY_FILENAME,
@@ -46,6 +46,8 @@ import { compareRevisions } from '../changes.js';
 import { nameOfProject } from '../project-name.js';
 import {
   auditOf,
+  brokenFile,
+  causeOf,
   declaredOf,
   dpiaOf,
   requestsOf,
@@ -55,6 +57,7 @@ import {
   type DeclaredRecipients,
   type DpiaStats,
   type RequestStats,
+  type SpecialGap,
   type SurveyStats,
 } from './sources.js';
 
@@ -62,6 +65,16 @@ import {
 export interface Missing {
   missing: true;
   why: string;
+  command?: string | undefined;
+  /**
+   * The source is there and cannot be read: the file, the cause in the words of its reader, and the command
+   * that says where the fault is. Such a file is a thing to do, not only a number that is missing.
+   */
+  unread?: UnreadFile | undefined;
+}
+export interface UnreadFile {
+  file: string;
+  cause: string;
   command?: string | undefined;
 }
 export const isMissing = (x: unknown): x is Missing =>
@@ -172,9 +185,35 @@ export interface PeriodStats {
   answers: Missing | { written: number };
 }
 
+/** A thing in the code of today that the rules of today would stop, and that no decision covers. */
+export interface StandingItem {
+  subject: string;
+  fieldId: string;
+  recipient?: string | undefined;
+  target: Target;
+  category?: string | undefined;
+  rule: string;
+  /** A ban of the client, or grave data that go to an outside recipient without a decision. */
+  why: 'ban' | 'grave';
+  /**
+   * How its day is known. `change`: a judged change brought it, on `since`. `start`: it is in the first
+   * version of the repository (`since` is that day). `older`: it was there before the counted months.
+   * `cut`: the judged history is not whole, so nobody knows. `uncommitted`: in the files, in no version yet.
+   */
+  age: 'change' | 'start' | 'older' | 'cut' | 'uncommitted';
+  since?: string | undefined;
+}
+export interface Standing {
+  items: StandingItem[];
+  /** False: something of the code or the rules could not be read, so the list may be short. */
+  complete: boolean;
+  /** Files of code that were read. 0: no way through the code could be seen at all. */
+  codeFiles: number;
+}
+
 export interface WaitingGroup {
   kind:
-    | 'stopped-open'
+    | 'against-rules'
     | 'review-overdue'
     | 'exception-ended'
     | 'unmapped'
@@ -190,17 +229,24 @@ export interface WaitingGroup {
     | 'dpia-stale'
     | 'audit-stale'
     | 'history-cut'
-    | 'request-unread';
+    | 'file-unread';
   level: 'now' | 'soon';
   title: string;
   /** Of fields without a purpose in the answers: how many have one in the record of processing. */
   purposeInRecord?: number | undefined;
+  /**
+   * Of them, fields of a special category (Art. 9) that the record covers without naming the field and a
+   * condition of Art. 9(2): one sentence each. Never counted in `purposeInRecord`.
+   */
+  special?: string[] | undefined;
   /** One line per thing: an identifier with what is missing, a day, a role. */
   items: {
     text: string;
     owner?: string | undefined;
     due?: string | undefined;
     since?: string | undefined;
+    /** Where each thing has its own command, as each unread file has. */
+    command?: string | undefined;
   }[];
   /** What to do, as a sentence; `command` is what to type. */
   next: string;
@@ -254,7 +300,17 @@ export interface ProjectStats {
   /** Results that `stonekeep pr` wrote when the changes were made, when a folder keeps them. */
   collected: Missing | CollectedReviews;
   waiting: Missing | WaitingGroup[];
-  /** Who can get which fields in the newest commit. */
+  /**
+   * What stands in the code of today against the rules of today, whenever it came: also what the first
+   * version already held and what is older than the counted months. Apart from `replayed`, which is what was
+   * stopped as a change; a thing that is in both is one thing here.
+   */
+  standing: Missing | Standing;
+  /** Files of code that the program read in the code of today. 0: recipients come from decisions only. */
+  codeFiles?: number | undefined;
+  /** Files that are there and cannot be read: each is a thing to do. */
+  unreadable: UnreadFile[];
+  /** Who can get which fields in the code of today. */
   recipients:
     | Missing
     | {
@@ -374,18 +430,37 @@ interface DiskState {
 }
 
 /** The files of one folder, read as `stonekeep check` reads them. Throws what that command would say. */
+/** A file of the project that its reader refused: which one, so that the page can name it. */
+class FileFault extends Error {
+  constructor(
+    readonly file: string,
+    readonly inner: unknown,
+  ) {
+    super(inner instanceof Error ? inner.message : String(inner));
+  }
+}
+function reading<T>(file: string, read: () => T): T {
+  try {
+    return read();
+  } catch (error) {
+    throw new FileFault(file, error);
+  }
+}
+
 function readFolder(root: string): DiskState | Missing {
-  const config = loadConfig(root);
+  const config = reading('stonekeep.config.json', () => loadConfig(root));
   if (!existsSync(config.datamapPath))
     return {
       missing: true,
       why: 'projekt nie ma mapy danych',
       command: 'stonekeep scan',
     };
-  const map = readDataMap(config.datamapPath);
+  const map = reading(basename(config.datamapPath), () => readDataMap(config.datamapPath));
   const checked = check(config, map, { allowIncomplete: true });
   const policyFile = join(config.root, POLICY_FILENAME);
-  const policy = existsSync(policyFile) ? readPolicy(policyFile) : undefined;
+  const policy = existsSync(policyFile)
+    ? reading(POLICY_FILENAME, () => readPolicy(policyFile))
+    : undefined;
   return { checked, map, policy };
 }
 
@@ -619,15 +694,12 @@ const LEAVES = /^(?:new-recipient|new-ai-transfer|new-path|new-place|masking-rem
 function settleFates(
   records: ChangeRecord[],
   snaps: readonly Snap[],
-  newest: ChangeReview | undefined,
+  /** What breaks a rule in the newest code, or undefined where nobody could tell. */
+  problems: readonly ChangeItem[] | undefined,
   policy: DataPolicy | undefined,
   rules: ChangePolicy | undefined,
   today: string,
 ): void {
-  const problems =
-    newest === undefined
-      ? undefined
-      : [...newest.history.problems, ...newest.items.filter((i) => i.decision === 'block')];
   records.forEach((record, k) => {
     const later = snaps.slice(k + 1);
     for (const item of record.items) {
@@ -768,10 +840,67 @@ function periodsOf(
 }
 
 /** What to do with fields without a purpose or an owner, `known` of which have their purpose in the record. */
-export const undecidedNext = (known: number, all: number): string =>
-  known === 0
+export const undecidedNext = (known: number, all: number, special = 0): string =>
+  (known === 0
     ? `Osoba odpowiedzialna za dane wpisuje cel i właściciela każdego pola w ${POLICY_FILENAME}.`
-    : `Cel ${known === all ? 'tych pól' : `${known} z tych pól`} jest już w rejestrze czynności (stonekeep.ropa.yaml) i nie trzeba go wymyślać: osoba odpowiedzialna za dane przenosi go do ${POLICY_FILENAME} i dopisuje, kto za pole odpowiada.${known === all ? '' : ' Przy pozostałych wpisuje cel i właściciela.'}`;
+    : `Cel ${known === all ? 'tych pól' : `${known} z tych pól`} jest już w rejestrze czynności (stonekeep.ropa.yaml) i nie trzeba go wymyślać: osoba odpowiedzialna za dane przenosi go do ${POLICY_FILENAME} i dopisuje, kto za pole odpowiada.${known === all ? '' : ' Przy pozostałych wpisuje cel i właściciela.'}`) +
+  (special === 0
+    ? ''
+    : ' Pola szczególnej kategorii (art. 9) cel czynności nie obejmuje: dopisz takie pole do czynności w stonekeep.ropa.yaml (fields) razem z wyjątkiem z art. 9 ust. 2 (specialCategoryConditions), a potem wpisz jego cel i właściciela.');
+
+const AGE_PL: Readonly<Record<StandingItem['age'], string>> = {
+  change: '',
+  start: ' (od początku historii)',
+  older: ' (starsze niż policzony okres)',
+  cut: ' (sprzed policzonych zmian; historia jest niepełna)',
+  uncommitted: ' (w plikach, jeszcze w żadnej wersji)',
+};
+
+/**
+ * The things in the code of today that the rules of today would stop: one group, whatever else of the
+ * project can be read. Where the code could not be judged, what the judged history still shows as open.
+ */
+function againstRules(
+  standing: Missing | Standing,
+  records: readonly ChangeRecord[],
+): WaitingGroup[] {
+  const out: WaitingGroup[] = [];
+  const open = records.flatMap((r) =>
+    r.items.filter((i) => i.decision === 'block' && i.fate === 'open').map((i) => ({ r, i })),
+  );
+  const against = isMissing(standing)
+    ? open.map(({ r, i }) => ({ text: `${i.subject}: ${i.rule}`, since: r.date, base: r.base }))
+    : standing.items.map((s) => ({
+        text: `${s.subject}: ${s.rule}${AGE_PL[s.age]}`,
+        since: s.age === 'change' ? s.since : undefined,
+        base: s.age === 'change' ? records.find((r) => r.date === s.since)?.base : undefined,
+      }));
+  if (against.length > 0) {
+    const bases = against.map((a) => a.base);
+    const anyBan = !isMissing(standing) && standing.items.some((s) => s.why === 'ban');
+    out.push({
+      kind: 'against-rules',
+      level: 'now',
+      title: 'W dzisiejszym kodzie wbrew zasadom, bez zapisanej decyzji',
+      items: against.map(({ text, since }) => ({ text, since })),
+      next: `Usuń pole z tego miejsca w kodzie albo zapisz decyzję klienta: wyjątek w ${CHANGE_POLICY_FILENAME} (pole, odbiorca, osoba odpowiedzialna, powód i termin) albo odbiorcę przy polu w ${POLICY_FILENAME}. To stan dzisiejszego kodu według dzisiejszych zasad, także tego, co było w kodzie przed pierwszą policzoną zmianą.${
+        bases.every((b) => b !== undefined)
+          ? ' Polecenie porównuje dzisiejszy kod z wersją sprzed najstarszej z tych zmian, więc pokazuje każdą z nich.'
+          : anyBan
+            ? ' Polecenie wymienia złamane zakazy pod „Było już wcześniej”.'
+            : ''
+      }`,
+      // the version before the oldest of them: compared with it, each is still new
+      command: bases.every((b) => b !== undefined)
+        ? `stonekeep pr --base ${bases[0] ?? 'HEAD'}`
+        : anyBan
+          ? 'stonekeep pr --base HEAD'
+          : undefined,
+    });
+  }
+
+  return out;
+}
 
 function waitingOf(
   disk: DiskState,
@@ -781,25 +910,12 @@ function waitingOf(
   /** Fields whose purpose the record of processing gives, and a base for `stonekeep pr` that exists. */
   withPurpose: ReadonlySet<string>,
   base: string | undefined,
+  special: ReadonlyMap<string, SpecialGap>,
 ): WaitingGroup[] {
   const out: WaitingGroup[] = [];
   const { checked, map, policy } = disk;
   const stale = new Set(checked.stale.map((f) => f.id));
   const mapped = map.fields.filter((f) => !stale.has(f.id));
-
-  const open = records.flatMap((r) =>
-    r.items.filter((i) => i.decision === 'block' && i.fate === 'open').map((i) => ({ r, i })),
-  );
-  if (open.length > 0)
-    out.push({
-      kind: 'stopped-open',
-      level: 'now',
-      title: 'Zatrzymane przez program i nadal w kodzie, bez zapisanej decyzji',
-      items: open.map(({ r, i }) => ({ text: `${i.subject}: ${i.rule}`, since: r.date })),
-      next: `Usuń pole z tego miejsca w kodzie albo zapisz decyzję klienta jako wyjątek w ${CHANGE_POLICY_FILENAME} (pole, odbiorca, osoba odpowiedzialna, powód i termin). Polecenie porównuje dzisiejszy kod z wersją sprzed najstarszej z tych zmian, więc pokazuje każdą z nich.`,
-      // the version before the oldest of them: compared with it, each is still new
-      command: `stonekeep pr --base ${open[0]?.r.base ?? 'HEAD~1'}`,
-    });
 
   const overdue = Object.entries(policy?.fields ?? {})
     .filter(([, d]) => d.reviewBy !== undefined && d.reviewBy < today)
@@ -867,20 +983,32 @@ function waitingOf(
   const inRecord = (x: (typeof undecided)[number]): boolean =>
     x.lacks.includes('celu') && withPurpose.has(x.f.id);
   const known = undecided.filter(inRecord).length;
+  // Art. 9: the purpose of an activity that covers the table does not carry such a field
+  const gapOf = (x: (typeof undecided)[number]): string | undefined => {
+    const g = x.lacks.includes('celu') ? special.get(x.f.id) : undefined;
+    return g === undefined
+      ? undefined
+      : `czynność „${id(g.activity)}” ${g.namesField ? 'wymienia to pole' : 'obejmuje tabelę, ale nie wymienia tego pola'}${g.hasCondition ? '' : `${g.namesField ? ', ale' : ' i'} nie podaje wyjątku z art. 9 ust. 2`}`;
+  };
+  const gaps = undecided.flatMap((x) => {
+    const g = gapOf(x);
+    return g === undefined ? [] : [`${id(x.f.id)}: ${g}`];
+  });
   if (undecided.length > 0)
     out.push({
       kind: 'undecided',
       level: 'now',
       title: 'Pola bez zapisanego celu albo osoby odpowiedzialnej',
       ...(known > 0 && { purposeInRecord: known }),
+      ...(gaps.length > 0 && { special: gaps }),
       items: undecided.map((x) => ({
-        text: `${id(x.f.id)}: brak ${x.lacks.join(' i ')}${inRecord(x) ? ' (cel jest w rejestrze czynności)' : ''}`,
+        text: `${id(x.f.id)}: brak ${x.lacks.join(' i ')}${inRecord(x) ? ' (cel jest w rejestrze czynności)' : ''}${gapOf(x) === undefined ? '' : ` (szczególna kategoria, art. 9: ${gapOf(x) ?? ''})`}`,
         owner: roleShown(answered(x.d?.owner) ? x.d?.owner : undefined),
         since: records.find((r) =>
           r.items.some((i) => i.kind === 'new-field' && i.fieldId === id(x.f.id)),
         )?.date,
       })),
-      next: undecidedNext(known, undecided.length),
+      next: undecidedNext(known, undecided.length, gaps.length),
       command: policy === undefined ? 'stonekeep policy --init' : undefined,
     });
 
@@ -1045,17 +1173,6 @@ function waitingOfSources(
           ? 'stonekeep statystyki --limit-czasu 1800'
           : 'git fetch --unshallow',
     });
-  if (!isMissing(requests) && requests.casesUnread > 0)
-    out.push({
-      kind: 'request-unread',
-      level: 'now',
-      title: 'Pliki spraw, których program nie odczytał',
-      items: Array.from({ length: requests.casesUnread }, () => ({
-        text: 'plik sprawy nieodczytany: tego wniosku nie ma w żadnej liczbie, także wśród otwartych i po terminie',
-      })),
-      next: 'Nazwę pliku i powód program wypisał w terminalu. Popraw plik albo otwórz go poleceniem spraw, które powie to samo.',
-      command: 'stonekeep report create --case-file <sprawa.json>',
-    });
   if (!isMissing(requests) && !isMissing(requests.cases)) {
     const late = requests.cases.due.filter((d) => d.daysLeft < 0);
     const soon = requests.cases.due.filter((d) => d.daysLeft >= 0 && d.daysLeft <= 7);
@@ -1066,7 +1183,7 @@ function waitingOfSources(
         title: 'Wnioski osób po terminie odpowiedzi',
         items: late.map((d) => ({ text: 'wniosek bez ostatecznej odpowiedzi', due: d.on })),
         next: 'Osoba prowadząca sprawę wysyła odpowiedź i zapisuje ją w pliku sprawy. Polecenie pokazuje, co w raporcie przebiegu jest jeszcze otwarte.',
-        command: 'stonekeep request-status --report <raport.json>',
+        command: 'stonekeep request-status <raport.json>',
       });
     if (soon.length > 0)
       out.push({
@@ -1075,7 +1192,7 @@ function waitingOfSources(
         title: 'Wnioski osób z terminem w ciągu 7 dni',
         items: soon.map((d) => ({ text: 'wniosek otwarty', due: d.on })),
         next: 'Termin jest w pliku sprawy.',
-        command: 'stonekeep request-status --report <raport.json>',
+        command: 'stonekeep request-status <raport.json>',
       });
   }
   if (!isMissing(findings) && findings.late.length > 0)
@@ -1144,16 +1261,18 @@ export async function collectProject(
   let name = `projekt ${index + 1}`;
   let today: Missing | DataState;
   let disk: DiskState | undefined;
-  const broken = (error: unknown, what: string): Missing => {
-    o.warn(`${what}: ${error instanceof Error ? (error.message.split('\n')[0] ?? '') : ''}`);
-    return {
-      missing: true,
-      why: `${what} nie dały się odczytać; szczegóły wypisano w terminalu`,
-      command: 'stonekeep check',
-    };
-  };
+  const unreadable: UnreadFile[] = [];
+  /** A file that is there and is refused: the numbers from it are missing, and it is a thing to do. */
+  const broken = (error: unknown, what: string): Missing =>
+    error instanceof FileFault
+      ? brokenFile(error.file, o.warn, error.inner, 'stonekeep check', root)
+      : brokenFile(what, o.warn, error, 'stonekeep check', root);
   try {
     name = id(nameOfProject(loadConfig(root)).name);
+  } catch {
+    // the settings cannot be read: said below, where the files of the project are read
+  }
+  try {
     const read = readFolder(root);
     if (isMissing(read)) today = read;
     else {
@@ -1161,10 +1280,12 @@ export async function collectProject(
       today = dataState(read.checked, read.map, read.policy);
     }
   } catch (error) {
-    today = broken(error, 'pliki projektu');
+    today = broken(error, 'pliki schematu projektu');
   }
+  if (isMissing(today) && today.unread !== undefined) unreadable.push(today.unread);
 
   let rules: ChangePolicy | undefined;
+  let rulesBroken = false;
   const rulesFile = join(root, CHANGE_POLICY_FILENAME);
   if (existsSync(rulesFile))
     try {
@@ -1173,9 +1294,15 @@ export async function collectProject(
       o.warn(
         `${CHANGE_POLICY_FILENAME}: ${error instanceof Error ? (error.message.split('\n')[0] ?? '') : ''}`,
       );
+      rulesBroken = true;
       notes.push(
         `Plik ${CHANGE_POLICY_FILENAME} jest uszkodzony, więc pominięto wyjątki i ich terminy. Szczegóły wypisano w terminalu.`,
       );
+      unreadable.push({
+        file: CHANGE_POLICY_FILENAME,
+        cause: `${causeOf(error, root)}; wyjątków i ich terminów nie ma więc na tej stronie`,
+        command: 'stonekeep pr --base HEAD',
+      });
     }
 
   // --- the history ---------------------------------------------------------------------------------
@@ -1188,6 +1315,10 @@ export async function collectProject(
   let newest: { review: ChangeReview; state: DiskState; codeFiles: number } | undefined;
   /** Who got anything in each judged version, oldest first once the walk is over. */
   const snaps: Snap[] = [];
+  /** The day of the newest change that brought a way: a field, where it goes and how. */
+  const broughtOn = new Map<string, string>();
+  const wayKey = (i: ChangeItem): string =>
+    `${id(i.fieldId)}\0${i.recipient === undefined ? '' : id(i.recipient)}\0${i.sink ?? ''}`;
   if (isMissing(listed)) history = listed;
   else {
     const { commits } = listed;
@@ -1257,6 +1388,12 @@ export async function collectProject(
               };
               replayed.push(recordOf(c, compared.changes));
               snaps.push(snapOf(c.date, compared.changes, state));
+              // every way a change brought, also one that nothing stopped then: a ban may be younger
+              for (const i of compared.changes.items)
+                if (LEAVES.test(i.kind)) {
+                  const key = wayKey(i);
+                  if ((broughtOn.get(key) ?? '') < c.date) broughtOn.set(key, c.date);
+                }
               if (c === commits[0])
                 newest = { review: compared.changes, state, codeFiles: compared.codeFiles };
               done++;
@@ -1295,7 +1432,98 @@ export async function collectProject(
       if (cut !== 'none' && replayed.length > 0) history.from = replayed[0]?.date ?? history.from;
     }
   }
-  settleFates(replayed, snaps, newest?.review, disk?.policy, rules, o.today);
+  // --- the code of today by the rules of today -------------------------------------------------------
+  // What a change brought is in the history. What the first version already held, or what is older than
+  // the counted months, is in no change: only the files of today compared with the newest version show it.
+  let current: { review: ChangeReview; codeFiles: number } | undefined = newest;
+  let standing: Missing | Standing;
+  if (isMissing(listed)) standing = { missing: true, why: listed.why, command: listed.command };
+  else {
+    let uncommitted = new Set<ChangeItem>();
+    let refused = '';
+    try {
+      const compared = await compareRevisions(root, { base: 'HEAD', today: o.today });
+      current = { review: compared.changes, codeFiles: compared.codeFiles };
+      uncommitted = new Set(compared.changes.items);
+    } catch (error) {
+      refused = causeOf(error, root);
+      o.warn(`dzisiejszego kodu nie udało się ocenić: ${refused}`);
+      // the newest version of the history was judged by rules that could be read then; today's cannot
+      current = undefined;
+    }
+    if (current === undefined)
+      standing = {
+        missing: true,
+        why: `dzisiejszego kodu nie udało się ocenić według zasad (${refused})`,
+        command: 'stonekeep pr --base HEAD',
+      };
+    else {
+      const h = isMissing(history) ? undefined : history;
+      const whole =
+        h !== undefined && h.cut === 'none' && !h.shallowCut && h.failed === 0 && !listed.more;
+      const first = listed.commits.find((c) => c.parent === undefined);
+      const seen = new Set<string>();
+      const items: StandingItem[] = [];
+      const add = (i: ChangeItem, why: StandingItem['why']): void => {
+        const recipient = i.recipient === undefined ? '' : id(i.recipient);
+        const key = wayKey(i);
+        if (seen.has(key)) return;
+        seen.add(key);
+        const brought = broughtOn.get(wayKey(i));
+        const age: StandingItem['age'] = uncommitted.has(i)
+          ? 'uncommitted'
+          : brought !== undefined
+            ? 'change'
+            : !whole
+              ? 'cut'
+              : first !== undefined
+                ? 'start'
+                : 'older';
+        const since = age === 'change' ? brought : age === 'start' ? first?.date : undefined;
+        items.push({
+          subject: shortSubject(i),
+          fieldId: id(i.fieldId),
+          ...(i.recipient !== undefined && { recipient }),
+          target: TARGET_OF(i),
+          ...(i.category !== undefined && !i.unassessed && { category: i.category }),
+          rule:
+            why === 'grave'
+              ? 'dane tej wagi trafiają do zewnętrznego odbiorcy bez zapisanej decyzji'
+              : ruleWords(i),
+          why,
+          age,
+          ...(since !== undefined && { since }),
+        });
+      };
+      const { review } = current;
+      for (const i of review.history.problems) add(i, 'ban');
+      for (const i of review.history.undecidedGrave ?? []) add(i, 'grave');
+      // a way that the newest change itself brings and that stops: an ended exception has its own line
+      for (const i of review.items)
+        if (i.decision === 'block' && LEAVES.test(i.kind))
+          add(i, [i.accepted, i.proposed].some((v) => v.grave === true) ? 'grave' : 'ban');
+      // rules that cannot be read are no rules: then no ban was applied, and the list says so
+      standing = {
+        items,
+        complete: review.complete && !rulesBroken,
+        codeFiles: current.codeFiles,
+      };
+    }
+  }
+  settleFates(
+    replayed,
+    snaps,
+    current === undefined
+      ? undefined
+      : [
+          ...current.review.history.problems,
+          ...(current.review.history.undecidedGrave ?? []),
+          ...current.review.items.filter((i) => i.decision === 'block'),
+        ],
+    disk?.policy,
+    rules,
+    o.today,
+  );
 
   let written: Missing | (string | null)[];
   try {
@@ -1351,18 +1579,55 @@ export async function collectProject(
       (ref) => /^[\w./~-]+$/.test(ref) && exists(ref),
     );
   }
-  const requests = requestsOf(join(root, o.requestsFolder), o.requestsFolder, o.today, o.warn);
+  // who gets what: the code of today, or the newest version where today's could not be judged
+  const seen = current ?? newest;
+  const standingWhy = isMissing(standing) ? standing.why : undefined;
+  const requests = requestsOf(
+    root,
+    join(root, o.requestsFolder),
+    o.requestsFolder,
+    o.today,
+    o.warn,
+  );
   let assessment: Missing | DpiaStats;
   try {
     assessment = dpiaOf(root, loadConfig(root).datamapPath, o.today, shownRole, o.warn);
   } catch (error) {
-    assessment = broken(error, 'ustawienia projektu');
+    assessment = {
+      missing: true,
+      why: `ustawień projektu nie da się odczytać (${causeOf(error, root)})`,
+      command: 'stonekeep check',
+    };
   }
   const findings = auditOf(root, o.today, shownRole, o.warn);
   const record = declaredOf(root, disk?.map, o.warn);
+  const survey = surveyOf(root, `${o.today}T12:00:00.000Z`, o.warn);
+  for (const source of [assessment, findings, record, survey])
+    if (isMissing(source) && source.unread !== undefined) unreadable.push(source.unread);
+  if (!isMissing(requests)) unreadable.push(...requests.unreadFiles);
+  // every such file makes the list longer: with its name, the cause and the command
+  const unreadGroup: WaitingGroup[] =
+    unreadable.length === 0
+      ? []
+      : [
+          {
+            kind: 'file-unread',
+            level: 'now',
+            title: 'Pliki, których program nie odczytał: liczb z nich nie ma na tej stronie',
+            items: unreadable.map((u) => ({
+              text: `${u.file}: ${u.cause}`,
+              command: u.command,
+            })),
+            next: 'Popraw plik; polecenie przy każdym z nich mówi, w którym miejscu jest błąd. Dopóki pliku nie da się odczytać, liczby, które z niego pochodzą, to „brak danych”, a nie zero.',
+          },
+        ];
   const inRecord = (name: string): boolean | undefined =>
     isMissing(record) ? undefined : record.names.has(sameName(name));
-  const fromSources = waitingOfSources(history, requests, assessment, findings);
+  const fromSources = [
+    ...againstRules(standing, replayed),
+    ...unreadGroup,
+    ...waitingOfSources(history, requests, assessment, findings),
+  ];
   const fromFiles: Missing | WaitingGroup[] =
     disk === undefined
       ? (today as Missing)
@@ -1373,6 +1638,7 @@ export async function collectProject(
           o.today,
           isMissing(record) ? new Set() : record.withPurpose,
           base,
+          isMissing(record) ? new Map() : record.special,
         );
   const order = (groups: WaitingGroup[]): WaitingGroup[] => [
     ...groups.filter((g) => g.level === 'now'),
@@ -1397,25 +1663,28 @@ export async function collectProject(
         ? order(fromSources)
         : fromFiles
       : order([...fromSources, ...fromFiles]),
+    standing,
+    ...(seen !== undefined && { codeFiles: seen.codeFiles }),
+    unreadable,
     recipients:
-      newest === undefined
+      seen === undefined
         ? {
             missing: true,
             why: isMissing(history)
               ? history.why
-              : 'najnowszej wersji nie udało się porównać z poprzednią',
+              : (standingWhy ?? 'dzisiejszego kodu nie udało się ocenić'),
             command: isMissing(history)
               ? history.command
               : base === undefined
                 ? undefined
                 : `stonekeep pr --base ${base}`,
           }
-        : newest.codeFiles === 0 && newest.review.receives.length === 0
+        : seen.codeFiles === 0 && seen.review.receives.length === 0
           ? {
               missing: true,
               why: NO_CODE,
             }
-          : newest.review.receives.map((r) => ({
+          : seen.review.receives.map((r) => ({
               name: r.recipient === null ? 'dziennik aplikacji' : id(r.recipient),
               fields: r.fields.length,
               ...runOf(r.recipient === null ? '' : id(r.recipient)),
@@ -1434,7 +1703,7 @@ export async function collectProject(
         },
     dpia: assessment,
     audit: findings,
-    survey: surveyOf(root, `${o.today}T12:00:00.000Z`, o.warn),
+    survey,
     notes,
   };
 }

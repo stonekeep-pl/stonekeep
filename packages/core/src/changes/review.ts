@@ -331,6 +331,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       maybe: raw.maybe,
       model: raw.model,
       likely: raw.likely,
+      graveByName: raw.graveByName,
       untyped: raw.untyped,
       unassessed: raw.unassessed,
       category: raw.category,
@@ -616,6 +617,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       maybe: t.maybe,
       model: t.model,
       likely: t.likely,
+      graveByName: t.graveByName,
       untyped: t.untyped,
       unassessed: t.unassessed,
       category: t.category ?? fieldsNow.get(t.fieldId)?.category,
@@ -786,6 +788,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
   // --- what was there before -------------------------------------------------------------------------
   const onlyRules = items.every((i) => ['control-changed', 'open-question'].includes(i.kind));
   const problems: ChangeItem[] = [];
+  const undecidedGrave: ChangeItem[] = [];
   const oldSubjects: Raw[] = [
     ...kept
       .filter(
@@ -839,6 +842,8 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
         id: itemId({ ...raw, kind: 'exception-ended' }),
       });
     else if (broken) problems.push(item);
+    else if ([item.accepted, item.proposed].some((v) => v.decision === 'block' && v.grave === true))
+      undecidedGrave.push(item);
   }
 
   // An exception of the client settles one named file, when the rules of both versions have it.
@@ -911,6 +916,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       transfers: kept.length,
       problems: unique(problems),
       questions: unique(questions.map(judge)),
+      ...(undecidedGrave.length > 0 && { undecidedGrave: unique(undecidedGrave) }),
     },
     unchecked: [...(input.unchecked ?? [])],
     ...(input.record?.length && { record: [...input.record] }),
@@ -978,7 +984,15 @@ function answersFor(
     : undefined;
 }
 
-const at = ({ file, line }: Location): Location => ({ file, line });
+const at = ({
+  file,
+  line,
+  ...more
+}: Location & { step?: string | undefined }): Location & { step?: string } => ({
+  file,
+  line,
+  ...(more.step !== undefined && { step: more.step }),
+});
 const files = (t: Transfer): string => [...new Set(placesInCode(t).map((p) => p.file))].join(', ');
 /** Paths in the code come first: they say where to look. */
 const order = (t: Transfer): number => (t.origin === 'code' ? 0 : 1);

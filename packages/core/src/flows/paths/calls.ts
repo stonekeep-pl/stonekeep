@@ -3,7 +3,7 @@
  * the objects of WordPress, WooCommerce and PrestaShop. Each is a sink, a source, a transformation,
  * a function that passes its arguments on, or unknown.
  */
-import { NAMES_ADDRESS, hostOf } from './address.js';
+import { NAMES_ADDRESS, TAKES_VALUE, hostOf } from './address.js';
 import {
   ADDRESS_PROPS,
   BROWSER_CALLS,
@@ -57,6 +57,7 @@ import {
 import { channelCall, openQueue } from './channels.js';
 import { PIECES, isEmail, isNumber, piecesAt, without } from './cuts.js';
 import type { Expr, Pos } from './ir.js';
+import { pyLibCall, pyMethod, pyPackage, type PyHelpers } from './py-calls.js';
 import type { PathRecipient } from './report.js';
 import {
   isHelper,
@@ -258,6 +259,21 @@ export function callGlobal(
   return eng.unknownCall(dotted(e.callee), e.pos, EMPTY, args, frame);
 }
 
+/** Programs that send what they are given to the address among their words. */
+const SENDING_TOOL = /^(?:curl|wget|https?|xh)$/;
+
+/** The address among the words of such a program: the first word with one that is no value of an option. */
+const wordNames = (words: Val | undefined): TargetName[] => {
+  for (let i = 0; i < 64; i++) {
+    const word = words?.props?.get(String(i));
+    if (word === undefined) break;
+    const before = i > 0 ? words?.props?.get(String(i - 1))?.str : undefined;
+    if (word.names?.length && !(before !== undefined && TAKES_VALUE.test(before)))
+      return word.names;
+  }
+  return [];
+};
+
 /** A way out that was opened before: `http.request(…)`, `fsockopen(…)`. Its path is the name of the way. */
 const EXIT = '\u0000exit';
 
@@ -321,12 +337,15 @@ function toService(
  */
 function unlisted(
   eng: Engine,
-  { pkg, names }: Pick<Lib, 'pkg' | 'names'>,
+  { pkg: written, names }: Pick<Lib, 'pkg' | 'names'>,
   method: string,
   e: CallExpr,
   args: readonly Val[],
   frame: Frame,
 ): void {
+  // a package of Python is asked about by the name it is imported under
+  const pkg = written.startsWith('py:') ? pyPackage(written) : written;
+  if (written.startsWith('py:@')) return;
   if (pkg === 'js' || pkg === 'php' || /^[.@~]\//.test(pkg) || isHelper(pkg)) return;
   // a client that was made with an address sends there, whatever is done with its answer
   if (!eng.isForEffect(e, method) && !names?.length) return;
@@ -421,6 +440,7 @@ export function callLib(
     }
     return compact(mergeAll(out));
   }
+  if (frame.fn.lang === 'py') return pyMethod(eng, receiver, method, e, args, frame, PY_HELPERS);
   const written = e.callee.k === 'prop' ? dotted(e.callee.obj) : undefined;
   const last = written?.split('.').pop() ?? '';
   if (!php) {
@@ -502,6 +522,7 @@ function libCall(
   const last = path[path.length - 1] ?? '';
   const first = args[0] ?? EMPTY;
   if (/^(?:permanentR|r)edirect$/.test(last)) sendTo(eng, last, e, args, frame);
+  if (pkg.startsWith('py:')) return pyLibCall(eng, l, receiver, e, args, frame, PY_HELPERS);
   if (pkg === EXIT) {
     const api = path[0] ?? '';
     if (STREAM_WRITES.test(last)) leave(eng, api, l.names ?? [], payload(e.args, args), e, frame);
@@ -510,7 +531,12 @@ function libCall(
   const opened = own(NODE_EXITS, pkg.replace(/^node:/, ''));
   if (opened?.opens.test(last) === true) {
     const api = `${pkg.replace(/^node:/, '')}.${last}`;
-    const names = [...addressNames(first, e.args[0]?.e), ...hostNames(first)];
+    const names = [
+      ...addressNames(first, e.args[0]?.e),
+      ...hostNames(first),
+      // `execFile('curl', ['-d', x, 'https://…'])`: the address is one of the words
+      ...(SENDING_TOOL.test(first.str ?? '') ? wordNames(args[1]) : []),
+    ];
     if (opened.isNow?.test(last) === true || hasData(mergeAll(args)))
       leave(eng, api, names, payload(e.args, args), e, frame);
     for (const a of args) if (a.fns?.length) eng.callback(a, [], e.pos, frame);
@@ -667,6 +693,14 @@ function libCall(
   }
   return undefined;
 }
+
+/** What the calls of Python share with those of the other languages. */
+const PY_HELPERS: PyHelpers = {
+  httpRequest: (eng, api, base, e, args, frame) => httpRequest(eng, api, base, e, args, frame),
+  fileWrite: (eng, api, data, pos, frame) => fileWrite(eng, api, data, pos, frame),
+  sourceMethod: (eng, receiver, method, e, args, frame) =>
+    sourceMethod(eng, receiver, method, e, args, frame),
+};
 
 function fileWrite(
   eng: Engine,
@@ -1570,7 +1604,8 @@ export function callPhp(
     return { lib: [{ pkg: 'php', path: [EXIT, name], names }] };
   }
   if (PHP_SENDS.has(name)) {
-    leave(eng, name, [], sent(), e, frame);
+    // `shell_exec('curl … https://…')`: the command itself says where it sends
+    leave(eng, name, first.names ?? [], sent(), e, frame);
     return EMPTY;
   }
   if (PHP_REDIRECTS.has(name)) {

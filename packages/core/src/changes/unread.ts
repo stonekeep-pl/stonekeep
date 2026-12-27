@@ -171,6 +171,9 @@ export function kindOfFile(
 export function unreadReason({ reason, name }: Pick<UnreadFile, 'reason' | 'name'>): string {
   switch (reason) {
     case 'language':
+      // see `beside/shell.ts`: the commands that send are read, the rest of the script is not
+      if (name === 'skrypt powłoki')
+        return 'skrypt powłoki: Stonekeep czyta w nim tylko wysyłanie wyniku zapytania albo kopii bazy, reszty nie';
       return `${name ?? 'ten język'}: tego języka Stonekeep nie czyta`;
     case 'markup':
       return `${name ?? 'komponent'}: przeczytano skrypt, a zmienionej części poza nim Stonekeep nie czyta`;

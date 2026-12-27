@@ -15,7 +15,7 @@ import {
   confirmedPl,
   describeStatePl,
   DECISION_PL,
-  createDefaultRegistry,
+  createProjectRegistry,
   describeNextActionPl,
   systemNamePl,
   judgeRun,
@@ -447,7 +447,7 @@ export function runRequestStatus(file: string, flags: StatusFlags, io: Io): numb
   // Approvals from the connector config are already in the report; they need not be repeated.
   const approvals = decisions.retentionApprovals as unknown as RetentionApproval[];
   const confirmations = decisions.confirmations as unknown as ManualConfirmation[];
-  const capabilities = createDefaultRegistry().listCapabilities();
+  const capabilities = createProjectRegistry(io.cwd).listCapabilities();
   const assess = (a: RetentionApproval[], c: ManualConfirmation[]): RequestAssessment =>
     judgeRun(report, { approvals: a, confirmations: c, capabilities, savedFile: true });
   const request = assess(approvals, confirmations);
