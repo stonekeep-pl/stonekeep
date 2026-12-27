@@ -68,9 +68,11 @@ const UNKNOWN = '\ufffc';
  * one: `https://api.`. `isSum`: `BASE + path`, where a public host counts though a value follows it.
  */
 export function hostOf(
-  pieces: readonly (string | undefined)[],
+  given: readonly (string | undefined)[],
   isSum = false,
 ): { host: string; open?: string } | undefined {
+  const begin = commandAddress(given);
+  const pieces = begin ? fromAddress(given, begin) : given;
   const [, all, end] =
     /^(?:https?|wss?):\/\/([^/?#\\]*)([/?#\\]?)/i.exec(pieces.map((p) => p ?? UNKNOWN).join('')) ??
     [];
@@ -92,6 +94,66 @@ export function hostOf(
   return host === undefined ? undefined : { host };
 }
 
+/** Programs that are given an address and send to it. */
+const SENDS = /^\s*(?:(?:sudo|exec|nohup|time)\s+)*(?:\/[\w./-]*\/)?(?:curl|wget|https?|xh)\s/;
+/** Their options whose next word is a value, and so no address. */
+export const TAKES_VALUE =
+  /^(?:-[dHuXoAebcKmwxEFTOUP]|--(?:data(?:-raw|-binary|-urlencode|-ascii)?|json|form|form-string|header|user|request|output|upload-file|post-data|post-file|body-data|body-file|method|user-agent|referer|cookie|cookie-jar|max-time|connect-timeout|retry|retry-delay|proxy|cacert|cert|key|write-out|output-document|password|auth))$/;
+
+/**
+ * `curl -d "tel=…" https://api.partner.example/v1`: a command that the program starts. Where its address
+ * begins: the number of the piece and the place in it. The address is the first word that is no option and
+ * no value of one, and it has to begin with `http(s)://` or with a value of the program.
+ */
+export function commandAddress(
+  texts: readonly (string | undefined)[],
+): { piece: number; at: number } | undefined {
+  if (typeof texts[0] !== 'string' || !SENDS.test(texts[0])) return undefined;
+  // each character with the piece it is from
+  const chars: { c: string; piece: number; at: number }[] = [];
+  texts.forEach((t, piece) => {
+    if (t === undefined) chars.push({ c: UNKNOWN, piece, at: 0 });
+    else [...t.slice(0, 4000)].forEach((c, at) => chars.push({ c, piece, at }));
+  });
+  let [quote, word, start, last, n] = ['', '', -1, '', 0];
+  for (let i = 0; i <= chars.length; i++) {
+    const c = chars[i]?.c;
+    if (c !== undefined && (quote !== '' ? c !== quote : !/\s/.test(c))) {
+      if (quote === '' && (c === '"' || c === "'")) quote = c;
+      else {
+        if (word === '') start = i;
+        word += c;
+      }
+      continue;
+    }
+    if (c !== undefined && quote !== '') {
+      quote = '';
+      continue;
+    }
+    if (word === '') continue;
+    const [isFirst, before] = [n++ === 0, last];
+    last = word;
+    const begins = chars[start];
+    word = '';
+    if (isFirst || begins === undefined) continue;
+    if (/^(?:https?|wss?):\/\//i.test(last) || last.startsWith(UNKNOWN)) {
+      if (!TAKES_VALUE.test(before)) return { piece: begins.piece, at: begins.at };
+    }
+  }
+  return undefined;
+}
+
+const fromAddress = (
+  texts: readonly (string | undefined)[],
+  begin: { piece: number; at: number },
+): (string | undefined)[] => [texts[begin.piece]?.slice(begin.at), ...texts.slice(begin.piece + 1)];
+
+/** The host of the address of such a command that is written out whole. */
+export const hostOfCommand = (text: string): string | undefined => {
+  const begin = commandAddress([text]);
+  return begin ? hostOf([text])?.host || undefined : undefined;
+};
+
 /**
  * What the host of a text is made of: the host itself when it is written, otherwise `address`, the pieces up
  * to its end with the numbers of the values between them. `texts`: a value is undefined. In a sum every
@@ -101,6 +163,19 @@ export function addressPieces(
   texts: readonly (string | undefined)[],
   isSum: boolean,
 ): { host?: string; open?: string; address?: (string | number)[] } {
+  const begin = commandAddress(texts);
+  if (begin) {
+    // the numbers of the values stay those of the whole text
+    const before = texts.slice(0, begin.piece);
+    const shift = isSum ? before.length : before.filter((x) => x === undefined).length;
+    const found = addressPieces(fromAddress(texts, begin), isSum);
+    return {
+      ...found,
+      ...(found.address && {
+        address: found.address.map((p) => (typeof p === 'number' ? p + shift : p)),
+      }),
+    };
+  }
   // an empty text says nothing: `${BASE}/v1` begins with a value
   const first = texts.find((t) => t !== '');
   if (first !== undefined && !/^(?:https?|wss?):/i.test(first)) return {};

@@ -3,7 +3,7 @@
  * the objects of WordPress, WooCommerce and PrestaShop. Each is a sink, a source, a transformation,
  * a function that passes its arguments on, or unknown.
  */
-import { NAMES_ADDRESS, hostOf } from './address.js';
+import { NAMES_ADDRESS, TAKES_VALUE, hostOf } from './address.js';
 import {
   ADDRESS_PROPS,
   BROWSER_CALLS,
@@ -256,6 +256,21 @@ export function callGlobal(
   return eng.unknownCall(dotted(e.callee), e.pos, EMPTY, args, frame);
 }
 
+/** Programs that send what they are given to the address among their words. */
+const SENDING_TOOL = /^(?:curl|wget|https?|xh)$/;
+
+/** The address among the words of such a program: the first word with one that is no value of an option. */
+const wordNames = (words: Val | undefined): TargetName[] => {
+  for (let i = 0; i < 64; i++) {
+    const word = words?.props?.get(String(i));
+    if (word === undefined) break;
+    const before = i > 0 ? words?.props?.get(String(i - 1))?.str : undefined;
+    if (word.names?.length && !(before !== undefined && TAKES_VALUE.test(before)))
+      return word.names;
+  }
+  return [];
+};
+
 /** A way out that was opened before: `http.request(…)`, `fsockopen(…)`. Its path is the name of the way. */
 const EXIT = '\u0000exit';
 
@@ -491,7 +506,12 @@ function libCall(
   const opened = own(NODE_EXITS, pkg.replace(/^node:/, ''));
   if (opened?.opens.test(last) === true) {
     const api = `${pkg.replace(/^node:/, '')}.${last}`;
-    const names = [...addressNames(first, e.args[0]?.e), ...hostNames(first)];
+    const names = [
+      ...addressNames(first, e.args[0]?.e),
+      ...hostNames(first),
+      // `execFile('curl', ['-d', x, 'https://…'])`: the address is one of the words
+      ...(SENDING_TOOL.test(first.str ?? '') ? wordNames(args[1]) : []),
+    ];
     if (opened.isNow?.test(last) === true || hasData(mergeAll(args)))
       leave(eng, api, names, payload(e.args, args), e, frame);
     for (const a of args) if (a.fns?.length) eng.callback(a, [], e.pos, frame);
@@ -1442,7 +1462,8 @@ export function callPhp(
     return { lib: [{ pkg: 'php', path: [EXIT, name], names }] };
   }
   if (PHP_SENDS.has(name)) {
-    leave(eng, name, [], sent(), e, frame);
+    // `shell_exec('curl … https://…')`: the command itself says where it sends
+    leave(eng, name, first.names ?? [], sent(), e, frame);
     return EMPTY;
   }
   if (PHP_REDIRECTS.has(name)) {

@@ -5,6 +5,7 @@
  *
  * Offsets are UTF-16 offsets into the input, as JavaScript indexes it.
  */
+import { hostOfCommand } from '../address.js';
 import type { Span } from './ast.js';
 import { PhpSyntaxError } from './ast.js';
 
@@ -327,7 +328,7 @@ function hostOf(cooked: string, cut: boolean): string | undefined {
 function strInfo(cooked: string): StrInfo {
   return {
     value: VALUE_RE.test(cooked) && !cooked.includes('//') ? cooked : undefined,
-    host: hostOf(cooked, false),
+    host: hostOf(cooked, false) ?? hostOfCommand(cooked),
     mask: MASK_RE.test(cooked),
   };
 }
