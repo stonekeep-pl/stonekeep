@@ -252,6 +252,23 @@ false` w tym samym pliku albo zaimportowana, pole `Object.freeze({ … })` i `{ 
 środowiskowej, ustawienia z pliku albo bazy, `let`, pola zwykłego obiektu, stałych serwera takich jak `WP_DEBUG`. Kod
 po `return` i `throw` też się nie wykona. Gdy ktoś zmieni stałą na `true`, ścieżki spod niej są dla `pr` nowe.
 
+Tak samo rozstrzyga:
+
+- porównanie dwóch stałych: `if (TRYB === Tryb.Pelny)` przy `const TRYB = Tryb.Cichy`, także gdy `TRYB` i `enum` są
+  w innym pliku, oraz porównanie stałej z napisanym tekstem albo liczbą. Parametr funkcji i pole obiektu stałą nie są;
+- stałą wyjętą z `module.exports = { WLACZONE: false }` innego pliku (`const { WLACZONE } = require('./ustawienia')`),
+  dopóki żaden wiersz projektu nie przypisuje niczego polu o tej nazwie. Pole czytane z samego obiektu
+  (`ustawienia.WLACZONE`) może się zmienić, więc taka gałąź zostaje;
+- stałą w `&&` i `||` w PHP: `if (SLEDZENIE && $w !== false)`;
+- stałe PHP w przestrzeniach nazw: `DEBUG` w `namespace Sklep\Magazyn` to stała tej przestrzeni, jeśli ją ma, a `\DEBUG`
+  to stała globalna. Dwie stałe o tej samej nazwie w dwóch przestrzeniach to dwie różne stałe;
+- pętlę `while (false)` oraz kod po `continue` i `break` w tym samym bloku. `do { … } while (false)` wykonuje się raz.
+
+Wartości `case` w `switch` Stonekeep nie rozstrzyga: czyta każdy przypadek.
+
+Trybu, którego nic w projekcie nie wybiera (`if (tryb === Tryb.Pelny)` przy parametrze `tryb`), Stonekeep nie pomija:
+wartość może przyjść z bazy, z ustawień albo z zapytania.
+
 **Funkcje, których nic nie wywołuje.** Funkcja modułu, która nie jest eksportowana i której nazwy nic w pliku nie
 używa, oraz metoda prywatna, której klasa nigdzie nie używa, mają w raporcie osobną część: „W funkcjach, których nic
 w projekcie nie wywołuje”. Te ścieżki nie liczą się do znalezionych, nie zatrzymują `--fail-on-new` i nie da się ich

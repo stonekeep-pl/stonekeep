@@ -36,6 +36,8 @@ export type Expr =
       says?: Says | undefined;
       /** A small whole number, e.g. how many characters `slice` keeps. */
       num?: number | undefined;
+      /** The text or the number itself, when it is short: for a comparison of two constants. */
+      value?: string | number | undefined;
       /** `declare const x: any`: the value comes from somewhere else. */
       ambient?: boolean | undefined;
       /** `undefined` / `null`: used to tell `{ ...o, phone: undefined }`. */
@@ -67,7 +69,13 @@ export type Expr =
     }
   | { k: 'var'; pos: Pos; sym: string; name: string }
   /** A name no declaration of the project gives: `console`, `fetch`, `wc_get_order`, `$_POST`. */
-  | { k: 'global'; pos: Pos; name: string }
+  | {
+      k: 'global';
+      pos: Pos;
+      name: string;
+      /** PHP: the namespace in which a constant without one is written or read. */
+      ns?: string | undefined;
+    }
   /** A binding imported from a package (not a project file). `path`: `['default']`, `['OpenAI']`, `[]`. */
   | { k: 'import'; pos: Pos; module: string; path: string[]; local?: string | undefined }
   | { k: 'this'; pos: Pos; cls?: string | undefined }
@@ -86,6 +94,8 @@ export type Expr =
       key?: Expr | undefined;
       /** `$a['x']` in PHP and `a['x']` in JS are both `prop` with a name. */
       index?: boolean | undefined;
+      /** A member of an enum of TypeScript: the text or the number that the compiler knows for it. */
+      value?: string | number | undefined;
     }
   | {
       k: 'call';
@@ -119,7 +129,15 @@ export type Expr =
       isMatch?: true | undefined;
     }
   /** A value derived from parts that carries none of them: comparisons, `!`, `typeof`, `instanceof`. */
-  | { k: 'bool'; pos: Pos; parts: Expr[]; /** `!x` */ not?: true | undefined }
+  | {
+      k: 'bool';
+      pos: Pos;
+      parts: Expr[];
+      /** `!x` */
+      not?: true | undefined;
+      /** `a === b`, `a !== b`; in PHP also `a && b`, `a || b`, which give no value but yes or no. */
+      op?: 'eq' | 'ne' | 'and' | 'or' | undefined;
+    }
   /** Arithmetic: the result carries its parts. */
   | { k: 'arith'; pos: Pos; parts: Expr[]; /** A sum, and nothing else. */ plus?: true | undefined }
   | {
@@ -182,14 +200,26 @@ export type Stmt =
   | { k: 'expr'; pos: Pos; e: Expr }
   | { k: 'ret'; pos: Pos; e?: Expr | undefined }
   | { k: 'del'; pos: Pos; target: Expr }
-  | { k: 'if'; pos: Pos; test: Expr; then: Stmt[]; else: Stmt[] }
+  | {
+      k: 'if';
+      pos: Pos;
+      test: Expr;
+      then: Stmt[];
+      else: Stmt[];
+      /** A `case` of a `switch`: the test is compared with the subject, so its own value settles nothing. */
+      isCase?: true | undefined;
+    }
   | {
       k: 'loop';
       pos: Pos;
       head: Expr[];
       each?: { value: Pattern; key?: Pattern | undefined; of: Expr } | undefined;
       body: Stmt[];
+      /** `do { … } while (x)`: the body runs before the test. */
+      once?: true | undefined;
     }
+  /** `break`, `continue`: what stands behind it in the same list never runs. */
+  | { k: 'jump'; pos: Pos }
   | { k: 'block'; pos: Pos; body: Stmt[] }
   | {
       k: 'try';

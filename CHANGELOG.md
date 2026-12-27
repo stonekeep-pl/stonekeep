@@ -189,6 +189,22 @@ Three kinds of real paths that an outside reviewer found missing. The rules are 
   before, and nothing when it has none. `analysePaths` learns the tables from `unassessed.described`
   (`describedTables(scan)`); without it nothing is asked.
 
+### Flows: what the code settles, across files
+
+- **A comparison of two constants settles a branch.** `if (TRYB === Tryb.Pelny)` with `const TRYB = Tryb.Cichy`, also
+  from another file; members of a TypeScript enum, written texts and numbers. A parameter or a member of an object is
+  no constant, so a mode that nothing in the project selects is still read: it may come from a database or a request.
+- **A constant copied out of a plain `module.exports`.** `const { WLACZONE } = require('./ustawienia')` with
+  `module.exports = { WLACZONE: false }` there, while no line of the project writes a member of that name.
+  `ustawienia.WLACZONE` read from the object itself stays open.
+- **PHP constants know their namespace.** `const DEBUG` in two namespaces were one name defined twice, so neither
+  settled anything: that was why `if (DEBUG)` and `if (\DEBUG)` stayed reported. `DEBUG` in a namespace is the
+  constant of that namespace when it has one, `\DEBUG` the global one.
+- **A constant inside `&&` and `||` of PHP**, `while (false)`, and code behind `continue` and `break` in the same
+  block. `do { … } while (false)` runs once.
+- **Fixed: a `case` of a `switch` is never settled by its own value.** Since the first part of this work `case 0:` and
+  `case false:` counted as a branch under a false constant and their bodies were not read.
+
 ### Flows: fewer false alarms, and nothing real dropped for them
 
 An outside reviewer ran `flows` and `pr` on projects we have not seen and named the kinds of what was reported for

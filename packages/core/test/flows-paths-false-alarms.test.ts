@@ -396,3 +396,117 @@ class K {
     ]);
   });
 });
+
+describe('what the code settles in other ways', () => {
+  it('a comparison of two constants, also of members of an enum', async () => {
+    const { ways } = await read({
+      'tryb.ts': `export enum Tryb { Cichy = 'cichy', Pelny = 'pelny' }
+export const TRYB: Tryb = Tryb.Cichy;
+export const POZIOM = 2;
+`,
+      'a.ts': `import { POZIOM, TRYB, Tryb } from './tryb';
+interface Klient { email: string }
+export function f(k: Klient, tryb: Tryb) {
+  if (TRYB === Tryb.Pelny) console.log(k.email);
+  if (TRYB !== Tryb.Cichy) console.log(k.email);
+  if (POZIOM === 3) console.log(k.email);
+  if (TRYB === Tryb.Cichy) console.log(k.email);
+  if (tryb === Tryb.Pelny) console.log(k.email);
+  if (POZIOM == 2) console.log(k.email);
+}
+`,
+    });
+    expect(ways).toEqual(['7: email -> console', '8: email -> console', '9: email -> console']);
+  });
+
+  it('a constant copied out of a plain `module.exports`, while nothing writes a member of that name', async () => {
+    const { ways } = await read({
+      'ustawienia.js': 'module.exports = { DIAGNOSTYKA: false, SLEDZENIE: false, ZAPIS: false };\n',
+      'zmiana.js': "const u = require('./ustawienia');\nu.SLEDZENIE = true;\n",
+      'a.js': `const { DIAGNOSTYKA, SLEDZENIE } = require('./ustawienia');
+const ustawienia = require('./ustawienia');
+function f(req) {
+  const email = req.body.email;
+  if (DIAGNOSTYKA) console.log(email);
+  if (SLEDZENIE) console.log(email);
+  if (ustawienia.ZAPIS) console.log(email);
+}
+module.exports = { f };
+`,
+    });
+    // a member that some line writes, and a member read from the object itself, may be anything
+    expect(ways).toEqual(['6: email -> console', '7: email -> console']);
+  });
+
+  it('a constant of PHP belongs to its namespace, and a constant inside `&&` settles it', async () => {
+    const { ways } = await read({
+      'stale.php': "<?php\nconst DEBUG = false;\ndefine('SLEDZENIE', false);\n",
+      'magazyn.php': `<?php
+namespace Sklep\\Magazyn;
+const DEBUG = true;
+function f() {
+  $e = $_POST['email'];
+  if (DEBUG) { error_log($e); }
+  if (\\DEBUG) { error_log($e); }
+  if (\\SLEDZENIE && $e !== '') { error_log($e); }
+  if (\\SLEDZENIE || $e !== '') { error_log($e); }
+  if (!\\DEBUG && $e !== '') { error_log($e); }
+}
+`,
+      'raport.php': PHP('  if (DEBUG) { error_log($e); }\n  if (!DEBUG) { error_log($t); }'),
+    });
+    expect(ways).toEqual([
+      '6: email -> error_log',
+      '6: telefon -> error_log',
+      '9: email -> error_log',
+      '10: email -> error_log',
+    ]);
+  });
+
+  it('a loop that never runs and what stands behind `continue` and `break`', async () => {
+    const { ways } = await read({
+      'a.ts': `interface Klient { email: string; telefon: string }
+export function f(lista: Klient[], n: number) {
+  for (const k of lista) {
+    if (!k.email) continue;
+    console.log(k.email);
+    continue;
+    console.log(k.telefon);
+  }
+  while (false) console.log(lista[0].email);
+  do { console.warn(lista[0].email); } while (false);
+  switch (n) {
+    case 0:
+      console.info(lista[0].email);
+      break;
+      console.info(lista[0].telefon);
+    default:
+      console.error(lista[0].email);
+  }
+  console.debug(lista[0].telefon);
+}
+`,
+      'a.php': PHP(`  foreach ([1, 2] as $x) {
+    if ($x) { continue; }
+    error_log($e);
+    break;
+    error_log($t);
+  }
+  while (false) { error_log($t); }
+  switch ($x) { case 0: error_log($e); break; default: error_log($e); }
+  error_log($t);`),
+    });
+    expect(ways).toEqual([
+      '5: email -> console',
+      '7: email -> error_log',
+      '10: email -> console',
+      // both cases of the `switch` of PHP stand in one line
+      '12: email -> error_log',
+      '12: email -> error_log',
+      '13: email -> console',
+      '13: telefon -> error_log',
+      '17: email -> console',
+      '19: telefon -> console',
+    ]);
+  });
+});

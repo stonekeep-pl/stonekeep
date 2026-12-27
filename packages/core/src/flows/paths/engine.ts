@@ -1503,10 +1503,12 @@ export class Engine {
         return true;
       case 'block':
         return this.exec(s.body, frame);
+      case 'jump':
+        return false;
       case 'if': {
         this.tested(this.eval(s.test, frame), s.test.pos);
         // a constant settles it: the other branch never runs
-        const settled = this.consts.truth(s.test);
+        const settled = s.isCase === true ? undefined : this.consts.truth(s.test);
         if (settled !== undefined) return this.exec(settled ? s.then : s.else, frame);
         const before = frame.env;
         frame.env = new Map(before);
@@ -1518,6 +1520,12 @@ export class Engine {
         return a || b;
       }
       case 'loop': {
+        // `while (false)`: the body never runs
+        const [test] = s.head;
+        if (test && !s.each && s.once !== true && this.consts.truth(test) === false) {
+          this.tested(this.eval(test, frame), test.pos);
+          return true;
+        }
         const before = new Map(frame.env);
         for (let i = 0; i < 2; i++) {
           for (const h of s.head) this.tested(this.eval(h, frame), h.pos);

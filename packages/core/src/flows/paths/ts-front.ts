@@ -1383,7 +1383,16 @@ class FileLowering {
       const head = [s.condition, s.incrementor].flatMap((x) => (x ? [this.expr(x)] : []));
       out.push({ k: 'loop', pos, head, body: this.one(s.statement) });
     } else if (ts.isWhileStatement(s) || ts.isDoStatement(s))
-      out.push({ k: 'loop', pos, head: [this.expr(s.expression)], body: this.one(s.statement) });
+      out.push({
+        k: 'loop',
+        pos,
+        head: [this.expr(s.expression)],
+        body: this.one(s.statement),
+        ...(ts.isDoStatement(s) && { once: true as const }),
+      });
+    // with a label it may leave more than one list: nobody follows that
+    else if ((ts.isBreakStatement(s) || ts.isContinueStatement(s)) && s.label === undefined)
+      out.push({ k: 'jump', pos });
     else if (ts.isTryStatement(s)) {
       const c = s.catchClause;
       out.push({
@@ -1403,7 +1412,14 @@ class FileLowering {
         const test: Expr = ts.isCaseClause(clause)
           ? this.expr(clause.expression)
           : { k: 'lit', pos: at };
-        out.push({ k: 'if', pos: at, test, then: this.block(clause.statements), else: [] });
+        out.push({
+          k: 'if',
+          pos: at,
+          test,
+          then: this.block(clause.statements),
+          else: [],
+          isCase: true,
+        });
       }
     } else if (ts.isClassDeclaration(s)) {
       const cls: Expr = { k: 'class', pos, cls: this.lowerClass(s) };
@@ -1537,13 +1553,14 @@ class FileLowering {
         k: 'lit',
         pos,
         ...literalFacts(node.text),
+        ...(node.text.length <= 60 && { value: node.text }),
         ...(node.text === '@' && { says: 'at' as const }),
         ...(/^\.{0,2}\//.test(node.text) && { start: node.text.slice(0, 4) }),
       };
     if (ts.isNumericLiteral(node)) {
       const n = Number(node.text);
       return Number.isInteger(n) && Math.abs(n) <= 5000
-        ? { k: 'lit', pos, num: n }
+        ? { k: 'lit', pos, num: n, value: n }
         : { k: 'lit', pos };
     }
     if (ts.isPropertyAccessExpression(node)) {
@@ -1554,7 +1571,17 @@ class FileLowering {
         node.name.text === 'exports'
       )
         return { k: 'var', pos, sym: this.exportsSym, name: 'exports' };
-      return { k: 'prop', pos, obj: this.expr(node.expression), name: node.name.text };
+      // `Tryb.Pelny` of an enum: the compiler knows the text or the number behind it
+      const declared = this.checker.getSymbolAtLocation(node.name)?.valueDeclaration;
+      const member =
+        declared && ts.isEnumMember(declared) ? this.checker.getConstantValue(declared) : undefined;
+      return {
+        k: 'prop',
+        pos,
+        obj: this.expr(node.expression),
+        name: node.name.text,
+        ...(member !== undefined && { value: member }),
+      };
     }
     if (ts.isCallExpression(node)) return this.callExpr(node, pos);
     if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) {
@@ -2019,7 +2046,10 @@ class FileLowering {
       op === K.AmpersandToken ||
       op === K.BarToken ||
       op === K.CaretToken;
-    return { k: carries ? 'arith' : 'bool', pos, parts };
+    if (carries) return { k: 'arith', pos, parts };
+    const isSame = op === K.EqualsEqualsEqualsToken || op === K.EqualsEqualsToken;
+    const isOther = op === K.ExclamationEqualsEqualsToken || op === K.ExclamationEqualsToken;
+    return { k: 'bool', pos, parts, ...(isSame ? { op: 'eq' } : isOther ? { op: 'ne' } : {}) };
   }
 }
 
