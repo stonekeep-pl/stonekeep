@@ -321,7 +321,8 @@ export function parseAuditNoted(
         );
     }
     for (const key of control.facts)
-      if (!Object.hasOwn(answer.seen, key))
+      // "ai" came to one point after format 2 was first written: an answer without it was given unseen
+      if (!Object.hasOwn(answer.seen, key) && key !== 'ai')
         broken(
           source,
           `odpowiedź na punkt „${id}” nie mówi, na jakim stanie faktów „${key}” ją podano. Bez tego program nie wie, czy jest aktualna.`,

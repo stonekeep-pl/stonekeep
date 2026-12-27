@@ -1,8 +1,8 @@
 # Audyt ochrony danych osobowych
 
-Administrator: Sklep medyczny Rumianek sp. z o.o. (przykład). Stan na dzień 2027-01-15.
+Administrator: Sklep medyczny Rumianek sp. z o.o. (przykład). Stan na dzień 2026-12-27.
 
-**Przegląd zakończony 2027-01-15, 2 działania w toku.** To własny przegląd firmy, nie certyfikat i nie poświadczenie zgodności z przepisami. Każdy punkt ma odpowiedź, która dotyczy obecnego stanu projektu. Zakończenie: właściciel sklepu, 2027-01-15. To nie jest stwierdzenie, że firma spełnia wymagania: wyniki punktów są niżej.
+**Przegląd zakończony 2026-12-27, niespełnione: 1, działania w toku: 2.** To własny przegląd firmy, nie certyfikat i nie poświadczenie zgodności z przepisami. Każdy punkt ma odpowiedź, która dotyczy obecnego stanu projektu. Zakończenie: właściciel sklepu, 2026-12-27. To nie jest stwierdzenie, że firma spełnia wymagania: wyniki punktów są niżej.
 
 > Stonekeep nie certyfikuje i nie poświadcza zgodności z przepisami. Ten raport zapisuje, co ludzie odpowiedzieli na punkty kontrolne i na jakich faktach z projektu. Fakty pochodzą z plików projektu i z heurystycznego rozpoznania nazw pól; oceny, dowody i ustalenia wpisali ludzie w pliku stonekeep.audyt.yaml. Program nie sprawdza, czy wskazany dowód istnieje ani czy ocena jest słuszna. To nie jest porada prawna.
 
@@ -14,16 +14,16 @@ Administrator: Sklep medyczny Rumianek sp. z o.o. (przykład). Stan na dzień 20
   - Czy z każdym podmiotem przetwarzającym macie umowę powierzenia z elementami z art. 28 ust. 3, zawartą na piśmie albo elektronicznie? (umowy-powierzenia)
 - **Punkty z wynikiem „częściowo”:**
   - Czy tam, gdzie podstawą jest zgoda, umiecie wykazać, że osoba jej udzieliła, i czy zgodę można wycofać równie łatwo, jak się jej udziela? (zgoda)
-- **Działania naprawcze:** ustaleń 3, z tego przyjęte jako wykonane 1; najbliższy termin 2027-01-31
+- **Działania naprawcze:** ustaleń 3, z tego przyjęte jako wykonane 1; najbliższy termin 2027-03-15
 - **Odpowiedzi wbrew faktom z projektu:** program nie widzi faktu, który przeczy którejś odpowiedzi; sprawdza tylko to, co jest w plikach projektu
-- **Punkty kontrolne:** 57, w tym własnych 1; nie dotyczy 14, bez odpowiedzi 0. Wynik „nie dotyczy” z jednej odpowiedzi o zakresie (rola-przetwarzajacego) ma 6 z nich
-- **Kto audytował i kiedy:** IOD, właściciel sklepu; odpowiedzi z dni od 2026-12-22 do 2027-01-15; zakończenie: właściciel sklepu, 2027-01-15
+- **Punkty kontrolne:** 59, w tym własnych 1; nie dotyczy 16, bez odpowiedzi 0. Wynik „nie dotyczy” z jednej odpowiedzi o zakresie (rola-przetwarzajacego) ma 8 z nich
+- **Kto audytował i kiedy:** IOD, właściciel sklepu; odpowiedzi z dni od 2026-12-22 do 2026-12-27; zakończenie: właściciel sklepu, 2026-12-27
 - **Podział ról:** Oceny punktów: IOD, właściciel sklepu. Ustalenia: IOD. Przyjęcie wykonanych działań: IOD. Zakończenie audytu: właściciel sklepu.
 - **Porównanie z poprzednim zakończeniem:** z dnia 2026-12-22: lepiej 1, gorzej 0, nowe 0, zmiana zakresu 0, bez zmian 50
 - **Tabele z danymi osobowymi poza rejestrem:** wśród tabel, w których program rozpoznał dane osobowe, nie ma żadnej poza rejestrem. Sprawdzono tylko tabele rozpoznane przez program
   - Wśród tabel połączonych kluczem obcym z danymi osobowymi nie ma takiej, którą mapa danych pomija
 - **Drogi danych w kodzie:** nie sprawdzono: nie podano raportu dróg danych (opcja --drogi). Program nie wie, dokąd kod wysyła dane, i żadna odpowiedź się na tym nie opiera
-- **Czego program nie sprawdził:** możliwe drogi danych w kodzie; rejestr podmiotu przetwarzającego; reguły przechowywania
+- **Czego program nie sprawdził:** możliwe drogi danych w kodzie; rejestr podmiotu przetwarzającego; dane wysyłane z kodu do usług sztucznej inteligencji; reguły przechowywania
 - **Następny audyt:** do 2027-12-22
 
 ## Ustalenia i działania naprawcze
@@ -32,9 +32,9 @@ Kolejność: najpierw działania po terminie, potem według wagi, którą podał
 
 | Punkt | Waga | Co stwierdzono | Działanie naprawcze | Odpowiada | Termin | Stan |
 | --- | --- | --- | --- | --- | --- | --- |
-| Czy z każdym podmiotem przetwarzającym macie umowę powierzenia z elementami z art. 28 ust. 3, zawartą na piśmie albo elektronicznie? (`umowy-powierzenia-1`) | duża | Dostawca hostingu przetwarza dane sklepu, a nie ma go wśród odbiorców w rejestrze i nie ma z nim umowy powierzenia. *(IOD, 2026-12-22)* | Zawrzeć umowę powierzenia z dostawcą hostingu i dopisać go do rejestru czynności. | właściciel sklepu | 2027-01-31 | w toku |
-| Czy tam, gdzie podstawą jest zgoda, umiecie wykazać, że osoba jej udzieliła, i czy zgodę można wycofać równie łatwo, jak się jej udziela? (`zgoda-1`) | średnia | Sklep zapisuje dzień zgody na newsletter, ale nie zapisuje, którą wersję treści zgody osoba widziała. *(IOD, 2026-12-22)* | Dodać do zapisu zgody identyfikator wersji treści. | programista | 2027-03-31 | w toku |
-| Czy macie spisane zasady ochrony danych w zakresie proporcjonalnym do tego, co przetwarzacie, i czy są one przeglądane? (`polityki-1`) | mała | Dokument zasad nie ma dnia ostatniego przeglądu ani osoby, która go przegląda. *(IOD, 2026-12-22)* | Przejrzeć dokument, dopisać dzień przeglądu i rolę odpowiedzialną za następny. | kierownik sklepu | 2027-01-31 | przyjęte jako wykonane: Dokument zasad w wersji z 12 stycznia 2027 r. ma dzień przeglądu i wskazuje kierownika sklepu. *(przyjęcie: IOD, 2027-01-15)* |
+| Czy z każdym podmiotem przetwarzającym macie umowę powierzenia z elementami z art. 28 ust. 3, zawartą na piśmie albo elektronicznie? (`umowy-powierzenia-1`) | duża | Dostawca hostingu przetwarza dane sklepu, a nie ma go wśród odbiorców w rejestrze i nie ma z nim umowy powierzenia. *(IOD, 2026-12-22)* | Zawrzeć umowę powierzenia z dostawcą hostingu i dopisać go do rejestru czynności. | właściciel sklepu | 2027-03-15 | w toku |
+| Czy tam, gdzie podstawą jest zgoda, umiecie wykazać, że osoba jej udzieliła, i czy zgodę można wycofać równie łatwo, jak się jej udziela? (`zgoda-1`) | średnia | Sklep zapisuje dzień zgody na newsletter, ale nie zapisuje, którą wersję treści zgody osoba widziała. *(IOD, 2026-12-22)* | Dodać do zapisu zgody identyfikator wersji treści. | programista | 2027-06-30 | w toku |
+| Czy macie spisane zasady ochrony danych w zakresie proporcjonalnym do tego, co przetwarzacie, i czy są one przeglądane? (`polityki-1`) | mała | Dokument zasad nie ma dnia ostatniego przeglądu ani osoby, która go przegląda. *(IOD, 2026-12-22)* | Przejrzeć dokument, dopisać dzień przeglądu i rolę odpowiedzialną za następny. | kierownik sklepu | 2027-01-31 | przyjęte jako wykonane: Dokument zasad w wersji z 24 grudnia 2026 r. ma dzień przeglądu i wskazuje kierownika sklepu. *(przyjęcie: IOD, 2026-12-27)* |
 
 Działanie przyjęte jako wykonane nie zmienia wyniku punktu: punkt ocenia się ponownie (`stonekeep audyt ocen`).
 
@@ -54,6 +54,7 @@ Bez zmiany wyniku: 50.
 
 - Możliwe drogi danych w kodzie: nie podano raportu dróg danych (opcja --drogi <plik>, plik z `stonekeep flows --format json`)
 - Rejestr podmiotu przetwarzającego: nie ma rejestru podmiotu przetwarzającego (stonekeep.ropa-processor.yaml); zaczyna go `stonekeep ropa przetwarzajacy --init`
+- Dane wysyłane z kodu do usług sztucznej inteligencji: nie podano raportu dróg danych (opcja --drogi <plik>, plik z `stonekeep flows --format json`)
 - Reguły przechowywania: nie podano pliku reguł przechowywania (opcja --reguly <plik>, ten sam plik co dla `stonekeep retention plan --rules`)
 
 ## Załącznik 1: wszystkie punkty kontrolne
@@ -113,8 +114,8 @@ Bez zmiany wyniku: 50.
 **`polityki`** Czy macie spisane zasady ochrony danych w zakresie proporcjonalnym do tego, co przetwarzacie, i czy są one przeglądane?
 
 - Źródło: art. 24 ust. 1 i 2 RODO (obowiązek z RODO)
-- Wynik: **spełnione** *(IOD, 2027-01-15)*
-- Dowód wskazany przez człowieka: Dokument „Zasady ochrony danych w sklepie” w wersji z 12 stycznia 2027 r.: dostęp, uprawnienia, naruszenia, żądania osób, dzień przeglądu i rola odpowiedzialna.
+- Wynik: **spełnione** *(IOD, 2026-12-27)*
+- Dowód wskazany przez człowieka: Dokument „Zasady ochrony danych w sklepie” w wersji z 24 grudnia 2026 r.: dostęp, uprawnienia, naruszenia, żądania osób, dzień przeglądu i rola odpowiedzialna.
 - Fakty z projektu: Kategorie danych w czynnościach: 8
 - Ustalenia: `polityki-1`
 
@@ -201,9 +202,23 @@ Bez zmiany wyniku: 50.
 - Uzasadnienie: Sklep przetwarza tylko dane własnych klientów i pacjentów; nie prowadzi systemów innych firm i nie ma dostępu do cudzych baz.
 - Fakty z projektu: Rejestr podmiotu przetwarzającego: nie sprawdzono (nie ma rejestru podmiotu przetwarzającego (stonekeep.ropa-processor.yaml); zaczyna go `stonekeep ropa przetwarzajacy --init`)
 
-**`polecenia-klienta`** Czy dane klientów przetwarzacie wyłącznie na ich udokumentowane polecenie i czy umiecie pokazać, skąd wynika każda operacja na tych danych?
+**`polecenia-klienta`** Czy dane klientów przetwarzacie wyłącznie na ich udokumentowane polecenie, także gdy dane mają trafić poza Europejski Obszar Gospodarczy, i czy umiecie pokazać, skąd wynika każda operacja na tych danych?
 
 - Źródło: art. 28 ust. 3 lit. a i ust. 10 RODO (obowiązek z RODO)
+- Wynik: **nie dotyczy** *(właściciel sklepu, 2026-12-22; z odpowiedzi na punkt `rola-przetwarzajacego`, która dotyczy całego obszaru)*
+- Uzasadnienie: Sklep przetwarza tylko dane własnych klientów i pacjentów; nie prowadzi systemów innych firm i nie ma dostępu do cudzych baz.
+- Fakty z projektu: Rejestr podmiotu przetwarzającego: nie sprawdzono (nie ma rejestru podmiotu przetwarzającego (stonekeep.ropa-processor.yaml); zaczyna go `stonekeep ropa przetwarzajacy --init`)
+
+**`tajemnica-osob`** Czy każda osoba, która u was ma dostęp do danych klientów, zobowiązała się do zachowania tajemnicy albo podlega ustawowemu obowiązkowi jej zachowania?
+
+- Źródło: art. 28 ust. 3 lit. b RODO (obowiązek z RODO)
+- Wynik: **nie dotyczy** *(właściciel sklepu, 2026-12-22; z odpowiedzi na punkt `rola-przetwarzajacego`, która dotyczy całego obszaru)*
+- Uzasadnienie: Sklep przetwarza tylko dane własnych klientów i pacjentów; nie prowadzi systemów innych firm i nie ma dostępu do cudzych baz.
+- Fakty z projektu: Rejestr podmiotu przetwarzającego: nie sprawdzono (nie ma rejestru podmiotu przetwarzającego (stonekeep.ropa-processor.yaml); zaczyna go `stonekeep ropa przetwarzajacy --init`)
+
+**`audyt-klienta`** Czy umiecie pokazać klientowi, że spełniacie obowiązki podmiotu przetwarzającego, i umożliwić mu audyt, a gdy jego polecenie waszym zdaniem narusza przepisy, czy mu o tym mówicie?
+
+- Źródło: art. 28 ust. 3 lit. h i akapit drugi RODO (obowiązek z RODO)
 - Wynik: **nie dotyczy** *(właściciel sklepu, 2026-12-22; z odpowiedzi na punkt `rola-przetwarzajacego`, która dotyczy całego obszaru)*
 - Uzasadnienie: Sklep przetwarza tylko dane własnych klientów i pacjentów; nie prowadzi systemów innych firm i nie ma dostępu do cudzych baz.
 - Fakty z projektu: Rejestr podmiotu przetwarzającego: nie sprawdzono (nie ma rejestru podmiotu przetwarzającego (stonekeep.ropa-processor.yaml); zaczyna go `stonekeep ropa przetwarzajacy --init`)
@@ -284,6 +299,7 @@ Bez zmiany wyniku: 50.
 - Źródło: art. 22 ust. 1 do 4 RODO (obowiązek z RODO)
 - Wynik: **nie dotyczy** *(IOD, 2026-12-22)*
 - Uzasadnienie: Sklep nie podejmuje decyzji bez udziału człowieka: zamówienia i zlecenia zatwierdza pracownik.
+- Fakty z projektu: Dane wysyłane z kodu do usług sztucznej inteligencji: nie sprawdzono (nie podano raportu dróg danych (opcja --drogi <plik>, plik z `stonekeep flows --format json`))
 
 ### Okresy przechowywania
 
@@ -571,6 +587,10 @@ Program nic nie znalazł w schematy projektu.
 ### Rejestr podmiotu przetwarzającego
 
 Nie sprawdzono: nie ma rejestru podmiotu przetwarzającego (stonekeep.ropa-processor.yaml); zaczyna go `stonekeep ropa przetwarzajacy --init`.
+
+### Dane wysyłane z kodu do usług sztucznej inteligencji
+
+Nie sprawdzono: nie podano raportu dróg danych (opcja --drogi <plik>, plik z `stonekeep flows --format json`).
 
 ### Reguły przechowywania
 

@@ -82,12 +82,12 @@ Officer`, `Datenschutzbeauftragter`) and never decides. "Nie wyznaczono inspekto
 
 ### Data protection audit
 
-- **`stonekeep audyt`: 56 control points, facts of the project next to the answer of a person, findings with
+- **`stonekeep audyt`: 58 control points, facts of the project next to the answer of a person, findings with
   a deadline.** Thirteen areas of the GDPR for a small shop or software house and one of Polish law: telling
   UODO about the data protection officer (act of 10 May 2018, Art. 10 and 11), consent for commercial
   messages and for cookies (Prawo komunikacji elektronicznej, Art. 398 to 400), data of candidates and
   monitoring of employees (Kodeks pracy, Art. 22(1) to 22(3)). One area is the firm as a processor
-  (Art. 28(3) and (10), Art. 30(2)): a shop answers its first point once and the other six take
+  (Art. 28(3) and (10), Art. 30(2)): a shop answers its first point once and the other eight take
   "nie dotyczy" from it. Four points are marked as good practice, not
   as a duty; a firm adds its own points with `audyt wlasny`, marked as its own and held to the same rules. At each point the program shows what it sees in the data map, the register, the
   DPIA file and the record of a processor, with file and line, and says "nie sprawdzono" where a file is
@@ -105,18 +105,22 @@ Officer`, `Datenschutzbeauftragter`) and never decides. "Nie wyznaczono inspekto
   what is open with every count, what is late, the points that are not fulfilled named by their question,
   who audited and when, whether one role did everything, tables with personal data outside the register,
   what the program did not check. No percentage and no verdict; it says that Stonekeep certifies nothing.
-  The headline of a finished audit is "Przegląd zakończony <day>, N działań w toku", without a frame, next
+  The headline of a finished audit is "Przegląd zakończony <day>, niespełnione: N, działania w toku: M", without a frame, next
   to the sentence that it is the firm's own review and no certificate. It stands only while every answer
   is current and the closing fits the file; a late action changes it, and a closing written by hand, an
   answer changed after it, or a changed role, day or day of the next audit is shown.
 - **What the program does not see is said.** A table that the data map leaves out and a foreign key joins
   to personal data is listed as "nie rozpoznano, sprawdź"; a field the scanner only suspects is a
   question; an unlimited text column such as a CV is called a free text. An answer against a fact of the
-  project is kept, said to the person who gives it and repeated on the first screen. A DPIA file this
+  project (also "nie dotyczy" for transfers, consent or automated decisions while the register or the
+  code shows otherwise) is kept, said to the person who gives it and repeated on the first screen. A DPIA file this
   version cannot read is "nie odczytano", never "none". With `--drogi` a new way out of the system makes
   seven points stale, the gaps of the flows report are listed, and its age is read from its `sources`.
 - **Who closes, and when.** Only the role named in `controller.decisionRole` of the register (the entry of
-  `stonekeep dpia decyduje`) closes an audit. No entry is dated after the day of the command, no closing
+  `stonekeep dpia decyduje`) closes an audit, and the closing carries the spelling of the register. Only
+  clear forms count as the data protection officer (IOD, IODO, DPO, "inspektor ochrony danych",
+  "inspektor danych osobowych"); "inspektor BHP" is somebody else, and the bare word "inspektor" is
+  taken with a warning, in `dpia` and in `audyt` alike. No entry is dated after the day of the command, no closing
   before its newest answer, no acceptance before its finding. Texts under 10 characters are refused; the
   name of an inbox such as "rodo@" passes. `stonekeep.audyt.yaml` is now format 2; format 1 is still
   read, with a note for everything that was not carried over.

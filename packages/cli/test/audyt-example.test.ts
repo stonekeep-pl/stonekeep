@@ -16,7 +16,9 @@ import { main, type Io } from '../src/index.js';
 const example = fileURLToPath(new URL('../../../examples/sklep-rumianek/', import.meta.url));
 const write = process.env['STONEKEEP_WRITE_EXAMPLE'] === '1';
 const AUDIT_DAY = '2026-12-22';
-const LATER = '2027-01-15';
+// days that have passed, so that the example is also clean on the clock of whoever runs it
+const LATER = '2026-12-27';
+const DEADLINE_PASSED = '2027-03-20';
 const OWN = 'wlasny-zlecenia-papierowe';
 const FILES = ['stonekeep.audyt.yaml', 'audyt.md', 'audyt.html'];
 let dir: string;
@@ -317,7 +319,7 @@ const FINDINGS: readonly (readonly string[])[] = [
     '--odpowiada',
     'programista',
     '--termin',
-    '2027-03-31',
+    '2027-06-30',
     '--role',
     'IOD',
   ],
@@ -347,7 +349,7 @@ const FINDINGS: readonly (readonly string[])[] = [
     '--odpowiada',
     'właściciel sklepu',
     '--termin',
-    '2027-01-31',
+    '2027-03-15',
     '--role',
     'IOD',
   ],
@@ -431,19 +433,17 @@ describe('the audit of the shop Rumianek', () => {
     ).toBe(0);
     expect((await audyt(AUDIT_DAY, 'sprawdz')).code).toBe(0);
 
-    // three weeks later one action is accepted by another role than the one that carried it out
+    // five days later one action is accepted by another role than the one that carried it out
     const done = await audyt(
       LATER,
       'wykonano',
       'polityki-1',
       '--dowod',
-      'Dokument zasad w wersji z 12 stycznia 2027 r. ma dzień przeglądu i wskazuje kierownika sklepu.',
+      'Dokument zasad w wersji z 24 grudnia 2026 r. ma dzień przeglądu i wskazuje kierownika sklepu.',
       '--role',
       'IOD',
     );
-    // no word on stderr but the one about a day given by --date that the clock has not reached
-    expect(done.code).toBe(0);
-    expect(done.err.replace(/^uwaga: --date [^\n]*\n/, '')).toBe('');
+    expect(done).toMatchObject({ code: 0, err: '' });
     expect(done.out).toContain('Wynik punktu „polityki” się nie zmienił');
     expect((await audyt(LATER, 'sprawdz')).code).toBe(0);
     // the point is assessed again and the audit is closed again: the closing of December is kept to compare
@@ -454,7 +454,7 @@ describe('the audit of the shop Rumianek', () => {
         'polityki',
         'spelnione',
         '--dowod',
-        'Dokument „Zasady ochrony danych w sklepie” w wersji z 12 stycznia 2027 r.: dostęp, uprawnienia, naruszenia, żądania osób, dzień przeglądu i rola odpowiedzialna.',
+        'Dokument „Zasady ochrony danych w sklepie” w wersji z 24 grudnia 2026 r.: dostęp, uprawnienia, naruszenia, żądania osób, dzień przeglądu i rola odpowiedzialna.',
         '--role',
         'IOD',
       ),
@@ -467,11 +467,11 @@ describe('the audit of the shop Rumianek', () => {
     expect((await audyt(LATER, 'raport', '-o', 'audyt.html')).code).toBe(0);
     const md = text('audyt.md');
     expect(md).toContain(
-      '**Przegląd zakończony 2027-01-15, 2 działania w toku.** To własny przegląd firmy, nie certyfikat i nie poświadczenie zgodności z przepisami.',
+      '**Przegląd zakończony 2026-12-27, niespełnione: 1, działania w toku: 2.** To własny przegląd firmy, nie certyfikat i nie poświadczenie zgodności z przepisami.',
     );
     expect(md).not.toContain('Audyt zakończony');
     expect(md).toContain(
-      'Wynik „nie dotyczy” z jednej odpowiedzi o zakresie (rola-przetwarzajacego) ma 6 z nich',
+      'Wynik „nie dotyczy” z jednej odpowiedzi o zakresie (rola-przetwarzajacego) ma 8 z nich',
     );
     expect(md).toContain(
       '- **Drogi danych w kodzie:** nie sprawdzono: nie podano raportu dróg danych',
@@ -494,6 +494,9 @@ describe('the audit of the shop Rumianek', () => {
     // a finished review has no frame and no mark that could pass for a seal
     expect(html).toContain('<div class="fin"');
     expect(html).not.toContain('class="state');
+    // on the clock of the machine, without --date: no entry of the example lies in the future
+    const today = await run('audyt', 'sprawdz');
+    expect(today.out + today.err).not.toContain('późniejszą niż dzień polecenia');
     if (write) for (const file of FILES) writeFileSync(join(example, 'projekt', file), text(file));
     for (const file of FILES) expect(text(file), file).toBe(committed(`projekt/${file}`));
   });
@@ -509,17 +512,16 @@ describe('the audit of the shop Rumianek', () => {
   });
 
   it('a late action changes the headline of a finished audit', async () => {
-    const check = await audyt('2027-02-10', 'sprawdz');
+    const check = await audyt(DEADLINE_PASSED, 'sprawdz');
     expect(check.code).toBe(1);
     expect(check.out).toContain('zakończony, ale 1 działanie naprawcze jest po terminie');
-    const report = await audyt('2027-02-10', 'raport');
+    const report = await audyt(DEADLINE_PASSED, 'raport');
     expect(report.out).toContain(
-      '**Przegląd zakończony 2027-01-15, ale 1 działanie naprawcze jest po terminie, a 1 działanie w toku.**',
+      '**Przegląd zakończony 2026-12-27, ale 1 działanie naprawcze jest po terminie; niespełnione: 1, działania w toku: 1.**',
     );
-    expect(report.out).not.toContain('działania w toku.**');
-    const html = await audyt('2027-02-10', 'raport', '--format', 'html');
+    const html = await audyt(DEADLINE_PASSED, 'raport', '--format', 'html');
     expect(html.out).toMatch(
-      /Przegląd zakończony [^<]*2027, ale 1 działanie naprawcze jest po terminie, a 1 działanie w toku<\/span>/,
+      /Przegląd zakończony [^<]*2026, ale 1 działanie naprawcze jest po terminie; niespełnione: 1, działania w toku: 1<\/span>/,
     );
     expect(html.out).toMatch(/class="state to_complete"/);
   });
@@ -527,16 +529,16 @@ describe('the audit of the shop Rumianek', () => {
   it('after a change of the code and a passed deadline says what is old and what is late', async () => {
     cpSync(join(example, 'zmiana/002_orzeczenie.sql'), join(dir, 'migracje/002_orzeczenie.sql'));
     expect((await run('scan')).code).toBe(0);
-    const r = await audyt('2027-03-05', 'sprawdz');
+    const r = await audyt(DEADLINE_PASSED, 'sprawdz');
     if (write) writeFileSync(join(example, 'po-zmianie-audyt.txt'), r.out);
     expect(r.code).toBe(1);
     expect(r.out.replace(/\r\n/g, '\n')).toBe(committed('po-zmianie-audyt.txt'));
     expect(r.out).toContain('! minimalizacja');
     expect(r.out).toContain('zlecenia_nfz.numer_rachunku_bankowego');
-    expect(r.out).toContain('! umowy-powierzenia-1 (duża): termin 2027-01-31');
+    expect(r.out).toContain('! umowy-powierzenia-1 (duża): termin 2027-03-15');
     // points that rest on no fact that changed stay as they are
     expect(r.out).not.toContain('! zgloszenie-naruszenia');
-    const report = await audyt('2027-03-05', 'raport');
+    const report = await audyt(DEADLINE_PASSED, 'raport');
     expect(report.out).toContain('**Do ponownego przejrzenia.**');
     expect(report.out).not.toContain('**Przegląd zakończony');
     expect(report.out).toContain('**PO TERMINIE**');

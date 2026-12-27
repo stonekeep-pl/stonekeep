@@ -31,32 +31,41 @@ export const sameRole = (a: string, b: string): boolean => {
 };
 
 /** Short names of the data protection officer, as a whole role or as one word of it. */
-const OFFICER_SHORT = new Set(['iod', 'dpo', 'abi', 'dsb', 'dpd']);
-/** A word that begins so names the officer in Polish, English or German. */
-const OFFICER_WORD = /^(inspektor|inspector|datenschutzbeauftragt)/;
-/** Written in full, in any spacing. */
-const OFFICER_FULL = [
-  'inspektorochronydanych',
-  'inspektordanych',
-  'dataprotectionofficer',
-  'dataprotectionlead',
-  'datenschutzbeauftragt',
-  'deleguealaprotectiondesdonnees',
-];
+const OFFICER_SHORT = new Set(['iod', 'iodo', 'dpo', 'abi', 'dsb', 'dpd']);
+/**
+ * Written in full, in any spacing and in any case of the Polish noun: "inspektor ochrony danych",
+ * "inspektorka ochrony danych", "zastępca inspektora ochrony danych", "inspektor danych osobowych",
+ * "inspektor ds. ochrony danych".
+ */
+const OFFICER_FULL =
+  /inspektor(ka|ki|a|em|owi|ze)?(ds|do|spraw)*(ochrony)?danych|dataprotection(officer|lead)|datenschutzbeauftragt|deleguealaprotectiondesdonnees/;
+/** The word alone, with nothing that says of what. */
+const INSPECTOR_ALONE = /^(inspektor(ka)?|inspector)$/;
 
 /**
- * Does the role name the data protection officer? Wide on purpose: a role that is taken for the
- * officer by mistake can still advise, while an officer taken for somebody else could decide.
+ * Does the role name the data protection officer? Only clear forms count: the short names and the
+ * name in full. An inspector of another kind ("inspektor BHP", "inspektor nadzoru") is somebody else,
+ * and a sentence that he judged the points about himself would be false.
  */
 export function isOfficerRole(role: string): boolean {
   const words = roleWords(role);
   const key = words.join('');
   return (
     OFFICER_SHORT.has(key) ||
-    words.some((word) => OFFICER_SHORT.has(word) || OFFICER_WORD.test(word)) ||
-    OFFICER_FULL.some((full) => key.includes(full))
+    words.some((word) => OFFICER_SHORT.has(word)) ||
+    OFFICER_FULL.test(key)
   );
 }
+
+/**
+ * The role is the bare word "inspektor": perhaps the data protection officer, perhaps not. Nothing is
+ * refused for it; the command that takes such a role says what it could not tell.
+ */
+export const isBareInspector = (role: string): boolean => INSPECTOR_ALONE.test(roleKey(role));
+
+/** The sentence for that case, to be put after the name of the thing the role just did. */
+export const BARE_INSPECTOR_PL =
+  'rola „inspektor” nie mówi, czego inspektor. Jeśli to inspektor ochrony danych, wpisz „inspektor ochrony danych” albo „IOD”: inspektor ochrony danych doradza i nie decyduje w imieniu administratora (art. 39 ust. 1 RODO) ani nie ocenia własnej pozycji (art. 38 ust. 6 RODO).';
 
 export type DayProblem =
   /** The entry is dated after the day of the command. */

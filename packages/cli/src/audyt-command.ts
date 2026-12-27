@@ -28,6 +28,7 @@ import {
   parseRetentionPolicy,
   processorRecord,
   readDataMap,
+  stamps,
   readPolicy,
   readRopaFile,
   transparency as t,
@@ -464,6 +465,8 @@ function cmdAnswer(c: Ctx, args: readonly string[]): number {
     c.io.stderr(
       'uwaga: to punkt o inspektorze ochrony danych, a ocenia go inspektor. To ocena własnej pozycji (art. 38 ust. 6 RODO o konflikcie interesów): punkt powinna ocenić inna rola. Raport to pokaże.\n',
     );
+  else if (s.control.aboutOfficer === true && stamps.isBareInspector(stamp.by))
+    c.io.stderr(`uwaga: to punkt o inspektorze ochrony danych, a ${stamps.BARE_INSPECTOR_PL}\n`);
   if ((result === 'czesciowo' || result === 'niespelnione') && s.findings.length === 0)
     c.io.stdout(
       `Ten wynik wymaga ustalenia z działaniem naprawczym: stonekeep audyt ustalenie ${s.control.id} "<co stwierdzono>" --waga duza|srednia|mala --dzialanie "…" --odpowiada <rola> --termin <data> --role <rola>\n`,
@@ -606,7 +609,9 @@ function cmdClose(c: Ctx, args: readonly string[]): number {
     c.io.stderr(`${error.message}\n`);
     return 4;
   }
-  c.io.stdout(`Przegląd zakończony (${stamp.by}, ${stamp.on}). ${a.OWN_REVIEW_NOTE}\n`);
+  c.io.stdout(
+    `Przegląd zakończony (${loaded.decides ?? stamp.by}, ${stamp.on}). ${a.OWN_REVIEW_NOTE}\n`,
+  );
   const against = loaded.status.controls.filter((s) => s.against.length > 0);
   if (against.length > 0)
     c.io.stderr(

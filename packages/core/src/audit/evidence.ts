@@ -43,6 +43,8 @@ export interface EvidenceEntry {
    * which sort. Such an entry speaks against "spełnione" at the points that name its kind.
    */
   gap?: string | undefined;
+  /** What the entry is an instance of ("zgoda": an activity that rests on consent), for points that ask for it. */
+  mark?: string | undefined;
   /** The entry says that the thing is not there ("the record names no officer"). */
   none?: true | undefined;
   /** A field of a special category: never among the entries a short list leaves out unnamed. */
@@ -126,6 +128,7 @@ const LABELS: Readonly<Record<EvidenceKey, string>> = {
   luki: 'Otwarte pozycje rejestru',
   przetwarzajacy: 'Rejestr podmiotu przetwarzającego',
   drogi: 'Możliwe drogi danych w kodzie',
+  ai: 'Dane wysyłane z kodu do usług sztucznej inteligencji',
 };
 
 export const evidenceLabel = (key: EvidenceKey): string => LABELS[key];
@@ -374,6 +377,7 @@ export function gatherEvidence(input: EvidenceInputs): ProjectEvidence {
         ...(a.legalBasis.length === 0 || a.legalBasis.includes(UNKNOWN_BASIS)
           ? { gap: 'podstawa' }
           : {}),
+        ...((a.legalBasis as readonly string[]).includes('consent') ? { mark: 'zgoda' } : {}),
       })),
     );
     const categories: EvidenceEntry[] = [];
@@ -570,14 +574,12 @@ export function gatherEvidence(input: EvidenceInputs): ProjectEvidence {
       })),
       true,
     );
-  if (input.paths === undefined)
-    put(
-      'drogi',
-      '--drogi',
-      'nie podano raportu dróg danych (opcja --drogi <plik>, plik z `stonekeep flows --format json`)',
-      true,
-    );
-  else {
+  if (input.paths === undefined) {
+    const noPaths =
+      'nie podano raportu dróg danych (opcja --drogi <plik>, plik z `stonekeep flows --format json`)';
+    put('drogi', '--drogi', noPaths, true);
+    put('ai', '--drogi', noPaths, true);
+  } else {
     const own = new Set(['own_service', 'own_storage']);
     const seen = new Set<string>();
     const entries: EvidenceEntry[] = [];
@@ -596,6 +598,7 @@ export function gatherEvidence(input: EvidenceInputs): ProjectEvidence {
         entries.push({
           text,
           where: `${finding.sink.location.file}:${finding.sink.location.line}`,
+          ...(recipient.kind === 'ai_service' ? { mark: 'ai' } : {}),
         });
       }
     }
@@ -610,6 +613,13 @@ export function gatherEvidence(input: EvidenceInputs): ProjectEvidence {
       'drogi',
       input.paths.name,
       [...entries.sort((x, y) => compareStrings(x.text, y.text)), ...limits],
+      true,
+    );
+    // the same ways, only those that end at an AI service: where a decision without a person may start
+    put(
+      'ai',
+      input.paths.name,
+      entries.filter((e) => e.mark === 'ai'),
       true,
     );
   }

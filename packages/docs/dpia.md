@@ -123,11 +123,12 @@ więc dwóch rzeczy:
 - **Rola inspektora nie podejmuje decyzji, jakkolwiek ją zapisano.** Role porównuje się po literach:
   bez kropek, spacji, wielkości liter i znaków diakrytycznych, ze znakami pełnej szerokości sprowadzonymi
   do zwykłych (NFKD). `I.O.D.`, `I O D` i `ＩＯＤ` to ta sama rola co `IOD`. Za inspektora program uznaje:
-  rolę, która wydała zalecenia (`iod`); skróty IOD, DPO, ABI, DSB i DPD, także jako jedno ze słów roli
-  („IOD spółki”); każde słowo zaczynające się od „inspektor”, „inspector” albo „Datenschutzbeauftragt”;
-  pełne nazwy po polsku, angielsku i niemiecku. Reguła jest celowo szeroka: rola wzięta za inspektora
-  przez pomyłkę (na przykład „inspektor BHP”) nadal może doradzać, a inspektor wzięty za kogoś innego
-  mógłby decydować. Roli inspektora nie da się też zapisać w rejestrze jako decydującej.
+  rolę, która wydała zalecenia (`iod`); skróty IOD, IODO, DPO, ABI, DSB i DPD, także jako jedno ze słów
+  roli („IOD spółki”); pełne nazwy po polsku, angielsku i niemiecku („inspektor ochrony danych”,
+  „inspektor danych osobowych”, „Data Protection Officer”, „Datenschutzbeauftragter”), także w odmianie.
+  Liczą się tylko formy jednoznaczne: „inspektor BHP” albo „kierownik i inspektor BHP” to ktoś inny
+  i może decydować. Samo słowo „inspektor” program przyjmuje z ostrzeżeniem, że nie wie, o którego
+  inspektora chodzi. Roli inspektora ochrony danych nie da się zapisać w rejestrze jako decydującej.
   W drugą stronę: zaleceń inspektora program nie przyjmie od roli, która decyduje.
 - **„Nie wyznaczono inspektora” tylko wtedy, gdy rejestr go nie wymienia.** Gdy rejestr ma wpis `dpo:`,
   `stonekeep dpia iod <czynność> --brak-iod` kończy się kodem `2`, prowadzenie o to nie pyta, a taki wpis

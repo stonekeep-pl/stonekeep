@@ -1,7 +1,7 @@
 # Audyt ochrony danych
 
 `stonekeep audyt` prowadzi audyt ochrony danych w małej firmie, która ma sklep internetowy albo tworzy
-oprogramowanie dla innych. Audyt to lista 56 punktów kontrolnych z RODO i z trzech polskich ustaw; firma może dopisać własne. Przy każdym program pokazuje, co widać
+oprogramowanie dla innych. Audyt to lista 58 punktów kontrolnych z RODO i z trzech polskich ustaw; firma może dopisać własne. Przy każdym program pokazuje, co widać
 w projekcie, a wynik podaje człowiek. Gdy projekt się zmieni, program mówi, które odpowiedzi są starsze
 niż projekt.
 
@@ -42,8 +42,10 @@ czy odpowiedź jest słuszna. To nie jest porada prawna.
   inspektora, program ostrzega, a raport wymienia te punkty z odwołaniem do art. 38 ust. 6 RODO, który
   każe zapewnić, by zadania inspektora nie powodowały konfliktu interesów. Program tego nie zabrania.
   Rolę inspektora czyta tak samo jak `stonekeep dpia`, z jednego wspólnego miejsca: `IOD`, `I.O.D.`,
-  `DPO`, `inspektor ochrony danych`, `Data Protection Officer` w dowolnej pisowni. Czyta szeroko: także
-  „inspektor BHP” weźmie za inspektora, bo fałszywe ostrzeżenie kosztuje mniej niż przeoczone.
+  `IODO`, `DPO`, `inspektor ochrony danych`, `inspektor danych osobowych`, `Data Protection Officer`
+  w dowolnej pisowni i odmianie. Liczą się tylko formy jednoznaczne: „inspektor BHP” albo „kierownik
+  i inspektor BHP” to nie inspektor ochrony danych i raport niczego o nim nie twierdzi. Samo słowo
+  „inspektor” program przyjmuje z ostrzeżeniem, że nie wie, o którego inspektora chodzi.
 - **Kończy ta rola, która decyduje w imieniu administratora.** Rejestr czynności nazywa ją w polu
   `controller.decisionRole` (zapisuje je `stonekeep dpia decyduje "<rola>"`); audyt używa tego samego
   wpisu i nie ma własnego. `zakoncz` odmawia innej roli, także inspektorowi, który doradza i monitoruje
@@ -64,8 +66,9 @@ czy odpowiedź jest słuszna. To nie jest porada prawna.
   brakuje odpowiedzi, któraś jest starsza niż projekt albo punkt z wynikiem „częściowo” lub „niespełnione”
   nie ma ustalenia z działaniem naprawczym. Raport nie napisze „Przegląd zakończony”, nawet gdy ktoś
   dopisze zakończenie do pliku ręcznie albo zmieni w nim rolę, dzień lub dzień następnego audytu.
-- **Zakończenie to nie certyfikat.** Nagłówek raportu brzmi „Przegląd zakończony 15 stycznia 2027,
-  2 działania w toku”, bez ramki i bez znaku, i zaraz pod nim stoi zdanie: „To własny przegląd firmy, nie
+- **Zakończenie to nie certyfikat.** Nagłówek raportu brzmi „Przegląd zakończony 27 grudnia 2026,
+  niespełnione: 1, działania w toku: 2”, bez ramki i bez znaku. Liczbę punktów niespełnionych widać więc
+  od razu: przegląd można zakończyć także z piętnastoma. Zaraz pod nagłówkiem stoi zdanie: „To własny przegląd firmy, nie
   certyfikat i nie poświadczenie zgodności z przepisami”.
 - **Działanie w toku nie poprawia wyniku.** Dopóki nikt nie przyjął działania jako wykonanego, punktu nie
   da się ocenić jako „spełnione” ani „nie dotyczy”. Przyjęcie działania też nie zmienia wyniku samo: punkt
@@ -80,13 +83,13 @@ działanie, rolę odpowiedzialną i termin.
 
 - Na początku polecenie mówi, ile pytań czeka, i nie zaniża. Punkt to dwa pytania (wynik i dowód albo
   uzasadnienie), a każdy punkt z wynikiem „częściowo” albo „niespełnione” to pięć pytań więcej (co
-  stwierdzono, waga, działanie, kto odpowiada, termin). Cały audyt bez ustaleń to 56 punktów, czyli 112
-  pytań, i dwa na koniec: o zakończenie i o dzień następnego audytu. Razem 114; gdyby co czwarty punkt
-  wymagał ustalenia, około 184. Polecenie podaje obie liczby. Każdy punkt własny dodaje dwa pytania.
-- Firma, która nie przetwarza danych dla innych, nie odpowiada na siedem punktów obszaru
+  stwierdzono, waga, działanie, kto odpowiada, termin). Cały audyt bez ustaleń to 58 punktów, czyli 116
+  pytań, i dwa na koniec: o zakończenie i o dzień następnego audytu. Razem 118; gdyby co czwarty punkt
+  wymagał ustalenia, około 193. Polecenie podaje obie liczby. Każdy punkt własny dodaje dwa pytania.
+- Firma, która nie przetwarza danych dla innych, nie odpowiada na dziewięć punktów obszaru
   `przetwarzajacy` po kolei. Pierwszy punkt obszaru (`rola-przetwarzajacego`) pyta o zakres; odpowiedź
-  „nie dotyczy” z uzasadnieniem daje ten sam wynik pozostałym sześciu punktom i polecenie już o nie nie
-  pyta. Dla sklepu to 50 punktów i 102 pytania. W pliku jest jedna odpowiedź; raport przy każdym z sześciu
+  „nie dotyczy” z uzasadnieniem daje ten sam wynik pozostałym ośmiu punktom i polecenie już o nie nie
+  pyta. Dla sklepu to 50 punktów i 102 pytania. W pliku jest jedna odpowiedź; raport przy każdym z ośmiu
   mówi, skąd ma wynik. Punkt, który ma własną odpowiedź albo ustalenie, zachowuje je.
 - Każda odpowiedź jest zapisywana od razu, a krok z kilkoma pytaniami (ustalenie) po ostatnim z nich.
   `k` kończy na dziś, `p` pomija punkt. Po Ctrl+C, `k` albo `p` w środku kroku polecenie wypisuje
@@ -139,7 +142,7 @@ Gotowy przykład z plikami: [`examples/sklep-rumianek`](../../examples/sklep-rum
 | `informacja`: obowiązki informacyjne                                       | 3                 | art. 12 ust. 1, art. 13, art. 14, art. 21 ust. 2 do 4                                             |
 | `rejestr`: rejestr czynności                                               | 2                 | art. 30 ust. 1, 3 i 4                                                                             |
 | `powierzenie`: dostawcy jako podmioty przetwarzające, współadministratorzy | 4                 | art. 26 ust. 1 i 2, art. 28 ust. 1, 3 i 9, art. 29, art. 32 ust. 4                                |
-| `przetwarzajacy`: firma jako podmiot przetwarzający dane klientów          | 7                 | art. 28 ust. 2 do 4 i 10, art. 28 ust. 3 lit. a, e, f i g, art. 30 ust. 2                         |
+| `przetwarzajacy`: firma jako podmiot przetwarzający dane klientów          | 9                 | art. 28 ust. 2 do 4 i 10, art. 28 ust. 3 lit. a, b, e do h, art. 30 ust. 2                        |
 | `zadania`: żądania osób                                                    | 7                 | art. 12 ust. 2 do 4 i 6, art. 15 do 20, art. 21 ust. 1 i 4, art. 22 ust. 1 do 4                   |
 | `retencja`: okresy przechowywania                                          | 2                 | art. 5 ust. 1 lit. e, art. 17 ust. 1 lit. a                                                       |
 | `bezpieczenstwo`: bezpieczeństwo przetwarzania                             | 5                 | art. 32 ust. 1, 2 i 4, art. 24 ust. 1                                                             |
@@ -174,6 +177,8 @@ Punkty dodane w formacie 2 i ich przepisy:
 | `konsultacje-uprzednie`       | art. 36 ust. 1 i 3                                     | konsultacje z Prezesem UODO, gdy ocena skutków wskazała wysokie ryzyko, którego środki nie obniżają                |
 | `rola-przetwarzajacego`       | pytanie o zakres (dobra praktyka)                      | czy firma przetwarza dane w imieniu innych i dla kogo                                                              |
 | `polecenia-klienta`           | art. 28 ust. 3 lit. a i ust. 10                        | przetwarzanie wyłącznie na udokumentowane polecenie klienta                                                        |
+| `tajemnica-osob`              | art. 28 ust. 3 lit. b                                  | zobowiązanie do zachowania tajemnicy każdej osoby z dostępem do danych klientów                                    |
+| `audyt-klienta`               | art. 28 ust. 3 lit. h i akapit drugi                   | informacje i audyt dla klienta; informowanie klienta, gdy jego polecenie narusza przepisy                          |
 | `pomoc-klientowi`             | art. 28 ust. 3 lit. e i f                              | pomoc klientowi przy żądaniach osób, bezpieczeństwie, naruszeniach i ocenie skutków                                |
 | `zwrot-lub-usuniecie`         | art. 28 ust. 3 lit. g                                  | zwrot albo usunięcie danych po zakończeniu usługi, razem z kopiami                                                 |
 | `dostep-do-systemow-klientow` | dobra praktyka przy art. 28 ust. 3 lit. b i c, art. 32 | kto ma dostęp do systemów klientów, na jakich kontach i czy zostaje po tym ślad                                    |
@@ -233,19 +238,20 @@ tego sam. Wyjątkiem jest obszar `przetwarzajacy`: tam jedna odpowiedź o zakres
 
 ## Fakty z projektu
 
-| Fakt                                              | Skąd                                                   | Kiedy „nie sprawdzono”                       |
-| ------------------------------------------------- | ------------------------------------------------------ | -------------------------------------------- |
-| pola i tabele z danymi osobowymi                  | `stonekeep-datamap.json`, plik i wiersz schematu       | nie ma mapy danych                           |
-| tabele powiązane, w których danych nie rozpoznano | schematy projektu (klucze obce) porównane z mapą       | nie odczytano schematów                      |
-| pola z danymi szczególnych kategorii              | mapa danych i wyjątek z art. 9 ust. 2 w rejestrze      | nie ma mapy danych                           |
-| czynności, cele i podstawy, kategorie danych      | `stonekeep.ropa.yaml`, wiersz czynności                | nie ma rejestru                              |
-| odbiorcy danych                                   | rejestr i `stonekeep.policy.yaml`                      | nie ma rejestru                              |
-| przekazania, okresy, środki, inspektor            | rejestr                                                | nie ma rejestru                              |
-| otwarte pozycje rejestru                          | rejestr porównany z mapą: „TODO”, tabele bez czynności | nie ma rejestru                              |
-| stan ocen skutków                                 | `stonekeep.dpia.yaml` ([dpia.md](dpia.md))             | nie ma rejestru; pliku nie dało się odczytać |
-| rejestr podmiotu przetwarzającego                 | `stonekeep.ropa-processor.yaml`                        | nie ma tego pliku                            |
-| reguły przechowywania                             | plik podany przez `--reguly`                           | nie podano opcji                             |
-| możliwe drogi danych w kodzie                     | raport `stonekeep flows` podany przez `--drogi`        | nie podano opcji                             |
+| Fakt                                                 | Skąd                                                         | Kiedy „nie sprawdzono”                       |
+| ---------------------------------------------------- | ------------------------------------------------------------ | -------------------------------------------- |
+| pola i tabele z danymi osobowymi                     | `stonekeep-datamap.json`, plik i wiersz schematu             | nie ma mapy danych                           |
+| tabele powiązane, w których danych nie rozpoznano    | schematy projektu (klucze obce) porównane z mapą             | nie odczytano schematów                      |
+| pola z danymi szczególnych kategorii                 | mapa danych i wyjątek z art. 9 ust. 2 w rejestrze            | nie ma mapy danych                           |
+| czynności, cele i podstawy, kategorie danych         | `stonekeep.ropa.yaml`, wiersz czynności                      | nie ma rejestru                              |
+| odbiorcy danych                                      | rejestr i `stonekeep.policy.yaml`                            | nie ma rejestru                              |
+| przekazania, okresy, środki, inspektor               | rejestr                                                      | nie ma rejestru                              |
+| otwarte pozycje rejestru                             | rejestr porównany z mapą: „TODO”, tabele bez czynności       | nie ma rejestru                              |
+| stan ocen skutków                                    | `stonekeep.dpia.yaml` ([dpia.md](dpia.md))                   | nie ma rejestru; pliku nie dało się odczytać |
+| rejestr podmiotu przetwarzającego                    | `stonekeep.ropa-processor.yaml`                              | nie ma tego pliku                            |
+| reguły przechowywania                                | plik podany przez `--reguly`                                 | nie podano opcji                             |
+| dane wysyłane z kodu do usług sztucznej inteligencji | ten sam raport, tylko drogi do odbiorcy rodzaju `ai_service` | nie podano opcji                             |
+| możliwe drogi danych w kodzie                        | raport `stonekeep flows` podany przez `--drogi`              | nie podano opcji                             |
 
 Szczegóły, które łatwo przeoczyć:
 
@@ -262,7 +268,7 @@ Szczegóły, które łatwo przeoczyć:
   z dzisiejszym kodem: raport z innego stanu kodu jest nazwany, a raport bez odcisku ma wiek nieznany.
   Odcisk liczy ten sam kod co w `stonekeep dpia`.
 
-Dwanaście punktów z listy programu i każdy punkt własny nie mają żadnych faktów z projektu (na przykład próba odtworzenia kopii zapasowej albo
+Jedenaście punktów z listy programu i każdy punkt własny nie mają żadnych faktów z projektu (na przykład próba odtworzenia kopii zapasowej albo
 rejestr naruszeń): program mówi to przy punkcie, a ocena opiera się wtedy wyłącznie na dowodzie, który
 wskaże człowiek. Takie odpowiedzi nie starzeją się po zmianie w projekcie; starzeją się w dniu następnego
 audytu.
@@ -272,19 +278,20 @@ audytu.
 `stonekeep audyt sprawdz` porównuje fakty, na których podano każdą odpowiedź, z faktami z dzisiaj
 i wymienia, co doszło i czego już nie ma.
 
-| Zmiana                                                          | Co trzeba przejrzeć                                                                                                                    |
-| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| nowa kolumna z danymi osobowymi                                 | minimalizacja, ochrona w fazie projektowania i domyślna                                                                                |
-| nowa tabela z danymi osobowymi                                  | to samo oraz dostęp i kopia, sprostowanie i usunięcie, pokrycie rejestru                                                               |
-| nowa kategoria danych w czynności                               | zasady, środki bezpieczeństwa, zawiadamianie osób                                                                                      |
-| nowe pole z danymi o zdrowiu                                    | dane szczególne, potrzeba oceny skutków, wyznaczenie inspektora                                                                        |
-| nowy albo usunięty odbiorca                                     | klauzula, rejestr, wybór dostawców, umowy powierzenia, powiadamianie odbiorców, naruszenie u dostawcy, przekazania, faza projektowania |
-| nowa droga danych w kodzie do odbiorcy z zewnątrz (z `--drogi`) | środki bezpieczeństwa, wybór dostawców, umowy powierzenia, rejestr, przekazania, dane szczególne, ograniczenie celu                    |
-| nowa tabela powiązana z danymi osobowymi, której mapa nie zna   | pokrycie rejestru, dostęp i kopia, sprostowanie i usunięcie                                                                            |
-| zmiana okresu w rejestrze                                       | klauzula, rejestr, okresy, usuwanie po okresie, sprostowanie i usunięcie                                                               |
-| ocena skutków przestała być aktualna albo minął jej termin      | oba punkty o ocenie skutków                                                                                                            |
-| pojawił się albo zniknął plik, z którego są fakty               | punkty, które z niego korzystają                                                                                                       |
-| minął dzień następnego audytu                                   | każda odpowiedź sprzed tego dnia                                                                                                       |
+| Zmiana                                                                    | Co trzeba przejrzeć                                                                                                                    |
+| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| nowa kolumna z danymi osobowymi                                           | minimalizacja, ochrona w fazie projektowania i domyślna                                                                                |
+| nowa tabela z danymi osobowymi                                            | to samo oraz dostęp i kopia, sprostowanie i usunięcie, pokrycie rejestru                                                               |
+| nowa kategoria danych w czynności                                         | zasady, środki bezpieczeństwa, zawiadamianie osób                                                                                      |
+| nowe pole z danymi o zdrowiu                                              | dane szczególne, potrzeba oceny skutków, wyznaczenie inspektora                                                                        |
+| nowy albo usunięty odbiorca                                               | klauzula, rejestr, wybór dostawców, umowy powierzenia, powiadamianie odbiorców, naruszenie u dostawcy, przekazania, faza projektowania |
+| nowa droga danych w kodzie do odbiorcy z zewnątrz (z `--drogi`)           | środki bezpieczeństwa, wybór dostawców, umowy powierzenia, rejestr, przekazania, dane szczególne, ograniczenie celu                    |
+| nowa droga danych w kodzie do usługi sztucznej inteligencji (z `--drogi`) | to samo oraz decyzje automatyczne                                                                                                      |
+| nowa tabela powiązana z danymi osobowymi, której mapa nie zna             | pokrycie rejestru, dostęp i kopia, sprostowanie i usunięcie                                                                            |
+| zmiana okresu w rejestrze                                                 | klauzula, rejestr, okresy, usuwanie po okresie, sprostowanie i usunięcie                                                               |
+| ocena skutków przestała być aktualna albo minął jej termin                | oba punkty o ocenie skutków                                                                                                            |
+| pojawił się albo zniknął plik, z którego są fakty                         | punkty, które z niego korzystają                                                                                                       |
+| minął dzień następnego audytu                                             | każda odpowiedź sprzed tego dnia                                                                                                       |
 
 Odpowiedź, która nadal jest prawdziwa, potwierdza `stonekeep audyt potwierdz <punkt>... --role …`. Wyniku
 „nie dotyczy” potwierdzić się nie da: po zmianie faktów podaje się go od nowa, z uzasadnieniem. Gdy
@@ -313,8 +320,8 @@ dzień z powodem; raport pokazuje, ile razy termin przesunięto. `stonekeep audy
 przyjął działanie jako wykonane i na jakim dowodzie.
 
 Działanie po terminie widać w `sprawdz` (kod `1`) i w nagłówku raportu: zamiast „Przegląd zakończony
-15 stycznia 2027, 2 działania w toku” stoi tam „Przegląd zakończony 15 stycznia 2027, ale 1 działanie
-naprawcze jest po terminie, a 1 działanie w toku”, a strona HTML pokazuje to jako ostrzeżenie w ramce.
+27 grudnia 2026, niespełnione: 1, działania w toku: 2” stoi tam „Przegląd zakończony 27 grudnia 2026, ale
+1 działanie naprawcze jest po terminie; niespełnione: 1, działania w toku: 1”, a strona HTML pokazuje to jako ostrzeżenie w ramce.
 Przegląd z działaniami w toku pozostaje zakończony: stwierdza stan, a działania mają swoje terminy.
 
 ## Raport
@@ -365,8 +372,8 @@ czytają plik same (na przykład panel statystyk):
 - punktów `iod-zawiadomienie-uodo` i `iod-dane-na-stronie` już nie ma: połączono je z `iod-kontakt`.
   Odpowiedzi na te trzy punkty z pliku formatu 1 program nie przenosi (pytanie obejmuje teraz więcej,
   więc odpowiada się na nie od nowa); ustalenia zostają i dostają nazwę `iod-kontakt-<numer>`;
-- doszło dziesięć punktów (lista wyżej); w pliku formatu 1 są bez odpowiedzi;
-- sześć punktów obszaru `przetwarzajacy` może nie mieć wpisu w `controls`, choć mają wynik: bierze się on
+- doszło dwanaście punktów (lista wyżej); w pliku formatu 1 są bez odpowiedzi;
+- osiem punktów obszaru `przetwarzajacy` może nie mieć wpisu w `controls`, choć mają wynik: bierze się on
   z odpowiedzi „nie dotyczy” na `rola-przetwarzajacego`. `stonekeep audyt sprawdz --json` podaje wynik
   każdego punktu razem z polem `inherited`;
 - odcisk `closed.covers` liczy się inaczej (niżej). Zakończenie z pliku formatu 1, które zgadzało się
@@ -417,11 +424,11 @@ Czego nie sprawdzono albo co jest nasze:
   Urzędowego. Przed użyciem w sporze przepis trzeba przeczytać w źródle.
 - **Co przeczytano dosłownie, a co nie.** Dla punktów dodanych w formacie 2 przeczytano w kopii Urzędu
   Publikacji pełne brzmienie art. 5 ust. 1 lit. b, art. 6 ust. 4, art. 7 ust. 2 i 4, art. 12 ust. 3 i 4,
-  art. 21 ust. 1 i 4, art. 22 ust. 1 do 4, art. 28 ust. 3 lit. e, f i g z ostatnim akapitem, art. 28
-  ust. 10, art. 32 ust. 4 oraz art. 36 ust. 1 do 3. **Art. 24 ust. 1 i art. 28 ust. 3 lit. a, b, c, d i h
-  widzieliśmy tylko częściowo albo w streszczeniu**; punkty `polecenia-klienta`, `szkolenia`
-  i `dostep-do-systemow-klientow` opisują je własnymi słowami i przed użyciem w sporze trzeba je
-  przeczytać w źródle.
+  art. 21 ust. 1 i 4, art. 22 ust. 1 do 4, art. 24 ust. 1, art. 28 ust. 3 lit. a, b, e, f, g i h z akapitem
+  drugim (obowiązek poinformowania administratora o poleceniu, które narusza przepisy, stoi tam, przy
+  lit. h, nie przy lit. a), art. 28 ust. 10, art. 32 ust. 4 oraz art. 36 ust. 1 do 3. **Art. 28 ust. 3
+  lit. c i d widzieliśmy tylko w streszczeniu**; punkt `dostep-do-systemow-klientow` opisuje lit. c
+  własnymi słowami i przed użyciem w sporze trzeba ją przeczytać w źródle.
 - **eur-lex.europa.eu i isap.sejm.gov.pl** nie dały się odczytać maszynowo, także 27 grudnia 2026 r.;
   rozporządzenie czytano więc w kopii Urzędu Publikacji, nie w serwisie EUR-Lex.
   **api.sejm.gov.pl** (ELI) nie odpowiedział 26 grudnia 2026 r.: przekroczony czas połączenia. Sprostowań
@@ -441,7 +448,7 @@ Czego nie sprawdzono albo co jest nasze:
 - **Wytycznych EROD i decyzji Prezesa UODO nie czytano** dla tego modułu. Pytania nie rozstrzygają sporów
   interpretacyjnych, na przykład kiedy dostawca jest podmiotem przetwarzającym, a kiedy odrębnym
   administratorem.
-- **Wybór 56 punktów, podział na obszary, sformułowania pytań i opisy dowodów są nasze.** To nie jest
+- **Wybór 58 punktów, podział na obszary, sformułowania pytań i opisy dowodów są nasze.** To nie jest
   urzędowa lista kontrolna ani norma. Punkt może być prostszy niż przepis; przepis ma pierwszeństwo.
 - **Dzień następnego audytu** to ustalenie firmy. Rozporządzenie nie podaje okresu; mówi o przeglądach
   środków „w razie potrzeby” (art. 24 ust. 1) i o regularnym testowaniu (art. 32 ust. 1 lit. d).
@@ -459,7 +466,7 @@ Czego nie sprawdzono albo co jest nasze:
   otwarte pozycje rejestru, czynność bez podstawy albo okresu, przekazanie bez zabezpieczeń, inspektor,
   dane szczególne, rejestr podmiotu przetwarzającego). Program nie
   rozumie treści dowodu i nie wykryje sprzeczności, której nie ma w plikach.
-- Jedna odpowiedź o zakresie zamyka sześć punktów o przetwarzaniu dla innych. Firma, która robi i jedno,
+- Jedna odpowiedź o zakresie zamyka osiem punktów o przetwarzaniu dla innych. Firma, która robi i jedno,
   i drugie, odpowiada na każdy osobno; nie ma podziału na klientów.
 - Najkrótszy tekst to 10 znaków. To próg przeciw jednej literze, nie miara jakości dowodu.
 - Zakończyć może tylko rola z `controller.decisionRole`. Firma, w której decydują dwie osoby w różnych
@@ -472,8 +479,14 @@ Czego nie sprawdzono albo co jest nasze:
 - Jeden plik to jeden audyt i wyniki jednego wcześniejszego zakończenia. Starsze audyty to historia pliku
   w git; nie ma wykresu zmian w czasie.
 - Waga ustalenia to trzy słowa. Nie ma macierzy ryzyka ani opisu metody doboru próby.
-- Rolę inspektora program rozpoznaje po słowach, szeroko (także „inspektor BHP”). Rola nazwana zupełnie
-  inaczej, na przykład „pełnomocnik ds. danych”, nie wywoła ostrzeżenia o ocenie własnej pozycji.
+- Rolę inspektora program rozpoznaje po jednoznacznych słowach. Rola nazwana inaczej, na przykład
+  „pełnomocnik ds. danych”, nie wywoła ostrzeżenia o ocenie własnej pozycji; samo „inspektor” wywoła
+  tylko ostrzeżenie, że rola jest niejasna.
+- „Nie dotyczy” wbrew faktom program nazywa przy przekazaniach (przekazanie jest w rejestrze), przy
+  zgodzie (czynność opiera się na zgodzie), przy danych szczególnych, inspektorze, roli podmiotu
+  przetwarzającego i przy decyzjach automatycznych (kod wysyła dane do usługi AI; to tylko powód, żeby
+  sprawdzić, bo wysłanie danych do takiej usługi samo decyzją nie jest).
+- Zakończenie zapisuje rolę w pisowni z rejestru czynności, jakkolwiek ją wpisano w poleceniu.
 - Faktem o inspektorze jest to, czy rejestr go wymienia, i odcisk tego wpisu. Nazwiska program w raporcie
   nie drukuje.
 - Program nikogo nie zawiadamia o terminach: mówi o nich wtedy, gdy ktoś uruchomi `sprawdz`, na przykład

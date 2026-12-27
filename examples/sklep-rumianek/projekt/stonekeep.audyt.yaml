@@ -83,9 +83,9 @@ controls:
       pola: 6096709d3a5f
   polityki:
     result: spelnione
-    evidence: "Dokument „Zasady ochrony danych w sklepie” w wersji z 12 stycznia 2027 r.: dostęp, uprawnienia, naruszenia, żądania osób, dzień przeglądu i rola odpowiedzialna."
+    evidence: "Dokument „Zasady ochrony danych w sklepie” w wersji z 24 grudnia 2026 r.: dostęp, uprawnienia, naruszenia, żądania osób, dzień przeglądu i rola odpowiedzialna."
     by: IOD
-    on: 2027-01-15
+    on: 2026-12-27
     seen:
       kategorie: 3d77e759e2fb
   klauzula:
@@ -219,7 +219,8 @@ controls:
     note: "Sklep nie podejmuje decyzji bez udziału człowieka: zamówienia i zlecenia zatwierdza pracownik."
     by: IOD
     on: 2026-12-22
-    seen: {}
+    seen:
+      ai: brak
   okresy:
     result: spelnione
     evidence: "Rejestr czynności: okres i jego powód przy każdej czynności (przepisy o rachunkowości, rozliczenie refundacji, wycofanie zgody)."
@@ -412,7 +413,7 @@ findings:
     text: Sklep zapisuje dzień zgody na newsletter, ale nie zapisuje, którą wersję treści zgody osoba widziała.
     action: Dodać do zapisu zgody identyfikator wersji treści.
     owner: programista
-    due: 2027-03-31
+    due: 2027-06-30
     by: IOD
     on: 2026-12-22
   polityki-1:
@@ -425,22 +426,22 @@ findings:
     by: IOD
     on: 2026-12-22
     done:
-      evidence: Dokument zasad w wersji z 12 stycznia 2027 r. ma dzień przeglądu i wskazuje kierownika sklepu.
+      evidence: Dokument zasad w wersji z 24 grudnia 2026 r. ma dzień przeglądu i wskazuje kierownika sklepu.
       by: IOD
-      on: 2027-01-15
+      on: 2026-12-27
   umowy-powierzenia-1:
     control: umowy-powierzenia
     severity: duza
     text: Dostawca hostingu przetwarza dane sklepu, a nie ma go wśród odbiorców w rejestrze i nie ma z nim umowy powierzenia.
     action: Zawrzeć umowę powierzenia z dostawcą hostingu i dopisać go do rejestru czynności.
     owner: właściciel sklepu
-    due: 2027-01-31
+    due: 2027-03-15
     by: IOD
     on: 2026-12-22
 closed:
   by: właściciel sklepu
-  on: 2027-01-15
-  covers: 5185835293db
+  on: 2026-12-27
+  covers: e9227bda330a
   results:
     podstawa-prawna: spelnione
     ograniczenie-celu: spelnione
