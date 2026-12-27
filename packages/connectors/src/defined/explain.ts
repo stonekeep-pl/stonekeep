@@ -16,6 +16,7 @@ const OWN_MESSAGES: Readonly<Record<string, string>> = {
   'the search has to use {value}': 'wyszukiwanie musi używać {value}: adresu albo numeru osoby',
   'POST and body go together': 'method: POST i body podaje się razem',
   'codeAt and code go together': 'codeAt i code podaje się razem',
+  'codeAt or keyAt, not both': 'w notFound podaje się codeAt z code albo keyAt, nie oba naraz',
   'holds no person': 'to wywołanie nie może zawierać {id} ani {value}',
   'reading back needs record.read': 'readBack: true wymaga record.read',
   'rowsKeyed needs a list with rowsAt and rowAt':

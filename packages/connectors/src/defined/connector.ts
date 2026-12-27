@@ -133,6 +133,11 @@ export function nextLink(header: string | undefined): string | null | undefined 
 /** An address or a number that changes nothing in an expression around it. */
 const PLAIN_VALUE = /^[A-Za-z0-9._%+@-]{1,254}$/;
 
+/** An address as a service stores it: one `@`, no blanks, no mask. */
+const READABLE_ADDRESS = /^[^\s@*]+@[^\s@*]+$/;
+/** A number with at least five digits and no mask. */
+const READABLE_PHONE = /^[^*xX]*(?:\d[^*xX]*){5,}$/;
+
 /** Loopback and `.test` never lead to a provider (RFC 6761), so a stand-in may live there. */
 const isStandInHost = (host: string): boolean =>
   host === '127.0.0.1' || host === 'localhost' || host === '[::1]' || host.endsWith('.test');
@@ -411,6 +416,47 @@ class DefinedConnector implements SaasConnector {
     return expect.codeAt === undefined || fieldAt(body, expect.codeAt) === expect.code;
   }
 
+  /**
+   * A 404 of the search says "nobody" only in the documented form. A proxy, a retired version and a
+   * wrong path answer 404 as well, so without a documented body no 404 says it.
+   */
+  private nobodyThere(body: unknown): boolean {
+    const expect = this.d.record.find.notFound;
+    if (expect === undefined) return false;
+    if (expect.codeAt === undefined && expect.keyAt === undefined) {
+      // The documentation shows no body for this 404, so it cannot be told from any other 404.
+      // A deletion reports such a search as not conclusive anyway; a copy must not pass as empty.
+      this.loose404 = true;
+      return true;
+    }
+    if (!isObject(body)) return false;
+    if (expect.codeAt !== undefined) return fieldAt(body, expect.codeAt) === expect.code;
+    const key = fieldAt(body, expect.keyAt);
+    return (typeof key === 'string' && key !== '') || (Array.isArray(key) && key.length > 0);
+  }
+
+  /** The last search met a 404 that the documentation does not describe. */
+  private loose404 = false;
+
+  private unknown404(path: string): StonekeepError {
+    return new StonekeepError(
+      'IO',
+      `${this.name}: ${this.d.record.find.method} ${path} answered 404 without the body the documentation shows for "nobody found" ` +
+        '(usługa odpowiedziała 404, ale nie w postaci, którą dokumentacja podaje dla „nie znaleziono”: ' +
+        'tak samo odpowiada zły adres wywołania albo pośrednik, więc nie wiadomo, sprawdź ręcznie w panelu usługi)',
+    );
+  }
+
+  private unreadableRow(path: string): StonekeepError {
+    const what = this.d.record.find.by === 'phone' ? 'numeru telefonu' : 'adresu e-mail';
+    return new StonekeepError(
+      'IO',
+      `${this.name}: ${this.d.record.find.method} ${path} returned a record without a readable value to compare ` +
+        `(usługa zwróciła wpis, w którym nie da się odczytać ${what}: pole jest puste, zamaskowane albo nazywa się inaczej niż w dokumentacji. ` +
+        'Nie wiadomo, czyj to wpis: nie wiadomo, sprawdź ręcznie w panelu usługi)',
+    );
+  }
+
   /** Every record that one spelling of the address brings. */
   private async rowsFor(value: string): Promise<unknown[]> {
     const f = this.d.record.find;
@@ -425,8 +471,8 @@ class DefinedConnector implements SaasConnector {
         allowStatus: [404],
       });
       if (r.status === 404) {
-        if (f.notFound && this.isNotThere(f.notFound, 404, r.body)) return [];
-        throw this.unexpected('GET', f.path);
+        if (this.nobodyThere(r.body)) return [];
+        throw this.unknown404(f.path);
       }
       const one = fieldAt(r.body, f.at);
       if (!isObject(one)) throw this.unexpected('GET', f.path);
@@ -436,20 +482,55 @@ class DefinedConnector implements SaasConnector {
   }
 
   /** The records in one answer of a list search. Throws for any shape the description does not name. */
-  private recordsIn(r: { status: number; body: unknown }): unknown[] {
+  private recordsIn(r: { status: number; body: unknown }, value: string): unknown[] {
     const f = this.d.record.find;
     if (r.status === 404) {
-      if (f.notFound && this.isNotThere(f.notFound, 404, r.body)) return [];
-      throw this.unexpected('GET', f.path);
+      if (this.nobodyThere(r.body)) {
+        this.total ??= 0;
+        return [];
+      }
+      throw this.unknown404(f.path);
     }
-    const at = this.nothing(r.body) ? [] : fieldAt(r.body, f.rowsAt);
+    // An error that the service sends inside a 200 is not an empty result.
+    if (f.fault !== undefined) {
+      const mark = fieldAt(r.body, f.fault.at);
+      if (
+        (typeof mark === 'string' || typeof mark === 'number') &&
+        String(mark) === String(f.fault.code)
+      )
+        throw this.unexpected('GET', f.path);
+    }
+    const nothing = this.nothing(r.body);
+    if (f.totalAt !== undefined) {
+      // The documented answer for "nothing found" carries no total.
+      // The page after the last one is that answer too; the total of the pages before it stands.
+      const total = nothing ? (this.total ?? 0) : fieldAt(r.body, f.totalAt);
+      if (typeof total !== 'number' || !Number.isInteger(total) || total < 0)
+        throw this.unexpected('GET', f.path);
+      // Two pages of one search that name two totals: the list moved while it was read.
+      if (this.total !== undefined && this.total !== total) throw this.unexpected('GET', f.path);
+      this.total = total;
+    }
+    const at = nothing ? [] : fieldAt(r.body, f.rowsAt);
     let list: unknown[];
     if (f.rowsKeyed) {
       if (!isObject(at)) throw this.unexpected('GET', f.path);
-      // Keyed by the address asked for. A value without the record says "not found" for its key.
+      // Keyed by the address asked for: an answer that does not speak about it says nothing.
+      const asked = value.trim().toLowerCase();
+      if (!Object.keys(at).some((k) => k.trim().toLowerCase() === asked))
+        throw this.unexpected('GET', f.path);
+      // A value without the record says "not found" for its key only in the documented words.
       list = Object.values(at).filter((v) => {
         if (!isObject(v)) throw this.unexpected('GET', f.path);
-        return fieldAt(v, f.rowAt) !== undefined;
+        if (fieldAt(v, f.rowAt) !== undefined) return true;
+        const said = f.rowNothing === undefined ? undefined : fieldAt(v, f.rowNothing.at);
+        if (
+          f.rowNothing === undefined ||
+          (typeof said !== 'string' && typeof said !== 'number') ||
+          String(said) !== String(f.rowNothing.code)
+        )
+          throw this.unexpected('GET', f.path);
+        return false;
       });
     } else {
       if (!Array.isArray(at)) throw this.unexpected('GET', f.path);
@@ -494,7 +575,25 @@ class DefinedConnector implements SaasConnector {
     return next.searchParams;
   }
 
+  /** The number of all matches that the last answer of the search named, where one is documented. */
+  private total: number | undefined;
+
+  private totalSeen(): number | undefined {
+    return this.total;
+  }
+
+  /** Every row of the search, and only when the documented total agrees with what was read. */
   private async listFor(value: string): Promise<unknown[]> {
+    const f = this.d.record.find;
+    this.total = undefined;
+    const rows = await this.pagesFor(value);
+    // read through a call: the pages set it while they were read
+    if (f.totalAt !== undefined && this.totalSeen() !== rows.length)
+      throw this.unexpected('GET', f.path);
+    return rows;
+  }
+
+  private async pagesFor(value: string): Promise<unknown[]> {
     const f = this.d.record.find;
     const query = f.query;
     const params = this.params(f.path, { value });
@@ -522,7 +621,7 @@ class DefinedConnector implements SaasConnector {
         ...allow,
       });
       if (!f.complete) throw this.unexpected('GET', f.path);
-      take(this.recordsIn(r));
+      take(this.recordsIn(r, value));
       return rows;
     }
     let cursor: string | undefined;
@@ -549,7 +648,7 @@ class DefinedConnector implements SaasConnector {
         ...this.bodyOf(value, f.pagingIn === 'body' ? place : {}),
         ...allow,
       });
-      const records = this.recordsIn(r);
+      const records = this.recordsIn(r, value);
       const fresh = take(records);
       if (paging.kind === 'link') {
         const address = nextLink(r.link);
@@ -624,11 +723,16 @@ class DefinedConnector implements SaasConnector {
         : [...new Set(f.phoneForms.map((form) => PHONE_FORMS[form](wanted)))]
       : emailForms(identity.email);
     const records = new Map<string, Candidate>();
+    this.loose404 = false;
     for (const form of forms) {
       for (const record of await this.rowsFor(form)) {
         const id = idOf(fieldAt(record, f.fields.id));
         if (id === undefined) throw this.unexpected('GET', f.path);
-        const has = this.texts(record, f.fields.value).some((v) =>
+        const values = this.texts(record, f.fields.value);
+        // A row without a value that can be compared is not "somebody else": nobody knows whose it is.
+        if (!values.some((v) => (phone ? READABLE_PHONE.test(v) : READABLE_ADDRESS.test(v.trim()))))
+          throw this.unreadableRow(f.path);
+        const has = values.some((v) =>
           phone ? phoneDigits(v) === wanted : v.trim().toLowerCase() === wanted,
         );
         // The answer to "the record with this address" has another address: not what was asked.
@@ -698,6 +802,9 @@ class DefinedConnector implements SaasConnector {
     const found: Found = this.key(identity)
       ? await this.find(identity, known)
       : { hers: [], targets: [], others: 0, decided: 0, undecided: 0 };
+    // An empty copy after a 404 that may mean anything would read as "this person has no data here".
+    if (this.loose404 && found.targets.length === 0 && found.undecided === 0)
+      throw this.unknown404(this.d.record.find.path);
     const records: ProviderCopy['records'] = [];
     for (const id of found.targets) {
       const data = await this.read(id);

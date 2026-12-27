@@ -298,7 +298,9 @@ describe('what is special to a service', () => {
     ]);
   });
 
-  it('woocommerce: a row without an address is nobody’s candidate', async () => {
+  // Was: such a row is skipped and the search ends as "nobody". A row that came back for her
+  // address and cannot be read is not somebody else's: the run stops and says why.
+  it('woocommerce: a row without an address is not skipped: nobody knows whose it is', async () => {
     const fake = new FakeWoocommerce();
     const { c } = await connect(caseOf('woocommerce'), fake);
     server.use(
@@ -308,9 +310,7 @@ describe('what is special to a service', () => {
         return HttpResponse.json(page === '1' ? [row] : []);
       }),
     );
-    expect(of(await run(c, HER), 'customer')).toMatchObject([
-      { state: 'unknown', reason: 'search_not_conclusive' },
-    ]);
+    await expect(run(c, HER)).rejects.toThrow(/nie da się odczytać adresu e-mail.*nie wiadomo/);
   });
 
   it('woocommerce: the orders stay, and every run says so', async () => {

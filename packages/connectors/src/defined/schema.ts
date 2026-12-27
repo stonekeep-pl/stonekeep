@@ -104,10 +104,18 @@ const expectNotFound = z
     /** Where the documented code of "no such record" stands, and what it is. */
     codeAt: fieldPath.optional(),
     code: z.union([z.string().max(60), z.number().int()]).optional(),
+    /**
+     * Where the documentation shows no code: a member that its 404 always has, e.g. `message`.
+     * The body has to be a JSON object with a text or a non-empty list there.
+     */
+    keyAt: fieldPath.optional(),
   })
   .strict()
   .refine((n) => (n.codeAt === undefined) === (n.code === undefined), {
     message: 'codeAt and code go together',
+  })
+  .refine((n) => n.codeAt === undefined || n.keyAt === undefined, {
+    message: 'codeAt or keyAt, not both',
   });
 
 const pagingSchema = z.discriminatedUnion('kind', [
@@ -190,8 +198,30 @@ const findSchema = z
       .optional(),
     /** `one`: the answer is the record, or the documented "not there". `list`: rows, page by page. */
     result: z.enum(['one', 'list']),
-    /** For `one`; for `list` only where the documentation answers 404 when nobody is found. */
+    /**
+     * For `one`; for `list` only where the documentation answers 404 when nobody is found. A 404
+     * says "nobody" only with the documented body (`codeAt` and `code`, or `keyAt`). Without them
+     * every 404 of the search is unknown: a wrong path or a proxy answers 404 as well.
+     */
     notFound: expectNotFound.optional(),
+    /**
+     * For `list`: where the documentation puts the number of all matches. What was read is compared
+     * with it, and another number (or none) leaves the search unknown.
+     */
+    totalAt: fieldPath.optional(),
+    /** For `list`: the documented mark of an error that may come inside a 200, e.g. `status: error`. */
+    fault: z
+      .object({ at: fieldPath, code: z.union([z.string().max(60), z.number().int()]) })
+      .strict()
+      .optional(),
+    /**
+     * For `rowsKeyed`: the documented value that says "not found" for one key, e.g. `error:
+     * contact not found`. Any other value without the record leaves the search unknown.
+     */
+    rowNothing: z
+      .object({ at: fieldPath, code: z.union([z.string().max(60), z.number().int()]) })
+      .strict()
+      .optional(),
     /** For `list`: where the rows are. Missing: the answer is the array. */
     rowsAt: fieldPath.optional(),
     /**
