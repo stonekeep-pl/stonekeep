@@ -327,6 +327,9 @@ export function proposeEvidence(q: QuestionnaireFile, ctx: TimeContext): Questio
   next.proposals = {};
   for (const question of next.questions) {
     const asked = new Set<Fact | undefined>(factsAsked(question.text));
+    // where nobody read the code, the systems that a deletion reaches still name who has the data
+    if (asked.has('odbiorcy') && !next.evidence.some((e) => e.kind === 'odbiorcy'))
+      asked.add('konfiguracja');
     const ids = next.evidence
       .filter(
         (e) =>

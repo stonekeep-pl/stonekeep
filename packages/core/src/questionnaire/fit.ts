@@ -51,7 +51,9 @@ const plain = (text: string): string =>
     .replace(/ł/g, 'l')
     .normalize('NFD')
     .replace(/\p{M}/gu, '')
-    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[()]/g, ',')
+    // the dot of a short word ends no sentence
+    .replace(/\b(art|ust|pkt|lit|np|m\.in|tj|tzn|itp|itd|nr|ww)\./g, '$1 ')
     .replace(/[^\p{L}\p{N}?.!;,]+/gu, ' ');
 
 /** Things the tool knows nothing about. In the part of a question that names one, it stays silent. */
@@ -76,13 +78,14 @@ const FOREIGN = [
 const isForeign = (part: string): boolean => FOREIGN.some((re) => re.test(part));
 
 const DATA =
-  /\bdan(?:e|ych|ymi|ym)\b|\binformacj\w* (?:\w+ ){0,2}(?:o|osob\w*|klient\w*|pacjent\w*|pracown\w*)\b|\bpesel\w*|\brekord\w*|\bpol(?:e|a|u|ach|ami)?\b (?:\w+ ){0,2}dan|\badres\w* e mail/;
+  /\bdan(?:e|ych|ymi|ym)\b|\binformacj\w* (?:\w+ ){0,2}(?:o|osob\w*|klient\w*|pacjent\w*|pracown\w*)\b|\bpesel\w*|\brekord\w*|\bpol(?:e|a|u|ach|ami)?\b (?:\w+ ){0,2}dan|\badres\w* e mail|\be?maile?\b|\bnazwisk\w*|\btelefon(?:y|ow)\b|\bidentyfikator\w*|\btresc\w* (?:\w+ ){0,3}(?:uzytkown|klient|pacjent)\w*|dokumentacj\w* (?:pacjent|klient|medyczn|osob)\w*/;
 const PERSON =
   /\bosob\w*|klient\w*|pacjent\w*|pracowni\w*|student\w*|uzytkowni\w*|mieszkanc\w*|kandydat\w*|petent\w*|kontrahent\w*|kursant\w*|czlonk\w*|nasz\w*|zainteresowan\w*/;
-const LOG = /\blog(?:i|ow|ach|ami|u|ie|om)?\b|\bdziennik\w*|rejestr\w* (?:zdarzen|bled)/;
+const LOG =
+  /\blog(?:i|ow|ach|ami|u|ie|om)?\b|\bdziennik\w*|rejestr\w* (?:zdarzen|bled)|plik\w* (?:diagnostyczn|zdarzen)\w*/;
 const SENT =
-  /przekaz|przesyl|udostepni|wysyl|wysla|powierza|\btrafia\w*|odbiorc|\bpodmiot\w*|podwykonawc|podprocesor|podpowierz|dostawc|zewnetrzn|stron\w* trzec|\bai\b|sztuczn\w* inteligen|analityczn|analityk|\bintegracj/;
-const REMOVED = /usun|usuw|skasow|kasow|kasuj|wymaz|zapomni|zniszcz|niszcz|anonimiz/;
+  /przekaz|przesyl|udostepni|wysyl|wysla|powierza|\btrafia\w*|odbiorc|\bpodmiot\w*|podwykonawc|podprocesor|podpowierz|dostawc|zewnetrzn|stron\w* trzec|\bai\b|model\w* jezykow|ujawni|sztuczn\w* inteligen|analityczn|analityk|\bintegracj/;
+const REMOVED = /znik(?:n|a)|usun|usuw|skasow|kasow|kasuj|wymaz|zapomni|zniszcz|niszcz|anonimiz/;
 const HOW_LONG =
   /jak dlugo|po jakim czasie|przez jaki|po ilu|\bile (?:lat|czasu|miesiecy|dni)|\bkiedy\b|do kiedy|okres\w*|retencj|termin\w* (?:\w+ )?(?:usu|przech)/;
 const KEPT = /przechow|trzyma|retencj|archiw|pozosta|zostaj/;
@@ -90,11 +93,11 @@ const BREACH = /narusze|incyden|wyciek/;
 /** Somebody turns to the firm about their own data. */
 const REQUEST = {
   test: (q: string): boolean =>
-    /zada|zazad|wnios|poprosi|prosb|zwroci sie|zglosi sie|skorzysta|realiz\w+|obslu\w+|spelni/.test(
+    /zada|zazad|wnios|poprosi|prosb|\bpism\w* od|zwroci sie|zglosi sie|skorzysta|realiz\w+|obslu\w+|spelni/.test(
       q,
     ) &&
-    /osob|klient|pacjent|uzytkown|student|mieszkan|pracown|\bpraw/.test(q) &&
-    /\bkopi|dostep|sprostow|popraw|usun|skasow|wymaz|zapomn|ogranicz|przeniesi|praw\w* (?:osob|podmiot|klient|pacjent|uzytkown|wynik|z rodo)|\bart\w* (?:1[5-9]|2[0-2])\b/.test(
+    /osob|czlowiek|klient|pacjent|uzytkown|student|mieszkan|pracown|\bpraw/.test(q) &&
+    /chce wiedziec|znik(?:n|a)|\bkopi|dostep|sprostow|popraw|usun|skasow|wymaz|zapomn|ogranicz|przeniesi|praw\w* (?:osob|podmiot|klient|pacjent|uzytkown|wynik|z rodo)|\bart\w* (?:1[5-9]|2[0-2])\b/.test(
       q,
     ),
 };
@@ -114,10 +117,10 @@ const RULES: Readonly<Record<Fact, (q: string) => boolean>> = {
   kontrola: (q) =>
     !SENT.test(q) &&
     // the program changes, and with it the data
-    ((/now\w+ (?:wersj|funkcj|wydan|modul)|\bzmian\w*|wydani\w*|wdroz|rozwij|rozbudow|modyfik/.test(
+    ((/now\w+ (?:wersj|funkcj|wydan|modul)|\bzmian\w*|wydani\w*|wdroz|\bprodukcj|rozwij|rozbudow|modyfik/.test(
       q,
     ) &&
-      /(?:dodatkow\w*|now\w*|wiecej|inn\w*|kolejn\w*) (?:\w+ ){0,2}(?:dan(?:e|ych)|pol\w*|informacj\w*|kategori\w*)|zakres\w* (?:\w+ ){0,2}dan/.test(
+      /(?:dodatkow\w*|now\w*|wiecej|inn\w*|kolejn\w*) (?:\w+ ){0,2}(?:dan(?:e|ych)|pol\w*|informacj\w*|kategori\w*|atrybut\w*|kolumn\w*)|zakres\w* (?:\w+ ){0,2}dan|(?:zbiera|gromadz)\w* .*wiecej/.test(
         q,
       )) ||
       // the list has to follow the program
@@ -158,7 +161,7 @@ const RULES: Readonly<Record<Fact, (q: string) => boolean>> = {
   retencja: (q) =>
     HOW_LONG.test(q) &&
     (KEPT.test(q) || REMOVED.test(q)) &&
-    (DATA.test(q) || /osobow/.test(q)) &&
+    (DATA.test(q) || /osobow|informacj|dokument/.test(q)) &&
     !LOG.test(q) &&
     !BREACH.test(q) &&
     !REQUEST.test(q),
@@ -172,7 +175,9 @@ const RULES: Readonly<Record<Fact, (q: string) => boolean>> = {
     !BREACH.test(q) &&
     !/nosnik|papier|dysk|sprzet/.test(q),
   rejestr: (q) =>
-    /(?:rejestr|ewidencj)\w* (?:\w+ ){0,2}(?:czynnosc|przetwarz)|\brk?cp\b|\bart\w* 30\b/.test(q),
+    /(?:rejestr|ewidencj)\w* (?:\w+ ){0,2}(?:czynnosc|przetwarz)|\brk?cp\b|\bart\w* 30\b|operacj\w* na dan|srodk\w* (?:\w+ ){0,2}(?:techniczn|organizacyjn)/.test(
+      q,
+    ),
   'dokument:naruszenia': (q) =>
     BREACH.test(q) &&
     /procedur|instrukcj|postep|zglasz|zglosz|zglosi|powiad|zawiad|poinform|informuj|reaguj|reakcj|obslug|rejestr|ewidencj|w jakim czasie|jak szybko|\bkrok|co (?:\w+ )?robi/.test(
@@ -182,10 +187,12 @@ const RULES: Readonly<Record<Fact, (q: string) => boolean>> = {
     !/doszlo|zdarzy|wystapi|mial\w* miejsce|\bile\b|ostatni|dotychczas|wyciag|cwicz/.test(q),
   'dokument:wnioski': (q) => REQUEST.test(q),
   'dokument:usuniecie': (q) => REQUEST.test(q) && REMOVED.test(q),
-  'dokument:upowaznienie': (q) => /upowazni/.test(q) && /przetw|dan\w*|pracown|osob/.test(q),
+  'dokument:upowaznienie': (q) =>
+    /upowazni|imienn\w* (?:zgod|zezwol)/.test(q) && /przetw|dan\w*|pracown|osob/.test(q),
   'dokument:powierzenie': (q) =>
-    /umow\w* (?:\w+ ){0,2}powierz|powierzeni\w* przetw|\bart\w* 28\b/.test(q) &&
-    !/podpis|zawar|wypowiedz|zakoncz/.test(q),
+    /umow\w* (?:\w+ ){0,2}powierz|powierzeni\w* przetw|\bart\w* 28\b|przetwarza\w* (?:\w+ )?w (?:nasz|wasz)\w* imieniu/.test(
+      q,
+    ) && !/podpisan[eay]\b|podpisali|zawar|wypowiedz|zakoncz/.test(q),
   'dokument:okresy': (q) => RULES.retencja(q),
 };
 /** These answer also where the question names a thing from the list above: "wniosek, sprzeciw", "w jakim czasie". */
@@ -199,15 +206,26 @@ const HEARS_ALL: ReadonlySet<Fact> = new Set([
 const PROOF =
   /\b(?:jaki\w*|co|ktor\w*) (?:\w+ ){0,3}dowod\w*|dowod\w* (?:\w+ ){0,3}(?:pokaz|przedstaw|udostepn)/;
 
-/** Sentences, and in each of them the parts between commas and before a second question. */
+/**
+ * Sentences, and in each of them the parts between commas and before a second question. "…, na których stoją dane"
+ * belongs to what stands before it. A part that leaves out what it is about ("i kiedy je usuwacie") is about
+ * the data that its sentence named, and "tam" is what the sentence before was about.
+ */
 function partsOf(text: string): string[] {
   const out: string[] = [];
-  for (const sentence of plain(text).split(/[?.!;]/)) {
+  let before = '';
+  for (const own of plain(text).split(/[?.!;]/)) {
+    const sentence = /\btam\b|\bw ni(?:m|ch|ej)\b/.test(own) ? `${before} ${own}` : own;
+    before = own;
     const parts = sentence.split(
-      /,|\b(?:oraz|razem z|a takze|w tym|lacznie z)\b|\b[ia] (?=(?:czy|jak|jaki\w*|kto|komu|kiedy|gdzie|co|ile|po co|w jak\w+)\b)/,
+      /,(?! *(?:na |w |z |do |o |od |dla |przez )?(?:ktor|zanim|gdy|jesli|jezeli|aby|ze ))|\b(?:oraz|razem z|a takze|w tym|lacznie z)\b|\b[ia] (?=(?:czy|jak|jaki\w*|kto|komu|kiedy|gdzie|co|ile|po co|w jak\w+)\b)/,
     );
+    const isAbout = DATA.test(sentence);
     // the whole sentence as well: a list of examples between commas would tear it apart
-    out.push(...(parts.length > 1 && !isForeign(sentence) ? [sentence] : []), ...parts);
+    out.push(
+      ...(parts.length > 1 && !isForeign(sentence) ? [sentence] : []),
+      ...parts.map((p) => (isAbout && !DATA.test(p) && REMOVED.test(p) ? `${p} dane` : p)),
+    );
   }
   return out.map((s) => s.replace(/,/g, ' ').replace(/\s+/g, ' ').trim()).filter((s) => s !== '');
 }
@@ -222,7 +240,5 @@ export function factsAsked(text: string): Fact[] {
     if (!foreign && PROOF.test(part) && !REMOVED.test(part) && !BREACH.test(part))
       out.add('mapa-danych').add('kontrola');
   }
-  // where nobody read the code, the systems that a deletion reaches still name who has the data
-  if (out.has('odbiorcy')) out.add('konfiguracja');
   return [...out];
 }
