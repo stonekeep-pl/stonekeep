@@ -3,6 +3,7 @@
  * refused here is never read.
  */
 import { DEFAULT_EXCLUDED_DIRS, MAX_FILE_BYTES } from '../../core/src/browser.ts';
+import { isDoctrineXmlPath, isEntityPath, isPhpMigrationPath } from './zamiast/czytniki.js';
 
 export const LIMITY = {
   plik: MAX_FILE_BYTES,
@@ -32,6 +33,16 @@ const ZRZUT = /\.(?:dump|bak|backup|sqlite3?|db|mdb|accdb|csv|tsv|xlsx?|ods|parq
 const O_SCHEMACIE =
   /(?:^|[/._-])(?:schemas?|schemat|openapi|swagger|api|apis|definitions?|models?|spec|specs|contracts?|dto)(?:[/._-]|$)/i;
 const ENCJA = /(?:^|\/)(?:entity|entities|encje|models?)\/[^/]+$|\.(?:entity|model)\.[cm]?ts$/i;
+/**
+ * Where a schema may lie that only the program reads: a migration or an entity in PHP, a mapping of
+ * Doctrine in XML, a schema of Drizzle. Such a file is opened so that the page can name it, with the
+ * marks of the program, as one it does not read. Refused as "code" it would look like a file without a schema.
+ */
+const DRIZZLE = /(?:^|\/)(?:db|database|drizzle|schemas?)\/[^/]+$|(?:^|\/)schema\.[cm]?ts$/i;
+const tylkoProgram = (sciezka) =>
+  /\.php$/i.test(sciezka)
+    ? isPhpMigrationPath(sciezka) || isEntityPath(sciezka)
+    : isDoctrineXmlPath(sciezka);
 
 /** @returns {string | null} why the file stays closed, or null when it may be read */
 export function powodOdmowy({ sciezka, rozmiar, wskazany }) {
@@ -50,10 +61,10 @@ export function powodOdmowy({ sciezka, rozmiar, wskazany }) {
   if (WLASNE.has(nazwa)) return sciezka === nazwa ? null : 'inne';
   if (/\.d\.[cm]?ts$/i.test(nazwa)) return 'kod';
   if (/\.[cm]?ts$/i.test(nazwa)) {
-    if (!ENCJA.test(sciezka)) return 'kod';
+    if (!ENCJA.test(sciezka) && !DRIZZLE.test(sciezka)) return 'kod';
   } else if (/\.(?:json|ya?ml)$/i.test(nazwa)) {
     if (!wskazany && !O_SCHEMACIE.test(sciezka)) return 'json';
-  } else if (!/\.(?:sql|prisma)$/i.test(nazwa)) {
+  } else if (!/\.(?:sql|prisma)$/i.test(nazwa) && !tylkoProgram(sciezka)) {
     return KOD.test(nazwa) ? 'kod' : 'inne';
   }
   if (rozmiar > LIMITY.plik) return 'duzy';

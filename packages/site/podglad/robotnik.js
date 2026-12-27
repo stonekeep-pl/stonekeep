@@ -11,6 +11,7 @@ import {
   powodPola,
   pytanie,
   tekstDlaProgramisty,
+  tylkoProgram,
 } from './wynik.js';
 import { poPolsku } from './zdania.js';
 import { napelnij } from './zamiast/fs.js';
@@ -26,6 +27,8 @@ const zadania = {
       if (blad?.name === 'StonekeepError') return { ustawienia: true };
       throw blad;
     }
+    // the program counts a file it read; a file the page only named was not read here
+    a.filesScanned -= tylkoProgram(a).length;
     const podsumowanie = {
       ...a,
       warnings: a.warnings.map(poPolsku),
@@ -34,6 +37,7 @@ const zadania = {
       pytania: a.toCheck.map((f) => ({ ...f, pytanie: pytanie(f) })),
       niewiadome: ileNiewiadomych(a),
       niesprawdzone: niesprawdzone(a, odmowy),
+      tylkoProgram: tylkoProgram(a),
     };
     if (a.nothingRead) return podsumowanie;
     return {

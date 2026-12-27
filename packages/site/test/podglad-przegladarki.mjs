@@ -65,6 +65,17 @@ const puste = zapisz('puste', { 'notatki.sql': 'SELECT 1;\n' });
 const bezDanych = zapisz('bez-danych', {
   'a.sql': 'CREATE TABLE ustawienia (klucz2 int, uwagi text);\n',
 });
+// schemas that the program reads and the page does not: named, never "no table" and never "nothing found"
+const LARAVEL =
+  "<?php\nuse Illuminate\\Support\\Facades\\Schema;\nreturn new class {\n  public function up(): void {\n    Schema::create('klienci', function ($table) {\n      $table->string('pesel', 11);\n    });\n  }\n};\n";
+const zProgramu = zapisz('z-programu', {
+  'db/001.sql': 'CREATE TABLE zamowienia (id int, adres_dostawy text);\n',
+  'database/migrations/2026_01_10_000000_create_klienci_table.php': LARAVEL,
+});
+const samProgram = zapisz('sam-program', {
+  'src/db/schema.ts':
+    "import { pgTable, text } from 'drizzle-orm/pg-core';\nexport const uczniowie = pgTable('uczniowie', { pesel: text('pesel') });\n",
+});
 const atak = zapisz('atak', {
   // without double quotes, which would end the name in SQL
   'a.sql': `CREATE TABLE "${XSS.replaceAll('"', '')}" (\n  "pesel" text,\n  "javascript:alert(1)" text\n);\n`,
@@ -506,6 +517,26 @@ for (const [nazwa, program] of Object.entries(PROGRAMY)) {
         h3.startsWith('Żadna nazwa') && (await b.js(caly)).includes('Czego nie sprawdzono'),
         h3,
       );
+      const h5 = await schemat(b, zProgramu);
+      const t5 = await b.js(caly);
+      sprawdz(
+        'a migration of Laravel beside SQL: the result names the file as one for the program',
+        h5.includes('nieodczytane miejsca: 1') &&
+          t5.includes('Są tu schematy, których ta strona nie czyta: 1.') &&
+          t5.includes(
+            'create_klienci_table.php: tego pliku ta strona nie czyta, czyta go program: stonekeep scan',
+          ),
+        h5,
+      );
+      if (skad === 'http') await b.zdjecie(`${nazwa}-z-programu-1440`);
+      const h6 = await schemat(b, samProgram);
+      sprawdz(
+        'a schema of Drizzle alone: not "no table"',
+        h6 === 'Nie ma wyniku: tych plików ta strona nie czyta' &&
+          (await b.js(caly)).includes('src/db/schema.ts: tego pliku ta strona nie czyta'),
+        h6,
+      );
+      if (skad === 'http') await b.zdjecie(`${nazwa}-sam-program-1440`);
       await schemat(b, atak);
       sprawdz(
         'names of tables stay text',

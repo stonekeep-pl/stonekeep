@@ -272,18 +272,36 @@ const czegoNie = (a) =>
       ),
   );
 
+/** Schemas among the files that the program reads and this page does not. Said above the result. */
+const tylkoProgram = (a) =>
+  a.tylkoProgram.length > 0 &&
+  el(
+    'div.uwaga.zle',
+    el('p', el('b', `Są tu schematy, których ta strona nie czyta: ${a.tylkoProgram.length}.`)),
+    el(
+      'p',
+      'Migracje i encje w PHP oraz schematy Drizzle czyta program: ',
+      el('code', 'stonekeep scan'),
+      '. Ich pól nie ma w wyniku, nazwy plików są niżej.',
+    ),
+  );
+
 function pokazPuste(gdzie, a) {
+  const t = a.tylkoProgram.length > 0;
   pokaz(
     gdzie,
-    'Nie ma wyniku: w tych plikach nie ma żadnej tabeli',
+    t
+      ? 'Nie ma wyniku: tych plików ta strona nie czyta'
+      : 'Nie ma wyniku: w tych plikach nie ma żadnej tabeli',
+    tylkoProgram(a),
     el(
       'div.uwaga',
-      el('p', 'To nie znaczy, że projekt nie ma danych osobowych. Nie było czego sprawdzić.'),
-      el(
+      el('p', `To nie znaczy, że projekt nie ma danych osobowych. ${t ? 'Ta strona niczego nie sprawdziła' : 'Nie było czego sprawdzić'}.`),
+      !t && el(
         'p',
         'Najczęstsze powody: zły folder, kopia danych zamiast opisu tabel albo format, którego ta strona nie zna, na przykład Django, Laravel, Rails lub Hibernate.',
       ),
-      el('p', 'Poproś programistę o sam schemat w pliku .sql i wskaż go tutaj.'),
+      !t && el('p', 'Poproś programistę o sam schemat w pliku .sql i wskaż go tutaj.'),
     ),
     czegoNie(a),
   );
@@ -394,6 +412,7 @@ function pokazWynik(gdzie, a) {
           'To nie znaczy, że ich tam nie ma. Program zna tylko nazwy pól. Przejrzyj listę niżej i zapytaj, co trafia do każdego z nich.',
         ),
       ),
+    tylkoProgram(a),
     a.incomplete.length > 0 &&
       el(
         'div.uwaga.zle',

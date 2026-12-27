@@ -1,6 +1,7 @@
 /** The result of an analysis as a file to pass on and as a text for a developer. No script, no links. */
 import { esc } from '../../connectors/src/report/escape.ts';
 import { because, what, why } from '../../cli/src/scan-text-pl.ts';
+import { TYLKO_PROGRAM } from './zamiast/czytniki.js';
 import { ODMOWY, WRAZLIWE, kategoria, poPolsku } from './zdania.js';
 
 const miejsce = (f) => `${f.location.file}:${f.location.line}`;
@@ -28,8 +29,28 @@ export function doDecyzji(a) {
 export const powodPola = (a, f) => (a.reasons[f.id] ? because(a.reasons[f.id]) : '');
 /** Why nobody but a person can say what is in the field. */
 export const pytanie = (f) => why[f.why] + (f.category ? ` (może: ${kategoria(f.category)})` : '');
-const nieodczytane = (a) =>
-  a.notChecked.map((n) => `${n.file}${n.line ? `, wiersz ${n.line}` : ''}: ${what(n)}`);
+/**
+ * Schemas the page does not carry a reader for: migrations and entities in PHP, mappings of Doctrine in
+ * XML, schemas of Drizzle. The program reads them, so they are neither "not supported" nor "nothing found".
+ */
+export const tylkoProgram = (a) => [
+  ...new Set(a.notChecked.filter((n) => n.what === TYLKO_PROGRAM).map((n) => n.file)),
+];
+const nieodczytane = (a) => {
+  const t = tylkoProgram(a);
+  return [
+    ...(t.length === 1
+      ? [`${t[0]}: tego pliku ta strona nie czyta, czyta go program: stonekeep scan`]
+      : t.length > 1
+        ? [
+            `Tych plików ta strona nie czyta, czyta je program: stonekeep scan (${t.length}): ${t.join(', ')}`,
+          ]
+        : []),
+    ...a.notChecked
+      .filter((n) => n.what !== TYLKO_PROGRAM)
+      .map((n) => `${n.file}${n.line ? `, wiersz ${n.line}` : ''}: ${what(n)}`),
+  ];
+};
 /** No result may be read as "all clear": what nobody could judge stands beside what was found. */
 export const ileNiewiadomych = (a) =>
   [

@@ -357,6 +357,153 @@ describe('the same result as the CLI', () => {
   });
 });
 
+/**
+ * Four kinds of schema that the program reads and the page does not carry a reader for. Beside each
+ * stands a table in SQL, which both read alike.
+ */
+const TYLKO_PROGRAM = {
+  'a migration of Laravel': {
+    'database/migrations/2026_01_10_000000_create_klienci_table.php':
+      "<?php\nuse Illuminate\\Database\\Migrations\\Migration;\nuse Illuminate\\Database\\Schema\\Blueprint;\nuse Illuminate\\Support\\Facades\\Schema;\n\nreturn new class extends Migration {\n    public function up(): void\n    {\n        Schema::create('klienci', function (Blueprint $table) {\n            $table->id();\n            $table->string('nazwisko');\n            $table->string('pesel', 11)->nullable();\n            $table->string('email');\n        });\n    }\n};\n",
+  },
+  'an entity of Doctrine in PHP': {
+    'src/Entity/Pacjent.php':
+      "<?php\nnamespace App\\Entity;\n\nuse Doctrine\\ORM\\Mapping as ORM;\n\n#[ORM\\Entity]\n#[ORM\\Table(name: 'pacjenci')]\nclass Pacjent\n{\n    #[ORM\\Id]\n    #[ORM\\Column]\n    private int $id;\n\n    #[ORM\\Column(length: 11)]\n    private string $pesel;\n\n    #[ORM\\Column(name: 'data_urodzenia', type: 'date')]\n    private \\DateTimeInterface $dataUrodzenia;\n\n    #[ORM\\Column(nullable: true)]\n    private ?string $diagnoza = null;\n}\n",
+  },
+  'a mapping of Doctrine in XML': {
+    'config/doctrine/Uczen.orm.xml':
+      '<?xml version="1.0" encoding="UTF-8"?>\n<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping">\n  <entity name="App\\Entity\\Uczen" table="uczniowie">\n    <id name="id" type="integer"/>\n    <field name="nazwisko" type="string"/>\n    <field name="pesel" type="string" length="11"/>\n    <field name="adresZamieszkania" column="adres_zamieszkania" type="string"/>\n  </entity>\n</doctrine-mapping>\n',
+    // the class the mapping describes: without it the program says that a parent is not known
+    'src/Entity/Uczen.php': '<?php\nnamespace App\\Entity;\n\nclass Uczen\n{\n    private int $id;\n}\n',
+  },
+  'a schema of Drizzle': {
+    'src/db/schema.ts':
+      "import { pgTable, serial, text, varchar } from 'drizzle-orm/pg-core';\n\nexport const opiekunowie = pgTable('opiekunowie', {\n  id: serial('id').primaryKey(),\n  nazwisko: text('nazwisko').notNull(),\n  telefon: varchar('telefon', { length: 20 }),\n  email: text('email'),\n});\n",
+  },
+};
+const ZWYKLY = { 'db/001.sql': 'CREATE TABLE zamowienia (id int, adres_dostawy text);\n' };
+const ZDANIE = 'tego pliku ta strona nie czyta, czyta go program: stonekeep scan';
+
+describe('a schema that only the program reads', () => {
+  for (const [nazwa, pliki] of Object.entries(TYLKO_PROGRAM)) {
+    const [plik] = Object.keys(pliki);
+    const nazwany = { file: plik, kind: 'form', what: 'read by the program only' };
+
+    it(`${nazwa}: the page names the file, and differs from the CLI by it alone`, async () => {
+      const dir = zapisz({ ...pliki, ...ZWYKLY });
+      const a = await schemat(wczytaj(dir));
+      const b = cli(dir);
+      const zPliku = b.fields.filter((f) => f.location.file === plik);
+      // the program reads the file: personal fields come out of it
+      assert.ok(zPliku.length >= 2, JSON.stringify(b.fields.map((f) => f.id)));
+      assert.deepEqual(
+        b.notChecked.filter((n) => n.file === plik),
+        [],
+      );
+      // the page has the rest unchanged, and for this file one named place in the stead of its fields
+      assert.deepEqual(
+        a.fields,
+        b.fields.filter((f) => f.location.file !== plik),
+      );
+      assert.deepEqual(
+        a.toCheck,
+        b.toCheck.filter((f) => f.location.file !== plik),
+      );
+      assert.deepEqual(a.notChecked, [...b.notChecked, nazwany]);
+      assert.deepEqual(a.incomplete, b.incomplete);
+      // the program read the file, the page did not, and does not count it as read
+      assert.equal(a.filesScanned, b.filesScanned - 1);
+      assert.deepEqual(a.tylkoProgram, [plik]);
+      assert.ok(a.niesprawdzone.includes(`${plik}: ${ZDANIE}`), a.niesprawdzone.join('\n'));
+      assert.match(a.niewiadome, /nieodczytane miejsca: 1/);
+      // the words for a form that nobody reads would be false here
+      assert.ok(!a.niesprawdzone.join('\n').includes('tej postaci Stonekeep nie czyta'));
+      assert.ok(a.plik.includes(ZDANIE) && a.tekst.includes(ZDANIE));
+    });
+
+    it(`${nazwa} alone: not "no schema", the file is named`, async () => {
+      const dir = zapisz(pliki);
+      const a = await schemat(wczytaj(dir));
+      const b = cli(dir);
+      assert.ok(b.fields.length >= 2);
+      assert.equal(a.nothingRead, true);
+      assert.equal(a.filesScanned, b.filesScanned - 1);
+      assert.deepEqual(a.fields, []);
+      assert.deepEqual(a.notChecked, [nazwany]);
+      assert.deepEqual(a.tylkoProgram, [plik]);
+      assert.ok(a.niesprawdzone.includes(`${plik}: ${ZDANIE}`));
+    });
+
+    it(`${nazwa}: the file is opened, not refused as code`, async () => {
+      const p = await zadanie('plan', {
+        pliki: [{ sciezka: plik, rozmiar: 10, wskazany: false }],
+      });
+      assert.deepEqual(p.czytaj, [0]);
+      assert.deepEqual(p.odmowy, []);
+    });
+  }
+
+  it('several such files stand in one sentence, each by its name', async () => {
+    const wszystko = Object.assign({}, ...Object.values(TYLKO_PROGRAM), ZWYKLY);
+    const a = await schemat(wczytaj(zapisz(wszystko)));
+    const nazwy = Object.values(TYLKO_PROGRAM).map((p) => Object.keys(p)[0]);
+    assert.deepEqual([...a.tylkoProgram].sort(), [...nazwy].sort());
+    const zdanie = a.niesprawdzone.find((x) =>
+      x.startsWith('Tych plików ta strona nie czyta, czyta je program: stonekeep scan (4): '),
+    );
+    assert.ok(zdanie, a.niesprawdzone.join('\n'));
+    for (const n of nazwy) assert.ok(zdanie.includes(n), n);
+    assert.deepEqual(
+      a.fields.map((f) => f.id),
+      ['zamowienia.adres_dostawy'],
+    );
+  });
+
+  it('a file of PHP, XML or TypeScript without such a schema is not named so', async () => {
+    const a = await schemat(
+      wczytaj(
+        zapisz({
+          ...ZWYKLY,
+          'src/Entity/Pomocnik.php': '<?php\nnamespace App\\Entity;\nclass Pomocnik { public string $email; }\n',
+          'database/migrations/readme.php': '<?php\nreturn [];\n',
+          'config/doctrine/inne.orm.xml': '<?xml version="1.0"?>\n<lista><pozycja/></lista>\n',
+          'src/db/schema.ts': 'export const wersja = 3;\n',
+        }),
+      ),
+    );
+    assert.deepEqual(a.tylkoProgram, []);
+    assert.ok(!a.niesprawdzone.join('\n').includes('ta strona nie czyta'));
+  });
+
+  it('tells a migration in PHP by the marks of the program', async () => {
+    const strona = await import('../podglad/zamiast/znaki-migracji.js');
+    const program = await import('../../core/dist/parsers/php-migrations.js');
+    const przyklady = join(repo, 'packages/core/test/schematy');
+    const proby = [
+      ...wszystkie(przyklady).map((n) => [n, readFileSync(join(przyklady, n), 'utf8')]),
+      ...Object.values(TYLKO_PROGRAM).flatMap((p) => Object.entries(p)),
+      ['database/migrations/a.php', '<?php class A { function up() {} }'],
+      ['database/Migration/A.PHP', '<?php class A { FUNCTION UP () {} }'],
+      ['src/a.php', '<?php class A { function up() {} }'],
+      ['src/a.php', '<?php Schema :: create ("x", fn () => 1);'],
+      ['src/a.php', '<?php $this->addSql("CREATE TABLE a (b int)");'],
+      ['src/a.php', '<?php DB :: unprepared ("x"); DB::select("y");'],
+      ['src/a.php', '<?php $this -> createTable ("x");'],
+      ['migrations/x/a.php', '<?php echo 1;'],
+      ['migrations/a.php.txt', '<?php function up() {}'],
+    ];
+    assert.ok(proby.length > 20, String(proby.length));
+    let tak = 0;
+    for (const [sciezka, tresc] of proby) {
+      assert.equal(strona.isPhpMigrationPath(sciezka), program.isPhpMigrationPath(sciezka), sciezka);
+      const znak = program.looksLikePhpMigration(tresc, sciezka);
+      assert.equal(strona.looksLikePhpMigration(tresc, sciezka), znak, sciezka);
+      tak += Number(znak);
+    }
+    assert.ok(tak >= 6 && tak < proby.length, String(tak));
+  });
+});
+
 describe('what a person is told', () => {
   const jeden = (sql, ...reszta) =>
     schemat(
@@ -493,7 +640,17 @@ describe('files that stay closed', () => {
       'schema.sql.gpg',
     ],
     archiwum: ['raport.zip', 'kopia.tar.gz', 'db.sql.gz', 'a.7z', 'b.rar', 'C.ZIP'],
-    kod: ['index.js', 'app.tsx', 'src/server.ts', 'typy.d.ts', 'm.py', 'db.php', 'strona.html'],
+    kod: [
+      'index.js',
+      'app.tsx',
+      'src/server.ts',
+      'typy.d.ts',
+      'm.py',
+      'db.php',
+      'app/Http/Controllers/KlientController.php',
+      'database/seeders/DatabaseSeeder.php',
+      'strona.html',
+    ],
     dane: ['klienci.csv', 'baza.sqlite', 'backup.bak', 'x.dump', 'lista.xlsx'],
     folder: ['node_modules/a/schema.sql', '.git/x.sql', 'dist/schema.prisma'],
     inne: ['README.md', 'Dockerfile', 'logo.png', 'apps/x/stonekeep.config.json'],

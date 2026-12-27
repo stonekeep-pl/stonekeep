@@ -62,6 +62,10 @@ const YAML_ZMIANY = {
   'nodes/Collection.js': 'clone addIn deleteIn getIn hasIn setIn',
   'doc/directives.js': 'clone toString',
   'nodes/YAMLSeq.js': 'delete set from',
+  'nodes/YAMLMap.js': 'from',
+  'nodes/Pair.js': 'clone toString',
+  'nodes/Node.js': 'clone',
+  'nodes/Alias.js': 'toString',
 };
 function zodBezNieuzywanych(tekst) {
   for (const n of ZOD_NIEUZYWANE) {
@@ -126,6 +130,11 @@ const zamienniki = {
       ),
       loader: 'ts',
     }));
+    // an error of zod as a tree or as lists: the messages here are made from its issues
+    b.onLoad({ filter: /[\\/]zod[\\/]v3[\\/]ZodError\.js$/ }, (a) => ({
+      contents: bezMetod(readFileSync(a.path, 'utf8'), ['format', 'assert', 'flatten'], 'ZodError'),
+      loader: 'js',
+    }));
     b.onLoad({ filter: /[\\/]zod[\\/]v3[\\/]types\.js$/ }, (a) => ({
       contents: zodBezNieuzywanych(readFileSync(a.path, 'utf8')),
       loader: 'js',
@@ -174,6 +183,10 @@ const zamienniki = {
     // the page takes no file that is too large to parse
     b.onResolve({ filter: /^\.\/parsers\/marks\.js$/ }, () => ({
       path: join(tu, 'zamiast/znaki.js'),
+    }));
+    // schemas that only the program reads: the page tells them and names them (zamiast/czytniki.js)
+    b.onResolve({ filter: /^\.\/parsers\/(?:php-migrations|doctrine|doctrine-xml|drizzle)\.js$/ }, () => ({
+      path: join(tu, 'zamiast/czytniki.js'),
     }));
     b.onResolve({ filter: /^@stonekeep\/core$/ }, () => ({ path: join(tu, 'zamiast/rdzen.js') }));
   },
