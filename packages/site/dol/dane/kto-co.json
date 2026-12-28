@@ -41,7 +41,7 @@
     "krok": "delete-plan",
     "opis": "plan, eksport i --apply na PGlite; delete-mysql: kod 2"
    },
-   "uwaga": "Usuwania i eksportu z wersji 0.9.0 nie uruchamiaj na danych, które są Ci potrzebne: poprawiamy je w następnej wersji. Skan i kontrola nie dotykają bazy."
+   "uwaga": "Usuwania i eksportu z wersji 0.9.0 proszę nie używać: mogą objąć dane innych osób, poprawka jest w następnej wersji. Skan i kontrola nie dotykają bazy."
   },
   {
    "id": "stripe",

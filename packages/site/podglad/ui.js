@@ -64,7 +64,7 @@ const pokazBlad = (gdzie, blad, ...reszta) =>
   pokaz(gdzie, 'Nie ma wyniku', trzyCzesci(BLEDY[blad]), ...reszta);
 
 function przycisk(tekst, robi, glowny = false) {
-  const b = el(glowny ? 'button.przycisk' : 'button.przycisk.drugi', tekst);
+  const b = el(glowny ? 'button.przycisk.glowny' : 'button.przycisk', tekst);
   b.type = 'button';
   b.addEventListener('click', robi);
   return b;
@@ -235,10 +235,10 @@ const sprawdzSam = (a) =>
   a.pytania.length > 0 &&
   el(
     'div',
-    el('h3', `Sprawdź sam: ${a.pytania.length}`),
+    el('h3', `Do sprawdzenia przez człowieka: ${a.pytania.length}`),
     el(
       'p',
-      'Nazwa tych pól nie rozstrzyga, co w nich jest. Nie liczą się jako znalezione i niczego nie blokują. Zapytaj programistę, co tam trafia.',
+      'Nazwa tych pól nie rozstrzyga, co w nich jest. Nie liczą się jako znalezione i niczego nie blokują. Proszę zapytać programistę, co tam trafia.',
     ),
     ...ucieta(a.pytania, (f) => [el('code', f.id), f.pytanie, miejsce(f)]),
   );
@@ -263,7 +263,7 @@ const czegoNie = (a) =>
         'details',
         el(
           'summary',
-          `Pozostałe pola, o które program nie pyta: ${a.others.length}. Ocenił je tylko po nazwie, więc przejrzyj je sam`,
+          `Pozostałe pola, o które program nie pyta: ${a.others.length}. Ocenił je tylko po nazwie, więc trzeba je przejrzeć`,
         ),
         prosta([
           ...a.others.slice(0, 500).map((x) => el('code', x)),
@@ -301,7 +301,7 @@ function pokazPuste(gdzie, a) {
         'p',
         'Najczęstsze powody: zły folder, kopia danych zamiast opisu tabel albo format, którego ta strona nie zna, na przykład dbt, walidator MongoDB, Rails lub Hibernate.',
       ),
-      !t && el('p', 'Poproś programistę o sam schemat w pliku .sql i wskaż go tutaj.'),
+      !t && el('p', 'Proszę poprosić programistę o sam schemat w pliku .sql i wskazać go tutaj.'),
     ),
     czegoNie(a),
   );
@@ -355,7 +355,7 @@ function przekazDalej(a) {
   const tekst = el('textarea', a.tekst);
   tekst.id = 's-tekst';
   tekst.readOnly = true;
-  const etykieta = el('label.pole', 'Wiadomość do programisty');
+  const etykieta = el('label.podpis', 'Wiadomość do programisty');
   etykieta.htmlFor = tekst.id;
   const kopiuj = przycisk('Kopiuj wiadomość', async () => {
     try {
@@ -364,16 +364,16 @@ function przekazDalej(a) {
       powiedz('Skopiowano wiadomość');
     } catch {
       tekst.select();
-      kopiuj.textContent = 'Zaznaczono: naciśnij Ctrl+C';
-      powiedz('Tekst jest zaznaczony. Naciśnij Ctrl+C.');
+      kopiuj.textContent = 'Zaznaczono: teraz Ctrl+C';
+      powiedz('Tekst jest zaznaczony: teraz Ctrl+C.');
     }
   });
   return el(
     'div',
-    el('h3', 'Przekaż dalej'),
+    el('h3', 'Przekazanie dalej'),
     el(
       'p',
-      'Plik z wynikiem otworzy każdy, w dowolnej przeglądarce. Są w nim nazwy pól i plików, bez danych klientów. Mapę zachowaj: wskazana razem ze schematem następnym razem pokaże, co się zmieniło.',
+      'Plik z wynikiem otworzy każdy, w dowolnej przeglądarce. Są w nim nazwy pól i plików, bez danych klientów. Mapę warto zachować: wskazana razem ze schematem następnym razem pokaże, co się zmieniło.',
     ),
     el(
       'div.rzad',
@@ -409,7 +409,7 @@ function pokazWynik(gdzie, a) {
         'div.uwaga',
         el(
           'p',
-          'To nie znaczy, że ich tam nie ma. Program zna tylko nazwy pól. Przejrzyj listę niżej i zapytaj, co trafia do każdego z nich.',
+          'To nie znaczy, że ich tam nie ma. Program zna tylko nazwy pól. Proszę przejrzeć listę niżej i zapytać, co trafia do każdego z nich.',
         ),
       ),
     tylkoProgram(a),
@@ -419,7 +419,7 @@ function pokazWynik(gdzie, a) {
         el('p', el('b', `Wynik jest niepełny. Nie odczytano: ${a.incomplete.length}.`)),
         el(
           'p',
-          'Nazwy tych plików są niżej, w części „Czego nie sprawdzono”. Poproś programistę o ich poprawienie.',
+          'Nazwy tych plików są niżej, w części „Czego nie sprawdzono”. Poprawi je programista.',
         ),
       ),
     zmianyJako(a.changes),
@@ -429,7 +429,7 @@ function pokazWynik(gdzie, a) {
         el('h3', `Wymaga decyzji: ${a.decyzje.length}`),
         el(
           'p',
-          'Przy każdym z tych pól ustalcie: po co je zbieracie, kto za nie odpowiada i czy można z niego zrezygnować.',
+          'Przy każdym z tych pól trzeba ustalić: po co się je zbiera, kto za nie odpowiada i czy można z niego zrezygnować.',
         ),
         ...ucieta(a.decyzje, (f) => wierszPola(a, f, f.nowe)),
       ),
@@ -460,7 +460,7 @@ const STATUS = {
 const odmowa = (gdzie, klucz, sciezki = []) =>
   pokaz(
     gdzie,
-    'Tego raportu nie pokazujemy',
+    'Tego raportu nie można pokazać',
     trzyCzesci(RAPORT[klucz]),
     sciezki.length > 0 && prosta(sciezki.slice(0, 20).map((x) => el('code', x))),
   );
@@ -546,7 +546,7 @@ function trescZmiany(r) {
           prosta(pytania.map((o) => el('span', `${o.text}. `, el('b', o.question)))),
         el(
           'p',
-          'Odpowiedz osobie, która przysłała raport. Programista zapisze odpowiedź, a następny raport ją pokaże. Samo otwarcie raportu nie jest zgodą.',
+          'Odpowiedź proszę wysłać osobie, która przysłała raport. Programista ją zapisze, a następny raport ją pokaże. Samo otwarcie raportu nie jest zgodą.',
         ),
       ),
     gotowe.length > 0 &&
@@ -561,7 +561,7 @@ function trescZmiany(r) {
         el('h3', `Zniknęły z projektu: ${r.removed.length}`),
         el(
           'p',
-          'To nie znaczy, że usunięto dane zapisane wcześniej: zapytaj, co się z nimi stało.',
+          'To nie znaczy, że usunięto dane zapisane wcześniej: trzeba zapytać, co się z nimi stało.',
         ),
         lista(r.removed.map((f) => wiersz(f, '', false))),
       ),
@@ -569,7 +569,7 @@ function trescZmiany(r) {
     r.toCheck.total > 0 &&
       el(
         'div',
-        el('h3', `Sprawdź sam: ${r.toCheck.total}`),
+        el('h3', `Do sprawdzenia przez człowieka: ${r.toCheck.total}`),
         el(
           'p',
           'Nazwa tych pól nie rozstrzyga, co w nich jest. Lista obejmuje cały projekt, nie tylko tę zmianę, i niczego nie blokuje.',
@@ -644,7 +644,7 @@ function trescRaportu(r) {
     el('h3', 'Czego nie sprawdzono'),
     r.scope.notChecked.length > 0
       ? prosta(r.scope.notChecked)
-      : el('p', 'Raport niczego tu nie wymienia. Zapytaj nadawcę.'),
+      : el('p', 'Raport niczego tu nie wymienia. Proszę zapytać nadawcę.'),
   );
 }
 
@@ -657,7 +657,7 @@ const innaStrona = (w) =>
     el('p', el('b', 'Strona HTML z tego folderu nie odpowiada danym raportu.')),
     el(
       'p',
-      'Mogła ją przygotować inna wersja programu albo ktoś ją zmienił. Czytaj raport tutaj, nie w tamtym pliku.',
+      'Mogła ją przygotować inna wersja programu albo ktoś ją zmienił. Raport proszę czytać tutaj, nie w tamtym pliku.',
     ),
   );
 
@@ -665,7 +665,7 @@ function pokazZmieniony(gdzie, w) {
   const mimo = przycisk('Pokaż mimo to', () => {
     const uwaga = el(
       'div.uwaga.zle',
-      el('p', el('b', 'Poniższa treść mogła zostać zmieniona. Nie opieraj na niej decyzji.')),
+      el('p', el('b', 'Poniższa treść mogła zostać zmieniona. Proszę nie opierać na niej decyzji.')),
     );
     uwaga.tabIndex = -1;
     mimo.parentElement.replaceWith(uwaga, tresc(w.raport));
@@ -679,9 +679,9 @@ function pokazZmieniony(gdzie, w) {
       co: w.zSuma
         ? 'Raport nie zgadza się z podaną sumą albo ze spisem swoich plików.'
         : 'Pliki nie zgadzają się ze spisem zrobionym razem z raportem.',
-      stan: 'Twoich plików nie zmieniono.',
+      stan: 'Państwa plików nie zmieniono.',
       dalej:
-        'Nie opieraj na nim decyzji. Poproś nadawcę o oryginalny folder i osobno o sumę kontrolną.',
+        'Proszę nie opierać na nim decyzji i poprosić nadawcę o oryginalny folder i osobno o sumę kontrolną.',
     }),
     prosta(
       w.problemy.map((p) =>
@@ -701,7 +701,7 @@ function pokazZgodny(gdzie, w) {
       'p',
       w.zSuma
         ? 'Zgadza się z podaną sumą. Ma to znaczenie, jeśli suma przyszła osobno, nie razem z folderem.'
-        : 'Nie wiadomo jednak, kto go przygotował i czy ktoś nie podmienił całości. Poproś nadawcę o sumę kontrolną i wpisz ją wyżej.',
+        : 'Nie wiadomo jednak, kto go przygotował i czy ktoś nie podmienił całości. Można poprosić nadawcę o sumę kontrolną i wpisać ją wyżej.',
     ),
     innaStrona(w),
     tresc(w.raport),
@@ -731,12 +731,6 @@ function wybierz(skupienie) {
   }
   if (skupienie) $(`${teraz}-h`).focus();
 }
-const menu = $('menu');
-addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape' || !menu.open) return;
-  menu.open = false;
-  menu.firstElementChild.focus();
-});
 addEventListener('hashchange', () => wybierz(true));
 wybierz(false);
 

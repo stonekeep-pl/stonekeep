@@ -1,8 +1,7 @@
 // Przykładowy raport: Sklep Wisła. Funkcja czysta: JSON raportu dla klienta (przyklad/raport/raport-dla-klienta.json)
 // na wejściu, gotowy szablon HTML na wyjściu (render.mjs wypełnia {{...}} i <!--if:...-->). Żadna liczba ani data
 // nie jest wpisana ręcznie: liczby i terminy pochodzą z JSON-a, a zgodność sum jest sprawdzana (wyjątek przy rozjeździe).
-import { esc, glowa, naglowek, stopka, styl } from './wspolne.mjs';
-import { fuga, spoina, znakOtwarta } from './kamien.mjs';
+import { esc, glowa, naglowek, okruchy, stopka, styl } from './wspolne.mjs';
 
 const MIESIACE = [
   'stycznia',
@@ -125,118 +124,120 @@ export function raportPrzykladowy(j, k) {
   const cap = (x) => x[0].toUpperCase() + x.slice(1);
 
   // jeden powód -> osoba -> krok -> termin (osoby i terminy z JSON-a, zadania grupowane po właścicielu i dacie)
-  const wiersze = P.map((g, n) => {
+  const wiersze = P.map((g) => {
     const m = new Map();
     g.zadania.forEach((t) => {
-      const k = `${t.owner}|${t.due}`;
-      m.set(k, [...(m.get(k) ?? []), t]);
+      const klucz = `${t.owner}|${t.due}`;
+      m.set(klucz, [...(m.get(klucz) ?? []), t]);
     });
-    const linie = [...m]
-      .map(([k, ts]) => {
-        const [owner, due] = k.split('|');
-        return `<li><b class="o">${esc(cap(owner))}</b><span class="k">${esc([...new Set(ts.map((t) => krok(t.text)))].join(', '))}</span><span class="d">do ${esc(data(due))}</span></li>`;
-      })
-      .join('');
-    return `<li class="w"><p class="dlaczego"><span class="n">${n + 1}</span>${esc(g.zdanie)}</p><ul class="kroki">${linie}</ul>
-      <details class="pelne"><summary>Pełne brzmienie (${zad(g.zadania.length)})</summary><ul>${g.zadania.map((t) => `<li>${esc(t.text.replace(/^Sprawa: /, ''))}</li>`).join('')}</ul></details>${fuga(n)}</li>`;
-  }).join('');
+    const linie = [...m].map(([klucz, ts]) => {
+      const [owner, due] = klucz.split('|');
+      return `<td data-e="Kto">${esc(cap(owner))}</td><td data-e="Krok">${esc([...new Set(ts.map((t) => krok(t.text)))].join(', '))}</td><td data-e="Do kiedy">do ${esc(data(due))}</td>`;
+    });
+    const pelne = `<details class="pelne"><summary>Pełne brzmienie (${zad(g.zadania.length)})</summary><ul>${g.zadania.map((t) => `<li>${esc(t.text.replace(/^Sprawa: /, ''))}</li>`).join('')}</ul></details>`;
+    return `<tbody>${linie
+      .map((l, i) => `<tr>${i === 0 ? `<th scope="rowgroup" rowspan="${linie.length}">${esc(g.zdanie)}${pelne}</th>` : ''}${l}</tr>`)
+      .join('\n')}</tbody>`;
+  }).join('\n');
 
-  // jedno pole bez wpisu: tylko przy nim spoina jest otwarta i wpuszcza światło, pola z wpisem leżą równo
+  // pole bez wpisu stoi pierwsze; pola z wpisem to zwykłe wiersze, pod nimi prawdziwy wynik polecenia
   const pola = k.pola
-    .map((p) =>
-      p.brak
-        ? `<li class="w zle"><p class="pole-w"><b>${p.co}</b><code>${esc(p.pole)}</code><strong class="brak">${p.napis}</strong></p>
-      <pre tabindex="0" aria-label="Wynik polecenia check"><span class="cicho">$ ${esc(k.polecenie)}</span>
-${k.linie.map(wiersz).join('\n')}
-<span class="cicho">kod wyjścia ${k.kod}</span></pre>${fuga(0)}</li>`
-        : `<li><p class="pole-w"><b>${p.co}</b><code>${esc(p.pole)}</code><span>${p.napis}</span></p></li>`,
+    .map(
+      (p) =>
+        `<tr${p.brak ? ' class="zle"' : ''}><th scope="row">${p.co.replace('e-mail', '<span class="nb">e-mail</span>')}</th><td><code>${esc(p.pole)}</code></td><td>${p.brak ? `<strong class="brak">${p.napis}</strong>` : p.napis}</td></tr>`,
     )
-    .join('');
+    .join('\n');
+  const pozycje = (a, dopisz = () => '') =>
+    poSys(a)
+      .map(
+        ([s, x]) =>
+          `<tbody><tr class="g"><th colspan="2" scope="rowgroup">${esc(s)}</th></tr>${x.map((i) => `<tr><th scope="row">${esc(i.label)}</th><td>${esc(i.text)}${dopisz(i)}</td></tr>`).join('')}</tbody>`,
+      )
+      .join('\n');
 
   return `${glowa({
-    tytul: 'Przykładowy raport: jedno pole bez wpisu w mapie',
-    opis: 'Przykład do nauki na wymyślonym projekcie: kontrola znalazła pole bez wpisu w mapie danych. Drugi przykład: wniosek o usunięcie danych, który czeka na decyzje ludzi.',
+    tytul: 'Przykładowy raport o danych osobowych w projekcie · Stonekeep',
+    opis: 'Wymyślony sklep: jedno pole bez wpisu w mapie danych i wniosek o usunięcie, który czeka na decyzje ludzi. Tu widać, co jest w raporcie.',
     sciezka: 'raport-przykladowy.html',
   })}${styl('raport')}
-    <link rel="stylesheet" href="plyta.css" />
-    <script src="skrypty/plyta-vt.js" blocking="render"></script>
-    <script type="module" src="skrypty/plyta.js"></script>
-  </head>
+</head>
 <body>
-${naglowek('raport')}
+${naglowek()}
 <main id="tresc">
-  <div class="sprawa"><i class="bok-l" aria-hidden="true"></i><i class="bok-p" aria-hidden="true"></i>
-  <div class="kontrola">
-  <section class="hero pierwszy" aria-labelledby="k1-h">
-    <h1 id="k1-h"><span class="sklep">Przykładowy raport z kontroli, na wymyślonym projekcie</span><span class="otwarta">Jedno pole bez wpisu w mapie</span></h1>
-    <p class="wstep">Tak wygląda porównanie schematu z kodu z mapą danych.</p>
-    <!--if:release.pending--><p class="uczciwie">Wersja {{release.current}} pokazuje wynik w terminalu, czyli w oknie poleceń.</p><!--/if:release.pending-->
-    <ul class="pola">${pola}</ul>
-    <p class="dalej-1"><a class="przycisk" href="sprawdz-projekt.html" data-cta="raport-kontrola-sprawdz">Sprawdź swój projekt</a></p>
-  </section>
-  <div class="drugi"><h2 id="drugi-h">Drugi przykład: wniosek o&nbsp;usunięcie danych</h2></div>
-  </div>
-  <section class="hero" aria-labelledby="r-h">
-    <p class="kicker">Przykład do nauki: wymyślony sklep, atrapy usług</p>
-    <h2 id="r-h"><span class="sklep">Przykładowy raport: ${esc(j.client)}</span><span class="otwarta">${znakOtwarta}Sprawa otwarta</span></h2>
-    <p class="wstep"><span>Wniosek o usunięcie danych. ${zad(j.openCount)} czeka<span class="stan-m">, raport z ${esc(data(j.createdOn))}</span>.</span></p>
-    <!--if:release.pending--><p class="uczciwie">Taki raport będzie <b>w następnej wersji</b>. Wersja {{release.current}} z npm pokazuje plan i wynik w terminalu i zgłasza kroki ręczne.</p><!--/if:release.pending-->
-  </section>
-
-  <section class="rzedy" aria-labelledby="dl-h">
-    <h2 id="dl-h">Dlaczego otwarta, kto robi krok i do kiedy</h2>
-    <p class="mala">Termin przy każdym kroku to ostatni dzień na odpowiedź osobie. Wszystkie ${zad(j.openCount)} ${/zadania$/.test(zad(j.openCount)) ? 'są' : 'jest'} w tych czterech wierszach.</p>
-    <ol>${wiersze}</ol>
-  </section>
-
-  <i class="blok" aria-hidden="true"><i></i><i></i><i></i><i></i></i>
-  <section class="dwie" aria-labelledby="zrobiono-h">
-      <div class="zrobiono">
-        <h2 id="zrobiono-h">Co zrobiono</h2>
-        <div class="pozycje">${poSys(done)
-          .map(
-            ([s, a]) =>
-              `<div><h3>${esc(s)}</h3><ul>${a.map((i) => `<li>${spoina(false)}<b>${esc(i.label)}</b><span>${esc(i.text)}</span></li>`).join('')}</ul></div>`,
-          )
-          .join('')}</div>
-      </div>
-      <div class="zostalo">
-        <h2 id="zostalo-h">Co zostało i dlaczego</h2>
-        <div class="pozycje">${poSys([...kept, ...todo])
-          .map(
-            ([s, a]) =>
-              `<div><h3>${esc(s)}</h3><ul>${a
-                .map((i) => {
-                  const d = i.status === 'kept' ? decyzja(i) : null;
-                  return `<li>${d ? '' : spoina(true)}<b>${esc(i.label)}</b><span>${esc(i.text)}${d ? ` Decyzja: ${esc(d.by)}, ${esc(data(d.on))}.` : ''}</span></li>`;
-                })
-                .join('')}</ul></div>`,
-          )
-          .join('')}</div>
-      </div>
+  <section class="czesc otwarcie" aria-labelledby="k1-h">
+    <div class="zdanie">
+      ${okruchy('Przykładowy raport')}
+      <h1 id="k1-h">Jedno pole bez wpisu w mapie</h1>
+      <p class="lead">Przykładowy raport z kontroli, na wymyślonym projekcie</p>
+      <p>Tak wygląda porównanie schematu z kodu z mapą danych.</p>
+      <p class="przyciski"><a class="przycisk glowny" href="sprawdz-projekt.html" data-cta="raport-kontrola-sprawdz">Sprawdź swój projekt</a></p>
+      <!--if:release.pending--><p class="mala">Wersja {{release.current}} pokazuje wynik w terminalu, czyli w oknie poleceń.</p><!--/if:release.pending-->
+    </div>
+    <div class="obok">
+      <table class="t pola">
+        <caption class="sr">Pola z danymi osobowymi w kodzie i ich wpis w mapie danych</caption>
+        <thead><tr><th scope="col">Dane</th><th scope="col">Pole</th><th scope="col">Mapa danych</th></tr></thead>
+        <tbody>
+${pola}
+        </tbody>
+      </table>
+      <pre class="zapisek" tabindex="0" aria-label="Wynik polecenia check"><span class="cicho">$ ${esc(k.polecenie)}</span>
+${k.linie.map(wiersz).join('\n')}
+<span class="cicho">kod wyjścia ${k.kod}</span></pre>
+    </div>
   </section>
 
-  <section class="niesprawdzono" aria-labelledby="nie-h">
-    <h2 id="nie-h">Czego nie sprawdzono</h2>
-    <ul>${j.scope.notChecked.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
-    <p class="p mala" style="margin-top:1rem">Sprawdzono: ${esc(lista(j.scope.checked))}.</p>
-    <p class="linki">
-      <a href="zalacznik-techniczny.html" data-cta="raport-zalacznik">Załącznik techniczny</a>
-      <a href="przyklad/index.html" data-cta="raport-historia">Cała historia sprawy</a>
-    </p>
+  <section class="czesc szara" aria-labelledby="drugi-h">
+    <div class="zdanie">
+      <h2 id="drugi-h">Drugi przykład: wniosek o&nbsp;usunięcie danych</h2>
+      <p>Przykład do nauki: wymyślony sklep, atrapy usług</p>
+      <!--if:release.pending--><p class="mala">Taki raport będzie <b>w następnej wersji</b>. Wersja {{release.current}} z npm pokazuje plan i wynik w terminalu i zgłasza kroki ręczne.</p><!--/if:release.pending-->
+      <p class="przyciski"><a class="przycisk" href="raport-dla-klienta.html" data-cta="raport-pelny-gora">Pełny raport dla klienta</a></p>
+    </div>
+    <div class="kartka sprawa">
+      <h3>Przykładowy raport: ${esc(j.client)}</h3>
+      <p class="gdzie czeka"><b>Sprawa otwarta.</b> Wniosek o usunięcie danych. ${zad(j.openCount)} czeka, raport z ${esc(data(j.createdOn))}.</p>
+      <h3 id="dl-h">Dlaczego otwarta, kto robi krok i do kiedy</h3>
+      <p class="mala">Termin przy każdym kroku to ostatni dzień na odpowiedź osobie. Wszystkie ${zad(j.openCount)} ${/zadania$/.test(zad(j.openCount)) ? 'są' : 'jest'} w tych czterech wierszach.</p>
+      <table class="t slowa czemu" aria-labelledby="dl-h">
+        <thead><tr><th scope="col">Dlaczego otwarta</th><th scope="col">Kto</th><th scope="col">Krok</th><th scope="col">Do kiedy</th></tr></thead>
+${wiersze}
+      </table>
+    </div>
   </section>
 
-  <section class="koniec" aria-labelledby="k-h">
-    <div>
-      <h2 id="k-h">Co dalej?</h2>
-      <p class="p">Przeczytaj cały raport z tego przykładu. Albo sprawdź swój sklep: jedno polecenie pokaże pola, które wyglądają na dane osobowe, i niczego nie zmieni w projekcie.</p>
-      <p class="plyta">
-        <a href="raport-dla-klienta.html" data-cta="raport-pelny">Pełny raport dla klienta</a>
-        <a href="sprawdz-projekt.html" data-cta="raport-sprawdz">Sprawdź swój projekt</a>
+  <section class="czesc" aria-labelledby="zrobiono-h">
+    <div class="zdanie"><h2 id="zrobiono-h">Co zrobiono</h2></div>
+    <table class="t pozycje" aria-labelledby="zrobiono-h">${pozycje(done)}</table>
+  </section>
+  <section class="czesc" aria-labelledby="zostalo-h">
+    <div class="zdanie"><h2 id="zostalo-h">Co zostało i dlaczego</h2></div>
+    <table class="t pozycje" aria-labelledby="zostalo-h">${pozycje([...kept, ...todo], (i) => {
+      const d = i.status === 'kept' ? decyzja(i) : null;
+      return d ? ` Decyzja: ${esc(d.by)}, ${esc(data(d.on))}.` : '';
+    })}</table>
+  </section>
+  <section class="czesc" aria-labelledby="nie-h">
+    <div class="zdanie">
+      <h2 id="nie-h">Czego nie sprawdzono</h2>
+      <p class="mala">Sprawdzono: ${esc(lista(j.scope.checked))}.</p>
+    </div>
+    <ul class="spis">${j.scope.notChecked.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+  </section>
+  <section class="czesc szara" aria-labelledby="k-h">
+    <div class="zdanie"><h2 id="k-h">Co dalej?</h2></div>
+    <div class="obok">
+      <p>Można przeczytać cały raport z tego przykładu. Albo sprawdzić własny sklep: jedno polecenie pokaże pola, które wyglądają na dane osobowe, i niczego nie zmieni w projekcie.</p>
+      <p class="przyciski">
+        <a class="przycisk glowny" href="raport-dla-klienta.html" data-cta="raport-pelny">Pełny raport dla klienta</a>
+        <a class="przycisk" href="sprawdz-projekt.html" data-cta="raport-sprawdz">Sprawdź swój projekt</a>
+      </p>
+      <p>
+        <a href="zalacznik-techniczny.html" data-cta="raport-zalacznik">Załącznik techniczny</a> ·
+        <a href="przyklad/index.html" data-cta="raport-historia">Cała historia sprawy</a>
       </p>
     </div>
   </section>
-  </div>
 </main>
 ${stopka()}
 </body>

@@ -36,7 +36,8 @@ createServer((req, res) => {
   }
   const type = types[extname(file)] ?? 'application/octet-stream';
   res.writeHead(200, { 'content-type': type });
-  if (extname(file) === '.html')
+  // podglad.html is finished: its policy names the sum of its script, so not a letter may change (build.mjs copies it too)
+  if (extname(file) === '.html' && page !== 'podglad.html')
     return res.end(render(takePictures(root, readFileSync(file, 'utf8')), loadConfig(root)));
   if (extname(file) === '.css') return res.end(takePictures(root, readFileSync(file, 'utf8')));
   createReadStream(file).pipe(res);

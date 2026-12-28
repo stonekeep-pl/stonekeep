@@ -1977,7 +1977,7 @@
           "Bez --apply nic się nie zmienia.",
           "Nie wypisuje klucza osoby: w wyjściu stoi „key not shown”."
         ],
-        "uwaga": "Usuwania i eksportu z wersji 0.9.0 nie uruchamiaj na danych, które są Ci potrzebne: poprawiamy je w następnej wersji. Skan i kontrola nie dotykają bazy.",
+        "uwaga": "Usuwania i eksportu z wersji 0.9.0 proszę nie używać: mogą objąć dane innych osób, poprawka jest w następnej wersji. Skan i kontrola nie dotykają bazy.",
         "kody": [
           {
             "kod": 0,

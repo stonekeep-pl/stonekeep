@@ -8,62 +8,40 @@
       name="description"
       content="Przetestowałeś Stonekeep? Powiedz nam, co działa, a czego brakuje. Opinię możesz wysłać bez imienia i e-maila, zajmuje to dwie minuty."
     />
-    <meta name="theme-color" content="#ece8df" />
-    <meta property="og:type" content="website" />
-    <meta property="og:locale" content="pl_PL" />
-    <meta property="og:site_name" content="Stonekeep" />
     <meta property="og:title" content="Twoja opinia · Stonekeep" />
     <meta
       property="og:description"
       content="Przetestowałeś Stonekeep? Powiedz nam, co działa, a czego brakuje."
     />
-    <!--if:siteUrl-->
-    <link rel="canonical" href="{{siteUrl}}/opinia.html" />
-    <meta property="og:url" content="{{siteUrl}}/opinia.html" />
-    <meta property="og:image" content="{{siteUrl}}/og-przekroj.png" />
-    <!--/if:siteUrl-->
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <link rel="icon" href="znak.svg" type="image/svg+xml" />
-    <link rel="icon" href="znak-192.png" type="image/png" sizes="192x192" />
-    <link rel="apple-touch-icon" href="znak-180.png" />
-    <link rel="manifest" href="znak.webmanifest" />
-    <link
-      rel="preload"
-      href="fonts/jost-latin-wght-normal.woff2"
-      as="font"
-      type="font/woff2"
-      crossorigin
-    />
+    <meta name="robots" content="noindex" />
+    <!--strony:znaki-->
     <!--strony:styl-->
   </head>
-  <body class="kontakt">
+  <body>
     <!--strony:naglowek-->
     <main id="tresc">
-      <div class="rama uklad">
-        <section class="wstep" aria-labelledby="o-h">
-          <p class="kicker">Wersja testowa · Twoja opinia</p>
+      <div class="czesc otwarcie">
+        <section class="zdanie" aria-labelledby="o-h">
+          <!--strony:okruchy:Opinia-->
           <h1 id="o-h">Co działa, a&nbsp;co trzeba poprawić?</h1>
           <p class="lead">
-            Dopiero zbieramy pierwsze opinie, więc każda ma realny wpływ na to, co zbudujemy dalej.
+            To pierwsze opinie, więc każda ma realny wpływ na to, co zbuduję dalej.
             Zajmie to około dwóch minut.
           </p>
           <p class="p">
-            Imię i&nbsp;adres e-mail podajesz dobrowolnie. Bez nich nie wiemy, od kogo jest opinia, i nie możemy odpisać.
+            Imię i&nbsp;adres e-mail podają Państwo dobrowolnie. Bez nich nie wiem, od kogo jest opinia, i nie mogę odpisać.
           </p>
           <p class="mala">
-            Wolisz napisać wprost?<!--if:contactEmail-->
+            Można też napisać wprost:<!--if:contactEmail-->
             <a href="mailto:{{contactEmail}}">{{contactEmail}}</a><!--/if:contactEmail-->.
           </p>
         </section>
 
-        <section class="panel" aria-labelledby="o-f">
+        <section class="kartka formularz" aria-labelledby="o-f">
           <h2 id="o-f" class="sr">Formularz opinii</h2>
           <p class="bez-js mala">
-            Ten formularz działa bez JavaScript tylko przez Twój program pocztowy: przycisk otworzy
-            gotową wiadomość do <a href="mailto:{{contactEmail}}">{{contactEmail}}</a>. Nic nie
-            wychodzi z tej strony, dopóki sam jej nie wyślesz.
+            Bez JavaScriptu ten formularz działa tylko przez Państwa program pocztowy: przycisk otworzy
+            gotową wiadomość do <a href="mailto:{{contactEmail}}">{{contactEmail}}</a>. Nic nie wyjdzie z tej strony, dopóki sami jej Państwo nie wyślą.
           </p>
           <form
             class="form"
@@ -73,8 +51,8 @@
             enctype="text/plain"
             aria-describedby="msg"
           >
-            <fieldset class="field" aria-describedby="e-rating">
-              <legend><span class="num">01</span> Jak oceniasz Stonekeep?</legend>
+            <fieldset class="pole" aria-describedby="e-rating">
+              <legend><span class="num">1.</span> Jak oceniają Państwo Stonekeep?</legend>
               <div class="stars" id="stars">
                 <input type="radio" name="rating" id="r1" value="1" /><label for="r1" title="1 z 5"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" /></svg><span class="sr">1 z 5</span></label>
                 <input type="radio" name="rating" id="r2" value="2" /><label for="r2" title="2 z 5"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" /></svg><span class="sr">2 z 5</span></label>
@@ -85,8 +63,8 @@
               <div class="scale" aria-hidden="true"><span>Słabo</span><span>Świetnie</span></div>
               <p class="err" id="e-rating" hidden></p>
             </fieldset>
-            <fieldset class="field">
-              <legend><span class="num">02</span> Co przetestowałeś? <small>(opcjonalnie)</small></legend>
+            <fieldset class="pole">
+              <legend><span class="num">2.</span> Co Państwo przetestowali? <small>(opcjonalnie)</small></legend>
               <div class="chips" id="tried">
                 <label><input type="checkbox" value="init" /><span><code>init</code></span></label>
                 <label><input type="checkbox" value="scan" /><span><code>scan</code></span></label>
@@ -98,46 +76,44 @@
                 <label><input type="checkbox" value="konsola i API" /><span>Konsola i API</span></label>
               </div>
             </fieldset>
-            <div class="field">
+            <div class="pole">
               <label for="env">Środowisko <small>(opcjonalnie)</small></label>
               <input id="env" name="env" type="text" maxlength="200" placeholder="np. Node 22, Windows 11" />
             </div>
-            <div class="field">
-              <label for="worked"><span class="num">03</span> Co działa dobrze? <small>(opcjonalnie)</small></label>
+            <div class="pole">
+              <label for="worked"><span class="num">3.</span> Co działa dobrze? <small>(opcjonalnie)</small></label>
               <textarea id="worked" name="worked" rows="4" maxlength="1200" aria-describedby="c-worked"></textarea>
               <p class="count" id="c-worked" data-for="worked">0 / 1200</p>
             </div>
-            <div class="field">
-              <label for="missing"><span class="num">04</span> Czego zabrakło lub co było niejasne? <small>(opcjonalnie)</small></label>
+            <div class="pole">
+              <label for="missing"><span class="num">4.</span> Czego zabrakło lub co było niejasne? <small>(opcjonalnie)</small></label>
               <textarea id="missing" name="missing" rows="4" maxlength="1200" aria-describedby="c-missing"></textarea>
               <p class="count" id="c-missing" data-for="missing">0 / 1200</p>
             </div>
-            <fieldset class="field">
-              <legend><span class="num">05</span> Chcesz, żebyśmy odpisali? <small>(opcjonalnie)</small></legend>
-              <div class="field">
+            <fieldset class="pole">
+              <legend><span class="num">5.</span> Czy mam odpisać? <small>(opcjonalnie)</small></legend>
+              <div class="pole">
                 <label for="f-name">Imię</label>
                 <input id="f-name" name="name" type="text" maxlength="120" autocomplete="name" />
               </div>
-              <div class="field">
+              <div class="pole">
                 <label for="f-email">E-mail</label>
                 <input id="f-email" name="email" type="email" maxlength="200" autocomplete="email" aria-describedby="e-email" />
                 <p class="err" id="e-email" hidden></p>
               </div>
             </fieldset>
             <div class="hp" aria-hidden="true">
-              <label for="f-hp">Nie wypełniaj tego pola</label>
+              <label for="f-hp">Proszę nie wypełniać tego pola</label>
               <input id="f-hp" name="website" tabindex="-1" autocomplete="off" />
             </div>
-            <div class="field zgoda">
-              <label class="consent" for="f-consent">
+            <div class="pole">
+              <label class="zgoda" for="f-consent">
                 <input id="f-consent" type="checkbox" aria-describedby="e-consent" />
                 <span>
                   Zgadzam się, aby administrator<!--if:company.name--> ({{company.name}}<!--if:company.address-->,
                   {{company.address}}<!--/if:company.address-->)<!--/if:company.name-->
                   odpisał na ten adres e-mail. Dane posłużą wyłącznie do odpowiedzi na opinię
-                  (art.&nbsp;6&nbsp;ust.&nbsp;1 lit.&nbsp;a&nbsp;RODO) i&nbsp;usuniemy je po
-                  zakończeniu kontaktu. Zgodę możesz cofnąć w&nbsp;każdej chwili. Zgoda jest
-                  potrzebna tylko wtedy, gdy podajesz adres e-mail. Szczegóły i&nbsp;Twoje prawa:
+                  (art.&nbsp;6&nbsp;ust.&nbsp;1 lit.&nbsp;a&nbsp;RODO) i&nbsp;usunę je po zakończeniu kontaktu. Zgodę można cofnąć w&nbsp;każdej chwili. Zgoda jest potrzebna tylko wtedy, gdy podają Państwo adres e-mail. Szczegóły i&nbsp;prawa:
                   <a href="polityka-prywatnosci.html" target="_blank" rel="noopener"
                     >polityka prywatności</a
                   >.
@@ -145,19 +121,19 @@
               </label>
               <p class="err" id="e-consent" hidden></p>
             </div>
-            <div class="wysylka">
-              <button type="submit" class="przycisk wybrany" id="go">Wyślij opinię</button>
+            <div>
+              <button type="submit" class="przycisk glowny" id="go">Wyślij opinię</button>
             </div>
-            <p class="mala">Opinia trafia bezpośrednio do założyciela. Nie ma cookies ani śledzenia.</p>
+            <p class="mala">Opinia trafia bezpośrednio do mnie. Nie ma cookies ani śledzenia.</p>
             <p class="form-msg" id="msg" role="status" aria-live="polite"></p>
           </form>
           <div class="form-done" id="formDone" hidden tabindex="-1">
-            <h2 id="formDoneTitle">Dziękujemy za opinię.</h2>
-            <p id="formDoneText">Przeczytamy ją osobiście i&nbsp;uwzględnimy przy planowaniu kolejnych zmian.</p>
+            <h2 id="formDoneTitle">Dziękuję za opinię.</h2>
+            <p id="formDoneText">Przeczytam ją osobiście i&nbsp;uwzględnię przy planowaniu kolejnych zmian.</p>
             <p class="mala" id="formDoneMail" hidden>
               <a id="formDoneLink" href="mailto:{{contactEmail}}">Otwórz przygotowaną wiadomość</a>
             </p>
-            <p><a href="./">Wróć na stronę główną</a></p>
+            <p><a href="./">Strona główna</a></p>
           </div>
         </section>
       </div>

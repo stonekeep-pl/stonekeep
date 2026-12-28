@@ -8,30 +8,10 @@
       name="description"
       content="Kto administruje danymi z formularza Stonekeep, w jakim celu, jak długo i jakie mają Państwo prawa."
     />
-    <meta name="theme-color" content="#ece8df" />
-    <!--if:siteUrl-->
-    <link rel="canonical" href="{{siteUrl}}/polityka-prywatnosci.html" />
-    <!--/if:siteUrl-->
-    <link rel="icon" href="znak.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="znak-180.png" />
-    <link rel="stylesheet" href="przekroj.css" />
-    <style>
-      /* materiał tylko w głowie: brzeg zagłębienia z komorami formularza, którego dotyczy ta polityka */
-      .doc::before{background:url(kadry/dol/formularz-ciemny-szeroki.webp) 50% 26%/cover no-repeat,#e5ddd2}
-      @media (max-width:47.99em){.doc::before{background-image:url(kadry/dol/formularz-ciemny-wysoki.webp);background-position:50% 28%}}
-      .doc .small{font-size:max(17px,1em)}
-      /* szeroki ekran: osie strony głównej, tytuły po lewej, treść po prawej, bez zmiany słów */
-      @media (min-width:64em){
-        .doc{width:auto;margin:0;padding:0 5.6vw 7vw;display:grid;grid-template-columns:27.8vw minmax(0,40rem) minmax(0,1fr);column-gap:5.6vw;align-content:start}
-        .doc::before{grid-column:1/-1;height:min(13vw,26svh);margin:0 -5.6vw 3vw}
-        .doc>*{grid-column:2}.doc ul+p{margin-top:.8rem}
-        .doc>.back{grid-column:1;grid-row:2;justify-self:start}
-        .doc>h1{grid-column:2/-1;grid-row:2;font-size:min(4.5vw,10svh);font-weight:370;letter-spacing:-.02em;line-height:1.02;margin:0 0 .5rem}
-        .doc>h2{grid-column:1;font-size:clamp(1.35rem,1.5vw,2rem);font-weight:500;line-height:1.2;margin:2.6rem 0 0;padding-top:1.1rem;border-top:1px solid #1115173d}
-        .doc>h2+*{margin-top:2.6rem;padding-top:1.1rem;border-top:1px solid #1115173d}
-      }
-      @media print{.doc{display:block;padding:0}}
-    </style>
+    <meta property="og:title" content="Polityka prywatności" />
+    <meta property="og:description" content="Kto administruje danymi z formularza Stonekeep, w jakim celu, jak długo i jakie mają Państwo prawa." />
+    <!--strony:znaki-->
+    <!--strony:styl-->
   </head>
   <body>
     <!--
@@ -39,12 +19,17 @@
       opcjonalna analityka bez cookies). Przed publikacją niech sprawdzi go prawnik lub IOD,
       a dane administratora i podmiotów przetwarzających uzupełnij w config.js.
     -->
-    <main class="doc">
-      <a class="back" href="./">← Stonekeep</a>
-      <h1>Polityka prywatności</h1>
-      <p class="small">Obowiązuje od {{privacy.updated}}</p>
-
-      <h2>1. Administrator danych</h2>
+    <!--strony:naglowek-->
+    <main id="tresc" class="czesc otwarcie">
+      <div class="zdanie boczna">
+        <!--strony:okruchy:Polityka prywatności-->
+        <h1>Polityka prywatności</h1>
+        <p class="mala">Obowiązuje od {{privacy.updated}}</p>
+      </div>
+      <div class="punkty">
+      <section>
+        <h2>1. Administrator danych</h2>
+        <div>
       <p>
         Administratorem Państwa danych osobowych jest
         <strong>{{company.name}}</strong><!--if:company.address-->, {{company.address}}<!--/if:company.address--><!--if:company.nip-->,
@@ -52,8 +37,11 @@
         KRS {{company.krs}}<!--/if:company.krs-->. W sprawach danych osobowych proszę pisać na
         <a href="mailto:{{contactEmail}}">{{contactEmail}}</a>.
       </p>
-
-      <h2>2. Jakie dane zbieram i po co</h2>
+        </div>
+      </section>
+      <section>
+        <h2>2. Jakie dane zbieram i po co</h2>
+        <div>
       <p>
         Gdy wyślą Państwo formularz „Porozmawiajmy”, dostaję imię i nazwisko, adres e-mail, a jeśli je Państwo wpiszą, także
         nazwę firmy lub projektu i treść wiadomości. Zapisuje się też adres strony, z której wysłano formularz. Używam ich tylko
@@ -71,14 +59,20 @@
         Nie wysyłam newslettera, nie profiluję i nie podejmuję decyzji w sposób zautomatyzowany. Podanie danych jest dobrowolne,
         ale bez imienia i adresu e-mail nie mogę odpowiedzieć.
       </p>
-
-      <h2>3. Jak długo przechowuję dane</h2>
+        </div>
+      </section>
+      <section>
+        <h2>3. Jak długo przechowuję dane</h2>
+        <div>
       <p>
         Najpóźniej {{privacy.retentionMonths}} miesięcy po ostatniej wiadomości. Jeśli zawrzemy umowę, dalsze przetwarzanie
         opisze umowa. Dane z formularza „Twoja opinia” usuwam wcześniej, jeśli cofną Państwo zgodę.
       </p>
-
-      <h2>4. Komu przekazuję dane</h2>
+        </div>
+      </section>
+      <section>
+        <h2>4. Komu przekazuję dane</h2>
+        <div>
       <p>
         Dane widzę tylko ja oraz firmy, które technicznie obsługują stronę i komunikację na moje zlecenie (podmioty
         przetwarzające):
@@ -101,8 +95,11 @@
         szczegóły.
       </p>
       <p>Nie sprzedaję danych i nie udostępniam ich w celach marketingowych.</p>
-
-      <h2>5. Państwa prawa</h2>
+        </div>
+      </section>
+      <section>
+        <h2>5. Państwa prawa</h2>
+        <div>
       <ul>
         <li>dostęp do danych i otrzymanie ich kopii (art. 15 RODO),</li>
         <li>sprostowanie danych (art. 16),</li>
@@ -127,8 +124,11 @@
         Mają Państwo też prawo wnieść skargę do Prezesa Urzędu Ochrony Danych Osobowych, ul. Stanisława Moniuszki 1A, 00-014
         Warszawa, <a href="https://uodo.gov.pl" rel="noopener">uodo.gov.pl</a>.
       </p>
-
-      <h2>6. Pliki cookie i statystyki</h2>
+        </div>
+      </section>
+      <section>
+        <h2>6. Pliki cookie i statystyki</h2>
+        <div>
       <p>
         Strona nie używa plików cookie ani pamięci przeglądarki do śledzenia. Czcionki i pozostałe
         zasoby pochodzą z serwera tej strony, bez zewnętrznych dostawców.
@@ -166,9 +166,16 @@
         publikacją strony.
       </p>
       <!--/if:privacy.logUnknown-->
-
-      <h2>7. Zmiany</h2>
+        </div>
+      </section>
+      <section>
+        <h2>7. Zmiany</h2>
+        <div>
       <p>Gdy zmienię sposób przetwarzania danych, zaktualizuję tę stronę i datę na górze.</p>
+        </div>
+      </section>
+      </div>
     </main>
+    <!--strony:stopka-->
   </body>
 </html>

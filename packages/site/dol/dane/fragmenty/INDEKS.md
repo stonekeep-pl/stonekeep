@@ -5,7 +5,7 @@ Wstawiasz znacznikiem `<!--dol:NAZWA-->`. Atrybuty: ../../ATRYBUTY.md.
 - sciezka-wybor: 1451 znaków
 - sciezka: 2368 znaków
 - kto-co-wybor: 1662 znaków
-- kto-co: 3907 znaków
+- kto-co: 3906 znaków
 - naruszenie-wybor: 1239 znaków
 - naruszenie-alarm: 0 znaków
 - naruszenie-stwierdzone: 0 znaków
@@ -24,7 +24,7 @@ Wstawiasz znacznikiem `<!--dol:NAZWA-->`. Atrybuty: ../../ATRYBUTY.md.
 - polecenia-skutki-porady: 357 znaków
 - polecenia-skutki-check: 403 znaków
 - polecenia-plyta: 1695 znaków
-- ref-polecenia: 65650 znaków
+- ref-polecenia: 66203 znaków
 - ref-live: 65 znaków
 - polecenia-podpis: 102 znaków
 - projekt: 1929 znaków

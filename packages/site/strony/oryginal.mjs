@@ -1,7 +1,7 @@
 // A page of the site around a file of the example that has to stay byte for byte as the program wrote it (przyklad/raport, sums in
 // manifest.json). The file itself is shown, in a frame of the same origin; nothing in it is changed. The frame gets the height of its
 // document from one short script; without JavaScript it has the measured height of the document. On paper only the document is left.
-import { esc, glowa, naglowek, stopka, styl } from './wspolne.mjs';
+import { esc, glowa, naglowek, okruchy, stopka, styl } from './wspolne.mjs';
 
 /** New words of these two pages: only labels of navigation and one line of explanation (listed for the owner). */
 export const STRONY = {
@@ -49,29 +49,24 @@ export function oryginal(strona, client) {
     sciezka: strona,
   })}<meta name="robots" content="noindex">
 ${styl('oryginal')}
-    <link rel="stylesheet" href="plyta.css" />
-    <script src="skrypty/plyta-vt.js" blocking="render"></script>
-    <script type="module" src="skrypty/plyta.js"></script>
-  </head>
+</head>
 <body>
 ${naglowek()}
-<main id="tresc">
-  <div class="sprawa"><i class="bok-l" aria-hidden="true"></i>
-  <section class="hero" aria-labelledby="o-h">
-    <p class="kicker">Przykład do nauki: wymyślony sklep, atrapy usług</p>
+<main id="tresc" class="czesc otwarcie szara">
+  <section class="zdanie boczna" aria-labelledby="o-h">
+    ${okruchy(esc(tytul), ['raport-przykladowy.html', 'Przykładowy raport'])}
     <h1 id="o-h">${esc(tytul)}</h1>
-    <p class="plyta">
-      <a href="raport-przykladowy.html" data-cta="oryginal-powrot">Wróć do przykładu</a>
-      <a href="sprawdz-projekt.html" data-cta="oryginal-sprawdz">Sprawdź swój projekt</a>
+    <p>Przykład do nauki: wymyślony sklep, atrapy usług</p>
+    <p class="przyciski">
+      <a class="przycisk glowny" href="${src}" download>Pobierz oryginał</a>
+      <a class="przycisk" href="${src}">Otwórz oryginał</a>
     </p>
     <p class="mala">To osobny plik. Jego sumę SHA-256 zapisano w <a href="przyklad/raport/manifest.json">manifeście</a>, więc można go sprawdzić niezależnie od tej strony.</p>
-    <p class="linki"><a href="${src}">Otwórz oryginał</a><a href="${src}" download>Pobierz oryginał</a></p>
+    <p><a href="raport-przykladowy.html" data-cta="oryginal-powrot">Wróć do przykładu</a> · <a href="sprawdz-projekt.html" data-cta="oryginal-sprawdz">Sprawdź swój projekt</a></p>
   </section>
   <section class="dokument" aria-label="${esc(tytul)}: oryginał">
-    <i class="blok" aria-hidden="true"><i></i><i></i></i>
     <div class="arkusz" style="--h1:${h[0]};--h2:${h[1]};--h3:${h[2]};--h4:${h[3]};--s1:${skala[0]};--s2:${skala[1]};--c:${brzeg[0]}px;--g:${brzeg[1]}px"><iframe src="${src}" title="${esc(tytul)}: oryginał" id="oryginal"></iframe></div>
   </section>
-  </div>
 </main>
 ${stopka()}
 <script>${SKRYPT}</script>

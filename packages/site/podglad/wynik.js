@@ -145,7 +145,7 @@ export function plikDoPrzekazania(a, odmowy, dzien) {
   }
 ${
   a.toCheck.length > 0
-    ? `<h2>Sprawdź sam: ${a.toCheck.length}</h2><p>Nazwa tych pól nie rozstrzyga, co w nich jest. Nie liczą się jako znalezione i niczego nie blokują.</p>${tabela(
+    ? `<h2>Do sprawdzenia przez człowieka: ${a.toCheck.length}</h2><p>Nazwa tych pól nie rozstrzyga, co w nich jest. Nie liczą się jako znalezione i niczego nie blokują.</p>${tabela(
         ['Pole', 'Dlaczego pytamy', 'Gdzie', 'Co tam trafia?'],
         a.toCheck.map((f) => [
           `<code>${esc(f.id)}</code>`,

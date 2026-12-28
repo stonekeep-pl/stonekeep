@@ -72,17 +72,22 @@
 .ref section > * + * {
   margin-top: 0.8rem;
 }
-.ref h4 {
+.ref h3 {
   font-size: 1.125rem;
-  font-weight: 600;
-  margin: 0;
 }
-.ref h5,
-.ref h6,
-.projekt h4 {
+.ref h4 {
   font-size: 1rem;
   font-weight: 600;
   margin: 1.4rem 0 0;
+}
+.ref .pod {
+  color: var(--tusz-2);
+  margin-top: 0.8rem;
+}
+.ref > .gdzie {
+  max-width: none;
+  margin: 0;
+  border-bottom: 1px solid var(--linia);
 }
 .ref p,
 .ref li {

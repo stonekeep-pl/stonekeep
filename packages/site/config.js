@@ -19,6 +19,9 @@ window.STONEKEEP_SITE = {
   // For a JDG: 'Imię Nazwisko Stonekeep' style business name from CEIDG.
   company: {
     name: 'Sarmat Dzarakhokhov Stonekeep',
+    // Decision of the owner: no postal address on the site for now. The build warns instead of stopping, until the last day
+    // named here; after it, or without this record, it stops again. The pages say nothing about it.
+    addressDecision: { bezAdresu: true, zdecydowano: '2026-12-28', do: '2027-02-28' },
     address: '', // optional, shown in the footer, consent text and privacy policy; e.g. 'ul. Przykładowa 1, 00-001 Warszawa'
     nip: '', // optional; never put a PESEL here, it is not needed on the site
     regon: '',

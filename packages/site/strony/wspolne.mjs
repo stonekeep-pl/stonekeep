@@ -38,6 +38,9 @@ const plik = (f) =>
 export const styl = (nazwa) =>
   `<link rel="stylesheet" href="wspolne.css" />\n    <style>${plik(`./${nazwa}.css`)}</style>`;
 
+/** What the shared picture shows, in the words of the home page. */
+const ALT = /property="og:image:alt"\s+content="([^"]*)"/.exec(wytnij('<head>', '</head>'))[1];
+
 /** What every page says about itself besides its title: icons, the picture of a shared link, the colour of the bar. */
 export const znaki = (sciezka) => `<meta name="theme-color" content="#24231f" />
     <meta property="og:type" content="website" />
@@ -48,6 +51,7 @@ export const znaki = (sciezka) => `<meta name="theme-color" content="#24231f" />
     <meta property="og:image" content="{{siteUrl}}/og-baza.png" /><!--/if:siteUrl-->
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="${ALT}" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="znak.svg" type="image/svg+xml" />
     <link rel="icon" href="znak-192.png" type="image/png" sizes="192x192" />

@@ -23,6 +23,18 @@ const out = join(root, 'dist');
 const draft = process.argv.includes('--draft');
 
 const cfg = loadConfig(root);
+/**
+ * Pages for the search engines and the day on which their CONTENT last changed, written by hand: a search engine uses the date
+ * only while it proves true, and the day of a build says nothing. The policy takes its date from config.js.
+ */
+const ZMIENIONE = {
+  '': '2026-12-28',
+  'raport-przykladowy.html': '2026-12-28',
+  'sprawdz-projekt.html': '2026-12-28',
+  'start.html': '2026-12-28',
+  'podglad.html': '2026-12-28',
+  'usuwanie-danych-postgresql.html': '2026-12-28',
+};
 const { errors, warnings } = validate(cfg);
 for (const w of warnings) console.warn(`warning: ${w}`);
 if (errors.length) {
@@ -127,20 +139,8 @@ const inline = (html) =>
       .replace(/\s*\n\s*/g, '\n')
       .trim()}</style>\n`;
   });
-// The transition between the pages (the crack of the slab) must be there before the first paint: it travels
-// inside the page instead of being one more request in front of it.
-const withTransition = (html) =>
-  html.replace(
-    /<script src="skrypty\/plyta-vt\.js" blocking="render"><\/script>/g,
-    () =>
-      `<script>${readFileSync(join(root, 'skrypty/plyta-vt.js'), 'utf8')
-        .replace(/^\s*\/\/.*$/gm, '')
-        .replace(/\/\*[\s\S]*?\*\//g, '')
-        .replace(/\s*\n\s*/g, '\n')
-        .trim()}</script>`,
-  );
 for (const page of pages) {
-  const html = withTransition(render(pictures(template(root, page)), cfg));
+  const html = render(pictures(template(root, page)), cfg);
   writeFileSync(join(out, page), bust(page === 'index.html' ? inline(html) : html));
 }
 for (const a of assets) {
@@ -177,12 +177,11 @@ const example = join(out, 'przyklad', 'index.html');
 const pendingNote = cfg.release?.pending
   ? ' Pokazuje następną wersję Stonekeep, której nie ma jeszcze w npm.'
   : '';
-// inside the site's own header and footer the two of the story are plain groups, not second landmarks
-const story = readFileSync(example, 'utf8')
-  .replace('<header class="top">', '<header class="top" role="none">')
-  .replace('<footer role="contentinfo">', '<footer role="none">');
-// The page comes from the demo as it is; strony/historia.mjs gives it the head, the type and the stone of its neighbours.
-const marked = withTransition(render(ubierz(story, { uwaga: pendingNote }), cfg)).replace(/\.\.\/(plyta\.css|skrypty\/plyta\.js|kadry\/[\w-]+\.webp)(?=["')])/g, (m, f) => `${m}?v=${hash(f)}`);
+// The page comes from the demo as it is; strony/historia.mjs gives it the head, the footer and the sheet of its neighbours.
+const marked = render(ubierz(readFileSync(example, 'utf8'), { uwaga: pendingNote }), cfg).replace(
+  '../wspolne.css"',
+  `../wspolne.css?v=${hash('wspolne.css')}"`,
+);
 writeFileSync(example, marked);
 
 const base = cfg.siteUrl ?? '';
@@ -192,17 +191,13 @@ writeFileSync(
     ? 'User-agent: *\nDisallow: /\n'
     : `User-agent: *\nDisallow: /przyklad/raport/\nAllow: /\n\nSitemap: ${base}/sitemap.xml\n`,
 );
-const today = new Date().toISOString().slice(0, 10);
 writeFileSync(
   join(out, 'sitemap.xml'),
   `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>${base}/</loc><lastmod>${today}</lastmod></url>
-  <url><loc>${base}/raport-przykladowy.html</loc><lastmod>${today}</lastmod></url>
-  <url><loc>${base}/sprawdz-projekt.html</loc><lastmod>${today}</lastmod></url>
-  <url><loc>${base}/start.html</loc><lastmod>${today}</lastmod></url>
-  <url><loc>${base}/podglad.html</loc><lastmod>${today}</lastmod></url>
-  <url><loc>${base}/polityka-prywatnosci.html</loc><lastmod>${cfg.privacy?.updated ?? today}</lastmod></url>
+${Object.entries({ ...ZMIENIONE, 'polityka-prywatnosci.html': cfg.privacy?.updated })
+  .map(([p, dzien]) => `  <url><loc>${base}/${p}</loc><lastmod>${dzien}</lastmod></url>`)
+  .join('\n')}
 </urlset>
 `,
 );

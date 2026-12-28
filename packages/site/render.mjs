@@ -48,26 +48,39 @@ const text = (html) =>
 
 function jsonLd(html, cfg) {
   const url = cfg.siteUrl ? `${cfg.siteUrl}/` : undefined;
+  const strona = {
+    '@type': 'WebSite',
+    '@id': url ? `${url}#site` : undefined,
+    name: 'Stonekeep',
+    alternateName: url ? new URL(url).hostname : undefined,
+    url,
+    inLanguage: 'pl',
+    publisher: url ? { '@id': `${url}#org` } : undefined,
+  };
+  // the name of the project, not of a firm: there is none yet, and the page says so
   const org = {
     '@type': 'Organization',
     '@id': url ? `${url}#org` : undefined,
-    name: cfg.company?.name || 'Stonekeep',
-    brand: 'Stonekeep',
+    name: 'Stonekeep',
     url,
     logo: url ? `${url}znak-512.png` : undefined,
     email: cfg.contactEmail || undefined,
-    taxID: cfg.company?.nip || undefined,
-    sameAs: [cfg.links?.github, cfg.founder?.linkedin].filter(present),
+    founder: present(cfg.founder?.name) ? { '@type': 'Person', name: cfg.founder.name } : undefined,
+    sameAs: [cfg.links?.github, cfg.links?.npm, cfg.founder?.linkedin].filter(present),
   };
+  // what the published version does; with 0.10.0 the deletion joins this sentence
   const app = {
     '@type': 'SoftwareApplication',
     name: 'Stonekeep',
     applicationCategory: 'DeveloperApplication',
     operatingSystem: 'Windows, macOS, Linux (Node.js 20+)',
+    softwareVersion: cfg.release?.current || undefined,
     inLanguage: 'pl',
+    isAccessibleForFree: true,
     description:
-      'Otwarte narzędzie wiersza poleceń: porównuje schematy w kodzie z mapą danych osobowych. Nowe pole bez wpisu w mapie nie przejdzie kontroli. Usuwa i eksportuje dane jednej osoby w PostgreSQL i przygotowuje szkice dokumentów RODO po polsku.',
+      'Otwarty program wiersza poleceń. Czyta definicje tabel w kodzie, pokazuje pola, które wyglądają na dane osobowe, i pilnuje, żeby każde nowe pole trafiło do mapy danych.',
     license: 'https://www.apache.org/licenses/LICENSE-2.0',
+    downloadUrl: cfg.links?.npm || undefined,
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'PLN' },
     url,
     publisher: url ? { '@id': `${url}#org` } : undefined,
@@ -81,7 +94,7 @@ function jsonLd(html, cfg) {
     name: text(q),
     acceptedAnswer: { '@type': 'Answer', text: text(a) },
   }));
-  const graph = [org, app];
+  const graph = [strona, org, app];
   if (faq.length) graph.push({ '@type': 'FAQPage', mainEntity: faq });
   const json = JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }, (_, v) =>
     Array.isArray(v) && v.length === 0 ? undefined : v,
@@ -231,7 +244,8 @@ export function render(html, cfg) {
 const isHttps = (v) => /^https:\/\/[^\s"'<>]+$/.test(v);
 
 // Errors block a real build; warnings are printed. `draft` turns errors into warnings.
-export function validate(cfg) {
+/** `dzis` is the day of the build, YYYY-MM-DD; a test gives its own. */
+export function validate(cfg, dzis = new Date().toISOString().slice(0, 10)) {
   const errors = [];
   const warnings = [];
   if (!present(cfg.siteUrl))
@@ -243,10 +257,14 @@ export function validate(cfg) {
   if (!present(cfg.company?.name))
     errors.push('company.name is empty (data controller in the privacy policy)');
   // Art. 5 ust. 2 pkt 2 of the act on electronic services: the name and the postal address of the provider.
-  if (!present(cfg.company?.address))
-    errors.push(
-      'company.address is empty: the privacy policy and the footer must name the controller with a postal address',
-    );
+  if (!present(cfg.company?.address)) {
+    const powod = 'company.address is empty: the privacy policy and the footer must name the controller with a postal address';
+    const d = cfg.company?.addressDecision;
+    const dzien = (x) => /^\d{4}-\d{2}-\d{2}$/.test(x ?? '') && !Number.isNaN(Date.parse(x));
+    if (d?.bezAdresu !== true || !dzien(d.zdecydowano) || !dzien(d.do)) errors.push(powod);
+    else if (dzis > d.do) errors.push(`${powod}. The decision of ${d.zdecydowano} to go without one ended on ${d.do}: decide again`);
+    else warnings.push(`NO POSTAL ADDRESS ON THE SITE. Decided on ${d.zdecydowano}, holds until ${d.do}; after that day the build stops`);
+  }
   if (logState(cfg) === 'unknown')
     errors.push(
       'privacy.hostingLogDays is null: look up how many days the hosting keeps IP addresses in logs (0 when none) and write the number',

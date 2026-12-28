@@ -70,7 +70,7 @@ if (form) {
     const consent = field('f-consent');
     if (opinia) {
       if (!$('input[name=rating]:checked', form)) {
-        msg.textContent = 'Wybierz ocenę od 1 do 5.';
+        msg.textContent = 'Proszę wybrać ocenę od 1 do 5.';
         const e = $('#e-rating');
         e.textContent = msg.textContent;
         e.hidden = false;
@@ -78,14 +78,14 @@ if (form) {
         return false;
       }
       if (email.value.trim() && !MAIL.test(email.value.trim()))
-        return fail('Podaj poprawny adres e-mail albo zostaw to pole puste.', email);
+        return fail('Proszę podać poprawny adres e-mail albo zostawić to pole puste.', email);
       if ((email.value.trim() || name.value.trim()) && !consent.checked)
-        return fail('Zaznacz zgodę, abyśmy mogli odpisać, albo usuń imię i adres e-mail.', consent);
+        return fail('Żebym mógł odpisać, potrzebna jest zgoda. Można też usunąć imię i adres e-mail.', consent);
       return true;
     }
-    if (!name.value.trim()) return fail('Podaj imię i nazwisko.', name);
-    if (!MAIL.test(email.value.trim())) return fail('Podaj poprawny adres e-mail.', email);
-    if (!consent.checked) return fail('Zaznacz zgodę na kontakt, abyśmy mogli się odezwać.', consent);
+    if (!name.value.trim()) return fail('Proszę podać imię i nazwisko.', name);
+    if (!MAIL.test(email.value.trim())) return fail('Proszę podać poprawny adres e-mail.', email);
+    if (!consent.checked) return fail('Bez zgody na kontakt nie mogę odpowiedzieć.', consent);
     return true;
   }
 
@@ -153,7 +153,7 @@ if (form) {
     e.preventDefault();
     if (!check()) return;
     // the field that people never see: simple bots fill it in. The page answers as if it were sent and sends nothing.
-    if (field('f-hp')?.value) return finish(...(opinia ? ['Dziękujemy za opinię.', 'Przeczytamy ją osobiście.'] : ['Dziękujemy.', 'Odezwiemy się w ciągu dwóch dni roboczych.']));
+    if (field('f-hp')?.value) return finish(...(opinia ? ['Dziękuję za opinię.', 'Przeczytam ją osobiście.'] : ['Dziękuję.', 'Odpowiem w ciągu dwóch dni roboczych.']));
     const data = payload();
     submit.disabled = true;
     submit.textContent = 'Wysyłanie…';
@@ -173,8 +173,8 @@ if (form) {
           clearTimeout(czas);
         }
         if (!res.ok) throw new Error(String(res.status));
-        if (opinia) finish('Dziękujemy za opinię.', 'Przeczytamy ją osobiście i uwzględnimy przy planowaniu kolejnych zmian.');
-        else finish('Dziękujemy. Zgłoszenie dotarło.', 'Odezwiemy się w ciągu dwóch dni roboczych.');
+        if (opinia) finish('Dziękuję za opinię.', 'Przeczytam ją osobiście i uwzględnię przy planowaniu kolejnych zmian.');
+        else finish('Dziękuję. Wiadomość dotarła.', 'Odpowiem w ciągu dwóch dni roboczych.');
       } else if (cfg.contactEmail) {
         // no backend: the answers go into a message of the visitor's own mail program; the link is a real link, nothing was sent from here
         const body = opinia
@@ -185,15 +185,15 @@ if (form) {
         const subject = opinia ? 'Opinia o Stonekeep' : 'Demo Stonekeep';
         finish(
           'Nic nie zostało jeszcze wysłane.',
-          `Formularz nie jest podłączony. Otwórz przygotowaną wiadomość i wyślij ją z własnego programu pocztowego na ${cfg.contactEmail}.`,
+          `Formularz nie jest podłączony. Przygotowaną wiadomość można otworzyć i wysłać z własnego programu pocztowego na ${cfg.contactEmail}.`,
           `mailto:${cfg.contactEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`,
         );
       } else fail('Formularz nie jest jeszcze podłączony, więc nic nie zostało wysłane.');
     } catch {
       fail(
         cfg.contactEmail
-          ? `Nie udało się wysłać. Spróbuj ponownie albo napisz na ${cfg.contactEmail}.`
-          : 'Nie udało się wysłać. Spróbuj ponownie za chwilę.',
+          ? `Nie udało się wysłać. Tekst został w formularzu. Proszę spróbować ponownie albo napisać na ${cfg.contactEmail}.`
+          : 'Nie udało się wysłać. Tekst został w formularzu. Proszę spróbować ponownie za chwilę.',
       );
     } finally {
       submit.disabled = false;

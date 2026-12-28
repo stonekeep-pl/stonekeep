@@ -3,18 +3,16 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Sprawdź swój projekt: jedno polecenie, nic się nie zmienia</title>
+    <title>Dane osobowe w bazie projektu: jak je znaleźć · Stonekeep</title>
     <meta
-      name="description"
-      content="Bezpieczny start na opublikowanej wersji: jedno polecenie pokazuje pola, które wyglądają na dane osobowe, z plikiem i linią. Nic nie zapisuje w projekcie i nie łączy się z bazą."
+      name="description" content="Jedno polecenie pokazuje pola, które wyglądają na dane osobowe, z plikiem i linią. Niczego nie zapisuje w projekcie i nie łączy się z bazą."
     />
     <meta
       property="og:title"
-      content="Sprawdź swój projekt: jedno polecenie, nic się nie zmienia"
+      content="Dane osobowe w bazie projektu: jak je znaleźć"
     />
     <meta
-      property="og:description"
-      content="Bezpieczny start na opublikowanej wersji: jedno polecenie pokazuje pola, które wyglądają na dane osobowe, z plikiem i linią. Nic nie zapisuje w projekcie i nie łączy się z bazą."
+      property="og:description" content="Jedno polecenie pokazuje pola, które wyglądają na dane osobowe, z plikiem i linią. Niczego nie zapisuje w projekcie i nie łączy się z bazą."
     />
     <!--strony:znaki-->
     <!--strony:styl-->
@@ -43,7 +41,7 @@
             ><button type="button" class="przycisk" data-copy data-kopiuj="#cmd-start" data-status="#st-start" hidden>Kopiuj</button>
           </div>
           <p class="gotowe" id="st-start" role="status" aria-live="polite"></p>
-          <h2 class="maly" id="z-h">Tak wygląda to, co do Ciebie wróci</h2>
+          <h2 class="maly" id="z-h">Taki wynik Państwo zobaczą</h2>
           <pre class="zapisek wynik" tabindex="0" aria-label="Wynik polecenia scan na przykładowym projekcie">Stonekeep scan: 2 files, 4 schema fields, 3 personal data fields
   contact        users.email<span class="o">      </span><span class="pl">migrations/001.sql:3  <span class="nb">(email, 0.95)</span>
 </span>  identity       users.full_name<span class="o">  </span><span class="pl">migrations/001.sql:4  <span class="nb">(person-name, 0.90)</span>
@@ -52,7 +50,7 @@
 Note: classification is heuristic and needs human review. Stonekeep helps you track personal data; it does not guarantee legal compliance.</span></pre>
           <p class="mala">
             Prawdziwy wynik opublikowanej wersji na wymyślonych plikach: 2 migracje, kod wyjścia 0, w
-            projekcie nie powstał żaden plik. Wynik jest po angielsku, każdą linię objaśniamy niżej.
+            projekcie nie powstał żaden plik. Wynik jest po angielsku, objaśnienie każdej linii jest niżej.
           </p>
         </div>
       </section>
@@ -61,7 +59,7 @@ Note: classification is heuristic and needs human review. Stonekeep helps you tr
           <div class="zdanie">
             <h2 id="p-h">Zlecam to programiście</h2>
             <p>
-              Skopiuj ten tekst i wyślij go osobie, która zna projekt. Zawiera wersję,
+              Ten tekst można skopiować i wysłać osobie, która zna projekt. Zawiera wersję,
               polecenie, to, co czyta i czego nie robi, oraz co ma odesłać.
             </p>
             <div class="przyciski">
@@ -77,7 +75,7 @@ Note: classification is heuristic and needs human review. Stonekeep helps you tr
             </div>
             <p class="gotowe" id="st-zlecenie" role="status" aria-live="polite"></p>
             <p class="mala">
-              Bez JavaScript: zaznacz tekst (trzy kliknięcia w akapit) i skopiuj skrótem Ctrl+C.
+              Bez JavaScriptu: proszę zaznaczyć tekst (trzy kliknięcia w akapit) i skopiować go skrótem Ctrl+C.
             </p>
           </div>
             <div class="kartka zlecenie" id="zlecenie">
@@ -103,10 +101,9 @@ Odeślij mi: cały wynik polecenia (sam tekst), wynik &quot;node -v&quot; i info
           <div class="zdanie">
             <h2 id="sam-h">Robię to sam</h2>
             <ol class="spis">
-              <li>Otwórz terminal w głównym folderze projektu. Potrzebujesz Node.js 20.19, 22.13
-                  albo 24 i nowszego.</li>
-              <li>Uruchom polecenie. Pierwszy raz <code>npx</code> pobierze pakiet z rejestru
-                  npm, to około 70 MB; przez minutę terminal może milczeć. W Windows PowerShell wpisz <code>npx.cmd</code> zamiast <code>npx</code>. Jeśli w repozytorium jest kilka projektów, uruchom je osobno w folderze każdego z nich.</li>
+              <li>Proszę otworzyć terminal w głównym folderze projektu. Potrzebny jest Node.js 20.19, 22.13 albo 24 i nowszy.</li>
+              <li>Proszę uruchomić polecenie. Pierwszy raz <code>npx</code> pobierze pakiet z rejestru
+                  npm, to około 70 MB; przez minutę terminal może milczeć. W Windows PowerShell zamiast <code>npx</code> trzeba wpisać <code>npx.cmd</code>. Jeśli w repozytorium jest kilka projektów, polecenie uruchamia się osobno w folderze każdego z nich.</li>
             </ol>
             <div class="polecenie waskie">
               <code data-copy-src id="cmd">npx @stonekeep/cli@{{release.current}} <span class="nb">scan --dry-run</span></code
@@ -140,14 +137,14 @@ Odeślij mi: cały wynik polecenia (sam tekst), wynik &quot;node -v&quot; i info
               <dd>Program zgaduje po nazwach, więc wynik przegląda człowiek. To nie jest ocena
                   zgodności z prawem.</dd>
             </dl>
-        <h3>Co zobaczysz, co to znaczy, co dalej</h3>
+        <h3>Co się pokaże, co to znaczy, co dalej</h3>
         <table class="t slowa mozliwe">
           <caption class="sr">
             Cztery możliwe wyniki polecenia
           </caption>
           <thead>
             <tr>
-              <th scope="col">Co zobaczysz</th>
+              <th scope="col">Co się pokaże</th>
               <th scope="col">Co to znaczy</th>
               <th scope="col">Co dalej</th>
             </tr>
@@ -160,8 +157,7 @@ Odeślij mi: cały wynik polecenia (sam tekst), wynik &quot;node -v&quot; i info
                 się w obie strony.
               </td>
               <td data-e="Co dalej">
-                Przejrzyj listę z osobą, która zna produkt. Zaznacz, które pola są prawdziwe i po co
-                się je zbiera.
+                Proszę przejrzeć listę z osobą, która zna produkt, i zaznaczyć, które pola są prawdziwe i po co się je zbiera.
               </td>
             </tr>
             <tr>
@@ -171,7 +167,7 @@ Odeślij mi: cały wynik polecenia (sam tekst), wynik &quot;node -v&quot; i info
                 czy jest nowa: pokazuje wszystko, co znajdzie.
               </td>
               <td data-e="Co dalej">
-                Ustal, po co ją zbieracie. Nowe pola wyłapie dopiero kontrola <code>check</code> po
+                Trzeba ustalić, po co się ją zbiera. Nowe pola wyłapie dopiero kontrola <code>check</code> po
                 zatwierdzeniu mapy (krok niżej).
               </td>
             </tr>
@@ -184,8 +180,7 @@ Odeślij mi: cały wynik polecenia (sam tekst), wynik &quot;node -v&quot; i info
                 folderze albo pola mają neutralne nazwy, np. <code>uwagi</code>.
               </td>
               <td data-e="Co dalej">
-                Sprawdź, czy jesteś w głównym folderze projektu i czy schematy są w obsługiwanym
-                formacie. Odeślij wynik programiście.
+                Proszę sprawdzić, czy polecenie uruchomiono w głównym folderze projektu i czy schematy są w obsługiwanym formacie. Wynik warto odesłać programiście.
               </td>
             </tr>
             <tr>
@@ -195,7 +190,7 @@ Odeślij mi: cały wynik polecenia (sam tekst), wynik &quot;node -v&quot; i info
                 npm. W projekcie nic się nie zmieniło.
               </td>
               <td data-e="Co dalej">
-                Skopiuj pierwsze linie komunikatu i wyślij je programiście razem z wynikiem
+                Proszę skopiować pierwsze linie komunikatu i wysłać je programiście razem z wynikiem
                 <code>node -v</code>.
               </td>
             </tr>
@@ -222,19 +217,19 @@ Odeślij mi: cały wynik polecenia (sam tekst), wynik &quot;node -v&quot; i info
         <div class="obok">
           <ol class="spis">
             <li>
-              Załóż osobną gałąź w repozytorium i uruchom
+              Proszę założyć osobną gałąź w repozytorium i uruchomić
               <code>npx @stonekeep/cli@{{release.current}} init</code>. To już zapisuje pliki: mapę
               danych, konfigurację i szablon rejestru czynności, a gdy rozpozna GitHub lub GitLab,
               także plik kontroli dla CI.
             </li>
-            <li>Przejrzyjcie mapę w pull requeście. Błędne wyniki poprawiacie w konfiguracji.</li>
+            <li>Mapę przeglądają Państwo w pull requeście, a błędne wyniki poprawiają w konfiguracji.</li>
             <li>
-              Włączcie kontrolę <code>check</code> w CI. Nowe pole z danymi osobowymi bez wpisu w
+              Potem warto włączyć kontrolę <code>check</code> w CI. Nowe pole z danymi osobowymi bez wpisu w
               mapie kończy ją kodem 1 i zatrzymuje build.
             </li>
           </ol>
           <p class="mala">
-            <a href="raport-przykladowy.html">Zobacz przykładowy raport</a> ·
+            <a href="raport-przykladowy.html">Przykładowy raport</a> · <a href="usuwanie-danych-postgresql.html">Jak usunąć dane jednej osoby z PostgreSQL</a> ·
             <!--if:links.docs--><a href="{{links.docs}}" rel="noopener">Dokumentacja</a>
             ·<!--/if:links.docs-->
             <a href="./#demo">Porozmawiajmy</a>
@@ -301,7 +296,7 @@ Odeślij mi: cały wynik polecenia (sam tekst), wynik &quot;node -v&quot; i info
               ok(
                 done
                   ? 'Skopiowano.'
-                  : 'Tekst jest zaznaczony: naciśnij Ctrl+C (na telefonie przytrzymaj i wybierz Kopiuj).',
+                  : 'Tekst jest zaznaczony: teraz Ctrl+C (na telefonie: przytrzymanie i Kopiuj).',
               );
             }
             if (navigator.clipboard && window.isSecureContext) {

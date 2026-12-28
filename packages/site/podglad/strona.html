@@ -4,20 +4,24 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta http-equiv="Content-Security-Policy" content="[[csp]]" />
-    <title>Sprawdź bez terminala: raport albo pliki schematu</title>
+    <title>Dane osobowe w plikach schematu: sprawdź w przeglądarce · Stonekeep</title>
     <meta
       name="description"
-      content="Otwórz raport Stonekeep albo wskaż pliki schematu bazy. Wszystko dzieje się w Twojej przeglądarce: strona niczego nie wysyła i niczego nie zapamiętuje."
+      content="Raport Stonekeep albo pliki schematu bazy. Wszystko dzieje się w Państwa przeglądarce: strona niczego nie wysyła i niczego nie zapamiętuje."
     />
-    <meta name="theme-color" content="#ece8df" />
-    <meta property="og:title" content="Sprawdź bez terminala: raport albo pliki schematu" />
+    <meta name="theme-color" content="#24231f" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pl_PL" />
+    <meta property="og:site_name" content="Stonekeep" />
+    <meta property="og:title" content="Dane osobowe w plikach schematu: sprawdź w przeglądarce" />
     <meta
       property="og:description"
-      content="Wszystko dzieje się w Twojej przeglądarce: strona niczego nie wysyła i niczego nie zapamiętuje."
+      content="Wszystko dzieje się w Państwa przeglądarce: strona niczego nie wysyła i niczego nie zapamiętuje."
     />
     <link rel="canonical" href="[[adres]]/podglad.html" />
     <meta property="og:url" content="[[adres]]/podglad.html" />
-    <meta property="og:image" content="[[adres]]/og-przekroj.png" />
+    <meta property="og:image" content="[[adres]]/og-baza.png" />
+    [[ogalt]]
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="znak.svg" type="image/svg+xml" />
     <style>
@@ -27,40 +31,39 @@
   <body>
     [[naglowek]]
     <main id="tresc">
-      <div class="sprawa">
-        <i class="bok-l" aria-hidden="true"></i><i class="bok-p" aria-hidden="true"></i>
-        <section class="hero" aria-labelledby="c-h">
-          <h1 id="c-h">Co masz pod ręką?</h1>
+      <div class="czesc otwarcie">
+        <section class="zdanie boczna" aria-labelledby="c-h">
+          [[okruchy]]
+          <h1 id="c-h">Co mają Państwo pod ręką?</h1>
           <p class="lead">
-            Wskażesz pliki, a wynik zobaczysz od razu. Zostają na tym urządzeniu: strona ich nie
+            Wskazują Państwo pliki, a wynik widać od razu. Zostają na tym urządzeniu: strona ich nie
             wysyła i niczego nie zapamiętuje. Działa też bez internetu.
           </p>
           <noscript>
             <p class="uwaga">
-              Ta strona czyta pliki u Ciebie, dlatego potrzebuje JavaScriptu. Bez niego skorzystaj z
-              gotowej prośby do programisty:
+              Ta strona czyta pliki na Państwa urządzeniu, dlatego potrzebuje JavaScriptu. Bez niego zostaje gotowa prośba do programisty:
               <a href="sprawdz-projekt.html">Sprawdź swój projekt</a>.
             </p>
           </noscript>
-          <nav class="plyta" aria-label="Co chcesz otworzyć">
+          <nav class="wybory" aria-label="Co otworzyć">
             <a href="#schemat" data-droga="schemat">Pliki schematu</a>
             <a href="#raport" data-droga="raport">Raport Stonekeep</a>
           </nav>
         </section>
 
+        <div>
         <section id="schemat" class="droga" aria-labelledby="schemat-h">
           <h2 id="schemat-h" tabindex="-1">Jakie dane osobowe są w schemacie?</h2>
           <p>
             Schemat to opis tabel: jakie mają pola (.sql, Prisma, TypeORM, OpenAPI). Nie ma w nim
-            danych klientów. Najczęściej leży w folderze „migrations”. Nie wskazuj kopii bazy.
+            danych klientów. Najczęściej leży w folderze „migrations”. Kopii bazy proszę nie wskazywać.
           </p>
           <p class="mala">
             Przy folderze przeglądarka zapyta o „przesłanie” plików. To jej stały tekst: ta strona
-            nie ma jak ich wysłać. Najpierw zobaczysz listę, pliki otworzymy dopiero po Twojej
-            zgodzie.
+            nie ma jak ich wysłać. Najpierw pokaże się lista, a pliki otworzą się dopiero po Państwa zgodzie.
           </p>
           <div class="rzad">
-            <span class="przycisk wybor"
+            <span class="przycisk glowny wybor"
               >Wskaż folder<input
                 type="file"
                 webkitdirectory
@@ -68,7 +71,7 @@
                 id="s-folder"
                 aria-label="Wskaż folder ze schematem"
             /></span>
-            <span class="przycisk drugi wybor"
+            <span class="przycisk wybor"
               >Wskaż pliki<input
                 type="file"
                 multiple
@@ -77,7 +80,7 @@
             /></span>
           </div>
           <p class="mala">
-            Nie masz plików? <a href="sprawdz-projekt.html">Skopiuj prośbę do programisty</a>.
+            Nie mają Państwo plików? <a href="sprawdz-projekt.html">Gotowa prośba do programisty</a>.
           </p>
           <div id="s-wynik"></div>
         </section>
@@ -85,11 +88,10 @@
         <section id="raport" class="droga" aria-labelledby="raport-h">
           <h2 id="raport-h" tabindex="-1">Co mówi raport i czy ktoś go nie zmienił?</h2>
           <p>
-            Ktoś przysłał Ci folder z raportem? Wskaż go cały, z plikiem manifest.json. Jeśli to
-            archiwum .zip, najpierw je rozpakuj. Takie raporty przygotuje następna wersja Stonekeep,
+            Ktoś przysłał Państwu folder z raportem? Proszę wskazać go cały, z plikiem manifest.json. Archiwum .zip trzeba najpierw rozpakować. Takie raporty przygotuje następna wersja Stonekeep,
             wersja z npm jeszcze ich nie robi.
           </p>
-          <label class="pole" for="r-suma"
+          <label class="podpis" for="r-suma"
             >Suma kontrolna, jeśli przyszła osobno (nieobowiązkowo)</label
           >
           <input
@@ -100,10 +102,10 @@
             aria-describedby="r-suma-o"
           />
           <p class="mala" id="r-suma-o">
-            64 znaki, na przykład z e-maila. Bez niej sprawdzimy tylko, czy pliki pasują do siebie.
+            64 znaki, na przykład z e-maila. Bez niej wiadomo tylko, czy pliki pasują do siebie.
           </p>
           <div class="rzad">
-            <span class="przycisk wybor"
+            <span class="przycisk glowny wybor"
               >Wskaż folder raportu<input
                 type="file"
                 webkitdirectory
@@ -111,7 +113,7 @@
                 id="r-folder"
                 aria-label="Wskaż folder raportu"
             /></span>
-            <span class="przycisk drugi wybor"
+            <span class="przycisk wybor"
               >Wskaż pliki raportu<input
                 type="file"
                 multiple
@@ -122,10 +124,8 @@
           <div id="r-wynik"></div>
         </section>
         <p class="sr" role="status" id="status"></p>
-        <div class="droga">
           <p class="mala">
-            <a href="podglad.html" download>Pobierz tę stronę jako jeden plik</a> i otwieraj ją bez
-            internetu. Stonekeep rozpoznaje pola po nazwach, więc wynik przegląda człowiek.
+            <a href="podglad.html" download>Ta strona jako jeden plik</a> działa też po pobraniu, bez internetu. Stonekeep rozpoznaje pola po nazwach, więc wynik przegląda człowiek.
           </p>
         </div>
       </div>
