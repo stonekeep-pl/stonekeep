@@ -78,9 +78,11 @@ function obraz(slowa, plik) {
   return `<picture><source media="(max-width: 43.7rem)" srcset="${waski}" width="${w2}" height="${h2}" /><img src="${plik}" width="${w}" height="${h}" alt="${esc(slowa)}" /></picture>`;
 }
 
+/** Boxes with a name of their own; each guide or page styles the ones it uses. */
+const PUDELKA = ['wzor', 'pytanie', 'pasek', 'punkt'];
 const NAZWA_KODU = { text: 'Wynik', sql: 'SQL', bash: 'Polecenia' };
 /** The text as HTML, and its headings for the list beside it. */
-export function naHtml(tekst) {
+export function naHtml(tekst, { polecenie } = {}) {
   const l = tekst.split('\n');
   const spis = [];
   const out = [];
@@ -100,6 +102,10 @@ export function naHtml(tekst) {
       i++;
       const kod = zbierz((x) => x !== '```');
       i++;
+      if (polecenie && w === '```bash') {
+        out.push(polecenie(kod.join('\n')));
+        continue;
+      }
       out.push(
         `<pre class="zapisek${nazwa === 'Wynik' ? ' wynik' : ''}" tabindex="0" role="group" aria-label="${nazwa}"><code>${esc(kod.join('\n'))}</code></pre>`,
       );
@@ -108,8 +114,11 @@ export function naHtml(tekst) {
       spis.push([id(n), n]);
       out.push(`<h2 id="${id(n)}">${wLinii(n)}</h2>`);
       i++;
-    } else if (w === ':::wzor' || w === ':::') {
-      out.push(w === ':::' ? '</div>' : '<div class="wzor">');
+    } else if (w.startsWith('### ')) {
+      out.push(`<h3>${wLinii(w.slice(4))}</h3>`);
+      i++;
+    } else if (w === ':::' || PUDELKA.includes(w.slice(3)) && w.startsWith(':::')) {
+      out.push(w === ':::' ? '</div>' : `<div class="${w.slice(3)}">`);
       i++;
     } else if (w === '---') {
       if (zrodla) throw new Error('guide: only one line --- before the sources');
@@ -133,7 +142,7 @@ export function naHtml(tekst) {
       throw new Error(`guide: unknown notation: ${w.slice(0, 80)}`);
     else
       out.push(
-        `<p>${wLinii(zbierz((x) => x.trim() && !/^(```|## |:::|- |\d+\. |>|!\[|\||---$)/.test(x)).join(' '))}</p>`,
+        `<p>${wLinii(zbierz((x) => x.trim() && !/^(```|###? |:::|- |\d+\. |>|!\[|\||---$)/.test(x)).join(' '))}</p>`,
       );
   }
   if (zrodla) out.push('</div>');

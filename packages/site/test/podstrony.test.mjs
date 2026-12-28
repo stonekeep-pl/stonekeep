@@ -18,6 +18,7 @@ const PODSTRONY = [
   'polityka-prywatnosci.html',
   'demo.html',
   'opinia.html',
+  'jak-podlaczyc.html',
   ...Object.keys(PORADNIKI),
 ];
 let dist, cleanup;
@@ -238,4 +239,25 @@ test('a filled form says on its own sheet that it is an example, an empty one do
     assert.match(wzory[1], /PRZYKŁAD, dane wymyślone/, f);
     for (const w of wzory) assert.match(w, /Czego nie sprawdzono/, f);
   }
+});
+
+test('how to connect: four worries with their proofs first, the warning and the limits in sight, each command with its version', () => {
+  const html = plik('jak-podlaczyc.html');
+  const ekran = html.slice(html.indexOf('<main'), html.indexOf('id="sposoby"'));
+  assert.equal(ekran.match(/<div class="pytanie">/g).length, 4);
+  assert.equal(ekran.match(/<div class="pytanie">[\s\S]*?<\/div>/g).filter((x) => x.includes('<pre')).length, 3);
+  assert.match(slowa(ekran), /Co działa dziś\.[\s\S]*Poleceń delete i export z wersji 0\.9\.0 proszę nie uruchamiać/);
+  assert.match(slowa(czesc(html, 'id="pilnowac"', '<div class="obok">')), /Dla kogo\.[\s\S]*Laravel, Django i Doctrine: dziś tylko sposób 1/);
+  assert.doesNotMatch(html, /<details/, 'nothing of it is closed');
+  // a command without its version would fetch another program on another day
+  const polecenia = [...html.matchAll(/<code id="p\d+">([\s\S]*?)<\/code>/g)].map((m) => slowa(m[1]));
+  assert.equal(polecenia.length, 6);
+  for (const p of polecenia) {
+    assert.doesNotMatch(p, /@stonekeep\/cli(?!@0\.9\.0)/, p);
+    assert.doesNotMatch(p, /\b(?:delete|export)\b/, p);
+  }
+  // hints for the designer and the notes of the team stay in the drafts
+  assert.doesNotMatch(slowa(html), /\*\[|Nie na stronę|zakładka strony|gotowy dla projektanta/);
+  assert.match(html, /id="dla-szefa"/);
+  for (const f of ['index.html', 'start.html', 'sprawdz-projekt.html']) assert.match(czesc(plik(f), '<main', '</main>'), /href="jak-podlaczyc\.html"/, f);
 });

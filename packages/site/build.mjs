@@ -34,6 +34,7 @@ const ZMIENIONE = {
   'sprawdz-projekt.html': '2026-12-28',
   'start.html': '2026-12-28',
   'podglad.html': '2026-12-28',
+  'jak-podlaczyc.html': '2026-12-28',
   ...Object.fromEntries(Object.entries(PORADNIKI).map(([p, { zmieniono }]) => [p, zmieniono])),
 };
 const { errors, warnings } = validate(cfg);
