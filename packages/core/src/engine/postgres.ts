@@ -35,7 +35,6 @@ import {
   withAbove,
   withBelow,
   type HersHere,
-  type PlaceCut,
 } from './places.js';
 import { herContacts, withOthersIn, type Contacts } from './foreign-contacts.js';
 import {
@@ -297,61 +296,36 @@ async function guardOthers(
   }
   return out;
 }
-/** The same for the rows that would go with them, and then for the rows those need. */
+/** The same for the rows that would go with them: what a place takes along, by table, that nobody called hers. */
 async function guardBelow(
   client: pg.Client,
   catalog: Catalog,
   config: ConnectorConfig,
   ids: RowIds,
-  mine: { go: HersHere[]; cuts: PlaceCut[] },
+  go: readonly HersHere[],
   guarded: Guarded,
   subject: string,
-): Promise<void> {
+): Promise<Map<string, Set<RowId>>> {
   const direct = new Map(guarded.hers.map((h) => [h.table, new Set(h.rows)]));
-  const start = new Map<string, Set<RowId>>();
-  for (const { table, rows } of mine.go) {
+  const out = new Map<string, Set<RowId>>();
+  for (const { table, rows } of go) {
     const lower = rows.filter((r) => direct.get(table)?.has(r) !== true);
     if (lower.length === 0 || guarded.known === undefined) continue;
     const stay = await withOthersIn(
       ...([client, catalog, config, ids, table, lower, subject] as const),
       ...([guarded.known, guarded.shop] as const),
     );
-    if (stay.size > 0) start.set(table, stay);
+    if (stay.size === 0) continue;
+    out.set(table, stay);
+    guarded.open.push({
+      table,
+      reason: 'not_searched',
+      why: 'others_too',
+      rows: stay.size,
+      of: rows.length,
+    });
   }
-  if (start.size === 0) return;
-  const all = new Map(mine.go.map((g) => [g.table, new Set(g.rows)]));
-  const held = await withAbove(client, catalog, ids, start, all);
-  const rest = mine.go.map(({ table, rows }) => ({
-    table,
-    rows: rows.filter((r) => held.get(table)?.has(r) !== true),
-  }));
-  mine.go.splice(0, mine.go.length, ...rest.filter((g) => g.rows.length > 0));
-  mine.cuts.splice(
-    0,
-    mine.cuts.length,
-    ...mine.cuts
-      .map((c) => ({ ...c, rows: c.rows.filter((r) => held.get(c.table)?.has(r) !== true) }))
-      .filter((c) => c.rows.length > 0),
-  );
-  for (const [table, rows] of held) {
-    const with_ = start.get(table)?.size ?? 0;
-    if (with_ > 0)
-      guarded.open.push({
-        table,
-        reason: 'not_searched',
-        why: 'others_too',
-        rows: with_,
-        of: all.get(table)?.size ?? with_,
-      });
-    const above = rows.size - with_;
-    if (above > 0)
-      guarded.open.push({
-        table,
-        reason: 'looks_linked',
-        rows: above,
-        heldBelow: true,
-      });
-  }
+  return out;
 }
 
 /** Every column of the place holds her key, which an anonymization leaves. Unsure is no. */
@@ -1866,21 +1840,40 @@ export class PostgresConnector implements Connector {
           subject,
           looked.guesses.shop,
         );
-        const mine = await withBelow(
-          client,
-          catalog,
-          config,
-          ids,
-          guarded.hers,
-          rows.own,
-          // An anonymization deletes no row of the plan, so every one of them still needs what it points at.
-          mode === 'delete' ? going : new Map<string, RowId[]>(),
-          subject,
-          [...this.piiByTable(catalog).byTable.values()].flat(),
-          unread,
-          staysIn(places),
-        );
-        await guardBelow(client, catalog, config, ids, mine, guarded, subject);
+        const stays = staysIn(places);
+        const goingWith = (): ReturnType<typeof withBelow> =>
+          withBelow(
+            client,
+            catalog,
+            config,
+            ids,
+            guarded.hers,
+            rows.own,
+            // An anonymization deletes no row of the plan, so every one of them still needs what it points at.
+            mode === 'delete' ? going : new Map<string, RowId[]>(),
+            subject,
+            [...this.piiByTable(catalog).byTable.values()].flat(),
+            unread,
+            stays,
+          );
+        let mine = await goingWith();
+        // A row below with the address of somebody else holds what it hangs below, and keeps what hangs below it.
+        const foreign = await guardBelow(client, catalog, config, ids, mine.go, guarded, subject);
+        for (const [table, list] of foreign)
+          stays.set(table, new Set([...(stays.get(table) ?? []), ...list]));
+        if (foreign.size > 0) {
+          // The rows between them and the place: nobody called them hers, so `held` does not name them.
+          const first = new Map(mine.go.map((g) => [g.table, new Set(g.rows)]));
+          const between = await withAbove(client, catalog, ids, foreign, first);
+          for (const { table, rows: list } of guarded.hers)
+            for (const r of list) between.get(table)?.delete(r);
+          for (const [table, list] of between) {
+            const n = [...list].filter((r) => foreign.get(table)?.has(r) !== true).length;
+            if (n > 0)
+              guarded.open.push({ table, reason: 'looks_linked', rows: n, heldBelow: true });
+          }
+          mine = await goingWith();
+        }
         for (const one of guarded.open) uncovered.push(one);
         for (const u of uncovered) {
           if (u.rows !== undefined || u.reason !== 'looks_linked') continue;
