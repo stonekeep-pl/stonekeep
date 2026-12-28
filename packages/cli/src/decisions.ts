@@ -146,6 +146,8 @@ const places = (uncovered: readonly UncoveredTable[]): UncoveredTable[] =>
       // Nothing to answer here either: the plan line says what to do.
       u.unreached !== true,
   );
+/** No question of its own: about another number of hers, a number of two people, rows of nobody or of others. */
+const isPlain = (u: UncoveredTable): boolean => !u.side && !u.sharedKey && !u.nobody && !u.theirs;
 /** Her e-mail, phone or key was really found there. */
 const found = (u: UncoveredTable): boolean => (u.rows ?? 0) > 0 && (u.columns?.length ?? 0) > 0;
 
@@ -452,7 +454,7 @@ export function printDecisions(
     for (const u of open) {
       // One table, two questions, and the answer above usually settles both. So one is asked; what it leaves
       // open comes back by itself, because the next plan looks again.
-      if (decisions.some((d) => d.table === u.table)) {
+      if (isPlain(u) && decisions.some((d) => d.kind === 'owner' && d.table === u.table)) {
         io.stdout(
           `  ${u.table}${u.columns?.length ? ` (${list(u.columns)})` : ''}: najpierw odpowiedz na pytanie wyżej. Jeśli coś zostanie, zapytam w następnej próbie.\n`,
         );
@@ -591,6 +593,8 @@ export async function askDecisions(
   const remove = forCopy ? 'dodaj do kopii' : clears ? 'wyczyść' : 'usuń';
   /** Tables about whose rows this dialog was told "they stay". */
   const stay = new Set<string>();
+  /** Tables whose rows were called hers by a key that leads to her. */
+  const whole = new Set<string>();
   const out: Answers = { config: [], places: [], unsure: [], later: [] };
   const { records, shared, owner, copies } = byHarm(decisions);
   const open = places(uncovered).filter(found);
@@ -773,6 +777,7 @@ export async function askDecisions(
       if (answer === 2) hers.push(k);
     }
     if (hers.length < d.keys.length) stay.add(d.table);
+    if (hers.length > 0) whole.add(d.table);
     out.config.push({
       table: d.table,
       owner: [...d.owned, ...hers.map((k) => k.name)],
@@ -1073,7 +1078,9 @@ export async function askDecisions(
     // Not the rows that hold another number of hers or a number of two people: nobody was shown those.
     if (!u.side && !u.sharedKey && columns.every((c) => namesNobody(u.table, c))) continue;
     // "Hers, delete" about the whole row a moment ago: the next plan shows whether anything is left to ask.
-    if (out.config.some((d) => d.table === u.table && 'owner' in d && d.decided !== undefined)) {
+    // Not after an answer about a place: that makes the column a key, and rows with another number of hers in
+    // the same column are then in no question any more.
+    if (whole.has(u.table) && isPlain(u)) {
       out.later.push(u);
       continue;
     }
