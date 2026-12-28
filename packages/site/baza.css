@@ -528,12 +528,23 @@
   border-top: 1px solid var(--linia);
   border-bottom-color: var(--pole);
 }
+/* the one qualifier of the middle column, instead of a word in every cell */
+.sposoby thead small {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--tusz-2);
+}
 .sposoby thead th {
+  vertical-align: top;
   color: var(--tusz);
   font-weight: 600;
 }
 .sposoby :is(th, td) + :is(th, td) {
   padding-left: 0.9rem;
+}
+.sposoby [rowspan] {
+  vertical-align: middle;
 }
 .sposoby .my {
   background: var(--tlo);

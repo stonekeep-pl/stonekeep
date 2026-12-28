@@ -171,7 +171,14 @@ test('three ways: the same words in the table and on a phone, no names, no super
   assert.equal(tabele.length, 2, 'seven rows that tell most, the others behind one press');
   const tabela = tabele.join('');
   const telefon = slowa(html.replace(/<table[\s\S]*?<\/table>/g, ''));
-  const wiersze = [...tabela.matchAll(/<tr(?: class="wybor")?><th scope="row">([\s\S]*?)<\/th><td>([\s\S]*?)<\/td><td>([\s\S]*?)<\/td><td class="my">([\s\S]*?)<\/td>/g)].map((m) => m.slice(1).map((x) => slowa(x).trim()));
+  // an answer that several rows share is one cell over all of them, so that a screen reader says it at each
+  let ponad = [0, ''];
+  const wiersze = [...tabela.matchAll(/<tr(?: class="wybor")?><th scope="row">([\s\S]*?)<\/th><td>([\s\S]*?)<\/td>(?:<td(?: rowspan="(\d+)")?>([\s\S]*?)<\/td>)?<td class="my">([\s\S]*?)<\/td>/g)].map(([, pytanie, a, ile, b, c]) => {
+    if (b !== undefined) ponad = [Number(ile ?? 1), b];
+    ponad[0] -= 1;
+    assert.ok(ponad[0] >= 0, pytanie);
+    return [pytanie, a, ponad[1], c].map((x) => slowa(x).trim());
+  });
   assert.equal(wiersze.length, 15);
   assert.equal(tabele[0].match(/scope="row"/g).length, 7);
   assert.match(tabele[0], /class="wybor"><th scope="row">Kiedy to lepszy wybór/);
@@ -181,9 +188,14 @@ test('three ways: the same words in the table and on a phone, no names, no super
     assert.ok(czesc1.includes(my + c), pytanie);
     assert.ok(czesc1.includes(skrypt + a), pytanie);
     // four times the same answer: said once above the list
-    if (b === 'zwykle poza jego zakresem') assert.ok(telefon.includes(`Gdzie nie ma wiersza „Program do dokumentacji RODO”, pytanie jest ${b}.`));
+    if (b === 'poza jego zakresem') assert.ok(!czesc1.slice(czesc1.indexOf(skrypt + a) + (skrypt + a).length).trim().startsWith(program), pytanie);
     else assert.ok(czesc1.includes(program + b), pytanie);
   }
+  // one qualifier for the whole column and the sentence above the table, not a word in every cell (the owner, 28.12.2026)
+  assert.doesNotMatch(slowa(html), /zwykle/i);
+  for (const x of tabele) assert.match(x, /<th scope="col">Program do dokumentacji RODO <small>typowo<\/small><\/th>/);
+  assert.ok(telefon.includes('Wiersze „Program do dokumentacji RODO” opisują typowy program. Gdzie takiego wiersza nie ma, pytanie jest poza jego zakresem.'));
+  assert.match(slowa(html.slice(0, html.indexOf('<table'))), /Opisy innych sposobów są ogólne: poszczególne programy różnią się, a niektóre łączą się też z bazą danych\./);
   assert.doesNotMatch(slowa(html), /najleps|najbardziej|lepsz\p{L}* (?:od|niż)|jedyn|gwarant|✓|✔|✗|✘/iu);
 });
 
