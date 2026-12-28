@@ -29,6 +29,8 @@ const NEVER_REACHED: Readonly<Record<string, readonly string[]>> = {
   copy: ['::regclass'],
   // The cheap look of `LIKE ANY` before a phone is compared: MySQL and MariaDB compare every row instead.
   places: ['::text'],
+  // Her number in an array of numbers: only for the types `_int2`, `_int4` and `_int8`, which other servers lack.
+  unnamed: ['unnest(', '::text', '= ANY (', '::text'],
   // Not SQL: the name `file::memory:`, which SQLite gives to a database without a file.
   sqlite: ['::memory'],
   // The shared `count(*)::text` is found here, to be turned round.
