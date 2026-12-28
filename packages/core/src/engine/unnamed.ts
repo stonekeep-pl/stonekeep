@@ -673,7 +673,10 @@ export async function guessedColumns(
       params.push(subject);
       named.push(`NOT ${sql.differs(q(config.subject.key), `$${params.length}`)}`);
     }
-    const not = named.filter((x) => x !== 'false').map((x) => ` AND ${sql.yesNo(x)} = 'false'`);
+    // An empty column compares to nothing, and nothing is no reason to leave the row out.
+    const not = named
+      .filter((x) => x !== 'false')
+      .map((x) => ` AND CASE WHEN ${x} THEN 1 ELSE 0 END = 0`);
     const r = await inTime(() =>
       reader.query<Record<string, string | null>>(
         `SELECT count(*)::text AS n, ${look.map((l, i) => `${sql.yesNo(sql.some(l.sql))} AS c${i}`).join(', ')} FROM ${qt(catalog.schema, table)} WHERE (${look.map((l) => l.sql).join(' OR ')})${not.join('')}`,

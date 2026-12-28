@@ -529,6 +529,24 @@ const textsOf = (catalog: Catalog, table: string): string[] =>
     .map((c) => c.name);
 
 /**
+ * A column of her own row whose name says another person: her carer, whom to call in an emergency, who sent her.
+ * `telefon_kontaktowy`, `kontakt` and `contact_phone` are hers. A name nobody can guess stays hers as well.
+ */
+const OTHER_PERSON = new RegExp(
+  `(?:^|_)(?:${[
+    'opiekun\\w*|guardian|carer|caregiver|rodzic\\w*|parents?|matk\\w*|matczyn\\w*|mama|mamy|mother|mom|mum|ojciec|ojca|tata|taty|father|dad',
+    'malzon\\w*|maz|meza|zona|zony|spouse|husband|wife|partner\\w*|dziec\\w*|syn|syna|corka|corki|child|children|son|daughter|brat|brata|siostra|siostry|sibling|brother|sister',
+    'awaryjn\\w*|emergency|ice|naglym|naglego|naglych|wypadk\\w*|next_of_kin|kin|krewn\\w*|blisk(?:i|a|iej|iego)|relative|sasiad\\w*|neighbou?r',
+    'polecajac\\w*|polecil\\w*|polecenia|refer(?:rer|red|ral|ee|ence|ences)|zapraszajac\\w*|zaprosil\\w*|invite[dr]|inviter',
+    'osob[ay]_kontaktow\\w*|osob[ay]_do_kontaktu|osoba_upowazniona|upowaznion\\w*|contact_person|pelnomocnik\\w*|przedstawiciel\\w*|reprezentant\\w*|representative|proxy|attorney',
+    'przelozon\\w*|kierownik\\w*|szef\\w*|manager|supervisor|boss|handlow\\w*|sprzedawc\\w*|doradc\\w*|advisor|adviser|agent\\w*|salesperson|lekarz\\w*|doctor|physician|trener\\w*|coach|nauczyciel\\w*|wychowawc\\w*|teacher',
+    'platnik\\w*|payer|nadawc\\w*|sender|odbiorc\\w*|recipient|receiver|beneficjent\\w*|beneficiary|swiad(?:ek|ka)|witness|zastepc\\w*',
+  ].join('|')})(?:_|$)`,
+);
+export const namesOtherPerson = (column: string): boolean =>
+  OTHER_PERSON.test(normalizeName(column));
+
+/**
  * Is a row of this table the person herself: one row for each person, by the key that says whose it is
  * (`profile.klient_id` with a unique index)? A row that only belongs to her says nothing about her: the phones
  * in her address book are those of other people. Once they counted as hers, and the answer "hers" about a
@@ -575,9 +593,8 @@ async function writtenInHerRows(
       }
       const by = table === person ? [] : (owner?.columns ?? []);
       const her =
-        table === person ||
-        isPersonRow(catalog, table, by) ||
-        config.tables[table]?.personContact.includes(column) === true;
+        config.tables[table]?.personContact.includes(column) === true ||
+        (!namesOtherPerson(column) && (table === person || isPersonRow(catalog, table, by)));
       if (values.size > 0) out.push({ table, her, rows, column, by, values });
     }
   }
@@ -772,7 +789,11 @@ export async function herPattern(
     );
     const patterns: Patterns = new Map();
     const shared = (x: Compared & { s: string }): boolean => others.has(named(x, x.s));
-    for (const x of row) if (!shared(x)) add(x.kind, x.v, patterns);
+    /** Of her row, and by its name of somebody else: the phone of her mother. */
+    const ofOther = ({ column }: Compared): boolean =>
+      namesOtherPerson(column) && config.tables[table]?.personContact.includes(column) !== true;
+    const certain = row.filter((x) => !ofOther(x));
+    for (const x of certain) if (!shared(x)) add(x.kind, x.v, patterns);
     for (const k of keys)
       if (k.shared === undefined && k.weak !== true) add('text', k.value, patterns);
     const more = await hersAmong(
@@ -785,6 +806,10 @@ export async function herPattern(
       letters,
     );
     for (const [pattern, like] of more.patterns) patterns.set(pattern, like);
+    const maybe = more.maybe;
+    for (const x of row) if (ofOther(x) && !shared(x)) add(x.kind, x.v, maybe);
+    // The same value in a column of her own is hers.
+    for (const pattern of patterns.keys()) maybe.delete(pattern);
     const checked = new Map(
       look.map((l) => [
         named(l, ''),
@@ -797,7 +822,7 @@ export async function herPattern(
     const byKey = new Set(keys.filter((k) => (k.shared?.length ?? 0) > 0).map((k) => k.column));
     const theirs = look.flatMap((l) => {
       if (byKey.has(l.column)) return [];
-      const n = row.filter(
+      const n = certain.filter(
         (x) => x.column === l.column && shared(x) && patternOf(x.kind, x.v) !== undefined,
       ).length;
       return n > 0 ? [{ table, column: l.column, values: n, own: true as const }] : [];
@@ -805,7 +830,7 @@ export async function herPattern(
     // A short phone counts in free text only where it is written as one: said once, so that nobody thinks
     // that seven digits in a row were looked for as hers.
     const grouped = look.flatMap((l) => {
-      const short = row.some(
+      const short = certain.some(
         (x) =>
           x.column === l.column &&
           x.kind === 'phone' &&
@@ -815,7 +840,9 @@ export async function herPattern(
       return short ? [{ table, column: l.column, values: 1, grouped: true as const }] : [];
     });
     const phones = [
-      ...new Set(row.flatMap((x) => (x.kind === 'phone' && !shared(x) ? phoneNumbersOf(x.v) : []))),
+      ...new Set(
+        certain.flatMap((x) => (x.kind === 'phone' && !shared(x) ? phoneNumbersOf(x.v) : [])),
+      ),
     ];
     // Her numbers too short for a pattern: compared in columns that name a person. Only from a column
     // that numbers people (`herKeyColumns`): a rule for personal data that reads `tax_class_id` as a tax
@@ -837,8 +864,8 @@ export async function herPattern(
     ];
     return {
       pattern: hers(patterns),
-      maybe: hers(more.maybe),
-      watched: hers(new Map([...patterns, ...more.maybe])),
+      maybe: hers(maybe),
+      watched: hers(new Map([...patterns, ...maybe])),
       left: more.left,
       shared: [...theirs, ...grouped, ...more.shared],
       checked,

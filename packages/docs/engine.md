@@ -450,7 +450,12 @@ Only her own row says what is hers, and a row that is she: one for each person b
 An e-mail or a phone in a row that only belongs to her, an order or her address book, may be that of a friend. Where
 such a value stands in other rows, the place is named with the number of rows (`not_searched`, `why: her_rows`) and
 keeps the request open, but no answer makes those rows hers: a person looks, corrects by hand and confirms with
-`request-status --confirm`. When a column of her rows always holds her own address, one line says so:
+`request-status --confirm`. A column of her own row
+that is called like another person (`opiekun_telefon`, `kontakt_awaryjny`, `emergency_contact_phone`, `polecajacy_email`)
+is treated the same. **A name that nobody can guess stays hers**: in `telefon2` with the phone of her mother, the
+mother's rows are offered as hers. Look at the rows before the answer "to jej dane".
+
+When a column of her rows always holds her own address, one line says so:
 
 ```yaml
 tables:

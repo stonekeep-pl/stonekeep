@@ -36,12 +36,16 @@ export async function searchElsewhere(
   end: number,
   /** It ended before anybody knew what to look for. */
   late: boolean,
+  /** Rows with one of these are named already. */
+  but?: Hers,
 ): Promise<Elsewhere> {
   const { statementTimeoutMs } = config.connection;
   const sql = sqlOf(catalog);
   const searched: Elsewhere['searched'] = new Map();
   const found = new Map<string, UncoveredTable>();
   const vacant = new Set<string>();
+  /** Files are a place of their own: what is found in the other columns does not replace them. */
+  const filesIn = (table: string): string => `${table}\u0000files`;
   const places = [
     ...[...around.relations].flatMap(([table, rel]) =>
       rel.schema === catalog.schema || rel.partition
@@ -73,7 +77,12 @@ export async function searchElsewhere(
     const name = (why: NonNullable<UncoveredTable['why']>, these: string[]): void => {
       // The settings of an extension are its own business, unless something of hers is found there.
       if (!rel.extension && these.length > 0)
-        found.set(table, { table, reason: 'not_searched', columns: these, why });
+        found.set(why === 'type' ? filesIn(table) : table, {
+          table,
+          reason: 'not_searched',
+          columns: these,
+          why,
+        });
     };
     if (!readable) {
       name('no_rights', [...columns, ...files]);
@@ -122,9 +131,16 @@ export async function searchElsewhere(
       continue;
     }
     const here = asked.map((a) => a.sql);
+    const not = columns.flatMap((c) => {
+      const these =
+        but && hersIn(but, isPhoneName(c) || !isNumberType(typeOf(c)) ? 'text' : 'number');
+      return these
+        ? [` AND CASE WHEN ${sql.matches(q(c), these, params)} THEN 1 ELSE 0 END = 0`]
+        : [];
+    });
     const r = await withinTime(client, sql, end, statementTimeoutMs, (reader) =>
       reader.query<Record<string, string | null>>(
-        `SELECT count(*)::text AS n, ${here.map((h, i) => `${sql.yesNo(sql.some(h))} AS c${i}`).join(', ')} FROM ${qt(rel.schema, rel.name)} WHERE ${here.join(' OR ')}`,
+        `SELECT count(*)::text AS n, ${here.map((h, i) => `${sql.yesNo(sql.some(h))} AS c${i}`).join(', ')} FROM ${qt(rel.schema, rel.name)} WHERE (${here.join(' OR ')})${not.join('')}`,
         params,
       ),
     );
@@ -148,6 +164,8 @@ export async function searchElsewhere(
     });
   }
   // What was found says more than a name.
-  const names = listed.filter((u) => !found.has(u.table) && !vacant.has(u.table));
+  const names = listed.filter(
+    (u) => !found.has(u.table) && !found.has(filesIn(u.table)) && !vacant.has(u.table),
+  );
   return { open: [...names, ...found.values()], searched };
 }

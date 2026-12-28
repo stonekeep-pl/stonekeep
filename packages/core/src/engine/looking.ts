@@ -252,9 +252,13 @@ export async function lookEverywhere(
       w.forCopy,
       end,
       guesses.late,
+      guesses.pattern,
     );
-    for (const { table, columns, rows, settled } of more.open) {
-      if (rows === undefined || settled || far.open.some((u) => u.table === table)) continue;
+    for (const { table, columns, rows, settled, why } of more.open) {
+      if (why === 'time' && !far.open.some((u) => u.table === table && u.why === 'time'))
+        far.open.push({ table, reason: 'not_searched', why });
+      // Whatever else is open there, the first search has said it.
+      if (rows === undefined || settled) continue;
       far.open.push({
         table,
         reason: 'not_searched',

@@ -103,8 +103,72 @@ describe('whose value it is', () => {
       `${SHOP} CREATE SCHEMA kurier; CREATE TABLE kurier.sms (id int, tresc text);
        INSERT INTO kurier.sms VALUES (1, 'do 700-800-900'), (2, 'nic');`,
     );
+    const place = { why: 'her_rows', columns: ['tresc'], rows: 1 };
+    expect(openAt(await run(), 'kurier.sms')).toMatchObject([place]);
+    // A table that is open for another reason, or for another column, does not swallow it.
+    await sql(
+      url,
+      `ALTER TABLE kurier.sms ADD plik bytea, ADD od text;
+       INSERT INTO kurier.sms (id, od) VALUES (3, '600100200');
+       INSERT INTO kurier.sms (id, od, tresc) VALUES (4, '600100200', 'o 700800900');`,
+    );
     expect(openAt(await run(), 'kurier.sms')).toMatchObject([
-      { why: 'her_rows', columns: ['tresc'], rows: 1 },
+      { why: 'type', columns: ['plik'] },
+      { reason: 'other_schema', columns: ['od'], rows: 2 },
+      place,
     ]);
+  });
+
+  it('an empty number beside such a phone does not hide the row', async () => {
+    await sql(
+      url,
+      `${SHOP} CREATE TABLE zgloszenia (id int PRIMARY KEY, kto int, numer text);
+       INSERT INTO zgloszenia VALUES (1, NULL, '700800900'), (2, 9, '700800900');`,
+    );
+    expect(openAt(await run(), 'zgloszenia')).toMatchObject([
+      { why: 'her_rows', columns: ['numer'], rows: 2 },
+    ]);
+  });
+
+  /** One column of her own row beside her phone, and a table without a key that holds its value. */
+  const besides = async (column: string, type = 'text'): Promise<void> =>
+    void (await sql(
+      url,
+      `CREATE TABLE klienci (id int PRIMARY KEY, telefon text, ${column} ${type});
+       INSERT INTO klienci VALUES (1, '600100200', '700800900'), (2, '600300400', '700900100');
+       CREATE TABLE sms (id int PRIMARY KEY, numer_do text); INSERT INTO sms VALUES (1, '700 800 900');`,
+    ));
+
+  it.each([
+    ...['opiekun_telefon', 'telefon_opiekuna', 'kontakt_awaryjny', 'emergency_contact_phone'],
+    ...['ice_phone', 'polecajacy_telefon', 'referrer_phone', 'osoba_kontaktowa_telefon'],
+    ...['guardianPhone', 'telefon_matki', 'spouse_phone', 'next_of_kin_phone'],
+  ])('%s in her own row is the phone of somebody else', async (column) => {
+    await besides(`"${column}"`);
+    expect(openAt(await run(), 'sms')).toMatchObject([{ why: 'her_rows', rows: 1 }]);
+    await run({
+      dryRun: false,
+      places: [{ table: 'sms', column: 'numer_do', answer: 'hers' }],
+    }).catch(() => undefined);
+    expect(await sql(url, 'SELECT id FROM sms')).toEqual([{ id: 1 }]);
+    const said = `tables: { klienci: { personContact: ['${column}'] } }\n`;
+    const [found] = openAt(await run({ dryRun: true }, said), 'sms');
+    expect(found?.why).toBeUndefined();
+  });
+
+  it.each(['kontakt', 'telefon_kontaktowy', 'telefon_dodatkowy', 'contact_phone', 'tel_domowy'])(
+    '%s in her own row is hers',
+    async (column) => {
+      await besides(column);
+      const [found] = openAt(await run(), 'sms');
+      expect(found).toMatchObject({ rows: 1 });
+      expect(found?.why).toBeUndefined();
+    },
+  );
+
+  it('the phone of her mother as a number is not hers either', async () => {
+    await besides('telefon_matki', 'bigint');
+    await sql(url, 'ALTER TABLE sms ALTER numer_do TYPE bigint USING 700800900');
+    expect(openAt(await run(), 'sms').filter((u) => u.why !== 'her_rows')).toEqual([]);
   });
 });

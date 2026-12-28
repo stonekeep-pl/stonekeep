@@ -61,6 +61,7 @@ that npm has on the disk, so name the version: `npx @stonekeep/cli@0.10.0`.
 - **A phone in her address book no longer counts as hers.** An e-mail or a phone in any row that belongs to her was
   taken for a value of hers. With a parcel to a friend, the answer "to jej dane" about another table deleted the rows
   of the friend. Now only her own row, and a row that is she (one for each person by a unique key), say what is hers.
+  There, a column called like somebody else (`opiekun_telefon`, `kontakt_awaryjny`, `emergency_contact_phone`) is not.
 - Where a value from her other rows stands elsewhere, the plan names the place, keeps the request open and offers no
   deletion. `personContact` in the config says that a column of her rows always holds her own address or phone.
 
