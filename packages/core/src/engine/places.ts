@@ -1496,7 +1496,20 @@ export async function withBelow(
     }
     if (stuck.size > 0) holding.set(table, stuck);
   }
-  const kept = await withAbove(client, linked, every, holding, under);
+  let kept = await withAbove(client, linked, every, holding, under);
+  // What hangs below a row that stays stays with it, also where it hangs below a row of hers too: a post that is
+  // somebody else's keeps its file. Not a row that was called hers itself. Each such row holds its other parents.
+  for (let grown = true; grown;) {
+    grown = false;
+    for (const [table, list] of await andBelow(client, linked, every, undefined, kept))
+      for (const r of list) {
+        if (under.get(table)?.has(r) !== true || planned.get(table)?.has(r) === true) continue;
+        if (said.get(table)?.has(r) === true || kept.get(table)?.has(r) === true) continue;
+        holding.set(table, (holding.get(table) ?? new Set<RowId>()).add(r));
+        grown = true;
+      }
+    if (grown) kept = await withAbove(client, linked, every, holding, under);
+  }
   // Which of them stay only because nobody could read what may need them: said with the rows.
   const unseen = [...holding].filter(([t]) => unread?.has(t) === true);
   const dark =

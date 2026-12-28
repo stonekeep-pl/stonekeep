@@ -342,7 +342,9 @@ is told by its form: nine digits in a row count only in a column of phones or af
 
 **What the plan says stays, stays.** A row named as somebody else's, as a row of two people or of nobody, a row somebody
 left (`leave`), and a row that still waits for an answer are not deleted below a row that was called hers, nor by a
-cascade of the database. The row above stays with them (`heldBelow`), and so do their own parts. The question about the row
+cascade of the database. The row above stays with them (`heldBelow`).
+Everything that hangs below a row that stays stays too, over any number of tables, also where it hangs below a row of hers as
+well; so a thread with one kept post stays whole. Only a row with a key of its own to her goes, and the plan names it. The question about the row
 above counts only what really goes with it.
 
 **A row answered "not hers" is not touched.** Nothing of that run deletes it, clears it or cuts its link, and what it hangs
