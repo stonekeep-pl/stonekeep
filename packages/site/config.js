@@ -31,8 +31,8 @@ window.STONEKEEP_SITE = {
   // Who the visitor talks to. The "Kto za tym stoi" section is hidden while name is empty.
   founder: {
     name: 'Sarmat Dzarakhokhov',
-    role: '', // optional; e.g. 'Założyciel, programista'
-    bio: '', // optional; one or two sentences, Polish
+    role: 'Student Politechniki Warszawskiej, kierunek Cyberbezpieczeństwo', // optional; the line under the name
+    bio: 'Stonekeep to mój własny projekt. Uczelnia go nie prowadzi.', // optional; one or two sentences, Polish
     photo: '', // path inside packages/site, e.g. 'img/founder.jpg' (square, at least 400 px)
     linkedin: '',
     github: '',

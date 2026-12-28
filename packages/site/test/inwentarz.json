@@ -508,7 +508,7 @@
         "Porozmawiajmy"
       ],
       "h1Count": 1,
-      "textLength": 23008
+      "textLength": 23324
     },
     "polityka-prywatnosci.html": {
       "lang": "pl",
@@ -783,7 +783,7 @@
     "jeszcze nie wiem",
     "To nie jest oferta w rozumieniu Kodeksu cywilnego",
     "Firma nie jest jeszcze zarejestrowana",
-    "Kod piszę z pomocą narzędzi AI",
+    "Prawie cały kod powstaje z pomocą AI i widać to w historii zmian",
     "Nie wysyła do mnie kodu ani danych",
     "Zewnętrzne AI działa tylko wtedy, gdy sami je Państwo włączą",
     "bez konta i bez telemetrii",

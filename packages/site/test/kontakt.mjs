@@ -1,6 +1,6 @@
 /* global document */
 // node --test test/kontakt.mjs   (STONEKEEP_PLAYWRIGHT = folder z node_modules/playwright-core, Edge zainstalowany; najpierw node build.mjs)
-// Kontakt bez wysyłania: blok #demo na stronie głównej, demo.html i opinia.html, w oknach 1900 i 390, samą klawiaturą i bez JavaScriptu.
+// Kontakt bez wysyłania: blok #demo na stronie głównej i opinia.html (demo.html od 28.12.2026 tylko przenosi do pierwszego), w oknach 1900 i 390, samą klawiaturą i bez JavaScriptu.
 // Każde żądanie poza serwerem testowym przechwytuje Playwright route (odpowiada sam albo przerywa), więc żadne nie wychodzi do sieci;
 // test sprawdza też, że każde żądanie do adresu formularza zostało przechwycone u nas (liczy je z dwóch stron).
 // Adres formularza bierze ze zbudowanej strony: prawdziwy (w kopii publicznej) albo formularz.invalid (w prywatnej), nigdy nie jest wołany.
@@ -15,7 +15,7 @@ const SITE = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(SITE, 'dist');
 const chromium = loadPlaywright();
 if (!chromium) throw new Error('STONEKEEP_PLAYWRIGHT does not point at a folder with playwright-core');
-const CONF = JSON.parse(/<script id="site-config"[^>]*>([\s\S]*?)<\/script>/.exec(readFileSync(join(DIST, 'demo.html'), 'utf8'))[1]);
+const CONF = JSON.parse(/<script id="site-config"[^>]*>([\s\S]*?)<\/script>/.exec(readFileSync(join(DIST, 'opinia.html'), 'utf8'))[1]);
 const ENDPOINT = CONF.demoEndpoint;
 const MAIL = CONF.contactEmail;
 assert.match(ENDPOINT, /^https:\/\//);
@@ -101,10 +101,7 @@ const STRONY = {
     sciezka: '/', formularz: '#demoForm', przycisk: '#demoSubmit', komunikat: '#formMsg', gotowe: '#formDone',
     tytulGotowe: 'Dziękuję. Wiadomość dotarła.',
     nazwa: '#f-name', email: '#f-email', firma: '#f-company',
-    // the form of 28.12.2026: four fields and no box of consent (art. 6(1)(b) or (f)), so nothing about it can be missing
-    prosty: true,
   },
-  demo: { sciezka: '/demo.html', formularz: '#demoForm', przycisk: '#demoSubmit', komunikat: '#formMsg', gotowe: '#formDone', tytulGotowe: 'Dziękuję. Wiadomość dotarła.', nazwa: '#f-name', email: '#f-email', firma: '#f-company' },
 };
 const DANE = { imie: 'Jan Testowy', email: 'test@example.com', firma: 'Testowa Spółka', wiadomosc: 'Proszę o demo, to jest test.' };
 
@@ -128,23 +125,12 @@ for (const [klucz, S] of Object.entries(STRONY)) {
       assert.equal(await tekst(page, '#e-email'), 'Proszę podać poprawny adres e-mail.');
       assert.ok(await page.evaluate(() => document.activeElement.id === 'f-email'));
       await wpisz(page, S.email, DANE.email);
-      // brak zgody
-      if (S.prosty) assert.equal(await page.locator('#f-consent').count(), 0);
-      else {
-        await dojdz(page, S.przycisk); await page.keyboard.press('Enter');
-        assert.equal(await tekst(page, '#e-consent'), 'Bez zgody na kontakt nie mogę odpowiedzieć.');
-        assert.ok(await page.evaluate(() => document.activeElement.id === 'f-consent'));
-      }
+      // four fields and no box of consent (art. 6(1)(b) or (f)), so nothing about it can be missing
+      assert.equal(await page.locator('#f-consent').count(), 0);
       assert.equal(s.wywolania.length, 0, 'nic nie poszło przy błędach');
       // reszta: firma, zespół strzałką, zakres spacją, wiadomość, zgoda
       await wpisz(page, S.firma, DANE.firma);
-      if (!S.prosty) {
-        await dojdz(page, 'input[name=size]:checked'); await page.keyboard.press('ArrowRight');
-        await wybierz(page, '#scopeChips input[value="Wycieki"]');
-        await wybierz(page, '#scopeChips input[value="Zgody"]');
-      }
       await wpisz(page, '#f-msg', DANE.wiadomosc);
-      if (!S.prosty) await wybierz(page, '#f-consent');
       await dojdz(page, S.przycisk); await page.keyboard.press('Enter');
       await page.waitForSelector(`${S.gotowe}:not([hidden])`);
       assert.equal(s.wywolania.length, 1);
@@ -153,8 +139,8 @@ for (const [klucz, S] of Object.entries(STRONY)) {
       assert.match(c.type, /^application\/json/);
       assert.equal(c.url, ENDPOINT);
       assert.deepEqual(JSON.parse(c.body), {
-        name: DANE.imie, email: DANE.email, company: DANE.firma, size: S.prosty ? '' : '2–5 osób',
-        message: S.prosty ? DANE.wiadomosc : `Zakres: Wycieki, Zgody\n${DANE.wiadomosc}`, source: `${BASE}${S.sciezka}`,
+        name: DANE.imie, email: DANE.email, company: DANE.firma, size: '',
+        message: DANE.wiadomosc, source: `${BASE}${S.sciezka}`,
       });
       assert.equal(await widac(page, S.formularz), false, 'formularz znika po wysłaniu');
       assert.equal(await page.locator('#formDoneTitle').innerText(), S.tytulGotowe);
@@ -168,7 +154,7 @@ for (const [klucz, S] of Object.entries(STRONY)) {
         const s = await otworz({ w, h, mobile, odpowiedz });
         const { page } = s;
         await idz(page, S.sciezka);
-        await page.fill(S.nazwa, DANE.imie); await page.fill(S.email, DANE.email); if (!S.prosty) await page.check('#f-consent', { force: true });
+        await page.fill(S.nazwa, DANE.imie); await page.fill(S.email, DANE.email);
         await page.focus(S.przycisk); await page.keyboard.press('Enter');
         await page.waitForFunction((id) => /Nie udało się wysłać/.test(document.querySelector(id).textContent), S.komunikat);
         assert.match(await tekst(page, S.komunikat), new RegExp(`Tekst został w formularzu\\. Proszę spróbować ponownie albo napisać na ${MAIL.replace('.', '\\.')}`));
@@ -182,7 +168,7 @@ for (const [klucz, S] of Object.entries(STRONY)) {
       // pułapka: pole, którego człowiek nie widzi
       const p = await otworz({ w, h, mobile });
       await idz(p.page, S.sciezka);
-      await p.page.fill(S.nazwa, DANE.imie); await p.page.fill(S.email, DANE.email); if (!S.prosty) await p.page.check('#f-consent', { force: true });
+      await p.page.fill(S.nazwa, DANE.imie); await p.page.fill(S.email, DANE.email);
       await p.page.evaluate(() => { document.querySelector('#f-hp').value = 'http://spam.example'; });
       await p.page.focus(S.przycisk); await p.page.keyboard.press('Enter');
       await p.page.waitForSelector(`${S.gotowe}:not([hidden])`);
@@ -194,22 +180,11 @@ for (const [klucz, S] of Object.entries(STRONY)) {
       const s = await otworz({ w, h, mobile, bezEndpointu: true });
       const { page } = s;
       await idz(page, S.sciezka);
-      await page.fill(S.nazwa, DANE.imie); await page.fill(S.email, DANE.email); if (!S.prosty) await page.check('#f-consent', { force: true });
+      await page.fill(S.nazwa, DANE.imie); await page.fill(S.email, DANE.email);
       await page.focus(S.przycisk); await page.keyboard.press('Enter');
-      if (klucz === 'home') {
-        // the home page opens the visitor's mail program itself (baza.js); there is no link to read, so the page says what it did
-        await page.waitForSelector(`${S.gotowe}:not([hidden])`);
-        assert.match(await page.locator('#formDoneTitle').innerText(), /program pocztowy/);
-      } else {
-        await page.waitForSelector(`${S.gotowe}:not([hidden])`);
-        const href = await page.getAttribute('#formDoneLink', 'href');
-        assert.ok(href.startsWith(`mailto:${MAIL}?subject=`), href);
-        const body = decodeURIComponent(/body=(.*)$/.exec(href)[1]);
-        assert.match(body, /Imię i nazwisko: Jan Testowy/);
-        assert.match(body, /E-mail: test@example\.com/);
-        assert.equal(await widac(page, '#formDoneMail'), true);
-        assert.match(await page.locator('#formDoneTitle').innerText(), /Nic nie zostało jeszcze wysłane/);
-      }
+      // the home page opens the visitor's mail program itself (baza.js); there is no link to read, so the page says what it did
+      await page.waitForSelector(`${S.gotowe}:not([hidden])`);
+      assert.match(await page.locator('#formDoneTitle').innerText(), /program pocztowy/);
       assert.equal(s.wywolania.length, 0);
       await koniec(s);
     });
@@ -304,7 +279,7 @@ for (const [okno, w, h, mobile] of OKNA) {
 
 for (const [okno, w, h, mobile] of OKNA) {
   test(`bez JavaScriptu ${okno}: formularze są zwykłymi formularzami pocztowymi, nic nie wychodzi`, { timeout: 120000 }, async () => {
-    for (const [sciezka, formularz] of [['/', '#demoForm'], ['/demo.html', '#demoForm'], ['/opinia.html', '#fb']]) {
+    for (const [sciezka, formularz] of [['/', '#demoForm'], ['/opinia.html', '#fb']]) {
       const s = await otworz({ w, h, mobile, js: false });
       const { page } = s;
       await page.goto(BASE + sciezka, { waitUntil: 'load' });

@@ -1,4 +1,4 @@
-/* Two forms, demo.html and opinia.html: the fields of the home page, choices as the chips of its table. */
+/* The form of opinia.html: the fields of the home page, choices as the chips of its table. */
 .formularz {
   max-width: 46rem;
 }
@@ -28,18 +28,15 @@ fieldset.pole .pole > label {
   width: auto;
   min-height: 0;
 }
-.seg,
 .chips {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
 }
-.seg label,
 .chips label {
   position: relative;
   cursor: pointer;
 }
-.seg input,
 .chips input {
   position: absolute;
   inset: 0;
@@ -49,7 +46,6 @@ fieldset.pole .pole > label {
   opacity: 0;
   cursor: pointer;
 }
-.seg span,
 .chips span {
   display: inline-flex;
   align-items: center;
@@ -62,16 +58,16 @@ fieldset.pole .pole > label {
 .chips span:has(code) {
   gap: 0.3rem;
 }
-:is(.seg, .chips) label:hover span {
+.chips label:hover span {
   background: var(--tlo);
 }
-:is(.seg, .chips) input:checked + span {
+.chips input:checked + span {
   background: var(--wybrane);
   border-color: var(--grafit);
   box-shadow: inset 0 0 0 1px var(--grafit);
   font-weight: 600;
 }
-:is(.seg, .chips) label:has(:focus-visible) {
+.chips label:has(:focus-visible) {
   outline: 2px solid var(--link);
   outline-offset: 2px;
 }
@@ -154,7 +150,7 @@ fieldset.pole .pole > label {
   margin-top: 0.8rem;
 }
 @media (forced-colors: active) {
-  :is(.chips, .seg) input:checked + span {
+  .chips input:checked + span {
     outline: 3px solid Highlight;
   }
 }

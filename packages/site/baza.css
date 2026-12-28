@@ -493,9 +493,8 @@
 .osoba .portret {
   margin-bottom: 0.8rem;
 }
-.osoba .motyw {
-  margin-top: 0.5rem;
-  max-width: 24rem;
+.osoba p + p {
+  margin-top: 0.3rem;
 }
 .pytania {
   border-top: 1px solid var(--linia);
