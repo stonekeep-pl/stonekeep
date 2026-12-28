@@ -465,7 +465,7 @@ export function printLooked(
       s.grouped
         ? `${s.table}.${s.column}: krótki numer telefonu tej osoby (7 lub 8 cyfr) liczę w tekstach tylko tam, gdzie tekst mówi, że to telefon, albo cyfry są pogrupowane. Samych 7 cyfr z rzędu nie uznano za nią.\n`
         : s.own
-          ? `${s.table}.${s.column}: tę wartość tej osoby ma też inna osoba w tej tabeli, więc wskazuje ona nie tylko ją. Nie szukano jej w innych tabelach: jej wiersze z tą wartością mogą zostać. Sprawdź je ręcznie.\n`
+          ? `${s.table}.${s.column}: tę wartość tej osoby ma też inna osoba w tej tabeli, więc wskazuje ona nie tylko ją. Miejsca, w których stoi, są niżej albo wyżej jako „może cudze”; wierszy tamtej osoby nie wymieniam. Sprawdź je ręcznie.\n`
           : `${s.table}.${s.column}: adresy albo telefony z jej wierszy, które mają też inne osoby (${s.values}), to raczej dane sklepu. Nie szukano ich gdzie indziej.\n`,
     );
   if (r.byChance?.length)
@@ -496,12 +496,23 @@ const NOT_SEARCHED: Readonly<Record<NonNullable<UncoveredTable['why']>, string>>
     'program nie przeszukał tych kolumn, choć powinien, więc sprawa zostaje otwarta. To błąd programu: zgłoś go',
   too_many: 'w jej wierszach jest za dużo różnych adresów i telefonów',
   shared:
-    'tę wartość tej osoby ma też inna osoba, więc nie szukano jej w innych tabelach; sprawa zostaje otwarta, dopóki ktoś nie sprawdzi jej wierszy ręcznie',
+    'tę wartość tej osoby ma też inna osoba, więc sama nie mówi, czyj jest wiersz; sprawa zostaje otwarta, dopóki ktoś nie sprawdzi jej wierszy ręcznie',
   her_rows:
     'adres albo telefon, który stoi tylko w wierszach tej osoby (np. w jej zamówieniu albo książce adresowej), więc może być cudzy',
+  same_value: 'wartość tej osoby, którą ma też inna osoba',
+  same_name: 'imię i nazwisko tej osoby, ale nic nie mówi, czy to ona',
+  in_list: 'numer tej osoby na liście numerów, zwykle obok innych osób',
+  set_aside:
+    'numer tej osoby w kolumnie, która według konfiguracji (notPerson) nie wskazuje osób, ale kolumna obok mówi, że to może być ona',
 };
 /** Found, and nobody can say from the data whose it is: no answer deletes such rows. */
-const MAYBE_HERS: ReadonlySet<UncoveredTable['why']> = new Set(['her_rows']);
+const MAYBE_HERS: ReadonlySet<UncoveredTable['why']> = new Set([
+  'her_rows',
+  'same_value',
+  'same_name',
+  'in_list',
+  'set_aside',
+]);
 /** What to do with them, once for the whole plan. */
 function printMaybeHers(uncovered: DeleteResult['uncovered'], io: Io, forCopy = false): void {
   const these = (uncovered ?? []).filter((u) => MAYBE_HERS.has(u.why));

@@ -666,6 +666,10 @@ function causeOf(
       case 'shared':
         return 'shared_value';
       case 'her_rows':
+      case 'same_value':
+      case 'same_name':
+      case 'in_list':
+      case 'set_aside':
         return 'maybe_hers';
       case 'unknown':
         return 'search_failed';
@@ -1169,8 +1173,8 @@ const CAUSE_PL: Readonly<Record<CoverageCause, string>> = {
   search_failed: `Program nie przeszukał tego miejsca, choć powinien. To błąd programu: zgłoś go. ${BY_HAND}`,
   too_many_values: `W wierszach tej osoby jest za dużo różnych adresów i telefonów, więc części z nich nie szukano w innych tabelach. ${BY_HAND}`,
   cannot_look: `Program nie umie tu szukać (pliki, także duże obiekty, indeks wyszukiwania albo tabela, której dane leżą poza tą bazą). Jeśli nigdy nie ma tu danych osób, powiedz to raz o tej tabeli: unrelatedTables albo notSearched, z datą i rolą; gotowy wiersz pokazuje próba. Zatwierdzenie „zostaje, bo …” tego nie mówi. Jeśli dane mogą tu być: ${BY_HAND}`,
-  shared_value: `Tę wartość tej osoby ma też inna osoba, więc nie szukano jej w innych tabelach: wiersze tej osoby z tą wartością mogą zostać. Sprawdź je ręcznie. ${BY_HAND}`,
-  maybe_hers: `Stoi tu adres albo telefon, który może należeć do tej osoby albo do kogoś innego. Przejrzyj te wiersze, dane tej osoby popraw albo usuń w swojej aplikacji i zapisz wynik. ${BY_HAND}`,
+  shared_value: `Tę wartość tej osoby ma też inna osoba, więc sama nie mówi, czyj jest wiersz. Miejsca, w których stoi, plan wymienia jako „może cudze”; wierszy tamtej osoby nie wymienia. Sprawdź je ręcznie. ${BY_HAND}`,
+  maybe_hers: `Stoi tu adres, telefon, imię i nazwisko albo numer, który może należeć do tej osoby albo do kogoś innego. Przejrzyj te wiersze, dane tej osoby popraw albo usuń w swojej aplikacji i zapisz wynik. ${BY_HAND}`,
   plan_table: `To tabela z planu, a części jej wierszy albo kolumn nikt nie sprawdził. ${BY_HAND}`,
   older_format:
     'Raport ma starszy format (wersja 0.9.0 lub wcześniejsza). Nie da się sprawdzić, czy niczego w nim nie brakuje, więc na jego podstawie wniosku nie można zamknąć. Sprawdź bazę i dostawców od nowa i zapisz wynik',

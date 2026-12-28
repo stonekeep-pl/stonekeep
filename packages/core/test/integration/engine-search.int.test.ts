@@ -372,7 +372,10 @@ describe('letters and phones that programs write in more than one way', () => {
        INSERT INTO klienci VALUES (1, 'anna@example.pl', '22 123 45 67 wew. 12'), (2, 'b@example.pl', '+48 22 123-45-67 w.012');
        CREATE TABLE wpisy (id int PRIMARY KEY, tresc text); INSERT INTO wpisy VALUES (1, 'dzwonić 22 123 45 67 w. 12');`,
     );
-    expect(open(await plan(), 'wpisy')).toEqual([]);
+    // Alone it says nothing about her, so the row is never hers; but it stands there, and a person has to look.
+    expect(open(await plan(), 'wpisy')).toEqual([
+      { table: 'wpisy', reason: 'not_searched', why: 'same_value', columns: ['tresc'], rows: 1 },
+    ]);
   });
 });
 
@@ -494,7 +497,7 @@ describe('a database whose encoding has one byte for each sign', () => {
   );
 });
 
-it('a value of her own row that another customer has too: not looked for, and that is said and asked', async () => {
+it('a value of her own row that another customer has too: the place is named, and no answer makes its rows hers', async () => {
   const shop = `CREATE TABLE klienci (id int PRIMARY KEY, email text, telefon text);
     INSERT INTO klienci VALUES (1, 'anna@example.pl', '22 123 45 67 wew. 12'), (2, 'jan@example.pl', '+48 22 123-45-67 w. 12');
     CREATE TABLE newsletter (id int PRIMARY KEY, telefon text); INSERT INTO newsletter VALUES (1, '22 123 45 67 wew. 12'), (2, '22 123 45 67');`;
@@ -502,7 +505,13 @@ it('a value of her own row that another customer has too: not looked for, and th
   const r = await plan();
   expect(r.shopWide).toContainEqual({ table: 'klienci', column: 'telefon', values: 1, own: true });
   expect(open(r, 'newsletter')).toEqual([
-    { table: 'newsletter', reason: 'not_linked', columns: ['telefon'], othersHave: ['telefon'] },
+    {
+      table: 'newsletter',
+      reason: 'not_searched',
+      why: 'same_value',
+      columns: ['telefon'],
+      rows: 1,
+    },
   ]);
   for (const answer of ['hers', 'not_hers', 'leave'] as const) {
     url = await harness.newDatabase();

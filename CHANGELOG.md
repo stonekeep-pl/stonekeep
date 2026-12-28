@@ -62,6 +62,10 @@ that npm has on the disk, so name the version: `npx @stonekeep/cli@0.10.0`.
   taken for a value of hers. With a parcel to a friend, the answer "to jej dane" about another table deleted the rows
   of the friend. Now only her own row, and a row that is she (one for each person by a unique key), say what is hers.
   There, a column called like somebody else (`opiekun_telefon`, `kontakt_awaryjny`, `emergency_contact_phone`) is not.
+- **"Searched" means that her value was looked for.** Four places read as searched, with nothing named, although nobody
+  had looked: a value of hers that a second person has too, her whole name in a column of names, her number in an array
+  of numbers, and her rows in a column that `notPerson` puts aside while the column beside it says it is she. Each is
+  now one line with the number of rows, and keeps the request open until a person has looked.
 - Where a value from her other rows stands elsewhere, the plan names the place, keeps the request open and offers no
   deletion. `personContact` in the config says that a column of her rows always holds her own address or phone.
 

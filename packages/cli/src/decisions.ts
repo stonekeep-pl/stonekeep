@@ -90,7 +90,7 @@ const quoted = (name: string): string =>
 /** Her phone or address that another customer has too: nobody can tell whose these rows are. */
 export const othersHavePl = (u: UncoveredTable, person: string): string =>
   u.othersHave?.length
-    ? ` Jej wartość w kolumnie ${list(u.othersHave)} ma też inna osoba z tabeli ${person}, więc nie szukam jej tu i nie wiem, czyje są te wiersze.`
+    ? ` Jej wartość w kolumnie ${list(u.othersHave)} ma też inna osoba z tabeli ${person}, więc sama nie mówi, czyj jest wiersz.`
     : '';
 
 /** Rows that point to rows of hers by the name of a column, without a declared key. */
@@ -124,6 +124,10 @@ const unseen = (uncovered: readonly UncoveredTable[]): UncoveredTable[] =>
       // A person looks at her rows, and no line in the config can end that.
       u.why !== 'shared' &&
       u.why !== 'her_rows' &&
+      u.why !== 'same_value' &&
+      u.why !== 'same_name' &&
+      u.why !== 'in_list' &&
+      u.why !== 'set_aside' &&
       // The program should have looked there. Nobody may be offered to end the search of such a column.
       u.why !== 'unknown',
   );

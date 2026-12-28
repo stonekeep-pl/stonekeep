@@ -409,7 +409,9 @@ export interface HerValues {
    * somebody else's, so they never make a row hers. Where they stand is named, and a person looks.
    */
   maybe: Hers | undefined;
-  /** Both together: what a trigger may not write into a row that stays. */
+  /** Values of her own row that somebody else of the table of people has too, and where they stand there. */
+  common: { hers: Hers; at: readonly { column: string; kind: Kind; is: string }[] } | undefined;
+  /** `pattern` and `maybe`: what a trigger may not write into a row that stays. */
   watched: Hers | undefined;
   /** Columns of her rows with more values than were looked for. */
   left: { table: string; column: string; more: number }[];
@@ -459,7 +461,7 @@ export const same = (kind: Kind, x: string, sql?: Dialect): string => {
       : `lower(regexp_replace(${asText(x)}, '[ .()/-]', '', 'g'))`;
 };
 
-type Kind = 'mail' | 'phone' | 'number';
+export type Kind = 'mail' | 'phone' | 'number';
 interface Compared {
   column: string;
   kind: Kind;
@@ -827,6 +829,11 @@ export async function herPattern(
       ).length;
       return n > 0 ? [{ table, column: l.column, values: n, own: true as const }] : [];
     });
+    // Looked for all the same: where the value stands in rows of neither of them, nobody can say whose it is.
+    const both = certain.filter((x) => shared(x) && !byKey.has(x.column));
+    const twice: Patterns = new Map();
+    for (const x of both) add(x.kind, x.v, twice);
+    const common = hers(twice);
     // A short phone counts in free text only where it is written as one: said once, so that nobody thinks
     // that seven digits in a row were looked for as hers.
     const grouped = look.flatMap((l) => {
@@ -865,6 +872,10 @@ export async function herPattern(
     return {
       pattern: hers(patterns),
       maybe: hers(maybe),
+      common: common && {
+        hers: common,
+        at: both.map((x) => ({ column: x.column, kind: x.kind, is: x.s })),
+      },
       watched: hers(new Map([...patterns, ...maybe])),
       left: more.left,
       shared: [...theirs, ...grouped, ...more.shared],
@@ -880,6 +891,7 @@ export async function herPattern(
   return {
     pattern: hers(all),
     maybe: undefined,
+    common: undefined,
     watched: hers(all),
     left: [],
     shared: [],

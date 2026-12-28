@@ -131,13 +131,13 @@ describe('whose value it is', () => {
   });
 
   /** One column of her own row beside her phone, and a table without a key that holds its value. */
-  const besides = async (column: string, type = 'text'): Promise<void> =>
-    void (await sql(
+  const besides = (column: string, type = 'text'): Promise<unknown> =>
+    sql(
       url,
       `CREATE TABLE klienci (id int PRIMARY KEY, telefon text, ${column} ${type});
        INSERT INTO klienci VALUES (1, '600100200', '700800900'), (2, '600300400', '700900100');
        CREATE TABLE sms (id int PRIMARY KEY, numer_do text); INSERT INTO sms VALUES (1, '700 800 900');`,
-    ));
+    );
 
   it.each([
     ...['opiekun_telefon', 'telefon_opiekuna', 'kontakt_awaryjny', 'emergency_contact_phone'],
@@ -170,5 +170,92 @@ describe('whose value it is', () => {
     await besides('telefon_matki', 'bigint');
     await sql(url, 'ALTER TABLE sms ALTER numer_do TYPE bigint USING 700800900');
     expect(openAt(await run(), 'sms').filter((u) => u.why !== 'her_rows')).toEqual([]);
+  });
+});
+
+describe('a column is called searched only when her value was looked for there', () => {
+  it('her number in an array of numbers is found', async () => {
+    await sql(
+      url,
+      `CREATE TABLE klienci (id int PRIMARY KEY, email text);
+       INSERT INTO klienci VALUES (1, 'anna@example.test'), (2, 'jan@example.test');
+       CREATE TABLE listy (id int PRIMARY KEY, klient_ids bigint[], tag_ids int[]);
+       INSERT INTO listy VALUES (10, '{2}', '{1}'), (11, '{2,1}', '{3}'), (12, '{21}', '{4}');
+       CREATE TABLE tags (id int PRIMARY KEY, nazwa text); INSERT INTO tags VALUES (1, 'a'), (3, 'b'), (4, 'c');`,
+    );
+    const r = await run();
+    expect(openAt(r, 'listy')).toMatchObject([{ columns: ['klient_ids'], rows: 1 }]);
+    // without her number the same column is searched, and nothing is open
+    await sql(url, "UPDATE listy SET klient_ids = '{2}' WHERE id = 11");
+    const none = await run();
+    expect(openAt(none, 'listy')).toEqual([]);
+    expect(stateOf(none, 'listy', 'klient_ids')).toBe('searched');
+  });
+
+  const FAMILY = `CREATE TABLE klienci (id int PRIMARY KEY, imie_nazwisko text, email text);
+    INSERT INTO klienci VALUES (1, 'Barbara Wilk', 'rodzina@example.test'), (2, 'Ola Wilk', 'rodzina@example.test');
+    CREATE TABLE ankiety (id int PRIMARY KEY, klient_id int REFERENCES klienci (id), podpis text, odpowiedzi jsonb);
+    INSERT INTO ankiety VALUES (13, 1, NULL, '{}');`;
+
+  it('a value that another person has too: the places where it stands are open and named', async () => {
+    await sql(
+      url,
+      `${FAMILY} INSERT INTO ankiety VALUES (14, NULL, NULL, '{"kontakt": "rodzina@example.test"}');
+       CREATE TABLE usterki (id int PRIMARY KEY, kontakt text); INSERT INTO usterki VALUES (1, 'nikt');`,
+    );
+    const r = await run();
+    expect(openAt(r, 'ankiety')).toMatchObject([
+      { reason: 'not_searched', why: 'same_value', columns: ['odpowiedzi'], rows: 1 },
+    ]);
+    expect(stateOf(r, 'ankiety', 'odpowiedzi')).toBe('open');
+    // looked for as well, and not there: that is searched
+    expect(stateOf(r, 'usterki', 'kontakt')).toBe('searched');
+    expect(openAt(r, 'usterki').filter((u) => u.reason === 'not_searched')).toEqual([]);
+  });
+
+  it('her name in a column of names, in a row that no key gives to anybody', async () => {
+    await sql(
+      url,
+      `${FAMILY} ALTER TABLE ankiety RENAME podpis TO imie_nazwisko;
+       INSERT INTO ankiety VALUES (15, NULL, ' barbara wilk ', '{}'), (16, NULL, 'Ola Wilk', '{}');`,
+    );
+    const r = await run();
+    expect(openAt(r, 'ankiety')).toMatchObject([
+      { reason: 'not_searched', why: 'same_name', columns: ['imie_nazwisko'], rows: 1 },
+    ]);
+    expect(stateOf(r, 'ankiety', 'imie_nazwisko')).toBe('open');
+  });
+
+  describe('a column that "never names a person", beside one that says of whom the number is', () => {
+    const TICKETS = `CREATE TABLE klienci (id int PRIMARY KEY, email text);
+      INSERT INTO klienci VALUES (1, 'anna@example.test'), (2, 'jan@example.test');
+      CREATE TABLE wiadomosci (id int PRIMARY KEY, autor_typ text, autor_id int, tresc text);`;
+    const NEVER =
+      "tables: { wiadomosci: { notPerson: [{ column: autor_id, reason: 'konsultant' }] } }\n";
+
+    it('her own rows stay named, those of the employee with her number do not', async () => {
+      await sql(
+        url,
+        `${TICKETS} INSERT INTO wiadomosci VALUES (22, 'pracownik', 1, 'x'), (23, 'klient', 1, 'y'), (24, 'klient', 2, 'z');`,
+      );
+      const r = await run({ dryRun: true }, NEVER);
+      expect(openAt(r, 'wiadomosci')).toMatchObject([
+        { reason: 'not_searched', why: 'set_aside', columns: ['autor_id'], rows: 1 },
+      ]);
+      expect(stateOf(r, 'wiadomosci', 'autor_id')).toBe('open');
+      await sql(url, 'DELETE FROM wiadomosci WHERE id = 23');
+      const none = openAt(await run({ dryRun: true }, NEVER), 'wiadomosci');
+      expect(none.filter((u) => u.why !== undefined)).toEqual([]);
+    });
+
+    it('where no kind is called like the table of people, every row with her number is named', async () => {
+      await sql(
+        url,
+        `${TICKETS} INSERT INTO wiadomosci VALUES (22, 'P', 1, 'x'), (23, 'K', 1, 'y');`,
+      );
+      expect(openAt(await run({ dryRun: true }, NEVER), 'wiadomosci')).toMatchObject([
+        { why: 'set_aside', rows: 2 },
+      ]);
+    });
   });
 });

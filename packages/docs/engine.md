@@ -455,6 +455,18 @@ that is called like another person (`opiekun_telefon`, `kontakt_awaryjny`, `emer
 is treated the same. **A name that nobody can guess stays hers**: in `telefon2` with the phone of her mother, the
 mother's rows are offered as hers. Look at the rows before the answer "to jej dane".
 
+Four more places are named the same way, with the number of rows, and no answer makes them hers. A column is called
+`searched` only when all of this was looked for in it:
+
+- `same_value`: a value of her own row that a second person of that table has too, the e-mail of a family. The rows of
+  the other person are left out: his own, and those a key gives to him;
+- `same_name`: her first and last name together, as the whole value of a column, in a row that no key gives to anybody.
+  A name inside a longer text is not looked for;
+- `in_list`: her number in an array of numbers (`candidate_ids bigint[]`) whose name speaks of people or of no other
+  table. An array inside JSON is not compared with her number;
+- `set_aside`: her number in a column that `notPerson` puts aside, where a column beside it (`author_kind`) says that
+  the number is of a person. So `notPerson` for the numbers of employees does not hide her own messages.
+
 When a column of her rows always holds her own address, one line says so:
 
 ```yaml

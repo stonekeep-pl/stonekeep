@@ -38,6 +38,8 @@ export async function searchElsewhere(
   late: boolean,
   /** Rows with one of these are named already. */
   but?: Hers,
+  /** Her whole name, instead of the values: only a column that holds nothing else is it. */
+  herName?: readonly string[],
 ): Promise<Elsewhere> {
   const { statementTimeoutMs } = config.connection;
   const sql = sqlOf(catalog);
@@ -115,7 +117,7 @@ export async function searchElsewhere(
       found.set(table, unread);
       continue;
     }
-    if (pattern === undefined) {
+    if (pattern === undefined && herName === undefined) {
       searched.set(table, new Set(columns));
       continue;
     }
@@ -123,6 +125,11 @@ export async function searchElsewhere(
     // A whole number holds a phone or a short number of hers only by chance, unless the column is called so.
     const typeOf = (c: string): string => rel.fields.find((f) => f.name === c)?.type ?? '';
     const asked = columns.flatMap((c) => {
+      if (pattern === undefined) {
+        if (!/^(?:text|varchar|bpchar|citext)$/.test(typeOf(c))) return [];
+        params.push(herName);
+        return [{ c, sql: sql.anyOf(sql.written(q(c)), params.length) }];
+      }
       const these = hersIn(pattern, isPhoneName(c) || !isNumberType(typeOf(c)) ? 'text' : 'number');
       return these ? [{ c, sql: sql.matches(q(c), these, params) }] : [];
     });
