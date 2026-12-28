@@ -65,7 +65,7 @@ test('the maker is one man: "ja", never "nasz"; his name stands only where he an
 test('the paid work says what it waits for, and nobody promises an hour with a plan', () => {
   const start = html.slice(html.indexOf('id="zaczac"'), html.indexOf('id="kto"'));
   assert.match(start, /po zarejestrowaniu firmy/);
-  assert.match(start, /Jeszcze nie zmierzone/);
+  assert.match(start, /jeszcze nie zmierzone/);
   assert.doesNotMatch(start, /Godzina/i);
 });
 

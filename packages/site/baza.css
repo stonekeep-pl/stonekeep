@@ -596,6 +596,10 @@ code {
   background: var(--tlo);
   padding: 0.7rem 1rem;
 }
+.kv .gdzie {
+  margin-top: 0.8rem;
+  font-size: 0.9375rem;
+}
 .gdzie.czeka {
   border-color: var(--czeka);
 }

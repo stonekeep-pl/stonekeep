@@ -380,40 +380,34 @@
           <dt>Kopie zapasowe</dt>
           <dd>Program ich nie czyści, a danymi w kopiach też trzeba się zająć. W protokole jest zapisane, kiedy każda kopia znika i kto za to odpowiada.</dd>
           <dt>Szukanie danych</dt>
-          <dd>Program nie znajduje wszystkiego. Na wymyślonych bazach, których autor reguł wcześniej nie widział, sam rozpoznał od 54 do 69 na 100 kolumn z danymi osobowymi, a razem z tymi, o które pyta człowieka, od 85 do 99. Nazwiska w środku dłuższego tekstu nie znajdzie. Dlatego plan czyta ktoś, kto zna aplikację.</dd>
-          <dt>Pliki i poczta</dt>
-          <dd>Próba ich nie obejmuje. Usług zewnętrznych też nie.</dd>
+          <dd>Program nie znajduje wszystkiego. Na wymyślonych bazach, których autor reguł wcześniej nie widział, sam rozpoznał od 54 do 69 na 100 kolumn z danymi osobowymi, a razem z tymi, o które pyta człowieka, od 85 do 99. Dlatego plan czyta ktoś, kto zna aplikację.</dd>
+          <dt>Pliki, poczta, usługi</dt>
+          <dd>Próba nie obejmuje plików, poczty ani usług zewnętrznych.</dd>
           <dt>Ocena prawna</dt>
           <dd>Protokół nie potwierdza zgodności z RODO i nie zastępuje prawnika.</dd>
-          <dt>Doświadczenie</dt>
-          <dd>Próba udała się w wymyślonym sklepie. Na bazie klienta jeszcze jej nie robiłem.</dd>
         </dl>
       </section>
 
       <section class="czesc" id="zaczac" aria-labelledby="start">
         <div class="zdanie">
           <h2 id="start">Od czego zacząć</h2>
-          <p>Od rozmowy: 20 minut, bezpłatnie, bez przygotowań i bez dostępu do Państwa danych.</p>
+          <p>Od rozmowy: 20 minut, bezpłatnie, bez dostępu do Państwa danych. Zapytam, jak dziś usuwają Państwo dane i o co pyta klient.</p>
           <p class="przyciski"><a class="przycisk glowny" href="#demo" data-cta="start-demo">Porozmawiajmy</a></p>
+        </div>
+        <dl class="kv">
+          <dt id="cennik">Protokół</dt>
+          <dd>Odpłatnie. Usuwamy dane jednej osoby z odtworzonej kopii. Bazy produkcyjnej nie dotykamy. Cenę podam przed zleceniem. <b>Płatne zlecenia zacznę<!--if:release.pending--> po wydaniu wersji 0.10.0 i<!--/if:release.pending--> po zarejestrowaniu firmy.</b></dd>
+          <dt>Z Państwa strony</dt>
+          <dd>Ktoś, kto odtworzy kopię, programista, który zna aplikację, i osoba, która zatwierdzi plan. Ile to zajmie, jeszcze nie zmierzone. Zmierzę to przy pierwszych trzech projektach.</dd>
+          <dt>Sam program</dt>
+          <dd>Otwarty i bezpłatny, licencja Apache-2.0. Skan czyta definicje tabel w kodzie i pokazuje, gdzie są dane osobowe. Działa na Państwa komputerze, bez konta i bez telemetrii. <a href="sprawdz-projekt.html" data-cta="start-sprawdz">Sprawdź swój projekt</a>
           <!--if:release.pending-->
           <p class="gdzie czeka">
-            <b>Usuwanie z tej strony to wersja 0.10.0, której nie ma jeszcze w npm.</b> W wersji {{release.current}} usuwanie
+            <b>Usuwanie pokazane na tej stronie działa w wersji 0.10.0, której nie ma jeszcze w npm.</b> W wersji {{release.current}} usuwanie
             i eksport mogą objąć dane innych osób. Proszę nie uruchamiać ich na danych, które są potrzebne.
             <a href="https://github.com/stonekeep-pl/stonekeep/security/advisories/GHSA-xcqr-f4x9-fp5q" rel="noopener">Opis błędu</a>
           </p>
-          <!--/if:release.pending-->
-        </div>
-        <dl class="kv">
-          <dt>Rozmowa</dt>
-          <dd>Zapytam, jak dziś usuwają Państwo dane i o co pyta klient.</dd>
-          <dt id="cennik">Protokół</dt>
-          <dd>Odpłatnie. Usuwamy dane jednej osoby z odtworzonej kopii. Bazy produkcyjnej nie dotykamy. Cenę podam przed zleceniem. <b>Płatne zlecenia zacznę<!--if:release.pending--> po wydaniu wersji 0.10.0 i<!--/if:release.pending--> po zarejestrowaniu firmy.</b></dd>
-          <dt>Kto z Państwa firmy</dt>
-          <dd>Osoba, która odtworzy kopię. Programista, który zna aplikację. Osoba, która zatwierdzi plan i powie, co musi zostać.</dd>
-          <dt>Ile to zajmie</dt>
-          <dd>Jeszcze nie zmierzone. Zmierzę to przy pierwszych trzech projektach.</dd>
-          <dt>Sam program</dt>
-          <dd>Otwarty i bezpłatny, licencja Apache-2.0. Skan czyta definicje tabel w kodzie i pokazuje, gdzie są dane osobowe. Działa na Państwa komputerze, bez konta i bez telemetrii. <a href="sprawdz-projekt.html" data-cta="start-sprawdz">Sprawdź swój projekt</a></dd>
+          <!--/if:release.pending--></dd>
         </dl>
       </section>
 
@@ -433,16 +427,12 @@
           <!--/if:founder.name-->
         </div>
         <dl class="kv">
-          <dt>Kto odpowiada</dt>
-          <dd>Prowadzę Stonekeep sam.</dd>
           <dt>Od kiedy</dt>
-          <dd>Pierwsza wersja: 10 listopada 2026. Nie mam jeszcze klientów ani zarejestrowanej firmy. Szukam pierwszych trzech projektów.</dd>
+          <dd>Prowadzę Stonekeep sam. Pierwsza wersja: 10 listopada 2026. Nie mam jeszcze klientów ani zarejestrowanej firmy. Próba udała się w wymyślonym sklepie, na bazie klienta jeszcze jej nie robiłem. Szukam pierwszych trzech projektów.</dd>
           <dt>Jak powstaje kod</dt>
           <dd>Kod piszę z pomocą narzędzi AI. Widać to w historii zmian. Przed wydaniem program musi przejść testy. Kod testów jest publiczny.</dd>
           <dt id="bezpieczenstwo">Państwa dane</dt>
           <dd>Zostają u Państwa. Program działa na Państwa komputerze albo serwerze. Nie wysyła do mnie kodu ani danych. Zewnętrzne AI działa tylko wtedy, gdy sami je Państwo włączą.</dd>
-          <dt>Kto decyduje</dt>
-          <dd>O tym, co usunąć, zawsze decyduje człowiek. Program pokazuje plan i czeka.</dd>
           <dt>Jeśli przestanę</dt>
           <dd>Kod programu zostaje na licencji Apache-2.0 i może go rozwijać Państwa zespół albo inna firma. Plany i raporty to zwykłe pliki u Państwa.</dd>
         </dl>
