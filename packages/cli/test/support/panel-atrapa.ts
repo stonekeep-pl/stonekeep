@@ -74,6 +74,8 @@ export async function startFakePanel(): Promise<FakePanel> {
     json(r, status, { error, text: `Atrapa panelu: ${error}.`, ...extra }, more);
 
   const server = createServer((request, response) => {
+    // No kept connection: whoever counts opened sockets sees one for every request.
+    response.setHeader('connection', 'close');
     const chunks: Buffer[] = [];
     request.on('data', (c: Buffer) => chunks.push(c));
     request.on('end', () => {
