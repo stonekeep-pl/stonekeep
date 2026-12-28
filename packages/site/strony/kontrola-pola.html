@@ -1,0 +1,62 @@
+<ul class="wiersze" data-klin="raport">
+            <li class="rzad">
+              <details class="klinowy" name="wiersz-raportu" data-klin-rzad data-pole="users.pesel" open>
+                <summary class="rz rz-nowy">
+                  <code class="pole">users.pesel</code><span class="co">numer PESEL</span><b class="brak">brak w&nbsp;mapie</b>
+                </summary>
+                <div class="klin-tresc">
+                  <picture class="klin-obraz" aria-hidden="true"><source media="(max-width:47.99em)" srcset="kadry/dol/raport-otwarty-wysoki.webp" width="780" height="800" /><img src="kadry/dol/raport-otwarty-szeroki.webp" width="1330" height="470" loading="lazy" decoding="async" alt="" /></picture>
+                  <ol class="kroki3">
+                    <li><span class="et">Schemat na wejściu</span><code>+ pesel text;</code><small>migrations/<wbr>002_pesel.sql:1</small></li>
+                    <li><span class="et">Zmiana w mapie danych</span><code>+ users.pesel</code><small>stonekeep-datamap.json</small></li>
+                    <li><span class="et">Wynik kontroli</span><code>FAIL</code><small>kod wyjścia 1</small></li>
+                  </ol>
+                </div>
+              </details>
+            </li>
+            <li class="rzad">
+              <details class="klinowy" name="wiersz-raportu" data-klin-rzad data-pole="users.email">
+                <summary class="rz">
+                  <code class="pole">users.email</code><span class="co">adres e-mail</span><span class="jest">w&nbsp;mapie</span>
+                </summary>
+                <div class="klin-tresc">
+                  <picture class="klin-obraz" aria-hidden="true"><source media="(max-width:47.99em)" srcset="kadry/dol/raport-otwarty-wysoki.webp" width="780" height="800" /><img src="kadry/dol/raport-otwarty-szeroki.webp" width="1330" height="470" loading="lazy" decoding="async" alt="" /></picture>
+                  <ol class="kroki3">
+                    <li><span class="et">Schemat na wejściu</span><code>email text NOT NULL,</code><small>migrations/<wbr>001_start.sql</small></li>
+                    <li><span class="et">Zmiana w mapie danych</span><code>users.email</code><small>stonekeep-datamap.json</small></li>
+                    <li><span class="et">Wynik kontroli</span><p class="inne">To pole ma wpis w mapie, więc <code>check</code> go nie wypisuje. Zgłasza tylko pola bez wpisu.</p></li>
+                  </ol>
+                </div>
+              </details>
+            </li>
+            <li class="rzad">
+              <details class="klinowy" name="wiersz-raportu" data-klin-rzad data-pole="users.full_name">
+                <summary class="rz">
+                  <code class="pole">users.full_name</code><span class="co">imię i&nbsp;nazwisko</span><span class="jest">w&nbsp;mapie</span>
+                </summary>
+                <div class="klin-tresc">
+                  <picture class="klin-obraz" aria-hidden="true"><source media="(max-width:47.99em)" srcset="kadry/dol/raport-otwarty-wysoki.webp" width="780" height="800" /><img src="kadry/dol/raport-otwarty-szeroki.webp" width="1330" height="470" loading="lazy" decoding="async" alt="" /></picture>
+                  <ol class="kroki3">
+                    <li><span class="et">Schemat na wejściu</span><code>full_name text</code><small>migrations/<wbr>001_start.sql</small></li>
+                    <li><span class="et">Zmiana w mapie danych</span><code>users.full_name</code><small>stonekeep-datamap.json</small></li>
+                    <li><span class="et">Wynik kontroli</span><p class="inne">To pole ma wpis w mapie, więc <code>check</code> go nie wypisuje. Zgłasza tylko pola bez wpisu.</p></li>
+                  </ol>
+                </div>
+              </details>
+            </li>
+            <li class="rzad">
+              <details class="klinowy" name="wiersz-raportu" data-klin-rzad data-pole="orders.delivery_address">
+                <summary class="rz">
+                  <code class="pole">orders.delivery_address</code><span class="co">adres dostawy</span><span class="jest">w&nbsp;mapie</span>
+                </summary>
+                <div class="klin-tresc">
+                  <picture class="klin-obraz" aria-hidden="true"><source media="(max-width:47.99em)" srcset="kadry/dol/raport-otwarty-wysoki.webp" width="780" height="800" /><img src="kadry/dol/raport-otwarty-szeroki.webp" width="1330" height="470" loading="lazy" decoding="async" alt="" /></picture>
+                  <ol class="kroki3">
+                    <li><span class="et">Schemat na wejściu</span><code>delivery_address text</code><small>migrations/<wbr>001_start.sql</small></li>
+                    <li><span class="et">Zmiana w mapie danych</span><code>orders.<wbr>delivery_address</code><small>stonekeep-datamap.json</small></li>
+                    <li><span class="et">Wynik kontroli</span><p class="inne">To pole ma wpis w mapie, więc <code>check</code> go nie wypisuje. Zgłasza tylko pola bez wpisu.</p></li>
+                  </ol>
+                </div>
+              </details>
+            </li>
+          </ul>
