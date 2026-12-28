@@ -444,10 +444,21 @@ Her e-mail, phone, uuid, state and provider numbers are looked for in every colu
 whatever its name is, also inside a longer text or JSON (`_billing_address_index` of WooCommerce). Only values
 that nobody else in the table of people has count, so never a name, a street or a town: **a street address is
 not looked for**. Programs write the same value in other ways, and those are found too: `anna%40example.com`,
-`&#64;`, `\u0040`, a phone with spaces of any kind. In the rows that a key gives to her, every
-text that is an e-mail or a phone by its form is looked for as well, whatever the column is called, at most 20
-different ones; the result says how many were left. One that two other people have too is the address of the
-shop: it is not looked for, and that is said (`shopWide`).
+`&#64;`, `\u0040`, a phone with spaces of any kind.
+
+Only her own row says what is hers, and a row that is she: one for each person by a unique key (`profile.klient_id`).
+An e-mail or a phone in a row that only belongs to her, an order or her address book, may be that of a friend. Where
+such a value stands in other rows, the place is named with the number of rows (`not_searched`, `why: her_rows`) and
+keeps the request open, but no answer makes those rows hers: a person looks, corrects by hand and confirms with
+`request-status --confirm`. When a column of her rows always holds her own address, one line says so:
+
+```yaml
+tables:
+  zamowienia: { personContact: [email_kontaktowy] }
+```
+
+Of all these at most 20 different ones are looked for; the result says how many were left. One that two other people
+have too is the address of the shop: it is not looked for, and that is said (`shopWide`).
 Text in other schemas is searched when this role may read it, and only named: the plan never reaches there.
 Nobody can look into files (`bytea`), an index for searching or a table without rights. They are named once, until
 a person has said that they hold nobody's data (`notSearched`, or `unrelatedTables` for another schema). The

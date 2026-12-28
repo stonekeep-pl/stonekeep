@@ -240,6 +240,31 @@ export async function lookEverywhere(
     end,
     guesses.late,
   );
+  if (guesses.maybe !== undefined) {
+    const more = await searchElsewhere(
+      client,
+      w.around,
+      w.catalog,
+      w.config,
+      guesses.maybe,
+      [],
+      new Set([...w.own.keys(), w.config.subject.table]),
+      w.forCopy,
+      end,
+      guesses.late,
+    );
+    for (const { table, columns, rows, settled } of more.open) {
+      if (rows === undefined || settled || far.open.some((u) => u.table === table)) continue;
+      far.open.push({
+        table,
+        reason: 'not_searched',
+        why: 'her_rows',
+        rows,
+        ...(columns ? { columns } : {}),
+      });
+      for (const c of columns ?? []) far.searched.get(table)?.delete(c);
+    }
+  }
   places.open = onlyTime(places.open);
   const late = lateOf(places.open);
   const empty = await emptyOf(

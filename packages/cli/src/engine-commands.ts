@@ -497,7 +497,24 @@ const NOT_SEARCHED: Readonly<Record<NonNullable<UncoveredTable['why']>, string>>
   too_many: 'w jej wierszach jest za dużo różnych adresów i telefonów',
   shared:
     'tę wartość tej osoby ma też inna osoba, więc nie szukano jej w innych tabelach; sprawa zostaje otwarta, dopóki ktoś nie sprawdzi jej wierszy ręcznie',
+  her_rows:
+    'adres albo telefon, który stoi tylko w wierszach tej osoby (np. w jej zamówieniu albo książce adresowej), więc może być cudzy',
 };
+/** Found, and nobody can say from the data whose it is: no answer deletes such rows. */
+const MAYBE_HERS: ReadonlySet<UncoveredTable['why']> = new Set(['her_rows']);
+/** What to do with them, once for the whole plan. */
+function printMaybeHers(uncovered: DeleteResult['uncovered'], io: Io, forCopy = false): void {
+  const these = (uncovered ?? []).filter((u) => MAYBE_HERS.has(u.why));
+  const [first] = these;
+  if (first === undefined) return;
+  const own = these.find((u) => u.why === 'her_rows');
+  io.stdout(
+    `Co zrobić z miejscami „może cudze”: przejrzyj te wiersze${forCopy ? ' i dołącz dane tej osoby do kopii ręcznie' : ', dane tej osoby popraw albo usuń ręcznie, a po przebiegu zapisz to: stonekeep request-status raport.json --decisions decyzje.yaml --confirm postgres:' + first.table + ' --role "rola" --evidence "jak sprawdzono"'}.\n` +
+      (own
+        ? `  Jeśli kolumna w jej wierszach zawsze zawiera jej własny adres albo telefon, zapisz to raz: tables: { <tabela>: { personContact: [<kolumna>] } }. Wtedy program szuka go jak jej danych.\n`
+        : ''),
+  );
+}
 /** Why rows stay that a table needs, or may need, which this role may not read. */
 const unreadPl = (tables: readonly string[], below = false, person?: 'goes' | 'gone'): string => {
   const where = below ? 'do tych wierszy albo do wierszy pod nimi' : 'do tych wierszy';
@@ -579,6 +596,7 @@ const untouchedPl = (u: UncoveredTable, person?: 'goes' | 'gone'): string => {
   if (u.reason !== 'not_searched') return UNTOUCHED[u.reason];
   if (u.file)
     return 'tabela czyta plik albo wynik programu na serwerze bazy (file_fdw): nie szukano tu danych tej osoby';
+  if (MAYBE_HERS.has(u.why)) return `może cudze: ${n}, w nich ${NOT_SEARCHED[u.why ?? 'time']}`;
   return u.why === 'too_many'
     ? `${NOT_SEARCHED.too_many}, ${u.more ?? 0} z nich nie szukano w innych tabelach`
     : NOT_SEARCHED[u.why ?? 'time'];
@@ -772,6 +790,7 @@ function printDelete(r: DeleteResult, io: Io): void {
     io.stdout(
       `  bez zmian  ${u.table}${u.columns?.length ? ` (${u.columns.join(', ')})` : ''}: ${untouchedPl(u, person)}${u.parent !== undefined ? ` ${u.parent}` : ''}\n${NO_LINK.has(u.reason) ? ruleWithoutLinkPl(u.table, u.columns) : ''}`,
     );
+  printMaybeHers(r.uncovered, io);
   if (r.unrelated?.length)
     io.stdout(`  uznane za niezwiązane z tymi osobami: ${r.unrelated.join(', ')}\n`);
   for (const t of r.statements ?? [])
@@ -1045,6 +1064,7 @@ function printExportPlan(r: ExportResult, io: Io): void {
                           : `może zawierać dane tej osoby, ale ${u.reason === 'excluded' ? 'jest wyłączona w konfiguracji' : 'nie ma powiązania z osobą'}; nie ma jej w kopii`
       }\n`,
     );
+  printMaybeHers(r.uncovered, io, true);
   if (r.alsoOthers?.length)
     io.stdout(
       `UWAGA: w kopii są też wiersze, które wskazują inne osoby: ${r.alsoOthers.map((a) => `${a.table}: ${rowsPl(a.rows)} (${a.columns.join(', ')})`).join('; ')}. Przejrzyj je, zanim wydasz kopię.\n`,

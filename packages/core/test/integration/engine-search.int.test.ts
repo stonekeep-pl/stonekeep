@@ -326,7 +326,11 @@ describe('letters and phones that programs write in more than one way', () => {
          CREATE TABLE wpisy (id int PRIMARY KEY, tresc text); INSERT INTO wpisy VALUES (1, 'do ${mail}'), (2, 'do x${mail}'), (3, 'nic');`,
       );
       const r = await plan();
-      expect(open(r, 'wpisy')).toMatchObject([{ columns: ['tresc'], rows: 2 }]);
+      // The address of her order may be somebody else's: named apart, and no answer deletes that row.
+      expect(open(r, 'wpisy')).toMatchObject([
+        { reason: 'looks_linked', columns: ['tresc'], rows: 1 },
+        { reason: 'not_searched', why: 'her_rows', columns: ['tresc'], rows: 1 },
+      ]);
       // Two other people have it in their orders, so it is the address of the shop.
       expect(r.shopWide).toEqual([{ table: 'zamowienia', column: 'kontakt', values: 1 }]);
     },

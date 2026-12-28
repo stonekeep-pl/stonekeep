@@ -56,6 +56,14 @@ that npm has on the disk, so name the version: `npx @stonekeep/cli@0.10.0`.
 - One row is in one question of a run, and no answer about something else takes a row of another customer (see
   "Whose row it is, where a number alone does not say" below).
 
+### Whose phone it is
+
+- **A phone in her address book no longer counts as hers.** An e-mail or a phone in any row that belongs to her was
+  taken for a value of hers. With a parcel to a friend, the answer "to jej dane" about another table deleted the rows
+  of the friend. Now only her own row, and a row that is she (one for each person by a unique key), say what is hers.
+- Where a value from her other rows stands elsewhere, the plan names the place, keeps the request open and offers no
+  deletion. `personContact` in the config says that a column of her rows always holds her own address or phone.
+
 ### Grave data to a new recipient stop a change
 
 Without a decision of the client about new recipients, `pr` and `wydanie` stop a

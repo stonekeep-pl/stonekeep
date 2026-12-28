@@ -272,11 +272,16 @@ export interface Guesses {
     columns?: string[];
     why: NonNullable<UncoveredTable['why']>;
     more?: number;
+    /** Rows with a value that may be hers or somebody else's. */
+    rows?: number;
   }[];
   /** Columns that were really read, by table. */
   searched: ReadonlyMap<string, ReadonlySet<string>>;
   /** The pattern for her values, read before anything is changed. */
   pattern: Hers | undefined;
+  /** Values that may be hers or somebody else's: `HerValues.maybe`. */
+  maybe: Hers | undefined;
+  watched: Hers | undefined;
   /** Values of her rows that are the shop's own, and were not looked for. */
   shared: { table: string; column: string; values: number; own?: true; grouped?: true }[];
   /** Numbers equal to hers that are only numbers. Said, and asked about by nobody. See `chance.ts`. */
@@ -298,6 +303,8 @@ export const noGuesses: Guesses = {
   notSearched: [],
   searched: new Map(),
   pattern: undefined,
+  maybe: undefined,
+  watched: undefined,
   shared: [],
   chance: [],
   checked: new Map(),
@@ -382,6 +389,8 @@ export async function guessedColumns(
     .filter(isShort);
   const {
     pattern,
+    maybe,
+    watched,
     left,
     shared,
     checked,
@@ -638,10 +647,54 @@ export async function guessedColumns(
       if (only.length > 0) chance.push({ table, columns: only });
     }
   }
+  // Values nobody can call hers from here. One read of a table, after everything that points at her alone.
+  for (const [table, info] of maybe === undefined ? [] : catalog.tables) {
+    if (config.tables[table]?.exclude === true) continue;
+    if (settledUnrelated(config, table, info.columns)) continue;
+    if (notSearched.some((n) => n.table === table && n.why === 'time')) continue;
+    const params: unknown[] = [];
+    const look = info.columns.flatMap(({ name, udtName }) => {
+      const these = maybe && hersIn(maybe, whereIn(table, name));
+      return these !== undefined && canHoldValue(udtName) && !isFile(udtName)
+        ? [{ name, sql: sql.matches(q(name), these, params) }]
+        : [];
+    });
+    if (look.length === 0) continue;
+    // Not her own rows, and not those a value or a number of hers names already.
+    const named = info.columns.flatMap((c) => [
+      ...(isLongText(c) ? [isHers(table, c.name, params)] : []),
+      ...[table === person ? undefined : weakAt(table, c.name, params)].filter(
+        (x) => x !== undefined,
+      ),
+    ]);
+    const mine = own.get(table);
+    if (mine && mine.size > 0) named.push(ids.among(table, mine, params));
+    if (table === person) {
+      params.push(subject);
+      named.push(`NOT ${sql.differs(q(config.subject.key), `$${params.length}`)}`);
+    }
+    const not = named.filter((x) => x !== 'false').map((x) => ` AND ${sql.yesNo(x)} = 'false'`);
+    const r = await inTime(() =>
+      reader.query<Record<string, string | null>>(
+        `SELECT count(*)::text AS n, ${look.map((l, i) => `${sql.yesNo(sql.some(l.sql))} AS c${i}`).join(', ')} FROM ${qt(catalog.schema, table)} WHERE (${look.map((l) => l.sql).join(' OR ')})${not.join('')}`,
+        params,
+      ),
+    );
+    if (r === undefined) {
+      notSearched.push({ table, why: 'time' });
+      continue;
+    }
+    const columns = look.filter((_, i) => r.rows[0]?.[`c${i}`] === 'true').map((l) => l.name);
+    if (columns.length === 0) continue;
+    notSearched.push({ table, columns, why: 'her_rows', rows: Number(r.rows[0]?.['n'] ?? 0) });
+    for (const c of columns) searched.get(table)?.delete(c);
+  }
   return {
     found,
     searched,
     pattern,
+    maybe,
+    watched,
     shared,
     chance,
     checked,

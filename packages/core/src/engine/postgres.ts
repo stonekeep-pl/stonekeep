@@ -2032,7 +2032,7 @@ export class PostgresConnector implements Connector {
               effects: scope.effects.keys(),
               own: rows.own,
               accepted: acceptedColumns(config, day),
-              hers: looked.guesses.pattern,
+              hers: looked.guesses.watched,
             });
 
         const firing = around.triggers.filter((t) =>

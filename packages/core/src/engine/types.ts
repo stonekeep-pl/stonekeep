@@ -227,7 +227,9 @@ export interface UncoveredTable {
    * `no_rights`, a `foreign` table on another server, a table here with a `foreign_part` (its own rows were
    * not read either), `objects` that no column names, `too_many` values in her rows, `more` of which were
    * not looked for, `shared`: another person of the table of people has the same value, or `unknown`: no
-   * rule of this program says anything about the column.
+   * rule of this program says anything about the column. With `rows`, where nobody can say from here whose the
+   * value is, so that no answer makes the rows hers: `her_rows`, an e-mail or a phone that stands only in a
+   * row of hers and may be somebody else's.
    */
   why?:
     | 'time'
@@ -238,7 +240,8 @@ export interface UncoveredTable {
     | 'foreign_part'
     | 'objects'
     | 'unknown'
-    | 'shared';
+    | 'shared'
+    | 'her_rows';
   /** For `foreign`: it reads a file of the server or what a program prints there. */
   file?: true;
   /** For `foreign`: where the table leads, for a statement about it. */

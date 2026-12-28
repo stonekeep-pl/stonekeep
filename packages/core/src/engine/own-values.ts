@@ -404,6 +404,13 @@ export const MOST = 20;
 export interface HerValues {
   /** One pattern for all her values, or undefined when nothing identifies her alone. */
   pattern: Hers | undefined;
+  /**
+   * E-mails and phones of rows that only belong to her: her address book, a parcel to a friend. They may be
+   * somebody else's, so they never make a row hers. Where they stand is named, and a person looks.
+   */
+  maybe: Hers | undefined;
+  /** Both together: what a trigger may not write into a row that stays. */
+  watched: Hers | undefined;
   /** Columns of her rows with more values than were looked for. */
   left: { table: string; column: string; more: number }[];
   /**
@@ -506,6 +513,8 @@ async function standsIn(
 
 interface Written {
   table: string;
+  /** The row is the person, or the config says that the column holds her own address. */
+  her: boolean;
   rows: ReadonlySet<RowId>;
   column: string;
   /** Columns of the key that says whose a row of this table is; none in the table of people. */
@@ -520,7 +529,20 @@ const textsOf = (catalog: Catalog, table: string): string[] =>
     .map((c) => c.name);
 
 /**
- * The e-mail of one order, the second phone of a delivery: in rows that are certainly hers, every text that
+ * Is a row of this table the person herself: one row for each person, by the key that says whose it is
+ * (`profile.klient_id` with a unique index)? A row that only belongs to her says nothing about her: the phones
+ * in her address book are those of other people. Once they counted as hers, and the answer "hers" about a
+ * table with such a phone deleted the rows of somebody else.
+ */
+const isPersonRow = (catalog: Catalog, table: string, owner: readonly string[]): boolean => {
+  const info = catalog.tables.get(table);
+  return [info?.primaryKey ?? [], ...(info?.unique ?? [])].some(
+    (key) => key.length > 0 && key.every((c) => owner.includes(c)),
+  );
+};
+
+/**
+ * The e-mail of one order, the second phone of a delivery: in rows that a key gives to her, every text that
  * is an e-mail or a phone by its form, whatever the column is called (`faktura_email`, `do_wysylki`).
  */
 async function writtenInHerRows(
@@ -552,15 +574,20 @@ async function writtenInHerRows(
         if (kind !== undefined) values.set(kind === 'mail' ? m : p, { kind, value: v });
       }
       const by = table === person ? [] : (owner?.columns ?? []);
-      if (values.size > 0) out.push({ table, rows, column, by, values });
+      const her =
+        table === person ||
+        isPersonRow(catalog, table, by) ||
+        config.tables[table]?.personContact.includes(column) === true;
+      if (values.size > 0) out.push({ table, her, rows, column, by, values });
     }
   }
   return out;
 }
 
 /**
- * Those of them that point at her. What somebody else has in the table of people is not hers, and what
- * stands in rows of two other people is the address of the shop, of a parcel locker, of a company.
+ * Those of them that point at her, and apart those that may be somebody else's (`HerValues.maybe`). What
+ * somebody else has in the table of people is not hers, and what stands in rows of two other people is the
+ * address of the shop, of a parcel locker, of a company.
  */
 async function hersAmong(
   client: pg.Client,
@@ -573,6 +600,7 @@ async function hersAmong(
   letters: Letters,
 ): Promise<{
   patterns: Patterns;
+  maybe: Patterns;
   left: HerValues['left'];
   shared: HerValues['shared'];
 }> {
@@ -581,11 +609,19 @@ async function hersAmong(
   /** Her own address and phone come first and do not count. */
   let counted = 0;
   const patterns: Patterns = new Map();
+  const maybe: Patterns = new Map();
   const left: HerValues['left'] = [];
   const shared: HerValues['shared'] = [];
-  for (const table of new Set(written.map((w) => w.table))) {
+  // What is certainly hers first: the same value in her address book is hers then, too.
+  const groups = [true, false].flatMap((her) =>
+    [...new Set(written.filter((w) => w.her === her).map((w) => w.table))].map((table) => ({
+      her,
+      table,
+    })),
+  );
+  for (const { her, table } of groups) {
     const here = written
-      .filter((w) => w.table === table)
+      .filter((w) => w.table === table && w.her === her)
       .map((w) => ({
         ...w,
         values: new Map([...w.values].filter(([n, f]) => !known.has(n) && !taken(f.kind, n))),
@@ -627,7 +663,7 @@ async function hersAmong(
         }
         if (table !== person) counted++;
         known.add(n);
-        patterns.set(pattern, {
+        (her ? patterns : maybe).set(pattern, {
           like: likeOf(kind, value),
           weight: weightOf(kind, value),
           bare: bareOf(kind, value),
@@ -639,11 +675,11 @@ async function hersAmong(
       if (many > 0) shared.push({ table, column, values: many });
     }
   }
-  return { patterns, left, shared };
+  return { patterns, maybe, left, shared };
 }
 
 /**
- * What points at her alone: values of her own row, and of rows that are certainly hers. Her own row is found
+ * What points at her alone: values of her own row, and of rows that are her. Her own row is found
  * by its key; everything after that reads whole tables and has to be done by `end`.
  */
 export async function herPattern(
@@ -801,6 +837,8 @@ export async function herPattern(
     ];
     return {
       pattern: hers(patterns),
+      maybe: hers(more.maybe),
+      watched: hers(new Map([...patterns, ...more.maybe])),
       left: more.left,
       shared: [...theirs, ...grouped, ...more.shared],
       checked,
@@ -814,6 +852,8 @@ export async function herPattern(
   for (const k of keys) add('text', k.value);
   return {
     pattern: hers(all),
+    maybe: undefined,
+    watched: hers(all),
     left: [],
     shared: [],
     checked: new Map(),
