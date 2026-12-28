@@ -186,7 +186,7 @@
             {
               "linia": 11,
               "fragment": "+ stonekeep.ropa.yaml",
-              "tekst": "Szablon rejestru czynności z polami „TODO” do wypełnienia przez Ciebie."
+              "tekst": "Szablon rejestru czynności z polami „TODO” do wypełnienia przez człowieka."
             },
             {
               "linia": 12,
@@ -483,7 +483,7 @@
             {
               "linia": 13,
               "fragment": "GitLab: dodaj do .gitlab-ci.yml",
-              "tekst": "W GitLabie init niczego nie zmienia w pliku CI. Zadanie wklejasz sam."
+              "tekst": "W GitLabie init niczego nie zmienia w pliku CI. Zadanie wkleja człowiek."
             }
           ],
           "przed": [
@@ -653,7 +653,7 @@
         "stonekeep-datamap.json, stonekeep.ropa.yaml i obecność pliku CI."
       ],
       "zapisuje": [
-        "Nic. Z flagą -o zapisze do pliku, którego nazwę podasz."
+        "Nic. Z flagą -o zapisze do pliku o podanej nazwie."
       ],
       "nigdy": [
         "To podpowiedzi, nie ocena prawna.",
@@ -743,7 +743,7 @@
             {
               "linia": 2,
               "fragment": "[ŚREDNI] Rejestr zawiera nieuzupełnione pola",
-              "tekst": "Waga, tytuł. To ta część, którą musisz zrobić sam."
+              "tekst": "Waga, tytuł. To ta część, którą musi zrobić człowiek."
             },
             {
               "linia": 3,
@@ -1444,7 +1444,7 @@
         "stonekeep-datamap.json"
       ],
       "nigdy": [
-        "Nie zatwierdza zmiany w git. Różnicę w mapie zatwierdzasz Ty w pull requeście.",
+        "Nie zatwierdza zmiany w git. Różnicę w mapie zatwierdza człowiek w pull requeście.",
         "Nie łączy się z siecią: w zapisie straży 0 prób połączenia."
       ],
       "kody": [
@@ -1553,7 +1553,7 @@
       ],
       "nigdy": [
         "Nie nadpisuje istniejących plików bez flagi --force.",
-        "Przejrzyj je z prawnikiem lub inspektorem.",
+        "Trzeba je przejrzeć z prawnikiem lub inspektorem.",
         "Nie łączy się z siecią: w zapisie straży 0 prób połączenia."
       ],
       "kody": [
@@ -1868,7 +1868,7 @@
         "rejestr-czynnosci.md"
       ],
       "nigdy": [
-        "Cele, podstawy prawne i okresy przechowywania wpisujesz Ty, a program pokazuje luki.",
+        "Cele, podstawy prawne i okresy przechowywania wpisuje człowiek, a program pokazuje luki.",
         "Nie łączy się z siecią: w zapisie straży 0 prób połączenia."
       ],
       "kody": [
@@ -2265,7 +2265,7 @@
         "nigdy": [
           "Nie pyta usług zewnętrznych: w nagraniu 0 prób połączenia poza bazą."
         ],
-        "uwaga": "The archive contains the subject's personal data: deliver it securely and delete local copies.",
+        "uwaga": "Usuwania i eksportu z wersji 0.9.0 proszę nie używać: mogą objąć dane innych osób, poprawka jest w następnej wersji. Archiwum zawiera dane osoby: trzeba je przekazać bezpiecznie i usunąć lokalne kopie.",
         "kody": [
           {
             "kod": 0,
@@ -2323,7 +2323,7 @@
               {
                 "linia": 3,
                 "fragment": "The archive contains the subject",
-                "tekst": "Archiwum zawiera dane osoby. Przekaż je bezpiecznie i usuń lokalne kopie."
+                "tekst": "Archiwum zawiera dane osoby. Trzeba je przekazać bezpiecznie i usunąć lokalne kopie."
               }
             ],
             "przed": [
@@ -2368,15 +2368,15 @@
         "id": "breach",
         "kopiuj": "npx @stonekeep/cli breach --tables users --discovered 2026-12-16T10:05:00+01:00 --lang pl -o zgloszenie-uodo.md",
         "tytul": "Naruszenia",
-        "co": "Liczba rekordów i osób we wskazanych tabelach oraz szkic zgłoszenia, który uzupełniasz i wysyłasz sam.",
+        "co": "Liczba rekordów i osób we wskazanych tabelach oraz szkic zgłoszenia, który uzupełnia i wysyła człowiek.",
         "czyta": [
-          "Bazę (liczy wiersze) i mapę danych. Tabele i chwilę stwierdzenia podajesz Ty."
+          "Bazę (liczy wiersze) i mapę danych. Tabele i chwilę stwierdzenia podaje człowiek."
         ],
         "zapisuje": [
           "zgloszenie-uodo.md"
         ],
         "nigdy": [
-          "Szkic wysyłasz do UODO sam. Stonekeep niczego nie wysyła."
+          "Szkic wysyła do UODO człowiek. Stonekeep niczego nie wysyła."
         ],
         "uwaga": "Bez --discovered termin liczy się od chwili uruchomienia polecenia, nie od naruszenia. Bez --lang pl szkic jest po angielsku.",
         "kody": [

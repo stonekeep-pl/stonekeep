@@ -86,7 +86,7 @@ export function niesprawdzone(a, odmowy) {
 }
 
 const STYL =
-  'body{font:16px/1.55 Jost,"Segoe UI",Arial,sans-serif;color:#111517;background:#f5f2ea;margin:0 auto;padding:2rem 1.25rem;max-width:52rem;overflow-wrap:anywhere}h1,h2{font-weight:500;line-height:1.15}h2{margin:2.2rem 0 .6rem;border-top:2px solid;padding-top:.6rem}table{border-collapse:collapse;width:100%}th,td{text-align:left;vertical-align:top;padding:.4rem .6rem .4rem 0;border-bottom:1px solid #c9c4b6}code{font-family:Consolas,monospace;font-size:.92em}.m{color:#4b4e46}@media print{body{background:#fff;padding:0}}';
+  'body{font:16px/1.55 "Segoe UI",system-ui,Arial,sans-serif;color:#1d1c19;background:#fff;margin:0 auto;padding:2rem 1.25rem;max-width:52rem;overflow-wrap:anywhere}h1,h2{font-weight:600;line-height:1.15}h2{margin:2.2rem 0 .6rem;border-top:2px solid;padding-top:.6rem}table{border-collapse:collapse;width:100%}th,td{text-align:left;vertical-align:top;padding:.4rem .6rem .4rem 0;border-bottom:1px solid #c9c4b6}code{font-family:Consolas,monospace;font-size:.92em}.m{color:#4b4e46}@media print{body{background:#fff;padding:0}}';
 
 const tabela = (naglowki, wiersze) =>
   `<table><thead><tr>${naglowki.map((n) => `<th scope="col">${n}</th>`).join('')}</tr></thead><tbody>${wiersze

@@ -538,10 +538,6 @@
 .sposoby .my {
   background: var(--tlo);
 }
-.sposoby .g th {
-  font-weight: 600;
-  padding-top: 1.3rem;
-}
 .sposoby tbody th[scope='row'] {
   color: var(--tusz-2);
 }
@@ -795,24 +791,12 @@
     display: block;
     border-top: 1px solid var(--pole);
   }
-  .sposoby-telefon > * {
+  .sposoby-telefon > div {
     border-bottom: 1px solid var(--linia);
-    padding: 0.75rem 0;
+    padding: 0.9rem 0;
   }
-  .sposoby-telefon summary {
-    cursor: pointer;
-    min-height: 1.6rem;
-  }
-  .sposoby-telefon summary h3 {
-    display: inline;
-  }
-  .sposoby-telefon div {
-    margin-top: 1.1rem;
-  }
-  .sposoby-telefon h4 {
-    margin: 0;
-    font-size: 1rem;
-    font-weight: 600;
+  p.sposoby-telefon {
+    border: 0;
   }
   .sposoby-telefon p {
     margin-top: 0.3rem;
@@ -837,11 +821,8 @@
     size: A4;
     margin: 14mm 15mm;
   }
-  .gora nav,
   .widoki,
-  .przyciski,
-  #demo,
-  .dol nav {
+  #demo {
     display: none;
   }
   /* the first sheet with all 26 rows stays on the first page */

@@ -350,7 +350,7 @@ test('strona główna: tylko trzy polecenia, po jednym nagraniu i najwyżej czte
   const ref = readFileSync(join(dir, 'ref-polecenia.html'), 'utf8');
   const wszystkie = [...terminal.polecenia, ...terminal.baza.polecenia];
   assert.equal(wszystkie.length, 10);
-  assert.equal((ref.match(/class="klinowy ref-polecenie"/g) ?? []).length, 10);
+  assert.equal((ref.match(/class="ref-polecenie"/g) ?? []).length, 10);
   assert.equal((ref.match(/class="scenariusz"/g) ?? []).length, wszystkie.reduce((s, p) => s + p.scenariusze.length, 0));
   assert.equal(readFileSync(join(dir, 'slady.html'), 'utf8').trim(), '', 'ślady bez nagłówka i listy');
   const sc = readFileSync(join(dir, 'sciezka.html'), 'utf8');

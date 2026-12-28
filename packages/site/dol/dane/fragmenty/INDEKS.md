@@ -21,10 +21,10 @@ Wstawiasz znacznikiem `<!--dol:NAZWA-->`. Atrybuty: ../../ATRYBUTY.md.
 - granica-lokalnie: 0 znaków
 - polecenia-wybor: 616 znaków
 - polecenia-skutki-init: 531 znaków
-- polecenia-skutki-porady: 357 znaków
+- polecenia-skutki-porady: 352 znaków
 - polecenia-skutki-check: 403 znaków
 - polecenia-plyta: 1695 znaków
-- ref-polecenia: 66203 znaków
+- ref-polecenia: 66436 znaków
 - ref-live: 65 znaków
 - polecenia-podpis: 102 znaków
 - projekt: 1929 znaków

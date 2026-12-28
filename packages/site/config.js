@@ -18,7 +18,7 @@ window.STONEKEEP_SITE = {
   // REQUIRED (name). The data controller shown in the privacy policy and consent text.
   // For a JDG: 'Imię Nazwisko Stonekeep' style business name from CEIDG.
   company: {
-    name: 'Sarmat Dzarakhokhov Stonekeep',
+    name: 'Sarmat Dzarakhokhov',
     // Decision of the owner: no postal address on the site for now. The build warns instead of stopping, until the last day
     // named here; after it, or without this record, it stops again. The pages say nothing about it.
     addressDecision: { bezAdresu: true, zdecydowano: '2026-12-28', do: '2027-02-28' },

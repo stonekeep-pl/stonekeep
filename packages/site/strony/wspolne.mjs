@@ -38,20 +38,37 @@ const plik = (f) =>
 export const styl = (nazwa) =>
   `<link rel="stylesheet" href="wspolne.css" />\n    <style>${plik(`./${nazwa}.css`)}</style>`;
 
-/** What the shared picture shows, in the words of the home page. */
-const ALT = /property="og:image:alt"\s+content="([^"]*)"/.exec(wytnij('<head>', '</head>'))[1];
+/** The picture of a shared link: its own for the pages that people send, one for all others. File and what it shows. */
+const OBRAZY = {
+  'sprawdz-projekt.html': [
+    'og-sprawdz.png',
+    'Tytuł „Sprawdź swój projekt”. Trzy pola, które wyglądają na dane osobowe, z plikiem i linią: users.email, users.full_name, users.pesel.',
+  ],
+  'usuwanie-danych-postgresql.html': [
+    'og-usuwanie.png',
+    'Tytuł „Jak usunąć dane osoby z PostgreSQL i to sprawdzić”. Niżej fragment porównania: komentarz usunięty, faktura przed i po, bez numeru osoby.',
+  ],
+  'test-odtworzenia-kopii.html': [
+    'og-test-kopii.png',
+    'Tytuł „Protokół testu odtworzenia kopii zapasowej: wzór”. Trzy pola z przykładu: czas 5,0 s, zgodna zawartość 1 430 000 wierszy, powrotu usuniętych osób nie sprawdzono.',
+  ],
+};
+const OBRAZ = [
+  'og-wspolny.png',
+  'Tytuł „Co usunięto, co zostało i kto to sprawdził”. Fragment protokołu: 11 wierszy w 6 tabelach, zostaje 1 faktura, różnice sprawdził administrator systemów.',
+];
 
 /** What every page says about itself besides its title: icons, the picture of a shared link, the colour of the bar. */
-export const znaki = (sciezka) => `<meta name="theme-color" content="#24231f" />
+export const znaki = (sciezka, [obraz, slowa] = OBRAZY[sciezka] ?? OBRAZ) => `<meta name="theme-color" content="#24231f" />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="pl_PL" />
     <meta property="og:site_name" content="Stonekeep" />
     <!--if:siteUrl--><link rel="canonical" href="{{siteUrl}}/${sciezka}" />
     <meta property="og:url" content="{{siteUrl}}/${sciezka}" />
-    <meta property="og:image" content="{{siteUrl}}/og-baza.png" /><!--/if:siteUrl-->
+    <meta property="og:image" content="{{siteUrl}}/${obraz}" /><!--/if:siteUrl-->
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="${ALT}" />
+    <meta property="og:image:alt" content="${slowa}" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="znak.svg" type="image/svg+xml" />
     <link rel="icon" href="znak-192.png" type="image/png" sizes="192x192" />

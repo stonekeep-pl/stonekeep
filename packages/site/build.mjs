@@ -17,6 +17,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { takePictures, loadConfig, pages, render, template, validate } from './render.mjs';
 import { ubierz } from './strony/historia.mjs';
+import { PORADNIKI } from './strony/poradnik.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const out = join(root, 'dist');
@@ -33,7 +34,7 @@ const ZMIENIONE = {
   'sprawdz-projekt.html': '2026-12-28',
   'start.html': '2026-12-28',
   'podglad.html': '2026-12-28',
-  'usuwanie-danych-postgresql.html': '2026-12-28',
+  ...Object.fromEntries(Object.entries(PORADNIKI).map(([p, { zmieniono }]) => [p, zmieniono])),
 };
 const { errors, warnings } = validate(cfg);
 for (const w of warnings) console.warn(`warning: ${w}`);
@@ -64,7 +65,13 @@ const assets = [
   'znak-512.png',
   'znak-180.png',
   'og-przekroj.png',
+  // og-przekroj.png and og-baza.png: links that people shared before still ask for them
   'og-baza.png',
+  'og-glowna.png',
+  'og-sprawdz.png',
+  'og-usuwanie.png',
+  'og-test-kopii.png',
+  'og-wspolny.png',
   'znak.webmanifest',
 ];
 // Only the fonts the stylesheet asks for, with their licences. fonts/fonts.css and the file names of the
@@ -124,7 +131,7 @@ const bust = (html) =>
   versioned.reduce(
     (h, f) =>
       h.replace(
-        new RegExp(`(["'\\s,(])${f.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(?=["'\\s,)])`, 'g'),
+        new RegExp(`(["'\\s,(]\\/?)${f.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(?=["'\\s,)])`, 'g'),
         `$1${f}?v=${hash(f)}`,
       ),
     html,

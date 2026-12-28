@@ -12,7 +12,8 @@ const template = readFileSync(join(site, 'polityka-prywatnosci.html'), 'utf8');
 const base = loadConfig(site);
 const withLogs = (hostingLogDays, address = 'ul. Przykładowa 1, 00-001 Warszawa') => ({
   ...base,
-  company: { ...base.company, address },
+  // the recorded decision to go without an address has its own tests below
+  company: { ...base.company, address, addressDecision: undefined },
   privacy: { ...base.privacy, hostingLogDays },
 });
 const page = (cfg) => render(template, cfg).replace(/\s+/g, ' ');
@@ -111,6 +112,33 @@ describe('the release check', () => {
       const e = validate(withLogs(days)).errors.filter((x) => /address|hostingLogDays/.test(x));
       assert.deepEqual(e, []);
     }
+  });
+
+  describe('without a postal address', () => {
+    const decyzja = { bezAdresu: true, zdecydowano: '2026-12-28', do: '2027-02-28' };
+    const bez = (d) => ({ ...withLogs(0, ''), company: { ...withLogs(0, '').company, addressDecision: d } });
+    const adres = (cfg, dzis) => {
+      const { errors: e, warnings: w } = validate(cfg, dzis);
+      return [e.filter((x) => /address/i.test(x)).length, w.filter((x) => /NO POSTAL ADDRESS/.test(x)).length];
+    };
+    it('a recorded decision lets the build through with a loud warning, its last day included', () => {
+      assert.deepEqual(adres(bez(decyzja), '2026-12-28'), [0, 1]);
+      assert.deepEqual(adres(bez(decyzja), '2027-02-28'), [0, 1]);
+    });
+    it('after the last day the build stops again and says why', () => {
+      assert.deepEqual(adres(bez(decyzja), '2027-03-01'), [1, 0]);
+      assert.match(validate(bez(decyzja), '2027-03-01').errors.join(), /ended on 2027-02-28/);
+    });
+    it('without the record, or with half of it, silence is not a decision', () => {
+      for (const d of [undefined, {}, { ...decyzja, bezAdresu: 'tak' }, { bezAdresu: true, zdecydowano: '2026-12-28' }, { ...decyzja, do: '2027-13-45' }, { ...decyzja, do: 'zawsze' }])
+        assert.deepEqual(adres(bez(d), '2026-12-28'), [1, 0], JSON.stringify(d));
+    });
+    it('an address that is filled in needs no decision', () => {
+      assert.deepEqual(adres(withLogs(0), '2030-01-01'), [0, 0]);
+    });
+    it('the pages say nothing about the decision', () => {
+      assert.doesNotMatch(page(bez(decyzja)), /addressDecision|bezAdresu|2027-02-28/);
+    });
   });
 
   it('does not accept a made-up kind of value', () => {

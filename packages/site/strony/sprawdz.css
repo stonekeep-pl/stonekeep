@@ -200,3 +200,8 @@
     display: block;
   }
 }
+@media (max-width: 47.5rem) {
+  .ref .cmd [data-copy] {
+    min-height: 2.75rem;
+  }
+}

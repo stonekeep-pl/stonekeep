@@ -264,7 +264,8 @@ describe('the built page', () => {
     const sasiad = render(template(site, 'raport-przykladowy.html'), loadConfig(site));
     const adresy = (x, od, po) =>
       [...x.slice(x.indexOf(od), x.indexOf(po)).matchAll(/<a[^>]* href="([^"]+)"/g)].map((m) =>
-        m[1].replace(/^\.\//, 'index.html'),
+        // the tool can be saved on a disk, where "./" is a folder: there the home page has its full address
+        m[1].replace(/^\.\//, `${loadConfig(site).siteUrl}/`),
       );
     for (const [od, po] of [
       ['<header', '</header>'],
@@ -551,7 +552,7 @@ describe('what a person is told', () => {
       assert.match(x, /ludzie mogą tu wpisać dane osobowe/);
       assert.match(x, /widok „v”/);
     }
-    assert.match(a.plik, /<h2>Sprawdź sam: \d/);
+    assert.match(a.plik, /<h2>Do sprawdzenia przez człowieka: \d/);
     assert.match(a.plik, /nierozpoznane: \d/);
     assert.match(a.tekst, /Tych pól program nie rozpoznał/);
   });

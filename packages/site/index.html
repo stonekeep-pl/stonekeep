@@ -23,13 +23,13 @@
     />
     <!--if:siteUrl-->
     <meta property="og:url" content="{{siteUrl}}/" />
-    <meta property="og:image" content="{{siteUrl}}/og-baza.png" />
+    <meta property="og:image" content="{{siteUrl}}/og-glowna.png" />
     <!--/if:siteUrl-->
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="Pytanie „Czy dane zniknęły?”, pod nim pięć przekreślonych wierszy z bazy i podpis: Anna zniknęła. Została jej faktura. Przykład, dane wymyślone."
+      content="Pytanie „Czy dane zniknęły?”. Niżej trzy wiersze wymyślonej bazy: Anna Kalina usunięta, jej faktura zostaje, Bogdan Sosna zostaje."
     />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="znak.svg" type="image/svg+xml" />
@@ -454,154 +454,135 @@
       <section class="czesc" id="sposoby" aria-labelledby="sposoby-h">
         <div class="zdanie">
           <h2 id="sposoby-h">Kiedy Stonekeep, a kiedy coś innego</h2>
-          <p>
-            Trzy sposoby na to samo pytanie klienta: czy dane tej osoby zniknęły? Kolumna Stonekeep opisuje wersję 0.10.0, której nie
-            ma jeszcze w npm.
-          </p>
+          <p>Trzy sposoby na to samo pytanie klienta: czy dane tej osoby zniknęły? Kolumna Stonekeep opisuje wersję 0.10.0, której nie ma jeszcze w npm. Opisy innych sposobów są ogólne: poszczególne programy różnią się, a niektóre łączą się też z bazą danych.</p>
         </div>
         <div class="obok">
-          <!-- one content, two arrangements: a table where there is room for three columns, groups of answers on a phone -->
+          <!-- one content, two arrangements: a table where there is room for three columns, a list of answers on a phone -->
           <table class="t sposoby">
             <caption class="sr">Trzy sposoby usunięcia danych jednej osoby</caption>
             <thead>
               <tr><td></td><th scope="col">Własny skrypt SQL</th><th scope="col">Program do dokumentacji RODO</th><th scope="col" class="my">Stonekeep</th></tr>
             </thead>
             <tbody>
-              <tr class="g"><th colspan="3" scope="rowgroup">Przed usunięciem</th><td class="my"></td></tr>
-              <tr><th scope="row">Skąd wiadomo, gdzie są dane</th><td>z wiedzy programisty</td><td>z rejestru, który wypełnia człowiek</td><td class="my">z bazy i z kodu, a przy wątpliwości pyta człowieka</td></tr>
-              <tr><th scope="row">Co człowiek zatwierdza</th><td>treść skryptu</td><td>wpis w rejestrze</td><td class="my">plan: tabele, liczby wierszy i to, co zostaje</td></tr>
-              <tr><th scope="row">Wiersz, który dotyczy dwóch osób</th><td>zależy od autora skryptu</td><td>to nie jego zadanie</td><td class="my">zostaje, a w razie wątpliwości program pyta</td></tr>
-              <tr><th scope="row">Faktury i inne dane do zachowania</th><td>warunek wpisany w skrypcie</td><td>termin w rejestrze</td><td class="my">zostają według ustawień, z zapisanym powodem</td></tr>
+              <tr><th scope="row">Skąd wiadomo, gdzie są dane</th><td>z wiedzy programisty</td><td>zwykle z rejestru, który wypełnia człowiek</td><td class="my">z bazy i z kodu; nie znajduje wszystkiego, a przy wątpliwości pyta człowieka</td></tr>
+              <tr><th scope="row">Co człowiek zatwierdza</th><td>treść skryptu</td><td>zwykle wpis w rejestrze</td><td class="my">plan: tabele, liczby wierszy i to, co zostaje</td></tr>
+              <tr><th scope="row">Faktury i inne dane do zachowania</th><td>warunek wpisany w skrypcie</td><td>zwykle termin w rejestrze</td><td class="my">zostają według ustawień, z zapisanym powodem</td></tr>
+              <tr><th scope="row">Gdy liczba wierszy nie zgadza się z planem</th><td>zależy od autora skryptu</td><td>zwykle poza jego zakresem</td><td class="my">baza cofa całą zmianę</td></tr>
+              <tr><th scope="row">Co zostaje na papierze</th><td>to, co ktoś zapisze</td><td>zwykle wpis o obsłużeniu wniosku</td><td class="my">co usunięto, co zostało i dlaczego, kto zdecydował, czego nie sprawdzono</td></tr>
+              <tr><th scope="row">Nowe pole z danymi osobowymi w kodzie</th><td>ktoś musi je zauważyć</td><td>zwykle ktoś musi je zgłosić</td><td class="my">włączona kontrola zmian kodu zatrzymuje rozpoznane pole bez wpisu</td></tr>
+              <tr class="wybor"><th scope="row">Kiedy to lepszy wybór</th><td>mała baza, którą jedna osoba zna w całości</td><td>praca inspektora: rejestry, umowy, oceny</td><td class="my">własna aplikacja i klient, który prosi o dowód</td></tr>
             </tbody>
+          </table>
+          <p class="mala sposoby-telefon">Gdzie nie ma wiersza „Program do dokumentacji RODO”, pytanie jest zwykle poza jego zakresem.</p>
+          <div class="sposoby-telefon">
+            <div>
+              <h3>Skąd wiadomo, gdzie są dane</h3>
+              <p class="my"><b>Stonekeep:</b> z bazy i z kodu; nie znajduje wszystkiego, a przy wątpliwości pyta człowieka</p>
+              <p><b>Własny skrypt SQL:</b> z wiedzy programisty</p>
+              <p><b>Program do dokumentacji RODO:</b> zwykle z rejestru, który wypełnia człowiek</p>
+            </div>
+            <div>
+              <h3>Co człowiek zatwierdza</h3>
+              <p class="my"><b>Stonekeep:</b> plan: tabele, liczby wierszy i to, co zostaje</p>
+              <p><b>Własny skrypt SQL:</b> treść skryptu</p>
+              <p><b>Program do dokumentacji RODO:</b> zwykle wpis w rejestrze</p>
+            </div>
+            <div>
+              <h3>Faktury i inne dane do zachowania</h3>
+              <p class="my"><b>Stonekeep:</b> zostają według ustawień, z zapisanym powodem</p>
+              <p><b>Własny skrypt SQL:</b> warunek wpisany w skrypcie</p>
+              <p><b>Program do dokumentacji RODO:</b> zwykle termin w rejestrze</p>
+            </div>
+            <div>
+              <h3>Gdy liczba wierszy nie zgadza się z planem</h3>
+              <p class="my"><b>Stonekeep:</b> baza cofa całą zmianę</p>
+              <p><b>Własny skrypt SQL:</b> zależy od autora skryptu</p>
+            </div>
+            <div>
+              <h3>Co zostaje na papierze</h3>
+              <p class="my"><b>Stonekeep:</b> co usunięto, co zostało i dlaczego, kto zdecydował, czego nie sprawdzono</p>
+              <p><b>Własny skrypt SQL:</b> to, co ktoś zapisze</p>
+              <p><b>Program do dokumentacji RODO:</b> zwykle wpis o obsłużeniu wniosku</p>
+            </div>
+            <div>
+              <h3>Nowe pole z danymi osobowymi w kodzie</h3>
+              <p class="my"><b>Stonekeep:</b> włączona kontrola zmian kodu zatrzymuje rozpoznane pole bez wpisu</p>
+              <p><b>Własny skrypt SQL:</b> ktoś musi je zauważyć</p>
+              <p><b>Program do dokumentacji RODO:</b> zwykle ktoś musi je zgłosić</p>
+            </div>
+            <div>
+              <h3>Kiedy to lepszy wybór</h3>
+              <p class="my"><b>Stonekeep:</b> własna aplikacja i klient, który prosi o dowód</p>
+              <p><b>Własny skrypt SQL:</b> mała baza, którą jedna osoba zna w całości</p>
+              <p><b>Program do dokumentacji RODO:</b> praca inspektora: rejestry, umowy, oceny</p>
+            </div>
+          </div>
+          <details class="rozwijane" id="sposoby-reszta">
+            <summary>Pozostałe porównania</summary>
+          <table class="t sposoby">
+            <caption class="sr">Pozostałe porównania trzech sposobów</caption>
+            <thead>
+              <tr><td></td><th scope="col">Własny skrypt SQL</th><th scope="col">Program do dokumentacji RODO</th><th scope="col" class="my">Stonekeep</th></tr>
+            </thead>
             <tbody>
-              <tr class="g"><th colspan="3" scope="rowgroup">W trakcie</th><td class="my"></td></tr>
-              <tr><th scope="row">Gdy zniknie mniej wierszy, niż było w planie</th><td>zależy od autora skryptu</td><td>nie dotyczy bazy</td><td class="my">baza cofa całą zmianę</td></tr>
-              <tr><th scope="row">Miejsca, których nie sprawdzono</th><td>łatwo je przeoczyć</td><td>nie dotyczy bazy</td><td class="my">program je wypisuje</td></tr>
-            </tbody>
-            <tbody>
-              <tr class="g"><th colspan="3" scope="rowgroup">Po usunięciu</th><td class="my"></td></tr>
-              <tr><th scope="row">Co zostaje na papierze</th><td>to, co ktoś zapisze</td><td>wpis o obsłużeniu wniosku</td><td class="my">co usunięto, co zostało i dlaczego, kto zdecydował, czego nie sprawdzono</td></tr>
-              <tr><th scope="row">Kto może to sprawdzić</th><td>osoba, która zna bazę</td><td>nie dotyczy bazy</td><td class="my">każdy, kto ma dostęp do bazy i porówna ją przed i po zwykłym narzędziem</td></tr>
-            </tbody>
-            <tbody>
-              <tr class="g"><th colspan="3" scope="rowgroup">Na co dzień</th><td class="my"></td></tr>
-              <tr><th scope="row">Nowe pole z danymi osobowymi w kodzie</th><td>ktoś musi je zauważyć</td><td>ktoś musi je zgłosić</td><td class="my">włączona kontrola zmian w kodzie zatrzymuje rozpoznane pole bez wpisu</td></tr>
-              <tr><th scope="row">Po co są dane i kto za nie odpowiada</th><td>nie dotyczy</td><td>rejestr czynności</td><td class="my">decyzja przy polu: cel, odpowiedzialna rola, termin przeglądu</td></tr>
+              <tr><th scope="row">Wiersz, który dotyczy dwóch osób</th><td>zależy od autora skryptu</td><td>zwykle poza jego zakresem</td><td class="my">pytanie przed usunięciem, jeśli program to rozpozna</td></tr>
+              <tr><th scope="row">Miejsca, których nie sprawdzono</th><td>zależy od autora skryptu</td><td>zwykle poza jego zakresem</td><td class="my">program wypisuje te, które rozpoznał</td></tr>
+              <tr><th scope="row">Kto może to sprawdzić</th><td>każdy, jeśli zrobiono zrzut bazy przed i po</td><td>zwykle poza jego zakresem</td><td class="my">każdy, jeśli zrobiono zrzut bazy przed i po</td></tr>
+              <tr><th scope="row">Po co są dane i kto za nie odpowiada</th><td>nie dotyczy</td><td>rejestr czynności</td><td class="my">decyzja przy polu: cel, osoba, termin przeglądu</td></tr>
               <tr><th scope="row">Usługi zewnętrzne</th><td>każda osobno</td><td>lista odbiorców</td><td class="my">24 opisane: w 6 usuwa albo czyści część danych, w pozostałych podaje ręczne kroki</td></tr>
               <tr><th scope="row">Dokumenty RODO po polsku</th><td>nie</td><td>tak, to jego główne zadanie</td><td class="my">szkice: rejestr czynności, ocena skutków, audyt</td></tr>
               <tr><th scope="row">Gdzie trafiają dane</th><td>zostają u Państwa</td><td>zależy od dostawcy</td><td class="my">zostają u Państwa: bez konta i bez telemetrii</td></tr>
               <tr><th scope="row">Koszt</th><td>czas programisty</td><td>zwykle abonament albo licencja</td><td class="my">program bezpłatny i otwarty, pomoc płatna</td></tr>
             </tbody>
-            <tbody class="wybor">
-              <tr><th scope="row">Kiedy to lepszy wybór</th><td>mała baza, którą jedna osoba zna w całości</td><td>praca inspektora: rejestry, umowy, oceny</td><td class="my">własna aplikacja i klient, który prosi o dowód</td></tr>
-            </tbody>
           </table>
           <div class="sposoby-telefon">
-            <section>
-              <h3>Przed usunięciem</h3>
-              <div>
-                <h4>Skąd wiadomo, gdzie są dane</h4>
-                <p class="my"><b>Stonekeep:</b> z bazy i z kodu, a przy wątpliwości pyta człowieka</p>
-                <p><b>Własny skrypt SQL:</b> z wiedzy programisty</p>
-                <p><b>Program do dokumentacji RODO:</b> z rejestru, który wypełnia człowiek</p>
-              </div>
-              <div>
-                <h4>Co człowiek zatwierdza</h4>
-                <p class="my"><b>Stonekeep:</b> plan: tabele, liczby wierszy i to, co zostaje</p>
-                <p><b>Własny skrypt SQL:</b> treść skryptu</p>
-                <p><b>Program do dokumentacji RODO:</b> wpis w rejestrze</p>
-              </div>
-              <div>
-                <h4>Wiersz, który dotyczy dwóch osób</h4>
-                <p class="my"><b>Stonekeep:</b> zostaje, a w razie wątpliwości program pyta</p>
-                <p><b>Własny skrypt SQL:</b> zależy od autora skryptu</p>
-                <p><b>Program do dokumentacji RODO:</b> to nie jego zadanie</p>
-              </div>
-              <div>
-                <h4>Faktury i inne dane do zachowania</h4>
-                <p class="my"><b>Stonekeep:</b> zostają według ustawień, z zapisanym powodem</p>
-                <p><b>Własny skrypt SQL:</b> warunek wpisany w skrypcie</p>
-                <p><b>Program do dokumentacji RODO:</b> termin w rejestrze</p>
-              </div>
-            </section>
-            <details>
-              <summary><h3>W trakcie</h3></summary>
-              <div>
-                <h4>Gdy zniknie mniej wierszy, niż było w planie</h4>
-                <p class="my"><b>Stonekeep:</b> baza cofa całą zmianę</p>
-                <p><b>Własny skrypt SQL:</b> zależy od autora skryptu</p>
-                <p><b>Program do dokumentacji RODO:</b> nie dotyczy bazy</p>
-              </div>
-              <div>
-                <h4>Miejsca, których nie sprawdzono</h4>
-                <p class="my"><b>Stonekeep:</b> program je wypisuje</p>
-                <p><b>Własny skrypt SQL:</b> łatwo je przeoczyć</p>
-                <p><b>Program do dokumentacji RODO:</b> nie dotyczy bazy</p>
-              </div>
-            </details>
-            <details>
-              <summary><h3>Po usunięciu</h3></summary>
-              <div>
-                <h4>Co zostaje na papierze</h4>
-                <p class="my"><b>Stonekeep:</b> co usunięto, co zostało i dlaczego, kto zdecydował, czego nie sprawdzono</p>
-                <p><b>Własny skrypt SQL:</b> to, co ktoś zapisze</p>
-                <p><b>Program do dokumentacji RODO:</b> wpis o obsłużeniu wniosku</p>
-              </div>
-              <div>
-                <h4>Kto może to sprawdzić</h4>
-                <p class="my"><b>Stonekeep:</b> każdy, kto ma dostęp do bazy i porówna ją przed i po zwykłym narzędziem</p>
-                <p><b>Własny skrypt SQL:</b> osoba, która zna bazę</p>
-                <p><b>Program do dokumentacji RODO:</b> nie dotyczy bazy</p>
-              </div>
-            </details>
-            <details>
-              <summary><h3>Na co dzień</h3></summary>
-              <div>
-                <h4>Nowe pole z danymi osobowymi w kodzie</h4>
-                <p class="my"><b>Stonekeep:</b> włączona kontrola zmian w kodzie zatrzymuje rozpoznane pole bez wpisu</p>
-                <p><b>Własny skrypt SQL:</b> ktoś musi je zauważyć</p>
-                <p><b>Program do dokumentacji RODO:</b> ktoś musi je zgłosić</p>
-              </div>
-              <div>
-                <h4>Po co są dane i kto za nie odpowiada</h4>
-                <p class="my"><b>Stonekeep:</b> decyzja przy polu: cel, odpowiedzialna rola, termin przeglądu</p>
-                <p><b>Własny skrypt SQL:</b> nie dotyczy</p>
-                <p><b>Program do dokumentacji RODO:</b> rejestr czynności</p>
-              </div>
-              <div>
-                <h4>Usługi zewnętrzne</h4>
-                <p class="my"><b>Stonekeep:</b> 24 opisane: w 6 usuwa albo czyści część danych, w pozostałych podaje ręczne kroki</p>
-                <p><b>Własny skrypt SQL:</b> każda osobno</p>
-                <p><b>Program do dokumentacji RODO:</b> lista odbiorców</p>
-              </div>
-              <div>
-                <h4>Dokumenty RODO po polsku</h4>
-                <p class="my"><b>Stonekeep:</b> szkice: rejestr czynności, ocena skutków, audyt</p>
-                <p><b>Własny skrypt SQL:</b> nie</p>
-                <p><b>Program do dokumentacji RODO:</b> tak, to jego główne zadanie</p>
-              </div>
-              <div>
-                <h4>Gdzie trafiają dane</h4>
-                <p class="my"><b>Stonekeep:</b> zostają u Państwa: bez konta i bez telemetrii</p>
-                <p><b>Własny skrypt SQL:</b> zostają u Państwa</p>
-                <p><b>Program do dokumentacji RODO:</b> zależy od dostawcy</p>
-              </div>
-              <div>
-                <h4>Koszt</h4>
-                <p class="my"><b>Stonekeep:</b> program bezpłatny i otwarty, pomoc płatna</p>
-                <p><b>Własny skrypt SQL:</b> czas programisty</p>
-                <p><b>Program do dokumentacji RODO:</b> zwykle abonament albo licencja</p>
-              </div>
-            </details>
-            <section class="wybor">
-              <div>
-                <h3>Kiedy to lepszy wybór</h3>
-                <p class="my"><b>Stonekeep:</b> własna aplikacja i klient, który prosi o dowód</p>
-                <p><b>Własny skrypt SQL:</b> mała baza, którą jedna osoba zna w całości</p>
-                <p><b>Program do dokumentacji RODO:</b> praca inspektora: rejestry, umowy, oceny</p>
-              </div>
-            </section>
+            <div>
+              <h3>Wiersz, który dotyczy dwóch osób</h3>
+              <p class="my"><b>Stonekeep:</b> pytanie przed usunięciem, jeśli program to rozpozna</p>
+              <p><b>Własny skrypt SQL:</b> zależy od autora skryptu</p>
+            </div>
+            <div>
+              <h3>Miejsca, których nie sprawdzono</h3>
+              <p class="my"><b>Stonekeep:</b> program wypisuje te, które rozpoznał</p>
+              <p><b>Własny skrypt SQL:</b> zależy od autora skryptu</p>
+            </div>
+            <div>
+              <h3>Kto może to sprawdzić</h3>
+              <p class="my"><b>Stonekeep:</b> każdy, jeśli zrobiono zrzut bazy przed i po</p>
+              <p><b>Własny skrypt SQL:</b> każdy, jeśli zrobiono zrzut bazy przed i po</p>
+            </div>
+            <div>
+              <h3>Po co są dane i kto za nie odpowiada</h3>
+              <p class="my"><b>Stonekeep:</b> decyzja przy polu: cel, osoba, termin przeglądu</p>
+              <p><b>Własny skrypt SQL:</b> nie dotyczy</p>
+              <p><b>Program do dokumentacji RODO:</b> rejestr czynności</p>
+            </div>
+            <div>
+              <h3>Usługi zewnętrzne</h3>
+              <p class="my"><b>Stonekeep:</b> 24 opisane: w 6 usuwa albo czyści część danych, w pozostałych podaje ręczne kroki</p>
+              <p><b>Własny skrypt SQL:</b> każda osobno</p>
+              <p><b>Program do dokumentacji RODO:</b> lista odbiorców</p>
+            </div>
+            <div>
+              <h3>Dokumenty RODO po polsku</h3>
+              <p class="my"><b>Stonekeep:</b> szkice: rejestr czynności, ocena skutków, audyt</p>
+              <p><b>Własny skrypt SQL:</b> nie</p>
+              <p><b>Program do dokumentacji RODO:</b> tak, to jego główne zadanie</p>
+            </div>
+            <div>
+              <h3>Gdzie trafiają dane</h3>
+              <p class="my"><b>Stonekeep:</b> zostają u Państwa: bez konta i bez telemetrii</p>
+              <p><b>Własny skrypt SQL:</b> zostają u Państwa</p>
+              <p><b>Program do dokumentacji RODO:</b> zależy od dostawcy</p>
+            </div>
+            <div>
+              <h3>Koszt</h3>
+              <p class="my"><b>Stonekeep:</b> program bezpłatny i otwarty, pomoc płatna</p>
+              <p><b>Własny skrypt SQL:</b> czas programisty</p>
+              <p><b>Program do dokumentacji RODO:</b> zwykle abonament albo licencja</p>
+            </div>
           </div>
+          </details>
           <p>Te sposoby się uzupełniają. Skrypt albo asystent AI też może usunąć dane poprawnie. Różnica jest w tym, co mogą Państwo potem pokazać.</p>
         </div>
       </section>
@@ -750,6 +731,10 @@
           <li><a href="polityka-prywatnosci.html">Polityka prywatności</a></li>
           <!--if:contactEmail--><li><a href="mailto:{{contactEmail}}" data-cta="foot-email">{{contactEmail}}</a></li><!--/if:contactEmail-->
         </ul>
+      <p class="poradniki">
+        <b>Poradniki:</b> <a href="usuwanie-danych-postgresql.html">Jak usunąć dane osoby z PostgreSQL i to sprawdzić</a>
+        <a href="test-odtworzenia-kopii.html">Protokół testu odtworzenia kopii: wzór</a>
+      </p>
       </nav>
       <p>Stonekeep pomaga wypełniać obowiązki z RODO, ale nie gwarantuje zgodności z prawem i nie zastępuje porady prawnej. Strona nie używa plików cookie. © 2026</p>
     </footer>

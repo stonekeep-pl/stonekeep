@@ -7,6 +7,7 @@
 import { kontrola, raportPrzykladowy } from './strony/raport.mjs';
 import { STRONY, oryginal } from './strony/oryginal.mjs';
 import { naglowek, okruchy, stopka, styl, znaki } from './strony/wspolne.mjs';
+import { PORADNIKI, poradnik } from './strony/poradnik.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import vm from 'node:vm';
@@ -104,7 +105,7 @@ function jsonLd(html, cfg) {
 
 /** Polish typesetting: a one-letter word never ends a line. */
 const spojniki = (html) =>
-  html.replace(/<(p|h2|h3|li|dd|td|summary)[ >][^]*?<\/\1>/g, (x) =>
+  html.replace(/<(p|h1|h2|h3|li|dd|td|th|summary)[ >][^]*?<\/\1>/g, (x) =>
     x.replace(/(^|[\s>(])([aiouwzAIOUWZ])\s+(?=[^<\s])/g, '$1$2\u00a0'),
   );
 
@@ -118,6 +119,8 @@ export const pages = [
   'demo.html',
   'opinia.html',
   ...Object.keys(STRONY),
+  ...Object.keys(PORADNIKI),
+  '404.html',
 ];
 /** The small sheet of each page that is a file here; the generated ones name theirs themselves. */
 const ARKUSZE = {
@@ -128,6 +131,13 @@ const ARKUSZE = {
   'opinia.html': 'kontakt',
 };
 export function template(root, page) {
+  if (PORADNIKI[page]) return poradnik(page);
+  // the page of a wrong address appears at any depth: its links start at the root
+  if (page === '404.html')
+    return szablon(root, page).replace(/(href|src)="(?!https?:|mailto:|#|\/|\{\{)(?:\.\/)?/g, '$1="/');
+  return szablon(root, page);
+}
+function szablon(root, page) {
   if (STRONY[page])
     return oryginal(
       page,

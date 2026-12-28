@@ -255,8 +255,8 @@ export async function strona() {
   const wspolne = (html) =>
     render(html, konfiguracja)
       .replace(/<script>[\s\S]*<\/script>/, '')
-      // saved on a disk "./" would open a folder
-      .replace(/href="\.\/(?=["#])/g, 'href="index.html')
+      // saved on a disk "./" would open a folder, and index.html would be a second address of the home page
+      .replace(/href="\.\/(?=["#])/g, `href="${konfiguracja.siteUrl}/`)
       .trim();
   const szablon = readFileSync(join(tu, 'strona.html'), 'utf8');
   const czesci = {

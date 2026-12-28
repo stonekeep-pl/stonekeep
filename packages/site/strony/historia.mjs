@@ -38,6 +38,7 @@ export function ubierz(story, { uwaga }) {
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="robots" content="noindex" />
+<meta name="referrer" content="no-referrer" />
 <title>${tytul}</title>
 <meta property="og:title" content="${tytul}" />
     ${wyzej(znaki('przyklad/index.html'))}

@@ -379,6 +379,18 @@ code {
   align-items: center;
   min-height: 2.25rem;
 }
+.poradniki {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+.poradniki a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.25rem;
+}
 /* ---- the other pages: where one is, the first screen, a command with its answer, a list of steps */
 .okruchy {
   color: var(--tusz-2);
@@ -527,6 +539,28 @@ h2.maly {
     display: none;
   }
 }
+/* five words do not fit on a phone: the last one fades under a sign that there is more to the right */
+@media (max-width: 30rem) {
+  .gora nav:first-of-type ul {
+    width: max-content;
+    min-width: 100%;
+    align-items: center;
+  }
+  .gora nav:first-of-type ul::after {
+    content: '›' / '';
+    position: sticky;
+    right: calc(-1 * var(--m));
+    flex: none;
+    width: 3.2rem;
+    margin-left: -1.4rem;
+    padding-right: 0.7rem;
+    text-align: right;
+    font-size: 1.25rem;
+    line-height: 2.75rem;
+    background: linear-gradient(90deg, #24231f00, var(--grafit) 60%);
+    pointer-events: none;
+  }
+}
 @media (max-width: 68rem) {
   .boczna {
     position: static;
@@ -564,8 +598,13 @@ h2.maly {
   .kartka {
     padding: 1.1rem 0.9rem 1.2rem;
   }
-  .dol li a {
+  :is(.dol li, .poradniki) a,
+  .przycisk {
     min-height: 2.75rem;
+  }
+  .gora .rozmowa {
+    min-height: 2.5rem;
+    margin-block: 0.25rem;
   }
 }
 /* a table of words becomes rows of answers; each cell says by data-e whose column it was */
@@ -598,6 +637,11 @@ h2.maly {
 @media print {
   html {
     font-size: 10pt;
+  }
+  .gora nav,
+  .przyciski,
+  .dol nav {
+    display: none;
   }
   .gora {
     background: none;

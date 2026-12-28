@@ -77,7 +77,6 @@ const koniec = async (s) => {
 const idz = async (page, sciezka) => {
   await page.goto(BASE + sciezka, { waitUntil: 'load' });
   await page.evaluate(() => document.fonts.ready);
-  if (sciezka === '/') await page.waitForSelector('html[data-dol=gotowe]', { timeout: 30000 });
 };
 
 /** Moves focus by Tab (and Shift+Tab when the target is behind) until the element has it. Nothing here touches the mouse. */
@@ -100,11 +99,12 @@ const tekst = (page, sel) => page.locator(sel).innerText();
 const STRONY = {
   home: {
     sciezka: '/', formularz: '#demoForm', przycisk: '#demoSubmit', komunikat: '#formMsg', gotowe: '#formDone',
-    tytulGotowe: 'Dziękujemy. Zgłoszenie dotarło.',
+    tytulGotowe: 'Dziękuję. Wiadomość dotarła.',
     nazwa: '#f-name', email: '#f-email', firma: '#f-company',
-    rozwin: async (page) => { await dojdz(page, '#demoForm details summary'); await page.keyboard.press('Enter'); },
+    // the form of 28.12.2026: four fields and no box of consent (art. 6(1)(b) or (f)), so nothing about it can be missing
+    prosty: true,
   },
-  demo: { sciezka: '/demo.html', formularz: '#demoForm', przycisk: '#demoSubmit', komunikat: '#formMsg', gotowe: '#formDone', tytulGotowe: 'Dziękujemy. Zgłoszenie dotarło.', nazwa: '#f-name', email: '#f-email', firma: '#f-company', rozwin: async () => {} },
+  demo: { sciezka: '/demo.html', formularz: '#demoForm', przycisk: '#demoSubmit', komunikat: '#formMsg', gotowe: '#formDone', tytulGotowe: 'Dziękuję. Wiadomość dotarła.', nazwa: '#f-name', email: '#f-email', firma: '#f-company' },
 };
 const DANE = { imie: 'Jan Testowy', email: 'test@example.com', firma: 'Testowa Spółka', wiadomosc: 'Proszę o demo, to jest test.' };
 
@@ -116,7 +116,7 @@ for (const [klucz, S] of Object.entries(STRONY)) {
       await idz(page, S.sciezka);
       // nic nie wpisane: komunikat o imieniu, fokus w polu, żadne żądanie
       await dojdz(page, S.przycisk); await page.keyboard.press('Enter');
-      assert.equal(await tekst(page, '#e-name'), 'Podaj imię i nazwisko.');
+      assert.equal(await tekst(page, '#e-name'), 'Proszę podać imię i nazwisko.');
       assert.ok(await page.evaluate(() => document.activeElement.id === 'f-name'));
       assert.equal(await page.getAttribute('#f-name', 'aria-invalid'), 'true');
       assert.equal(s.wywolania.length, 0);
@@ -125,22 +125,26 @@ for (const [klucz, S] of Object.entries(STRONY)) {
       // zły adres
       await wpisz(page, S.email, 'to-nie-adres');
       await dojdz(page, S.przycisk); await page.keyboard.press('Enter');
-      assert.equal(await tekst(page, '#e-email'), 'Podaj poprawny adres e-mail.');
+      assert.equal(await tekst(page, '#e-email'), 'Proszę podać poprawny adres e-mail.');
       assert.ok(await page.evaluate(() => document.activeElement.id === 'f-email'));
       await wpisz(page, S.email, DANE.email);
       // brak zgody
-      await dojdz(page, S.przycisk); await page.keyboard.press('Enter');
-      assert.equal(await tekst(page, '#e-consent'), 'Zaznacz zgodę na kontakt, abyśmy mogli się odezwać.');
-      assert.ok(await page.evaluate(() => document.activeElement.id === 'f-consent'));
+      if (S.prosty) assert.equal(await page.locator('#f-consent').count(), 0);
+      else {
+        await dojdz(page, S.przycisk); await page.keyboard.press('Enter');
+        assert.equal(await tekst(page, '#e-consent'), 'Bez zgody na kontakt nie mogę odpowiedzieć.');
+        assert.ok(await page.evaluate(() => document.activeElement.id === 'f-consent'));
+      }
       assert.equal(s.wywolania.length, 0, 'nic nie poszło przy błędach');
       // reszta: firma, zespół strzałką, zakres spacją, wiadomość, zgoda
       await wpisz(page, S.firma, DANE.firma);
-      await dojdz(page, 'input[name=size]:checked'); await page.keyboard.press('ArrowRight');
-      await S.rozwin(page);
-      await wybierz(page, '#scopeChips input[value="Wycieki"]');
-      await wybierz(page, '#scopeChips input[value="Zgody"]');
+      if (!S.prosty) {
+        await dojdz(page, 'input[name=size]:checked'); await page.keyboard.press('ArrowRight');
+        await wybierz(page, '#scopeChips input[value="Wycieki"]');
+        await wybierz(page, '#scopeChips input[value="Zgody"]');
+      }
       await wpisz(page, '#f-msg', DANE.wiadomosc);
-      await wybierz(page, '#f-consent');
+      if (!S.prosty) await wybierz(page, '#f-consent');
       await dojdz(page, S.przycisk); await page.keyboard.press('Enter');
       await page.waitForSelector(`${S.gotowe}:not([hidden])`);
       assert.equal(s.wywolania.length, 1);
@@ -149,8 +153,8 @@ for (const [klucz, S] of Object.entries(STRONY)) {
       assert.match(c.type, /^application\/json/);
       assert.equal(c.url, ENDPOINT);
       assert.deepEqual(JSON.parse(c.body), {
-        name: DANE.imie, email: DANE.email, company: DANE.firma, size: '2–5 osób',
-        message: `Zakres: Wycieki, Zgody\n${DANE.wiadomosc}`, source: `${BASE}${S.sciezka}`,
+        name: DANE.imie, email: DANE.email, company: DANE.firma, size: S.prosty ? '' : '2–5 osób',
+        message: S.prosty ? DANE.wiadomosc : `Zakres: Wycieki, Zgody\n${DANE.wiadomosc}`, source: `${BASE}${S.sciezka}`,
       });
       assert.equal(await widac(page, S.formularz), false, 'formularz znika po wysłaniu');
       assert.equal(await page.locator('#formDoneTitle').innerText(), S.tytulGotowe);
@@ -164,10 +168,10 @@ for (const [klucz, S] of Object.entries(STRONY)) {
         const s = await otworz({ w, h, mobile, odpowiedz });
         const { page } = s;
         await idz(page, S.sciezka);
-        await page.fill(S.nazwa, DANE.imie); await page.fill(S.email, DANE.email); await page.check('#f-consent', { force: true });
+        await page.fill(S.nazwa, DANE.imie); await page.fill(S.email, DANE.email); if (!S.prosty) await page.check('#f-consent', { force: true });
         await page.focus(S.przycisk); await page.keyboard.press('Enter');
         await page.waitForFunction((id) => /Nie udało się wysłać/.test(document.querySelector(id).textContent), S.komunikat);
-        assert.match(await tekst(page, S.komunikat), new RegExp(`Spróbuj ponownie albo napisz na ${MAIL.replace('.', '\\.')}`));
+        assert.match(await tekst(page, S.komunikat), new RegExp(`Tekst został w formularzu\\. Proszę spróbować ponownie albo napisać na ${MAIL.replace('.', '\\.')}`));
         assert.equal(s.wywolania.length, 1, String(odpowiedz));
         assert.equal(await widac(page, S.formularz), true, 'formularz zostaje, nic nie zginęło');
         assert.equal(await widac(page, S.gotowe), false, 'brak fałszywego potwierdzenia');
@@ -178,7 +182,7 @@ for (const [klucz, S] of Object.entries(STRONY)) {
       // pułapka: pole, którego człowiek nie widzi
       const p = await otworz({ w, h, mobile });
       await idz(p.page, S.sciezka);
-      await p.page.fill(S.nazwa, DANE.imie); await p.page.fill(S.email, DANE.email); await p.page.check('#f-consent', { force: true });
+      await p.page.fill(S.nazwa, DANE.imie); await p.page.fill(S.email, DANE.email); if (!S.prosty) await p.page.check('#f-consent', { force: true });
       await p.page.evaluate(() => { document.querySelector('#f-hp').value = 'http://spam.example'; });
       await p.page.focus(S.przycisk); await p.page.keyboard.press('Enter');
       await p.page.waitForSelector(`${S.gotowe}:not([hidden])`);
@@ -190,10 +194,10 @@ for (const [klucz, S] of Object.entries(STRONY)) {
       const s = await otworz({ w, h, mobile, bezEndpointu: true });
       const { page } = s;
       await idz(page, S.sciezka);
-      await page.fill(S.nazwa, DANE.imie); await page.fill(S.email, DANE.email); await page.check('#f-consent', { force: true });
+      await page.fill(S.nazwa, DANE.imie); await page.fill(S.email, DANE.email); if (!S.prosty) await page.check('#f-consent', { force: true });
       await page.focus(S.przycisk); await page.keyboard.press('Enter');
       if (klucz === 'home') {
-        // the home page opens the visitor's mail program itself (przekroj.js); there is no link to read, so the page says what it did
+        // the home page opens the visitor's mail program itself (baza.js); there is no link to read, so the page says what it did
         await page.waitForSelector(`${S.gotowe}:not([hidden])`);
         assert.match(await page.locator('#formDoneTitle').innerText(), /program pocztowy/);
       } else {
@@ -219,7 +223,7 @@ for (const [okno, w, h, mobile] of OKNA) {
     const { page } = s;
     await idz(page, OPINIA.sciezka);
     await dojdz(page, '#go'); await page.keyboard.press('Enter');
-    assert.equal(await tekst(page, '#e-rating'), 'Wybierz ocenę od 1 do 5.');
+    assert.equal(await tekst(page, '#e-rating'), 'Proszę wybrać ocenę od 1 do 5.');
     assert.ok(await page.evaluate(() => document.activeElement.name === 'rating'));
     assert.equal(s.wywolania.length, 0);
     // strzałka w prawo = więcej gwiazdek: pierwsza gwiazdka, trzy razy w prawo = 4
@@ -229,10 +233,10 @@ for (const [okno, w, h, mobile] of OKNA) {
     // e-mail bez zgody
     await wpisz(page, '#f-email', 'zly');
     await dojdz(page, '#go'); await page.keyboard.press('Enter');
-    assert.equal(await tekst(page, '#e-email'), 'Podaj poprawny adres e-mail albo zostaw to pole puste.');
+    assert.equal(await tekst(page, '#e-email'), 'Proszę podać poprawny adres e-mail albo zostawić to pole puste.');
     await wpisz(page, '#f-email', DANE.email);
     await dojdz(page, '#go'); await page.keyboard.press('Enter');
-    assert.equal(await tekst(page, '#e-consent'), 'Zaznacz zgodę, abyśmy mogli odpisać, albo usuń imię i adres e-mail.');
+    assert.equal(await tekst(page, '#e-consent'), 'Żebym mógł odpisać, potrzebna jest zgoda. Można też usunąć imię i adres e-mail.');
     assert.equal(s.wywolania.length, 0);
     // anonimowo: bez imienia i adresu
     await wpisz(page, '#f-email', '');
@@ -249,7 +253,7 @@ for (const [okno, w, h, mobile] of OKNA) {
     assert.equal(a.name, 'Anonim'); assert.equal(a.email, MAIL); assert.equal(a.company, 'opinia'); assert.equal(a.size, 'Ocena 4/5');
     assert.equal(a.source, `${BASE}/opinia.html`);
     assert.equal(a.message, ['OPINIA o Stonekeep (formularz opinia.html)', 'Ocena: 4/5 (Dobrze)', 'Opinia anonimowa: odwiedzający nie podał adresu, nie ma komu odpisać.', 'Przetestowano: scan', 'Środowisko: Node 22, Windows 11', '', 'Co działa dobrze:', 'Skan znalazł pole z numerem PESEL.', '', 'Czego zabrakło lub co było niejasne:', 'Brakuje obsługi Drizzle.'].join('\n'));
-    assert.equal(await page.locator('#formDoneTitle').innerText(), 'Dziękujemy za opinię.');
+    assert.equal(await page.locator('#formDoneTitle').innerText(), 'Dziękuję za opinię.');
     await koniec(s);
 
     // z imieniem, adresem i zgodą: opinia idzie pod ich danymi
@@ -311,8 +315,8 @@ for (const [okno, w, h, mobile] of OKNA) {
       const wynik = await page.evaluate((f) => { const el = document.querySelector(f); return { prawda: el.checkValidity(), noval: el.noValidate }; }, formularz);
       if (sciezka !== '/opinia.html') assert.equal(wynik.prawda, false, `${sciezka}: pusty formularz przechodzi`);
       assert.equal(wynik.noval, false);
-      assert.ok(await page.locator('p.bez-js, #bez-skryptu').first().isVisible(), `${sciezka}: wyjaśnienie, co robi przycisk bez skryptu`);
-      assert.match(await page.locator('p.bez-js, #bez-skryptu').first().innerText(), /program pocztowy/);
+      assert.ok(await page.locator('p.bez-js, noscript p.mala').first().isVisible(), `${sciezka}: wyjaśnienie, co robi przycisk bez skryptu`);
+      assert.match(await page.locator('p.bez-js, noscript p.mala').first().innerText(), /program pocztowy/);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${sciezka}: przewija się w bok`);
       assert.equal(await page.locator(`${formularz} :is(input,textarea):visible`).count() > 3, true, `${sciezka}: pola widoczne`);
       assert.equal(s.wywolania.length, 0);

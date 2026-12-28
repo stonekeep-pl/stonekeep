@@ -9,7 +9,7 @@
 }
 .os {
   list-style: none;
-  margin: 0;
+  margin: 0.8rem 0 0;
   padding: 0;
   border-top: 1px solid var(--pole);
 }
@@ -92,6 +92,10 @@
   color: var(--tusz-2);
   font-size: 0.9375rem;
 }
+.obok > .spis,
+.obok > .spis + * {
+  margin-top: 1rem;
+}
 .koniec {
   display: block;
   padding-block: 1.5rem;
@@ -106,6 +110,11 @@
   }
 }
 @media (max-width: 47.5rem) {
+  .skroty a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
   .obok table th {
     width: 40%;
   }

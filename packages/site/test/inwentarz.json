@@ -1,14 +1,14 @@
 {
   "schemat": 1,
-  "zrodlo": "home page of 28.12.2026, the whole database (branch lading-b)",
+  "zrodlo": "home page of 28.12.2026 with the abilities and the three ways (branch strony-spokojne)",
   "pages": {
     "index.html": {
       "lang": "pl",
-      "title": "Stonekeep: czy dane zniknęły? Protokół próby usunięcia do ankiety klienta",
+      "title": "Protokół próby usunięcia danych osobowych · Stonekeep",
       "meta": {
         "viewport": "width=device-width, initial-scale=1, viewport-fit=cover",
         "google-site-verification": "CFOmnhonMQMDTxkmDPOT_1Jha8oOHqYkNWMT-oQvzB4",
-        "description": "Próba usunięcia danych jednej osoby na odtworzonej kopii bazy PostgreSQL. Porównanie przed i po zwykłym narzędziem i protokół na jedną stronę.",
+        "description": "Próba usunięcia danych osobowych jednej osoby na odtworzonej kopii bazy PostgreSQL. Porównanie przed i po zwykłym narzędziem, protokół na jedną stronę.",
         "theme-color": "#24231f",
         "og:type": "website",
         "og:locale": "pl_PL",
@@ -16,10 +16,10 @@
         "og:title": "Stonekeep: czy dane zniknęły?",
         "og:description": "Próba na odtworzonej kopii bazy, porównanie przed i po, protokół na jedną stronę do ankiety klienta.",
         "og:url": "https://stonekeep.pl/",
-        "og:image": "https://stonekeep.pl/og-baza.png",
+        "og:image": "https://stonekeep.pl/og-glowna.png",
         "og:image:width": "1200",
         "og:image:height": "630",
-        "og:image:alt": "Pytanie „Czy dane zniknęły?”, pod nim pięć przekreślonych wierszy z bazy i podpis: Anna zniknęła. Została jej faktura. Przykład, dane wymyślone.",
+        "og:image:alt": "Pytanie „Czy dane zniknęły?”. Niżej trzy wiersze wymyślonej bazy: Anna Kalina usunięta, jej faktura zostaje, Bogdan Sosna zostaje.",
         "twitter:card": "summary_large_image"
       },
       "headLinks": [
@@ -59,15 +59,30 @@
           "@context": "https://schema.org",
           "@graph": [
             {
+              "@type": "WebSite",
+              "@id": "https://stonekeep.pl/#site",
+              "name": "Stonekeep",
+              "alternateName": "stonekeep.pl",
+              "url": "https://stonekeep.pl/",
+              "inLanguage": "pl",
+              "publisher": {
+                "@id": "https://stonekeep.pl/#org"
+              }
+            },
+            {
               "@type": "Organization",
               "@id": "https://stonekeep.pl/#org",
-              "name": "Sarmat Dzarakhokhov Stonekeep",
-              "brand": "Stonekeep",
+              "name": "Stonekeep",
               "url": "https://stonekeep.pl/",
               "logo": "https://stonekeep.pl/znak-512.png",
               "email": "kontakt@stonekeep.pl",
+              "founder": {
+                "@type": "Person",
+                "name": "Sarmat Dzarakhokhov"
+              },
               "sameAs": [
-                "https://github.com/stonekeep-pl/stonekeep"
+                "https://github.com/stonekeep-pl/stonekeep",
+                "https://www.npmjs.com/package/@stonekeep/cli"
               ]
             },
             {
@@ -75,9 +90,12 @@
               "name": "Stonekeep",
               "applicationCategory": "DeveloperApplication",
               "operatingSystem": "Windows, macOS, Linux (Node.js 20+)",
+              "softwareVersion": "0.9.0",
               "inLanguage": "pl",
-              "description": "Otwarte narzędzie wiersza poleceń: porównuje schematy w kodzie z mapą danych osobowych. Nowe pole bez wpisu w mapie nie przejdzie kontroli. Usuwa i eksportuje dane jednej osoby w PostgreSQL i przygotowuje szkice dokumentów RODO po polsku.",
+              "isAccessibleForFree": true,
+              "description": "Otwarty program wiersza poleceń. Czyta definicje tabel w kodzie, pokazuje pola, które wyglądają na dane osobowe, i pilnuje, żeby każde nowe pole trafiło do mapy danych.",
               "license": "https://www.apache.org/licenses/LICENSE-2.0",
+              "downloadUrl": "https://www.npmjs.com/package/@stonekeep/cli",
               "offers": {
                 "@type": "Offer",
                 "price": "0",
@@ -112,7 +130,7 @@
                   "name": "Czy to działa z inną bazą niż PostgreSQL?",
                   "acceptedAnswer": {
                     "@type": "Answer",
-                    "text": "Usuwanie pokazuję na PostgreSQL. Inną bazę muszę najpierw sprawdzić, zanim cokolwiek obiecam."
+                    "text": "Tak, program usuwa dane także w MySQL, MariaDB i SQLite. Protokół zaczynam od PostgreSQL, bo tę bazę sprawdziłem najdokładniej. O inną proszę zapytać: przed próbą sprawdzę Państwa wersję."
                   }
                 },
                 {
@@ -193,6 +211,11 @@
           "rel": []
         },
         {
+          "href": "start.html",
+          "target": null,
+          "rel": []
+        },
+        {
           "href": "https://github.com/stonekeep-pl/stonekeep/security/advisories/GHSA-xcqr-f4x9-fp5q",
           "target": null,
           "rel": [
@@ -232,6 +255,16 @@
         },
         {
           "href": "polityka-prywatnosci.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "usuwanie-danych-postgresql.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "test-odtworzenia-kopii.html",
           "target": null,
           "rel": []
         }
@@ -278,6 +311,12 @@
           "tag": "a",
           "href": "sprawdz-projekt.html",
           "text": "Sprawdź swój projekt"
+        },
+        {
+          "name": "start-trzy",
+          "tag": "a",
+          "href": "start.html",
+          "text": "wybierz jedną z trzech dróg"
         },
         {
           "name": "demo-email",
@@ -429,13 +468,15 @@
         "Wynik sprawdza ktoś inny niż ten, kto usuwał",
         "Tę stronę dołączają Państwo do ankiety",
         "Czego program nie robi",
+        "Co jeszcze potrafi program",
+        "Kiedy Stonekeep, a kiedy coś innego",
         "Od czego zacząć",
         "Kto za tym stoi",
         "Pytania",
         "Porozmawiajmy"
       ],
       "h1Count": 1,
-      "textLength": 15553
+      "textLength": 22906
     },
     "polityka-prywatnosci.html": {
       "lang": "pl",
@@ -443,7 +484,18 @@
       "meta": {
         "viewport": "width=device-width, initial-scale=1, viewport-fit=cover",
         "description": "Kto administruje danymi z formularza Stonekeep, w jakim celu, jak długo i jakie mają Państwo prawa.",
-        "theme-color": "#ece8df"
+        "og:title": "Polityka prywatności",
+        "og:description": "Kto administruje danymi z formularza Stonekeep, w jakim celu, jak długo i jakie mają Państwo prawa.",
+        "theme-color": "#24231f",
+        "og:type": "website",
+        "og:locale": "pl_PL",
+        "og:site_name": "Stonekeep",
+        "og:url": "https://stonekeep.pl/polityka-prywatnosci.html",
+        "og:image": "https://stonekeep.pl/og-wspolny.png",
+        "og:image:width": "1200",
+        "og:image:height": "630",
+        "og:image:alt": "Tytuł „Co usunięto, co zostało i kto to sprawdził”. Fragment protokołu: 11 wierszy w 6 tabelach, zostaje 1 faktura, różnice sprawdził administrator systemów.",
+        "twitter:card": "summary_large_image"
       },
       "headLinks": [
         {
@@ -459,18 +511,72 @@
           "sizes": null
         },
         {
+          "rel": "icon",
+          "href": "znak-192.png",
+          "type": "image/png",
+          "sizes": "192x192"
+        },
+        {
           "rel": "apple-touch-icon",
           "href": "znak-180.png",
+          "type": null,
+          "sizes": null
+        },
+        {
+          "rel": "manifest",
+          "href": "znak.webmanifest",
           "type": null,
           "sizes": null
         }
       ],
       "jsonld": [],
-      "ids": [],
-      "anchors": [],
+      "ids": [
+        "top",
+        "tresc"
+      ],
+      "anchors": [
+        "tresc"
+      ],
       "links": [
         {
           "href": "./",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "./#kopia",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "./#porownanie",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "./#protokol",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "./#zaczac",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "./#faq",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "https://github.com/stonekeep-pl/stonekeep",
+          "target": null,
+          "rel": [
+            "noopener"
+          ]
+        },
+        {
+          "href": "./#demo",
           "target": null,
           "rel": []
         },
@@ -485,9 +591,97 @@
           "rel": [
             "noopener"
           ]
+        },
+        {
+          "href": "sprawdz-projekt.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "raport-przykladowy.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "https://github.com/stonekeep-pl/stonekeep/tree/main/packages/docs",
+          "target": null,
+          "rel": [
+            "noopener"
+          ]
+        },
+        {
+          "href": "https://www.npmjs.com/package/@stonekeep/cli",
+          "target": null,
+          "rel": [
+            "noopener"
+          ]
+        },
+        {
+          "href": "polityka-prywatnosci.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "usuwanie-danych-postgresql.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "test-odtworzenia-kopii.html",
+          "target": null,
+          "rel": []
         }
       ],
-      "cta": [],
+      "cta": [
+        {
+          "name": "nav-github",
+          "tag": "a",
+          "href": "https://github.com/stonekeep-pl/stonekeep",
+          "text": "GitHub"
+        },
+        {
+          "name": "nav",
+          "tag": "a",
+          "href": "./#demo",
+          "text": "Porozmawiajmy"
+        },
+        {
+          "name": "foot-sprawdz",
+          "tag": "a",
+          "href": "sprawdz-projekt.html",
+          "text": "Sprawdź swój projekt"
+        },
+        {
+          "name": "foot-raport",
+          "tag": "a",
+          "href": "raport-przykladowy.html",
+          "text": "Przykładowy raport z kontroli"
+        },
+        {
+          "name": "foot-docs",
+          "tag": "a",
+          "href": "https://github.com/stonekeep-pl/stonekeep/tree/main/packages/docs",
+          "text": "Dokumentacja"
+        },
+        {
+          "name": "foot-github",
+          "tag": "a",
+          "href": "https://github.com/stonekeep-pl/stonekeep",
+          "text": "GitHub"
+        },
+        {
+          "name": "foot-npm",
+          "tag": "a",
+          "href": "https://www.npmjs.com/package/@stonekeep/cli",
+          "text": "npm"
+        },
+        {
+          "name": "foot-email",
+          "tag": "a",
+          "href": "mailto:kontakt@stonekeep.pl",
+          "text": "kontakt@stonekeep.pl"
+        }
+      ],
       "copies": [],
       "siteConfig": null,
       "form": null,
@@ -502,7 +696,7 @@
         "7. Zmiany"
       ],
       "h1Count": 1,
-      "textLength": 3826
+      "textLength": 4537
     }
   },
   "frazy": [
@@ -559,7 +753,12 @@
   "liczby": [],
   "pliki": [
     "og-baza.png",
+    "og-glowna.png",
     "og-przekroj.png",
+    "og-sprawdz.png",
+    "og-test-kopii.png",
+    "og-usuwanie.png",
+    "og-wspolny.png",
     "polityka-prywatnosci.html",
     "przyklad/index.html",
     "przyklad/raport/manifest.json",
