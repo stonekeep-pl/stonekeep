@@ -216,7 +216,7 @@ describe('a column is called searched only when her value was looked for there',
   it('her name in a column of names, in a row that no key gives to anybody', async () => {
     await sql(
       url,
-      `${FAMILY} ALTER TABLE ankiety RENAME podpis TO imie_nazwisko;
+      `${FAMILY} ALTER TABLE ankiety RENAME COLUMN podpis TO imie_nazwisko;
        INSERT INTO ankiety VALUES (15, NULL, ' barbara wilk ', '{}'), (16, NULL, 'Ola Wilk', '{}');`,
     );
     const r = await run();
