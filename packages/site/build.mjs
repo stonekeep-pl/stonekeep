@@ -93,6 +93,8 @@ assets.push(
 // Static pages of the simulation, made with: node examples/sklep-wisla/demo.mjs --out packages/site/przyklad
 // The files in przyklad/raport stay byte for byte as they are: their manifest lists their checksums.
 assets.push('przyklad');
+// Where to report a hole in the program or the site (RFC 9116). Its date ends in November 2027 and has to be renewed before.
+assets.push('.well-known/security.txt');
 // One finished file with the hash of its script in its CSP: copied as it is, never filled as a template.
 assets.push('podglad.html');
 // Scripts of the page tools, stills and the scene: only what a browser loads, no notes or test files.
