@@ -15,7 +15,7 @@ export const USUWANE = [
   },
   {
     id: 'czas',
-    opis: 'ISO-8601 date-times and Polish "dd.mm.rrrr, gg:mm[:ss]" date-times (date alone is kept)',
+    opis: 'ISO-8601 date-times and Polish "dd.mm.rrrr, gg:mm[:ss]" and "rrrr-mm-dd, gg:mm:ss" date-times (date alone is kept)',
   },
   { id: 'czas-trwania', opis: 'durations written as "123 ms", "45 sek" or "0,84 s"' },
   { id: 'uuid', opis: 'UUIDs' },
@@ -31,7 +31,8 @@ export const USUWANE = [
   },
 ];
 
-const RE_ISO = /\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2})?/g;
+// Also "2026-12-28, 02:14:05", the time of the search in the report for the client.
+const RE_ISO = /\d{4}-\d{2}-\d{2}(?:[T ]|, )\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2})?/g;
 const RE_PL_CZAS = /\d{1,2}\.\d{2}\.\d{4},?\s+\d{1,2}:\d{2}(?::\d{2})?/g;
 const RE_DUR = /\b\d+(?:[.,]\d+)?\s?(?:ms|sek\.?)(?![\p{L}\d])|\b\d+[.,]\d+\s?s(?![\p{L}\d])/gu;
 const RE_UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;

@@ -119,6 +119,10 @@ describe.each(KINDS)('the question about %s', (_, decisions, uncovered, forCopy 
       expect(asked.length).toBeGreaterThan(1);
       expect(asked[0]).toMatch(/Numer odpowiedzi \(Enter = 1, nic /);
       expect(out).toContain(`„${word}” nie mówi, o którą odpowiedź chodzi. Wpisz numer od 1 do `);
+      // The last thing said is how to answer next time.
+      expect(out.trimEnd().split('\n').at(-1)).toMatch(
+        /Uruchom to samo polecenie jeszcze raz i wpisz samą cyfrę, od 1 do \d, albo naciśnij Enter\.$/,
+      );
     }
   });
 

@@ -28,7 +28,7 @@ export const GROUPS = {
       ...['engine-scope', 'engine-search', 'engine-theirs', 'engine-undeclared'],
       ...['engine-unnamed', 'engine-ways-out', 'retention-plan', 'retention-support'],
       ...['engine-one-limit', 'engine-other-customers', 'engine-wall', 'engine-empty'],
-      ...['engine-dictionaries', 'engine-lists-owners'],
+      ...['engine-dictionaries', 'engine-lists-owners', 'engine-whose-value'],
     ]),
   },
   // the command line, which is what a person uses; its configs get the engine of this server
@@ -42,7 +42,7 @@ export const GROUPS = {
       ...['other-customers', 'shared-value', 'statement', 'one-row-one-question'],
       ...['advised-command', 'both-people-place', 'copy-note', 'held-by-guess', 'loses-far'],
       ...['out-of-time', 'role-rights', 'stops-and-contradictions', 'unread-table', 'key-types'],
-      ...['lettered-numbers', 'sentences'],
+      ...['lettered-numbers', 'sentences', 'maybe-hers'],
     ]),
   },
   // a request from the first lookup to its end, with stand-ins for the services
@@ -92,6 +92,24 @@ export const LEFT_OUT = {
     at('cli/test', ['accepted-function']).map((f) => [
       f,
       'a function in plpgsql with a foreign data wrapper: "the printed line is the whole answer" in mysql-copy-cli.int does it here',
+    ]),
+  ),
+  ...Object.fromEntries(
+    at('cli/test', ['hidden-rows']).map((f) => [
+      f,
+      'row level security: these servers have none, and what a login may not see at all is refused there (mysql.int)',
+    ]),
+  ),
+  ...Object.fromEntries(
+    at('cli/test', ['where-it-changes']).map((f) => [
+      f,
+      'the name of the database said back before a real run: "names the database, and changes it only when a person says that name back" in mysql-copy-cli.int does it here',
+    ]),
+  ),
+  ...Object.fromEntries(
+    at('cli/test', ['after-run', 'foreign-databases']).map((f) => [
+      f,
+      'the words of a report, with triggers in plpgsql; that these servers count changed rows the same way is not proven here, and said so',
     ]),
   ),
   ...Object.fromEntries(

@@ -76,7 +76,9 @@ describe('stonekeep discover / export / delete / mask', () => {
     const dry = await run(['delete', '--subject-env', 'SUBJECT'], { SUBJECT: '1' });
     expect(dry.code).toBe(EXIT_OK);
     expect(dry.stdout).toContain('PRÓBA: w bazie niczego nie zmieniono');
-    expect(dry.stdout).toMatch(/zachowaj\s+invoices\s+1 wiersz .*\(Invoices must be kept/);
+    expect(dry.stdout).toMatch(
+      /zachowaj\s+invoices\s+1 wiersz, wyczyść w nim: .*\(Invoices must be kept/,
+    );
     expect(await sql(prod, 'SELECT id FROM users WHERE id = 1')).toHaveLength(1);
 
     expect(dry.stdout).toContain('Plan usunięcia');

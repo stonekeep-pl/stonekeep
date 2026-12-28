@@ -52,7 +52,13 @@ afterAll(async () => {
 const INET = new Set(['users.last_login_ip', 'login_events.ip_address']);
 function shown(r: DeleteResult | ExportResult): unknown {
   // `server` names the database in a report: SQLite here, nothing on PostgreSQL.
-  const rest = { ...(r as DeleteResult), plan: undefined, server: undefined };
+  // `searchedAt`: two plans are two moments.
+  const rest = {
+    ...(r as DeleteResult),
+    plan: undefined,
+    server: undefined,
+    searchedAt: undefined,
+  };
   return JSON.parse(
     JSON.stringify({
       ...rest,
@@ -161,13 +167,16 @@ describe.each(DRIVERS)('the same shop in PostgreSQL and in SQLite (%s)', (driver
       const open = (r.uncovered ?? []).map((u) => `${u.table}:${u.reason}`);
       expect(open).toEqual(
         expect.arrayContaining([
-          'powiadomienia:not_linked',
+          'powiadomienia:not_searched',
           'wizyty:shared_rows',
           'recepty:shared_rows',
           'opiekunowie_wizyt:shared_rows',
         ]),
       );
-      // The table without a key holds her e-mail, which is Zenon's too: it is named, with no row planned.
+      // The table without a key holds her e-mail, which is Zenon's too: it is named with its rows, none planned.
+      expect(r.uncovered).toContainEqual(
+        expect.objectContaining({ table: 'powiadomienia', why: 'same_value' }),
+      );
       expect(r.steps.find((s) => s.table === 'powiadomienia')).toBeUndefined();
       expect(r.personGoes).not.toBe(true);
     });

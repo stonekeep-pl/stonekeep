@@ -87,7 +87,7 @@ it('the server is told that few rows are hers, so it may read a large table with
   expect(row?.['QUERY PLAN']?.[0].Plan['Plan Rows']).toBeLessThan(100);
 });
 
-it('the table of people: once for her own row, once for what somebody else has too, once for her values', async () => {
+it('the table of people: once for her own row, once for what somebody else has too, once for her values, once for those of her orders', async () => {
   await sql(
     url,
     `${K} CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int NOT NULL REFERENCES klienci (id), email_faktury text, telefon_dostawy text);
@@ -102,8 +102,9 @@ it('the table of people: once for her own row, once for what somebody else has t
   const whole = reads('klienci').filter(
     (t) => !/ WHERE "id" = \$1$/.test(t) && !t.startsWith('SELECT DISTINCT btrim'),
   );
-  expect(whole.length, whole.join('\n\n')).toBe(2);
-  // Values of two columns, and whether they are the address of the shop: one read. Then her values.
+  // The values of her orders may be somebody else's, so they have a read of their own, apart from hers.
+  expect(whole.length, whole.join('\n\n')).toBe(3);
+  // Values of two columns, and whether they are the address of the shop: one read. Then hers, then those.
   const orders = reads('zamowienia').filter((t) => !/SELECT DISTINCT btrim/.test(t));
-  expect(orders.length, orders.join('\n\n')).toBe(2);
+  expect(orders.length, orders.join('\n\n')).toBe(3);
 });

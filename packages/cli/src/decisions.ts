@@ -641,6 +641,9 @@ export async function askDecisions(
         `${/^(?:t|tak|y|yes|n|nie|no)$/i.test(answer) ? `„${answer}” nie mówi, o którą odpowiedź chodzi. ` : ''}Wpisz numer od 1 do ${answers.length}.\n`,
       );
     }
+    io.stdout(
+      `Pięć razy nie padł numer, więc kończę i nic z tego pytania nie zapisuję. Uruchom to samo polecenie jeszcze raz i wpisz samą cyfrę, od 1 do ${answers.length}, albo naciśnij Enter.\n`,
+    );
     throw new Interrupted();
   };
   io.stdout(
