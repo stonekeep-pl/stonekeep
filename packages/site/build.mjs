@@ -36,6 +36,7 @@ if (errors.length) {
 }
 
 const assets = [
+  'wspolne.css',
   'baza.css',
   'baza.js',
   'przekroj.css',
@@ -92,7 +93,7 @@ mkdirSync(out, { recursive: true });
 const pictures = (text) => takePictures(root, text);
 // Cache busting: assets keep their names but pages ask for `name?v=<content hash>`, so a new deploy is
 // picked up at once even by browsers that still hold the previous file in their cache.
-const versioned = ['baza.css', 'baza.js', 'przekroj.css', 'przekroj-mobile.css', 'blok1.css', 'plyta.css', 'przekroj.js', ...scripts, ...stills, ...dolFiles.filter((f) => f.endsWith('.css'))];
+const versioned = ['wspolne.css', 'baza.css', 'baza.js', 'przekroj.css', 'przekroj-mobile.css', 'blok1.css', 'plyta.css', 'przekroj.js', ...scripts, ...stills, ...dolFiles.filter((f) => f.endsWith('.css'))];
 // The entry script hands its own version to the modules it loads, so it stands for all of them.
 const modules = [
   'przekroj.js',
@@ -116,17 +117,16 @@ const bust = (html) =>
       ),
     html,
   );
-// The first page carries its styles inside: one request less before the first paint on a slow phone.
-// The files stay in dist for the pages that link them.
+// The home page carries its styles inside, the shared sheet and its own as one: one request less before the first paint on a
+// slow phone. The files stay in dist: the other pages link the shared one.
 const inline = (html) =>
-  html.replace(
-    /<link rel="stylesheet" href="((?:baza|przekroj(?:-mobile)?)\.css)"( media="[^"]*")? \/>/g,
-    (_, file, media = '') =>
-      `<style${media}>${readFileSync(join(root, file), 'utf8')
-        .replace(/\/\*[\s\S]*?\*\//g, '')
-        .replace(/\s*\n\s*/g, '\n')
-        .trim()}</style>`,
-  );
+  html.replace(/(?:<link rel="stylesheet" href="(?:wspolne|baza)\.css" \/>\s*)+/g, (linki) => {
+    const css = [...linki.matchAll(/href="([\w.]+)"/g)].map(([, f]) => readFileSync(join(root, f), 'utf8')).join('\n');
+    return `<style>${css
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\s*\n\s*/g, '\n')
+      .trim()}</style>\n`;
+  });
 // The transition between the pages (the crack of the slab) must be there before the first paint: it travels
 // inside the page instead of being one more request in front of it.
 const withTransition = (html) =>

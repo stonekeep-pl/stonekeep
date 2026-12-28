@@ -8,13 +8,6 @@
       name="description"
       content="Bezpieczny start na opublikowanej wersji: jedno polecenie pokazuje pola, które wyglądają na dane osobowe, z plikiem i linią. Nic nie zapisuje w projekcie i nie łączy się z bazą."
     />
-    <meta name="theme-color" content="#ece8df" />
-    <!--if:siteUrl-->
-    <link rel="canonical" href="{{siteUrl}}/sprawdz-projekt.html" />
-    <!--/if:siteUrl-->
-    <meta property="og:type" content="website" />
-    <meta property="og:locale" content="pl_PL" />
-    <meta property="og:site_name" content="Stonekeep" />
     <meta
       property="og:title"
       content="Sprawdź swój projekt: jedno polecenie, nic się nie zmienia"
@@ -23,121 +16,71 @@
       property="og:description"
       content="Bezpieczny start na opublikowanej wersji: jedno polecenie pokazuje pola, które wyglądają na dane osobowe, z plikiem i linią. Nic nie zapisuje w projekcie i nie łączy się z bazą."
     />
-    <!--if:siteUrl-->
-    <meta property="og:url" content="{{siteUrl}}/sprawdz-projekt.html" />
-    <meta property="og:image" content="{{siteUrl}}/og-przekroj.png" />
-    <!--/if:siteUrl-->
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <link rel="icon" href="znak.svg" type="image/svg+xml" />
-    <link rel="icon" href="znak-192.png" type="image/png" sizes="192x192" />
-    <link rel="apple-touch-icon" href="znak-180.png" />
-    <link rel="manifest" href="znak.webmanifest" />
-    <link
-      rel="preload"
-      href="fonts/jost-latin-wght-normal.woff2"
-      as="font"
-      type="font/woff2"
-      crossorigin
-    />
+    <!--strony:znaki-->
     <!--strony:styl-->
-      <link rel="stylesheet" href="plyta.css" />
-    <script src="skrypty/plyta-vt.js" blocking="render"></script>
-    <script type="module" src="skrypty/plyta.js"></script>
   </head>
   <body>
-    <a class="skip" href="#tresc">Przejdź do treści</a>
-    <header class="glowa">
-      <a class="znak" href="./">Stonekeep</a>
-      <nav class="drogi" aria-label="Dwie drogi">
-        <a href="raport-przykladowy.html">Przykładowy raport</a>
-        <a href="sprawdz-projekt.html" aria-current="page">Sprawdź projekt</a>
-      </nav>
-      <details class="menu" id="menu">
-        <summary>Menu</summary>
-        <nav aria-label="Sekcje, menu">
-          <ul>
-            <li><a href="raport-przykladowy.html">Przykładowy raport</a></li>
-            <li><a href="sprawdz-projekt.html">Sprawdź swój projekt</a></li>
-            <li><a href="./#funkcje">Narzędzia</a></li>
-            <li><a href="./#cennik">Cennik</a></li>
-            <li><a href="./#faq">FAQ</a></li>
-            <!--if:links.github-->
-            <li><a href="{{links.github}}" rel="noopener">GitHub</a></li>
-            <!--/if:links.github-->
-            <li><a href="./#demo">Umów demo</a></li>
-          </ul>
-        </nav>
-      </details>
-    </header>
+    <!--strony:naglowek-->
     <main id="tresc">
-      <div class="sprawa"><i class="bok-l" aria-hidden="true"></i>
-      <div class="start">
-      <section class="hero" aria-labelledby="s-h">
-        <p class="kicker">Opublikowana wersja {{release.current}} · bez konta</p>
-        <h1 id="s-h">Sprawdź swój projekt</h1>
-        <p class="lead">
-          Jedno polecenie pokazuje pola, które wyglądają na dane osobowe, z plikiem i linią. Nic nie
-          zapisuje w projekcie i nie łączy się z bazą.
-        </p>
-        <p class="plyta">
-          <a href="#programista" data-cta="sprawdz-zlecam">Zlecam to programiście</a>
-          <a href="#sam" data-cta="sprawdz-sam">Robię to sam</a>
-        </p>
-        <p class="bez-terminala" style="margin-top: 20px">
-          <a href="podglad.html#schemat">Sprawdź pliki w przeglądarce</a>, bez terminala. Zostają na tym urządzeniu.
-        </p>
-      </section>
-      <section class="zwrot" aria-labelledby="z-h">
-        <i class="blok" aria-hidden="true"><i></i><i></i></i>
-        <h2 id="z-h">Tak wygląda to, co do Ciebie wróci</h2>
-        <button
-          type="button"
-          class="przycisk"
-          data-copy
-          data-kopiuj="#cmd-start"
-          data-status="#st-start"
-          hidden
-        >
-          Kopiuj
-        </button>
-        <pre class="wynik" aria-label="Wynik polecenia scan na przykładowym projekcie"><span class="polec">$ <span id="cmd-start">npx @stonekeep/cli@{{release.current}} <span class="nb">scan --dry-run</span></span>
-<!--strony:fuga--></span><span class="w1">Stonekeep scan: 2 files, 4 schema fields, 3 personal data fields
-</span><span class="w3" tabindex="0">  contact        users.email<span class="o">      </span><span class="pl">migrations/001.sql:3  <span class="nb">(email, 0.95)</span>
+      <section class="czesc otwarcie" aria-labelledby="s-h">
+        <div class="zdanie">
+          <!--strony:okruchy:Sprawdź swój projekt-->
+          <h1 id="s-h">Sprawdź swój projekt</h1>
+          <p class="lead">
+            Jedno polecenie pokazuje pola, które wyglądają na dane osobowe, z plikiem i linią. Nic nie
+            zapisuje w projekcie i nie łączy się z bazą.
+          </p>
+          <p class="przyciski">
+            <a class="przycisk glowny" href="#programista" data-cta="sprawdz-zlecam">Zlecam to programiście</a>
+            <a class="przycisk" href="#sam" data-cta="sprawdz-sam">Robię to sam</a>
+          </p>
+          <p><a href="podglad.html#schemat">Sprawdź pliki w przeglądarce</a>, bez terminala. Zostają na tym urządzeniu.</p>
+          <p class="mala">Opublikowana wersja {{release.current}} · bez konta</p>
+        </div>
+        <div class="obok">
+          <div class="polecenie">
+            <code id="cmd-start" data-copy-src>npx @stonekeep/cli@{{release.current}} <span class="nb">scan --dry-run</span></code
+            ><button type="button" class="przycisk" data-copy data-kopiuj="#cmd-start" data-status="#st-start" hidden>Kopiuj</button>
+          </div>
+          <p class="gotowe" id="st-start" role="status" aria-live="polite"></p>
+          <h2 class="maly" id="z-h">Tak wygląda to, co do Ciebie wróci</h2>
+          <pre class="zapisek wynik" tabindex="0" aria-label="Wynik polecenia scan na przykładowym projekcie">Stonekeep scan: 2 files, 4 schema fields, 3 personal data fields
+  contact        users.email<span class="o">      </span><span class="pl">migrations/001.sql:3  <span class="nb">(email, 0.95)</span>
 </span>  identity       users.full_name<span class="o">  </span><span class="pl">migrations/001.sql:4  <span class="nb">(person-name, 0.90)</span>
-</span>  government_id  <span class="znalezione">users.pesel</span><span class="o">      </span><span class="pl">migrations/002.sql:1  <span class="nb">(cee-government-id, 0.97)</span>
-</span></span><span class="w1">Dry run: datamap not written.
+</span>  government_id  <b>users.pesel</b><span class="o">      </span><span class="pl">migrations/002.sql:1  <span class="nb">(cee-government-id, 0.97)</span>
+</span><span class="lamie">Dry run: datamap not written.
 Note: classification is heuristic and needs human review. Stonekeep helps you track personal data; it does not guarantee legal compliance.</span></pre>
-        <p class="mala">
-          Prawdziwy wynik opublikowanej wersji na wymyślonych plikach: 2 migracje, kod wyjścia 0, w
-          projekcie nie powstał żaden plik. Wynik jest po angielsku, każdą linię objaśniamy niżej.
-        </p>
-        <p class="kopiuj-st" id="st-start" role="status" aria-live="polite"></p>
+          <p class="mala">
+            Prawdziwy wynik opublikowanej wersji na wymyślonych plikach: 2 migracje, kod wyjścia 0, w
+            projekcie nie powstał żaden plik. Wynik jest po angielsku, każdą linię objaśniamy niżej.
+          </p>
+        </div>
       </section>
-      </div>
 
-      <section class="droga" id="programista" aria-labelledby="p-h">
-        <div class="uklad2">
-          <div>
+      <section class="czesc szara" id="programista" aria-labelledby="p-h">
+          <div class="zdanie">
             <h2 id="p-h">Zlecam to programiście</h2>
-            <p class="p">
-              Skopiuj poniższy tekst i wyślij go osobie, która zna projekt. Zawiera wersję,
+            <p>
+              Skopiuj ten tekst i wyślij go osobie, która zna projekt. Zawiera wersję,
               polecenie, to, co czyta i czego nie robi, oraz co ma odesłać.
             </p>
-            <div class="wyslij">
+            <div class="przyciski">
               <button
                 type="button"
-                class="przycisk kopiuj"
+                class="przycisk glowny"
                 id="kopiuj-zlecenie"
                 data-kopiuj="#zlecenie-tekst"
                 data-status="#st-zlecenie"
               >
                 Kopiuj tekst
               </button>
-              <p class="kopiuj-st" id="st-zlecenie" role="status" aria-live="polite"></p>
             </div>
-            <div class="zlecenie" id="zlecenie">
+            <p class="gotowe" id="st-zlecenie" role="status" aria-live="polite"></p>
+            <p class="mala">
+              Bez JavaScript: zaznacz tekst (trzy kliknięcia w akapit) i skopiuj skrótem Ctrl+C.
+            </p>
+          </div>
+            <div class="kartka zlecenie" id="zlecenie">
               <pre
                 id="zlecenie-tekst"
                 tabindex="0"
@@ -154,102 +97,51 @@ Czego nie robi: nie czyta wartości z bazy, nie zmienia kodu, nie ocenia zgodno�
 
 Odeślij mi: cały wynik polecenia (sam tekst), wynik &quot;node -v&quot; i informację, jakich formatów schematów używamy. Jeśli wynik to 0 pól, też mi to odeślij.</pre>
             </div>
-            <p class="mala">
-              Bez JavaScript: zaznacz tekst (trzy kliknięcia w akapit) i skopiuj skrótem Ctrl+C.
-            </p>
-          </div>
-        </div>
       </section>
 
-      <section class="droga" id="sam" aria-labelledby="sam-h">
-        <div class="uklad2">
-          <div>
+      <section class="czesc" id="sam" aria-labelledby="sam-h">
+          <div class="zdanie">
             <h2 id="sam-h">Robię to sam</h2>
-            <ol class="linie">
-              <li class="passo">
-                <span class="krok-n">1</span
-                ><span
-                  >Otwórz terminal w głównym folderze projektu. Potrzebujesz Node.js 20.19, 22.13
-                  albo 24 i nowszego.</span
-                >
-              </li>
-              <li class="passo">
-                <span class="krok-n">2</span
-                ><span
-                  >Uruchom polecenie. Pierwszy raz <code>npx</code> pobierze pakiet z rejestru
-                  npm, to około 70 MB; przez minutę terminal może milczeć. W Windows PowerShell wpisz <code>npx.cmd</code> zamiast <code>npx</code>. Jeśli w repozytorium jest kilka projektów, uruchom je osobno w folderze każdego z nich.</span
-                >
-              </li>
+            <ol class="spis">
+              <li>Otwórz terminal w głównym folderze projektu. Potrzebujesz Node.js 20.19, 22.13
+                  albo 24 i nowszego.</li>
+              <li>Uruchom polecenie. Pierwszy raz <code>npx</code> pobierze pakiet z rejestru
+                  npm, to około 70 MB; przez minutę terminal może milczeć. W Windows PowerShell wpisz <code>npx.cmd</code> zamiast <code>npx</code>. Jeśli w repozytorium jest kilka projektów, uruchom je osobno w folderze każdego z nich.</li>
             </ol>
-            <div class="wiersz">
-              <code data-copy-src id="cmd"
-                >npx @stonekeep/cli@{{release.current}} scan --dry-run</code
-              ><button
-                type="button"
-                class="przycisk"
-                data-copy
-                data-kopiuj="#cmd"
-                data-status="#st-cmd"
-                hidden
-              >
-                Kopiuj
-              </button>
+            <div class="polecenie waskie">
+              <code data-copy-src id="cmd">npx @stonekeep/cli@{{release.current}} <span class="nb">scan --dry-run</span></code
+              ><button type="button" class="przycisk" data-copy data-kopiuj="#cmd" data-status="#st-cmd" hidden>Kopiuj</button>
             </div>
-            <p class="kopiuj-st" id="st-cmd" role="status" aria-live="polite"></p>
-            <p class="p">
+            <p class="gotowe" id="st-cmd" role="status" aria-live="polite"></p>
+            <p>
               Polecenie czyta pliki schematu (migracje SQL, Prisma, TypeORM, JSON Schema, OpenAPI),
               wypisuje pola rozpoznane jako dane osobowe z plikiem i linią, niczego nie zapisuje w
               projekcie i nie łączy się z żadną bazą.
             </p>
           </div>
-        </div>
-        <div class="w-skale">
-          <i class="blok" aria-hidden="true"><i></i><i></i><i></i><i></i></i>
-          <div class="czytaj">
+        <div class="obok">
             <h3>Jak czytać wynik, linia po linii</h3>
-            <ul class="linie">
-              <li>
-                <b>Stonekeep scan: 2 files, 4 schema fields, 3 personal data fields</b
-                ><span
-                  >Przeczytano 2 pliki schematu, znaleziono w nich 4 pola, a 3 wyglądają na dane
-                  osobowe.</span
-                >
-              </li>
-              <li>
-                <b>contact users.email</b><code>migrations/001.sql:3 (email, 0.95)</code
-                ><span
-                  >Dane kontaktowe: pole <code>email</code> w tabeli <code>users</code>, plik i
-                  linia. W nawiasie: reguła i pewność od 0 do 1.</span
-                >
-              </li>
-              <li>
-                <b>identity users.full_name</b><span>Dane identyfikujące: imię i nazwisko.</span>
-              </li>
-              <li>
-                <b>government_id users.pesel</b
-                ><span
-                  >Numer nadawany przez państwo, tu PESEL. Nie ma w nim żadnej prawdziwej wartości:
-                  to tylko nazwa pola.</span
-                >
-              </li>
-              <li>
-                <b>Dry run: datamap not written.</b
-                ><span
-                  >To była próba: mapa danych nie została zapisana, nic w projekcie się nie
-                  zmieniło.</span
-                >
-              </li>
-              <li>
-                <b>Note: classification is heuristic…</b
-                ><span
-                  >Program zgaduje po nazwach, więc wynik przegląda człowiek. To nie jest ocena
-                  zgodności z prawem.</span
-                >
-              </li>
-            </ul>
-          </div>
-        <h3 class="nad-tab">Co zobaczysz, co to znaczy, co dalej</h3>
-        <table class="tab">
+            <dl class="kv linie">
+              <dt><code>Stonekeep scan: 2 files, 4 schema fields, 3 personal data fields</code></dt>
+              <dd>Przeczytano 2 pliki schematu, znaleziono w nich 4 pola, a 3 wyglądają na dane
+                  osobowe.</dd>
+              <dt><code>contact users.email</code> <code>migrations/001.sql:3 (email, 0.95)</code></dt>
+              <dd>Dane kontaktowe: pole <code>email</code> w tabeli <code>users</code>, plik i
+                  linia. W nawiasie: reguła i pewność od 0 do 1.</dd>
+              <dt><code>identity users.full_name</code></dt>
+              <dd>Dane identyfikujące: imię i nazwisko.</dd>
+              <dt><code>government_id users.pesel</code></dt>
+              <dd>Numer nadawany przez państwo, tu PESEL. Nie ma w nim żadnej prawdziwej wartości:
+                  to tylko nazwa pola.</dd>
+              <dt><code>Dry run: datamap not written.</code></dt>
+              <dd>To była próba: mapa danych nie została zapisana, nic w projekcie się nie
+                  zmieniło.</dd>
+              <dt><code>Note: classification is heuristic…</code></dt>
+              <dd>Program zgaduje po nazwach, więc wynik przegląda człowiek. To nie jest ocena
+                  zgodności z prawem.</dd>
+            </dl>
+        <h3>Co zobaczysz, co to znaczy, co dalej</h3>
+        <table class="t slowa mozliwe">
           <caption class="sr">
             Cztery możliwe wyniki polecenia
           </caption>
@@ -312,19 +204,23 @@ Odeślij mi: cały wynik polecenia (sam tekst), wynik &quot;node -v&quot; i info
         </div>
       </section>
 
-      <section class="ref-sek" id="polecenia" aria-labelledby="ref-h">
-        <div class="rama">
+      <section class="czesc" id="polecenia" aria-labelledby="ref-h">
+        <div class="zdanie">
           <h2 id="ref-h">Wyjście poleceń krok po kroku</h2>
+        </div>
+        <div class="obok">
 <!--dol:ref-live-->
 <!--dol:ref-polecenia-->
 <!--dol:projekt-->
         </div>
       </section>
 
-      <section class="dalej" aria-labelledby="d-h">
-        <div>
+      <section class="czesc szara" aria-labelledby="d-h">
+        <div class="zdanie">
           <h2 id="d-h">Co dalej</h2>
-          <ol>
+        </div>
+        <div class="obok">
+          <ol class="spis">
             <li>
               Załóż osobną gałąź w repozytorium i uruchom
               <code>npx @stonekeep/cli@{{release.current}} init</code>. To już zapisuje pliki: mapę
@@ -341,42 +237,12 @@ Odeślij mi: cały wynik polecenia (sam tekst), wynik &quot;node -v&quot; i info
             <a href="raport-przykladowy.html">Zobacz przykładowy raport</a> ·
             <!--if:links.docs--><a href="{{links.docs}}" rel="noopener">Dokumentacja</a>
             ·<!--/if:links.docs-->
-            <a href="./#demo">Umów demo</a>
+            <a href="./#demo">Porozmawiajmy</a>
           </p>
         </div>
       </section>
-      </div>
     </main>
-
-    <footer class="stopka">
-      <nav aria-label="Stopka">
-        <a href="polityka-prywatnosci.html">Polityka prywatności</a>
-        <a href="./">Strona główna</a>
-        <!--if:links.github--><a href="{{links.github}}" rel="noopener">GitHub</a
-        ><!--/if:links.github-->
-        <!--if:contactEmail--><a href="mailto:{{contactEmail}}">{{contactEmail}}</a
-        ><!--/if:contactEmail-->
-      </nav>
-      <p>
-        Stonekeep pomaga wypełniać obowiązki RODO, ale nie gwarantuje zgodności z prawem i nie
-        zastępuje porady prawnej. Bez plików cookie.
-      </p>
-    </footer>
-    <script>
-      (function () {
-        var m = document.getElementById('menu');
-        if (!m) return;
-        document.addEventListener('keydown', function (e) {
-          if (e.key === 'Escape' && m.open) {
-            m.open = false;
-            m.querySelector('summary').focus();
-          }
-        });
-        m.addEventListener('click', function (e) {
-          if (e.target.closest('a')) m.open = false;
-        });
-      })();
-    </script>
+    <!--strony:stopka-->
     <script>
       (function () {
         document.documentElement.classList.add('js');

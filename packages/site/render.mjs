@@ -6,8 +6,7 @@
 //   <!--jsonld-->                   replaced with the page's JSON-LD (Organization, software, FAQ)
 import { kontrola, raportPrzykladowy } from './strony/raport.mjs';
 import { STRONY, oryginal } from './strony/oryginal.mjs';
-import { naglowek, stopka, styl } from './strony/wspolne.mjs';
-import { fuga } from './strony/kamien.mjs';
+import { naglowek, okruchy, stopka, styl, znaki } from './strony/wspolne.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import vm from 'node:vm';
@@ -107,6 +106,14 @@ export const pages = [
   'opinia.html',
   ...Object.keys(STRONY),
 ];
+/** The small sheet of each page that is a file here; the generated ones name theirs themselves. */
+const ARKUSZE = {
+  'sprawdz-projekt.html': 'sprawdz',
+  'start.html': 'start',
+  'polityka-prywatnosci.html': 'polityka',
+  'demo.html': 'kontakt',
+  'opinia.html': 'kontakt',
+};
 export function template(root, page) {
   if (STRONY[page])
     return oryginal(
@@ -126,11 +133,12 @@ export function template(root, page) {
   return mono(readFileSync(join(root, page), 'utf8').replace(/<!--dol:([\w-]+)-->/g, (_, n) =>
     fragment(root, n),
   )
-    // the parts that the light pages share (strony/wspolne.mjs, strony/kamien.mjs)
-    .replace('<!--strony:styl-->', () => styl(page === 'start.html' ? 'start' : page === 'demo.html' || page === 'opinia.html' ? 'kontakt' : 'sprawdz'))
+    // the parts that the pages beside the home page share (strony/wspolne.mjs)
+    .replace('<!--strony:znaki-->', () => znaki(page))
+    .replace('<!--strony:styl-->', () => styl(ARKUSZE[page]))
+    .replace(/<!--strony:okruchy:([^>]+?)-->/, (_, tu) => okruchy(tu))
     .replace('<!--strony:naglowek-->', () => naglowek())
-    .replace('<!--strony:stopka-->', () => stopka())
-    .replace(/<!--strony:fuga(?::(\d))?-->/g, (_, n) => fuga(Number(n ?? 0))));
+    .replace('<!--strony:stopka-->', () => stopka()));
 }
 
 // Flags such as --help or --apply outside code/pre are set as code (mono, ligatures off): in Jost the two hyphens become a dash.
