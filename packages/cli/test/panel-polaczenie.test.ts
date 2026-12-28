@@ -140,8 +140,12 @@ describe('panel polacz', () => {
       .map((s) => `${s.path}\n${JSON.stringify(s.headers)}\n${s.body.toString('utf8')}`)
       .join('\n')
       .toLowerCase();
-    for (const own of [hostname(), userInfo().username, basename(dir), basename(work)])
-      expect(sent).not.toContain(own.toLowerCase());
+    for (const own of [hostname(), userInfo().username, basename(dir), basename(work)]) {
+      const name = own.toLowerCase();
+      // A machine called `vm`: two letters stand in a random key by chance. As a word of its own it still counts.
+      if (name.length < 4) expect(sent.split(/[^a-z0-9+/_=-]+/)).not.toContain(name);
+      else expect(sent).not.toContain(name);
+    }
     for (const s of panel.seen) {
       expect(s.headers.origin).toBeUndefined();
       expect(s.headers.cookie).toBeUndefined();

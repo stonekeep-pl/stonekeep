@@ -38,7 +38,7 @@ test('a new version of a dependency waits before it enters the lock file', () =>
   assert.ok(days >= 3, `it waits ${days} days`);
   // Dependabot has to wait longer than pnpm, for every kind of dependency it looks after
   const bot = read('.github/dependabot.yml');
-  const waits = [...bot.matchAll(/^    cooldown: \{ default-days: (\d+) \}$/gm)].map((m) =>
+  const waits = [...bot.matchAll(/^ {4}cooldown: \{ default-days: (\d+) \}$/gm)].map((m) =>
     Number(m[1]),
   );
   assert.equal(waits.length, [...bot.matchAll(/package-ecosystem:/g)].length);
