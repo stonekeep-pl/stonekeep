@@ -425,7 +425,8 @@ describe.each(Object.entries(SHOP).filter(([, shop]) => shop.onlyPlaces !== true
               );
               if (taken && NOT_HERS.test(taken[1] ?? '')) said.notHers = true;
               if (taken && shop.both?.test(taken[1] ?? '')) said.both = true;
-              return Promise.resolve(choice);
+              // a question with fewer answers takes no such number: there the person presses Enter
+              return Promise.resolve(taken ? choice : '');
             },
           };
           const args =

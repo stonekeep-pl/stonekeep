@@ -2,7 +2,7 @@
  * Five ordinary databases and somebody who answers without reading. Whatever is pressed, nobody else
  * loses a row, and the way never ends where no next step is named.
  */
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -177,10 +177,26 @@ describe.each(Object.entries(SHOPS))('%s', (_name, shop) => {
       expect(notCarriedOut(['delete', '--apply'], code, out.slice(from))).toBeUndefined();
       return code;
     };
+    const config = readFileSync(file, 'utf8');
     const code = await run();
     const left = async (table: string, where: string): Promise<number> =>
       (await sql<{ n: number }>(url, `SELECT count(*)::int AS n FROM ${table} WHERE ${where}`))[0]
         ?.n ?? -1;
+
+    // "tak" and "nie" are no number, and "3" is none where there are two answers: the command ends, every row
+    // is still there, and no word of it was kept as an answer.
+    if (['tak', 'nie'].includes(answer) && asked.length > 0) {
+      expect(out).toContain('Przerwano.');
+      expect(readFileSync(file, 'utf8')).toBe(config);
+    }
+    if (out.includes('Przerwano.')) {
+      expect(['tak', 'nie', '3']).toContain(answer);
+      expect(code).toBe(5);
+      expect(await left(shop.people, 'id = 1')).toBe(1);
+      for (const [table, [where, rows]] of Object.entries(shop.others))
+        expect([table, await left(table, where)]).toEqual([table, rows]);
+      return;
+    }
 
     const deletes = answer === '2';
     if (!deletes)
@@ -200,7 +216,10 @@ describe.each(Object.entries(SHOPS))('%s', (_name, shop) => {
       expect(out).toContain('--mode anonymize');
       // her row is there, so no line may say that nothing was found
       expect(out).not.toMatch(new RegExp(`${shop.people} +sprawdzono, brak danych`));
-      expect(await run('--mode', 'anonymize')).toBe(0);
+      const cleared = await run('--mode', 'anonymize');
+      // the same rule there: a word is no answer to its questions
+      expect(cleared).toBe(out.includes('Przerwano.') ? 5 : 0);
+      if (cleared !== 0) expect(['tak', 'nie', '3']).toContain(answer);
     }
   });
 });
