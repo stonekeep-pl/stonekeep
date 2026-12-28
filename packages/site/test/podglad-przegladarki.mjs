@@ -484,7 +484,7 @@ for (const [nazwa, program] of Object.entries(PROGRAMY)) {
       );
       sprawdz(
         'asks about free text apart from what was found',
-        /Sprawdź sam: [1-9]/.test(tekst) && tekst.includes('ludzie mogą tu wpisać dane osobowe'),
+        /Do sprawdzenia przez człowieka: [1-9]/.test(tekst) && tekst.includes('ludzie mogą tu wpisać dane osobowe'),
       );
       sprawdz('says that the result is not complete', tekst.includes('Wynik jest niepełny'));
       sprawdz('names the unread file in Polish', tekst.includes('tabela nie ma końca'));
@@ -542,7 +542,7 @@ for (const [nazwa, program] of Object.entries(PROGRAMY)) {
         'names of tables stay text',
         (await b.js(caly)).includes('<img src=x') &&
           !(await b.js(
-            `Boolean(window.ZLAMANE || document.querySelector('img,iframe,svg,script[src]'))`,
+            `Boolean(window.ZLAMANE || document.querySelector('main :is(img,iframe,svg,script),script[src]'))`,
           )),
       );
       if (skad === 'http') {
@@ -565,7 +565,7 @@ for (const [nazwa, program] of Object.entries(PROGRAMY)) {
       const rt = await b.js(caly);
       sprawdz(
         'decision and next step first',
-        /Do zrobienia: 8/.test(rt) && /Najbliższy termin/.test(rt),
+        rt.includes(`Do zrobienia: ${JSON.parse(readFileSync(join(PRZYKLAD, 'raport-dla-klienta.json'), 'utf8')).openCount}.`) && /Najbliższy termin/.test(rt),
       );
       if (skad === 'http') {
         await b.zdjecie(`${nazwa}-raport-1440`);
@@ -618,7 +618,7 @@ for (const [nazwa, program] of Object.entries(PROGRAMY)) {
       const r3 = await otworzRaport(b, wersja);
       sprawdz(
         'refuses an unknown version',
-        r3 === 'Tego raportu nie pokazujemy' &&
+        r3 === 'Tego raportu nie można pokazać' &&
           (await b.js(caly)).includes('wersję, której ta strona nie zna'),
         r3,
       );
@@ -693,7 +693,8 @@ for (const [nazwa, program] of Object.entries(PROGRAMY)) {
       await b.otworz(pathToFileURL(join(site, 'podglad.html')).href);
       await az(b, `document.readyState === 'complete'`);
       const kolejnosc = [];
-      for (let i = 0; i < 12; i++) {
+      // the menu of the home page stands open in the bar: nine links before the page itself
+      for (let i = 0; i < 16; i++) {
         await b.klawisz('Tab', 'Tab', 9);
         kolejnosc.push(
           await b.js(
@@ -709,7 +710,7 @@ for (const [nazwa, program] of Object.entries(PROGRAMY)) {
       const obwodka = await b.js(
         `(document.getElementById('s-folder').focus(), getComputedStyle(document.getElementById('s-folder').parentElement).outlineWidth)`,
       );
-      sprawdz('the focus of a file button is visible', obwodka === '3px', obwodka);
+      sprawdz('the focus of a file button is visible', parseFloat(obwodka) >= 2, obwodka);
       await b.js(`document.querySelector('[data-droga=raport]').focus() ?? 1`);
       await b.klawisz('Enter', 'Enter', 13);
       await az(b, `!document.getElementById('raport').hidden`);
@@ -751,22 +752,22 @@ for (const [nazwa, program] of Object.entries(PROGRAMY)) {
       );
       const kontrast = await b.js(`(() => {
         const lum = (c) => { const [r, g, bl] = c.match(/[\\d.]+/g).map(Number).map((v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * bl; };
-        const tlo = (e) => { for (; e; e = e.parentElement) { for (const c of [e.matches('.plyta > a') ? getComputedStyle(e, '::before').backgroundColor : '', getComputedStyle(e).backgroundColor]) if (c && !/, 0\\)$|transparent/.test(c)) return c; } return 'rgb(236,232,223)'; };
+        const tlo = (e) => { for (; e; e = e.parentElement) { for (const c of [getComputedStyle(e).backgroundColor]) if (c && !/, 0\\)$|transparent/.test(c)) return c; } return 'rgb(255,255,255)'; };
         const zle = [];
-        const plyty = [];
+        let drogi = 0;
         for (const e of document.querySelectorAll('main *, footer *')) {
           if (!e.getClientRects().length || ![...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim())) continue;
           const [a, z] = [lum(getComputedStyle(e).color), lum(tlo(e))]; const k = (Math.max(a, z) + 0.05) / (Math.min(a, z) + 0.05);
           if (k < 4.5) zle.push(e.tagName + ' ' + e.textContent.trim().slice(0, 24) + ' ' + k.toFixed(1));
-          if (e.matches('.plyta > a')) plyty.push(k.toFixed(1));
+          if (e.matches('.wybory a')) drogi += 1;
         }
-        return { zle: [...new Set(zle)], plyty };
+        return { zle: [...new Set(zle)], drogi };
       })()`);
-      // the two halves of the slab have their colour in ::before: name what was measured
+      // the two ways must be among the measured texts, or the search measured nothing
       sprawdz(
         'contrast of text at least 4.5',
-        kontrast.zle.length === 0 && kontrast.plyty.length === 2,
-        `${kontrast.zle.join(', ')} (halves of the slab: ${kontrast.plyty.join(', ')})`,
+        kontrast.zle.length === 0 && kontrast.drogi === 2,
+        `${kontrast.zle.join(', ')} (ways measured: ${kontrast.drogi})`,
       );
     }
   } catch (e) {

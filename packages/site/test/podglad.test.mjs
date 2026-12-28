@@ -209,8 +209,13 @@ describe('the built page', () => {
     );
   });
 
-  it('allows only its own script and style, and no address at all', () => {
-    const html = readFileSync(join(site, 'podglad.html'), 'utf8');
+  it('allows only its own script and style, and no address at all', async () => {
+    // the script that leaves www stands before the policy (www.test.mjs); without it, taken away by its exact text, one script is left
+    const cala = readFileSync(join(site, 'podglad.html'), 'utf8');
+    const www = (await import('../render.mjs')).bezWww('https://stonekeep.pl');
+    assert.equal(cala.split(www).length, 2);
+    assert.ok(cala.indexOf(www) < cala.indexOf('Content-Security-Policy'));
+    const html = cala.replace(www, '');
     const csp = /Content-Security-Policy"\s+content="([^"]+)"/.exec(html)?.[1] ?? '';
     for (const zasada of ["default-src 'none'", "connect-src 'none'", "form-action 'none'"])
       assert.ok(csp.includes(zasada), zasada);
@@ -259,7 +264,8 @@ describe('the built page', () => {
     const sasiad = render(template(site, 'raport-przykladowy.html'), loadConfig(site));
     const adresy = (x, od, po) =>
       [...x.slice(x.indexOf(od), x.indexOf(po)).matchAll(/<a[^>]* href="([^"]+)"/g)].map((m) =>
-        m[1].replace(/^\.\//, 'index.html'),
+        // the tool can be saved on a disk, where "./" is a folder: there the home page has its full address
+        m[1].replace(/^\.\//, `${loadConfig(site).siteUrl}/`),
       );
     for (const [od, po] of [
       ['<header', '</header>'],
@@ -546,7 +552,7 @@ describe('what a person is told', () => {
       assert.match(x, /ludzie mogą tu wpisać dane osobowe/);
       assert.match(x, /widok „v”/);
     }
-    assert.match(a.plik, /<h2>Sprawdź sam: \d/);
+    assert.match(a.plik, /<h2>Do sprawdzenia przez człowieka: \d/);
     assert.match(a.plik, /nierozpoznane: \d/);
     assert.match(a.tekst, /Tych pól program nie rozpoznał/);
   });

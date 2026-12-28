@@ -17,12 +17,25 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { takePictures, loadConfig, pages, render, template, validate } from './render.mjs';
 import { ubierz } from './strony/historia.mjs';
+import { PORADNIKI } from './strony/poradnik.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const out = join(root, 'dist');
 const draft = process.argv.includes('--draft');
 
 const cfg = loadConfig(root);
+/**
+ * Pages for the search engines and the day on which their CONTENT last changed, written by hand: a search engine uses the date
+ * only while it proves true, and the day of a build says nothing. The policy takes its date from config.js.
+ */
+const ZMIENIONE = {
+  '': '2026-12-28',
+  'raport-przykladowy.html': '2026-12-28',
+  'sprawdz-projekt.html': '2026-12-28',
+  'start.html': '2026-12-28',
+  'podglad.html': '2026-12-28',
+  ...Object.fromEntries(Object.entries(PORADNIKI).map(([p, { zmieniono }]) => [p, zmieniono])),
+};
 const { errors, warnings } = validate(cfg);
 for (const w of warnings) console.warn(`warning: ${w}`);
 if (errors.length) {
@@ -36,6 +49,7 @@ if (errors.length) {
 }
 
 const assets = [
+  'wspolne.css',
   'baza.css',
   'baza.js',
   'przekroj.css',
@@ -51,7 +65,15 @@ const assets = [
   'znak-512.png',
   'znak-180.png',
   'og-przekroj.png',
+  // og-przekroj.png and og-baza.png: links that people shared before still ask for them
   'og-baza.png',
+  'og-glowna.png',
+  'og-sprawdz.png',
+  'og-usuwanie.png',
+  'og-test-kopii.png',
+  'og-wspolny.png',
+  'schemat-kopia-szeroki.svg',
+  'schemat-kopia-waski.svg',
   'znak.webmanifest',
 ];
 // Only the fonts the stylesheet asks for, with their licences. fonts/fonts.css and the file names of the
@@ -92,7 +114,7 @@ mkdirSync(out, { recursive: true });
 const pictures = (text) => takePictures(root, text);
 // Cache busting: assets keep their names but pages ask for `name?v=<content hash>`, so a new deploy is
 // picked up at once even by browsers that still hold the previous file in their cache.
-const versioned = ['baza.css', 'baza.js', 'przekroj.css', 'przekroj-mobile.css', 'blok1.css', 'plyta.css', 'przekroj.js', ...scripts, ...stills, ...dolFiles.filter((f) => f.endsWith('.css'))];
+const versioned = ['wspolne.css', 'baza.css', 'baza.js', 'przekroj.css', 'przekroj-mobile.css', 'blok1.css', 'plyta.css', 'przekroj.js', ...scripts, ...stills, ...dolFiles.filter((f) => f.endsWith('.css'))];
 // The entry script hands its own version to the modules it loads, so it stands for all of them.
 const modules = [
   'przekroj.js',
@@ -111,36 +133,23 @@ const bust = (html) =>
   versioned.reduce(
     (h, f) =>
       h.replace(
-        new RegExp(`(["'\\s,(])${f.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(?=["'\\s,)])`, 'g'),
+        new RegExp(`(["'\\s,(]\\/?)${f.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(?=["'\\s,)])`, 'g'),
         `$1${f}?v=${hash(f)}`,
       ),
     html,
   );
-// The first page carries its styles inside: one request less before the first paint on a slow phone.
-// The files stay in dist for the pages that link them.
+// The home page carries its styles inside, the shared sheet and its own as one: one request less before the first paint on a
+// slow phone. The files stay in dist: the other pages link the shared one.
 const inline = (html) =>
-  html.replace(
-    /<link rel="stylesheet" href="((?:baza|przekroj(?:-mobile)?)\.css)"( media="[^"]*")? \/>/g,
-    (_, file, media = '') =>
-      `<style${media}>${readFileSync(join(root, file), 'utf8')
-        .replace(/\/\*[\s\S]*?\*\//g, '')
-        .replace(/\s*\n\s*/g, '\n')
-        .trim()}</style>`,
-  );
-// The transition between the pages (the crack of the slab) must be there before the first paint: it travels
-// inside the page instead of being one more request in front of it.
-const withTransition = (html) =>
-  html.replace(
-    /<script src="skrypty\/plyta-vt\.js" blocking="render"><\/script>/g,
-    () =>
-      `<script>${readFileSync(join(root, 'skrypty/plyta-vt.js'), 'utf8')
-        .replace(/^\s*\/\/.*$/gm, '')
-        .replace(/\/\*[\s\S]*?\*\//g, '')
-        .replace(/\s*\n\s*/g, '\n')
-        .trim()}</script>`,
-  );
+  html.replace(/(?:<link rel="stylesheet" href="(?:wspolne|baza)\.css" \/>\s*)+/g, (linki) => {
+    const css = [...linki.matchAll(/href="([\w.]+)"/g)].map(([, f]) => readFileSync(join(root, f), 'utf8')).join('\n');
+    return `<style>${css
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\s*\n\s*/g, '\n')
+      .trim()}</style>\n`;
+  });
 for (const page of pages) {
-  const html = withTransition(render(pictures(template(root, page)), cfg));
+  const html = render(pictures(template(root, page)), cfg);
   writeFileSync(join(out, page), bust(page === 'index.html' ? inline(html) : html));
 }
 for (const a of assets) {
@@ -177,12 +186,11 @@ const example = join(out, 'przyklad', 'index.html');
 const pendingNote = cfg.release?.pending
   ? ' Pokazuje następną wersję Stonekeep, której nie ma jeszcze w npm.'
   : '';
-// inside the site's own header and footer the two of the story are plain groups, not second landmarks
-const story = readFileSync(example, 'utf8')
-  .replace('<header class="top">', '<header class="top" role="none">')
-  .replace('<footer role="contentinfo">', '<footer role="none">');
-// The page comes from the demo as it is; strony/historia.mjs gives it the head, the type and the stone of its neighbours.
-const marked = withTransition(render(ubierz(story, { uwaga: pendingNote }), cfg)).replace(/\.\.\/(plyta\.css|skrypty\/plyta\.js|kadry\/[\w-]+\.webp)(?=["')])/g, (m, f) => `${m}?v=${hash(f)}`);
+// The page comes from the demo as it is; strony/historia.mjs gives it the head, the footer and the sheet of its neighbours.
+const marked = render(ubierz(readFileSync(example, 'utf8'), { uwaga: pendingNote }), cfg).replace(
+  '../wspolne.css"',
+  `../wspolne.css?v=${hash('wspolne.css')}"`,
+);
 writeFileSync(example, marked);
 
 const base = cfg.siteUrl ?? '';
@@ -192,17 +200,13 @@ writeFileSync(
     ? 'User-agent: *\nDisallow: /\n'
     : `User-agent: *\nDisallow: /przyklad/raport/\nAllow: /\n\nSitemap: ${base}/sitemap.xml\n`,
 );
-const today = new Date().toISOString().slice(0, 10);
 writeFileSync(
   join(out, 'sitemap.xml'),
   `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>${base}/</loc><lastmod>${today}</lastmod></url>
-  <url><loc>${base}/raport-przykladowy.html</loc><lastmod>${today}</lastmod></url>
-  <url><loc>${base}/sprawdz-projekt.html</loc><lastmod>${today}</lastmod></url>
-  <url><loc>${base}/start.html</loc><lastmod>${today}</lastmod></url>
-  <url><loc>${base}/podglad.html</loc><lastmod>${today}</lastmod></url>
-  <url><loc>${base}/polityka-prywatnosci.html</loc><lastmod>${cfg.privacy?.updated ?? today}</lastmod></url>
+${Object.entries({ ...ZMIENIONE, 'polityka-prywatnosci.html': cfg.privacy?.updated })
+  .map(([p, dzien]) => `  <url><loc>${base}/${p}</loc><lastmod>${dzien}</lastmod></url>`)
+  .join('\n')}
 </urlset>
 `,
 );

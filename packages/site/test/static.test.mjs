@@ -299,8 +299,8 @@ describe('index.html metadata and structured data', () => {
   });
 
   it('og:image and twitter card point at the site origin', () => {
-    assert.equal(meta('og:image')?.attrs.content, `${siteUrl}/og-baza.png`);
-    assert.ok(statSync(join(dist, 'og-baza.png')).size <= 150 * 1024, 'the picture of a shared link is at most 150 KB');
+    assert.equal(meta('og:image')?.attrs.content, `${siteUrl}/og-glowna.png`);
+    assert.ok(statSync(join(dist, 'og-glowna.png')).size <= 150 * 1024, 'the picture of a shared link is at most 150 KB');
     assert.equal(meta('twitter:card')?.attrs.content, 'summary_large_image');
   });
 
@@ -316,6 +316,12 @@ describe('index.html metadata and structured data', () => {
         'raport-przykladowy.html',
         'sprawdz-projekt.html',
         'start.html',
+        // the guides of 28.12.2026
+        'ankieta-klienta-usuwanie-danych.html',
+        'kopie-zapasowe-usuwanie-danych.html',
+        'protokol-usuniecia-danych.html',
+        'test-odtworzenia-kopii.html',
+        'usuwanie-danych-postgresql.html',
       ]
         .map((p) => `${siteUrl}/${p}`)
         .sort(),
@@ -537,15 +543,20 @@ describe('the example pages', () => {
   });
 
   it('links outside a sentence are 44 px high for a finger on every subpage', () => {
+    // since 28.12.2026 the rules stand once, in the shared sheet; podstrony.mjs measures them in a browser
     for (const f of ['raport-przykladowy.html', 'sprawdz-projekt.html', 'demo.html', 'opinia.html'])
-      assert.match(distText(f), /@media \(pointer:coarse\),\(max-width:63\.99em\)\{:is\(\.znak,\.stopka nav a,\.linki a\)\{[^}]*min-height:2\.75rem/, f);
+      assert.match(distText(f), /<link rel="stylesheet" href="wspolne\.css\?v=/, f);
+    const wspolny = distText('wspolne.css').replace(/\s+/g, ' ');
+    assert.match(wspolny, /\.gora li a \{[^}]*min-height: 2\.75rem/);
+    assert.match(wspolny, /\.marka \{[^}]*min-height: 2\.75rem/);
+    assert.match(wspolny, /@media \(max-width: 47\.5rem\) \{(?:[^{}]*\{[^}]*\})*? ?:is\(\.dol li, \.poradniki\) a, \.przycisk \{[^}]*min-height: 2\.75rem/);
   });
 
   it('the example report shows first what the published version does, and the next version only under the divider', async () => {
     const html = distText('raport-przykladowy.html');
     const [pierwszy, drugi] = html.slice(html.indexOf('<main')).split('Drugi przykład:');
     assert.ok(drugi, 'the divider');
-    assert.match(pierwszy, /<h1[\s\S]*Jedno pole bez wpisu w mapie/);
+    assert.match(pierwszy, /<h1[\s\S]*Jedno pole bez wpisu w\smapie/);
     assert.match(pierwszy, /FAIL {2}Stonekeep check: 1 unmapped personal data field/);
     assert.match(pierwszy, /kod wyjścia 1/);
     assert.match(pierwszy, /href="sprawdz-projekt\.html"/);
@@ -1010,13 +1021,13 @@ describe('no forbidden things (contract of the redesign)', () => {
     assert.deepEqual(bad, []);
   });
 
-  it('the menu of the other pages starts with the two ways, and its open sheet can be scrolled', () => {
-    for (const f of ['raport-przykladowy.html', 'sprawdz-projekt.html']) {
-      const menu = distText(f).split('id="menu"')[1].split('</details>')[0];
-      const cele = [...menu.matchAll(/<a\s[^>]*href="([^"]+)"/g)].map((m) => m[1]);
-      assert.deepEqual(cele.slice(0, 2), ['raport-przykladowy.html', 'sprawdz-projekt.html'], f);
-    }
-    assert.match(css, /\.menu\[open\] nav\s*\{[^}]*overflow-y:\s*auto/);
+  it('the menu of the other pages is the menu of the home page, and leads back to its sections', () => {
+    // until 28.12.2026 they had a menu of their own ("Narzędzia", "Cennik", "Umów demo") that told the old story
+    const cele = (f) => [...distText(f).split('<header')[1].split('</header>')[0].matchAll(/<a\s[^>]*href="([^"]+)"/g)].map((m) => m[1]);
+    const dom = cele('index.html').map((c) => (c === '#top' ? './' : c.replace(/^#/, './#')));
+    assert.ok(dom.length >= 7);
+    for (const f of ['raport-przykladowy.html', 'sprawdz-projekt.html', 'start.html', 'polityka-prywatnosci.html', 'demo.html', 'opinia.html', 'usuwanie-danych-postgresql.html'])
+      assert.deepEqual(cele(f), dom, f);
   });
 
   it('CSS does not lock the page scroll (no overflow:hidden on html or body)', () => {
@@ -1404,35 +1415,32 @@ describe('found 25.12.2026 on the way to 0.10.0', () => {
     assert.deepEqual(bare, []);
   });
 
-  it('the heading of the policy stays inside the page: no element is pushed out by a negative margin in vw', () => {
-    // at 1440 px the heading reached 86 px past the window and the page could be scrolled sideways
-    const style = pages['polityka-prywatnosci.html'].html.match(/<style>([\s\S]*?)<\/style>/)[1];
-    const pushed = [...style.matchAll(/([^{}]+)\{[^}]*margin:[^;}]*-[\d.]+vw[^;}]*/g)].map((m) => m[1].trim());
-    assert.deepEqual(pushed, ['.doc::before'], 'only the full-width strip, which the padding of the page takes back');
-    assert.match(style, /\.doc>h1\{grid-column:2\/-1;/);
-  });
-
-  it('on demo.html and opinia.html a header without a ground of its own does not stay over the form', () => {
-    // on a phone it stuck to the top of the window and its words lay across the fields while the page moved
-    for (const f of ['demo.html', 'opinia.html']) {
-      const css = pages[f].html.match(/<style>([\s\S]*?)<\/style>/)[1].replace(/@media[^{]*\{(?:[^{}]*\{[^}]*\})*[^{}]*\}/g, '');
-      const rules = [...css.matchAll(/(?:^|[}\s])\.glowa\{([^}]*)\}/g)].map((m) => m[1]);
-      const last = (prop) => rules.map((r) => r.match(new RegExp(`(?:^|;)${prop}:([^;]+)`))?.[1]).filter(Boolean).at(-1);
-      assert.equal(last('background'), 'none', f);
-      assert.equal(last('position'), 'relative', f);
-    }
-  });
-
-  it('the skip link lies above the header on every subpage that has both', () => {
-    // with z-index 20 under the header's 30 the logo was drawn across the focused link and took its clicks
-    let seen = 0;
-    for (const f of ['sprawdz-projekt.html', 'start.html', 'podglad.html', 'demo.html', 'opinia.html', 'raport-przykladowy.html']) {
+  it('no element of a page is pushed out by a negative margin in vw', () => {
+    // at 1440 px the heading of the policy reached 86 px past the window and the page could be scrolled sideways
+    for (const f of ['index.html', 'polityka-prywatnosci.html', 'raport-przykladowy.html', 'sprawdz-projekt.html', 'start.html', 'demo.html', 'opinia.html', 'usuwanie-danych-postgresql.html', 'test-odtworzenia-kopii.html']) {
       const html = distText(f);
-      const z = (sel) => Number(html.match(new RegExp(`(?:^|[}\\s>])\\.${sel}\\{[^}]*z-index:(\\d+)`))?.[1]);
-      assert.ok(z('skip') > z('glowa'), `${f}: skip ${z('skip')}, header ${z('glowa')}`);
-      seen += 1;
+      const style = [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join('\n');
+      assert.doesNotMatch(style, /margin[\w-]*:[^;}]*-[\d.]+vw/, f);
     }
-    assert.equal(seen, 6);
+  });
+
+  it('the header stays over no page: it goes away with the page, on demo.html and opinia.html too', () => {
+    // on a phone it stuck to the top of the window and its words lay across the fields while the page moved
+    const wspolny = distText('wspolne.css');
+    const gora = [...wspolny.matchAll(/(?:^|\})\s*(?:\/\*[\s\S]*?\*\/\s*)*\.gora\s*\{([^}]*)\}/g)].map((m) => m[1]).join(';');
+    assert.match(gora, /background: var\(--grafit\)/);
+    for (const css of [gora, ...['demo.html', 'opinia.html'].map((f) => pages[f].html.match(/<style>([\s\S]*?)<\/style>/)[1])])
+      assert.doesNotMatch(css, /position:\s*(?:fixed|sticky)/);
+  });
+
+  it('the skip link lies above the header on every subpage', () => {
+    // with z-index 20 under the header's 30 the logo was drawn across the focused link and took its clicks
+    for (const f of ['sprawdz-projekt.html', 'start.html', 'demo.html', 'opinia.html', 'raport-przykladowy.html'])
+      assert.match(distText(f), /<a class="skip" href="#tresc">/, f);
+    for (const css of [distText('wspolne.css'), distText('podglad.html')]) {
+      assert.match(css, /\.skip\s*\{[^}]*z-index:\s*9/);
+      assert.doesNotMatch(css.match(/\.gora\s*\{[^}]*\}/)[0], /z-index/);
+    }
   });
 
   it('the card of the command export says what export does', () => {

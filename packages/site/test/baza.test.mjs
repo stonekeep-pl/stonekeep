@@ -47,12 +47,14 @@ test('the protocol repeats these numbers, leads to the proofs and says that it i
   }
 });
 
-test('the heading is written once and the title takes it from the page', () => {
+test('the heading is written once and the shared title takes it from the page', () => {
+  // since 28.12.2026 the title of the window says what people look for (search audit, point 4); the question stays in the share
   assert.equal(html.match(/<h1[ >]/g).length, 1);
-  assert.match(html, /<title>Stonekeep: \{\{h1\}\} /);
+  assert.match(html, /<title>Protokół próby usunięcia danych osobowych · Stonekeep<\/title>/);
+  assert.match(html, /property="og:title" content="Stonekeep: \{\{h1\}\}"/);
   const glowa = render(html, loadConfig(fileURLToPath(new URL('..', import.meta.url))));
   const h1 = glowa.match(/<h1[^>]*>([^<]+)</)[1];
-  assert.ok(glowa.includes(`<title>Stonekeep: ${h1[0].toLowerCase()}${h1.slice(1)} `));
+  assert.ok(glowa.includes(`property="og:title" content="Stonekeep: ${h1[0].toLowerCase()}${h1.slice(1)}"`));
 });
 
 test('the maker is one man: "ja", never "nasz"; his name stands only where he answers for something', () => {

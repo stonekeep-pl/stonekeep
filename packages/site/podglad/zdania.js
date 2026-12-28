@@ -63,50 +63,50 @@ export function poPolsku(tekst) {
 
 export const ODMOWY = {
   sekret: 'mogą zawierać hasła lub klucze',
-  archiwum: 'spakowane archiwa: rozpakuj je i wskaż same pliki schematu',
-  kod: 'kod programu. Jeśli tabele opisuje Django, Rails, Laravel lub podobne narzędzie, poproś o schemat w pliku .sql',
-  json: 'pliki JSON i YAML bez „schema”, „openapi” lub „api” w nazwie: mogą zawierać ustawienia. Jeśli to schemat, wskaż go osobno',
+  archiwum: 'spakowane archiwa: trzeba je rozpakować i wskazać same pliki schematu',
+  kod: 'kod programu. Jeśli tabele opisuje Django, Rails, Laravel lub podobne narzędzie, potrzebny jest schemat w pliku .sql',
+  json: 'pliki JSON i YAML bez „schema”, „openapi” lub „api” w nazwie: mogą zawierać ustawienia. Jeśli to schemat, trzeba wskazać go osobno',
   dane: 'kopie bazy i arkusze: mogą zawierać prawdziwe dane',
-  duzy: 'większe niż 5 MB: to zwykle zrzut bazy z danymi. Poproś o sam schemat',
+  duzy: 'większe niż 5 MB: to zwykle zrzut bazy z danymi. Potrzebny jest sam schemat',
   folder: 'foldery z cudzym kodem i plikami roboczymi (node_modules, .git, dist)',
   inne: 'inne rodzaje plików',
-  limit: 'ponad limit 2000 plików lub 30 MB naraz: wskaż mniejszy folder',
+  limit: 'ponad limit 2000 plików lub 30 MB naraz: trzeba wskazać mniejszy folder',
 };
 
 /** Three parts: what happened, what it changed, what to do next. */
 export const BLEDY = {
   czas: {
     co: 'Analiza trwała ponad 20 sekund, więc ją przerwano.',
-    stan: 'Niczego nie zapisano ani nie wysłano. Twoje pliki są bez zmian.',
-    dalej: 'Wskaż mniej plików, na przykład tylko folder z migracjami.',
+    stan: 'Niczego nie zapisano ani nie wysłano. Państwa pliki są bez zmian.',
+    dalej: 'Proszę wskazać mniej plików, na przykład tylko folder z migracjami.',
   },
   padl: {
     co: 'Przeglądarka przerwała analizę.',
-    stan: 'Niczego nie zapisano ani nie wysłano. Twoje pliki są bez zmian.',
-    dalej: 'Odśwież stronę i wskaż mniej plików.',
+    stan: 'Niczego nie zapisano ani nie wysłano. Państwa pliki są bez zmian.',
+    dalej: 'Proszę odświeżyć stronę i wskazać mniej plików.',
   },
   odczyt: {
     co: 'Nie udało się otworzyć jednego z wybranych plików.',
     stan: 'Niczego nie zapisano ani nie wysłano.',
     dalej:
-      'Sprawdź, czy plik nadal istnieje i nie jest otwarty w innym programie, potem wskaż go jeszcze raz.',
+      'Proszę sprawdzić, czy plik nadal istnieje i nie jest otwarty w innym programie, potem wskazać go jeszcze raz.',
   },
   nic: {
     co: 'Żaden z wybranych plików nie nadaje się do odczytu na tej stronie.',
     stan: 'Nie otworzono żadnego z nich.',
     dalej:
-      'Wskaż pliki .sql, .prisma, encje TypeORM albo opis API (OpenAPI, JSON Schema). Nie wiesz, gdzie są? Skopiuj prośbę do programisty.',
+      'Proszę wskazać pliki .sql, .prisma, encje TypeORM albo opis API (OpenAPI, JSON Schema). Jeśli nie wiadomo, gdzie są, wyżej jest gotowa prośba do programisty.',
   },
   duzoNazw: {
     co: 'Ten folder ma ponad 200 tysięcy plików.',
     stan: 'Nie otworzono żadnego z nich.',
-    dalej: 'Wskaż tylko folder z bazą danych, na przykład „migrations”.',
+    dalej: 'Proszę wskazać tylko folder z bazą danych, na przykład „migrations”.',
   },
   ustawienia: {
     co: 'Pliku z ustawieniami Stonekeep lub z zapisaną mapą nie da się odczytać.',
     stan: 'Niczego nie zmieniono. Wyniku nie ma, bo bez tych plików byłby inny niż u programisty.',
     dalej:
-      'Poproś programistę o sprawdzenie pliku albo wskaż same pliki schematu, bez stonekeep.config.json i stonekeep-datamap.json.',
+      'Proszę poprosić programistę o sprawdzenie pliku albo wskazać same pliki schematu, bez stonekeep.config.json i stonekeep-datamap.json.',
   },
 };
 
@@ -114,28 +114,28 @@ export const BLEDY = {
 export const RAPORT = {
   wersja: {
     co: 'Ten raport ma wersję, której ta strona nie zna.',
-    stan: 'Nie pokazujemy jego treści, żeby niczego nie zgadywać.',
+    stan: 'Treść jest ukryta, żeby niczego nie zgadywać.',
     dalej:
-      'Otwórz tę stronę na nowo z adresu stonekeep.pl, żeby mieć najnowszą, albo poproś nadawcę o zwykły plik PDF.',
+      'Proszę otworzyć tę stronę na nowo z adresu stonekeep.pl, żeby mieć najnowszą, albo poprosić nadawcę o zwykły plik PDF.',
   },
   manifest: {
     co: 'To nie jest kompletny raport: brakuje pliku manifest.json albo jest uszkodzony.',
-    stan: 'Nie wiadomo, czy ktoś zmienił pozostałe pliki, więc ich nie pokazujemy.',
-    dalej: 'Wskaż cały folder raportu. Jeśli jest kompletny, poproś nadawcę o nowy.',
+    stan: 'Nie wiadomo, czy ktoś zmienił pozostałe pliki, więc ich tu nie widać.',
+    dalej: 'Proszę wskazać cały folder raportu. Jeśli jest kompletny, poprosić nadawcę o nowy.',
   },
   nieczytelny: {
     co: 'Brakuje pliku z danymi raportu albo jego treść jest niekompletna lub sprzeczna.',
-    stan: 'Nie pokazujemy treści tego raportu.',
-    dalej: 'Nie opieraj na nim decyzji. Poproś nadawcę o nowy raport.',
+    stan: 'Treść tego raportu jest ukryta.',
+    dalej: 'Proszę nie opierać na nim decyzji i poprosić nadawcę o nowy raport.',
   },
   suma: {
     co: 'Suma kontrolna musi mieć 64 znaki: cyfry i litery od a do f.',
     stan: 'Raportu jeszcze nie otworzono.',
-    dalej: 'Skopiuj ją jeszcze raz w całości albo wyczyść pole, potem wskaż folder ponownie.',
+    dalej: 'Proszę skopiować ją jeszcze raz w całości albo wyczyścić pole, potem wskazać folder ponownie.',
   },
   nazwy: {
     co: 'Wśród wskazanych plików są takie, których raport nie zawiera.',
     stan: 'Żadnego pliku nie otworzono.',
-    dalej: 'Jeśli to archiwum .zip, rozpakuj je. Potem wskaż tylko folder raportu.',
+    dalej: 'Archiwum .zip trzeba najpierw rozpakować. Potem proszę wskazać tylko folder raportu.',
   },
 };

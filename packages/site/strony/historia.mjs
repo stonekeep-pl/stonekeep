@@ -1,46 +1,78 @@
-// The history of the case (przyklad/index.html) comes from the demo as a page of its own. At build time it gets the material of its
-// neighbours: their head, foot and type, the paper between two broken edges, and one joint in the stone for every step. Its words, ids and
-// order stay; „01” becomes „1”. The file in the source is not touched.
-import { fuga, spoina } from './kamien.mjs';
-import { naglowek, stopka, styl } from './wspolne.mjs';
+// The history of the case (przyklad/index.html) comes from the demo as a page of its own. At build time it gets the head, the header,
+// the footer and the sheet of its neighbours: the story of a step on the left, its command and the answer on the right. Its words, ids
+// and order stay; „01” becomes „1.”. The file in the source is not touched.
+import { naglowek, okruchy, stopka, styl, znaki } from './wspolne.mjs';
 
 const wyzej = (s) =>
-  s
-    .replace(/url\((?!data:)/g, 'url(../')
-    .replace(/(href|src)="(?!https?:|mailto:|#|\.\.\/|\{\{)(\.\/)?/g, '$1="../');
+  s.replace(/(href|src)="(?!https?:|mailto:|#|\.\.\/|\{\{)(\.\/)?/g, '$1="../');
 
 export function ubierz(story, { uwaga }) {
-  let krok = 0;
-  const ile = (story.match(/<li class="krok/g) ?? []).length;
-  const s = story
-    .replace('<head>', '<head>\n<meta name="robots" content="noindex" />')
-    .replace(
-      /<style>[\s\S]*?<\/style>/,
-      () =>
-        `${wyzej(styl('historia'))}\n<link rel="stylesheet" href="../plyta.css" />\n<script src="skrypty/plyta-vt.js" blocking="render"></script>\n<script type="module" src="../skrypty/plyta.js"></script>`,
-    )
-    .replace(/<a class="skip"[\s\S]*?<\/a>\s*/, '')
-    .replace('<body>', () => `<body>\n${wyzej(naglowek('historia')).replace('href="#tresc"', 'href="#historia"')}`)
-    .replace('<div class="sym"', '<div class="sprawa"><i class="bok-l" aria-hidden="true"></i><i class="bok-p" aria-hidden="true"></i>\n<div class="sym"')
-    .replace(/<main([^>]*)>/, `<main$1>\n<p class="uwaga">To przykład wygenerowany przez program.${uwaga}</p>`)
-    .replace(/<div class="nr" aria-hidden="true">0?(\d+)<\/div>/g, '<div class="nr" aria-hidden="true">$1</div>')
-    // one joint per step; the last one is still open, because the case is
-    .replace(/<li class="krok([^"]*)"([^>]*)>/g, (_, k, a) => {
-      krok += 1;
-      return `<li class="krok${k}${krok === ile ? ' otwarty' : ''}"${a}>${fuga(krok)}`;
-    })
-    .replace(/(<ol class="zad">)([\s\S]*?)(<\/ol>)/, (_, a, b, c) => a + b.replace(/<li>/g, `<li>${spoina(true)}`) + c)
+  /** What stands between two marks; a story of another shape stops the build. */
+  const miedzy = (od, po, w = story) => {
+    const a = w.indexOf(od);
+    const b = a < 0 ? -1 : w.indexOf(po, a + od.length);
+    if (b < 0) throw new Error(`przyklad/index.html does not look like the page of the demo (${od})`);
+    return w.slice(a + od.length, b);
+  };
+  const tytul = miedzy('<title>', '</title>');
+  const sym = miedzy('<p>', '</p>', miedzy('<div class="sym"', '</div>'));
+  const gora = miedzy('<header class="top">', '</header>');
+  const tresc = miedzy('<main>', '</main>');
+  const stopkaPrzykladu = miedzy('<p>', '</p>', miedzy('<footer', '</footer>'));
+  const [, historia, pomiary, niezrobione, raport] =
+    /<h2 id="historia">([\s\S]*?)<h2 id="pomiary">([\s\S]*?)<h2 id="niezrobione">([\s\S]*?)<h2 id="raport">([\s\S]*)$/.exec(tresc) ?? [];
+  if (!raport) throw new Error('przyklad/index.html: the four parts of the story were not found');
+
+  const czesc = (id, cialo, klasa = '') => {
+    const [, h, reszta] = /^([\s\S]*?)<\/h2>([\s\S]*)$/.exec(cialo);
+    return `<div class="czesc${klasa}">\n    <div class="zdanie"><h2 id="${id}">${h}</h2></div>\n    <div class="obok">${reszta}</div>\n  </div>`;
+  };
+  const kroki = historia
+    .replace(/<div class="nr" aria-hidden="true">0?(\d+)<\/div>/g, '<div class="nr" aria-hidden="true">$1.</div>')
     // a flag of a command never breaks after its hyphens
-    .replace(/(<pre class="cmd"><code>)([^<]*)(<\/code>)/g, (_, a, b, c) => a + b.replace(/(^|\s)(-[\w-]+)/g, '$1<span class="nb">$2</span>') + c)
-    // what is left to do lies in the stone
-    .replace('<h2 id="niezrobione">', '<div class="w-kamieniu"><i class="blok" aria-hidden="true"><i></i><i></i><i></i><i></i></i><h2 id="niezrobione">')
-    .replace('<p class="k2">', '</div>\n<p class="k2">')
-    .replace('href="raport/raport-dla-klienta.html"', 'href="../raport-dla-klienta.html"')
-    .replace('href="raport/zalacznik-techniczny.html"', 'href="../zalacznik-techniczny.html"')
-    .replace(/<p class="zrodla">/, '<p class="zrodla plyta">')
-    .replace('</main>', `<p class="dalej"><a href="../raport-przykladowy.html">Wróć do przykładu</a> <a href="../sprawdz-projekt.html">Sprawdź swój projekt</a></p>\n</main>`)
-    .replace('</body>', () => `</div>\n${wyzej(stopka())}\n</body>`);
-  for (const znak of ['class="bok-p"', 'class="w-kamieniu"', 'zrodla plyta', 'otwarty', 'SYMULACJA'])
+    .replace(/(<pre class="cmd"><code>)([^<]*)(<\/code>)/g, (_, a, b, c) => a + b.replace(/(^|\s)(-[\w-]+)/g, '$1<span class="nb">$2</span>') + c);
+
+  const s = `<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="robots" content="noindex" />
+<meta name="referrer" content="no-referrer" />
+<title>${tytul}</title>
+<meta property="og:title" content="${tytul}" />
+    ${wyzej(znaki('przyklad/index.html'))}
+    ${wyzej(styl('historia'))}
+</head>
+<body>
+${wyzej(naglowek())}
+<main id="tresc">
+  <div class="czesc otwarcie">
+    <div class="zdanie boczna">
+      ${wyzej(okruchy(miedzy('<p class="kicker">', '</p>', gora), ['raport-przykladowy.html', 'Przykładowy raport']))}
+      <h1>${miedzy('<h1>', '</h1>', gora)}</h1>
+      <p>${miedzy('<p class="lead">', '</p>', gora)}</p>
+      <nav class="skroty"${miedzy('<nav class="nav"', '</nav>', gora)}</nav>
+      <p class="mala">To przykład wygenerowany przez program.${uwaga}</p>
+    </div>
+    <div class="obok">
+      <div class="gdzie" role="note" aria-label="Oznaczenie symulacji">${sym.replace('</b>', '</b> ')}</div>
+      <h2 id="historia">${kroki}
+    </div>
+  </div>
+  ${czesc('pomiary', pomiary).replace('<table>', '<table class="t">')}
+  ${czesc('niezrobione', niezrobione, ' szara').replace('<ol class="zad">', '<ol class="spis">')}
+  ${czesc('raport', raport)
+    .replace('href="raport/raport-dla-klienta.html"', 'class="przycisk" href="../raport-dla-klienta.html"')
+    .replace('href="raport/zalacznik-techniczny.html"', 'class="przycisk" href="../zalacznik-techniczny.html"')
+    .replace('<p class="zrodla">', '<p class="przyciski">')}
+  <p class="czesc koniec"><span class="mala">${stopkaPrzykladu}</span></p>
+</main>
+${wyzej(stopka())}
+</body>
+</html>
+`;
+  for (const znak of ['SYMULACJA', 'class="spis"', 'class="przycisk" href="../raport-dla-klienta.html"', 'class="przycisk" href="../zalacznik-techniczny.html"', 'id="krok-raport"', 'class="t"'])
     if (!s.includes(znak)) throw new Error(`przyklad/index.html does not look like the page of the demo (${znak})`);
   return s;
 }

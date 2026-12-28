@@ -8,8 +8,8 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import { loadConfig, render } from '../render.mjs';
-import { css as wspolny, naglowek, stopka } from '../strony/wspolne.mjs';
+import { bezWww, loadConfig, render } from '../render.mjs';
+import { naglowek, okruchy, stopka, znaki } from '../strony/wspolne.mjs';
 import { wycinek } from './wycinek.mjs';
 import { spakuj } from './zasady.mjs';
 
@@ -242,10 +242,10 @@ export async function strona() {
     .trim()
     .replace(/<\/(script)/gi, '<\\/$1')
     .replace(/<!--/g, '<\\!--');
-  // the head, the foot and the stone of the neighbouring pages; their one line of script is in ui.js
-  const arkusze = [join(site, 'strony/kamien.css'), join(tu, 'styl.css')];
+  // the sheet of all pages, then the rules of this one
+  const arkusze = [join(site, 'wspolne.css'), join(tu, 'styl.css')];
   const css = await esbuild.transform(
-    [wspolny, ...arkusze.map((a) => readFileSync(a, 'utf8'))].join('\n'),
+    arkusze.map((a) => readFileSync(a, 'utf8')).join('\n'),
     {
       loader: 'css',
       minify: true,
@@ -255,11 +255,17 @@ export async function strona() {
   const wspolne = (html) =>
     render(html, konfiguracja)
       .replace(/<script>[\s\S]*<\/script>/, '')
-      // saved on a disk "./" would open a folder
-      .replace(/href="\.\/(?=["#])/g, 'href="index.html')
+      // saved on a disk "./" would open a folder, and index.html would be a second address of the home page
+      .replace(/href="\.\/(?=["#])/g, `href="${konfiguracja.siteUrl}/`)
       .trim();
   const szablon = readFileSync(join(tu, 'strona.html'), 'utf8');
-  const czesci = { naglowek: wspolne(naglowek()), stopka: wspolne(stopka()) };
+  const czesci = {
+    naglowek: wspolne(naglowek()),
+    stopka: wspolne(stopka()),
+    okruchy: wspolne(okruchy('Pliki w przeglądarce')),
+  };
+  // the words for the share picture, as on the other pages
+  const ogalt = /<meta property="og:image:alt"[^>]*>/.exec(znaki('podglad.html'))[0];
   // the shared style also dresses pages with other parts: here only what this page has
   const styl = wycinek(
     css.code.trim(),
@@ -268,6 +274,7 @@ export async function strona() {
   const pola = {
     adres: konfiguracja.siteUrl,
     ...czesci,
+    ogalt,
     styl,
     skrypt,
     // Only this script and this style run. No address may be asked for anything, forms included.
@@ -276,7 +283,6 @@ export async function strona() {
       `script-src ${suma(skrypt)}`,
       'worker-src blob:',
       `style-src ${suma(styl)}`,
-      "font-src 'self'",
       "img-src 'self'",
       "connect-src 'none'",
       "form-action 'none'",
@@ -284,6 +290,8 @@ export async function strona() {
     ].join('; '),
   };
   return szablon
+    // it stands before the policy below, so the policy needs no word about it; on a disk it does nothing
+    .replace('<head>', () => `<head>${bezWww(konfiguracja.siteUrl)}`)
     .replace(/<(style|script)>\s*(\[\[\w+\]\]);?\s*<\/\1>/g, '<$1>$2</$1>')
     .replace(/\[\[(\w+)\]\]/g, (_, k) => pola[k]);
 }

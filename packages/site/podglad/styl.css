@@ -1,6 +1,4 @@
-/* The viewer's own rules. What it shares with the neighbouring pages comes from strony/wspolne.mjs and
-   strony/kamien.css (buduj.mjs puts them in front). Saved on a disk it has no pictures: the stone is then
-   a plain dark slab with a straight edge. */
+/* The viewer's own rules. What it shares with the other pages comes from wspolne.css (buduj.mjs puts it in front). */
 body {
   overflow-wrap: anywhere;
 }
@@ -10,52 +8,49 @@ body {
 [hidden] {
   display: none !important;
 }
-.hero,
+/* the two ways, as the filter of the table on the home page */
+.wybory {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.wybory a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 1px solid var(--pole);
+  border-radius: 3px;
+  color: var(--tusz);
+  text-decoration: none;
+}
+.wybory a:hover {
+  background: var(--tlo);
+}
+.wybory [aria-current] {
+  background: var(--wybrane);
+  border-color: var(--grafit);
+  box-shadow: inset 0 0 0 1px var(--grafit);
+  font-weight: 600;
+}
 .droga {
-  position: relative;
-  z-index: 3;
-  padding: 0.6rem calc(var(--p) + 0.9rem) 1.6rem var(--x);
+  border: 1px solid var(--linia);
+  padding: 1.6rem 1.8rem 1.8rem;
+  margin-bottom: 1rem;
 }
-.hero h1 {
-  font-size: min(11.5vw, 5.6rem);
-  line-height: 1;
-  font-weight: 370;
-  margin: 0.1em 0 0.3em;
+.droga p {
+  max-width: 44rem;
 }
-.hero .plyta {
-  margin-top: 1.6rem;
+.droga > * + *,
+.stan > * + *,
+.stan div > * + * {
+  margin-top: 0.8rem;
 }
-/* the half that is not chosen is the paler stone */
-.plyta > a:not([aria-current]) {
-  color: var(--tusz);
+.droga h2 {
+  font-size: 1.375rem;
 }
-.plyta > a:not([aria-current])::before {
-  background: #bdb6a7;
-}
-h2 {
-  font-weight: 400;
-}
-h3 {
-  margin: 1.8rem 0 0.5rem;
-}
-p {
-  max-width: 38rem;
-}
-p + p {
-  margin-top: 0.7rem;
-}
-.przycisk {
-  border: 2px solid var(--tusz);
-  padding: 0.5rem 1.6rem;
-  text-align: center;
-  line-height: 1.2;
-}
-.przycisk.drugi {
-  background: none;
-  color: var(--tusz);
-}
-.przycisk.drugi:hover {
-  background: #fffaf0;
+.stan h3 {
+  margin-top: 1.8rem;
 }
 .wybor {
   position: relative;
@@ -70,107 +65,87 @@ p + p {
   font-size: 0;
 }
 .wybor:focus-within {
-  outline: 3px solid var(--tusz);
-  outline-offset: 3px;
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
 }
 .rzad {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.8rem;
-  margin: 1.2rem 0;
+  gap: 0.6rem;
+}
+.rzad > * {
+  margin: 0 !important;
 }
 .nad {
-  outline: 3px dashed var(--tusz);
-  outline-offset: -0.6rem;
+  outline: 2px dashed var(--link);
+  outline-offset: -0.5rem;
 }
-/* a result lies in the light, as the steps of the report do */
 .stan {
-  position: relative;
-  margin-top: 2rem;
-  padding-top: 1.6rem;
-}
-.stan::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: 0 -2rem auto calc(-1 * var(--x));
-  height: 14rem;
-  background: linear-gradient(270deg, #fffaf0, #faf5ea 45%, #e9e3d700);
-  clip-path: polygon(0 0, 97% 1.2rem, 100% 18%, 98% 33%, 99.3% 48%, 97.4% 68%, 0 100%);
+  border-top: 1px solid var(--pole);
+  margin-top: 1.8rem;
+  padding-top: 1.4rem;
 }
 .stan > h3:first-child {
-  font-size: clamp(1.5rem, 1rem + 1.6vw, 2.7rem);
-  font-weight: 400;
-  line-height: 1.12;
+  font-size: 1.375rem;
+  line-height: 1.25;
   margin-top: 0;
 }
-.czesci {
-  border-left: 4px solid var(--rdza);
-  padding: 0.2rem 0 0.2rem 1.2rem;
-  margin: 1rem 0;
+.czesci,
+.uwaga {
+  border-left: 4px solid var(--tusz-2);
+  background: var(--tlo);
+  padding: 0.7rem 1rem;
+}
+.czesci,
+.uwaga.zle {
+  border-color: var(--strata);
 }
 .czesci p:first-child {
   font-weight: 600;
 }
-.uwaga {
-  border-left: 4px solid var(--tusz);
-  background: #fffaf0;
-  padding: 0.9rem 1.2rem;
-  margin: 1rem 0;
-  max-width: 46rem;
-}
-.uwaga.zle {
-  border-color: var(--rdza);
-}
 .lista {
-  border-top: 1.3px solid #1115173d;
-  margin: 0.4rem 0 1rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--linia);
+  font-size: 0.9375rem;
 }
 .lista li {
-  padding: 0.6rem 0;
-  border-bottom: 1.3px solid #1115173d;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--linia-2);
 }
 .lista:not(.prosta) li {
   display: grid;
 }
 .lista small {
   display: block;
-  font-size: max(16px, 0.9rem);
-  color: var(--blada);
-}
-.lista:not(.prosta) li > :first-child {
-  font-weight: 500;
+  font-size: 0.875rem;
+  color: var(--tusz-2);
 }
 .zn {
-  box-shadow: 0 3px 0 var(--limonka);
+  font-weight: 600;
 }
 .plakietka {
-  font-weight: 600;
-  font-size: 0.9rem;
-  border: 1.5px solid;
-  padding: 0 0.4em;
+  font-size: 0.875rem;
+  color: var(--czeka);
   white-space: nowrap;
-}
-details {
-  margin: 0.5rem 0;
 }
 summary {
   cursor: pointer;
   padding: 0.45rem 0;
-  font-weight: 500;
 }
 textarea,
 input[type='text'] {
+  display: block;
   width: 100%;
-  max-width: 46rem;
-  font:
-    1rem/1.5 Jost,
-    sans-serif;
+  max-width: 44rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--pole);
+  border-radius: 3px;
+  background: #fff;
   color: inherit;
-  background: #fffaf0;
-  border: 1.5px solid var(--tusz);
-  padding: 0.7rem 0.9rem;
-  border-radius: 0;
+  font: inherit;
 }
 textarea {
   min-height: 14rem;
@@ -179,37 +154,27 @@ textarea {
 input[type='text'] {
   font-family: var(--mono);
 }
-label.pole {
+.podpis {
   display: block;
-  font-weight: 500;
-  margin: 1rem 0 0.3rem;
+  font-weight: 600;
 }
 @media (min-width: 64em) {
-  .hero,
-  .droga {
-    padding: min(2.6vw, 4svh) calc(var(--p) + 2rem) 2rem var(--x);
-  }
-  .hero h1 {
-    font-size: min(6.4vw, 13svh);
-  }
   .lista:not(.prosta) li {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr);
     gap: 0 1.4rem;
   }
 }
 @media (max-width: 40em) {
-  .przycisk {
+  .droga {
+    border-width: 1px 0;
+    padding-inline: 0;
+  }
+  .rzad .przycisk {
     width: 100%;
   }
 }
-@media (forced-colors: active) {
-  .zn {
-    outline: 1px solid;
-  }
-}
 @media print {
-  .rzad,
-  .stan::before {
+  .rzad {
     display: none;
   }
 }

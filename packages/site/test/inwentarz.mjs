@@ -333,7 +333,7 @@ export function zbierz(distIn) {
     ),
   ].sort();
   const files = walkFiles(dist).filter((f) =>
-    /^(robots\.txt|sitemap\.xml|znak[^/]*|og-(?:przekroj|baza)\.png|polityka-prywatnosci\.html|przyklad\/.*)$/.test(
+    /^(robots\.txt|sitemap\.xml|znak[^/]*|og-[\w-]+\.png|polityka-prywatnosci\.html|przyklad\/.*)$/.test(
       f,
     ),
   );
@@ -343,7 +343,7 @@ export function zbierz(distIn) {
   };
   return {
     schemat: 1,
-    zrodlo: 'home page of 28.12.2026, the whole database (branch lading-b)',
+    zrodlo: 'home page of 28.12.2026 with the abilities and the three ways (branch strony-spokojne)',
     pages: Object.fromEntries(Object.entries(pages).map(([k, v]) => [k, slim(v)])),
     frazy: FRAZY.map(clean),
     ceny: CENY.map(clean),

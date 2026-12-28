@@ -12,7 +12,7 @@ CREATE TABLE orders (
 </code></pre><p><code>.github/CODEOWNERS</code> (od początku)</p><pre tabindex="0"><code>* @sklep-wisla/zespol
 </code></pre><p><code>migrations/002_pesel.sql</code> (dopiero przy kroku „check po dodaniu migracji”)</p><pre tabindex="0"><code>ALTER TABLE users ADD COLUMN pesel text;
 </code></pre>
-<h4>bash</h4><pre tabindex="0"><code>mkdir sklep-demo &amp;&amp; cd sklep-demo
+<h3>bash</h3><pre tabindex="0"><code>mkdir sklep-demo &amp;&amp; cd sklep-demo
 mkdir -p migrations .github
 cat &gt; migrations/001_start.sql &lt;&lt;'SQL'
 CREATE TABLE users (
@@ -28,7 +28,7 @@ CREATE TABLE orders (
 SQL
 printf '* @sklep-wisla/zespol\n' &gt; .github/CODEOWNERS
 # dopiero przy kroku „check po dodaniu migracji”:
-# printf 'ALTER TABLE users ADD COLUMN pesel text;\n' &gt; migrations/002_pesel.sql</code></pre><h4>PowerShell</h4><pre tabindex="0"><code>New-Item -ItemType Directory sklep-demo/migrations, sklep-demo/.github -Force | Out-Null
+# printf 'ALTER TABLE users ADD COLUMN pesel text;\n' &gt; migrations/002_pesel.sql</code></pre><h3>PowerShell</h3><pre tabindex="0"><code>New-Item -ItemType Directory sklep-demo/migrations, sklep-demo/.github -Force | Out-Null
 Set-Location sklep-demo
 @'
 CREATE TABLE users (

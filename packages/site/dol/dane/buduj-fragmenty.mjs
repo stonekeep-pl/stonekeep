@@ -81,22 +81,27 @@ zapisz('granica-lokalnie', '');
 function scen(p, sc) {
   const k = (p.kody.find((x) => x.kod === sc.kod) ?? { znaczenie: '' }).znaczenie;
   return `<section class="scenariusz" data-scenariusz="${e(sc.id)}">
-<h5>${e(sc.warunek)}</h5>
+<h4>${e(sc.warunek)}</h4>
 ${pre(sc.wyjscie, 'Zapis wyjścia: ' + sc.warunek)}
 <p class="kod">Kod wyjścia: <b>${sc.kod}</b>${k ? '. ' + e(k) : ''}</p>
 <ol class="objasnienia">${sc.objasnienia.map((o) => `<li data-objasnienie="${o.linia}" tabindex="0"><code>${e(sc.wyjscie[o.linia].t.trim())}</code> ${e(o.tekst)}</li>`).join('')}</ol>
-<div class="przed-po"><div><h6>Pliki przed</h6><ul>${sc.przed.map((f) => `<li>${e(f)}</li>`).join('')}</ul></div>
-<div><h6>Pliki po</h6><ul>${sc.po.map((f) => { const z = sc.zmiany; return `<li${z.dodane.includes(f) ? ' data-zmiana="nowy"' : z.zmienione.includes(f) ? ' data-zmiana="zmieniony"' : ''}>${e((z.dodane.includes(f) ? '+ ' : z.zmienione.includes(f) ? '~ ' : '') + f)}</li>`; }).join('')}</ul></div></div>
+<div class="przed-po"><div><p class="pod">Pliki przed</p><ul>${sc.przed.map((f) => `<li>${e(f)}</li>`).join('')}</ul></div>
+<div><p class="pod">Pliki po</p><ul>${sc.po.map((f) => { const z = sc.zmiany; return `<li${z.dodane.includes(f) ? ' data-zmiana="nowy"' : z.zmienione.includes(f) ? ' data-zmiana="zmieniony"' : ''}>${e((z.dodane.includes(f) ? '+ ' : z.zmienione.includes(f) ? '~ ' : '') + f)}</li>`; }).join('')}</ul></div></div>
 </section>`;
 }
+// delete i export bez numeru wersji pobrałyby dziś wydanie z błędem: przycisk wraca z następną wersją
+const przyciskKopiuj = (p) => {
+  const b = ' <button type="button" data-copy>Kopiuj</button>';
+  return ['delete-plan', 'export'].includes(p.id) ? `<!--ifnot:release.pending-->${b}<!--/ifnot:release.pending-->` : b;
+};
 function polecenie(p) {
   return `<article class="polecenie" id="pol-${p.id}" data-panel="polecenie:${p.id}">
-<h4>${p.nr ? p.nr + '. ' : ''}${e(p.tytul)}</h4>
+<h3>${p.nr ? p.nr + '. ' : ''}${e(p.tytul)}</h3>
 <p>${e(p.co)}</p>
-<div class="cmd"><code data-copy-src>${e(p.kopiuj)}</code> <button type="button" data-copy>Kopiuj</button></div>
+<div class="cmd"><code data-copy-src>${e(p.kopiuj)}</code>${przyciskKopiuj(p)}</div>
+${p.uwaga ? `<p class="uwaga"><b>Uwaga.</b> ${e(p.uwaga)}</p>` : ''}
 <dl class="skutki"><dt>Czyta</dt><dd>${li(p.czyta)}</dd><dt>Zapisuje</dt><dd>${li(p.zapisuje)}</dd><dt>Nigdy</dt><dd>${li(p.nigdy)}</dd>
 <dt>Kody wyjścia</dt><dd><ul>${p.kody.map((k) => `<li><b>${k.kod}</b> ${e(k.znaczenie)}</li>`).join('')}</ul></dd></dl>
-${p.uwaga ? `<p class="uwaga"><b>Uwaga.</b> ${e(p.uwaga)}</p>` : ''}
 ${p.plikWorkflow ? `<details><summary>Plik .github/workflows/stonekeep.yml, który zapisuje init</summary><pre tabindex="0"><code>${e(p.plikWorkflow)}</code></pre></details>` : ''}
 ${p.scenariusze.map((s) => scen(p, s)).join('\n')}
 </article>`;
@@ -124,12 +129,14 @@ ${pre(SKROT[p.id].map((i) => sc.wyjscie[i]), 'Skrót wyjścia: ' + p.kopiuj)}
 // STRONA sprawdz-projekt.html: wszystko pozostałe jako spokojna referencja pod dwiema drogami, otwierana klinem (data-klin-rzad).
 const PIERWSZY = { check: 'check-fail' };
 const poleceniaWszystkie = [...trzy, ...pom, ...terminal.baza.polecenia].map((p) => PIERWSZY[p.id] ? { ...p, scenariusze: [p.scenariusze.find((s) => s.id === PIERWSZY[p.id]), ...p.scenariusze.filter((s) => s.id !== PIERWSZY[p.id])] } : p);
-zapisz('ref-polecenia', `<div class="ref" data-klin="referencja">${poleceniaWszystkie.map((p) => `<details class="klinowy ref-polecenie" data-klin-rzad id="ref-${p.id}" name="ref-polecenia"><summary><code>${e(p.kopiuj.replace('npx @stonekeep/cli ', ''))}</code> <span>${e(p.tytul)}</span></summary><div class="klin-tresc">${polecenie(p).replace(/ data-panel="polecenie:[^"]+"/, '')}</div></details>`).join('\n')}</div>`);
+// Usuwanie i eksport z opublikowanej wersji: ostrzeżenie stoi przed ich wierszami, widoczne bez otwierania czegokolwiek.
+const OSTRZEZENIE = `<!--if:release.pending--><p class="gdzie zle" id="nie-uzywac"><b>Poleceń delete i export z wersji {{release.current}} proszę nie używać.</b> Mogą objąć dane innych osób. <a href="https://github.com/stonekeep-pl/stonekeep/security/advisories/GHSA-xcqr-f4x9-fp5q" rel="noopener">Opis błędu</a></p><!--/if:release.pending-->`;
+zapisz('ref-polecenia', `<div class="ref">${poleceniaWszystkie.map((p) => `${p.id === 'delete-plan' ? OSTRZEZENIE : ''}<details class="ref-polecenie" id="ref-${p.id}" name="ref-polecenia"><summary><code>${e(p.kopiuj.replace('npx @stonekeep/cli ', ''))}</code> <span>${e(p.tytul)}</span></summary><div class="klin-tresc">${polecenie(p).replace(/ data-panel="polecenie:[^"]+"/, '')}</div></details>`).join('\n')}</div>`);
 zapisz('ref-live', '<p class="sr" role="status" aria-live="polite" data-dol-live></p>');
 zapisz('polecenia-podpis', `<p>${e(terminal.podpis)}</p>`);
 zapisz('projekt', `<details class="projekt"><summary>Projekt przykładowy i jak go odtworzyć</summary><p>${e(terminal.projekt.opis)}</p>
 ${terminal.projekt.pliki.map((f) => `<p><code>${e(f.sciezka)}</code> (${e(f.kiedy)})</p><pre tabindex="0"><code>${e(f.tresc)}</code></pre>`).join('')}
-<h4>bash</h4><pre tabindex="0"><code>${e(terminal.projekt.odtworz.bash)}</code></pre><h4>PowerShell</h4><pre tabindex="0"><code>${e(terminal.projekt.odtworz.powershell)}</code></pre></details>`);
+<h3>bash</h3><pre tabindex="0"><code>${e(terminal.projekt.odtworz.bash)}</code></pre><h3>PowerShell</h3><pre tabindex="0"><code>${e(terminal.projekt.odtworz.powershell)}</code></pre></details>`);
 
 // ---------- ślady ----------
 zapisz('slady', ''); // ślady to tylko linie w zagłębieniu (html[data-slady] i data-slad-stan na opcjach), bez nagłówka i listy
