@@ -43,7 +43,7 @@ export const GROUPS = {
       ...['other-customers', 'shared-value', 'statement', 'one-row-one-question'],
       ...['advised-command', 'both-people-place', 'copy-note', 'held-by-guess', 'loses-far'],
       ...['out-of-time', 'role-rights', 'stops-and-contradictions', 'unread-table', 'key-types'],
-      ...['lettered-numbers', 'sentences', 'maybe-hers', 'second-trial', 'last-word'],
+      ...['lettered-numbers', 'sentences', 'maybe-hers', 'second-trial', 'last-word', 'left-below'],
     ]),
   },
   // a request from the first lookup to its end, with stand-ins for the services

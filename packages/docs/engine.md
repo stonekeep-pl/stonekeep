@@ -340,6 +340,11 @@ somebody who is no customer goes with her row. The key of the table itself (`wc_
 address of somebody else, only `--place …=hers` is offered. A phone
 is told by its form: nine digits in a row count only in a column of phones or after a word such as `tel.`.
 
+**What the plan says stays, stays.** A row named as somebody else's, as a row of two people or of nobody, a row somebody
+left (`leave`), and a row that still waits for an answer are not deleted below a row that was called hers, nor by a
+cascade of the database. The row above stays with them (`heldBelow`), and so do their own parts. The question about the row
+above counts only what really goes with it.
+
 **A row answered "not hers" is not touched.** Nothing of that run deletes it, clears it or cuts its link, and what it hangs
 below stays with it. Where the database itself has a foreign key from it to her row, her row has to stay too, and the plan
 says so (`still_needed`). Only a key of the database to a thing of hers (her category) is emptied when a person decides

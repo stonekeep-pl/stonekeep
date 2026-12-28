@@ -164,7 +164,9 @@ const places = (uncovered: readonly UncoveredTable[]): UncoveredTable[] =>
       // Found in another schema: there is nothing to decide, only to delete there by hand.
       !(u.reason === 'other_schema' && u.rows !== undefined) &&
       // Nothing to answer here either: the plan line says what to do.
-      u.unreached !== true,
+      u.unreached !== true &&
+      // Called hers already, and it stays: the same answer would be offered again and change nothing.
+      u.heldBelow !== true,
   );
 /** No question of its own: about another number of hers, a number of two people, rows of nobody or of others. */
 const isPlain = (u: UncoveredTable): boolean => !u.side && !u.sharedKey && !u.nobody && !u.theirs;
@@ -334,7 +336,7 @@ const guessedOf = (u: UncoveredTable): { table: string; c: string }[] =>
  */
 const usedByPl = (u: UncoveredTable, way = true): string =>
   u.usedBy?.length
-    ? ` ${u.rows === 1 ? 'Ten wiersz wskazują' : 'Te wiersze wskazują'} wiersze innych osób (${byTable(u.usedBy)}): one zostają, cokolwiek odpowiesz.` +
+    ? ` ${u.rows === 1 ? 'Ten wiersz wskazują' : 'Te wiersze wskazują'} wiersze innych osób (${byTable(u.usedBy)}): one zostają, cokolwiek odpowiesz, a z nimi wiersze, na które wskazują.` +
       (way ? guessedOf(u) : [])
         .map(
           ({ table, c }) =>

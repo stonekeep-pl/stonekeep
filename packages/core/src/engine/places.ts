@@ -48,6 +48,11 @@ import type { DeleteOptions, DeleteResult, UncoveredTable } from './types.js';
 
 /** The rows behind a named place, for whoever has to look into them. Never in a result. */
 export const rowsOfPlace = new WeakMap<UncoveredTable, readonly RowId[]>();
+/** A place that is named, with its rows. */
+const withRows = (place: UncoveredTable, rows: Iterable<RowId>): UncoveredTable => {
+  rowsOfPlace.set(place, [...new Set(rows)]);
+  return place;
+};
 /** Rows that a person called not hers, by the judged or open place. Nothing of the run touches them. */
 const untouched = new WeakMap<object, readonly RowId[]>();
 const notHers = (
@@ -66,6 +71,53 @@ export function notHersIn({ judged, open }: Places): Map<string, Set<RowId>> {
     if (rows !== undefined) noted(out, one.table, rows);
   }
   return out;
+}
+
+/** Rows of a judged place that stay because a person left them where they are (`leave`). */
+const leftThere = new WeakMap<object, readonly RowId[]>();
+/** For a place: the rows below it that would go with it, by table. */
+const goAlong = new WeakMap<UncoveredTable, ReadonlyMap<string, readonly RowId[]>>();
+/**
+ * Every row about which the plan says that it stays: rows of others, of two people, of nobody, rows somebody left or
+ * called not hers, and rows that still wait for an answer. A row above them that was called hers takes none of them.
+ */
+export function staysIn({ judged, open }: Places, waiting = true): Map<string, Set<RowId>> {
+  const out = new Map<string, Set<RowId>>();
+  for (const one of judged) noted(out, one.table, untouched.get(one) ?? leftThere.get(one) ?? []);
+  for (const one of open)
+    if (waiting || one.theirs || one.sharedKey || one.people || one.nobody || one.kinds?.length)
+      noted(out, one.table, rowsOfPlace.get(one) ?? []);
+  return out;
+}
+/** The question about a row above says how many rows below go with it, so rows that stay are no part of that count. */
+export async function countBelow(
+  client: pg.Client,
+  catalog: Catalog,
+  ids: RowIds,
+  places: Places,
+): Promise<void> {
+  const asked = places.open.filter((u) => goAlong.has(u));
+  if (asked.length === 0) return;
+  const stays = await andBelow(client, catalog, ids, undefined, staysIn(places, false));
+  for (const u of asked) {
+    const below: { table: string; rows: number }[] = [];
+    const usedBy = new Map((u.usedBy ?? []).map((x) => [x.table, { ...x }]));
+    for (const [table, rows] of goAlong.get(u) ?? []) {
+      const kept = rows.filter((r) => stays.get(table)?.has(r) === true).length;
+      if (rows.length > kept) below.push({ table, rows: rows.length - kept });
+      if (kept > 0)
+        usedBy.set(table, {
+          ...usedBy.get(table),
+          table,
+          rows: (usedBy.get(table)?.rows ?? 0) + kept,
+        });
+    }
+    delete u.below;
+    if (below.length > 0) u.below = below;
+    if (usedBy.size > 0)
+      u.usedBy = [...usedBy.values()].sort((a, b) => (a.table < b.table ? -1 : 1));
+    goAlong.delete(u);
+  }
 }
 
 export interface HersHere {
@@ -545,13 +597,18 @@ export async function lookInPlaces(
           if (rows.length > 0 && saidOf(answers, table, column, 'shared') === 'not_hers')
             found.judged.push(notHers(table, column, rows));
           else if (rows.length > 0)
-            found.open.push({
-              table,
-              reason: 'looks_linked',
-              sharedKey: true,
-              columns: [column],
-              rows: rows.length,
-            });
+            found.open.push(
+              withRows(
+                {
+                  table,
+                  reason: 'looks_linked',
+                  sharedKey: true,
+                  columns: [column],
+                  rows: rows.length,
+                },
+                rows,
+              ),
+            );
         }
         const others = otherKeys(known, column);
         if (others.length === 0) continue;
@@ -615,14 +672,19 @@ export async function lookInPlaces(
             ),
           );
         else if (both.length > 0)
-          found.open.push({
-            table,
-            reason: 'looks_linked',
-            sharedKey: true,
-            columns: [column],
-            rows: both.length,
-            numbering: { hers: from(both), his: first },
-          });
+          found.open.push(
+            withRows(
+              {
+                table,
+                reason: 'looks_linked',
+                sharedKey: true,
+                columns: [column],
+                rows: both.length,
+                numbering: { hers: from(both), his: first },
+              },
+              both.map((x) => x.k),
+            ),
+          );
         const rest = all.filter((x) => x.h !== 'true');
         // One question for the rows that match through ONE column of hers: an answer about her old id
         // says nothing about the rows with her id.
@@ -707,8 +769,8 @@ export async function lookInPlaces(
       );
       const before = found.open[same];
       if (before?.numbering === undefined || one.numbering === undefined) found.open.push(one);
-      else
-        found.open[same] = {
+      else {
+        const merged: UncoveredTable = {
           ...before,
           rows: (before.rows ?? 0) + (one.rows ?? 0),
           numbering: {
@@ -716,6 +778,9 @@ export async function lookInPlaces(
             his: [...new Set([...before.numbering.his, ...one.numbering.his])],
           },
         };
+        withRows(merged, [...(rowsOfPlace.get(before) ?? []), ...(rowsOfPlace.get(one) ?? [])]);
+        found.open[same] = merged;
+      }
     }
     for (const one of done.hers) found.hers.push(one);
     for (const one of done.judged) found.judged.push(one);
@@ -948,21 +1013,26 @@ export async function lookInPlaces(
         out.judged.push(notHers(table, column, twice));
       else {
         noted(seen.open, table, twice);
-        out.open.push({
-          table,
-          reason: 'looks_linked',
-          sharedKey: true,
-          columns: [column],
-          rows: twice.length,
-          ...(hisSecond(column).length > 0 && riddles.includes(column) && !saysNumbering(column)
-            ? {
-                numbering: {
-                  hers: [...new Set(keysFor(known, column).map((k) => k.column))],
-                  his: hisSecond(column),
-                },
-              }
-            : {}),
-        });
+        out.open.push(
+          withRows(
+            {
+              table,
+              reason: 'looks_linked',
+              sharedKey: true,
+              columns: [column],
+              rows: twice.length,
+              ...(hisSecond(column).length > 0 && riddles.includes(column) && !saysNumbering(column)
+                ? {
+                    numbering: {
+                      hers: [...new Set(keysFor(known, column).map((k) => k.column))],
+                      his: hisSecond(column),
+                    },
+                  }
+                : {}),
+            },
+            twice,
+          ),
+        );
       }
     found = found.filter((f) => f.rows.length > 0);
     if (unsure.length > 0 && found.length === 0) return;
@@ -1027,9 +1097,11 @@ export async function lookInPlaces(
         const these = f.rows.filter((x) => theirs.has(x));
         if (these.length === 0) continue;
         f.rows = f.rows.filter((x) => !theirs.has(x));
-        if (saidOf(answers, table, f.column, 'theirs') === 'leave')
-          out.judged.push({ table, columns: [f.column], rows: these.length, theirs: true });
-        else
+        if (saidOf(answers, table, f.column, 'theirs') === 'leave') {
+          const one = { table, columns: [f.column], rows: these.length, theirs: true as const };
+          leftThere.set(one, these);
+          out.judged.push(one);
+        } else
           stay.push({
             column: f.column,
             rows: these,
@@ -1057,6 +1129,7 @@ export async function lookInPlaces(
             ? { both: stay.filter((x) => x.both).map((x) => x.column) }
             : {}),
         };
+        rowsOfPlace.set(one, [...new Set(stay.flatMap((x) => x.rows))]);
         const said = stay.filter((x) => answerOf(x.column) === 'not_hers');
         if (said.length > 0)
           untouched.set(
@@ -1094,6 +1167,7 @@ export async function lookInPlaces(
       // Rows of other customers among them stay whatever is answered, so they are named apart.
       const usedBy: { table: string; rows: number; guessed?: string[] }[] = [];
       const below: { table: string; rows: number }[] = [];
+      const belowRows = new Map<string, readonly RowId[]>();
       const lower = new Map(
         [...under].map(([t, list]) => [
           t,
@@ -1126,11 +1200,15 @@ export async function lookInPlaces(
                 `${ids.among(t, rows, params)} AND ${condition}`,
                 params,
               );
-        const his = rows.filter((r) => walled.has(r) || others.get(t)?.has(r) === true).length;
+        const hers = rows.filter((r) => !walled.has(r) && others.get(t)?.has(r) !== true);
+        const his = rows.length - hers.length;
         const guessed = his > 0 ? hisByGuess(catalog, config, t) : [];
         if (his > 0)
           usedBy.push({ table: t, rows: his, ...(guessed.length > 0 ? { guessed } : {}) });
-        if (rows.length > his) below.push({ table: t, rows: rows.length - his });
+        if (hers.length > 0) {
+          below.push({ table: t, rows: hers.length });
+          belowRows.set(t, hers);
+        }
       }
       const written = left.reduce((n, l) => n + l.alike, 0);
       // Which column of hers these rows were compared with, and whose number the value is as well.
@@ -1238,6 +1316,7 @@ export async function lookInPlaces(
         ...(written > 0 ? { written } : {}),
       };
       rowsOfPlace.set(one, [...these]);
+      if (belowRows.size > 0) goAlong.set(one, belowRows);
       out.open.push(one);
     }
   };
@@ -1326,6 +1405,8 @@ export async function withBelow(
   pii: readonly PiiColumn[],
   /** Tables this role may not read, by the table they have a foreign key to: `unreadKeys`. */
   unread?: ReadonlyMap<string, readonly string[]>,
+  /** See `staysIn`. */
+  stays?: ReadonlyMap<string, ReadonlySet<RowId>>,
 ): Promise<{
   go: HersHere[];
   held: HersHere[];
@@ -1385,7 +1466,11 @@ export async function withBelow(
       config.tables[table]?.exclude === true;
     const stuck = new Set(
       rows.filter(
-        (r) => whole || own.get(table)?.has(r) === true || others.get(table)?.has(r) === true,
+        (r) =>
+          whole ||
+          own.get(table)?.has(r) === true ||
+          others.get(table)?.has(r) === true ||
+          stays?.get(table)?.has(r) === true,
       ),
     );
     const condition = whole ? undefined : hisOwn(catalog, config, table);

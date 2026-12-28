@@ -29,7 +29,9 @@ import {
   notHersIn,
   placeInto,
   placeSteps,
+  countBelow,
   rowsOfPlace,
+  staysIn,
   withAbove,
   withBelow,
   type HersHere,
@@ -303,8 +305,6 @@ async function guardBelow(
   ids: RowIds,
   mine: { go: HersHere[]; cuts: PlaceCut[] },
   guarded: Guarded,
-  /** Rows a person called not hers: they stay, and with them what they hang below. */
-  notHers: ReadonlyMap<string, ReadonlySet<RowId>>,
   subject: string,
 ): Promise<void> {
   const direct = new Map(guarded.hers.map((h) => [h.table, new Set(h.rows)]));
@@ -318,17 +318,9 @@ async function guardBelow(
     );
     if (stay.size > 0) start.set(table, stay);
   }
-  const said = new Map<string, Set<RowId>>();
-  for (const { table, rows } of mine.go) {
-    const these = rows.filter((r) => notHers.get(table)?.has(r));
-    if (these.length > 0) said.set(table, new Set(these));
-  }
-  if (start.size + said.size === 0) return;
+  if (start.size === 0) return;
   const all = new Map(mine.go.map((g) => [g.table, new Set(g.rows)]));
-  const first = new Map(start);
-  for (const [table, rows] of said)
-    first.set(table, new Set([...(first.get(table) ?? []), ...rows]));
-  const held = await withAbove(client, catalog, ids, first, all);
+  const held = await withAbove(client, catalog, ids, start, all);
   const rest = mine.go.map(({ table, rows }) => ({
     table,
     rows: rows.filter((r) => held.get(table)?.has(r) !== true),
@@ -351,10 +343,7 @@ async function guardBelow(
         rows: with_,
         of: all.get(table)?.size ?? with_,
       });
-    // What a person called not hers is said among the judged places.
-    const above = [...rows].filter(
-      (r) => start.get(table)?.has(r) !== true && said.get(table)?.has(r) !== true,
-    ).length;
+    const above = rows.size - with_;
     if (above > 0)
       guarded.open.push({
         table,
@@ -1866,6 +1855,7 @@ export class PostgresConnector implements Connector {
           return work(left);
         }
         uncovered = places.open;
+        await countBelow(client, catalog, ids, places);
         const guarded = await guardOthers(
           client,
           catalog,
@@ -1888,8 +1878,9 @@ export class PostgresConnector implements Connector {
           subject,
           [...this.piiByTable(catalog).byTable.values()].flat(),
           unread,
+          staysIn(places),
         );
-        await guardBelow(client, catalog, config, ids, mine, guarded, left, subject);
+        await guardBelow(client, catalog, config, ids, mine, guarded, subject);
         for (const one of guarded.open) uncovered.push(one);
         for (const u of uncovered) {
           if (u.rows !== undefined || u.reason !== 'looks_linked') continue;
