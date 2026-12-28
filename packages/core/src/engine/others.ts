@@ -15,7 +15,7 @@ import { EVIDENCE, LABEL, type PiiColumn } from './pii.js';
 import { nobodysOwn, otherExists } from './walls.js';
 import { ROW, type RowId, type RowIds } from './row-plan.js';
 import { q } from './sql.js';
-import { keysWithoutLink, settledUnrelated } from './unclear-rows.js';
+import { keysWithoutLink, settledUnrelated, isVersionNote } from './unclear-rows.js';
 import type { Unsigned } from './unnamed.js';
 
 const PEOPLE =
@@ -260,7 +260,9 @@ export async function rowsOfOthers(
    */
   nobodyIsSomebody?: ReadonlySet<string>,
 ): Promise<RowsOfOthers> {
-  const passed = (t: string, c: string): boolean => !typists && typedIn(catalog, config, own, t, c);
+  const passed = (t: string, c: string): boolean =>
+    (!typists && typedIn(catalog, config, own, t, c)) ||
+    c.split('+').some((x) => isVersionNote(catalog, config, t, x));
   const foreignKeys = catalog.foreignKeys.filter((fk) => !passed(fk.table, keyName(fk)));
   const sql = sqlOf(catalog);
   const where = (table: string): string => tableAt(catalog, table);

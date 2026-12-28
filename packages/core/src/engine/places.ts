@@ -35,10 +35,13 @@ import { ROW, RowIds, type RowId } from './row-plan.js';
 import { inTime, limited } from './short-reads.js';
 import { q, qt } from './sql.js';
 import type { PlannedStep } from './statements.js';
-import { keysWithoutLink, settledUnrelated } from './unclear-rows.js';
+import { isVersionNote, isVersions, keysWithoutLink, settledUnrelated } from './unclear-rows.js';
 import { noGuesses, type Guesses } from './unnamed.js';
 import { hisByGuess, hisOwn, nobodysOwn } from './walls.js';
 import type { DeleteOptions, DeleteResult, UncoveredTable } from './types.js';
+
+/** The rows behind a named place, for whoever has to look into them. Never in a result. */
+export const rowsOfPlace = new WeakMap<UncoveredTable, readonly RowId[]>();
 
 export interface HersHere {
   table: string;
@@ -369,7 +372,7 @@ export async function nobodyBelow(
             );
             contactOfOther = Number(r.rows[0]?.n ?? 0);
           }
-          out.open.push({
+          const one: UncoveredTable = {
             table,
             reason: 'looks_linked',
             columns: [column],
@@ -380,7 +383,9 @@ export async function nobodyBelow(
               ...(savedCopy.length > 0 ? { savedCopy } : {}),
               ...(contactOfOther > 0 ? { contactOfOther } : {}),
             },
-          });
+          };
+          rowsOfPlace.set(one, rows);
+          out.open.push(one);
         }
       }
     }
@@ -616,8 +621,8 @@ export async function lookInPlaces(
             found.hers.push({ table, rows: list });
           else if (said === 'not_hers')
             found.judged.push({ table, columns: [column], rows: list.length });
-          else
-            found.open.push({
+          else {
+            const one: UncoveredTable = {
               table,
               reason: 'looks_linked',
               columns: [column],
@@ -631,7 +636,10 @@ export async function lookInPlaces(
                   ? { short: true as const }
                   : {}),
               },
-            });
+            };
+            rowsOfPlace.set(one, list);
+            found.open.push(one);
+          }
         }
       }
     }
@@ -749,7 +757,10 @@ export async function lookInPlaces(
         (c) =>
           ((namesSomebody(c, person) &&
             !namesOtherTable(catalog, c, person) &&
-            !namesOwnRow(catalog, table, c, person)) ||
+            !namesOwnRow(catalog, table, c, person) &&
+            !isVersionNote(catalog, config, table, c)) ||
+            // Versions of the card of a person carry her key under its own name.
+            (c === key && isVersions(catalog, config, table)) ||
             catalog.unclear?.some(
               (k) => k.table === table && k.column === c && k.refTable === person,
             ) === true) &&
@@ -1139,7 +1150,7 @@ export async function lookInPlaces(
           );
           if (r.rows[0]?.t === 'true') unnamed.push(c);
         }
-      out.open.push({
+      const one: UncoveredTable = {
         ...place,
         ...(unnamed.length > 0 ? { unnamed } : {}),
         ...(alsoHis.length > 0 || from.some((c) => c !== key)
@@ -1182,7 +1193,9 @@ export async function lookInPlaces(
         ...(below.length > 0 ? { below } : {}),
         ...(usedBy.length > 0 ? { usedBy } : {}),
         ...(written > 0 ? { written } : {}),
-      });
+      };
+      rowsOfPlace.set(one, [...these]);
+      out.open.push(one);
     }
   };
   for (const place of listed) {
@@ -1213,7 +1226,7 @@ export async function lookInPlaces(
  * These rows and every row among `within` that one of them points at, over any number of links: the rows
  * that cannot go while these stay.
  */
-async function withAbove(
+export async function withAbove(
   client: pg.Client,
   catalog: Catalog,
   ids: RowIds,

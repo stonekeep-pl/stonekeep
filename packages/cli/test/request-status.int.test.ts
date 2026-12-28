@@ -20,6 +20,10 @@ import { needsPlan, planned } from './planned.js';
 import { EXIT_NOT_CLOSABLE, EXIT_PARTIAL } from '../src/engine-commands.js';
 import { notCarriedOut } from './carried-out.js';
 
+/** The program is done, with texts beside it that nobody read: the fixture has notes (`last-word`). */
+const CLOSES =
+  /Wniosek: Program nie ma już nic do zrobienia\. Zanim zamkniesz wniosek, sprawdź jeszcze to, co niżej\n {2}Zanim zamkniesz, przejrzyj teksty/;
+
 // Przelewy24 is a local fake: it says nothing about how the real provider behaves.
 const server = setupServer(
   http.get('https://sandbox.przelewy24.pl/api/v1/testAccess', () =>
@@ -125,7 +129,7 @@ describe('stonekeep delete: request status', () => {
       '--apply',
       '--require-closable',
     ]);
-    expect(closed.stdout).toContain('Wniosek można zamknąć');
+    expect(closed.stdout).toMatch(CLOSES);
     expect(closed.stdout).toContain('ROPA: faktury');
     expect(closed.code).toBe(0);
   });
@@ -145,7 +149,7 @@ describe('stonekeep delete: request status', () => {
       ];
       const r = await run(APPROVAL, argv);
       expect(r.code).toBe(EXIT_NOT_CLOSABLE);
-      expect(r.stdout).not.toContain('Wniosek można zamknąć');
+      expect(r.stdout).not.toMatch(/Wniosek można zamknąć|Program nie ma już nic/);
       expect(r.stdout).toContain('Wniosek: Wniosku nie można jeszcze zamknąć');
       expect(r.stdout).toContain('MongoDB: w tym folderze jest stonekeep.mongo.yaml');
       // not closable by decision: the reading was checked on a server, and there is no deletion
@@ -313,7 +317,7 @@ confirmations:
     const today = dateInZone(new Date().toISOString());
     const done = await status('--decisions', decisions(APPROVAL + p24Done(id, today)));
     expect(done.code).toBe(0);
-    expect(done.stdout).toContain('Wniosek można zamknąć');
+    expect(done.stdout).toMatch(CLOSES);
     expect(done.stdout).toContain(`potwierdzono: korespondencja DSR-1 (administrator, ${today})`);
 
     // A confirmation of another request, or from before this run, closes nothing.

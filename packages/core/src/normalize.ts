@@ -118,3 +118,7 @@ export function coarseType(rawType: string | undefined): CoarseType {
   if (/char|text|string|uuid|citext|enum|clob|inet|cidr/.test(t)) return 'string';
   return 'unknown';
 }
+
+/** Columns called like a text that may speak of somebody by name. For a normalized name. */
+export const FREE_TEXT =
+  /(?:body|tresc|text|tekst|note|notat|uwag|opis|descr|comment|koment|message|wiadomo|content|remark)/;

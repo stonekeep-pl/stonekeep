@@ -415,6 +415,8 @@ export interface HerValues {
   watched: Hers | undefined;
   /** Columns of her rows with more values than were looked for. */
   left: { table: string; column: string; more: number }[];
+  /** The shop's own addresses found in her rows (`shared` without `own`): e-mails, and the end of phones. */
+  shop: ReadonlySet<string>;
   /**
    * Values in her rows that several other people have too: the shop's own. Not looked for. `own`: a value of her
    * own row that another person has too.
@@ -554,7 +556,7 @@ export const namesOtherPerson = (column: string): boolean =>
  * in her address book are those of other people. Once they counted as hers, and the answer "hers" about a
  * table with such a phone deleted the rows of somebody else.
  */
-const isPersonRow = (catalog: Catalog, table: string, owner: readonly string[]): boolean => {
+export const isPersonRow = (catalog: Catalog, table: string, owner: readonly string[]): boolean => {
   const info = catalog.tables.get(table);
   return [info?.primaryKey ?? [], ...(info?.unique ?? [])].some(
     (key) => key.length > 0 && key.every((c) => owner.includes(c)),
@@ -620,6 +622,7 @@ async function hersAmong(
 ): Promise<{
   patterns: Patterns;
   maybe: Patterns;
+  shop: Set<string>;
   left: HerValues['left'];
   shared: HerValues['shared'];
 }> {
@@ -631,6 +634,7 @@ async function hersAmong(
   const maybe: Patterns = new Map();
   const left: HerValues['left'] = [];
   const shared: HerValues['shared'] = [];
+  const shops = new Set<string>();
   // What is certainly hers first: the same value in her address book is hers then, too.
   const groups = [true, false].flatMap((her) =>
     [...new Set(written.filter((w) => w.her === her).map((w) => w.table))].map((table) => ({
@@ -671,6 +675,9 @@ async function hersAmong(
         if (known.has(n)) continue;
         if (shop.has(named({ column, kind }, n))) {
           many++;
+          shops.add(
+            kind === 'mail' ? value.trim().toLowerCase() : digitsIn(withoutDesk(value)).slice(-9),
+          );
           continue;
         }
         const pattern = patternOf(kind, value, letters);
@@ -694,7 +701,7 @@ async function hersAmong(
       if (many > 0) shared.push({ table, column, values: many });
     }
   }
-  return { patterns, maybe, left, shared };
+  return { patterns, maybe, shop: shops, left, shared };
 }
 
 /**
@@ -916,6 +923,7 @@ export async function herPattern(
       },
       watched: hers(new Map([...patterns, ...maybe])),
       left: more.left,
+      shop: more.shop,
       shared: [...theirs, ...grouped, ...more.shared],
       checked,
       phones,
@@ -932,6 +940,7 @@ export async function herPattern(
     common: undefined,
     watched: hers(all),
     left: [],
+    shop: new Set(),
     shared: [],
     checked: new Map(),
     phones: [],

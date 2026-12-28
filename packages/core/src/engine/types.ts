@@ -239,7 +239,8 @@ export interface UncoveredTable {
    * row of hers and may be somebody else's; `same_value`, a value of hers that another person has too, in rows
    * that are not his; `same_name`, her whole name, not in the row of a namesake; `in_list`, her number in
    * a list of numbers of people; `set_aside`, her number in a column that `notPerson` puts aside, in a row where
-   * the column beside it says that the number is of a person (`autor_typ`).
+   * the column beside it says that the number is of a person (`autor_typ`); `others_too`, rows that an answer
+   * called hers and that also hold the e-mail or the phone of somebody else: they stay, `of` says out of how many.
    */
   why?:
     | 'time'
@@ -255,12 +256,17 @@ export interface UncoveredTable {
     | 'same_value'
     | 'same_name'
     | 'in_list'
-    | 'set_aside';
+    | 'set_aside'
+    | 'others_too';
   /** For `foreign`: it reads a file of the server or what a program prints there. */
   file?: true;
   /** For `foreign`: where the table leads, for a statement about it. */
   source?: string;
   more?: number;
+  /** For `others_too`: how many rows the answer was about. */
+  of?: number;
+  /** Of `rows`: those that also hold the e-mail or the phone of somebody else. No answer deletes them. */
+  withOthers?: number;
   /** Of `columns`: those with a value that points at her alone, also inside a longer text. */
   values?: string[];
   /**
@@ -793,6 +799,8 @@ export interface DeleteResult {
   lists?: string[];
   /** Tables that only a name spoke for, and that have no row: there is nothing to look at. */
   empty?: string[];
+  /** Tables with a column of texts and without a row: nobody has to read them for a name. */
+  vacant?: string[];
   /** All columns of the tables under `uncovered`, for a decision about them (`unrelatedTables`). */
   layout?: Record<string, string[]>;
   /**

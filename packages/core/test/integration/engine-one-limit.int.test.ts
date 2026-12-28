@@ -100,7 +100,9 @@ it('what is left is all that the next query gets', async () => {
   const at = sent.findIndex((s) => FIRST.test(s.text));
   const after = sent
     .slice(at + 1)
-    .filter((s) => /FROM "(?:crm|public)"\."\w*(?:wpisy|newsletter)"/.test(s.text));
+    .filter((s) => /FROM "(?:crm|public)"\."\w*(?:wpisy|newsletter)"/.test(s.text))
+    // The guard comes after the search and reads the rows that were found by their key.
+    .filter((s) => !/ AS k, [^]* AS c0/.test(s.text));
   // The scan of the two other tables here, the rows of two places, and the other schema.
   expect(after.length).toBeGreaterThanOrEqual(5);
   for (const s of after) expect([s.text, s.limit <= 5_000]).toEqual([s.text, true]);

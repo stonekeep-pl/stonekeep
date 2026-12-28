@@ -287,7 +287,9 @@ function collect(flags: Flags, io: Io): { files: Files; says: string[] } {
         ? `Kod planu: ${plan}. Panel zamknie wniosek tylko wtedy, gdy zatwierdzono w nim ten kod.`
         : 'W raporcie nie ma kodu planu, więc panel nie zamknie wniosku.',
       status['decision'] === 'closable' && run['dryRun'] === false
-        ? 'Według oceny usunięcie można zamknąć.'
+        ? status['beforeClosing'] === undefined
+          ? 'Według oceny usunięcie można zamknąć.'
+          : 'Program nie ma już nic do zrobienia. Zanim zamkniesz wniosek, przejrzyj miejsca, które wymienia request-status.'
         : 'Według oceny usunięcia nie można jeszcze zamknąć. Panel pokaże, czego brakuje.',
       `Raport sprawy, suma manifestu SHA-256: ${sha256(manifest)}`,
       typeof sum === 'string'
@@ -328,6 +330,7 @@ function assessedFrom(files: Files, projectDir: string): void {
     'resources',
     'nextActions',
     'problems',
+    'beforeClosing',
   ];
   /** A step is done when the resource it settles says the same. */
   const confirmed = (list: Json[]): string[] => [

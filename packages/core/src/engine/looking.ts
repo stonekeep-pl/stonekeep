@@ -10,6 +10,7 @@
  * what was there when it was looked for. What IS decided from the search is read again inside: rows a
  * person called hers are deleted only if her value is still in them, and changed tables stop the run.
  */
+import { FREE_TEXT, normalizeName } from '../normalize.js';
 import type pg from 'pg';
 import { accountFor, type LookedAt } from './account.js';
 import type { Catalog } from './catalog.js';
@@ -59,6 +60,8 @@ export interface Looked {
   looked: LookedAt[];
   /** Tables without a row: nothing is asked about them, and they are named. */
   empty: string[];
+  /** Tables with a column of texts and without a row: nobody has to read them for her name. */
+  vacant: string[];
   /** When the first table was about to be read. Rows written later are not in here. */
   at: string;
   /** What is left of `searchTimeoutMs`, in ms: a second look of the same run gets no more than that. */
@@ -333,6 +336,14 @@ export async function lookEverywhere(
         : t,
     ),
     empty,
+    vacant: await emptyOf(
+      client,
+      w,
+      [...w.catalog.tables.values()]
+        .filter((t) => t.columns.some((c) => FREE_TEXT.test(normalizeName(c.name))))
+        .map((t) => t.name),
+      end,
+    ),
     at,
     left,
   };

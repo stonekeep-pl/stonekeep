@@ -93,6 +93,18 @@ that npm has on the disk, so name the version: `npx @stonekeep/cli@0.10.0`.
 - What the config puts aside (`owner: []`, `notPerson`) stands in every plan and report.
 - An anonymization that would clear the name of the person behind a kept record asks first.
 
+### From a third trial
+
+- **No answer deletes a row that also holds somebody else's e-mail or phone.** "To jej dane" about a mail to three people
+  deleted it for all three. Such rows are counted in the question, stay, and are named; the rest goes.
+- **The last word is not shorter than the truth.** "Wniosek można zamknąć" stands alone only when no text is left that
+  nobody read for her name and no place that stays because somebody said so. Otherwise the lines below the verdict name
+  them. The exit code stays 0; the JSON has `request.beforeClosing`.
+- Earlier versions of her own card (django-simple-history) are found by her key and no longer called rows of others.
+- `sales`, `sprzedaz`, `transactions`, `payments`, `platnosci`, `wplaty` and their lines are asked about as documents of
+  the books before they are deleted.
+- "Usuwanie w bazie się udało: N wierszy" counts changed rows, without the kept ones.
+
 ### Grave data to a new recipient stop a change
 
 Without a decision of the client about new recipients, `pr` and `wydanie` stop a

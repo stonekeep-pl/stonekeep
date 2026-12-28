@@ -15,7 +15,8 @@ import {
 import {
   confirmedPl,
   describeStatePl,
-  DECISION_PL,
+  beforeClosingPl,
+  decisionPl,
   createProjectRegistry,
   describeNextActionPl,
   groupNextActions,
@@ -94,7 +95,8 @@ export function printRequestAssessment(
     io.stdout('To jest sam plan. Dziś nic więcej nie trzeba robić.\n');
     return;
   }
-  io.stdout(`Wniosek: ${DECISION_PL[r.decision]}\n`);
+  io.stdout(`Wniosek: ${decisionPl(r)}\n`);
+  for (const line of beforeClosingPl(r.beforeClosing)) io.stdout(`  ${line}\n`);
   // Nobody has this key: no table holds anything of that person, so no table has a state or a duty.
   const resources =
     run.nobody === true ? r.resources.filter((c) => c.resource === '*') : r.resources;

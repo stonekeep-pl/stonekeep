@@ -8,7 +8,7 @@
  * Everything here carries identifiers and counts only, never personal data.
  */
 import { createHash } from 'node:crypto';
-import { PILOT, dateInZone, instantInTimeZone } from '@stonekeep/core';
+import { FREE_TEXT, PILOT, dateInZone, instantInTimeZone, normalizeName } from '@stonekeep/core';
 import type { DeleteResult } from '@stonekeep/core/engine';
 import { z } from 'zod';
 
@@ -428,6 +428,68 @@ export interface RequestAssessment {
   nextActions: NextAction[];
   /** Why a saved report cannot be believed. Only set when there is something. */
   problems?: ReportProblem[];
+  /**
+   * What the program cannot say, so a person looks before the request is closed: texts in which nobody looked for
+   * a name, and places where data stay because somebody said so. `decision` and the exit code do not wait for it.
+   */
+  beforeClosing?: BeforeClosing;
+}
+
+export interface BeforeClosing {
+  /** `table.column` of texts that were searched for her address and phone, never for her name. */
+  texts: string[];
+  /** `leave`: her data stand in the row of somebody else. `not_hers`: a person said that they are not hers. */
+  left: { table: string; columns: string[]; rows: number; because: 'leave' | 'not_hers' }[];
+}
+
+/** The same for every text of a result, also of one read from a file. */
+export function textsNotRead(database: unknown): string[] {
+  const seen = z
+    .object({
+      looked: z.array(
+        z.object({
+          table: z.string(),
+          columns: z.array(z.object({ name: z.string(), state: z.string() })),
+        }),
+      ),
+      vacant: z.array(z.string()).optional(),
+    })
+    .safeParse(database);
+  if (!seen.success) return [];
+  const { looked, vacant = [] } = seen.data;
+  return looked
+    .filter((t) => !vacant.includes(t.table))
+    .flatMap((t) =>
+      t.columns
+        .filter((c) => c.state === 'searched' && FREE_TEXT.test(normalizeName(c.name)))
+        .map((c) => `${t.table}.${c.name}`),
+    );
+}
+function beforeClosing(database: unknown): BeforeClosing | undefined {
+  const judged = z
+    .object({
+      subjectFound: z.literal(true),
+      judged: z
+        .array(
+          z.object({
+            table: z.string(),
+            columns: z.array(z.string()),
+            rows: z.number(),
+            theirs: z.boolean().optional(),
+          }),
+        )
+        .optional(),
+    })
+    .safeParse(database);
+  if (!judged.success) return undefined;
+  const texts = textsNotRead(database);
+  const left = (judged.data.judged ?? []).map(({ table, columns, rows, theirs }) => ({
+    table,
+    columns,
+    rows,
+    because: theirs === true ? ('leave' as const) : ('not_hers' as const),
+  }));
+  return texts.length + left.length > 0 ? { texts, left } : undefined;
 }
 
 /**
@@ -687,6 +749,7 @@ function causeOf(
       case 'same_name':
       case 'in_list':
       case 'set_aside':
+      case 'others_too':
         return 'maybe_hers';
       case 'unknown':
         return 'search_failed';
@@ -1047,8 +1110,13 @@ export function assessRequest(
     }
   }
 
+  const looks = simulatedOf(report)
+    ? undefined
+    : report.connectors
+        .map((c) => beforeClosing((c as AssessableConnector | null)?.database))
+        .find((x) => x !== undefined);
   const settled = resources.length > 0 && nextActions.length === 0;
-  const simulated = (report as { dryRun?: unknown }).dryRun === true;
+  const simulated = simulatedOf(report);
   const decision = simulated ? 'simulation' : real && settled ? 'closable' : 'open';
   return {
     version: 1,
@@ -1057,8 +1125,11 @@ export function assessRequest(
     resources,
     nextActions,
     ...(problems.length > 0 ? { problems } : {}),
+    ...(looks ? { beforeClosing: looks } : {}),
   };
 }
+const simulatedOf = (report: AssessableReport): boolean =>
+  (report as { dryRun?: unknown }).dryRun === true;
 
 // ---------------------------------------------------------------------------
 // Polish texts for operators (shared by the CLI and reports)
@@ -1075,6 +1146,34 @@ export const DECISION_PL: Readonly<Record<RequestAssessment['decision'], string>
   open: 'Wniosku nie można jeszcze zamknąć',
   simulation: 'Symulacja: nic nie zostało wykonane, wniosku nie można zamknąć',
 };
+
+/** The verdict, never shorter than the truth: "can be closed" stands alone only when nothing is left to look at. */
+export const decisionPl = (r: Pick<RequestAssessment, 'decision' | 'beforeClosing'>): string =>
+  r.decision === 'closable' && r.beforeClosing !== undefined
+    ? 'Program nie ma już nic do zrobienia. Zanim zamkniesz wniosek, sprawdź jeszcze to, co niżej'
+    : DECISION_PL[r.decision];
+const rowsOf = (n: number): string => {
+  const few = n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14);
+  return `${n} ${n === 1 ? 'wiersz' : few ? 'wiersze' : 'wierszy'}`;
+};
+/** The lines under the verdict. Every place by its name; of the texts as many as somebody reads. */
+export function beforeClosingPl(b: BeforeClosing | undefined): string[] {
+  if (b === undefined) return [];
+  const more = b.texts.length - 15;
+  return [
+    ...(b.texts.length > 0
+      ? [
+          `Zanim zamkniesz, przejrzyj teksty, w których nikt nie szukał imienia ani nazwiska tej osoby: ${b.texts.slice(0, 15).join(', ')}${more > 0 ? ` i jeszcze ${more} (wszystkie są w raporcie JSON, beforeClosing.texts)` : ''}.`,
+        ]
+      : []),
+    ...b.left.map(({ table, columns, rows, because }) => {
+      const where = `${table}${columns.length > 0 ? ` (${columns.join(', ')})` : ''}: ${rowsOf(rows)}`;
+      return because === 'leave'
+        ? `Dane tej osoby zostały w cudzym zapisie, bo tak ktoś odpowiedział: ${where}. Popraw je ręcznie albo zapisz w sprawie, dlaczego zostają.`
+        : `Został zapis, o którym ktoś powiedział, że to nie dane tej osoby: ${where}. Jeśli nikt do niego nie zajrzał, zajrzyj teraz.`;
+    }),
+  ];
+}
 
 export const COVERAGE_STATE_PL: Readonly<Record<CoverageState, string>> = {
   executed: 'wykonano',

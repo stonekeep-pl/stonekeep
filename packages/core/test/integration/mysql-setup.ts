@@ -68,7 +68,7 @@ const ONLY_POSTGRES: readonly [RegExp, string][] = [
     'asks the catalog of PostgreSQL itself: "every column of every table and view" in mysql-search.int.test.ts',
   ],
   [
-    /^varchar\(80\)\[\]|^her number in an array of numbers/,
+    /^varchar\(80\)\[\]|^her number in an array of numbers|^said before the answer, and kept after it|^an array, shop/,
     'no arrays here: JSON, which stands for them, is searched like any text',
   ],
   [

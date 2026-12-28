@@ -11,7 +11,17 @@ const folder = fileURLToPath(new URL('../src/engine/', import.meta.url));
 
 /** One text for every server. */
 const SHARED = [
-  ...['copy', 'elsewhere', 'hanging', 'her-keys', 'key-names', 'kinds', 'left-out', 'looking'],
+  ...[
+    'copy',
+    'elsewhere',
+    'foreign-contacts',
+    'hanging',
+    'her-keys',
+    'key-names',
+    'kinds',
+    'left-out',
+    'looking',
+  ],
   ...['others', 'ownership', 'pii', 'places', 'statements', 'unclear-rows', 'unnamed', 'walls'],
 ];
 /** Asks PostgreSQL in its own words, and where another server runs, this part is not asked or has its own. */

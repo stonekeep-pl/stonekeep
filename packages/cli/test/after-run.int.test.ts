@@ -76,6 +76,8 @@ async function erase(subject: string, ...more: string[]): Promise<Result & { fil
   const file = `raport-${++seq}.json`;
   return { ...(await run(['delete', '--subject', subject, '--apply', '-o', file, ...more])), file };
 }
+/** The program is done, with texts beside it that nobody read: the fixture has notes and tickets (`last-word`). */
+const CLOSES = /Wniosek: Program nie ma już nic do zrobienia\. Zanim zamkniesz wniosek, sprawdź/;
 interface Saved {
   startedAt: string;
   finishedAt: string;
@@ -93,7 +95,7 @@ describe('an account at a service that no connector of the config handles', () =
     );
     const done = await erase('1', '--require-closable');
     expect(done.code).toBe(4);
-    expect(done.stdout).not.toContain('Wniosek można zamknąć');
+    expect(done.stdout).not.toMatch(CLOSES);
 
     const status = await run(['request-status', done.file]);
     expect(status.code).toBe(4);
@@ -113,7 +115,7 @@ describe('an account at a service that no connector of the config handles', () =
       ]);
     expect((await confirm('postgres:elsewhere:stripe_customer_id')).code).toBe(4);
     const all = await confirm('postgres:elsewhere:auth0_user_id');
-    expect(all.stdout).toContain('Wniosek można zamknąć');
+    expect(all.stdout).toMatch(CLOSES);
     expect(all.code).toBe(0);
   });
 
@@ -126,7 +128,7 @@ describe('an account at a service that no connector of the config handles', () =
     config(approve('invoices'));
     const done = await erase('3', '--require-closable');
     expect(done.stdout).not.toContain('elsewhere:');
-    expect(done.stdout).toContain('Wniosek można zamknąć');
+    expect(done.stdout).toMatch(CLOSES);
     expect(done.code).toBe(0);
   });
 });

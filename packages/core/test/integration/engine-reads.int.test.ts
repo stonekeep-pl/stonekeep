@@ -76,7 +76,10 @@ it('the server is told that few rows are hers, so it may read a large table with
   );
   const { r, sent } = await plan();
   expect(r.uncovered).toContainEqual(expect.objectContaining({ table: 'wpisy', rows: 1 }));
-  const rows = sent.filter((x) => /^SELECT json_build_array[^]*"public"\."wpisy"/.test(x.text));
+  // Not the guard, which reads the rows that were found by their key.
+  const rows = sent.filter(
+    (x) => /^SELECT json_build_array[^]*"public"\."wpisy"/.test(x.text) && !/ AS c0/.test(x.text),
+  );
   expect(rows.length).toBe(1);
   const [{ text, values } = { text: '', values: [] }] = rows;
   const [row] = await sql<Record<string, [{ Plan: { 'Plan Rows': number } }]>>(

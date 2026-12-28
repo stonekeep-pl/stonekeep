@@ -19,7 +19,6 @@ import {
   withBreachAwareness,
   writeFileAtomic,
   dateInZone,
-  normalizeName,
 } from '@stonekeep/core';
 import { CONNECTOR_CONFIG_FILENAME, loadConnectorConfig } from '@stonekeep/core/connector-config';
 import type {
@@ -48,10 +47,11 @@ import type {
   ShownAccount,
   SubjectIdentity,
 } from '@stonekeep/connectors';
-import { searchTime } from '@stonekeep/connectors';
+import { searchTime, textsNotRead } from '@stonekeep/connectors';
 import {
   askDecisions,
   kindsPl,
+  ofRowsPl,
   onlyNamedPl,
   printDecisions,
   concernPl,
@@ -502,6 +502,8 @@ const NOT_SEARCHED: Readonly<Record<NonNullable<UncoveredTable['why']>, string>>
   same_value: 'wartość tej osoby, którą ma też inna osoba',
   same_name: 'imię i nazwisko tej osoby, ale nic nie mówi, czy to ona',
   in_list: 'numer tej osoby na liście numerów, zwykle obok innych osób',
+  others_too:
+    'cudzy adres e-mail albo telefon obok danych tej osoby, więc zostają mimo odpowiedzi „to jej dane”',
   set_aside:
     'wartość tej osoby w kolumnie, którą konfiguracja odkłada na bok (notPerson albo owner: []), choć to może być ona',
 };
@@ -512,6 +514,7 @@ const MAYBE_HERS: ReadonlySet<UncoveredTable['why']> = new Set([
   'same_name',
   'in_list',
   'set_aside',
+  'others_too',
 ]);
 /** What to do with them, once for the whole plan. */
 function printMaybeHers(uncovered: DeleteResult['uncovered'], io: Io, forCopy = false): void {
@@ -605,6 +608,8 @@ const untouchedPl = (u: UncoveredTable, person?: 'goes' | 'gone'): string => {
   if (u.reason !== 'not_searched') return UNTOUCHED[u.reason];
   if (u.file)
     return 'tabela czyta plik albo wynik programu na serwerze bazy (file_fdw): nie szukano tu danych tej osoby';
+  if (u.why === 'others_too')
+    return `może cudze: ${ofRowsPl(u.rows ?? 0, u.of ?? u.rows ?? 0)} też ${NOT_SEARCHED.others_too}`;
   if (MAYBE_HERS.has(u.why)) return `może cudze: ${n}, w nich ${NOT_SEARCHED[u.why ?? 'time']}`;
   return u.why === 'too_many'
     ? `${NOT_SEARCHED.too_many}, ${u.more ?? 0} z nich nie szukano w innych tabelach`
@@ -715,15 +720,9 @@ export function stepRowsPl(s: DeleteResult['steps'][number], people?: string): s
 export const GUESSED_REASON =
   /^(?:Accounting records are usually subject to statutory retention|[Dd]okumenty księgowe zwykle trzeba przechowywać przez okres wymagany prawem)/;
 
-/** Columns that were searched for her e-mail, phone and numbers, and may still speak of her by name. */
-const FREE_TEXT =
-  /(?:body|tresc|text|tekst|note|notat|uwag|opis|descr|comment|koment|message|wiadomo|content|remark)/;
-function notLookedPl(r: Pick<DeleteResult, 'looked'>): string {
-  const all = (r.looked ?? []).flatMap((t) =>
-    t.columns
-      .filter((c) => c.state === 'searched' && FREE_TEXT.test(normalizeName(c.name)))
-      .map((c) => `${t.table}.${c.name}`),
-  );
+/** Texts that were searched for her e-mail, phone and numbers, and may still speak of her by name. */
+function notLookedPl(r: Pick<DeleteResult, 'looked' | 'vacant'>): string {
+  const all = textsNotRead(r);
   const more = all.length - 6;
   return `NIE SZUKANO w tekstach: imienia, nazwiska i adresu.${all.length > 0 ? ` Przejrzyj sam: ${all.slice(0, 6).join(', ')}${more > 0 ? ` i jeszcze ${more}` : ''}.` : ''}`;
 }

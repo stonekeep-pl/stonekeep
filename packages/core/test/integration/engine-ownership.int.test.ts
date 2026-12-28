@@ -105,10 +105,14 @@ describe('rows of other people', () => {
        INSERT INTO orders VALUES (10, 1, 50), (20, 2, 51);`,
     );
     // somebody else's order hangs on one payment: that one stays until a person says otherwise
-    expect((await plan()).decisions?.map((d) => `${d.kind} ${d.table}`)).toEqual([
-      'shared payments',
-    ]);
-    await run('tables: { payments: { sharedRows: { action: delete, reason: test } } }\n');
+    // (a payment is a document of the books, which is asked about first)
+    const asked = async (more?: string) =>
+      (await plan(more)).decisions?.map((d) => `${d.kind} ${d.table}`);
+    expect(await asked()).toEqual(['retention payments']);
+    expect(await asked('tables: { payments: { erase: test } }\n')).toEqual(['shared payments']);
+    await run(
+      'tables: { payments: { erase: test, sharedRows: { action: delete, reason: test } } }\n',
+    );
     expect(await sql(url, 'SELECT * FROM orders')).toEqual([
       { id: 20, user_id: 2, payment_id: null },
     ]);

@@ -42,7 +42,10 @@ function changedRows(
     if (typeof s?.rows !== 'number' || (s.remaining ?? 0) !== 0) return undefined;
     n += s.rows;
   }
-  return n > 0 ? n : undefined;
+  // Kept records are in the steps with all their rows; `totalRows` counts those that were changed.
+  const total: unknown = db.database.totalRows;
+  const changed = typeof total === 'number' ? Math.min(n, total) : n;
+  return changed > 0 ? changed : undefined;
 }
 
 /**

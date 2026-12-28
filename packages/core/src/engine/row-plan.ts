@@ -3,6 +3,7 @@
  * rows have to do with each other, so the plan is made of rows, not of tables: whoever runs it later
  * names every row by its key.
  */
+import { herContacts, isRealKey, withOthersIn, type Contacts } from './foreign-contacts.js';
 import type pg from 'pg';
 import type { Catalog, ForeignKeyInfo } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
@@ -132,7 +133,9 @@ export type StayReason =
   /** Also points at another person. */
   | 'shared'
   /** A row that stays points at it through a key that may not be empty. */
-  | 'needed';
+  | 'needed'
+  /** Hers only by a line of the config, and somebody else's e-mail or phone is in it: `withOthersIn`. */
+  | 'contact';
 export interface Stay {
   reason: StayReason;
   /** `kept`: the kept table. `needed`: `table.column` of the key. `shared`: the other key. */
@@ -282,6 +285,33 @@ export async function planRows(
         )
           stay.get(table)?.set(r, { reason: 'shared', by });
 
+  // Rows that no real key gives to her, straight or over the rows above them: only somebody's word does.
+  if (erases) {
+    const real = new Map<string, Set<RowId>>([[person, own.get(person) ?? new Set<RowId>()]]);
+    for (let grown = true; grown;) {
+      grown = false;
+      for (const { fk, pairs } of links)
+        if (isRealKey(config, fk))
+          for (const [c, p] of pairs) {
+            if (real.get(fk.refTable)?.has(p) !== true || own.get(fk.table)?.has(c) !== true)
+              continue;
+            if (real.get(fk.table)?.has(c) === true) continue;
+            real.set(fk.table, (real.get(fk.table) ?? new Set<RowId>()).add(c));
+            grown = true;
+          }
+    }
+    let hers: Contacts | undefined;
+    for (const table of active) {
+      const said = [...(own.get(table) ?? [])].filter(
+        (r) => real.get(table)?.has(r) !== true && stay.get(table)?.has(r) !== true,
+      );
+      if (table === person || said.length === 0) continue;
+      hers ??= await herContacts(client, catalog, config, ids, own, subject);
+      for (const r of await withOthersIn(client, catalog, config, ids, table, said, hers))
+        stay.get(table)?.set(r, { reason: 'contact', by: '' });
+    }
+  }
+
   const goes = (table: string, r: RowId): boolean =>
     erases && own.get(table)?.has(r) === true && stay.get(table)?.has(r) === false;
   /** What a link may be overwritten with, or undefined when it has to stay. */
@@ -326,7 +356,7 @@ export async function planRows(
           mine &&
           own.get(fk.table)?.has(c) === true &&
           !mine.has(c) &&
-          (above?.reason === 'kept' || above?.reason === 'shared')
+          (above?.reason === 'kept' || above?.reason === 'shared' || above?.reason === 'contact')
         ) {
           mine.set(c, { reason: above.reason, by: above.by });
           changed = true;

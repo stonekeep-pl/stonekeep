@@ -24,7 +24,17 @@ import { withoutUnclearKeys } from './kinds.js';
 import { andBelow, holdsPeople, listsToName, usedLists } from './others.js';
 import { askOwnership, outgrownAnswers, askRetention } from './ownership.js';
 import { passwordMark } from './password-key.js';
-import { emptyStep, placeInto, placeSteps, withBelow } from './places.js';
+import {
+  emptyStep,
+  placeInto,
+  placeSteps,
+  rowsOfPlace,
+  withAbove,
+  withBelow,
+  type HersHere,
+  type PlaceCut,
+} from './places.js';
+import { herContacts, withOthersIn, type Contacts } from './foreign-contacts.js';
 import {
   goingRows,
   planRows,
@@ -229,6 +239,111 @@ function recordPerson(
   return records.length === 0
     ? []
     : [{ kind: 'record_person', table: person, columns, records, rows: step.rows.length }];
+}
+
+interface Guarded {
+  hers: HersHere[];
+  /** What stays although somebody called it hers. */
+  open: UncoveredTable[];
+  known?: Contacts;
+  shop: Contacts;
+}
+/**
+ * One guard for every answer: a row that also holds the e-mail or the phone of somebody else is not deleted as
+ * hers. Before an answer the place says how many such rows it has.
+ */
+async function guardOthers(
+  client: pg.Client,
+  catalog: Catalog,
+  config: ConnectorConfig,
+  ids: RowIds,
+  places: { hers: readonly HersHere[]; open: UncoveredTable[] },
+  own: ReadonlyMap<string, ReadonlySet<RowId>>,
+  subject: string,
+  shop: Contacts,
+): Promise<Guarded> {
+  const asked = places.open.filter(
+    (u) => rowsOfPlace.has(u) && !u.theirs && !u.people && !u.sharedKey && !u.kinds?.length,
+  );
+  if (asked.length + places.hers.length === 0) return { hers: [], open: [], shop };
+  const known = await herContacts(client, catalog, config, ids, own, subject);
+  const look = (table: string, rows: readonly RowId[]): Promise<Set<RowId>> =>
+    withOthersIn(client, catalog, config, ids, table, rows, known, shop);
+  for (const u of asked) {
+    const n = (await look(u.table, rowsOfPlace.get(u) ?? [])).size;
+    if (n > 0) u.withOthers = n;
+  }
+  const said = new Map<string, Set<RowId>>();
+  for (const { table, rows } of places.hers)
+    said.set(table, new Set([...(said.get(table) ?? []), ...rows]));
+  const out: Guarded = { hers: [], open: [], known, shop };
+  for (const [table, rows] of said) {
+    const stay = await look(table, [...rows]);
+    const go = [...rows].filter((r) => !stay.has(r));
+    if (go.length > 0) out.hers.push({ table, rows: go });
+    if (stay.size > 0)
+      out.open.push({
+        table,
+        reason: 'not_searched',
+        why: 'others_too',
+        rows: stay.size,
+        of: rows.size,
+      });
+  }
+  return out;
+}
+/** The same for the rows that would go with them, and then for the rows those need. */
+async function guardBelow(
+  client: pg.Client,
+  catalog: Catalog,
+  config: ConnectorConfig,
+  ids: RowIds,
+  mine: { go: HersHere[]; cuts: PlaceCut[] },
+  guarded: Guarded,
+): Promise<void> {
+  const direct = new Map(guarded.hers.map((h) => [h.table, new Set(h.rows)]));
+  const start = new Map<string, Set<RowId>>();
+  for (const { table, rows } of mine.go) {
+    const lower = rows.filter((r) => direct.get(table)?.has(r) !== true);
+    if (lower.length === 0 || guarded.known === undefined) continue;
+    const stay = await withOthersIn(
+      ...([client, catalog, config, ids, table, lower, guarded.known, guarded.shop] as const),
+    );
+    if (stay.size > 0) start.set(table, stay);
+  }
+  if (start.size === 0) return;
+  const all = new Map(mine.go.map((g) => [g.table, new Set(g.rows)]));
+  const held = await withAbove(client, catalog, ids, start, all);
+  const rest = mine.go.map(({ table, rows }) => ({
+    table,
+    rows: rows.filter((r) => held.get(table)?.has(r) !== true),
+  }));
+  mine.go.splice(0, mine.go.length, ...rest.filter((g) => g.rows.length > 0));
+  mine.cuts.splice(
+    0,
+    mine.cuts.length,
+    ...mine.cuts
+      .map((c) => ({ ...c, rows: c.rows.filter((r) => held.get(c.table)?.has(r) !== true) }))
+      .filter((c) => c.rows.length > 0),
+  );
+  for (const [table, rows] of held) {
+    const with_ = start.get(table)?.size ?? 0;
+    if (with_ > 0)
+      guarded.open.push({
+        table,
+        reason: 'not_searched',
+        why: 'others_too',
+        rows: with_,
+        of: all.get(table)?.size ?? with_,
+      });
+    if (rows.size > with_)
+      guarded.open.push({
+        table,
+        reason: 'looks_linked',
+        rows: rows.size - with_,
+        heldBelow: true,
+      });
+  }
 }
 
 /** Every column of the place holds her key, which an anonymization leaves. Unsure is no. */
@@ -1640,6 +1755,15 @@ export class PostgresConnector implements Connector {
           const [kept, shared, needs] = [by('kept'), by('shared'), by('needed')];
           if (kept[0] !== undefined)
             uncovered.push({ table, reason: 'kept_with_parent', parent: kept[0] });
+          const contact = [...list.values()].filter((s) => s.reason === 'contact').length;
+          if (contact > 0)
+            uncovered.push({
+              table,
+              reason: 'not_searched',
+              why: 'others_too',
+              rows: contact,
+              of: rows.own.get(table)?.size ?? contact,
+            });
           if (shared.length > 0)
             uncovered.push({
               table,
@@ -1698,12 +1822,22 @@ export class PostgresConnector implements Connector {
         const looked = await takeOver(client, what, before);
         const places = { ...looked.places, open: [...looked.places.open] };
         uncovered = places.open;
+        const guarded = await guardOthers(
+          client,
+          catalog,
+          config,
+          ids,
+          places,
+          rows.own,
+          subject,
+          looked.guesses.shop,
+        );
         const mine = await withBelow(
           client,
           catalog,
           config,
           ids,
-          places.hers,
+          guarded.hers,
           rows.own,
           // An anonymization deletes no row of the plan, so every one of them still needs what it points at.
           mode === 'delete' ? going : new Map<string, RowId[]>(),
@@ -1711,6 +1845,8 @@ export class PostgresConnector implements Connector {
           [...this.piiByTable(catalog).byTable.values()].flat(),
           unread,
         );
+        await guardBelow(client, catalog, config, ids, mine, guarded);
+        for (const one of guarded.open) uncovered.push(one);
         // Her number in a row of hers that has to stay. Once her own row is gone no run finds such a row
         // again, so the number goes now, as the link of a row that the plan keeps does.
         const emptied: PlannedStep[] = [];
@@ -2102,6 +2238,7 @@ export class PostgresConnector implements Connector {
           ...(looked.guesses.chance.length > 0 ? { byChance: looked.guesses.chance } : {}),
           ...(lists.length > 0 ? { lists } : {}),
           ...(looked.empty.length > 0 ? { empty: looked.empty } : {}),
+          ...(looked.vacant.length > 0 ? { vacant: looked.vacant } : {}),
           ...(dryRun && uncovered.length > 0
             ? {
                 layout: Object.fromEntries(

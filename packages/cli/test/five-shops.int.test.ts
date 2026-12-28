@@ -244,9 +244,13 @@ describe.each(Object.entries(SHOPS))('%s', (_name, shop) => {
       // her row is there, so no line may say that nothing was found
       expect(out).not.toMatch(new RegExp(`${shop.people} +sprawdzono, brak danych`));
       const cleared = await run('--mode', 'anonymize');
-      // the same rule there: a word is no answer to its questions
-      expect(cleared).toBe(out.includes('Przerwano.') ? 5 : 0);
-      if (cleared !== 0) expect(['tak', 'nie', '3']).toContain(answer);
+      // A word is no answer to its questions; and whoever answers "nie wiem" about a place is told that the
+      // cleaning waits, because nothing would find the place after it.
+      const waits = out.includes('czyszczenie nie ruszy, dopóki tego nie rozstrzygniesz');
+      expect(cleared).toBe(out.includes('Przerwano.') || (waits && answer !== '2') ? 5 : 0);
+      if (cleared !== 0 && !waits) expect(['tak', 'nie', '3']).toContain(answer);
+      // Her card is as it was, so the same command with an answer still finds everything.
+      if (cleared !== 0) expect(await left(shop.people, 'id = 1')).toBe(1);
     }
   });
 });

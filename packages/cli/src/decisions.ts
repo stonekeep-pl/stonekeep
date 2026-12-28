@@ -142,6 +142,7 @@ const unseen = (uncovered: readonly UncoveredTable[]): UncoveredTable[] =>
       u.why !== 'same_name' &&
       u.why !== 'in_list' &&
       u.why !== 'set_aside' &&
+      u.why !== 'others_too' &&
       // The program should have looked there. Nobody may be offered to end the search of such a column.
       u.why !== 'unknown',
   );
@@ -361,6 +362,14 @@ const withBelow = (d: CopyDecision): string =>
 const COPY_WHY =
   'Kopia dla jednej osoby może naruszyć prawa innej, a bez tych wierszy będzie węższa. Decyduje administrator danych. Program nie udziela porady prawnej.';
 
+/** "1 z 2 wierszy zawiera", "2 z 3 wierszy zawierają". */
+export const ofRowsPl = (n: number, of: number): string =>
+  `${n} z ${of} ${of === 1 ? 'wiersza' : 'wierszy'} ${/wiersze$/.test(rowsPl(n)) ? 'zawierają' : 'zawiera'}`;
+/** Said before anybody answers: the answer "hers" never takes the mail of three people. */
+const withOthersPl = (u: UncoveredTable): string =>
+  u.withOthers
+    ? ` UWAGA: ${ofRowsPl(u.withOthers, u.rows ?? 0)} też cudzy adres e-mail albo telefon. Tych nie usunę, cokolwiek odpowiesz: usuń z nich ręcznie tylko dane tej osoby.`
+    : '';
 /** A medical file that no longer says whose it is. */
 const namelessPl = (d: Nameless): string =>
   `${d.table}: czyszczenie usunie dane, które mówią, kto to jest (${list(d.columns)}), a zachowane zapisy nadal wskazują ten wpis (${list(d.records)}). Po czyszczeniu nie będzie wiadomo, czyje są.`;
@@ -547,7 +556,7 @@ export function printDecisions(
       const columns = columnsOf(u.table);
       io.stdout(
         found(u)
-          ? `  ${u.table}: ${inRowsPl(u.rows ?? 0)} jest wartość tej osoby (${list(u.columns ?? [])}).${guessPl(u)}${byPl(u, subject)}${typedPl(u)}${writtenPl(u)}${usedByPl(u)}${belowPl(u.below)}${kindsPl(u, forCopy)}\n`
+          ? `  ${u.table}: ${inRowsPl(u.rows ?? 0)} jest wartość tej osoby (${list(u.columns ?? [])}).${guessPl(u)}${byPl(u, subject)}${typedPl(u)}${writtenPl(u)}${usedByPl(u)}${belowPl(u.below)}${forCopy ? '' : withOthersPl(u)}${kindsPl(u, forCopy)}\n`
           : `  ${u.table}${u.columns?.length ? ` (${list(u.columns)})` : ''}: sprawdź, czy są tu jej dane.${othersHavePl(u, subject.table)}${kindsPl(u, forCopy)}\n`,
       );
       // A link is offered for a column it fits.
@@ -1113,7 +1122,8 @@ export async function askDecisions(
         typedPl(u) +
         writtenPl(u) +
         usedByPl(u, false) +
-        belowPl(u.below),
+        belowPl(u.below) +
+        (forCopy ? '' : withOthersPl(u)),
       [
         PLACE_OPEN,
         becomesKey(u, column)
@@ -1174,7 +1184,7 @@ export async function askDecisions(
       return `     ${column}: ${what} (${rowsPl(rows)})\n`;
     };
     const answer = await choose(
-      `${recordPl(u)}${u.table}: ${inRowsPl(u.rows ?? 0)} są dane, które wskazują tę osobę:\n${columns.map(line).join('')}${typedPl(u).trim()}${u.typedBy?.length ? ' ' : ''}${writtenPl(u).trim()}${u.written ? ' ' : ''}${usedByPl(u, false).trim()}${u.usedBy?.length ? ' ' : ''}${belowPl(u.below).trim()}${u.below?.length ? ' ' : ''}Czyje to wiersze?`,
+      `${recordPl(u)}${u.table}: ${inRowsPl(u.rows ?? 0)} są dane, które wskazują tę osobę:\n${columns.map(line).join('')}${typedPl(u).trim()}${u.typedBy?.length ? ' ' : ''}${writtenPl(u).trim()}${u.written ? ' ' : ''}${usedByPl(u, false).trim()}${u.usedBy?.length ? ' ' : ''}${belowPl(u.below).trim()}${u.below?.length ? ' ' : ''}${forCopy ? '' : withOthersPl(u).trim()}${u.withOthers ? ' ' : ''}Czyje to wiersze?`,
       [
         PLACE_OPEN,
         columns.some((c) => becomesKey(u, c))

@@ -14,6 +14,35 @@ import type { Surroundings } from './scope.js';
 import { q, qt } from './sql.js';
 import type { ScopeFinding, UncoveredTable } from './types.js';
 
+/**
+ * Earlier versions of the rows of the table of people, as django-simple-history or a trigger writes them: the same
+ * columns, her key among them without being the key of the row, and columns about the version itself.
+ */
+export const isVersions = (catalog: Catalog, config: ConnectorConfig, table: string): boolean => {
+  const { table: person, key } = config.subject;
+  const info = catalog.tables.get(table);
+  if (table === person || info === undefined) return false;
+  if (info.primaryKey.length === 1 && info.primaryKey[0] === key) return false;
+  const here = info.columns.map((c) => c.name);
+  const there = (catalog.tables.get(person)?.columns ?? []).map((c) => c.name);
+  const about = here.filter((c) => VERSION.test(normalizeName(c))).length;
+  return (
+    there.length > 2 &&
+    here.includes(key) &&
+    about >= 2 &&
+    there.filter((c) => here.includes(c)).length * 5 >= there.length * 4
+  );
+};
+const VERSION =
+  /^(?:history|hist|version|wersja|historia)_\w+$|^(?:valid_from|valid_to|changed_at|changed_by|operation)$/;
+/** Who made the version is not whose the row is. */
+export const isVersionNote = (
+  catalog: Catalog,
+  config: ConnectorConfig,
+  table: string,
+  column: string,
+): boolean => VERSION.test(normalizeName(column)) && isVersions(catalog, config, table);
+
 /** Columns without a foreign key that are called like the key of a person. */
 export const keysWithoutLink = (
   catalog: Catalog,
@@ -24,9 +53,11 @@ export const keysWithoutLink = (
     .map((c) => c.name)
     .filter(
       (c) =>
-        namesSomebody(c, config.subject.table) &&
-        !namesOtherTable(catalog, c, config.subject.table) &&
-        !namesOwnRow(catalog, table, c, config.subject.table) &&
+        ((c === config.subject.key && isVersions(catalog, config, table)) ||
+          (namesSomebody(c, config.subject.table) &&
+            !namesOtherTable(catalog, c, config.subject.table) &&
+            !namesOwnRow(catalog, table, c, config.subject.table) &&
+            !isVersionNote(catalog, config, table, c))) &&
         config.tables[table]?.notPerson.some((n) => n.column === c) !== true &&
         !catalog.foreignKeys.some((fk) => fk.table === table && fk.columns.includes(c)),
     );

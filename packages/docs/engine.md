@@ -326,6 +326,15 @@ table is `link:<table>`, kept, and somebody has to look at the text once: `reten
 later person has more than ten times as many rows, or more than 50, the plan does the safe thing again and
 the question comes back with the earlier answer. Lines you write yourself count for any number.
 
+**No answer deletes the row of three people.** A row that no key gives to her and that goes only because somebody said
+so (`--place …=hers`, or an `owner` of the config over an e-mail) stays when it also holds the e-mail or the phone of
+somebody else, in a text, an array or JSON. The question says beforehand how many such rows there are (`withOthers`); after
+the answer they are named (`why: others_too`), the rest goes, and a person takes her data out of them by hand. Not
+somebody else's: her own address in any spelling, one the shop uses in the rows of several people, and one that fills a
+column in at least four of five rows (the sender of every mail). A line of the config from a column called like the key of
+a person to that key (`klient_id`) counts as a key, because databases without declared keys have nothing else. A phone
+is told by its form: nine digits in a row count only in a column of phones or after a word such as `tel.`.
+
 **What is put aside is said every time.** Tables with `owner: []` and columns under `notPerson` stand in every plan,
 copy and report (`putAside`). Where a link of the config is put aside so and still holds her address, the place is open.
 
@@ -632,6 +641,13 @@ begin at all while one of the functions that could use it is not accepted.
 Open, because neither our code nor the documentation of PostgreSQL settles it: output and comparison functions of a
 data type that an unknown library brings. Such a library counts as a way out of the transaction, so the run stops
 there until a person accepted it.
+
+## The last word
+
+`request.decision` is `closable`, and the exit code 0, when the program has nothing left to do. What it cannot say stands
+beside it in `request.beforeClosing`: `texts`, columns nobody read for her name, and `left`, places that stay because
+somebody answered `leave` or `not-hers`. The printed verdict is "Wniosek można zamknąć" only when both are empty.
+Otherwise it says that the program is done, and the lines directly below it name what a person looks at first.
 
 ## What an approval settles
 

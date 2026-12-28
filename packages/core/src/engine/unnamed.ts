@@ -382,6 +382,8 @@ export interface Guesses {
   common: Hers | undefined;
   /** Her first and last name together, in small letters. */
   names: readonly string[];
+  /** The shop's own addresses: `HerValues.shop`. */
+  shop: ReadonlySet<string>;
   watched: Hers | undefined;
   /** Values of her rows that are the shop's own, and were not looked for. */
   shared: { table: string; column: string; values: number; own?: true; grouped?: true }[];
@@ -407,6 +409,7 @@ export const noGuesses: Guesses = {
   maybe: undefined,
   common: undefined,
   names: [],
+  shop: new Set(),
   watched: undefined,
   shared: [],
   chance: [],
@@ -498,6 +501,7 @@ export async function guessedColumns(
     common,
     watched,
     left,
+    shop,
     shared,
     checked,
     phones,
@@ -962,6 +966,7 @@ export async function guessedColumns(
     maybe,
     common: common?.hers,
     names: names ?? [],
+    shop,
     watched,
     shared,
     chance,
