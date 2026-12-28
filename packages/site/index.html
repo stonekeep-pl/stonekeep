@@ -232,8 +232,21 @@
           </p>
         </div>
         <div>
-          <table class="t zapis">
-            <caption>Wszystkie różnice między zrzutem przed i po</caption>
+          <table class="t zapis" id="zmienione">
+            <caption>Dwa wiersze, które zostały, ale się zmieniły</caption>
+            <thead>
+              <tr><th scope="col">Tabela</th><th scope="col">Przed</th><th scope="col">Po</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">users<span>klienci</span></th><td>2 · bogdan.sosna@poczta.example · Bogdan Sosna · … · manager_id:&nbsp;<b>1</b></td><td>2 · bogdan.sosna@poczta.example · Bogdan Sosna · … · manager_id:&nbsp;<b>puste</b></td></tr>
+              <tr><th scope="row">invoices<span>faktury</span></th><td>100 · <b>1</b> · <b>10</b> · Anna Kalina · <b>anna.kalina@poczta.example</b> · 2500 · 2024-04-01</td><td>100 · <b>puste</b> · <b>puste</b> · Anna Kalina · <b>puste</b> · 2500 · 2024-04-01</td></tr>
+            </tbody>
+          </table>
+          <p class="mala pod">Bogdan zostaje, zniknął tylko numer Anny. Faktura zostaje z nazwiskiem, bez jej numeru i e-maila.</p>
+          <details class="rozwijane">
+            <summary>Wszystkie 13 różnic, wiersz po wierszu</summary>
+          <table class="t zapis" id="roznice">
+            <caption class="sr">Wszystkie różnice między zrzutem przed i po</caption>
             <thead>
               <tr><th scope="col">Tabela</th><th scope="col">Przed</th><th scope="col">Po</th></tr>
             </thead>
@@ -266,9 +279,11 @@
             </tbody>
           </table>
           <p class="mala pod">
-            Wiersz Bogdana zostaje, zniknął z niego tylko numer Anny. Faktura zostaje z nazwiskiem. W zrzucie puste pole ma postać
+            W zrzucie puste pole ma postać
             <code>\N</code>. Trzy kropki stoją tam, gdzie wiersz skrócono.
           </p>
+
+          </details>
         </div>
       </section>
 

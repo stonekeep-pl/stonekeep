@@ -25,7 +25,7 @@ test('the first table holds the whole database: 26 rows, 11 gone, 2 changed, 13 
 });
 
 test('the lines before and after are the 13 changed rows of the first table', () => {
-  const zapis = html.slice(html.indexOf('<table class="t zapis">'), html.indexOf('id="zasada"'));
+  const zapis = html.slice(html.indexOf('id="roznice"'), html.indexOf('id="zasada"'));
   let tabela = '';
   const linie = [...zapis.matchAll(/<tr>(?:<th scope="rowgroup"[^>]*>(\w+)<[\s\S]*?<\/th>)?<td>.*?<\/td><td( class="usu")?>/g)].map(([, t, usu]) => {
     tabela = t ?? tabela;
