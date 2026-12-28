@@ -58,8 +58,8 @@
       >
       <nav aria-label="Sekcje">
         <ul>
-          <li><a href="#porownanie">Porównanie</a></li>
           <li><a href="#kopia">Kopie zapasowe</a></li>
+          <li><a href="#porownanie">Porównanie</a></li>
           <li><a href="#protokol">Protokół</a></li>
           <li><a href="#zaczac">Od czego zacząć</a></li>
           <li><a href="#faq">Pytania</a></li>
@@ -170,9 +170,55 @@
         </div>
       </section>
 
-      <section class="czesc" id="porownanie" aria-labelledby="funkcje">
+      <section class="czesc" id="kopia" aria-labelledby="kopia-h">
         <div class="zdanie">
           <p class="dowod" id="dowod-a">Dowód A</p>
+          <h2 id="kopia-h">Celina wróciła z kopii</h2>
+          <p>
+            W <a href="#w-celina">pierwszej tabeli</a> na tej stronie jest Celina Brzoza. Nie powinno jej tam być. Usunięto ją ze sklepu
+            wcześniej, ale już po zrobieniu nocnej kopii.
+          </p>
+          <p>Kopię odtworzono i Celina znów jest w bazie. Szukanie po imieniu pokazuje dwa wiersze, a należą do niej cztery. W bazie nic na to nie wskazuje.</p>
+          <p>Dlatego protokół pyta też o osoby usunięte wcześniej. Szukają ich Państwo po numerach z własnej listy. Jeśli ktoś się znajdzie, trzeba zająć się także kopiami.</p>
+        </div>
+        <div>
+          <ol class="droga">
+            <li><b>1. Nocna kopia</b>Celina jest w sklepie</li>
+            <li><b>2. Usunięcie</b>Celina znika ze sklepu</li>
+            <li><b>3. Odtworzenie</b>baza wraca z kopii</li>
+            <li class="zle"><b>4. Po odtworzeniu</b>Celina znów jest w bazie</li>
+          </ol>
+          <div class="para">
+            <table class="baza">
+              <caption>Sklep po usunięciu Celiny: <b>0 wierszy</b></caption>
+              <colgroup><col class="k-t" /><col /></colgroup>
+              <thead><tr><th scope="col">Tabela</th><th scope="col">Zawartość wiersza</th></tr></thead>
+              <tbody>
+                <tr><td><span class="sr">brak wierszy</span></td><td></td></tr>
+                <tr aria-hidden="true"><td></td><td></td></tr>
+                <tr aria-hidden="true"><td></td><td></td></tr>
+                <tr aria-hidden="true"><td></td><td></td></tr>
+              </tbody>
+            </table>
+            <table class="baza">
+              <caption>Baza odtworzona z kopii: <b>4 wiersze</b></caption>
+              <colgroup><col class="k-t" /><col /></colgroup>
+              <thead><tr><th scope="col">Tabela</th><th scope="col">Zawartość wiersza</th></tr></thead>
+              <tbody>
+                <tr><th scope="row"><span><u>users</u> klienci</span></th><td>Celina Brzoza · celina.brzoza@poczta.example</td></tr>
+                <tr><th scope="row"><span><u>addresses</u> adresy</span></th><td>ul. Polna 1 · 00-000 · Sarnowo</td></tr>
+                <tr><th scope="row"><span><u>login_events</u> logowania</span></th><td>celina.brzoza@poczta.example · 192.0.2.144</td></tr>
+                <tr><th scope="row"><span><u>support_tickets</u> zgłoszenia</span></th><td>Kiedy zwrot?</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="pytanie">Kiedy ostatnio odtwarzali Państwo kopię? I kto sprawdził, czy nikt nie wrócił?</p>
+        </div>
+      </section>
+
+      <section class="czesc" id="porownanie" aria-labelledby="funkcje">
+        <div class="zdanie">
+          <p class="dowod" id="dowod-b">Dowód B</p>
           <h2 id="funkcje">Zniknęła tylko Anna</h2>
           <p>
             Usunięto 11 jej wierszy. W 2 innych usunięto jej dane albo powiązanie z nią: na fakturze i u Bogdana. Poza tym nic się
@@ -255,52 +301,6 @@
         </div>
       </section>
 
-      <section class="czesc" id="kopia" aria-labelledby="kopia-h">
-        <div class="zdanie">
-          <p class="dowod" id="dowod-b">Dowód B</p>
-          <h2 id="kopia-h">Celina wróciła z kopii</h2>
-          <p>
-            W <a href="#w-celina">pierwszej tabeli</a> na tej stronie jest Celina Brzoza. Nie powinno jej tam być. Usunięto ją ze sklepu
-            wcześniej, ale już po zrobieniu nocnej kopii.
-          </p>
-          <p>Kopię odtworzono i Celina znów jest w bazie. Szukanie po imieniu pokazuje dwa wiersze, a należą do niej cztery. W bazie nic na to nie wskazuje.</p>
-          <p>Dlatego protokół pyta też o osoby usunięte wcześniej. Szukają ich Państwo po numerach z własnej listy. Jeśli ktoś się znajdzie, trzeba zająć się także kopiami.</p>
-          <p class="pytanie">Kiedy ostatnio odtwarzali Państwo kopię? I kto sprawdził, czy nikt nie wrócił?</p>
-        </div>
-        <div>
-          <ol class="droga">
-            <li><b>1. Nocna kopia</b>Celina jest w sklepie</li>
-            <li><b>2. Usunięcie</b>Celina znika ze sklepu</li>
-            <li><b>3. Odtworzenie</b>baza wraca z kopii</li>
-            <li class="zle"><b>4. Po odtworzeniu</b>Celina znów jest w bazie</li>
-          </ol>
-          <div class="para">
-            <table class="baza">
-              <caption>Sklep po usunięciu Celiny: <b>0 wierszy</b></caption>
-              <colgroup><col class="k-t" /><col /></colgroup>
-              <thead><tr><th scope="col">Tabela</th><th scope="col">Zawartość wiersza</th></tr></thead>
-              <tbody>
-                <tr><td><span class="sr">brak wierszy</span></td><td></td></tr>
-                <tr aria-hidden="true"><td></td><td></td></tr>
-                <tr aria-hidden="true"><td></td><td></td></tr>
-                <tr aria-hidden="true"><td></td><td></td></tr>
-              </tbody>
-            </table>
-            <table class="baza">
-              <caption>Baza odtworzona z kopii: <b>4 wiersze</b></caption>
-              <colgroup><col class="k-t" /><col /></colgroup>
-              <thead><tr><th scope="col">Tabela</th><th scope="col">Zawartość wiersza</th></tr></thead>
-              <tbody>
-                <tr><th scope="row"><span><u>users</u> klienci</span></th><td>Celina Brzoza · celina.brzoza@poczta.example</td></tr>
-                <tr><th scope="row"><span><u>addresses</u> adresy</span></th><td>ul. Polna 1 · 00-000 · Sarnowo</td></tr>
-                <tr><th scope="row"><span><u>login_events</u> logowania</span></th><td>celina.brzoza@poczta.example · 192.0.2.144</td></tr>
-                <tr><th scope="row"><span><u>support_tickets</u> zgłoszenia</span></th><td>Kiedy zwrot?</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
       <section class="czesc szara" id="protokol" aria-labelledby="raport">
         <div class="zdanie">
           <h2 id="raport">Tę stronę dołączają Państwo do ankiety</h2>
@@ -335,10 +335,10 @@
             <tbody>
               <tr><th scope="row">Czy kopia zapasowa się odtwarza?</th><td>Tak, 28.12.2026: 9 tabel, 26 wierszy, takie same jak w chwili kopii. Czas: poniżej sekundy</td><td class="lit"></td></tr>
               <tr><th scope="row">Której kopii użyto?</th><td>Nocna kopia z 27.12.2026. Przechowuje ją: administrator systemów. Odtworzoną bazę widzieli: administrator systemów, programista</td><td class="lit"></td></tr>
-              <tr><th scope="row">Co usunięto?</th><td>11 wierszy w 6 tabelach; w 2 wierszach usunięto jej dane albo powiązanie z nią</td><td class="lit"><a href="#dowod-a" aria-label="Dowód A: jej wiersze">A</a></td></tr>
-              <tr><th scope="row">Jak to sprawdzono poza programem?</th><td>Porównano dwa zrzuty z&nbsp;pg_dump: 13 różnic. Każdą sprawdził pracownik firmy: administrator systemów</td><td class="lit"><a href="#dowod-a" aria-label="Dowód A: porównanie przed i po">A</a></td></tr>
-              <tr><th scope="row">Co zostaje i&nbsp;dlaczego?</th><td>1 faktura z pozycjami; podstawę potwierdza: główna księgowa</td><td class="lit"><a href="#dowod-a" aria-label="Dowód A: wiersz faktury">A</a></td></tr>
-              <tr><th scope="row">Czy usunięci wcześniej wrócili z&nbsp;kopii?</th><td>Tak, jedna sprawdzona osoba: 4 wiersze w 4 tabelach. W kopiach nadal jest</td><td class="lit"><a href="#dowod-b" aria-label="Dowód B: Celina wróciła z kopii">B</a></td></tr>
+              <tr><th scope="row">Co usunięto?</th><td>11 wierszy w 6 tabelach; w 2 wierszach usunięto jej dane albo powiązanie z nią</td><td class="lit"><a href="#dowod-b" aria-label="Dowód B: jej wiersze">B</a></td></tr>
+              <tr><th scope="row">Jak to sprawdzono poza programem?</th><td>Porównano dwa zrzuty z&nbsp;pg_dump: 13 różnic. Każdą sprawdził pracownik firmy: administrator systemów</td><td class="lit"><a href="#dowod-b" aria-label="Dowód B: porównanie przed i po">B</a></td></tr>
+              <tr><th scope="row">Co zostaje i&nbsp;dlaczego?</th><td>1 faktura z pozycjami; podstawę potwierdza: główna księgowa</td><td class="lit"><a href="#dowod-b" aria-label="Dowód B: wiersz faktury">B</a></td></tr>
+              <tr><th scope="row">Czy usunięci wcześniej wrócili z&nbsp;kopii?</th><td>Tak, jedna sprawdzona osoba: 4 wiersze w 4 tabelach. W kopiach nadal jest</td><td class="lit"><a href="#dowod-a" aria-label="Dowód A: Celina wróciła z kopii">A</a></td></tr>
               <tr><th scope="row">Co z&nbsp;tymi kopiami?</th><td>Znikną do: 26.01.2027. Odpowiada: administrator systemów. Do tego dnia usunięcie powtarza się po każdym odtworzeniu</td><td class="lit"></td></tr>
               <tr><th scope="row">Kto zdecydował?</th><td>Plan: programista. Zgoda: dyrektor techniczny, 28.12.2026, 11:20</td><td class="lit"></td></tr>
               <tr><th scope="row">Co stało się z&nbsp;odtworzoną bazą i&nbsp;zrzutami?</th><td>Usunięto je: 28.12.2026, 15:30. Potwierdza: administrator systemów</td><td class="lit"></td></tr>

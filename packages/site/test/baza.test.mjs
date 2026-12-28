@@ -40,7 +40,7 @@ test('the protocol repeats these numbers, leads to the proofs and says that it i
   for (const s of ['PRZYKŁAD, dane wymyślone', 'usunięto próbnie', '9 tabel, 26 wierszy', '11 wierszy w 6 tabelach; w 2 wierszach', '13 różnic', '4 wiersze w 4 tabelach', 'Nie jest oceną prawną'])
     assert.ok(kartka.includes(s), s);
   const litery = [...kartka.matchAll(/<a href="#(dowod-[ab])" aria-label="Dowód ([AB]): [^"]+">([AB])</g)];
-  assert.deepEqual(litery.map((l) => l[3]).join(''), 'AAAB');
+  assert.deepEqual(litery.map((l) => l[3]).join(''), 'BBBA');
   for (const [, id, a, b] of litery) {
     assert.equal(a, b);
     assert.equal(html.split(`id="${id}"`).length, 2, id);
@@ -77,7 +77,7 @@ test('the form chooses nothing beforehand and asks what the client asked', () =>
 
 test('Celina stands in the first table and in the restored copy with the same four rows', () => {
   const pierwsza = arkusz.slice(arkusz.indexOf('id="w-celina"'), arkusz.indexOf('id="w-towary"'));
-  const kopia = html.slice(html.indexOf('Baza odtworzona z kopii: <b>4 wiersze</b>'), html.indexOf('id="protokol"'));
+  const kopia = html.slice(html.indexOf('Baza odtworzona z kopii: <b>4 wiersze</b>'), html.indexOf('id="porownanie"'));
   const tabele = (s) => [...s.matchAll(/<th scope="row">(?:<span>)?(?:<u>)?(\w+)</g)].map((m) => m[1]);
   assert.deepEqual(tabele(pierwsza), ['users', 'addresses', 'login_events', 'support_tickets']);
   assert.deepEqual(tabele(kopia), tabele(pierwsza));

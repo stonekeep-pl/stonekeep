@@ -626,8 +626,14 @@ code {
   line-height: 1.4;
   font-weight: 400;
 }
+/* the question to take along: the largest words below the first screen */
 .pytanie {
+  font-size: 2rem;
   font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  margin-top: 2.75rem;
+  text-wrap: balance;
 }
 
 /* ---- the sheet of paper: black, one grey, the same letters as the printed protocol */
@@ -963,6 +969,10 @@ code {
   }
   .lead {
     font-size: 1.125rem;
+  }
+  .pytanie {
+    font-size: 1.625rem;
+    margin-top: 2rem;
   }
   .pierwsza {
     row-gap: 1.25rem;
