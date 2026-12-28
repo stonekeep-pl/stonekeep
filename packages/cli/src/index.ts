@@ -1036,7 +1036,7 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
     }
     if (command === 'ankieta' || command === 'questionnaire') {
       const { runQuestionnaireCommand } = await import('./ankieta-command.js');
-      return runQuestionnaireCommand(
+      return await runQuestionnaireCommand(
         rest,
         {
           questionnaire: values.questionnaire,

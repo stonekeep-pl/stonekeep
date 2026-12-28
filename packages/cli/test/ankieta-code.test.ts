@@ -57,6 +57,14 @@ it('answers who gets the data and what is in the log from the code, and stays si
   expect(file().evidence.length).toBe(before);
 });
 
+it('a missing questionnaire is named as such, not as a fault of the program', async () => {
+  rmSync(join(dir, 'stonekeep.ankieta.json'));
+  const r = await run('ankieta', 'zaproponuj');
+  expect(r.code).toBe(2);
+  expect(r.out).toContain('Nie ma pliku ankiety');
+  expect(r.out).not.toContain('Nieoczekiwany');
+});
+
 it('a starter file is no evidence: no register, no measure, no recipient from "TODO"', async () => {
   await run('ropa', '--init');
   expect(readFileSync(join(dir, 'stonekeep.ropa.yaml'), 'utf8')).toContain('TODO');
