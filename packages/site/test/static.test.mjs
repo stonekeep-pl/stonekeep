@@ -1425,12 +1425,12 @@ describe('found 25.12.2026 on the way to 0.10.0', () => {
     }
   });
 
-  it('the header stays over no page: it goes away with the page, on demo.html and opinia.html too', () => {
+  it('the header stays over no page: it goes away with the page, over a form too', () => {
     // on a phone it stuck to the top of the window and its words lay across the fields while the page moved
     const wspolny = distText('wspolne.css');
     const gora = [...wspolny.matchAll(/(?:^|\})\s*(?:\/\*[\s\S]*?\*\/\s*)*\.gora\s*\{([^}]*)\}/g)].map((m) => m[1]).join(';');
     assert.match(gora, /background: var\(--grafit\)/);
-    for (const css of [gora, ...['demo.html', 'opinia.html'].map((f) => pages[f].html.match(/<style>([\s\S]*?)<\/style>/)[1])])
+    for (const css of [gora, ...['raport-przykladowy.html', 'opinia.html'].map((f) => distText(f).match(/<style>([\s\S]*?)<\/style>/)[1])])
       assert.doesNotMatch(css, /position:\s*(?:fixed|sticky)/);
   });
 

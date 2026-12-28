@@ -129,7 +129,6 @@ const ARKUSZE = {
   'sprawdz-projekt.html': 'sprawdz',
   'start.html': 'start',
   'polityka-prywatnosci.html': 'polityka',
-  'demo.html': 'kontakt',
   'opinia.html': 'kontakt',
 };
 export function template(root, page) {

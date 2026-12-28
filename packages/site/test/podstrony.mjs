@@ -33,7 +33,6 @@ const STRONY = process.env.STONEKEEP_STRONY?.split(',') ?? [
   'zalacznik-techniczny.html',
   'przyklad/index.html',
   'polityka-prywatnosci.html',
-  'demo.html',
   'opinia.html',
   'jak-podlaczyc.html',
   'usuwanie-danych-postgresql.html',
@@ -126,4 +125,21 @@ test('jak-podlaczyc.html: a press copies exactly the command that stands there',
     assert.equal(jest.replace(/\r\n/g, '\n'), ma);
   }
   await context.close();
+});
+
+test('demo.html: the old address leads straight to the one form, with scripts and without', { timeout: 60000 }, async () => {
+  for (const js of [true, false]) {
+    const { context, page, log } = await openContext(browser, base, { w: 390, h: 844, mobile: true, js, instrument: false });
+    await page.goto(`${base}/demo.html`, { waitUntil: 'commit' });
+    await page.waitForURL(`${base}/#demo`, { timeout: 8000 });
+    await page.waitForLoadState('load');
+    assert.ok(await page.locator('#demoForm').isVisible());
+    if (js) {
+      // the way back leads past the old address, not into it again
+      assert.equal(await page.evaluate(() => history.length), 2);
+      assert.deepEqual(log.consoleErrors, []);
+    }
+    assert.deepEqual(log.external, []);
+    await context.close();
+  }
 });

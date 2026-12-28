@@ -275,3 +275,15 @@ test('how to connect: four worries with their proofs first, the warning and the 
   assert.doesNotMatch(slowa(czesc(html, '<main', '</main>')), /(?<!\p{L})(?:nasz\p{L}*|(?:do|u|od) nas|nam|nie my|sprzedajemy)(?!\p{L})/iu);
   for (const f of ['index.html', 'start.html', 'sprawdz-projekt.html']) assert.match(czesc(plik(f), '<main', '</main>'), /href="jak-podlaczyc\.html"/, f);
 });
+
+test('one form for a talk: demo.html has none and sends on; opinia.html names the months of the policy', () => {
+  const demo = plik('demo.html');
+  assert.doesNotMatch(demo, /<form|<input|site-config|kontakt\.js/);
+  assert.match(demo, /location\.replace\('\.\/#demo'\)/);
+  assert.match(demo, /<meta http-equiv="refresh" content="0; url=\.\/#demo"/);
+  assert.match(czesc(demo, '<main', '</main>'), /href="\.\/#demo"/);
+  assert.match(plik('index.html'), /id="demo"[\s\S]*<form id="demoForm"/);
+  const miesiace = /Najpóźniej (\d+) miesięcy po ostatniej wiadomości/.exec(slowa(plik('polityka-prywatnosci.html')))[1];
+  assert.ok(slowa(plik('opinia.html')).includes(`usunę je najpóźniej ${miesiace} miesięcy po ostatniej wiadomości albo wcześniej, po cofnięciu zgody.`));
+  for (const f of ['index.html', 'demo.html', 'opinia.html']) assert.doesNotMatch(slowa(plik(f)), /po zakończeniu kontaktu/, f);
+});
