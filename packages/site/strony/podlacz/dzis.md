@@ -33,7 +33,7 @@ Stonekeep scan: 1 files, 43 schema fields, 12 personal data fields
 Dry run: datamap not written.
 ```
 
-Zakazu pilnuje Node.js, nie my. Sprawdzone w Node.js 26.15. Z zakazem sieci działają też `init` i `check` ze sposobu 2. W starszych wersjach polecenie może się nie uruchomić albo nie blokować sieci.
+Zakazu pilnuje Node.js, nie Stonekeep. Sprawdzone w Node.js 26.15. Z zakazem sieci działają też `init` i `check` ze sposobu 2. W starszych wersjach polecenie może się nie uruchomić albo nie blokować sieci.
 :::
 
 :::pytanie
@@ -97,7 +97,7 @@ Wersja 0.9.0 pisze tu po angielsku. Znaczy to: przeczytano 1 plik, są w nim 43 
 
 Jedno pytanie do każdego pola: po co je zbieramy?
 
-**Czego na liście może brakować.** Program poznaje pola po nazwach. W naszym sklepie nie wskazał `support_tickets.body`, czyli treści zgłoszeń, choć klienci mogą tam wpisać wszystko. Pomija też nazwy, których nie zna, na przykład `uwagi`, `nabywca` albo `kontuzje`, a to ostatnie to dane o zdrowiu. O pominięciu nie uprzedza. Takie pola trzeba znaleźć samemu.
+**Czego na liście może brakować.** Program poznaje pola po nazwach. W wymyślonym sklepie nie wskazał `support_tickets.body`, czyli treści zgłoszeń, choć klienci mogą tam wpisać wszystko. Pomija też nazwy, których nie zna, na przykład `uwagi`, `nabywca` albo `kontuzje`, a to ostatnie to dane o zdrowiu. O pominięciu nie uprzedza. Takie pola trzeba znaleźć samemu.
 
 ### Gdy coś pójdzie nie tak
 
@@ -255,7 +255,7 @@ Stonekeep to program, który programista uruchamia na swoim komputerze. Pokazuje
 
 - **Bazy, na której pracuje firma.** Program czyta pliki projektu i nie łączy się z żadną bazą.
 - **Istniejących plików.** Dodaje nowe obok nich.
-- **Danych klientów.** Program nie wysyła ich do nas ani do nikogo innego. Nie zakładają Państwo u nas konta.
+- **Danych klientów.** Program nie wysyła ich do mnie ani do nikogo innego. Nie zakładają Państwo żadnego konta.
 :::
 
 :::punkt
@@ -267,7 +267,7 @@ Wersja 0.9.0 ma błąd w poleceniach, które usuwają i eksportują dane: mogą 
 :::punkt
 ### Ile to kosztuje
 
-Program jest bezpłatny, a jego kod jest otwarty (licencja Apache-2.0). Kosztem jest czas zespołu z tabeli i kilka minut przy zmianach, które dodają nowe dane osobowe. Żeby czerwona kontrola blokowała zmianę w prywatnym repozytorium, potrzebny jest płatny plan GitHuba. Bez niego tylko ostrzega. Płatna będzie nasza pomoc przy wdrożeniu i panel do prowadzenia spraw. Dziś ich nie sprzedajemy, bo firma nie jest jeszcze zarejestrowana.
+Program jest bezpłatny, a jego kod jest otwarty (licencja Apache-2.0). Kosztem jest czas zespołu z tabeli i kilka minut przy zmianach, które dodają nowe dane osobowe. Żeby czerwona kontrola blokowała zmianę w prywatnym repozytorium, potrzebny jest płatny plan GitHuba. Bez niego tylko ostrzega. Płatna będzie moja pomoc przy wdrożeniu i panel do prowadzenia spraw. Dziś ich nie sprzedaję, bo firma nie jest jeszcze zarejestrowana.
 :::
 
 :::punkt
