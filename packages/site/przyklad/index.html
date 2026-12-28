@@ -159,7 +159,7 @@ footer{padding-top:1.5rem;padding-bottom:3rem;font-size:.88rem;color:var(--soft)
 <p class="opis">Plan zostaje wykonany na lokalnej bazie demonstracyjnej. Zmiany dotyczą tylko jednego klienta.</p>
 <p class="wyn"><span class="et">Wynik.</span> Z bazy zniknęły profil i zapis na newsletter, a z PayU zapisane karty: 2. Faktura została bez zmian. W Przelewy24 ktoś musi to zrobić ręcznie.</p>
 <div class="wiersz">
-<div class="lewo"><span class="et">Polecenie uruchomione naprawdę</span><pre class="cmd"><code>stonekeep delete --subject-env KLIENT --apply --plan &lt;kod planu&gt; -o wykonanie.json</code></pre></div>
+<div class="lewo"><span class="et">Polecenie uruchomione naprawdę</span><pre class="cmd"><code>stonekeep delete --subject-env KLIENT --apply --plan &lt;kod planu&gt; --database &lt;nazwa bazy&gt; --services payu,przelewy24 -o wykonanie.json</code></pre></div>
 <div class="prawo"><span class="et">Kod wyjścia</span><p class="ex"><span class="kod">0</span><span>Kod 0 oznacza: polecenie zakończyło się bez błędu.</span></p></div>
 </div>
 <p class="pyt"><span class="et">Pytanie do człowieka</span>Kto wyśle prośbę do Przelewy24 i zapisze potwierdzenie?</p>
@@ -182,7 +182,7 @@ footer{padding-top:1.5rem;padding-bottom:3rem;font-size:.88rem;color:var(--soft)
 <h2 id="pomiary">Pomiary i kontrola</h2>
 <table><tbody>
 <tr><th scope="row">Stan raportu</th><td>symulacja, sprawa otwarta</td></tr>
-<tr><th scope="row">Suma SHA-256 manifestu</th><td><code>4003c46994af54074aca86742cc542c55fc371ea772cee522e31966527b9eb8e</code></td></tr>
+<tr><th scope="row">Suma SHA-256 manifestu</th><td><code>3c590768231606c7031130013e0449ac07c005cea51632d4886f4ad951279dbd</code></td></tr>
 </tbody></table>
 <p class="brak">Czasy zmierzono w tym jednym uruchomieniu na tym komputerze. To pomiar, nie obietnica.</p>
 <h2 id="niezrobione">Czego jeszcze nie zrobiono</h2>

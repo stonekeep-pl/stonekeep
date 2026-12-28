@@ -41,7 +41,7 @@
     {
       "id": "wykonanie",
       "tytul": "Usunięcie wykonane, wniosek nadal otwarty",
-      "polecenie": "stonekeep delete --subject-env KLIENT --apply --plan <kod planu> -o wykonanie.json",
+      "polecenie": "stonekeep delete --subject-env KLIENT --apply --plan <kod planu> --database <nazwa bazy> --services payu,przelewy24 -o wykonanie.json",
       "kod": 0,
       "wynik": "Z bazy zniknęły profil i zapis na newsletter, a z PayU zapisane karty: 2. Faktura została bez zmian. W Przelewy24 ktoś musi to zrobić ręcznie.",
       "pytanie": "Kto wyśle prośbę do Przelewy24 i zapisze potwierdzenie?"
@@ -55,12 +55,12 @@
     }
   ],
   "czasy": {
-    "pierwszyWynikMs": 9853,
-    "razemMs": 61831
+    "pierwszyWynikMs": 3916,
+    "razemMs": 19375
   },
   "raport": {
     "folder": "raport",
-    "sumaManifestu": "4003c46994af54074aca86742cc542c55fc371ea772cee522e31966527b9eb8e",
+    "sumaManifestu": "3c590768231606c7031130013e0449ac07c005cea51632d4886f4ad951279dbd",
     "stan": "simulation",
     "otwarteZadania": [
       {
