@@ -35,7 +35,7 @@ export async function buildCopy(src) {
         const rel = relative(from, path);
         if (!rel) return true;
         const top = rel.split(/[\\/]/)[0];
-        return !NOT_COPIED.has(top) && !top.startsWith('.');
+        return !NOT_COPIED.has(top) && (top === '.well-known' || !top.startsWith('.'));
       },
     });
     // The release check refuses an empty address and unknown log days. The copy gets stand-in values, so
