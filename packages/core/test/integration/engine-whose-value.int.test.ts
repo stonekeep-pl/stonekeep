@@ -226,6 +226,65 @@ describe('a column is called searched only when her value was looked for there',
     expect(stateOf(r, 'ankiety', 'imie_nazwisko')).toBe('open');
   });
 
+  describe('a record that a rule keeps says her name, and a key gives it to her', () => {
+    /** The commonest shape of a Polish shop: the invoice hangs on the order, and both have to stay. */
+    const KEPT = (
+      invoice: string,
+    ): string => `CREATE TABLE klienci (id int PRIMARY KEY, imie_nazwisko text, email text);
+      INSERT INTO klienci VALUES (1, 'Anna Nowak', 'dom@example.test'), (2, 'Jan Nowak', 'dom@example.test'), (3, 'Ewa Lis', 'ewa@example.test');
+      CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int REFERENCES klienci (id), adres text);
+      INSERT INTO zamowienia VALUES (10, 1, 'x'), (20, 2, 'x'), (30, 3, 'x');
+      CREATE TABLE faktury (id int PRIMARY KEY, ${invoice}, nabywca text, nabywca_email text);
+      CREATE TABLE pozycje (id int PRIMARY KEY, faktura_id int REFERENCES faktury (id), opis text);`;
+    const UNDER_ORDER = 'zamowienie_id int REFERENCES zamowienia (id)';
+    const RULES = `tables:
+  zamowienia: { retain: { reason: 'Dowód sprzedaży', anonymize: [adres] } }
+  faktury: { retain: { reason: 'Podatki' } }\n`;
+    const doubts = (r: DeleteResult): unknown[] =>
+      (r.uncovered ?? [])
+        .filter((u) => u.table !== 'klienci' && u.why !== undefined)
+        .map((u) => [u.table, u.why, u.rows]);
+
+    it('an invoice under her kept order, and its lines, are hers and no open place', async () => {
+      await sql(
+        url,
+        `${KEPT(UNDER_ORDER)} INSERT INTO faktury VALUES (1, 10, 'Anna Nowak', 'dom@example.test');
+         INSERT INTO pozycje VALUES (1, 1, 'Anna Nowak'), (2, 1, 'dla dom@example.test');`,
+      );
+      expect(doubts(await run({ dryRun: true }, RULES))).toEqual([]);
+      // The same without any rule, where the rows go.
+      expect(doubts(await run())).toEqual([]);
+    });
+
+    it('an invoice with her own number in it, kept by a rule', async () => {
+      await sql(
+        url,
+        `${KEPT('klient_id int REFERENCES klienci (id)')} INSERT INTO faktury VALUES (1, 1, 'Anna Nowak', 'dom@example.test');
+         INSERT INTO pozycje VALUES (1, 1, 'Anna Nowak');`,
+      );
+      expect(doubts(await run({ dryRun: true }, RULES))).toEqual([]);
+    });
+
+    it("her name under another customer's order is a place: somebody bought for her", async () => {
+      await sql(
+        url,
+        `${KEPT(UNDER_ORDER)} INSERT INTO faktury VALUES (3, 30, 'Anna Nowak', 'ewa@example.test');`,
+      );
+      expect(doubts(await run({ dryRun: true }, RULES))).toEqual([['faktury', 'same_name', 1]]);
+    });
+
+    it('a value of two people under the order of the other one is his, and under a third one a place', async () => {
+      await sql(
+        url,
+        `${KEPT(UNDER_ORDER)} INSERT INTO faktury VALUES (2, 20, 'Jan Nowak', 'dom@example.test');
+         INSERT INTO pozycje VALUES (1, 2, 'dla dom@example.test');`,
+      );
+      expect(doubts(await run({ dryRun: true }, RULES))).toEqual([]);
+      await sql(url, "INSERT INTO faktury VALUES (3, 30, 'Ewa Lis', 'dom@example.test')");
+      expect(doubts(await run({ dryRun: true }, RULES))).toEqual([['faktury', 'same_value', 1]]);
+    });
+  });
+
   describe('a column that "never names a person", beside one that says of whom the number is', () => {
     const TICKETS = `CREATE TABLE klienci (id int PRIMARY KEY, email text);
       INSERT INTO klienci VALUES (1, 'anna@example.test'), (2, 'jan@example.test');

@@ -181,7 +181,10 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
        CREATE TABLE wpisy (id int PRIMARY KEY, tresc text); INSERT INTO wpisy VALUES (1, 'dzwonić 22 123 45 67 w. 12');`,
     );
     const r = await engine(p).delete('1', 'delete', { dryRun: true });
-    expect((r.uncovered ?? []).filter((u) => u.table === 'wpisy')).toEqual([]);
+    // Named as a value of two people, never as hers: `looks_linked` here would be the old fault of MySQL again.
+    expect((r.uncovered ?? []).filter((u) => u.table === 'wpisy')).toEqual([
+      { table: 'wpisy', reason: 'not_searched', why: 'same_value', columns: ['tresc'], rows: 1 },
+    ]);
   });
 
   it('every column of every table and view this login sees is in the list, and a hole is open', async () => {

@@ -18,6 +18,8 @@ interface Shop {
   others: Record<string, [where: string, rows: number]>;
   /** Questions with blind Enter, without the last one ("Wykonać?"). */
   questions: number;
+  /** Lines of the config behind `subject`: what the owner decided before. */
+  rules?: string;
   /** What the person may keep: the database is refused for a deletion and says why. */
   refused?: true;
 }
@@ -49,6 +51,29 @@ const SHOPS: Record<string, Shop> = {
       faktury: ['true', 2],
       produkty: ['true', 1],
       newsletter: ['true', 1],
+    },
+  },
+  // Order and invoice below it, both kept by a rule. Her whole name on the invoice was once an open place that no
+  // answer could close, in the commonest shop there is.
+  'a shop that keeps its orders and invoices': {
+    people: 'klienci',
+    questions: 0,
+    rules: `tables:
+  zamowienia: { retain: { reason: 'Dowód sprzedaży', anonymize: [adres] } }
+  faktury: { retain: { reason: 'Podatki' } }\n`,
+    ddl: `
+      CREATE TABLE klienci (id int PRIMARY KEY, imie text, nazwisko text, email text NOT NULL UNIQUE);
+      CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int REFERENCES klienci (id), adres text, kwota numeric);
+      CREATE TABLE faktury (id int PRIMARY KEY, zamowienie_id int REFERENCES zamowienia (id), numer text, nabywca text, wystawiona date);
+      CREATE TABLE pozycje_faktury (id int PRIMARY KEY, faktura_id int NOT NULL REFERENCES faktury (id), opis text);
+      INSERT INTO klienci VALUES (1, 'Anna', 'Nowak', 'anna@example.test'), (2, 'Jan', 'Kos', 'jan@example.test');
+      INSERT INTO zamowienia VALUES (10, 1, 'Wierzbowa 1', 10), (20, 2, 'Lipowa 2', 20);
+      INSERT INTO faktury VALUES (1, 10, 'FV/1', 'Anna Nowak', '2026-01-02'), (2, 20, 'FV/2', 'Jan Kos', '2026-01-03');
+      INSERT INTO pozycje_faktury VALUES (1, 1, 'Anna Nowak'), (2, 2, 'kubek');`,
+    others: {
+      zamowienia: ['id = 20', 1],
+      faktury: ['id = 2', 1],
+      pozycje_faktury: ['id = 2', 1],
     },
   },
   'a clinic': {
@@ -152,7 +177,7 @@ describe.each(Object.entries(SHOPS))('%s', (_name, shop) => {
     const file = join(dir, 'stonekeep.connector.yaml');
     writeFileSync(
       file,
-      `version: 1\nconnector: postgres\nsubject: { table: ${shop.people}, key: id }\n`,
+      `version: 1\nconnector: postgres\nsubject: { table: ${shop.people}, key: id }\n${shop.rules ?? ''}`,
     );
     const asked: string[] = [];
     let out = '';
@@ -210,6 +235,8 @@ describe.each(Object.entries(SHOPS))('%s', (_name, shop) => {
       expect(out).toContain('--mode anonymize');
     } else expect(code).toBe(0);
     if (answer === '') expect(asked).toHaveLength(shop.questions);
+    // A record that a key gives to her is no place for a person to look at.
+    if (shop.rules !== undefined) expect(out).not.toContain('może cudze');
 
     // The way on is always open: her own row can be cleared where it had to stay.
     if ((await left(shop.people, 'id = 1')) > 0) {

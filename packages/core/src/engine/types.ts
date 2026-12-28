@@ -230,7 +230,7 @@ export interface UncoveredTable {
    * rule of this program says anything about the column. With `rows`, where nobody can say from here whose the
    * value is, so that no answer makes the rows hers: `her_rows`, an e-mail or a phone that stands only in a
    * row of hers and may be somebody else's; `same_value`, a value of hers that another person has too, in rows
-   * that are not his; `same_name`, her whole name in a row that no key gives to anybody; `in_list`, her number in
+   * that are not his; `same_name`, her whole name, not in the row of a namesake; `in_list`, her number in
    * a list of numbers of people; `set_aside`, her number in a column that `notPerson` puts aside, in a row where
    * the column beside it says that the number is of a person (`autor_typ`).
    */

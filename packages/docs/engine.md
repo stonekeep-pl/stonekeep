@@ -460,12 +460,16 @@ Four more places are named the same way, with the number of rows, and no answer 
 
 - `same_value`: a value of her own row that a second person of that table has too, the e-mail of a family. The rows of
   the other person are left out: his own, and those a key gives to him;
-- `same_name`: her first and last name together, as the whole value of a column, in a row that no key gives to anybody.
+- `same_name`: her first and last name together, as the whole value of a column. The rows of a namesake are left out;
+  under the order of anybody else the place is named, because he may have bought for her.
   A name inside a longer text is not looked for;
 - `in_list`: her number in an array of numbers (`candidate_ids bigint[]`) whose name speaks of people or of no other
   table. An array inside JSON is not compared with her number;
 - `set_aside`: her number in a column that `notPerson` puts aside, where a column beside it (`author_kind`) says that
   the number is of a person. So `notPerson` for the numbers of employees does not hide her own messages.
+
+Left out everywhere: her own rows, also those that a key gives to her over any number of tables and that no step reaches,
+such as an invoice under an order that a rule keeps.
 
 When a column of her rows always holds her own address, one line says so:
 

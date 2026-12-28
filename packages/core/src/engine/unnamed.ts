@@ -9,7 +9,8 @@ import type { Catalog, ColumnInfo } from './catalog.js';
 import { countsThings, isFlag, isSmall } from './chance.js';
 import { canHoldValue, isFile, valueKind } from './coltypes.js';
 import type { ConnectorConfig } from './config.js';
-import { joined, sqlOf } from './dialect.js';
+import { joined, linkedTo, sqlOf } from './dialect.js';
+import { isOwner } from './graph.js';
 import { herKeyColumns, herKeys, holdsKey, inWhole, keysFor, type HerKey } from './her-keys.js';
 import {
   namesOtherTable,
@@ -35,6 +36,7 @@ import { touchingPeople } from './others.js';
 import type { PiiColumn } from './pii.js';
 import type { RowId, RowIds } from './row-plan.js';
 import { q, qt } from './sql.js';
+import { hisOwn } from './walls.js';
 import type { UncoveredTable } from './types.js';
 import { keysWithoutLink, settledUnrelated } from './unclear-rows.js';
 
@@ -115,6 +117,72 @@ async function herself(
 /** Why a place may be hers and may be somebody else's. */
 type MaybeWhy = 'her_rows' | 'same_value' | 'same_name' | 'in_list' | 'set_aside';
 
+/** The whole name of a person of the table of people, as SQL: one column, or two of them both ways round. */
+function nameOf(catalog: Catalog, person: string, at = ''): string[] {
+  const { written, both } = sqlOf(catalog);
+  const texts = (catalog.tables.get(person)?.columns ?? []).filter(isText).map((c) => c.name);
+  const first = texts.find((c) => FIRST.test(normalizeName(c)));
+  const last = texts.find((c) => LAST.test(normalizeName(c)));
+  const of = (c: string): string => `${at}${q(c)}`;
+  return [
+    ...texts.filter((c) => WHOLE.test(normalizeName(c))).map((c) => written(of(c))),
+    ...(first !== undefined && last !== undefined
+      ? [written(both(of(first), of(last))), written(both(of(last), of(first)))]
+      : []),
+  ];
+}
+
+/**
+ * Rows that a key gives to her over any number of tables, beside those of the plan: an invoice under an order
+ * that a rule keeps is reached by no step, and it is hers all the same. Also rows that only name her by a key,
+ * such as an order she packed: they are said where links are. A row of somebody else is no way further down.
+ */
+async function hersByKeys(
+  client: pg.Client,
+  catalog: Catalog,
+  config: ConnectorConfig,
+  ids: RowIds,
+  own: ReadonlyMap<string, ReadonlySet<RowId>>,
+  subject: string,
+): Promise<Map<string, Set<RowId>>> {
+  const person = config.subject.table;
+  const out = new Map<string, Set<RowId>>();
+  let ways = new Map([...own].filter(([, rows]) => rows.size > 0));
+  while (ways.size > 0) {
+    const next = new Map<string, Set<RowId>>();
+    for (const fk of catalog.foreignKeys) {
+      const above = ways.get(fk.refTable);
+      if (above === undefined || fk.table === person || !catalog.tables.has(fk.table)) continue;
+      const direct = fk.refTable === person;
+      // A row with a key of its own to a person is hers by that key, not by a list it stands in.
+      if (!direct && personKeys(catalog, person, fk.table).length > 0) continue;
+      const params: unknown[] = [subject];
+      const where = linkedTo(
+        fk,
+        qt(catalog.schema, fk.refTable),
+        ids.among(fk.refTable, above, params),
+      );
+      const his = hisOwn(catalog, config, fk.table);
+      const seen = (r: RowId): boolean =>
+        own.get(fk.table)?.has(r) === true || out.get(fk.table)?.has(r) === true;
+      // `$1` is asked for by `hisOwn` alone. `client` is the one of `limited`, which sends only what is used.
+      const all = await ids.matching(client, fk.table, where, params);
+      const theirs =
+        his === undefined
+          ? new Set<RowId>()
+          : await ids.matching(client, fk.table, `${where} AND ${his}`, params);
+      for (const r of all) {
+        if (seen(r)) continue;
+        if (direct || !theirs.has(r))
+          out.set(fk.table, (out.get(fk.table) ?? new Set<RowId>()).add(r));
+        if (!theirs.has(r)) next.set(fk.table, (next.get(fk.table) ?? new Set<RowId>()).add(r));
+      }
+    }
+    ways = next;
+  }
+  return out;
+}
+
 /** Her first and last name together, both ways round, as the server writes them small. Never one word alone. */
 async function namesOf(
   client: pg.Client,
@@ -123,16 +191,7 @@ async function namesOf(
   subject: string,
 ): Promise<string[]> {
   const { table, key } = config.subject;
-  const { written, both } = sqlOf(catalog);
-  const texts = (catalog.tables.get(table)?.columns ?? []).filter(isText).map((c) => c.name);
-  const first = texts.find((c) => FIRST.test(normalizeName(c)));
-  const last = texts.find((c) => LAST.test(normalizeName(c)));
-  const asked = [
-    ...texts.filter((c) => WHOLE.test(normalizeName(c))).map((c) => written(q(c))),
-    ...(first !== undefined && last !== undefined
-      ? [written(both(q(first), q(last))), written(both(q(last), q(first)))]
-      : []),
-  ];
+  const asked = nameOf(catalog, table);
   if (asked.length === 0) return [];
   const r = await client.query<Record<string, string | null>>(
     `SELECT ${asked.map((x, i) => `${x} AS c${i}`).join(', ')} FROM ${qt(catalog.schema, table)} WHERE ${q(key)} = $1`,
@@ -692,24 +751,54 @@ export async function guessedColumns(
    * a list of numbers. The place is named; no answer makes the rows hers.
    */
   const names = late ? [] : await inTime(() => namesOf(reader, catalog, config, subject));
-  const hasIt = (at: string, params: unknown[]): string =>
-    (common?.at ?? [])
-      .map(({ column, kind, is }) => {
-        params.push([is]);
-        return sql.anyOf(same(kind, `${at}${q(column)}`, sql), params.length);
-      })
-      .join(' OR ');
+  const reached = late
+    ? new Map<string, Set<RowId>>()
+    : await inTime(() => hersByKeys(reader, catalog, config, ids, own, subject));
+  /**
+   * SQL: a key gives this row to a person for whom `is` holds, straight or over the rows above it. The value or
+   * the name is his own there, and nobody has to look.
+   */
+  const givenTo = (
+    table: string,
+    at: string,
+    is: string,
+    above: readonly string[] = [],
+  ): string[] => {
+    const people = `${qt(catalog.schema, person)} p WHERE`;
+    const keys = personKeys(catalog, person, table);
+    return [
+      // Any key to him explains why his phone stands in the row, also one that only says who reported it. For the
+      // rows below, only a key that makes the row his.
+      ...keys
+        .filter((fk) => above.length === 0 || isOwner(catalog, config, fk))
+        .map((fk) => `EXISTS (SELECT 1 FROM ${people} ${joined(fk, at, 'p')} AND (${is}))`),
+      ...keysWithoutLink(catalog, config, table).map(
+        (c) =>
+          `EXISTS (SELECT 1 FROM ${people} ${sql.eq(sql.trim(sql.asText(`p.${q(config.subject.key)}`)), sql.trim(sql.asText(`${at}.${q(c)}`)))} AND (${is}))`,
+      ),
+      ...(keys.length > 0 || above.length > 3 ? [] : catalog.foreignKeys)
+        .filter((fk) => fk.table === table && ![person, table, ...above].includes(fk.refTable))
+        .flatMap((fk) => {
+          const up = `o${above.length}`;
+          const his = givenTo(fk.refTable, up, is, [...above, table]);
+          return his.length === 0
+            ? []
+            : [
+                `EXISTS (SELECT 1 FROM ${qt(catalog.schema, fk.refTable)} ${up} WHERE ${joined(fk, at, up)} AND (${his.join(' OR ')}))`,
+              ];
+        }),
+    ];
+  };
   for (const [table, info] of late ? [] : catalog.tables) {
     if (config.tables[table]?.exclude === true) continue;
     if (settledUnrelated(config, table, info.columns)) continue;
     if (notSearched.some((n) => n.table === table && n.why === 'time')) continue;
-    if (names === undefined) {
+    if (names === undefined || reached === undefined) {
       notSearched.push({ table, why: 'time' });
       continue;
     }
     const params: unknown[] = [];
     const at = qt(catalog.schema, table);
-    const keys = table === person ? [] : personKeys(catalog, person, table);
     const loose = table === person ? [] : keysWithoutLink(catalog, config, table);
     const values = (these: Hers | undefined): { name: string; sql: string }[] =>
       these === undefined
@@ -726,23 +815,18 @@ export async function guessedColumns(
       { why: 'set_aside', look: [], not: [] },
     ];
     const [, twice, called, listed, aside] = kinds;
-    if (twice && twice.look.length > 0)
+    if (twice && twice.look.length > 0) {
+      const places = (common?.at ?? []).map((x) => {
+        params.push([x.is]);
+        return { ...x, place: params.length };
+      });
+      const has = (at: string): string =>
+        places
+          .map(({ column, kind, place }) => sql.anyOf(same(kind, `${at}${q(column)}`, sql), place))
+          .join(' OR ');
       // The row of the other person, and the rows a key gives to him: there the value is his.
-      twice.not =
-        table === person
-          ? [hasIt('', params)]
-          : [
-              ...keys.map((fk) => joined(fk, at, 'p')),
-              ...loose.map((c) =>
-                sql.eq(
-                  sql.trim(sql.asText(`p.${q(config.subject.key)}`)),
-                  sql.trim(sql.asText(`${at}.${q(c)}`)),
-                ),
-              ),
-            ].map(
-              (link) =>
-                `EXISTS (SELECT 1 FROM ${qt(catalog.schema, person)} p WHERE ${link} AND (${hasIt('p.', params)}))`,
-            );
+      twice.not = table === person ? [has('')] : givenTo(table, at, has('p.'));
+    }
     if (called && table !== person && names.length > 0) {
       const texts = info.columns.filter(isText).map((c) => c.name);
       const first = texts.find((c) => FIRST.test(normalizeName(c)));
@@ -759,8 +843,9 @@ export async function guessedColumns(
           ? [{ name: last, sql: is(sql.both(q(first), q(last))) }]
           : []),
       ];
-      // A row that a key gives to somebody is not in doubt.
-      called.not = [...keys.flatMap((fk) => fk.columns), ...loose].map((c) => sql.given(q(c)));
+      // The row of a namesake is his. Under the order of anybody else her name says that he bought for her.
+      const namesake = nameOf(catalog, person, 'p.').map((x) => sql.anyOf(x, place));
+      called.not = givenTo(table, at, namesake.join(' OR '));
     }
     if (listed && table !== person)
       listed.look = info.columns.flatMap(({ name, udtName }) => {
@@ -810,6 +895,8 @@ export async function guessedColumns(
     ]);
     const mine = own.get(table);
     if (mine && mine.size > 0) named.push(ids.among(table, mine, params));
+    const below = reached.get(table);
+    if (below) named.push(ids.among(table, below, params));
     if (table === person) {
       params.push(subject);
       named.push(`NOT ${sql.differs(q(config.subject.key), `$${params.length}`)}`);
