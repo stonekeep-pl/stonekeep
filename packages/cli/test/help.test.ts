@@ -4,7 +4,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { commandsWithHelp, generalHelp, helpFor } from '../src/help.js';
-import { main, OPTIONS, type Io } from '../src/index.js';
+import { OPTIONS, type Io } from '../src/index.js';
+import { main } from './agreed.js';
 
 /** Written here by hand, from the list of commands of the help before this one, so that the text cannot agree with itself. */
 const COMMANDS = [

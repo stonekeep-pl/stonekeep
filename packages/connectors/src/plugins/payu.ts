@@ -155,7 +155,8 @@ class PayuConnector implements SaasConnector {
   readonly name: string;
   readonly identityColumns: Readonly<Record<string, string>>;
   private readonly http: HttpClient;
-  private readonly environment: PayuConfig['environment'];
+  private readonly shop: PayuConfig['environment'];
+  readonly environment: 'live' | 'test';
 
   constructor(
     config: PayuConfig,
@@ -164,7 +165,8 @@ class PayuConnector implements SaasConnector {
     ctx: PluginContext,
   ) {
     this.name = config.name ?? 'payu';
-    this.environment = config.environment;
+    this.shop = config.environment;
+    this.environment = config.environment === 'production' ? 'live' : 'test';
     this.identityColumns = {
       email: config.identity.email.column,
       extCustomerId: config.identity.extCustomerId.column,
@@ -208,7 +210,7 @@ class PayuConnector implements SaasConnector {
   async account(): Promise<ProviderAccount> {
     await this.verifyCredentials();
     const mark = createHash('sha256').update(this.clientId).digest('hex').slice(0, 8);
-    return { id: `${this.environment}/pos-${this.clientId.slice(-3)}-${mark}` };
+    return { id: `${this.shop}/pos-${this.clientId.slice(-3)}-${mark}` };
   }
 
   private async customerToken(identity: SubjectIdentity): Promise<string> {
@@ -246,7 +248,7 @@ class PayuConnector implements SaasConnector {
         coverage: [
           ...TOKEN_LISTS.map(without('no_identifier', dryRun)),
           ORDER_COVERAGE,
-          ...(this.environment === 'sandbox' ? [TEST_DATA] : []),
+          ...(this.shop === 'sandbox' ? [TEST_DATA] : []),
         ],
         note: 'PayU wymaga adresu e-mail i extCustomerId tej osoby',
       };
@@ -326,7 +328,7 @@ class PayuConnector implements SaasConnector {
           : notMeasured('other_token', null),
     );
     coverage.push(ORDER_COVERAGE);
-    if (this.environment === 'sandbox') coverage.push(TEST_DATA);
+    if (this.shop === 'sandbox') coverage.push(TEST_DATA);
     return {
       status: 'succeeded',
       steps: [

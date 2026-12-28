@@ -12,7 +12,7 @@ import { CONFIG_YAML, SECRETS, leaked, shop } from '../../core/test/mongo-shop.j
 import { oid, standIn, type StandInCollection } from '../../core/test/mongo-standin.js';
 import type { mongo } from '@stonekeep/core';
 import { generalHelp } from '../src/help.js';
-import { main } from '../src/index.js';
+import { main } from './agreed.js';
 import { MONGO_DELETE_REFUSED, runMongoCommand } from '../src/mongo-commands.js';
 
 const CHECKED_PL =

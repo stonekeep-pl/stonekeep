@@ -20,6 +20,7 @@ import { PostgresConnector, loadEngineContext, parseConnectorConfig } from '@sto
 import {
   CONNECTOR_YAML,
   findPii,
+  ACCOUNTS_HANDLED,
   loadFixture,
   sql,
   startHarness,
@@ -56,7 +57,10 @@ afterAll(async () => {
 
 it('copy first, then erasure, a manual step, and only then closure', async () => {
   const ctx = loadEngineContext(CONNECTOR_YAML);
-  const config = parseConnectorConfig(readFileSync(CONNECTOR_YAML, 'utf8'), CONNECTOR_YAML).config;
+  const config = parseConnectorConfig(
+    `${readFileSync(CONNECTOR_YAML, 'utf8')}${ACCOUNTS_HANDLED}`,
+    CONNECTOR_YAML,
+  ).config;
   const database = new PostgresConnector({ config, url, pii: ctx.pii });
   const saas = await createSaasConnectors(
     [{ type: 'przelewy24', posId: '12345', apiKey: 'env:P24' }],

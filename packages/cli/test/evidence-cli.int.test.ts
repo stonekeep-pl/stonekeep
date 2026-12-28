@@ -20,7 +20,8 @@ import {
   startHarness,
   type PgHarness,
 } from '../../core/test/integration/harness.js';
-import { main, type Io } from '../src/index.js';
+import type { Io } from '../src/index.js';
+import { main } from './agreed.js';
 import { notCarriedOut } from './carried-out.js';
 import { needsPlan, planned } from './planned.js';
 

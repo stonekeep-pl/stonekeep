@@ -49,6 +49,7 @@ import { peopleSql, shopConfig, shopOf, type ShopConfig, type ShopPerson } from 
 import { exportTypes, q, qt, sanitizeDbError } from './sql.js';
 import {
   CONFIRMED_BY_RUN,
+  type DatabaseTarget,
   type ErasureCheck,
   type RunNote,
   type ScopeFinding,
@@ -535,6 +536,19 @@ export class MysqlConnector extends PostgresConnector {
       databases.length > 0 ? { databases } : {},
     );
   }
+  protected override async targetOf(client: pg.Client): Promise<DatabaseTarget> {
+    const r = await client.query<{ d: string; u: string }>(
+      'SELECT DATABASE() AS d, CURRENT_USER() AS u',
+    );
+    const { host, port } = address(this.url);
+    return {
+      server: this.server,
+      host,
+      port,
+      database: r.rows[0]?.d ?? '',
+      user: r.rows[0]?.u ?? null,
+    };
+  }
   override async delete(
     ...args: Parameters<PostgresConnector['delete']>
   ): ReturnType<PostgresConnector['delete']> {
@@ -982,7 +996,12 @@ export class MysqlConnector extends PostgresConnector {
       throw new EngineStop(
         'unplanned_change',
         `The deletion changed ${found} rows and the plan explains ${expected}, probably through a trigger or a cascade of: ${tables.join(', ')}. Everything was rolled back.`,
-        tables.map((table) => ({ table, cause: 'unplanned_change', rows: found - expected })),
+        tables.map((table) => ({
+          table,
+          cause: 'unplanned_change',
+          rows: found - expected,
+          noAccept: true,
+        })),
       );
     });
   }

@@ -1150,6 +1150,13 @@ describe('stonekeep dpia without a subcommand', () => {
     expect((await dpia()).code).toBe(2);
   });
 
+  it('a list with numbers takes no "tak" for the first line', async () => {
+    typed = ['tak', 't', 'nie', 'k'];
+    const r = await dpia();
+    expect(r.code).toBe(0);
+    expect(r.out.match(/Wpisz numer z listy\./g)).toHaveLength(3);
+  });
+
   it('on a terminal asks one thing at a time; Enter is no answer; stopping loses nothing', async () => {
     rmSync(join(dir, 'stonekeep.dpia.yaml'));
     // activity 2, the role, an Enter, "tak" to the first question, then the terminal is left

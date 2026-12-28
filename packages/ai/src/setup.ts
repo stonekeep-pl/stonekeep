@@ -214,7 +214,7 @@ const SAID = {
     proposed: (file: string) => `Proponowane zmiany w ${file}:`,
     same: 'Bez zmian.',
     noTerminal:
-      'To nie jest terminal, w którym można odpowiedzieć: nic nie zapisano. Uruchom polecenie w terminalu, żeby zatwierdzić.',
+      'Nic nie zapisano: to okno nie przyjmuje odpowiedzi. Otwórz zwykłe okno PowerShell albo Terminal i uruchom to samo polecenie.',
     ask: 'Zapisać te zmiany? Wpisz „tak” albo Y, żeby zapisać. Każda inna odpowiedź anuluje: ',
     cancelled: 'Anulowano: nic nie zapisano.',
     saved: (file: string) => `Zapisano ${file}. Przejrzyj ten plik.`,

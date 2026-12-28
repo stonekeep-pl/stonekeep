@@ -10,7 +10,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { emptied, sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
-import { main, type Io } from '../src/index.js';
+import type { Io } from '../src/index.js';
+import { main } from './agreed.js';
 import { notCarriedOut } from './carried-out.js';
 
 const EACH = 12;

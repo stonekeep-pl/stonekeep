@@ -8,7 +8,7 @@
  * Everything here carries identifiers and counts only, never personal data.
  */
 import { createHash } from 'node:crypto';
-import { PILOT, dateInZone } from '@stonekeep/core';
+import { PILOT, dateInZone, instantInTimeZone } from '@stonekeep/core';
 import type { DeleteResult } from '@stonekeep/core/engine';
 import { z } from 'zod';
 
@@ -55,6 +55,8 @@ export const COVERAGE_REASONS = [
   /** The provider documents the erasure, and this program has never run it on a real account, so it does not. */
   'erase_not_proven',
   'column_not_changeable',
+  /** The row of the person holds her number at a system that no connector of the config handles. */
+  'no_connector',
   'kept_by_rule',
   /** Only unlinked from the person's account; the provider keeps the record itself. */
   'detached_only',
@@ -101,6 +103,10 @@ export const COVERAGE_CAUSES = [
   'value_found',
   'linked_text',
   'shared_rows',
+  /** Her number at another system: nobody was asked there, and after the run nobody knows the number. */
+  'other_system',
+  /** A person said that this run changes the database only. */
+  'left_out',
   'still_needed',
   'record_needs',
   'large_object',
@@ -162,6 +168,8 @@ const STANDING: Readonly<Record<CoverageCause, boolean>> = {
   value_found: false,
   linked_text: true,
   shared_rows: true,
+  other_system: false,
+  left_out: false,
   still_needed: true,
   record_needs: true,
   large_object: true,
@@ -236,7 +244,13 @@ const ALLOWED: Readonly<
   },
   missing_identifier: { reasons: ['identifier_not_available'] },
   manual_required: {
-    reasons: ['no_erase_api', 'not_supported_by_api', 'erase_not_proven', 'column_not_changeable'],
+    reasons: [
+      'no_erase_api',
+      'not_supported_by_api',
+      'erase_not_proven',
+      'column_not_changeable',
+      'no_connector',
+    ],
   },
   retained: { reasons: ['kept_by_rule', 'kept_with_parent', 'detached_only', 'link_removed'] },
   error: { reasons: ['operation_failed'] },
@@ -378,7 +392,7 @@ export interface NextAction {
   connector?: string;
   resource?: string;
   cause?: CoverageCause;
-  /** For `check_text`: how many rows. */
+  /** For `check_text`: how many rows. For `approve_retention` only 0: this run kept none. */
   count?: number;
   /**
    * The plan deletes the row of the person (`goes`), or the run did (`gone`): the same command will not
@@ -489,6 +503,9 @@ export function coverageOfFound(
     : { resource, state: 'executed', reason: 'acknowledged_by_system', count };
 }
 
+/** `elsewhere:<column>`: the column of the people that holds the number at the other system. */
+export const OTHER_SYSTEM = 'elsewhere:';
+
 /** Coverage of the database part, derived from its own typed result. */
 export function databaseCoverage(result: DeleteResult): ResourceCoverage[] {
   const out: ResourceCoverage[] = [];
@@ -496,7 +513,13 @@ export function databaseCoverage(result: DeleteResult): ResourceCoverage[] {
   // A completed earlier run and a mistyped key look the same. A person has to tell them apart. The
   // retained and uncovered tables below stay listed: one answer about the key does not settle them.
   if (missing)
-    out.push({ resource: '*', state: 'unknown', reason: 'subject_not_found', count: null });
+    out.push({
+      resource: '*',
+      state: 'unknown',
+      reason: 'subject_not_found',
+      count: null,
+      ...(result.peopleHidden ? { cause: 'row_security' as const } : {}),
+    });
   // 0.9.0 did not record which tables it left alone.
   if (result.uncovered === undefined || result.unverified)
     out.push({ resource: '*', state: 'unknown', reason: 'no_report', count: null });
@@ -610,6 +633,15 @@ export function databaseCoverage(result: DeleteResult): ResourceCoverage[] {
       count: null,
     });
   }
+  // Said on the screen of the run, and the request closed over it all the same: nobody deletes there.
+  for (const column of result.elsewhere ?? [])
+    out.push({
+      resource: `${OTHER_SYSTEM}${column}`,
+      state: 'manual_required',
+      reason: 'no_connector',
+      count: null,
+      cause: 'other_system',
+    });
   return out;
 }
 
@@ -667,6 +699,7 @@ function isDeleteResult(value: unknown): value is DeleteResult {
       subjectFound: z.boolean().optional(),
       personGoes: z.boolean().optional(),
       unverified: z.boolean().optional(),
+      elsewhere: z.array(z.string()).optional(),
       uncovered: z.array(z.object({ table: z.string(), reason: z.string() })).optional(),
       unlinked: z
         .array(
@@ -975,7 +1008,10 @@ export function assessRequest(
         connector: r.connector,
         ...(r.resource === '*' ? {} : { resource: r.resource }),
         ...(r.cause !== undefined ? { cause: r.cause } : {}),
-        ...(code === 'check_text' && r.count !== null ? { count: r.count } : {}),
+        ...((code === 'check_text' && r.count !== null) ||
+        (code === 'approve_retention' && r.count === 0)
+          ? { count: r.count }
+          : {}),
         ...(r.cause !== undefined &&
         WITHOUT_HER[r.cause] !== undefined &&
         report.connectors.some((c) => c.connector === r.connector && c.database?.personGoes)
@@ -1000,6 +1036,13 @@ export function assessRequest(
 
 // ---------------------------------------------------------------------------
 // Polish texts for operators (shared by the CLI and reports)
+
+/** Day and time of the search in Poland. It may come from a file, so anything but an instant is nothing. */
+export function searchTime(at: unknown): { day: string; time: string } | undefined {
+  if (typeof at !== 'string' || !z.string().datetime().safeParse(at).success) return undefined;
+  const local = instantInTimeZone(at, 'Europe/Warsaw');
+  return { day: local.slice(0, 10), time: local.slice(11, 19) };
+}
 
 export const DECISION_PL: Readonly<Record<RequestAssessment['decision'], string>> = {
   closable: 'Wniosek można zamknąć',
@@ -1040,6 +1083,14 @@ const ACTION_PL: Readonly<Record<NextActionCode, string>> = {
   start_connector: 'Uruchom ponownie: ten system nie został jeszcze obsłużony',
 };
 
+/**
+ * A retained table without a row of hers in this run. That is no proof that none is kept: an earlier
+ * `--mode anonymize` cuts the link and leaves the invoice, with her name in every column the rule does not
+ * clear, and the deletion after it counts 0. So the approval is asked for, and the text says why.
+ */
+const NONE_KEPT_PL =
+  'Ten przebieg nie znalazł tu wierszy tej osoby. Nie znaczy to, że żadnych nie ma: wcześniejsze czyszczenie danych (--mode anonymize) mogło je zachować i odłączyć od niej. Zatwierdź raz podstawę przechowywania tej tabeli w retentionApprovals, wystarczy też dla następnych osób';
+
 /** What exactly a person has to check. Goes before the general text of the action. */
 const CAUSE_PL: Readonly<Record<CoverageCause, string>> = {
   answer_lost:
@@ -1068,6 +1119,10 @@ const CAUSE_PL: Readonly<Record<CoverageCause, string>> = {
     'Nie udało się odczytać tych danych, najczęściej dlatego, że klucz nie ma do nich prawa. Nie wiadomo, czy coś tam jest. Dodaj kluczowi prawo odczytu i uruchom ponownie albo sprawdź w panelu dostawcy i zapisz wynik',
   similar_key:
     'W rejestrze zgód są wpisy pod kluczem, który różni się tylko zapisem (wielkość liter, spacja, zera na początku). Nie usunięto ich, bo mogą należeć do kogoś innego. Sprawdź, czyje to zgody, i zapisz wynik',
+  left_out:
+    'Tej usługi nie ruszono: przebieg miał zmienić tylko bazę (--only-database). Dane tej osoby nadal tam są. Dokończ to z kodem --finish-earlier-erasure i numerem tej osoby w usłudze albo usuń je tam ręcznie',
+  other_system:
+    'Ta osoba ma numer w innym systemie, a żaden łącznik z konfiguracji go nie używa, więc nikt tam nie szukał ani nie usuwał. Usuń tam jej dane ręcznie i zapisz wynik. Jeśli numeru nie ma już w bazie, weź go z kopii danych zrobionej wcześniej albo z wniosku',
   text_stays:
     'Powiązanie usunięto, ale tekst wpisów został i może mówić o tej osobie. Sprawdź go i zapisz to raz dla tabeli w retentionApprovals',
   value_found:
@@ -1171,6 +1226,10 @@ export const systemNamePl = (connector: string, systems: Systems): string => {
 const WITHOUT_HER: Readonly<
   Partial<Record<CoverageCause, Readonly<Record<'goes' | 'gone', string>>>>
 > = {
+  other_system: {
+    goes: 'Ta osoba ma numer w innym systemie, a żaden łącznik z konfiguracji go nie używa. Zapisz ten numer przed wykonaniem planu, np. robiąc kopię danych (stonekeep export): po nim w bazie już go nie będzie. Potem usuń tam jej dane ręcznie i zapisz wynik',
+    gone: 'Ta osoba miała numer w innym systemie, a żaden łącznik z konfiguracji go nie używa, więc nikt tam nie szukał ani nie usuwał. W bazie tego numeru już nie ma: weź go z kopii danych zrobionej przed usunięciem albo z wniosku, usuń tam jej dane ręcznie i zapisz wynik',
+  },
   value_found: {
     goes: 'W tej tabeli jest adres, telefon albo numer tej osoby. Sprawdź wiersze i odpowiedz (--place) przed wykonaniem planu: po nim wpisu tej osoby nie będzie i żadne polecenie już jej nie znajdzie. Albo zapisz potem wynik dla tej sprawy',
     gone: 'W tej tabeli jest adres, telefon albo numer tej osoby, a jej wpisu już nie ma, więc żadne polecenie jej nie znajdzie. Sprawdź wiersze ręcznie i zapisz wynik dla tej sprawy',
@@ -1236,6 +1295,7 @@ export function describeNextActionPl(
   ]
     .filter((x) => x !== undefined)
     .join(': ');
+  const none = a.code === 'approve_retention' && a.count === 0;
   const without =
     a.cause !== undefined && a.person !== undefined ? WITHOUT_HER[a.cause] : undefined;
   const text =
@@ -1243,8 +1303,10 @@ export function describeNextActionPl(
       ? without[a.person]
       : a.cause !== undefined
         ? CAUSE_PL[a.cause]
-        : ACTION_PL[a.code]
+        : none
+          ? NONE_KEPT_PL
+          : ACTION_PL[a.code]
     ).replace(SAME_COMMAND, `${SAME_COMMAND}${places}`) +
-    (a.count !== undefined ? `, wierszy: ${a.count}` : '');
+    (a.count !== undefined && !none ? `, wierszy: ${a.count}` : '');
   return where === '' ? text : `${text} (${where})`;
 }

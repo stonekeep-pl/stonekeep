@@ -267,7 +267,7 @@ name was not. A table that nobody points at stays a question (`not_linked`), bec
 
 The plan says this and asks, once for each table where the person has such rows (so a later request can bring
 a question about a table that had none before): in a terminal in words, in a script with lines for the
-config and exit code 5. The first answer, Enter and "yes" always mean what the plan does by itself. Deleting
+config and exit code 5. The first answer, and Enter, always mean what the plan does by itself; "tak" is no number and is asked again. Deleting
 more is an answer somebody has to choose:
 
 ```yaml
@@ -454,7 +454,8 @@ a person has said that they hold nobody's data (`notSearched`, or `unrelatedTabl
 search comes before the transaction that deletes, table by table, so nobody waits longer than one query takes.
 `connection.searchTimeoutMs` (30 s) is one limit for the whole search of one run: finding out which of her values
 nobody else has, the tables of every schema, whose the rows found there are, and a second look inside the
-transaction when something changed or a person called rows hers. Making the plan is not part of it. A dry run and the
+transaction when her own rows changed or a person called rows hers (not when a stranger's row came, see
+[Known limitations](#known-limitations)). Making the plan is not part of it. A dry run and the
 deletion after it are two runs. One query never takes longer than `connection.statementTimeoutMs`. A table the search
 did not finish in time is listed as `not_searched` with `why: time`, and for nothing else, and keeps the
 request open; if the time ends before her values are known, that is every table. A short number is looked for too, except where the name says that it is something else: an amount, a
@@ -756,7 +757,9 @@ are looked for in that column, and one hit ends in a rollback all the same.
 | A table or columns this role has no rights to                               | `<table>`                         |
 
 **What it cannot see:** what an accepted function does elsewhere, what a program does that is woken by `NOTIFY`,
-replicas and backups. It also cannot tell that a table without a
+replicas, the archived log and backups. After a restore of a copy made before the deletion she is back: delete her again
+before anybody uses the database, because the counter of numbers went back too and a new customer may get hers. The
+program keeps no list of such people yet. It also cannot tell that a table without a
 foreign key and without personal-data column names (an old JSON change log, for example) already
 holds copies from before this run, unless her e-mail, phone or number is in them. Nor does it see a person who is
 only mentioned inside a longer text by name or by a street address. A short number in a text column
@@ -848,6 +851,13 @@ identical staging data.
 
 ## Known limitations
 
+- **A row written after its table was searched is not found.** The search reads table by table before the transaction
+  that deletes. `newsletter` has rows and is read; the shop then writes her address there; the deletion commits. The
+  report says "nie ma tu tej osoby" of that table and her address is in it. Only a table that was empty, and one with
+  rows a person called hers, is read again inside the transaction. The same row could come a second after COMMIT, and
+  no search sees that one either, so the engine does not hold every table for it. What it does: the report has the time
+  (`searchedAt`), and `delete`, `request-status` and the client report say it. Stop imports and forms for the run, or
+  look for her address once more afterwards; the program cannot, because her row is gone.
 - A row that a foreign key gives to the person is hers also when another column WITHOUT a key names another person
   (`darowizny.klient_id` is hers, `darowizny.klient_polecajacy_id` is the customer who recommended her): it is in the
   plan and is deleted without a question about the other person. Declare that key, in the database or in

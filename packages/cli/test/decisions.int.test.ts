@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import type { DeletionReport } from '@stonekeep/connectors';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
-import { main, type Io } from '../src/index.js';
+import type { Io } from '../src/index.js';
+import { main } from './agreed.js';
 import { notCarriedOut } from './carried-out.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'stonekeep-decisions-'));
@@ -177,8 +178,8 @@ it('names with Polish letters and spaces can be answered about', async () => {
   const r = await run([...DELETE, '--apply'], ['', '', '', '', 'tak']);
   expect(r.code).toBe(0);
   expect(readFileSync(file, 'utf8')).toContain('zamówienia hurt');
-  expect(r.stdout).toContain(
-    'zamówienia hurt: 1 wiersz zostaje, znikło tylko powiązanie z osobą. Treść zostaje w kolumnach: opis.',
+  expect(r.stdout).toMatch(
+    /zamówienia hurt: 1 wiersz zostaje; znikło w nim tylko powiązanie z osobą z wniosku \(\S+\)\. Treść zostaje w kolumnach: opis\./,
   );
   expect(await sql(url, 'SELECT * FROM "zamówienia hurt"')).toEqual([
     { id: 1, dodał_id: null, opis: null },
@@ -205,8 +206,8 @@ it('her address in a newsletter is asked about in every case, and only where it 
   expect(await sql(url, 'SELECT id FROM newsletter')).toEqual([{ id: 2 }]);
   // nothing about it in the config: the next person is another question
   expect(readFileSync(file, 'utf8')).not.toContain('newsletter');
-  expect((await run(['delete', '--subject', '2'], [''])).stdout).toContain(
-    'newsletter (email): sprawdzono, nie ma tu tej osoby.',
+  expect((await run(['delete', '--subject', '2'], [''])).stdout).toMatch(
+    /newsletter \(email\): sprawdzono o \d\d:\d\d:\d\d, nie ma tu tej osoby\./,
   );
 });
 

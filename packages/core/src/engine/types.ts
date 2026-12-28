@@ -160,6 +160,8 @@ export interface SkippedColumn {
 
 /** A table the operation did not touch although it may hold the subject's data. Never counted. */
 export interface UncoveredTable {
+  /** Row level security hides rows of this table from this role, so "nothing found" says nothing. */
+  rowsHidden?: true;
   /** `*`: this login may not see the whole database, so nobody can say which tables are missing. */
   table: string;
   /** For `*`: the statement that gives the missing right. */
@@ -522,6 +524,8 @@ export interface ScopeFinding {
   rows: number | null;
   /** The columns in question. For `link_cleared`: text that stays in the rows. */
   columns?: string[];
+  /** For `unplanned_change`: no line in `retentionApprovals` lets this through, e.g. rows that were deleted. */
+  noAccept?: true;
   /** For `unplanned_change` in rows that stay and for `derived_column`: of `rows`, those of other people. */
   others?: number;
   /** For `no_replica_identity` and `publication_keeps`. */
@@ -678,6 +682,19 @@ export interface UntriedValue {
   accept: string[];
 }
 
+/** The database as the server itself names it, and the address the driver connected to. Never a password. */
+export interface DatabaseTarget {
+  server: 'postgresql' | 'mysql' | 'mariadb' | 'sqlite';
+  /** `null` for an SQLite file. */
+  host: string | null;
+  port: number | null;
+  /** For SQLite the name of the file, without its folder. */
+  database: string;
+  /** The name in the address, where it is another one: a pooler may give a database a name of its own. */
+  inAddress?: string;
+  user: string | null;
+}
+
 export interface DeleteResult {
   notes?: RunNote[];
   /** As in `ExportResult`: the result says nothing about any other database of the server. */
@@ -756,6 +773,13 @@ export interface DeleteResult {
   retention?: RetentionVerdict;
   /** Places that may still hold data of the person. Each keeps the request open. */
   sideEffects?: ScopeFinding[];
+  /**
+   * When the search for her values began, by the clock of this computer. It comes before the change, and what
+   * somebody writes after it is in none of these lists (`looking.ts`). Missing in reports of older versions.
+   */
+  searchedAt?: string;
+  /** Nobody was found, and row level security hides rows of the table of people from this role. */
+  peopleHidden?: true;
   /** The change was committed, but the rows could not be counted again afterwards. */
   unverified?: boolean;
   operation: 'delete';

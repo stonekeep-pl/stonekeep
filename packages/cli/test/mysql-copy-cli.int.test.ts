@@ -16,7 +16,9 @@ import {
 } from '../../core/test/integration/mysql-harness.js';
 import { MysqlSession } from '../../core/src/engine/mysql.js';
 import { EXIT_STOPPED } from '../src/engine-commands.js';
-import { main, type Io } from '../src/index.js';
+import type { Io } from '../src/index.js';
+import { main as program } from '../src/index.js';
+import { main } from './agreed.js';
 
 const { strFromU8, unzipSync } = createRequire(new URL('../../core/package.json', import.meta.url))(
   'fflate',
@@ -76,6 +78,39 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       .join('\n');
   const people = async (): Promise<unknown[]> =>
     (await sql<{ id: number }>(p.admin, 'SELECT id FROM klienci ORDER BY id')).map((r) => r.id);
+
+  it('names the database, and changes it only when a person says that name back', async () => {
+    const { hostname, port, pathname, password } = new URL(p.url);
+    const name = decodeURIComponent(pathname.slice(1));
+    const here = async (argv: string[], ask?: Io['ask']) => {
+      let [stdout, stderr] = ['', ''];
+      const code = await program([...DELETE, ...argv], {
+        stdout: (t) => (stdout += t),
+        stderr: (t) => (stderr += t),
+        cwd: dir,
+        env: { STONEKEEP_DATABASE_URL: p.url, KTO: '1' },
+        ...(ask ? { ask } : {}),
+      });
+      return { code, stdout, stderr };
+    };
+    const plan = join(dir, `plan-${name}.json`);
+    const dry = await here(['-o', plan]);
+    expect(dry.stdout).toMatch(new RegExp(`Baza danych: „${name}” \\((?:MySQL|MariaDB)\\)`));
+    expect(dry.stdout).toContain(`${hostname}:${port}`);
+    const saved = JSON.parse(readFileSync(plan, 'utf8')) as { target: Record<string, unknown> };
+    expect(saved.target).toMatchObject({ server: server.name, database: name, port: Number(port) });
+    if (password !== '') expect(JSON.stringify(saved)).not.toContain(password);
+
+    const silent = await here(['--apply', '--plan', plan]);
+    expect([silent.code, await people()]).toEqual([2, [1, 2]]);
+    expect(silent.stderr).toContain('--database');
+    const other = await here(['--apply', '--plan', plan, '--database', `${name}_kopia`]);
+    expect([other.code, await people()]).toEqual([2, [1, 2]]);
+    const yes = await here(['--apply', '--plan', plan], () => Promise.resolve('tak'));
+    expect([yes.code, await people()]).toEqual([5, [1, 2]]);
+    const typed = await here(['--apply', '--plan', plan], () => Promise.resolve(name));
+    expect([typed.code, await people()]).toEqual([0, [2]]);
+  });
 
   it('a copy: the plan, then the file with her rows and nobody else in it', async () => {
     const dry = await run(...EXPORT, '--dry-run');

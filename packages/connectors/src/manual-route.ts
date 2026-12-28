@@ -71,6 +71,10 @@ export function manualRoute(request: RequestAssessment, o: ManualRouteOptions): 
       ?.capabilities?.resources.find((x) => x.resource === r.resource)?.operations.manual?.stepsPl;
     const { confirmation, ...open } = r;
     const action = nextActionOf(open);
+    // Whether her row is gone changes what can still be done; only the assessment knows it.
+    const person = request.nextActions.find(
+      (a) => a.connector === r.connector && a.resource === r.resource && a.cause === r.cause,
+    )?.person;
     const task = tasks.find((t) => t.connector === r.connector && t.resource === r.resource);
     steps.set(key, {
       connector: r.connector,
@@ -85,7 +89,13 @@ export function manualRoute(request: RequestAssessment, o: ManualRouteOptions): 
       instructionPl:
         declared ??
         (action
-          ? [describeNextActionPl({ code: action, ...(r.cause ? { cause: r.cause } : {}) })]
+          ? [
+              describeNextActionPl({
+                code: action,
+                ...(r.cause ? { cause: r.cause } : {}),
+                ...(person ? { person } : {}),
+              }),
+            ]
           : []),
       ...(task
         ? { assignedTo: task.assignedTo, assignedOn: task.assignedOn, dueOn: task.dueOn }

@@ -45,6 +45,9 @@ describe('init from the pilot kit', () => {
     expect(r.code).toBe(0);
     expect(existsSync(join(dir, WORKFLOW))).toBe(false);
     expect(r.out).toContain('! Ten program pochodzi z zestawu pilotażowego');
+    expect(r.out).toMatch(
+      /Gotowe\. Do planu usunięcia potrzebne jest teraz tylko: stonekeep(?:\.cmd)? setup --offline\n+Co dalej/,
+    );
     expect(r.out).toContain('ci/github.yml i ci/gitlab.yml');
     // it did not look for GitHub, so it may not say that it found none, nor advise the file that fails
     expect(r.out).not.toContain('Nie wykryto GitHub ani GitLab');

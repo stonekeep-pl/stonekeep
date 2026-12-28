@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import {
+  PILOT,
   StonekeepError,
   dateInZone,
   errorMessage,
@@ -40,6 +41,8 @@ import {
   unknownFieldsPl,
   type RequestDates,
 } from './request-dates.js';
+import { copiesPl, searchedAtPl, succeededPl } from './after-run.js';
+import { targetPl } from './where.js';
 import { readRunNote } from './run-journal.js';
 import { MONGO_CHECKED_SHORT, MONGO_OPEN_PL, keptOpen, mongoOpen } from './mongo-open.js';
 import type { Io } from './index.js';
@@ -83,9 +86,14 @@ export function printRequestAssessment(
   /** The run stopped because a person has to answer questions first. */
   asked = false,
   /** What only the run that just ended knows. `request-status` reads a report and gives none. */
-  run: { dryRun?: boolean; nobody?: boolean } = {},
+  run: { dryRun?: boolean; nobody?: boolean; pilot?: boolean } = {},
 ): void {
   if (reportId !== undefined) io.stdout(`Numer raportu: ${reportId}\n`);
+  // The trial version ends with the plan, and nobody has made a request there yet.
+  if ((run.pilot ?? PILOT) && run.dryRun === true && !asked && run.nobody !== true) {
+    io.stdout('To jest sam plan. Dziś nic więcej nie trzeba robić.\n');
+    return;
+  }
   io.stdout(`Wniosek: ${DECISION_PL[r.decision]}\n`);
   // Nobody has this key: no table holds anything of that person, so no table has a state or a duty.
   const resources =
@@ -547,16 +555,17 @@ export function runRequestStatus(file: string, flags: StatusFlags, io: Io): numb
       )}\n`,
     );
   else {
-    printRequestAssessment(
-      mongoHere ? keptOpen(request) : request,
-      io,
-      report.id,
-      '',
-      report.connectors,
-    );
+    const shown = mongoHere ? keptOpen(request) : request;
+    const first = succeededPl(report, shown, true);
+    if (first !== undefined) io.stdout(`${first}\n`);
+    const where = targetPl((report as { target?: unknown }).target);
+    if (where !== undefined) io.stdout(`${where}\n`);
+    printRequestAssessment(shown, io, report.id, '', report.connectors);
     printManualRoute(manualSteps, dates.receivedOn, io);
     if (manualSteps.length > 0) printDates(dates, dateProblems, manualSteps, today, io);
     if (mongoHere) io.stdout(`${MONGO_OPEN_PL}\n`);
+    for (const line of [searchedAtPl(report), copiesPl(report)])
+      if (line !== undefined) io.stdout(`${line}\n`);
     io.stdout(
       'Plik raportu nie jest chroniony przed zmianą: sprawdzono tylko, czy jego części do siebie pasują.\n',
     );

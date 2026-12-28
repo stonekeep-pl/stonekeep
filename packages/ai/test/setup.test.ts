@@ -74,7 +74,7 @@ describe('stonekeep setup (interactive diff)', () => {
   it('never saves in a non-interactive session', async () => {
     const r = await runSetup(options(heuristicProvider));
     expect(r.saved).toBe(false);
-    expect(out).toContain('To nie jest terminal, w którym można odpowiedzieć: nic nie zapisano.');
+    expect(out).toContain('Nic nie zapisano: to okno nie przyjmuje odpowiedzi.');
   });
 
   it('speaks Polish in a Polish project, and names the variable and the next command', async () => {

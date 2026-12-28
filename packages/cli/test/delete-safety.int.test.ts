@@ -13,7 +13,8 @@ import {
   type PgHarness,
 } from '../../core/test/integration/harness.js';
 import { EXIT_STOPPED } from '../src/engine-commands.js';
-import { main, type Io } from '../src/index.js';
+import type { Io } from '../src/index.js';
+import { main } from './agreed.js';
 import { notCarriedOut } from './carried-out.js';
 import { needsPlan, planned } from './planned.js';
 
@@ -39,7 +40,7 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   url = await harness.newDatabase();
-  await loadFixture(url);
+  await loadFixture(url, { accounts: false });
 });
 
 async function run(

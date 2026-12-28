@@ -60,7 +60,7 @@ Pliki, które już istnieją, zostają bez zmian. Powstaje nowy plik CI i lista 
 
 - **`scan` i `check`** pokazują pola, których nazwa niczego nie rozstrzyga, i tabele, których nikt nie ocenił. Odpowiedź wpisujesz w `overrides` w `stonekeep.config.json`. Te pytania nie blokują CI.
 - **`delete` bez `--apply`** pokazuje plan i pytania o wiersze, co do których nie ma pewności, czyje są. Pierwsza odpowiedź jest zawsze bezpieczna: wiersz zostaje, znika z niego najwyżej wskazanie na tę osobę. W terminalu odpowiadasz od razu, a program pyta, zanim zapisze odpowiedzi w `stonekeep.connector.yaml`. Poza terminalem wypisuje gotowe wiersze do tego pliku i niczego w nim nie zmienia.
-- **Usunięcie ma dwa kroki.** Najpierw próba, potem `--apply --plan` z kodem, który wypisała próba. W skrypcie weźmiesz go z `plan.code` z `--json`.
+- **Usunięcie ma dwa kroki.** Najpierw próba, potem `--apply --plan` z kodem, który wypisała próba. W skrypcie weźmiesz go z `plan.code` z `--json`. Skrypt musi też podać, co zmienia: `--database <nazwa bazy>` i `--services <usługi>` albo `--only-database`. W terminalu program o to pyta.
 - **Raport usunięcia z 0.9.0** jest czytany, ale nie zamknie sprawy: `request-status` kończy się kodem 4 i mówi, że raport ma starszy format. Jeśli sprawa jest otwarta, sprawdź systemy jeszcze raz.
 - **Plan z 0.9.0** (wynik `delete --json`) nie jest kodem planu. `--apply --plan` z takim plikiem niczego nie zmienia.
 

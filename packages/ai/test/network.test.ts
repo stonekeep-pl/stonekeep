@@ -305,7 +305,7 @@ describe('offline paths make zero network attempts', () => {
     expect(checked.code).toBe(0);
     const setup = await run(['setup', '--offline'], dir);
     expect([0, 1]).toContain(setup.code); // 1 = proposal differs, nothing saved (no terminal)
-    expect(setup.stdout).toContain('To nie jest terminal, w którym można odpowiedzieć');
+    expect(setup.stdout).toContain('Nic nie zapisano: to okno nie przyjmuje odpowiedzi.');
     expect(tripwire.attempts).toEqual([]);
   });
 

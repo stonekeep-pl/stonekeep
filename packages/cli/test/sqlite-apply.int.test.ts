@@ -18,7 +18,7 @@ import {
 } from 'node:fs';
 import nodeModule from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
   count,
@@ -35,7 +35,8 @@ import {
   refusedInPilot,
   sqliteApplyRefusedPl,
 } from '../src/engine-commands.js';
-import { EXIT_ERROR, EXIT_OK, main, type Io } from '../src/index.js';
+import { EXIT_ERROR, EXIT_OK, type Io } from '../src/index.js';
+import { main } from './agreed.js';
 import {
   SQLITE_BYTES_LEFT_PL,
   sqliteNotCheckedHerePl,
@@ -360,7 +361,10 @@ describe.each(DRIVERS)('stonekeep delete --apply on an SQLite file, %s', (sqlite
       const mine = count(file, 'addresses', 'user_id = 1');
       const before = others(file);
       const plan = await code(dir, file);
-      const args = ['delete', '--subject', '1', '--apply', '--plan', plan, '-o', 'raport.json'];
+      const args = [
+        ...['delete', '--subject', '1', '--apply', '--plan', plan, '-o', 'raport.json'],
+        ...['--database', basename(file)],
+      ];
       const io = `{ stdout: (t) => process.stdout.write(t), stderr: (t) => process.stderr.write(t), cwd: process.cwd(), env: process.env, sqliteDriver: ${JSON.stringify(sqliteDriver)} }`;
       const killed = await new Promise<{ signal: string | null }>((done) => {
         const p = spawn(

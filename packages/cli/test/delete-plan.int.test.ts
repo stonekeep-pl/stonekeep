@@ -10,6 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   CONNECTOR_YAML,
   FIXTURE_DIR,
+  databaseIn,
   loadFixture,
   sql,
   startHarness,
@@ -21,7 +22,8 @@ import {
   parseConnectorConfig,
 } from '../../core/src/engine/index.js';
 import { EXIT_STOPPED } from '../src/engine-commands.js';
-import { main, type Io } from '../src/index.js';
+import type { Io } from '../src/index.js';
+import { main } from './agreed.js';
 
 const base =
   readFileSync(CONNECTOR_YAML, 'utf8')
@@ -426,6 +428,7 @@ describe('a run that was killed', () => {
         '--apply',
         '--plan',
         planCode(dry.stdout),
+        ...['--database', databaseIn(url), '--services', 'stripe'],
         '-o',
         'raport.json',
       ]);

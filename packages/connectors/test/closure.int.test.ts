@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PostgresConnector, loadEngineContext, parseConnectorConfig } from '@stonekeep/core/engine';
 import {
   CONNECTOR_YAML,
+  ACCOUNTS_HANDLED,
   loadFixture,
   sql,
   startHarness,
@@ -36,7 +37,8 @@ version: 1
 connector: postgres
 subject: { table: users, key: id }
 tables:
-${tables}`;
+${tables}
+${ACCOUNTS_HANDLED}`;
 const RETAIN = `
   support_tickets: { owner: requester_id, foreignKeys: [{ column: requester_id, references: users.id }] }
   invoices: { retain: { reason: Tax law, anonymize: [billing_email, billing_name] } }`;

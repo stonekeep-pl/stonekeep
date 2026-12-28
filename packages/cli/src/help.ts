@@ -269,6 +269,11 @@ Opcje:
       --mode <m>         delete | anonymize (domyślnie: delete)
       --apply            Naprawdę zmień dane. W terminalu delete pokazuje plan i pyta; poza nim wymaga --plan
       --plan <kod>       Wykonaj dokładnie plan tej próby albo się zatrzymaj; także plik z jej -o
+      --database <nazwa> Nazwa bazy, którą zmienia --apply; wypisuje ją próba. W terminalu wpisujesz ją na
+                         pytanie, poza nim ta opcja jest wymagana
+      --services <lista> Zgoda na zmiany w usługach z sekcji "saas", np. stripe,payu: dokładnie te z konfiguracji
+      --only-database    Usług o nic nie pytaj i niczego w nich nie zmieniaj, np. na odtworzonej kopii bazy.
+                         Wniosek zostaje wtedy otwarty
   -o, --out <plik>       Raport przebiegu w JSON; istniejącego pliku nie nadpisuje
       --saas-identity <k.p=w>  Identyfikator w usłudze zewnętrznej, np. stripe.customerId=cus_123 (można
                          powtarzać). Widać go w historii powłoki i na liście procesów

@@ -19,6 +19,7 @@ import {
   withBreachAwareness,
   writeFileAtomic,
   dateInZone,
+  normalizeName,
 } from '@stonekeep/core';
 import { CONNECTOR_CONFIG_FILENAME, loadConnectorConfig } from '@stonekeep/core/connector-config';
 import type {
@@ -47,6 +48,7 @@ import type {
   ShownAccount,
   SubjectIdentity,
 } from '@stonekeep/connectors';
+import { searchTime } from '@stonekeep/connectors';
 import {
   askDecisions,
   kindsPl,
@@ -59,7 +61,16 @@ import {
   type Question,
 } from './decisions.js';
 import { parseAcceptedAccounts, readAccounts, saveAccounts } from './accounts-file.js';
+import { copiesPl, searchedAtPl, succeededPl } from './after-run.js';
 import { Interrupted, interrupted } from './hint.js';
+import {
+  askWhere,
+  assertDatabase,
+  needsWords,
+  servicesPl,
+  targetPl,
+  type Service,
+} from './where.js';
 import { identityHint } from './identity-hint.js';
 import { RECORDS_FILENAME, openRecords, passwordIn } from './records-file.js';
 import { databaseDriver, hasLedger, openConfiguredLedger } from './evidence-commands.js';
@@ -111,6 +122,12 @@ export interface EngineFlags {
   place?: string[] | undefined;
   mode?: string | undefined;
   out?: string | undefined;
+  /** delete: the name of the database that `--apply` changes, typed by a person. */
+  database?: string | undefined;
+  /** delete: the services of the config that may be changed as well, exactly these. */
+  services?: string[] | undefined;
+  /** delete: leave the services of the config alone. */
+  onlyDatabase?: boolean | undefined;
   apply: boolean;
   dryRun: boolean;
   truncate: boolean;
@@ -628,6 +645,19 @@ function printQuestions(r: DeleteResult, io: Io): void {
 export const NOBODY_PL =
   'Nie ma osoby o tym kluczu: niczego nie próbowano zmienić. Sprawdź klucz: to wartość kolumny subject.key z stonekeep.connector.yaml, taka jak w bazie.';
 
+/** The way out for an account that row level security keeps rows from. */
+const SEES_ALL_PL =
+  'Uruchom to samo polecenie kontem, które widzi wszystkie wiersze, np. właścicielem tabel albo rolą z prawem BYPASSRLS.';
+/** Instead of "nobody has this key", which this account cannot know. */
+export const PEOPLE_HIDDEN_PL = `Nie wiadomo, czy jest osoba o tym kluczu: baza ukrywa przed tym kontem część wierszy tabeli osób (row level security). Niczego nie próbowano zmienić. ${SEES_ALL_PL}`;
+/** Said before the plan: "0 wierszy" and "nie ma tu tej osoby" mean nothing in such a table. */
+function printHidden(tables: readonly string[], io: Io): void {
+  if (tables.length > 0)
+    io.stdout(
+      `UWAGA: baza ukrywa przed tym kontem część wierszy (row level security) w tabelach: ${[...new Set(tables)].sort().join(', ')}. Ile jest tam danych tej osoby, nie wiadomo, także gdy niżej stoi „0 wierszy”. ${SEES_ALL_PL}\n`,
+    );
+}
+
 const ACTION: Readonly<Record<DeleteResult['steps'][number]['action'], string>> = {
   delete: 'usuń',
   detach: 'odłącz',
@@ -635,22 +665,95 @@ const ACTION: Readonly<Record<DeleteResult['steps'][number]['action'], string>> 
   anonymize: 'wyczyść',
 };
 
+/**
+ * The rows of one step and what happens inside them. Beside "zachowaj" a bare list of columns was read as
+ * "these are kept", and they are the ones that are emptied.
+ */
+export function stepRowsPl(s: DeleteResult['steps'][number], people?: string): string {
+  // The row of the person herself goes by another step: one that only loses a link here is somebody else.
+  const whose =
+    s.action === 'detach' && s.table === people && s.rows > 0
+      ? s.rows === 1
+        ? ' innej osoby'
+        : ' innych osób'
+      : '';
+  const rows = `${rowsPl(s.rows)}${whose}`;
+  if (s.rows === 0 || s.columns.length === 0) return rows;
+  return s.action === 'anonymize'
+    ? `${rows}: ${s.columns.join(', ')}`
+    : `${rows}, wyczyść w ${s.rows === 1 ? 'nim' : 'nich'}: ${s.columns.join(', ')}`;
+}
+
+/** The sentence `setup` writes for a table that only looks like accounting. It is a guess, not a reason. */
+export const GUESSED_REASON =
+  /^(?:Accounting records are usually subject to statutory retention|[Dd]okumenty księgowe zwykle trzeba przechowywać przez okres wymagany prawem)/;
+
+/** Columns that were searched for her e-mail, phone and numbers, and may still speak of her by name. */
+const FREE_TEXT =
+  /(?:body|tresc|text|tekst|note|notat|uwag|opis|descr|comment|koment|message|wiadomo|content|remark)/;
+function notLookedPl(r: Pick<DeleteResult, 'looked'>): string {
+  const all = (r.looked ?? []).flatMap((t) =>
+    t.columns
+      .filter((c) => c.state === 'searched' && FREE_TEXT.test(normalizeName(c.name)))
+      .map((c) => `${t.table}.${c.name}`),
+  );
+  const more = all.length - 6;
+  return `NIE SZUKANO w tekstach: imienia, nazwiska i adresu.${all.length > 0 ? ` Przejrzyj sam: ${all.slice(0, 6).join(', ')}${more > 0 ? ` i jeszcze ${more}` : ''}.` : ''}`;
+}
+
+/** Rows that stay and lose their link. In the table of people each is the record of somebody else. */
+export function unlinkedPl(
+  u: { table: string; rows: number; columns: readonly string[] },
+  steps: DeleteResult['steps'],
+  dryRun: boolean,
+  people: string | undefined,
+): string {
+  const links = [
+    ...new Set(
+      steps.filter((s) => s.action === 'detach' && s.table === u.table).flatMap((s) => s.columns),
+    ),
+  ];
+  const whose = u.table === people ? (u.rows === 1 ? ' innej osoby' : ' innych osób') : '';
+  const stays = rowsStayPl(u.rows).slice(rowsPl(u.rows).length);
+  return (
+    `${u.table}: ${rowsPl(u.rows)}${whose}${stays}; ${dryRun ? 'zniknie' : 'znikło'} w ${u.rows === 1 ? 'nim' : 'nich'} tylko powiązanie z osobą z wniosku` +
+    `${links.length > 0 ? ` (${links.join(', ')})` : ''}.${u.columns.length > 0 ? ` Treść zostaje w kolumnach: ${u.columns.join(', ')}.` : ''}`
+  );
+}
+
 function printDelete(r: DeleteResult, io: Io): void {
   // nobody has this key: that comes first, and a plan of rows that are none would only hide it
   if (r.subjectFound === false) {
-    io.stdout(`${NOBODY_PL}\n`);
+    io.stdout(`${r.peopleHidden ? PEOPLE_HIDDEN_PL : NOBODY_PL}\n`);
     return;
   }
   io.stdout(
     `${r.mode === 'delete' ? 'Plan usunięcia' : 'Plan czyszczenia danych'} (klucza osoby nie pokazuję):\n`,
   );
+  printHidden(
+    [
+      ...(r.uncovered ?? []).filter((u) => u.rowsHidden),
+      ...(r.sideEffects ?? []).filter((f) => f.cause === 'row_security'),
+    ].map((x) => x.table),
+    io,
+  );
   const person = r.personGoes ? (r.dryRun ? 'goes' : 'gone') : undefined;
   const w = r.steps.reduce((w, s) => Math.max(w, s.table.length), 5);
   for (const s of r.steps) {
-    const cols = s.columns.length > 0 ? `  [${s.columns.join(', ')}]` : '';
-    const reason = s.reason !== undefined ? `  (${reasonPl(s.reason)})` : '';
-    const line = `  ${pad(ACTION[s.action], 10)} ${pad(s.table, w)}  ${pad(rowsPl(s.rows), 10)}${cols}${reason}`;
+    const reason =
+      s.reason === undefined
+        ? ''
+        : GUESSED_REASON.test(s.reason)
+          ? `  (powód zgadnięty z nazwy tabeli, wpisz prawdziwy: tables.${s.table}.retain.reason)`
+          : `  (${reasonPl(s.reason)})`;
+    const line = `  ${pad(ACTION[s.action], 10)} ${pad(s.table, w)}  ${stepRowsPl(s, fileRules?.subject)}${reason}`;
     io.stdout(`${line.trimEnd()}\n`);
+    // A name stays on the invoice: said here, not only in the list ten lines below.
+    const stays = (r.staying ?? []).filter((c) => c.table === s.table).map((c) => c.column);
+    if (s.action === 'retain' && s.rows > 0 && stays.length > 0)
+      io.stdout(
+        `  ${pad('', 10)} ${pad('', w)}  zostaje w ${s.rows === 1 ? 'nim' : 'nich'}: ${stays.join(', ')}\n`,
+      );
   }
   for (const s of r.skipped)
     io.stdout(`  pominięto  ${s.table}.${s.column}: ${reasonPl(s.reason)}\n`);
@@ -693,11 +796,12 @@ function printDelete(r: DeleteResult, io: Io): void {
       `Ta osoba ma identyfikator w innym systemie: ${r.elsewhere.join(', ')}. Żaden łącznik z konfiguracji go nie używa, więc usuń tam dane ręcznie. Po usunięciu nikt już nie pozna tego identyfikatora.\n`,
     );
   for (const u of r.unlinked ?? [])
-    io.stdout(
-      `${u.table}: ${rowsStayPl(u.rows)}, ${r.dryRun ? 'zniknie' : 'znikło'} tylko powiązanie z osobą.${u.columns.length > 0 ? ` Treść zostaje w kolumnach: ${u.columns.join(', ')}.` : ''}\n`,
-    );
+    io.stdout(`${unlinkedPl(u, r.steps, r.dryRun, fileRules?.subject)}\n`);
+  const looked = searchTime(r.searchedAt)?.time;
   for (const p of r.notFound ?? [])
-    io.stdout(`${p.table} (${p.columns.join(', ')}): sprawdzono, nie ma tu tej osoby.\n`);
+    io.stdout(
+      `${p.table} (${p.columns.join(', ')}): ${looked === undefined ? 'sprawdzono' : `sprawdzono o ${looked}`}, nie ma tu tej osoby.\n`,
+    );
   for (const p of r.judged ?? [])
     io.stdout(
       p.theirs
@@ -721,6 +825,7 @@ function printDelete(r: DeleteResult, io: Io): void {
     io.stdout(
       `UWAGA: ${rowsPl(others)} z ${r.dryRun ? 'usuwanych' : 'usuniętych'} ${concernPl(others)} też innych osób: ${r.alsoOthers.map((a) => `${a.table} ${a.rows}`).join(', ')}.\n`,
     );
+  io.stdout(`${notLookedPl(r)}\n`);
   io.stdout(
     `${r.dryRun ? dryRunNote(r) : `Gotowe: w jednej transakcji zmieniono ${rowsPl(r.totalRows)}.`}\n`,
   );
@@ -784,17 +889,32 @@ const BASIS_PL: Readonly<Record<PickedRecords['basis'], string>> = {
 };
 const FATE_PL = { delete: 'usunięcia', anonymize: 'wyczyszczenia' } as const;
 
+/** The outside services of a report, without the database, the ledger and those that were left out. */
+const servicesOf = (r: DeletionReport): Service[] =>
+  r.connectors
+    .filter(
+      (c) =>
+        c.connector !== 'postgres' &&
+        c.type !== 'ledger' &&
+        c.coverage?.some((x) => x.cause === 'left_out') !== true,
+    )
+    .map((c) => ({ name: c.connector, type: c.type, environment: c.environment }));
+
 export function printDeletionReport(
   r: DeletionReport,
   io: Io,
   /** Answers of the dialog that are kept nowhere: a command that the report advises repeats them. */
   said: readonly PlaceAnswer[] = [],
+  /** `--require-closable`: the command ends with code 4 while the request is open. */
+  strict = false,
 ): void {
+  const first = succeededPl(r, r.request, strict);
+  const where = targetPl(r.target);
   const label = r.stopped
     ? 'ZATRZYMANO'
     : { completed: 'ZAKOŃCZONO', partial: 'CZĘŚCIOWY BŁĄD', failed: 'BŁĄD' }[r.status];
   io.stdout(
-    `${label}  ${MODE_PL[r.mode]}, ${systemsPl(r.connectors.length)} (${r.durationMs} ms)${r.dryRun ? ', próba' : ''}\n\n`,
+    `${label}  ${MODE_PL[r.mode]}, ${systemsPl(r.connectors.length)} (${r.durationMs} ms)${r.dryRun ? ', próba' : ''}\n${first === undefined ? '' : `${first}\n`}${where === undefined ? '' : `${where}\n`}${servicesPl(servicesOf(r), r.dryRun)}\n`,
   );
   for (const c of r.connectors) {
     const server = systemPl(c.connector, r.connectors);
@@ -851,6 +971,7 @@ function printRequestStatus(r: DeletionReport, io: Io, places = ''): void {
     dryRun: r.dryRun,
     nobody: r.stopped?.reason === 'subject_not_found',
   });
+  for (const line of [searchedAtPl(r), copiesPl(r)]) if (line !== undefined) io.stdout(`${line}\n`);
   if (!r.dryRun && r.request.nextActions.some((a) => a.code === 'do_manual_step'))
     io.stdout(
       'Instrukcje kroków ręcznych, kto je robi i do kiedy: stonekeep request-status <raport z -o>\n',
@@ -890,6 +1011,10 @@ async function ledgerNotCreatedStep(secret: string): Promise<PostErasureStep> {
 /** What the copy will hold and what it will not. Shown before there is a file. */
 function printExportPlan(r: ExportResult, io: Io): void {
   io.stdout('Plan kopii (klucza osoby nie pokazuję):\n');
+  printHidden(
+    (r.uncovered ?? []).filter((u) => u.rowsHidden).map((u) => u.table),
+    io,
+  );
   const w = r.tables.reduce((w, t) => Math.max(w, t.table.length), 5);
   for (const t of r.tables) io.stdout(`  ${pad(t.table, w)}  ${rowsPl(t.rows)}\n`);
   printNotes(r.notes, io);
@@ -1134,8 +1259,9 @@ const YES = /^(?:t|tak|y|yes)$/i;
 
 /** `--plan`: the code of a dry run, or the file its `-o` wrote. */
 function planFrom(value: string, io: Io): unknown {
-  if (/^plan\d*-/.test(value)) return value;
   const file = resolve(io.cwd, value);
+  // `-o plan-1.json` is a file of the dry run, whatever its name begins with
+  if (/^plan\d*-/.test(value) && !existsSync(file)) return value;
   let plan: unknown;
   try {
     plan = (JSON.parse(readFileSync(file, 'utf8')) as { plan?: unknown } | null)?.plan;
@@ -1216,22 +1342,32 @@ export function nextAfterPlan(
   pilot: boolean = PILOT,
   /** Answers of the dialog that are kept nowhere: the plan counts on them, so the line repeats them. */
   said: readonly PlaceAnswer[] = [],
+  /** Services this plan changes as well. */
+  services: readonly string[] = [],
+  onlyDatabase = false,
 ): string {
-  const places = placeArgs(said);
+  const places = `${placeArgs(said)}${onlyDatabase ? ' --only-database' : ''}`;
   return pilot
     ? '\nTu kończy się wersja pilotażowa: pokazuje plan i niczego nie usuwa. Pełna wersja zapyta o zgodę, wykona dokładnie ten plan i zapisze dowód.\n'
     : (said.length > 0
         ? `\nOdpowiedzi o wierszach, których z tą osobą nie łączy żaden klucz (${said.length}), dotyczą tylko tej sprawy. Nie ma ich w konfiguracji, więc następne polecenie musi je powtórzyć:${places}\n`
         : '') +
         `\nKod tego planu, ważny do ${plan.expiresAt}:\n  ${plan.code}\n` +
-        `Aby wykonać dokładnie ten plan, powtórz polecenie z: --apply --plan ${plan.code}${places}\n`;
+        `Aby wykonać dokładnie ten plan, powtórz polecenie z: --apply --plan ${plan.code}${places}\n` +
+        `Program zapyta o nazwę bazy. W skrypcie dodaj ją sam: --database <nazwa>${services.length > 0 ? `, a zgodę na zmiany w usługach tak: --services ${services.join(',')}` : ''}.\n`;
 }
 
-function printPlanCode(report: DeletionReport, io: Io, said: readonly PlaceAnswer[]): void {
+function printPlanCode(
+  report: DeletionReport,
+  io: Io,
+  said: readonly PlaceAnswer[],
+  services: readonly string[],
+  onlyDatabase: boolean,
+): void {
   const { plan } = report;
   if (!plan || !report.dryRun || report.stopped) return;
   io.stdout(
-    nextAfterPlan(plan, PILOT, said) +
+    nextAfterPlan(plan, PILOT, said, services, onlyDatabase) +
       (plan.coversPerson
         ? ''
         : 'Uwaga: kod nie obejmuje osoby, bo połączenie z bazą nie ma hasła i nie ma rejestru zgód. Sprawdź klucz sam.\n'),
@@ -1471,7 +1607,10 @@ async function runDelete(
   if (flags.apply && flags.plan === undefined && (!io.ask || flags.json))
     throw new StonekeepError(
       'CONFIG',
-      'Niczego nie zmieniono. --apply wymaga planu, który ktoś obejrzał: uruchom to samo polecenie bez --apply, ' +
+      (flags.json
+        ? ''
+        : 'Nie mogę tu pokazać planu i zapytać o zgodę, bo wejście albo wyjście tego polecenia nie jest terminalem. ') +
+        'Niczego nie zmieniono. --apply wymaga planu, który ktoś obejrzał: uruchom to samo polecenie bez --apply, ' +
         'obejrzyj plan i podaj jego kod w --plan. W skrypcie: pole „plan.code” z wyniku --json.',
     );
 
@@ -1479,8 +1618,15 @@ async function runDelete(
     await import('@stonekeep/connectors');
   const { config, ledgerPath, retentionRulesPath } = ctx.connector;
   const projectDir = dirname(connectorPath);
-  await (await import('./uslugi-command.js')).approveOwnServices(config.saas, projectDir, io);
-  const saas = await createSaasConnectors(config.saas, io.env, { projectDir });
+  const onlyDatabase = flags.onlyDatabase === true;
+  /** Left out: not even their keys are read, and nobody asks them anything. */
+  const leftOut = onlyDatabase
+    ? config.saas.map((c) => ({ name: c.name ?? c.type, type: c.type }))
+    : [];
+  if (!onlyDatabase)
+    await (await import('./uslugi-command.js')).approveOwnServices(config.saas, projectDir, io);
+  const saas = onlyDatabase ? [] : await createSaasConnectors(config.saas, io.env, { projectDir });
+  needsWords(flags, saas, io.ask !== undefined && !flags.json);
   for (const line of ownServiceNoticePl(projectDir, saas)) io.stderr(`${line}\n`);
   const retention = retentionFrom(retentionRulesPath, flags, io);
   const dir = dirname(connectorPath);
@@ -1512,8 +1658,23 @@ async function runDelete(
     ...(io.sqliteDriver !== undefined ? { sqliteDriver: io.sqliteDriver } : {}),
   });
   // A database that does not answer is reported by the run itself.
-  const subject = await database.canonicalKey(typed).catch(() => typed);
+  let unanswered: unknown;
+  const subject = await database.canonicalKey(typed).catch((error: unknown) => {
+    unanswered = error;
+    return typed;
+  });
   await database.identify();
+  const { target } = database;
+  assertDatabase(flags, target);
+  // Nobody could say which database this is, so nobody can agree to change it.
+  if (flags.apply && target === undefined) {
+    io.stderr(
+      'Niczego nie zmieniono: baza nie podała swojej nazwy, więc nie wiadomo, co miałoby się zmienić.\n',
+    );
+    throw unanswered instanceof Error
+      ? unanswered
+      : new StonekeepError('DATABASE', 'Baza nie odpowiedziała. Uruchom polecenie jeszcze raz.');
+  }
   const marks: NoteMarks = {
     person: database.finishCode(subject, 'run-note'),
     key: database.finishCode('', 'run-note key'),
@@ -1546,6 +1707,7 @@ async function runDelete(
         subject,
         mode,
         dryRun,
+        ...(leftOut.length > 0 ? { leftOut } : {}),
         identityOverrides: parseSaasIdentities(flags, io.env),
         acceptedAccounts: accepted,
         records: {
@@ -1600,13 +1762,21 @@ async function runDelete(
       if (sqlite && report.dryRun) io.stderr(`uwaga: ${SQLITE_BYTES_STAY_PL}\n`);
       if (bytesLeft(report)) io.stderr(`uwaga: ${SQLITE_BYTES_LEFT_PL}\n`);
       if (mongoHere) io.stderr(`uwaga: ${MONGO_OPEN_PL}\n`);
+      const copies = copiesPl(report);
+      if (copies !== undefined) io.stderr(`uwaga: ${copies}\n`);
       return;
     }
-    printDeletionReport(report, io, talk.places.slice(talk.given));
+    printDeletionReport(report, io, talk.places.slice(talk.given), flags.requireClosable === true);
     const hint = report.dryRun ? identityHint(ctx) : undefined;
     if (hint !== undefined) io.stdout(`${hint}\n`);
     printAccounts(shown, io);
-    printPlanCode(report, io, talk.places.slice(talk.given));
+    printPlanCode(
+      report,
+      io,
+      talk.places.slice(talk.given),
+      saas.map((c) => c.name),
+      onlyDatabase,
+    );
     const saved = savedPl(talk);
     if (report.dryRun && saved !== undefined)
       io.stdout(`\nW bazie niczego nie zmieniono. ${saved}\n`);
@@ -1646,13 +1816,17 @@ async function runDelete(
       io.stdout(
         'Raport zobaczysz tylko na ekranie. To jedyny dowód usunięcia: żeby go zapisać, przerwij i dodaj -o raport.json.\n',
       );
-    const answer = await io.ask('Wykonać dokładnie ten plan? Tego nie da się cofnąć. [tak/nie] ');
-    if (!YES.test(answer.trim())) {
-      io.stdout('Niczego nie zmieniono.\n');
-      return EXIT_STOPPED;
-    }
     expectedPlan = seen.plan;
   }
+  // Also with --plan: the person who typed the code has not read here which database it goes to.
+  if (
+    flags.apply &&
+    target !== undefined &&
+    io.ask &&
+    !flags.json &&
+    (await askWhere(flags, target, saas, io.ask, io.stdout)) === 'stopped'
+  )
+    return EXIT_STOPPED;
 
   /** The dry run nobody had to answer anything about is the result. A second one would say the same. */
   let seenNow: DeletionReport | undefined;
@@ -1881,7 +2055,10 @@ async function runEngine(command: string, flags: EngineFlags, io: Io): Promise<n
             ? `Od pokazania planu baza się zmieniła (${error.findings.map((f) => f.table).join(', ')}). Nie utworzono pliku. Uruchom polecenie jeszcze raz i obejrzyj nowy plan.`
             : error.reason === 'scope_refused'
               ? `Nie utworzono pliku: samo czytanie tabel może tu uruchomić funkcje (na przykład przez zasady row level security), a w bazie jest coś, co sięga poza transakcję. Przeczytaj je i zatwierdź po nazwie w retentionApprovals (resource: 'trigger-function:<nazwa>'): ${error.findings.map((f) => f.function ?? f.table).join(', ')}.`
-              : EXPORT_STOPS[error.reason];
+              : error.reason === 'subject_not_found' &&
+                  error.findings.some((f) => f.cause === 'row_security')
+                ? `${PEOPLE_HIDDEN_PL} Nie utworzono pliku.`
+                : EXPORT_STOPS[error.reason];
       // An early end must not pass over them in silence: what do the services hold about her?
       const services = flags.withProviders
         ? ctx.connector.config.saas.map((c) => c.name ?? c.type)

@@ -37,7 +37,7 @@ Wszystkie usługi z `saas:` idą w jednej sprawie: jeden plan, jeden raport, jed
 ```bash
 stonekeep export --subject-env ID --with-providers -o kopia.zip     # dane z bazy i z usług
 stonekeep delete --subject-env ID --json                            # plan, nic się nie zmienia
-stonekeep delete --subject-env ID --apply --plan <kod> -o raport.json
+stonekeep delete --subject-env ID --apply --plan <kod> --database <nazwa> --services stripe,payu -o raport.json
 ```
 
 `--with-providers` zapisuje obok archiwum plik `kopia-uslugi.json`. Dziś dane oddają łączniki GetResponse,

@@ -206,11 +206,13 @@ class StripeConnector implements SaasConnector {
   private readonly http: HttpClient;
   private readonly config: StripeConfig;
   private readonly keyMode: string;
+  readonly environment: 'live' | 'test';
 
   constructor(config: StripeConfig, apiKey: string, ctx: PluginContext) {
     this.config = config;
     this.name = config.name ?? 'stripe';
-    this.keyMode = apiKey.includes('_live_') ? 'live' : 'test';
+    this.environment = apiKey.includes('_live_') ? 'live' : 'test';
+    this.keyMode = this.environment;
     ({ identityColumns: this.identityColumns, compareColumns: this.compareColumns } = columnsOf(
       config.identity,
     ));

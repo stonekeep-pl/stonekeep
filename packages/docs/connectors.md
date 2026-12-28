@@ -173,10 +173,26 @@ In a terminal `--apply` without `--plan` shows the plan and asks. A script takes
 
 ```bash
 code=$(stonekeep delete --subject-env ID --json | jq -r .plan.code)
-stonekeep delete --subject-env ID --apply --plan "$code"
+stonekeep delete --subject-env ID --apply --plan "$code" --database sklep --services stripe,payu
 ```
 
 This is still a plan nobody looked at. Put a person between the two lines when you can.
+
+**Which database, and which services.** The plan, the output, the report (`target`) and `request-status` name the
+database, the server, the port and the user, never the password. A real run needs two words, before anything is
+changed:
+
+- the **name of the database**, as the server gives it. In a terminal the program asks for it, also with `--plan`, and
+  "tak" is no name. A script says `--database <name>`. Another name ends with exit code 2 and the address that was
+  really used.
+- the **services** under `saas`, when there are any: the plan lists each with "środowisko testowe" (Stripe, PayU and
+  Przelewy24 tell) or "PRAWDZIWE KONTO"; for the others nothing shows it, so take them for real. In a terminal it is a
+  question of its own; a script says `--services stripe,payu`, exactly those of the config.
+
+`--only-database` leaves the services out, in the dry run and in the real run. Their keys are not read and nobody asks
+them anything. **Use it on a restored copy: the copy is a copy, Stripe is not.** The report names them as left out and the
+request stays open. The code for `--finish-earlier-erasure` covers them, so a later run can finish there. A consent
+ledger in the config is a file of the project and is written all the same: use a config without `consent:` on a copy.
 
 ### Whose account is it?
 

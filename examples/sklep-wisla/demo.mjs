@@ -279,7 +279,11 @@ async function opowiedz(work, staging, stops) {
   const runFile = join(work, 'wykonanie.json');
   // Exactly the plan that was shown in step 4; a script has nobody to ask.
   const done = await stonekeep(
-    ['delete', '--subject-env', 'KLIENT', '--apply', '--plan', plan.plan.code, '-o', runFile],
+    [
+      ...['delete', '--subject-env', 'KLIENT', '--apply', '--plan', plan.plan.code, '-o', runFile],
+      // What a person reads in the plan and says back: which database, and which services besides it.
+      ...['--database', plan.target.database, '--services', 'payu,przelewy24'],
+    ],
     { env },
   );
   const report = JSON.parse(readFileSync(runFile, 'utf8'));
@@ -298,7 +302,7 @@ async function opowiedz(work, staging, stops) {
   krok(
     'wykonanie',
     'Usunięcie wykonane, wniosek nadal otwarty',
-    'stonekeep delete --subject-env KLIENT --apply --plan <kod planu> -o wykonanie.json',
+    'stonekeep delete --subject-env KLIENT --apply --plan <kod planu> --database <nazwa bazy> --services payu,przelewy24 -o wykonanie.json',
     done.code,
     `Z bazy zniknęły profil i zapis na newsletter, a z PayU zapisane karty: ${karty}. Faktura została bez zmian. W Przelewy24 ktoś musi to zrobić ręcznie.`,
     'Kto wyśle prośbę do Przelewy24 i zapisze potwierdzenie?',

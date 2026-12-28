@@ -114,6 +114,11 @@ export interface SaasConnector {
    * the same ones, so they never lead to a record.
    */
   readonly compareColumns?: Readonly<Record<string, string>>;
+  /**
+   * What the key and the address in the config open. Missing: this service gives no sign of it, and a person
+   * has to take it for the real account.
+   */
+  readonly environment?: 'live' | 'test';
   /** Online credential check (cheap, read-only). Throws on failure. */
   verifyCredentials(): Promise<void>;
   /**
