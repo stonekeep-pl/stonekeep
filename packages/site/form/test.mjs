@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { loadConfig } from '../render.mjs';
 
 const tpl = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'template.yaml'), 'utf8');
 // The AWS CLI on Windows reads the template in the local code page, which garbled Polish letters once.
@@ -22,6 +23,7 @@ for (
 )
   code.push(lines[i].slice(10));
 
+const cfg = loadConfig(join(dirname(fileURLToPath(import.meta.url)), '..'));
 const sent = [];
 const fakeSes = {
   SESv2Client: class {
@@ -65,7 +67,34 @@ assert.equal(sent.length, 1);
 assert.equal(JSON.stringify(sent[0].Destination.ToAddresses), '["owner@example.pl"]');
 assert.equal(JSON.stringify(sent[0].ReplyToAddresses), '["jan@example.pl"]');
 assert.equal(sent[0].Content.Simple.Subject.Data, 'Demo Stonekeep: Jan Kowalski (Sklep)');
-assert.match(sent[0].Content.Simple.Body.Text.Data, /Zespół: 2–5 osób\n\nZakres: Wycieki/);
+const tresc = () => sent.at(-1).Content.Simple.Body.Text.Data;
+assert.match(tresc(), /Zespół: 2–5 osób\n\nZakres: Wycieki/);
+// a talk stands on the request itself, not on a consent that no form asks for; the months are those of the policy
+assert.match(tresc(), /Podstawa: prośba o rozmowę \(art\. 6 ust\. 1 lit\. b albo f RODO\)\./);
+assert.doesNotMatch(tresc(), /Zgoda|zgoda|lit\. a/);
+const termin = `Usuń tę wiadomość najpóźniej ${cfg.privacy.retentionMonths} miesięcy po ostatniej (polityka prywatności).`;
+assert.ok(tresc().endsWith(termin));
+
+// opinia.html sends the same fields with "opinia" as the company: only there a consent is the basis
+sent.length = 0;
+await call({ ...ok, company: 'opinia', size: 'Ocena 4/5' });
+assert.match(tresc(), /Podstawa: zgoda na odpowiedź, jeśli osoba podała swój adres \(art\. 6 ust\. 1 lit\. a RODO\)\./);
+assert.ok(tresc().endsWith(termin));
+
+// the form of opinions with fields of its own (kind "opinia"); no page sends it today
+const opinia = { kind: 'opinia', rating: 5, worked: 'Skan', source: 'https://stonekeep.pl/opinia.html' };
+sent.length = 0;
+assert.equal((await call(opinia)).statusCode, 200);
+assert.match(tresc(), /Ocena: 5\/5[\s\S]*Co działa dobrze:\nSkan[\s\S]*Od: anonimowo/);
+assert.equal(sent[0].ReplyToAddresses, undefined, 'nobody to answer');
+assert.doesNotMatch(tresc(), /Zgoda/);
+assert.equal((await call({ ...opinia, email: 'jan@example.pl', reply: true })).statusCode, 200);
+assert.match(tresc(), /Od: - <jan@example\.pl>\nZgoda na odpowiedź \(art\. 6 ust\. 1 lit\. a RODO\)/);
+assert.equal(JSON.stringify(sent.at(-1).ReplyToAddresses), '["jan@example.pl"]');
+for (const zle of [{ rating: 0 }, { rating: 6 }, { rating: 2.5 }, { rating: 'dobrze' }, { worked: ' ' }, { email: 'zly' }, { email: 'jan@example.pl' }])
+  assert.equal((await call({ ...opinia, ...zle })).statusCode, 400, JSON.stringify(zle));
+assert.equal(sent.length, 2, 'a refused opinion sends nothing');
+sent.length = 1;
 
 assert.equal((await call(ok, { origin: 'https://evil.example' })).statusCode, 403);
 assert.equal((await call(ok, { method: 'GET' })).statusCode, 405);
