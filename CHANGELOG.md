@@ -101,7 +101,7 @@ that npm has on the disk, so name the version: `npx @stonekeep/cli@0.10.0`.
   nobody read for her name and no place that stays because somebody said so. Otherwise the lines below the verdict name
   them. The exit code stays 0; the JSON has `request.beforeClosing`.
 - Earlier versions of her own card (django-simple-history) are found by her key and no longer called rows of others.
-- `sales`, `sprzedaz`, `transactions`, `payments`, `platnosci`, `wplaty` and their lines are asked about as documents of
+- `sales`, `sprzedaz`, `transactions` and their lines are asked about as documents of
   the books before they are deleted.
 - "Usuwanie w bazie się udało: N wierszy" counts changed rows, without the kept ones.
 

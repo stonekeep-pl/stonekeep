@@ -342,11 +342,11 @@ it.each([
       `CREATE TABLE ${people} (id int PRIMARY KEY, email text); INSERT INTO ${people} VALUES (1, 'anna@example.test'), (2, 'b@example.test');
        CREATE TABLE ${word}_${list} (id int PRIMARY KEY, created_by int REFERENCES ${people} (id)); INSERT INTO ${word}_${list} VALUES (7, 2);
        ${more.map((t) => `CREATE TABLE ${word}_${t} (id int PRIMARY KEY);`).join(' ')}
-       CREATE TABLE wizyty (id int PRIMARY KEY, ${word}_id int NOT NULL REFERENCES ${people} (id), x_id int REFERENCES ${word}_${list} (id)); INSERT INTO wizyty VALUES (1, 1, 7);`,
+       CREATE TABLE wplaty (id int PRIMARY KEY, ${word}_id int NOT NULL REFERENCES ${people} (id), x_id int REFERENCES ${word}_${list} (id)); INSERT INTO wplaty VALUES (1, 1, 7);`,
     );
     const r = await plan('', people);
-    expect(shared(r)).toEqual(['wizyty.x_id']);
-    expect(going(r).wizyty).toBe(0);
+    expect(shared(r)).toEqual(['wplaty.x_id']);
+    expect(going(r).wplaty).toBe(0);
   },
 );
 

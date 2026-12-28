@@ -229,15 +229,7 @@ describe('versions of her own card', () => {
 });
 
 describe('what a shop books is asked about', () => {
-  it.each([
-    'sales',
-    'sale_items',
-    'sprzedaz',
-    'transactions',
-    'payments',
-    'platnosci',
-    'payment_lines',
-  ])('%s', async (table) => {
+  it.each(['sales', 'sale_items', 'sprzedaz', 'transactions'])('%s', async (table) => {
     await sql(
       url,
       `${PEOPLE} CREATE TABLE ${table} (id int PRIMARY KEY, klient_id int REFERENCES klienci (id)); INSERT INTO ${table} VALUES (1, 1);`,
@@ -246,11 +238,15 @@ describe('what a shop books is asked about', () => {
       expect.objectContaining({ kind: 'retention', table, record: 'accounting', rows: 1 }),
     );
   });
-  it.each(['payment_methods', 'sales_regions', 'zamowienia'])('not %s', async (table) => {
-    await sql(
-      url,
-      `${PEOPLE} CREATE TABLE ${table} (id int PRIMARY KEY, klient_id int REFERENCES klienci (id)); INSERT INTO ${table} VALUES (1, 1);`,
-    );
-    expect((await run()).decisions ?? []).toEqual([]);
-  });
+  // A payment hangs on its order: "keep" would keep the order and her own card in the commonest shop.
+  it.each(['payments', 'platnosci', 'payment_methods', 'sales_regions', 'zamowienia'])(
+    'not %s',
+    async (table) => {
+      await sql(
+        url,
+        `${PEOPLE} CREATE TABLE ${table} (id int PRIMARY KEY, klient_id int REFERENCES klienci (id)); INSERT INTO ${table} VALUES (1, 1);`,
+      );
+      expect((await run()).decisions ?? []).toEqual([]);
+    },
+  );
 });

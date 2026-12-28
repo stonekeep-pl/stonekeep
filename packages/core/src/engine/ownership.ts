@@ -23,9 +23,12 @@ export const freeColumns = (catalog: Catalog, fk: ForeignKeyInfo): string[] =>
 
 const ACCOUNTING_TABLE =
   /(?:^|_)(?:faktur\w*|fv|invoices?|rachunki?|paragon\w*|receipts?|ksiegow\w*|ksiegi|accounting|bookkeeping|credit_notes?|korekt\w*|rechnung\w*|factures?|facturas?)(?:_|$)/;
-/** What a shop books: sales, payments, and their lines. Not `payment_methods` nor `sales_regions`. */
+/**
+ * What a shop books: sales and their lines. Not `sales_regions`. Not payments: one hangs on its order, so
+ * "keep" would keep the order and her own card in the commonest shop; the invoice is the document there.
+ */
 const BOOKED_TABLE =
-  /(?:^|_)(?:sales?|sprzedaz\w*|transactions?|transakcj\w*|payments?|platnosc\w*|wplat\w*)(?:_(?:items?|lines?|details?|positions?|pozycj\w*|lini\w*))?$/;
+  /(?:^|_)(?:sales?|sprzedaz\w*|transactions?|transakcj\w*)(?:_(?:items?|lines?|details?|positions?|pozycj\w*|lini\w*))?$/;
 const ACCOUNTING_COLUMN =
   /^(?:(?:nr|numer|no|number)_(?:faktury|fv|rachunku|paragonu|invoice)|invoice_(?:number|no|nr|id_number)|kwota_brutto|brutto|gross(?:_amount|_total)?|vat|kwota_vat|stawka_vat|vat_(?:rate|amount|total)|tax_(?:amount|rate|total))$/;
 const AMOUNT = /(?:^|_)(?:kwota|netto|amount|total|suma|net)(?:_|$)/;

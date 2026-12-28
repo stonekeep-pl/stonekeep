@@ -162,7 +162,7 @@ describe('rows below hers whose author is only a text, or nobody', () => {
     expect(going(r, 'opinie')).toBe(1);
   });
 
-  it('asks nobody whose the parts of an order are: goods, the address, a payment', async () => {
+  it('asks nothing about the parts of an order: goods, the address, a payment', async () => {
     await sql(
       url,
       `${USERS} CREATE TABLE orders (id int PRIMARY KEY, user_id int NOT NULL REFERENCES users (id), uwagi text);
@@ -172,8 +172,7 @@ describe('rows below hers whose author is only a text, or nobody', () => {
        INSERT INTO orders VALUES (1, 1, 'x'), (2, 2, 'x'); INSERT INTO items VALUES (1, 1, 'kubek', 'o', 1), (2, 2, 'kubek', 'o', 1);
        INSERT INTO addresses VALUES (1, 1, 'Jan', 'Nowak', '600'); INSERT INTO payments VALUES (1, 1, 'karta', 20);`,
     );
-    // Only whether a payment may go at all: it is a document of the books.
-    const r = await run('tables: { payments: { erase: test } }\n');
+    const r = await run();
     expect(r.uncovered ?? []).toEqual([]);
     for (const table of ['items', 'orders']) expect(await ids(table)).toEqual([2]);
     expect(await ids('addresses')).toEqual([]);
