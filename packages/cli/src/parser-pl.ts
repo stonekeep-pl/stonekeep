@@ -576,6 +576,12 @@ export function mapProblemPl(message: string): string {
     missingFilePl(message) ??
     rulesFilePl(message);
   if (refused !== undefined) return refused;
+  const config = /^Connector config does not match the database:\n([\s\S]+)$/.exec(message);
+  if (config)
+    return `Konfiguracja łącznika nie pasuje do bazy:\n${(config[1] ?? '')
+      .split('\n')
+      .map((line) => `  - ${configProblemPl(line.replace(/^\s*- /, ''))}`)
+      .join('\n')}`;
   if (/^The data map would have /.test(message)) return mapTooLargePl(message);
   const policy = /^Policy (.+?) is too large: more than ([\d.]+) MB/.exec(message);
   if (policy)
@@ -675,6 +681,48 @@ export function noTableRightPl(message: string, readsOnly = false): string | und
   return `Baza odmówiła dostępu (42501)${table === undefined ? '' : ` do tabeli ${table}`}: tej roli brakuje jednego z praw, których potrzebuje to polecenie. Niczego nie zmieniono. Usuwanie i czyszczenie danych potrzebują praw SELECT, UPDATE i DELETE do tabel sprawy, a kopia danych samego SELECT. ${columns}`;
 }
 
+/** Why a column was left as it is. */
+const SKIPPED_PL: Readonly<Partial<Record<string, string>>> = {
+  'primary key column': 'to klucz główny',
+  'foreign key column (updated via its parent)':
+    'to klucz obcy, zmienia się razem z wierszem, który wskazuje',
+  'foreign key column into another schema': 'to klucz obcy do innego schematu',
+  'referenced by a foreign key without ON UPDATE CASCADE':
+    'wskazuje ją klucz obcy bez ON UPDATE CASCADE',
+  'generated column': 'tę kolumnę wylicza baza',
+  'personal data that the config keeps': 'konfiguracja każe zostawić te dane',
+};
+/** What `buildCatalog` finds wrong between the config and the database, line by line. */
+function configProblemPl(line: string): string {
+  const said = (
+    [
+      [
+        /^(.+?): table "(.+)" not found in schema "(.+)"$/,
+        (w: string, t: string, s: string) => `${w}: w schemacie ${s} nie ma tabeli ${t}`,
+      ],
+      [/^(.+?): column "(.+)" not found$/, (w: string, c: string) => `${w}: nie ma kolumny ${c}`],
+      [
+        /^(.+?): "(.+)" is a view, lies on another server or has a part there/,
+        (w: string, t: string) =>
+          `${w}: ${t} to widok albo tabela, która cała lub w części leży na innym serwerze, więc nic jej tu nie czyta ani nie zmienia. Podaj jej części z tej bazy`,
+      ],
+      [
+        /^(.+?): the reference or placeholder for "(.+)" would hand the records to another row of "(.+?)"/,
+        (w: string, k: string, t: string) =>
+          `${w}: wartość dla „${k}” oddałaby te zapisy innej osobie z tabeli ${t}. Usuń ją z konfiguracji: powiązanie, które nie może być puste, zostaje razem z wierszem, którego potrzebuje`,
+      ],
+      [
+        /^(.+?): no foreign key is "(.+)"$/,
+        (w: string, k: string) => `${w}: nie ma klucza obcego „${k}”`,
+      ],
+    ] as [RegExp, (...parts: string[]) => string][]
+  ).flatMap(([pattern, say]) => {
+    const found = pattern.exec(line);
+    return found ? [say(...found.slice(1))] : [];
+  });
+  return said[0] ?? line;
+}
+
 /**
  * A reason that the program wrote in English, in Polish: what the engine says about a column it could
  * not empty, and the reason that `setup` proposes for accounting records. Words of a person are returned
@@ -689,6 +737,10 @@ export function reasonPl(reason: string): string {
       : limit[1] === 'unique index'
         ? `indeks unikalny ${limit[2] ?? ''} nie przyjmuje drugiej takiej samej wartości zastępczej`
         : `typ ${limit[2] ?? ''} nie przyjmuje wartości zastępczej`;
+  const type = /^type (.+) cannot be anonymized$/.exec(reason);
+  if (type) return `typu ${type[1] ?? ''} nie da się wyczyścić`;
+  const skipped = SKIPPED_PL[reason];
+  if (skipped !== undefined) return skipped;
   return reason ===
     'Accounting records are usually subject to statutory retention (verify the period)'
     ? 'dokumenty księgowe zwykle trzeba przechowywać przez okres wymagany prawem (sprawdź, jaki)'

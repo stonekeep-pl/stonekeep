@@ -545,6 +545,8 @@ export interface ScopeFinding {
   active?: boolean;
   /** For `trigger`: it wakes another program (NOTIFY), and what that does is not seen here. */
   notifies?: true;
+  /** For `trigger`: tables its text writes to, as far as the text names them. */
+  writes?: string[];
   /** The accepted column still holds a value of hers after the run. */
   holds?: true;
   /** Another transaction wrote the row (`other`), or nobody can tell it from a trigger (`either`). */

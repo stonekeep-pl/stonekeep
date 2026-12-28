@@ -69,6 +69,17 @@ that npm has on the disk, so name the version: `npx @stonekeep/cli@0.10.0`.
 - Where a value from her other rows stands elsewhere, the plan names the place, keeps the request open and offers no
   deletion. `personContact` in the config says that a column of her rows always holds her own address or phone.
 
+### From a trial on ten databases nobody here had seen
+
+- A plan that clears a person whose record is kept by `retain` warns that the record will no longer say whose it is,
+  and gives the line with `keep`. The advice after a deletion says it too.
+- A trigger is described as what it may do, also to other tables, with the tables its text writes to. Its copy made in
+  the same run is no longer reported as "sprawdzono, brak danych".
+- A column that is a key and is in `retain.anonymize` as well no longer ends the run with 42601.
+- "zmieniono N wierszy" counts only rows that were changed, each once. `totalRows` in the JSON is that number as well.
+- Reasons, stops and mistakes in the config are said in Polish in a Polish output.
+- What the trial found and this version does not solve is listed in "Known limitations" of `engine.md`.
+
 ### Grave data to a new recipient stop a change
 
 Without a decision of the client about new recipients, `pr` and `wydanie` stop a

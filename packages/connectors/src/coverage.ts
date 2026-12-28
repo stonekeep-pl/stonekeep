@@ -551,6 +551,9 @@ export function databaseCoverage(result: DeleteResult): ResourceCoverage[] {
   for (const f of result.sideEffects ?? [])
     if (f.cause === 'still_needed' || f.cause === 'record_needs')
       kept.set(f.table, (kept.get(f.table) ?? 0) + (f.rows ?? 0));
+  const written = new Set(
+    (result.sideEffects ?? []).filter((f) => f.cause === 'trigger_table').map((f) => f.table),
+  );
   for (const [resource, { rows, retained, remaining }] of byTable) {
     const byDatabase = remaining - (kept.get(resource) ?? 0);
     if (remaining > 0 && byDatabase <= 0) continue;
@@ -568,6 +571,8 @@ export function databaseCoverage(result: DeleteResult): ResourceCoverage[] {
     else if (missing) continue;
     // Her rows there stay for a reason that has its own line. "Nothing found" would be false.
     else if (rows === 0 && stays.has(resource)) continue;
+    // A trigger wrote there in this very run, and that has a line of its own.
+    else if (rows === 0 && written.has(resource)) continue;
     // Reports of 0.9.0 do not say whether the subject existed, so their 0 proves nothing.
     else if (rows === 0 && result.subjectFound === undefined)
       out.push({ resource, state: 'unknown', reason: 'no_report', count: null });
@@ -1143,7 +1148,7 @@ const CAUSE_PL: Readonly<Record<CoverageCause, string>> = {
   still_needed:
     'Te wiersze zostały, bo potrzebują ich inne. Wyczyść w nich dane: to samo polecenie z --mode anonymize',
   record_needs:
-    'Ten wiersz potrzebują zachowane dokumenty. Zatwierdź to w retentionApprovals, a jeśli dokument nie wymaga tych danych, wyczyść je: to samo polecenie z --mode anonymize',
+    'Ten wiersz potrzebują zachowane dokumenty. Zatwierdź to w retentionApprovals, a jeśli dokument nie wymaga tych danych, wyczyść je: to samo polecenie z --mode anonymize. Uwaga: zachowany dokument przestanie wtedy mówić, czyj jest',
   large_object:
     'Zostały duże obiekty (pliki w bazie). Usuń je (lo_unlink, vacuumlo) i zapisz wynik',
   link_cleared:

@@ -615,7 +615,7 @@ const untouchedPl = (u: UncoveredTable, person?: 'goes' | 'gone'): string => {
 const CHECK: Readonly<Partial<Record<ScopeFinding['cause'], string>>> = {
   link_cleared: 'poza planem, zniknie tylko powiązanie',
   linked_outside: 'poza planem, powiązane z osobą i bez zmian',
-  trigger: 'wyzwalacz albo reguła, może kopiować dane',
+  trigger: 'wyzwalacz albo reguła: może kopiować dane i zmieniać wiersze innych tabel',
   trigger_table: 'zapis wyzwalacza, przyjęty w konfiguracji',
   replication_slot: 'slot replikacji odda jeszcze usunięte wiersze temu, kto go czyta',
   replication_slots_hidden: 'ta rola nie widzi slotów replikacji: sprawdź je jako administrator',
@@ -750,6 +750,19 @@ export function unlinkedPl(
   );
 }
 
+/** A record that has to stay is of use only while it says whose it is. */
+function printLosesPerson(r: DeleteResult, io: Io): void {
+  const person = fileRules?.subject;
+  const kept = r.steps.filter((s) => s.action === 'retain' && s.rows > 0).map((s) => s.table);
+  const cleared = r.steps.find((s) => s.action === 'anonymize' && s.table === person && s.rows > 0);
+  const [first] = cleared?.columns.filter((c) => /nazwisko|last_?name|surname|name/i.test(c)) ?? [];
+  if (kept.length === 0 || !cleared) return;
+  io.stdout(
+    `UWAGA: zostają zapisy, które trzeba zachować (${kept.join(', ')}), a ${r.dryRun ? 'ten plan czyści' : 'ten przebieg wyczyścił'} dane, które mówią, czyje one są (${cleared.table}: ${cleared.columns.join(', ')}). ` +
+      `${r.dryRun ? `Jeśli zapis musi mówić, kogo dotyczy (np. dokumentacja medyczna), nie wykonuj tego planu i dopisz: tables: { ${cleared.table}: { keep: [{ column: ${first ?? cleared.columns[0] ?? ''}, reason: 'dlaczego' }] } }` : 'Zapisz w sprawie, dlaczego to dopuszczalne'}.\n`,
+  );
+}
+
 function printDelete(r: DeleteResult, io: Io): void {
   // nobody has this key: that comes first, and a plan of rows that are none would only hide it
   if (r.subjectFound === false) {
@@ -801,6 +814,7 @@ function printDelete(r: DeleteResult, io: Io): void {
     io.stdout(
       `  bez zmian  ${u.table}${u.columns?.length ? ` (${u.columns.join(', ')})` : ''}: ${untouchedPl(u, person)}${u.parent !== undefined ? ` ${u.parent}` : ''}\n${NO_LINK.has(u.reason) ? ruleWithoutLinkPl(u.table, u.columns) : ''}`,
     );
+  printLosesPerson(r, io);
   printMaybeHers(r.uncovered, io);
   if (r.unrelated?.length)
     io.stdout(`  uznane za niezwiązane z tymi osobami: ${r.unrelated.join(', ')}\n`);
@@ -810,7 +824,7 @@ function printDelete(r: DeleteResult, io: Io): void {
     );
   for (const f of r.sideEffects ?? [])
     io.stdout(
-      `  sprawdź    ${f.trigger === undefined ? f.table : `${f.table}.${f.trigger}`}${f.cause === 'no_rights' && f.columns?.length ? ` (${f.columns.join(', ')})` : ''}: ${CHECK[f.cause] ?? f.cause}\n` +
+      `  sprawdź    ${f.trigger === undefined ? f.table : `${f.table}.${f.trigger}`}${f.cause === 'no_rights' && f.columns?.length ? ` (${f.columns.join(', ')})` : ''}: ${CHECK[f.cause] ?? f.cause}${f.writes?.length ? `. W jego treści są zapisy do: ${f.writes.join(', ')}` : ''}\n` +
         (f.unread?.length ? `             ${unreadPl(f.unread, false, person)}.\n` : '') +
         (f.guessed ?? [])
           .map((g) => {
@@ -965,7 +979,13 @@ export function printDeletionReport(
         `  retain     ${pad(k.resource, 15)}  ${k.countKnown === false ? 'nie policzono' : recordsPl(k.count)}  (${k.reason})\n`,
       );
     if (c.note !== undefined) io.stdout(`  informacja: ${c.note}\n`);
-    if (c.error) io.stdout(`  błąd: ${problemPl(c.error.message)}\n`);
+    // A stop has its reason in Polish at the end; the sentence of the engine is for the JSON.
+    if (c.error) {
+      const said = problemPl(c.error.message);
+      io.stdout(
+        `  błąd: ${r.stopped && said === c.error.message ? 'zatrzymano, powód jest niżej przy słowie „Zatrzymano”' : said}\n`,
+      );
+    }
     const rights = c.error ? noTableRightPl(c.error.message, r.dryRun) : undefined;
     if (rights !== undefined) io.stdout(`  wskazówka: ${rights}\n`);
     io.stdout('\n');

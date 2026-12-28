@@ -771,18 +771,18 @@ are looked for in that column, and one hit ends in a rollback all the same.
 **Done, but the request stays open** until a person checks and approves the name in
 `retentionApprovals` (`sideEffects`):
 
-| What                                                                        | Name to approve                   |
-| --------------------------------------------------------------------------- | --------------------------------- |
-| A trigger or rule on a table that changes. It may copy data                 | `trigger:<table>.<name>`          |
-| A table a trigger wrote into, accepted as above                             | `trigger-table:<table>`           |
-| A column a trigger filled, accepted as above                                | `derived-column:<table>.<column>` |
-| A logical replication slot: its reader still gets the deleted rows          | `replication-slot:<name>`         |
-| A publication that does not pass on the deletion: subscribers keep the rows | `publication:<name>.<table>`      |
-| A table outside the plan whose link is only cleared (`SET NULL`)            | `<schema.table>`                  |
-| A table outside the plan that stays linked to the person                    | `<schema.table>`                  |
-| A materialized view over a changed table, until it is refreshed             | `<schema.view>`                   |
-| A table with row level security that applies to this role                   | `<table>`                         |
-| A table or columns this role has no rights to                               | `<table>`                         |
+| What                                                                         | Name to approve                   |
+| ---------------------------------------------------------------------------- | --------------------------------- |
+| A trigger or rule on a table that changes. It may copy data or change others | `trigger:<table>.<name>`          |
+| A table a trigger wrote into, accepted as above                              | `trigger-table:<table>`           |
+| A column a trigger filled, accepted as above                                 | `derived-column:<table>.<column>` |
+| A logical replication slot: its reader still gets the deleted rows           | `replication-slot:<name>`         |
+| A publication that does not pass on the deletion: subscribers keep the rows  | `publication:<name>.<table>`      |
+| A table outside the plan whose link is only cleared (`SET NULL`)             | `<schema.table>`                  |
+| A table outside the plan that stays linked to the person                     | `<schema.table>`                  |
+| A materialized view over a changed table, until it is refreshed              | `<schema.view>`                   |
+| A table with row level security that applies to this role                    | `<table>`                         |
+| A table or columns this role has no rights to                                | `<table>`                         |
 
 **What it cannot see:** what an accepted function does elsewhere, what a program does that is woken by `NOTIFY`,
 replicas, the archived log and backups. After a restore of a copy made before the deletion she is back: delete her again
@@ -929,6 +929,35 @@ identical staging data.
 - A column of the people that every person has another value in and that is no number (`punkty`) is compared like a
   second number where no list knows its name: one more question apart ("ma tę samą wartość, co u tej osoby kolumna
   punkty"), answered with `=side-not-hers:punkty`.
+- A trigger that is accepted for a table (`trigger-table:historia`) may copy her whole old row there in this very run.
+  The report no longer says that nothing of hers is there, but it does not look into the added rows: look yourself.
+  The tables a trigger writes to are read from its text; a statement put together at run time names none.
+- A number of hers inside JSON, or in an array called like another table (`tag_ids`), is not looked for.
+
+From a trial on ten databases the authors had not seen, in the words of a user; not solved in this version:
+
+- Her data in somebody else's row (`audit_log.old_data`, a mail to several people) have no answer of their own. "To jej
+  dane" deletes the whole row and "to nie jej dane" is untrue. Choose neither: correct the row by hand and confirm it.
+- The list of free texts to read ("Przejrzyj sam") goes by the names of columns. `special_requests` is not in it.
+- Where her own row has to stay, the plan does not say which column of another table needs it, nor that comments and
+  tasks still point at her. `--mode anonymize` shows it.
+- `retain` holds for a whole table. Invoices older than the period, or cancelled visits, are deleted in a run of their
+  own, with that table as `subject`.
+- `erase` under a parent that is kept, and `anonymize` of a table with `owner: []`, do nothing, without a word.
+- Handing projects over to another person is refused, also when it is meant: do it by hand before the deletion.
+- `--place table.column=hers` for a place the plan does not list is not answered with a remark.
+- A key from a text column to a number (`activity_log.actor_id` to `users.id`) ends with the error 42883 of the server.
+- A column that names a file in a storage (`file_key`) is deleted with its row; the file is not, and nothing says so.
+- `setup` writes nothing without a terminal, and prints the proposal only.
+- A key to a course, a campaign or a lesson can be taken for one to another person ("dotyczy też innych osób"): more
+  questions than needed, and a warning after the run that is not true.
+- "Tych wierszy nie da się usunąć" can be said before the next answer makes it possible. The last plan counts.
+- The sentence about entries under a similar key speaks of the consent ledger also for another table.
+- After a key is added, a plan can still advise to add one, and "to jej dane, usuń" for a table with `retain` keeps and
+  clears.
+- A cleared person can still count as active in a view of the application: the program writes a stand-in address where
+  the column may not be empty, and does not change the state of the account.
+- "Ma też inna osoba" does not say which row. It may be an older account of the same person.
 - One schema (in MySQL: one database, in SQLite: one file) per config. `mask` and `breach` work only with
   PostgreSQL. What is different on MySQL and MariaDB: [mysql.md](mysql.md) (PL).
 - An SQLite file is changed by `delete --apply` on Linux and Windows only, and its bytes are not erased:
