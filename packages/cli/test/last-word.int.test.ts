@@ -134,3 +134,46 @@ it('the same before any answer', async () => {
     'UWAGA: 1 z 2 wierszy zawiera też cudzy adres e-mail albo telefon. Tych nie usunę, cokolwiek odpowiesz',
   );
 });
+
+it('no line that makes rows hers is offered while the address of somebody else is among them', async () => {
+  await sql(
+    url,
+    `${PEOPLE} CREATE TABLE poczta (id int PRIMARY KEY, klient_id int, kopia text);
+     INSERT INTO poczta VALUES (1, 1, NULL), (2, 1, 'obcy@example.test');`,
+  );
+  const { out } = await run(...DELETE);
+  expect(out).toContain('UWAGA: 1 z 2 wierszy zawiera też cudzy adres');
+  expect(out).not.toContain('to jej dane: tables: { poczta');
+  expect(out).toContain('--place "poczta.klient_id=hers"');
+  await sql(url, 'DELETE FROM poczta WHERE id = 2');
+  expect((await run(...DELETE)).out).toContain('to jej dane: tables: { poczta: { owner: klient_id');
+});
+
+it('a row that names another customer stays under a key of the config, and the plan says why', async () => {
+  await sql(
+    url,
+    `${PEOPLE} CREATE TABLE spis (customer_id int PRIMARY KEY, user_id int, miasto text); INSERT INTO spis VALUES (1, 2, 'x');`,
+  );
+  writeFileSync(
+    join(dir, 'stonekeep.connector.yaml'),
+    "version: 1\nconnector: postgres\nsubject: { table: klienci, key: id }\ntables: { spis: { owner: customer_id, foreignKeys: [{ column: customer_id, references: klienci.id }], sharedRows: { action: delete, reason: 'x' } } }\n",
+  );
+  const { plan, status } = await whole();
+  expect(plan.out).toContain(
+    'spis (user_id): może cudze: 1 z 1 wiersza wskazuje w kolumnie user_id inną osobę',
+  );
+  expect(await sql(url, 'SELECT customer_id FROM spis')).toEqual([{ customer_id: 1 }]);
+  expect(status.code).toBe(4);
+});
+
+it('a number given to her after somebody else: how many rows hold his phone', async () => {
+  await sql(
+    url,
+    `CREATE TABLE klienci (id int PRIMARY KEY, email text, telefon text, stary_nr int); INSERT INTO klienci VALUES (1, 'anna@example.test', '600 100 200', 64);
+     CREATE TABLE zlecenia (id int PRIMARY KEY, klient_id int, telefon text); INSERT INTO zlecenia VALUES (1, 64, '700 800 900'), (2, 64, NULL);`,
+  );
+  const { out } = await run(...DELETE);
+  expect(out).toMatch(
+    /zlecenia: .*stary_nr.*UWAGA: 1 z 2 wierszy zawiera też cudzy adres e-mail albo telefon/,
+  );
+});

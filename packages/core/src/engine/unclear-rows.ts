@@ -8,7 +8,7 @@ import { valueKind } from './coltypes.js';
 import type { ConnectorConfig } from './config.js';
 import { sqlOf } from './dialect.js';
 import { pointsAt, type Scope } from './graph.js';
-import { namesOtherTable, namesOwnRow, namesSomebody, personKeys } from './key-names.js';
+import { keyName, namesOtherTable, namesOwnRow, namesSomebody, personKeys } from './key-names.js';
 import type { PiiContext } from './pii.js';
 import type { Surroundings } from './scope.js';
 import { q, qt } from './sql.js';
@@ -42,6 +42,35 @@ export const isVersionNote = (
   table: string,
   column: string,
 ): boolean => VERSION.test(normalizeName(column)) && isVersions(catalog, config, table);
+
+/**
+ * The key of the table itself: the database counts it, or another column is the link to a person
+ * (`wc_customer_lookup.customer_id` beside `user_id`). Called like the key of a person, equal to hers by chance.
+ * `profil.klient_id PRIMARY KEY` that nobody counts, alone in its table, is the number of the person.
+ */
+export const isOwnNumber = (
+  catalog: Catalog,
+  config: ConnectorConfig,
+  table: string,
+  column: string,
+): boolean => {
+  const info = catalog.tables.get(table);
+  if (table === config.subject.table || info?.primaryKey.length !== 1) return false;
+  if (info.primaryKey[0] !== column) return false;
+  if (
+    catalog.foreignKeys.some(
+      (fk) => fk.source === 'database' && fk.table === table && keyName(fk) === column,
+    )
+  )
+    return false;
+  const own = info.columns.find((c) => c.name === column);
+  return (
+    own?.serial === true ||
+    own?.identity != null ||
+    personKeys(catalog, config.subject.table, table).some((fk) => keyName(fk) !== column) ||
+    keysWithoutLink(catalog, config, table).some((c) => c !== column)
+  );
+};
 
 /** Columns without a foreign key that are called like the key of a person. */
 export const keysWithoutLink = (

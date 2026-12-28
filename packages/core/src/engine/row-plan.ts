@@ -9,11 +9,12 @@ import type { Catalog, ForeignKeyInfo } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
 import { joined, sqlOf, type Dialect, type Identity } from './dialect.js';
 import { isOwner, type Scope } from './graph.js';
-import { personKeys } from './key-names.js';
+import { isDeed, keyName, personKeys } from './key-names.js';
 import type { PiiColumn } from './pii.js';
 import { signedByOthers, type Unsigned } from './unnamed.js';
 import { widen } from './links.js';
 import { rowsOfOthers } from './others.js';
+import { keysWithoutLink } from './unclear-rows.js';
 import { hisOwn } from './walls.js';
 import { plainType, q, qt } from './sql.js';
 
@@ -134,7 +135,10 @@ export type StayReason =
   | 'shared'
   /** A row that stays points at it through a key that may not be empty. */
   | 'needed'
-  /** Hers only by a line of the config, and somebody else's e-mail or phone is in it: `withOthersIn`. */
+  /**
+   * Hers only by a line of the config, and somebody else's e-mail or phone is in it (`withOthersIn`), or another
+   * link of the row (`by`) names another customer.
+   */
   | 'contact';
 export interface Stay {
   reason: StayReason;
@@ -178,6 +182,13 @@ export interface RowPlan {
   dangling: readonly { fk: ForeignKeyInfo; rows: number }[];
 }
 
+/**
+ * Does a row that a person called not hers keep this link? Not a key of the database to a thing of hers, such as her
+ * category: whoever deletes the thing was told that the link of the other row will be empty.
+ */
+export const holdsLink = (config: ConnectorConfig, fk: ForeignKeyInfo): boolean =>
+  fk.source === 'config' || fk.refTable === config.subject.table;
+
 export const goingRows = (plan: RowPlan, table: string): RowId[] => {
   const stay = plan.stay.get(table);
   return [...(plan.own.get(table) ?? [])].filter((r) => stay?.has(r) !== true);
@@ -205,7 +216,11 @@ export async function planRows(
   nobodyIsSomebody?: ReadonlySet<string>,
   /** Tables this role may not read, by the table they have a foreign key to: `unreadKeys`. */
   unread?: ReadonlyMap<string, readonly string[]>,
+  /** Rows that a person called not hers: nothing in the plan touches them. */
+  notHers?: ReadonlyMap<string, ReadonlySet<RowId>>,
 ): Promise<RowPlan> {
+  const pinned = (fk: ForeignKeyInfo, r: RowId): boolean =>
+    notHers?.get(fk.table)?.has(r) === true && holdsLink(config, fk);
   const { schema } = catalog;
   // Whose rows these are is asked over every link, also undeclared ones and those into other schemas.
   const wide = await widen(client, catalog, config);
@@ -273,6 +288,53 @@ export async function planRows(
     false,
     nobodyIsSomebody,
   );
+  // A link that only the config declares, over which nothing in the database gives her the row. Where the row names
+  // another customer, by a link of its own or by his address, no answer of anybody takes it.
+  if (erases) {
+    const certain = new Set(
+      links.flatMap(({ fk, pairs }) =>
+        fk.source === 'database' ? pairs.map(([c]) => `${fk.table} ${c}`) : [],
+      ),
+    );
+    let hers: Contacts | undefined;
+    for (const table of active) {
+      if (table === person) continue;
+      const declared = [
+        ...new Set(
+          links.flatMap(({ fk, pairs }) =>
+            fk.table === table && fk.source === 'config' && fk.refTable === person
+              ? pairs.map(([c]) => c)
+              : [],
+          ),
+        ),
+      ].filter(
+        (r) =>
+          own.get(table)?.has(r) === true &&
+          !certain.has(`${table} ${r}`) &&
+          stay.get(table)?.has(r) !== true,
+      );
+      if (declared.length === 0) continue;
+      const linking = new Set([
+        ...personKeys(catalog, person, table).map(keyName),
+        ...keysWithoutLink(catalog, config, table),
+      ]);
+      for (const r of declared) {
+        // What an employee typed in or handled (`dodane_przez`) is still hers.
+        const by = [...(names.get(table)?.get(r) ?? [])].find((c) => linking.has(c) && !isDeed(c));
+        if (by !== undefined) stay.get(table)?.set(r, { reason: 'contact', by });
+      }
+      const rest = declared.filter((r) => stay.get(table)?.has(r) !== true);
+      hers ??= await herContacts(client, catalog, config, ids, own, subject);
+      const theirs = await withOthersIn(
+        ...([client, catalog, config, ids, table, rest, subject, hers, undefined, true] as const),
+      );
+      for (const r of theirs) stay.get(table)?.set(r, { reason: 'contact', by: '' });
+      // Nothing to ask about them: both answers would keep them.
+      for (const r of declared)
+        if (stay.get(table)?.get(r)?.reason === 'contact') shared.get(table)?.delete(r);
+      if (shared.get(table)?.size === 0) shared.delete(table);
+    }
+  }
   for (const [list, asked] of [
     [shared, true],
     [follow, false],
@@ -291,7 +353,7 @@ export async function planRows(
     for (let grown = true; grown;) {
       grown = false;
       for (const { fk, pairs } of links)
-        if (isRealKey(config, fk))
+        if (isRealKey(catalog, config, fk))
           for (const [c, p] of pairs) {
             if (real.get(fk.refTable)?.has(p) !== true || own.get(fk.table)?.has(c) !== true)
               continue;
@@ -307,7 +369,7 @@ export async function planRows(
       );
       if (table === person || said.length === 0) continue;
       hers ??= await herContacts(client, catalog, config, ids, own, subject);
-      for (const r of await withOthersIn(client, catalog, config, ids, table, said, hers))
+      for (const r of await withOthersIn(client, catalog, config, ids, table, said, subject, hers))
         stay.get(table)?.set(r, { reason: 'contact', by: '' });
     }
   }
@@ -361,7 +423,11 @@ export async function planRows(
           mine.set(c, { reason: above.reason, by: above.by });
           changed = true;
         }
-        if (bound && goes(fk.refTable, p) && !goes(fk.table, c)) {
+        if (
+          (bound || (fk.source === 'database' && pinned(fk, c))) &&
+          goes(fk.refTable, p) &&
+          !goes(fk.table, c)
+        ) {
           const who = mine?.get(c);
           const record =
             (retained(fk.table) && own.get(fk.table)?.has(c) === true) ||
@@ -394,7 +460,9 @@ export async function planRows(
       pairs
         // Somebody else's record in the same table keeps its link to a row that stays, such as a note.
         // A link straight to the person goes: it says that she handled the record.
-        .filter(([c, p]) => (always || goes(fk.refTable, p)) && !goes(fk.table, c))
+        .filter(
+          ([c, p]) => (always || goes(fk.refTable, p)) && !goes(fk.table, c) && !pinned(fk, c),
+        )
         .map(([c]) => c),
     );
     // Only the config knows this link: the row of another customer keeps it, and that is said.
@@ -409,7 +477,13 @@ export async function planRows(
     if (fk.source === 'config') {
       const gone = new Set(pairs.filter(([, p]) => goes(fk.refTable, p)).map(([c]) => c));
       const left = pairs.filter(
-        ([c]) => gone.has(c) && !goes(fk.table, c) && !(values && rows.has(c)),
+        ([c]) =>
+          gone.has(c) &&
+          !goes(fk.table, c) &&
+          !pinned(fk, c) &&
+          // Named already, with the reason.
+          stay.get(fk.table)?.get(c)?.reason !== 'contact' &&
+          !(values && rows.has(c)),
       ).length;
       if (left > 0) dangling.push({ fk, rows: left });
     }

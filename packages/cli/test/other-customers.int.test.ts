@@ -109,7 +109,7 @@ const SHOP: Record<string, Shop> = {
     his: 'SELECT id, klient_id, opis FROM zamowienia',
     hers: 'SELECT id FROM kategorie',
     never: ['jego zamowienie'],
-    says: /kategorie: w 1 wierszu kolumna klient_id ma numer tej osoby.* Ten wiersz wskazują wiersze innych osób \(zamowienia: 1 wiersz\): one zostają, cokolwiek odpowiesz\./,
+    says: /kategorie: w 1 wierszu kolumna klient_id ma numer tej osoby.* Ten wiersz wskazują wiersze innych osób \(zamowienia: 1 wiersz\): one zostają, cokolwiek odpowiesz, a z nimi wiersze, na które wskazują\./,
   },
   'his comment under her post, the link may be empty': {
     who: '1',
@@ -172,7 +172,7 @@ const SHOP: Record<string, Shop> = {
     his: 'SELECT * FROM opinie',
     hers: 'SELECT id FROM zamowienia WHERE id < 3',
     never: ['opinia Jana'],
-    says: /Te wiersze wskazują wiersze innych osób \(opinie: 1 wiersz\): one zostają, cokolwiek odpowiesz\..* 4\. Kolumna opinie\.autor_id nigdy nie wskazuje klienta \(np\. to numer pracownika\)\. Zapamiętaj i zapytaj jeszcze raz\./,
+    says: /Te wiersze wskazują wiersze innych osób \(opinie: 1 wiersz\): one zostają, cokolwiek odpowiesz, a z nimi wiersze, na które wskazują\..* 4\. Kolumna opinie\.autor_id nigdy nie wskazuje klienta \(np\. to numer pracownika\)\. Zapamiętaj i zapytaj jeszcze raz\./,
     places: ['zamowienia.klient_id=hers'],
   },
   'his opinion below her order, which the database would delete with it': {

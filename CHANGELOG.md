@@ -97,6 +97,13 @@ that npm has on the disk, so name the version: `npx @stonekeep/cli@0.10.0`.
 
 - **No answer deletes a row that also holds somebody else's e-mail or phone.** "To jej dane" about a mail to three people
   deleted it for all three. Such rows are counted in the question, stay, and are named; the rest goes.
+- **A key that only the config declares is no proof.** A row under it stays, whatever `sharedRows` says, when it holds the
+  address of another customer or another link of it names one. The key of the table itself (`customer_id` of WooCommerce's
+  list of customers) is no longer offered as the link to a person.
+  `id_customer` and `id_klienta` count as such a key too: a phone in her own address no longer keeps the address.
+- **A row answered "not hers" is not touched by anything in that run**: its link was cut until now.
+- **A row the plan calls somebody else's stays also below a row called hers**, with the rows it needs. It was deleted there,
+  even after the answer `leave`, and the report said that it had stayed.
 - **The last word is not shorter than the truth.** "Wniosek można zamknąć" stands alone only when no text is left that
   nobody read for her name and no place that stays because somebody said so. Otherwise the lines below the verdict name
   them. The exit code stays 0; the JSON has `request.beforeClosing`.

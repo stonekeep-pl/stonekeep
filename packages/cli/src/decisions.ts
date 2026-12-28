@@ -164,7 +164,9 @@ const places = (uncovered: readonly UncoveredTable[]): UncoveredTable[] =>
       // Found in another schema: there is nothing to decide, only to delete there by hand.
       !(u.reason === 'other_schema' && u.rows !== undefined) &&
       // Nothing to answer here either: the plan line says what to do.
-      u.unreached !== true,
+      u.unreached !== true &&
+      // Called hers already, and it stays: the same answer would be offered again and change nothing.
+      u.heldBelow !== true,
   );
 /** No question of its own: about another number of hers, a number of two people, rows of nobody or of others. */
 const isPlain = (u: UncoveredTable): boolean => !u.side && !u.sharedKey && !u.nobody && !u.theirs;
@@ -192,9 +194,8 @@ const bothPl = (table: string, c: string, subject: { table: string; key: string 
   const link = `foreignKeys: [{ column: ${quoted(c)}, references: ${subject.table}.${subject.key} }]`;
   return (
     `    w kolumnie ${c} jest numer tej osoby, a wiersz wskazuje też inną osobę: dotyczy obu, a o takich wierszach --place nie rozstrzyga.\n` +
-    `    Uruchom to polecenie w terminalu bez --place "${table}.${c}=...": program zapyta o nie osobno. Albo wpisz do konfiguracji, co ma się z nimi stać:\n` +
-    `      zostaw: tables: { ${quoted(table)}: { ${link}, sharedRows: { action: keep, reason: 'dlaczego' } } }\n` +
-    `      usuń:   tables: { ${quoted(table)}: { ${link}, sharedRows: { action: delete, reason: 'dlaczego wolno' } } }\n`
+    `    Zostają, cokolwiek odpowiesz: usuń z nich ręcznie tylko dane tej osoby. Żeby raport to zapisał bez pytania, wpisz do konfiguracji:\n` +
+    `      zostaw: tables: { ${quoted(table)}: { ${link}, sharedRows: { action: keep, reason: 'dlaczego' } } }\n`
   );
 };
 
@@ -335,7 +336,7 @@ const guessedOf = (u: UncoveredTable): { table: string; c: string }[] =>
  */
 const usedByPl = (u: UncoveredTable, way = true): string =>
   u.usedBy?.length
-    ? ` ${u.rows === 1 ? 'Ten wiersz wskazują' : 'Te wiersze wskazują'} wiersze innych osób (${byTable(u.usedBy)}): one zostają, cokolwiek odpowiesz.` +
+    ? ` ${u.rows === 1 ? 'Ten wiersz wskazują' : 'Te wiersze wskazują'} wiersze innych osób (${byTable(u.usedBy)}): one zostają, cokolwiek odpowiesz, a z nimi wiersze, na które wskazują.` +
       (way ? guessedOf(u) : [])
         .map(
           ({ table, c }) =>
@@ -363,8 +364,8 @@ const COPY_WHY =
   'Kopia dla jednej osoby może naruszyć prawa innej, a bez tych wierszy będzie węższa. Decyduje administrator danych. Program nie udziela porady prawnej.';
 
 /** "1 z 2 wierszy zawiera", "2 z 3 wierszy zawierają". */
-export const ofRowsPl = (n: number, of: number): string =>
-  `${n} z ${of} ${of === 1 ? 'wiersza' : 'wierszy'} ${/wiersze$/.test(rowsPl(n)) ? 'zawierają' : 'zawiera'}`;
+export const ofRowsPl = (n: number, of: number, does = ['zawiera', 'zawierają']): string =>
+  `${n} z ${of} ${of === 1 ? 'wiersza' : 'wierszy'} ${does[/wiersze$/.test(rowsPl(n)) ? 1 : 0] ?? ''}`;
 /** Said before anybody answers: the answer "hers" never takes the mail of three people. */
 const withOthersPl = (u: UncoveredTable): string =>
   u.withOthers
@@ -528,7 +529,7 @@ export function printDecisions(
       }
       if (u.side) {
         io.stdout(
-          `  ${sidePl(u, subject)}\n` +
+          `  ${sidePl(u, subject)}${forCopy ? '' : withOthersPl(u)}\n` +
             (u.columns ?? [])
               .map(
                 (c) =>
@@ -577,6 +578,9 @@ export function printDecisions(
       if (
         u.reason === 'looks_linked' &&
         column !== undefined &&
+        // A key in the config would take the rows with the address of somebody else too: only the answer leaves them.
+        !u.withOthers &&
+        u.links?.length !== 0 &&
         (u.match !== undefined || !found(u))
       )
         io.stdout(
@@ -585,7 +589,8 @@ export function printDecisions(
       if (
         found(u) &&
         column !== undefined &&
-        (u.reason === 'not_linked' || (u.reason === 'looks_linked' && u.match === undefined))
+        (u.reason === 'not_linked' ||
+          (u.reason === 'looks_linked' && (u.match === undefined || Boolean(u.withOthers))))
       )
         io.stdout(
           `    tylko w tej sprawie: --place "${u.table}.${column}=hers" (to jej dane, ${forCopy ? 'do kopii' : 'usuń'}) albo --place "${u.table}.${column}=not-hers" (to nie są jej dane, ${forCopy ? 'nie do kopii' : 'zostaw'})\n`,
@@ -994,6 +999,7 @@ export async function askDecisions(
   const becomesKey = (u: UncoveredTable, column: string): boolean =>
     u.reason === 'looks_linked' &&
     u.match !== undefined &&
+    !u.withOthers &&
     (u.links ?? u.columns ?? []).includes(column);
   const settlePlace = (u: UncoveredTable, column: string, answer: number): void => {
     const { guess, rows } = about(u, column);
@@ -1051,7 +1057,8 @@ export async function askDecisions(
     }
     if (u.side) {
       const answer = await choose(
-        sidePl(u, subject, u.side.never === true || namesNobody(u.table, column)),
+        sidePl(u, subject, u.side.never === true || namesNobody(u.table, column)) +
+          (forCopy ? '' : withOthersPl(u)),
         [
           PLACE_OPEN,
           hersPl(u.rows ?? 0),

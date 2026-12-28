@@ -29,7 +29,7 @@ export const GROUPS = {
       ...['engine-unnamed', 'engine-ways-out', 'retention-plan', 'retention-support'],
       ...['engine-one-limit', 'engine-other-customers', 'engine-wall', 'engine-empty'],
       ...['engine-dictionaries', 'engine-lists-owners', 'engine-whose-value'],
-      ...['engine-second-trial', 'engine-others-too'],
+      ...['engine-second-trial', 'engine-others-too', 'engine-declared-key'],
     ]),
   },
   // the command line, which is what a person uses; its configs get the engine of this server
@@ -43,7 +43,7 @@ export const GROUPS = {
       ...['other-customers', 'shared-value', 'statement', 'one-row-one-question'],
       ...['advised-command', 'both-people-place', 'copy-note', 'held-by-guess', 'loses-far'],
       ...['out-of-time', 'role-rights', 'stops-and-contradictions', 'unread-table', 'key-types'],
-      ...['lettered-numbers', 'sentences', 'maybe-hers', 'second-trial', 'last-word'],
+      ...['lettered-numbers', 'sentences', 'maybe-hers', 'second-trial', 'last-word', 'left-below'],
     ]),
   },
   // a request from the first lookup to its end, with stand-ins for the services
