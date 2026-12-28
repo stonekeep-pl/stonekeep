@@ -1444,7 +1444,8 @@ describe('found 25.12.2026 on the way to 0.10.0', () => {
   });
 
   it('the card of the command export says what export does', () => {
-    const karta = norm(distText('sprawdz-projekt.html').match(/<details[^>]*id="ref-export"[\s\S]*?<\/details>/)[0]);
+    // while the next version is pending the row is kept back (podstrony.test.mjs), so its words are read where they are written
+    const karta = norm(readFileSync(new URL('../dol/dane/fragmenty/ref-polecenia.html', import.meta.url), 'utf8').match(/<details[^>]*id="ref-export"[\s\S]*?<\/details>/)[0]);
     assert.match(karta, /Zapisuje kopię danych jednej osoby z PostgreSQL w pliku ZIP\./);
     assert.doesNotMatch(karta, /usunięcie|wyczyszczenie/);
   });

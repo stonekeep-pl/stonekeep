@@ -118,20 +118,21 @@ test('no postal address of the owner anywhere while none is set', async () => {
   }
 });
 
-test('the commands that nobody should use in the published version carry their warning in sight', () => {
+test('delete and export of the published version are not described: one sentence says why, and the rows come back with the next one', async () => {
   const html = plik('sprawdz-projekt.html');
   const i = html.indexOf('id="nie-uzywac"');
-  assert.ok(i > 0 && i < html.indexOf('id="ref-delete-plan"') && i < html.indexOf('id="ref-export"'));
+  assert.ok(i > 0);
   const przed = html.slice(0, i);
   assert.equal((przed.match(/<details/g) ?? []).length, (przed.match(/<\/details>/g) ?? []).length, 'it stands in no closed row');
-  assert.match(html.slice(i, i + 600), /0\.9\.0 proszę nie używać[\s\S]*GHSA-xcqr-f4x9-fp5q/);
-  // whoever comes straight to one of the two rows sees it there too, above everything else, and cannot copy the command by a press
-  for (const id of ['ref-delete-plan', 'ref-export']) {
-    const rzad = czesc(html, `id="${id}"`, '</article>');
-    assert.match(slowa(rzad.slice(0, rzad.indexOf('<dl'))), /Usuwania i eksportu z wersji 0\.9\.0 proszę nie używać/, id);
-    assert.doesNotMatch(rzad, /data-copy>/, id);
-  }
-  assert.match(czesc(html, 'id="ref-scan"', '</article>'), /data-copy>/);
+  assert.match(slowa(html.slice(i, i + 600)), /delete i export: w wersji 0\.9\.0 proszę ich nie używać, bo mogą objąć dane innych osób\. Opis wróci razem z wersją 0\.10\.0/);
+  assert.match(html.slice(i, i + 600), /GHSA-xcqr-f4x9-fp5q/);
+  assert.doesNotMatch(html, /id="ref-(?:delete-plan|export)"|cli (?:delete|export) /);
+  // when nothing is pending the full rows stand there again and the sentence is gone
+  const { loadConfig, render, template } = await import('../render.mjs');
+  const cfg = loadConfig(site);
+  const potem = render(template(site, 'sprawdz-projekt.html'), { ...cfg, release: { ...cfg.release, pending: '' } });
+  assert.match(potem, /id="ref-delete-plan"[\s\S]*id="ref-export"/);
+  assert.doesNotMatch(potem, /nie-uzywac/);
 });
 
 test('the services on the home page are those of the table in the docs, with the same six that delete', () => {

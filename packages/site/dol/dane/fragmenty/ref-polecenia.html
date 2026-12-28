@@ -399,10 +399,10 @@ jobs:
 <div><p class="pod">Pliki po</p><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>migrations/001_start.sql</li><li>migrations/002_pesel.sql</li><li data-zmiana="nowy">+ rejestr-czynnosci.md</li><li>rodo/README.md</li><li>rodo/klauzula-informacyjna.md</li><li>rodo/odpowiedzi/dostep-do-danych.md</li><li>rodo/odpowiedzi/odmowa.md</li><li>rodo/odpowiedzi/przedluzenie-terminu.md</li><li>rodo/odpowiedzi/usuniecie-danych.md</li><li>rodo/okresy-przechowywania.md</li><li>rodo/procedura-naruszen.md</li><li>rodo/procedura-wnioskow.md</li><li>rodo/rejestr-naruszen.md</li><li>rodo/umowa-powierzenia-checklista.md</li><li>rodo/upowaznienie-do-przetwarzania.md</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.ropa.yaml</li></ul></div></div>
 </section>
 </article></div></details>
-<!--if:release.pending--><p class="gdzie zle" id="nie-uzywac"><b>Poleceń delete i export z wersji {{release.current}} proszę nie używać.</b> Mogą objąć dane innych osób. <a href="https://github.com/stonekeep-pl/stonekeep/security/advisories/GHSA-xcqr-f4x9-fp5q" rel="noopener">Opis błędu</a></p><!--/if:release.pending--><details class="ref-polecenie" id="ref-delete-plan" name="ref-polecenia"><summary><code>delete --subject-env KLIENT</code> <span>Dane jednej osoby</span></summary><div class="klin-tresc"><article class="polecenie" id="pol-delete-plan">
+<!--if:release.pending--><p class="gdzie zle" id="nie-uzywac">delete i export: w wersji 0.9.0 proszę ich nie używać, bo mogą objąć dane innych osób. Opis wróci razem z wersją 0.10.0. <a href="https://github.com/stonekeep-pl/stonekeep/security/advisories/GHSA-xcqr-f4x9-fp5q" rel="noopener">Opis błędu</a></p><!--/if:release.pending--><!--ifnot:release.pending--><details class="ref-polecenie" id="ref-delete-plan" name="ref-polecenia"><summary><code>delete --subject-env KLIENT</code> <span>Dane jednej osoby</span></summary><div class="klin-tresc"><article class="polecenie" id="pol-delete-plan">
 <h3>Dane jednej osoby</h3>
 <p>Polecenie pokazuje plan, a zmienia dane dopiero z flagą --apply.</p>
-<div class="cmd"><code data-copy-src>npx @stonekeep/cli delete --subject-env KLIENT</code><!--ifnot:release.pending--> <button type="button" data-copy>Kopiuj</button><!--/ifnot:release.pending--></div>
+<div class="cmd"><code data-copy-src>npx @stonekeep/cli delete --subject-env KLIENT</code> <button type="button" data-copy>Kopiuj</button></div>
 <p class="uwaga"><b>Uwaga.</b> Usuwania i eksportu z wersji 0.9.0 proszę nie używać: mogą objąć dane innych osób, poprawka jest w następnej wersji. Skan i kontrola nie dotykają bazy.</p>
 <dl class="skutki"><dt>Czyta</dt><dd><ul><li>Bazę z STONEKEEP_DATABASE_URL i klucz osoby ze zmiennej KLIENT.</li></ul></dd><dt>Zapisuje</dt><dd><ul><li>Nic. W bazie po planie stan jest ten sam.</li></ul></dd><dt>Nigdy</dt><dd><ul><li>Bez --apply nic się nie zmienia.</li><li>Nie wypisuje klucza osoby: w wyjściu stoi „key not shown”.</li></ul></dd>
 <dt>Kody wyjścia</dt><dd><ul><li><b>0</b> Plan gotowy albo usunięcie zakończone. Plan nie zmienia danych.</li><li><b>3</b> Część usług się nie udała. Szczegóły są w wyjściu.</li></ul></dd></dl>
@@ -453,11 +453,11 @@ jobs:
 <div class="przed-po"><div><p class="pod">Pliki przed</p><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>kopia.zip</li><li>migrations/001_start.sql</li><li>migrations/002_pesel.sql</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.connector.yaml</li><li>stonekeep.ropa.yaml</li><li>z-regula.yaml</li></ul></div>
 <div><p class="pod">Pliki po</p><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>kopia.zip</li><li>migrations/001_start.sql</li><li>migrations/002_pesel.sql</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.connector.yaml</li><li>stonekeep.ropa.yaml</li><li>z-regula.yaml</li></ul></div></div>
 </section>
-</article></div></details>
-<details class="ref-polecenie" id="ref-export" name="ref-polecenia"><summary><code>export --subject-env KLIENT --out kopia.zip</code> <span>Kopia danych jednej osoby</span></summary><div class="klin-tresc"><article class="polecenie" id="pol-export">
+</article></div></details><!--/ifnot:release.pending-->
+<!--ifnot:release.pending--><details class="ref-polecenie" id="ref-export" name="ref-polecenia"><summary><code>export --subject-env KLIENT --out kopia.zip</code> <span>Kopia danych jednej osoby</span></summary><div class="klin-tresc"><article class="polecenie" id="pol-export">
 <h3>Kopia danych jednej osoby</h3>
 <p>Zapisuje kopię danych jednej osoby z PostgreSQL w pliku ZIP.</p>
-<div class="cmd"><code data-copy-src>npx @stonekeep/cli export --subject-env KLIENT --out kopia.zip</code><!--ifnot:release.pending--> <button type="button" data-copy>Kopiuj</button><!--/ifnot:release.pending--></div>
+<div class="cmd"><code data-copy-src>npx @stonekeep/cli export --subject-env KLIENT --out kopia.zip</code> <button type="button" data-copy>Kopiuj</button></div>
 <p class="uwaga"><b>Uwaga.</b> Usuwania i eksportu z wersji 0.9.0 proszę nie używać: mogą objąć dane innych osób, poprawka jest w następnej wersji. Archiwum zawiera dane osoby: trzeba je przekazać bezpiecznie i usunąć lokalne kopie.</p>
 <dl class="skutki"><dt>Czyta</dt><dd><ul><li>Bazę z STONEKEEP_DATABASE_URL i klucz osoby ze zmiennej KLIENT.</li></ul></dd><dt>Zapisuje</dt><dd><ul><li>kopia.zip.</li></ul></dd><dt>Nigdy</dt><dd><ul><li>Nie pyta usług zewnętrznych: w nagraniu 0 prób połączenia poza bazą.</li></ul></dd>
 <dt>Kody wyjścia</dt><dd><ul><li><b>0</b> Kopia zapisana.</li></ul></dd></dl>
@@ -473,7 +473,7 @@ jobs:
 <div class="przed-po"><div><p class="pod">Pliki przed</p><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>migrations/001_start.sql</li><li>migrations/002_pesel.sql</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.connector.yaml</li><li>stonekeep.ropa.yaml</li><li>z-regula.yaml</li></ul></div>
 <div><p class="pod">Pliki po</p><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li data-zmiana="nowy">+ kopia.zip</li><li>migrations/001_start.sql</li><li>migrations/002_pesel.sql</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.connector.yaml</li><li>stonekeep.ropa.yaml</li><li>z-regula.yaml</li></ul></div></div>
 </section>
-</article></div></details>
+</article></div></details><!--/ifnot:release.pending-->
 <details class="ref-polecenie" id="ref-breach" name="ref-polecenia"><summary><code>breach --tables users --discovered 2026-12-16T10:05:00+01:00 --lang pl -o zgloszenie-uodo.md</code> <span>Naruszenia</span></summary><div class="klin-tresc"><article class="polecenie" id="pol-breach">
 <h3>Naruszenia</h3>
 <p>Liczba rekordów i osób we wskazanych tabelach oraz szkic zgłoszenia, który uzupełnia i wysyła człowiek.</p>
