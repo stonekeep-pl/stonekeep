@@ -62,6 +62,8 @@ test('the maker is one man: "ja", never "nasz"; his name stands only where he an
   assert.doesNotMatch(tekst, /(?<![\p{L}])(?:nasz\p{L}*|nam|my)(?![\p{L}])/iu);
   assert.equal(html.split('<b>{{founder.name}}</b>').length, 2);
   assert.doesNotMatch(html.slice(0, html.indexOf('id="kto"')), /founder\.|company\./);
+  // 0.9.0 went out without the trials on databases with hidden traps: the page may promise them only from 0.10.0 on
+  assert.match(html, /Od wersji 0\.10\.0 program musi przed wydaniem przejść testy na prawdziwych bazach i próby na bazach z ukrytymi pułapkami\./);
   // he studies, but the university has no part in the project: said beside the name, and nothing of it in the structured data
   const strona = render(html, loadConfig(fileURLToPath(new URL('..', import.meta.url))));
   assert.match(strona, /Student Politechniki Warszawskiej, kierunek Cyberbezpieczeństwo<\/p>\s*<p class="mala">Stonekeep to mój własny projekt\. Uczelnia go nie prowadzi\./);
