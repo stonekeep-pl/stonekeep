@@ -25,7 +25,7 @@ document.addEventListener('click', (e) => {
 const form = $('#demoForm');
 const msg = $('#formMsg');
 const submit = $('#demoSubmit');
-const [name, email, consent] = ['#f-name', '#f-email', '#f-consent'].map((s) => $(s));
+const [name, email] = ['#f-name', '#f-email'].map((s) => $(s));
 form.noValidate = true; // the messages below replace the ones of the browser
 
 // the message stands under its own field; #formMsg says it aloud and shows only what belongs to no field
@@ -48,15 +48,14 @@ function fail(text, field) {
   }
   return false;
 }
-[name, email, consent].forEach((f) => f.addEventListener('input', () => clear(f)));
+[name, email].forEach((f) => f.addEventListener('input', () => clear(f)));
 
 function validate() {
   msg.textContent = '';
-  [name, email, consent].forEach(clear);
+  [name, email].forEach(clear);
   if (!name.value.trim()) return fail('Proszę podać imię i nazwisko.', name);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim()))
     return fail('Proszę podać poprawny adres e-mail.', email);
-  if (!consent.checked) return fail('Bez zgody na kontakt nie mogę odpowiedzieć.', consent);
   return true;
 }
 function showDone(title, text) {
@@ -107,7 +106,7 @@ form.addEventListener('submit', async (e) => {
         .join('\n');
       track('Demo request', { via: 'email' });
       location.href = `mailto:${cfg.contactEmail}?subject=${encodeURIComponent('Rozmowa o Stonekeep')}&body=${encodeURIComponent(body)}`;
-      showDone('Program pocztowy jest otwarty.', 'Proszę wysłać przygotowaną wiadomość. Odpowiem w ciągu dwóch dni roboczych.');
+      showDone('Otworzył się program pocztowy.', 'Proszę wysłać przygotowaną wiadomość. Odpowiem w ciągu dwóch dni roboczych.');
     } else {
       fail('Formularz nie jest jeszcze podłączony. Nic nie zostało wysłane.');
     }

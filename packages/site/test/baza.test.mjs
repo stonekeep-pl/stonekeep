@@ -65,13 +65,14 @@ test('the maker is one man: "ja", never "nasz"; his name stands only where he an
 test('the paid work says what it waits for, and nobody promises an hour with a plan', () => {
   const start = html.slice(html.indexOf('id="zaczac"'), html.indexOf('id="kto"'));
   assert.match(start, /po zarejestrowaniu firmy/);
-  assert.match(start, /jeszcze nie zmierzone/);
+  assert.match(start, /jeszcze nie wiem/);
+  assert.match(start, /To nie jest oferta w rozumieniu Kodeksu cywilnego/);
   assert.doesNotMatch(start, /Godzina/i);
 });
 
 test('the form chooses nothing beforehand and asks what the client asked', () => {
   const form = html.slice(html.indexOf('<form id="demoForm"'), html.indexOf('</form>'));
-  assert.doesNotMatch(form, /\schecked|\sselected/);
+  assert.doesNotMatch(form, /\schecked|\sselected|type="checkbox"/);
   assert.match(form, /<label for="f-msg">O co zapytał klient\?/);
 });
 

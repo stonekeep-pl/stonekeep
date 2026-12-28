@@ -96,7 +96,7 @@
                   "name": "Czy usunięcie można cofnąć?",
                   "acceptedAnswer": {
                     "@type": "Answer",
-                    "text": "Dopóki program działa, błąd wycofuje wszystkie zmiany w bazie. Po zakończeniu dane można odzyskać tylko z własnej kopii zapasowej. Dlatego próba odbywa się na odtworzonej kopii, a nie na bazie produkcyjnej."
+                    "text": "Jeśli w trakcie pojawi się błąd, baza cofa wszystkie zmiany. Po zakończeniu dane można odzyskać tylko z własnej kopii zapasowej. Dlatego próba odbywa się na odtworzonej kopii, a nie na bazie produkcyjnej."
                   }
                 },
                 {
@@ -104,7 +104,7 @@
                   "name": "Co z fakturami?",
                   "acceptedAnswer": {
                     "@type": "Answer",
-                    "text": "W ustawieniach wskazują Państwo tabele, które trzeba zachować. Ich wiersze zostają, a wybrane pola program czyści. W przykładzie na tej stronie została faktura z nazwiskiem, ale bez adresu e-mail. Jak długo ją przechowywać, decydują Państwo z księgowością albo prawnikiem."
+                    "text": "W ustawieniach wskazują Państwo tabele, które trzeba zachować. Ich wiersze zostają, a wybrane pola program czyści. W przykładzie na tej stronie została faktura z nazwiskiem, ale bez adresu e-mail. Jak długo ją przechowywać, wynika z przepisów. Okres ustalają Państwo z księgowością albo prawnikiem."
                   }
                 },
                 {
@@ -120,7 +120,7 @@
                   "name": "Czy ktoś z zewnątrz zobaczy dane naszych klientów?",
                   "acceptedAnswer": {
                     "@type": "Answer",
-                    "text": "Nie. Porównanie bazy przed i po otwierają Państwo sami, a ja dostaję tylko nazwy tabel i liczby. Z nich powstaje protokół."
+                    "text": "Pracujemy tak, żeby nie zobaczył. Porównanie bazy przed i po otwierają Państwo sami, a ja dostaję tylko nazwy tabel i liczby. Z nich powstaje protokół."
                   }
                 },
                 {
@@ -142,11 +142,9 @@
         "demoSubmit",
         "dowod-a",
         "dowod-b",
-        "e-consent",
         "e-email",
         "e-name",
         "f-company",
-        "f-consent",
         "f-email",
         "f-hp",
         "f-msg",
@@ -156,6 +154,7 @@
         "formDoneText",
         "formDoneTitle",
         "formMsg",
+        "h-dane",
         "h-email",
         "h-msg",
         "kopia",
@@ -266,7 +265,7 @@
           "name": "hero-kartka",
           "tag": "a",
           "href": "#protokol",
-          "text": "Protokół nr 1/2026PRZYKŁAD, dane wymyślone W skrócie Dane jednej osoby usunięto próbnie z bazy odtworzonej z kopii. Bazy produkcyjnej nie zmieniano. Porównanie innym narzędziem nie wykazało utraty danych innych osób. Czego nie sprawdzono Pozostałych kopii zapasowych, plików, poczty, usług zewnętrznych i nazwisk w środku tekstów. Cały protokół"
+          "text": "Protokół nr 0/PRZYKŁADPRZYKŁAD, dane wymyślone W skrócie Dane jednej osoby usunięto próbnie z bazy odtworzonej z kopii. Bazy produkcyjnej nie zmieniano. Porównanie innym narzędziem nie wykazało utraty danych innych osób. Czego nie sprawdzono Pozostałych kopii zapasowych, plików, poczty, usług zewnętrznych i nazwisk w środku tekstów. Cały protokół"
         },
         {
           "name": "start-demo",
@@ -378,15 +377,6 @@
             "autocomplete": "organization"
           },
           {
-            "tag": "input",
-            "id": "f-consent",
-            "name": null,
-            "type": "checkbox",
-            "value": null,
-            "required": true,
-            "autocomplete": null
-          },
-          {
             "tag": "button",
             "id": "demoSubmit",
             "name": null,
@@ -417,10 +407,6 @@
           {
             "for": "f-company",
             "text": "Firma lub projekt (opcjonalnie)"
-          },
-          {
-            "for": "f-consent",
-            "text": "Zgadzam się na kontakt w sprawie rozmowy. Administratorem da"
           }
         ],
         "msgRole": "status",
@@ -449,14 +435,14 @@
         "Porozmawiajmy"
       ],
       "h1Count": 1,
-      "textLength": 15182
+      "textLength": 15553
     },
     "polityka-prywatnosci.html": {
       "lang": "pl",
       "title": "Polityka prywatności · Stonekeep",
       "meta": {
         "viewport": "width=device-width, initial-scale=1, viewport-fit=cover",
-        "description": "Kto administruje danymi z formularza Stonekeep, w jakim celu, jak długo i jakie masz prawa.",
+        "description": "Kto administruje danymi z formularza Stonekeep, w jakim celu, jak długo i jakie mają Państwo prawa.",
         "theme-color": "#ece8df"
       },
       "headLinks": [
@@ -508,21 +494,23 @@
       "headings": [
         "Polityka prywatności",
         "1. Administrator danych",
-        "2. Jakie dane zbieramy i po co",
-        "3. Jak długo przechowujemy dane",
-        "4. Komu przekazujemy dane",
-        "5. Twoje prawa",
+        "2. Jakie dane zbieram i po co",
+        "3. Jak długo przechowuję dane",
+        "4. Komu przekazuję dane",
+        "5. Państwa prawa",
         "6. Pliki cookie i statystyki",
         "7. Zmiany"
       ],
       "h1Count": 1,
-      "textLength": 3501
+      "textLength": 3826
     }
   },
   "frazy": [
     "wymyślone osoby",
     "PRZYKŁAD, dane wymyślone",
     "To próba na kopii. Prawdziwe usunięcie z bazy produkcyjnej to osobny krok i osobny zapis.",
+    "To próba na kopii, a nie na bazie produkcyjnej",
+    "Została faktura z jej nazwiskiem. Próba wykazała też, że w kopiach są nadal dane jednej osoby usuniętej wcześniej.",
     "Bazy produkcyjnej nie zmieniano",
     "Role, daty i nazwy firm w tym przykładzie są wymyślone",
     "nie gwarantuje zgodności z prawem",
@@ -540,20 +528,23 @@
     "Nie mam jeszcze klientów ani zarejestrowanej firmy",
     "na bazie klienta jeszcze jej nie robiłem",
     "po zarejestrowaniu firmy",
-    "jeszcze nie zmierzone",
+    "jeszcze nie wiem",
+    "To nie jest oferta w rozumieniu Kodeksu cywilnego",
+    "Firma nie jest jeszcze zarejestrowana",
     "Kod piszę z pomocą narzędzi AI",
     "Nie wysyła do mnie kodu ani danych",
     "Zewnętrzne AI działa tylko wtedy, gdy sami je Państwo włączą",
     "bez konta i bez telemetrii",
     "nie używa plików cookie",
-    "art. 6 ust. 1 lit. a RODO",
-    "Zgodę można cofnąć w każdej chwili",
-    "usunę je po zakończeniu kontaktu",
+    "art. 6 ust. 1 lit. b albo f RODO",
+    "Usunę je najpóźniej 12 miesięcy po ostatniej wiadomości",
+    "Mogą Państwo wnieść sprzeciw",
     "Tylko do odpowiedzi na tę wiadomość. Bez newslettera.",
     "kontakt@stonekeep.pl"
   ],
   "ceny": [
-    "Program Stonekeep jest otwarty i bezpłatny",
+    "Program jest otwarty i bezpłatny",
+    "Protokół to płatna usługa",
     "Odpłatnie",
     "Cenę podam przed zleceniem"
   ],
@@ -563,7 +554,7 @@
     "Apache-2.0"
   ],
   "artykuly": [
-    "art. 6 ust. 1 lit. a"
+    "art. 6 ust. 1 lit. b"
   ],
   "liczby": [],
   "pliki": [

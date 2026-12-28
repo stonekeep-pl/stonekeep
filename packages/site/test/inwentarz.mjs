@@ -22,6 +22,8 @@ export const FRAZY = [
   'wymyślone osoby',
   'PRZYKŁAD, dane wymyślone',
   'To próba na kopii. Prawdziwe usunięcie z bazy produkcyjnej to osobny krok i osobny zapis.',
+  'To próba na kopii, a nie na bazie produkcyjnej',
+  'Została faktura z jej nazwiskiem. Próba wykazała też, że w kopiach są nadal dane jednej osoby usuniętej wcześniej.',
   'Bazy produkcyjnej nie zmieniano',
   'Role, daty i nazwy firm w tym przykładzie są wymyślone',
   // what it does not prove
@@ -42,7 +44,9 @@ export const FRAZY = [
   'Nie mam jeszcze klientów ani zarejestrowanej firmy',
   'na bazie klienta jeszcze jej nie robiłem',
   'po zarejestrowaniu firmy',
-  'jeszcze nie zmierzone',
+  'jeszcze nie wiem',
+  'To nie jest oferta w rozumieniu Kodeksu cywilnego',
+  'Firma nie jest jeszcze zarejestrowana',
   'Kod piszę z pomocą narzędzi AI',
   // what leaves the machine
   'Nie wysyła do mnie kodu ani danych',
@@ -50,15 +54,15 @@ export const FRAZY = [
   'bez konta i bez telemetrii',
   'nie używa plików cookie',
   // the form
-  'art. 6 ust. 1 lit. a RODO',
-  'Zgodę można cofnąć w każdej chwili',
-  'usunę je po zakończeniu kontaktu',
+  'art. 6 ust. 1 lit. b albo f RODO',
+  'Usunę je najpóźniej 12 miesięcy po ostatniej wiadomości',
+  'Mogą Państwo wnieść sprzeciw',
   'Tylko do odpowiedzi na tę wiadomość. Bez newslettera.',
   'kontakt@stonekeep.pl',
 ];
 
 // Prices (in words: the owner has set no figure), versions and licence marks: exact needles.
-export const CENY = ['Program Stonekeep jest otwarty i bezpłatny', 'Odpłatnie', 'Cenę podam przed zleceniem'];
+export const CENY = ['Program jest otwarty i bezpłatny', 'Protokół to płatna usługa', 'Odpłatnie', 'Cenę podam przed zleceniem'];
 export const WERSJE = ['0.9.0', '0.10.0', 'Apache-2.0'];
 
 // ids that belonged to the V1 scene only; they may go. Everything else that is an anchor or a form id must stay.

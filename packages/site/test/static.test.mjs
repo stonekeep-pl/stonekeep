@@ -597,7 +597,7 @@ describe('the first screen, as it stands in the HTML (no JavaScript needed)', ()
     };
     const [pytanie, usluga, widac] = ['lead', 'usluga', 'widac'].map(jeden);
     assert.equal(norm(textOf(pytanie)), 'Duży klient pyta w ankiecie, czy umieją Państwo usunąć dane jednej osoby i jak to sprawdzają.');
-    assert.equal(norm(textOf(usluga)), 'Protokół to usługa: robimy go wspólnie. Program Stonekeep jest otwarty i bezpłatny.');
+    assert.equal(norm(textOf(usluga)), 'Protokół to płatna usługa, robimy go wspólnie. Zlecenia przyjmę po rejestracji firmy. Program jest otwarty i bezpłatny.');
     // the line above the table is true to each of its three views
     const zdania = within(widac, (e) => e.tag === 'span').map((e) => [e.attrs.class, norm(textOf(e))]);
     assert.deepEqual(zdania, [
@@ -605,7 +605,7 @@ describe('the first screen, as it stands in the HTML (no JavaScript needed)', ()
       ['tylko-po', 'Anna zniknęła. Została jej faktura. Bogdan został.'],
       ['tylko-roznice', 'Anna zniknęła. Została jej faktura. Bogdan został.'],
     ]);
-    const kolejno = [h1[0], pytanie, usluga, widac, byId('w-anna'), byId('w-celina')].map(miejsce);
+    const kolejno = [h1[0], pytanie, widac, byId('w-anna'), byId('w-celina'), usluga].map(miejsce);
     assert.deepEqual(kolejno, [...kolejno].sort((a, b) => a - b));
     // the views work without a script: three radio buttons, one of them chosen
     const widoki = within(sec, (e) => e.tag === 'input' && e.attrs.type === 'radio');
@@ -642,7 +642,7 @@ describe('the first screen, as it stands in the HTML (no JavaScript needed)', ()
     const u = uwagi[0];
     assert.match(
       norm(textOf(u)),
-      /^Usuwanie pokazane na tej stronie działa w wersji 0\.10\.0, której nie ma jeszcze w npm\. W wersji 0\.9\.0 usuwanie i eksport mogą objąć dane innych osób\. Proszę nie uruchamiać ich na danych, które są potrzebne\./,
+      /^Usuwanie pokazane na tej stronie działa w wersji 0\.10\.0, której nie ma jeszcze w npm\. W wersji 0\.9\.0 usuwanie i eksport mogą objąć dane innych osób\. Proszę ich nie używać\./,
     );
     assert.ok(within(u, (e) => e.tag === 'a' && /GHSA-xcqr-f4x9-fp5q$/.test(e.attrs.href)).length === 1, 'the published description of the fault');
     assert.equal(u.parent.tag, 'dd');
@@ -704,7 +704,7 @@ describe('inventory: nothing that must survive has disappeared (inwentarz.json)'
     assert.ok(inv.pages['index.html'].ids.length >= 20);
     assert.ok(inv.pages['index.html'].cta.length >= 14);
     assert.ok(inv.frazy.length >= 30);
-    assert.ok(inv.pages['index.html'].form.fields.length >= 7);
+    assert.ok(inv.pages['index.html'].form.fields.length >= 6);
   });
   it('it can fail: a copy without #protokol, without a data-cta and without a legal reservation is caught', () => {
     const work = mkdtempSync(join(tmpdir(), 'stonekeep-inv-'));
@@ -926,7 +926,6 @@ describe('ids and hooks that must survive', () => {
     'f-company',
     'f-hp',
     'f-msg',
-    'f-consent',
     'site-config',
   ];
   for (const [name, ids] of [
