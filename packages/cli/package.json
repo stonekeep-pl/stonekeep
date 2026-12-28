@@ -1,7 +1,7 @@
 {
   "name": "@stonekeep/cli",
   "version": "0.10.0",
-  "description": "Stonekeep CLI: scan code for personal data fields and block unmapped PII in CI.",
+  "description": "Find fields that look like personal data in your code, and delete one person's data from PostgreSQL by a plan you approve first. Local, no telemetry.",
   "license": "Apache-2.0",
   "type": "module",
   "bin": {
@@ -35,9 +35,20 @@
   "keywords": [
     "gdpr",
     "rodo",
+    "pii",
+    "personal-data",
     "privacy",
-    "compliance",
-    "poland"
+    "pii-detection",
+    "data-mapping",
+    "data-deletion",
+    "right-to-erasure",
+    "right-to-be-forgotten",
+    "postgresql",
+    "prisma",
+    "typeorm",
+    "laravel",
+    "django",
+    "cli"
   ],
   "publishConfig": {
     "access": "public"

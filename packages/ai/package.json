@@ -1,7 +1,7 @@
 {
   "name": "@stonekeep/ai",
   "version": "0.10.0",
-  "description": "Stonekeep AI setup assistant with a pre-send privacy guardrail.",
+  "description": "Drafts the Stonekeep settings from names of tables and columns. A guardrail checks every prompt before it is sent.",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -50,9 +50,9 @@
   "keywords": [
     "gdpr",
     "rodo",
-    "privacy",
-    "compliance",
-    "poland"
+    "pii",
+    "personal-data",
+    "privacy"
   ],
   "publishConfig": {
     "access": "public"

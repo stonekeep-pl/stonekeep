@@ -1,7 +1,7 @@
 {
   "name": "@stonekeep/core",
   "version": "0.10.0",
-  "description": "Stonekeep core: PII scanner, rule-based classifier and datamap checks.",
+  "description": "Library behind the Stonekeep CLI: finds personal data fields in schemas, and exports or deletes one person's data by a reviewed plan.",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -97,9 +97,14 @@
   "keywords": [
     "gdpr",
     "rodo",
+    "pii",
+    "personal-data",
     "privacy",
-    "compliance",
-    "poland"
+    "pii-detection",
+    "data-mapping",
+    "data-deletion",
+    "right-to-erasure",
+    "postgresql"
   ],
   "publishConfig": {
     "access": "public"
