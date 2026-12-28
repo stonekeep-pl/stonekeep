@@ -286,7 +286,14 @@ function hidden(
     const seen = catalog.tables.get(rel.name);
     const columns = rel.columns.filter((c) => seen?.columns.some((x) => x.name === c) !== true);
     return columns.length > 0 || !seen || (scopes.has(table) && rel.rowSecurity)
-      ? [{ table, reason: 'not_readable', ...(seen && columns.length > 0 ? { columns } : {}) }]
+      ? [
+          {
+            table,
+            reason: 'not_readable',
+            ...(seen && columns.length > 0 ? { columns } : {}),
+            ...(rel.rowSecurity ? { rowsHidden: true as const } : {}),
+          },
+        ]
       : [];
   });
 }
@@ -988,7 +995,13 @@ export class PostgresConnector implements Connector {
       let rehearsing = false;
       const work = async (): Promise<ExportTable[]> => {
         const catalog = await this.catalog(client);
-        if (!(await this.onePerson(client, subject))) throw subjectNotFound();
+        if (!(await this.onePerson(client, subject)))
+          throw subjectNotFound(
+            (await this.surroundings(client)).relations.get(this.config.subject.table)
+              ?.rowSecurity === true
+              ? this.config.subject.table
+              : undefined,
+          );
         const { byTable } = this.piiByTable(catalog);
         const around = await this.surroundings(client);
         const config = currentStatements(this.config, around);
@@ -1438,6 +1451,7 @@ export class PostgresConnector implements Connector {
         | 'layout'
         | 'looked'
         | 'searchedAt'
+        | 'peopleHidden'
         | 'shopWide'
         | 'byChance'
         | 'lists'
@@ -1482,6 +1496,8 @@ export class PostgresConnector implements Connector {
         ({ uncovered, staying, untried } = plan);
         ({ ran } = plan);
         ({ steps, skipped, questions } = plan.statements);
+        if (!subjectFound && around.relations.get(subjectTable)?.rowSecurity === true)
+          more = { peopleHidden: true };
         if (!subjectFound)
           return steps.map(({ table, action, columns, reason }): StepReport => ({
             table,

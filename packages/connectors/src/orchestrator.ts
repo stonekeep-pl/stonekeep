@@ -304,6 +304,8 @@ function stopReason(error: unknown): (typeof ENGINE_STOPS)[number] | undefined {
 const tablesOf = (findings: unknown): string[] =>
   Array.isArray(findings) ? [...new Set((findings as ScopeFinding[]).map((f) => f.table))] : [];
 
+const PEOPLE_HIDDEN_PL =
+  'Nie wiadomo, czy jest osoba o tym kluczu: baza ukrywa przed tym kontem część wierszy tabeli osób (row level security). Uruchom to samo polecenie kontem, które widzi wszystkie wiersze.';
 const NOTHING_PL = 'Niczego nie zmieniono i nie wywołano żadnego dostawcy.';
 /** The same where reading alone may have started functions of the shop: nobody here can tell. */
 const truly = (message: string, ran: readonly { function: string }[]): string =>
@@ -574,7 +576,10 @@ function stoppedRun(
       ? 'Zmiany w tej bazie wycofano'
       : `Zmiany w tabelach z transakcjami wycofano, ale zatwierdzone funkcje ${partly.join(', ')} mają treść, której program nie widzi: to, co zapisały gdzie indziej, mogło zostać`;
   const messagePl = {
-    subject_not_found: `Nie znaleziono osoby o tym kluczu. ${NOTHING_PL} Sprawdź klucz i to, czy dane usunięto wcześniej. Jeśli wcześniejszy przebieg usunął tę osobę, a późniejszy krok się nie udał, powtórz polecenie z kodem, który wtedy wypisano (--finish-earlier-erasure).`,
+    subject_not_found:
+      why.length > 0
+        ? `${why.join(' ')} ${NOTHING_PL}`
+        : `Nie znaleziono osoby o tym kluczu. ${NOTHING_PL} Sprawdź klucz i to, czy dane usunięto wcześniej. Jeśli wcześniejszy przebieg usunął tę osobę, a późniejszy krok się nie udał, powtórz polecenie z kodem, który wtedy wypisano (--finish-earlier-erasure).`,
     subject_not_unique: `Pod tym kluczem jest więcej niż jedna osoba. ${NOTHING_PL} Ustaw w subject.key kolumnę z wartością niepowtarzalną.`,
     identity_mismatch: `Podany identyfikator różni się od zapisanego przy tej osobie: ${list}. ${NOTHING_PL} Sprawdź, czy nie należy do kogoś innego.`,
     scope_refused: `${why.length > 0 ? why.join(' ') : `${list}: ${CASCADE_PL}.`} ${NOTHING_PL}`,
@@ -1324,7 +1329,7 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
   else verdict = verdictOf(db.error);
   if (db.ok && db.value.subjectFound === false && !earlier) {
     return stop(
-      stoppedRun('subject_not_found'),
+      stoppedRun('subject_not_found', db.value.peopleHidden ? { why: [PEOPLE_HIDDEN_PL] } : {}),
       'No person has this key. Nothing was changed and no provider was called. Check the key. If an earlier run ' +
         'erased this person and a later step failed, run again with the code that run printed (--finish-earlier-erasure).',
       { status: 'skipped', durationMs: db.ms, database: db.value },

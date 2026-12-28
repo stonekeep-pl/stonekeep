@@ -513,7 +513,13 @@ export function databaseCoverage(result: DeleteResult): ResourceCoverage[] {
   // A completed earlier run and a mistyped key look the same. A person has to tell them apart. The
   // retained and uncovered tables below stay listed: one answer about the key does not settle them.
   if (missing)
-    out.push({ resource: '*', state: 'unknown', reason: 'subject_not_found', count: null });
+    out.push({
+      resource: '*',
+      state: 'unknown',
+      reason: 'subject_not_found',
+      count: null,
+      ...(result.peopleHidden ? { cause: 'row_security' as const } : {}),
+    });
   // 0.9.0 did not record which tables it left alone.
   if (result.uncovered === undefined || result.unverified)
     out.push({ resource: '*', state: 'unknown', reason: 'no_report', count: null });

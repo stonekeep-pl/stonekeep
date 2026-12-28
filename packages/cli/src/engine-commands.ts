@@ -19,6 +19,7 @@ import {
   withBreachAwareness,
   writeFileAtomic,
   dateInZone,
+  normalizeName,
 } from '@stonekeep/core';
 import { CONNECTOR_CONFIG_FILENAME, loadConnectorConfig } from '@stonekeep/core/connector-config';
 import type {
@@ -644,6 +645,19 @@ function printQuestions(r: DeleteResult, io: Io): void {
 export const NOBODY_PL =
   'Nie ma osoby o tym kluczu: niczego nie próbowano zmienić. Sprawdź klucz: to wartość kolumny subject.key z stonekeep.connector.yaml, taka jak w bazie.';
 
+/** The way out for an account that row level security keeps rows from. */
+const SEES_ALL_PL =
+  'Uruchom to samo polecenie kontem, które widzi wszystkie wiersze, np. właścicielem tabel albo rolą z prawem BYPASSRLS.';
+/** Instead of "nobody has this key", which this account cannot know. */
+export const PEOPLE_HIDDEN_PL = `Nie wiadomo, czy jest osoba o tym kluczu: baza ukrywa przed tym kontem część wierszy tabeli osób (row level security). Niczego nie próbowano zmienić. ${SEES_ALL_PL}`;
+/** Said before the plan: "0 wierszy" and "nie ma tu tej osoby" mean nothing in such a table. */
+function printHidden(tables: readonly string[], io: Io): void {
+  if (tables.length > 0)
+    io.stdout(
+      `UWAGA: baza ukrywa przed tym kontem część wierszy (row level security) w tabelach: ${[...new Set(tables)].sort().join(', ')}. Ile jest tam danych tej osoby, nie wiadomo, także gdy niżej stoi „0 wierszy”. ${SEES_ALL_PL}\n`,
+    );
+}
+
 const ACTION: Readonly<Record<DeleteResult['steps'][number]['action'], string>> = {
   delete: 'usuń',
   detach: 'odłącz',
@@ -655,12 +669,36 @@ const ACTION: Readonly<Record<DeleteResult['steps'][number]['action'], string>> 
  * The rows of one step and what happens inside them. Beside "zachowaj" a bare list of columns was read as
  * "these are kept", and they are the ones that are emptied.
  */
-export function stepRowsPl(s: DeleteResult['steps'][number]): string {
-  const rows = rowsPl(s.rows);
+export function stepRowsPl(s: DeleteResult['steps'][number], people?: string): string {
+  // The row of the person herself goes by another step: one that only loses a link here is somebody else.
+  const whose =
+    s.action === 'detach' && s.table === people && s.rows > 0
+      ? s.rows === 1
+        ? ' innej osoby'
+        : ' innych osób'
+      : '';
+  const rows = `${rowsPl(s.rows)}${whose}`;
   if (s.rows === 0 || s.columns.length === 0) return rows;
   return s.action === 'anonymize'
     ? `${rows}: ${s.columns.join(', ')}`
     : `${rows}, wyczyść w ${s.rows === 1 ? 'nim' : 'nich'}: ${s.columns.join(', ')}`;
+}
+
+/** The sentence `setup` writes for a table that only looks like accounting. It is a guess, not a reason. */
+export const GUESSED_REASON =
+  /^(?:Accounting records are usually subject to statutory retention|[Dd]okumenty księgowe zwykle trzeba przechowywać przez okres wymagany prawem)/;
+
+/** Columns that were searched for her e-mail, phone and numbers, and may still speak of her by name. */
+const FREE_TEXT =
+  /(?:body|tresc|text|tekst|note|notat|uwag|opis|descr|comment|koment|message|wiadomo|content|remark)/;
+function notLookedPl(r: Pick<DeleteResult, 'looked'>): string {
+  const all = (r.looked ?? []).flatMap((t) =>
+    t.columns
+      .filter((c) => c.state === 'searched' && FREE_TEXT.test(normalizeName(c.name)))
+      .map((c) => `${t.table}.${c.name}`),
+  );
+  const more = all.length - 6;
+  return `NIE SZUKANO w tekstach: imienia, nazwiska i adresu.${all.length > 0 ? ` Przejrzyj sam: ${all.slice(0, 6).join(', ')}${more > 0 ? ` i jeszcze ${more}` : ''}.` : ''}`;
 }
 
 /** Rows that stay and lose their link. In the table of people each is the record of somebody else. */
@@ -686,18 +724,36 @@ export function unlinkedPl(
 function printDelete(r: DeleteResult, io: Io): void {
   // nobody has this key: that comes first, and a plan of rows that are none would only hide it
   if (r.subjectFound === false) {
-    io.stdout(`${NOBODY_PL}\n`);
+    io.stdout(`${r.peopleHidden ? PEOPLE_HIDDEN_PL : NOBODY_PL}\n`);
     return;
   }
   io.stdout(
     `${r.mode === 'delete' ? 'Plan usunięcia' : 'Plan czyszczenia danych'} (klucza osoby nie pokazuję):\n`,
   );
+  printHidden(
+    [
+      ...(r.uncovered ?? []).filter((u) => u.rowsHidden),
+      ...(r.sideEffects ?? []).filter((f) => f.cause === 'row_security'),
+    ].map((x) => x.table),
+    io,
+  );
   const person = r.personGoes ? (r.dryRun ? 'goes' : 'gone') : undefined;
   const w = r.steps.reduce((w, s) => Math.max(w, s.table.length), 5);
   for (const s of r.steps) {
-    const reason = s.reason !== undefined ? `  (${reasonPl(s.reason)})` : '';
-    const line = `  ${pad(ACTION[s.action], 10)} ${pad(s.table, w)}  ${stepRowsPl(s)}${reason}`;
+    const reason =
+      s.reason === undefined
+        ? ''
+        : GUESSED_REASON.test(s.reason)
+          ? `  (powód zgadnięty z nazwy tabeli, wpisz prawdziwy: tables.${s.table}.retain.reason)`
+          : `  (${reasonPl(s.reason)})`;
+    const line = `  ${pad(ACTION[s.action], 10)} ${pad(s.table, w)}  ${stepRowsPl(s, fileRules?.subject)}${reason}`;
     io.stdout(`${line.trimEnd()}\n`);
+    // A name stays on the invoice: said here, not only in the list ten lines below.
+    const stays = (r.staying ?? []).filter((c) => c.table === s.table).map((c) => c.column);
+    if (s.action === 'retain' && s.rows > 0 && stays.length > 0)
+      io.stdout(
+        `  ${pad('', 10)} ${pad('', w)}  zostaje w ${s.rows === 1 ? 'nim' : 'nich'}: ${stays.join(', ')}\n`,
+      );
   }
   for (const s of r.skipped)
     io.stdout(`  pominięto  ${s.table}.${s.column}: ${reasonPl(s.reason)}\n`);
@@ -769,6 +825,7 @@ function printDelete(r: DeleteResult, io: Io): void {
     io.stdout(
       `UWAGA: ${rowsPl(others)} z ${r.dryRun ? 'usuwanych' : 'usuniętych'} ${concernPl(others)} też innych osób: ${r.alsoOthers.map((a) => `${a.table} ${a.rows}`).join(', ')}.\n`,
     );
+  io.stdout(`${notLookedPl(r)}\n`);
   io.stdout(
     `${r.dryRun ? dryRunNote(r) : `Gotowe: w jednej transakcji zmieniono ${rowsPl(r.totalRows)}.`}\n`,
   );
@@ -954,6 +1011,10 @@ async function ledgerNotCreatedStep(secret: string): Promise<PostErasureStep> {
 /** What the copy will hold and what it will not. Shown before there is a file. */
 function printExportPlan(r: ExportResult, io: Io): void {
   io.stdout('Plan kopii (klucza osoby nie pokazuję):\n');
+  printHidden(
+    (r.uncovered ?? []).filter((u) => u.rowsHidden).map((u) => u.table),
+    io,
+  );
   const w = r.tables.reduce((w, t) => Math.max(w, t.table.length), 5);
   for (const t of r.tables) io.stdout(`  ${pad(t.table, w)}  ${rowsPl(t.rows)}\n`);
   printNotes(r.notes, io);
@@ -1994,7 +2055,10 @@ async function runEngine(command: string, flags: EngineFlags, io: Io): Promise<n
             ? `Od pokazania planu baza się zmieniła (${error.findings.map((f) => f.table).join(', ')}). Nie utworzono pliku. Uruchom polecenie jeszcze raz i obejrzyj nowy plan.`
             : error.reason === 'scope_refused'
               ? `Nie utworzono pliku: samo czytanie tabel może tu uruchomić funkcje (na przykład przez zasady row level security), a w bazie jest coś, co sięga poza transakcję. Przeczytaj je i zatwierdź po nazwie w retentionApprovals (resource: 'trigger-function:<nazwa>'): ${error.findings.map((f) => f.function ?? f.table).join(', ')}.`
-              : EXPORT_STOPS[error.reason];
+              : error.reason === 'subject_not_found' &&
+                  error.findings.some((f) => f.cause === 'row_security')
+                ? `${PEOPLE_HIDDEN_PL} Nie utworzono pliku.`
+                : EXPORT_STOPS[error.reason];
       // An early end must not pass over them in silence: what do the services hold about her?
       const services = flags.withProviders
         ? ctx.connector.config.saas.map((c) => c.name ?? c.type)

@@ -225,7 +225,13 @@ describe('the lines of the plan', () => {
     expect(stdout).toMatch(
       /zachowaj +invoices +1 wiersz, wyczyść w nim: order_id, user_id, billing_email/,
     );
-    expect(stdout).toMatch(/odłącz +users +1 wiersz, wyczyść w nim: manager_id/);
+    expect(stdout).toMatch(/odłącz +users +1 wiersz innej osoby, wyczyść w nim: manager_id/);
+    // what stays on the invoice stands right below it, with the name of the person
+    expect(stdout).toMatch(/\n +zostaje w nim: .*billing_name.*\n/);
+    // the most important limit is a line of its own, right before the end of the plan
+    expect(stdout).toMatch(
+      /\nNIE SZUKANO w tekstach: imienia, nazwiska i adresu\. Przejrzyj sam: .*support_tickets\.body.*\n.*PRÓBA: w bazie niczego nie zmieniono/,
+    );
     expect(stdout).toContain(
       'users: 1 wiersz innej osoby zostaje; zniknie w nim tylko powiązanie z osobą z wniosku (manager_id).',
     );

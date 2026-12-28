@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import {
+  PILOT,
   StonekeepError,
   dateInZone,
   errorMessage,
@@ -85,9 +86,14 @@ export function printRequestAssessment(
   /** The run stopped because a person has to answer questions first. */
   asked = false,
   /** What only the run that just ended knows. `request-status` reads a report and gives none. */
-  run: { dryRun?: boolean; nobody?: boolean } = {},
+  run: { dryRun?: boolean; nobody?: boolean; pilot?: boolean } = {},
 ): void {
   if (reportId !== undefined) io.stdout(`Numer raportu: ${reportId}\n`);
+  // The trial version ends with the plan, and nobody has made a request there yet.
+  if ((run.pilot ?? PILOT) && run.dryRun === true && !asked && run.nobody !== true) {
+    io.stdout('To jest sam plan. Dziś nic więcej nie trzeba robić.\n');
+    return;
+  }
   io.stdout(`Wniosek: ${DECISION_PL[r.decision]}\n`);
   // Nobody has this key: no table holds anything of that person, so no table has a state or a duty.
   const resources =

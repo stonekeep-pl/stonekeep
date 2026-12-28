@@ -160,6 +160,8 @@ export interface SkippedColumn {
 
 /** A table the operation did not touch although it may hold the subject's data. Never counted. */
 export interface UncoveredTable {
+  /** Row level security hides rows of this table from this role, so "nothing found" says nothing. */
+  rowsHidden?: true;
   /** `*`: this login may not see the whole database, so nobody can say which tables are missing. */
   table: string;
   /** For `*`: the statement that gives the missing right. */
@@ -776,6 +778,8 @@ export interface DeleteResult {
    * somebody writes after it is in none of these lists (`looking.ts`). Missing in reports of older versions.
    */
   searchedAt?: string;
+  /** Nobody was found, and row level security hides rows of the table of people from this role. */
+  peopleHidden?: true;
   /** The change was committed, but the rows could not be counted again afterwards. */
   unverified?: boolean;
   operation: 'delete';

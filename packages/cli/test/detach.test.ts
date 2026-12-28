@@ -84,6 +84,21 @@ describe('stonekeep odlacz', () => {
     expect(files(dir)).toEqual(before);
   });
 
+  it('names the copies written beside a file before it changed, and leaves them', async () => {
+    const dir = project();
+    await init(dir);
+    for (const n of [1, 2]) put(dir, `stonekeep.connector.yaml.kopia-${n}`, 'version: 1\n');
+    put(dir, 'cudzy.yaml.kopia-1', 'x\n');
+    for (const args of [['odlacz'], ['odlacz', '--apply']]) {
+      const said = (await run(dir, args)).stdout.replace(/\s+/g, ' ');
+      expect(said).toContain(
+        '= stonekeep.connector.yaml.kopia-1 = stonekeep.connector.yaml.kopia-2',
+      );
+      expect(said).not.toContain('cudzy');
+    }
+    expect(files(dir)).toContain('stonekeep.connector.yaml.kopia-1');
+  });
+
   it('names the copy of the map that the program wrote, with the reason, and leaves it', async () => {
     const dir = project();
     await init(dir);

@@ -182,6 +182,23 @@ function withoutLate(looked: readonly LookedAt[], open: readonly UncoveredTable[
   );
 }
 
+/** Tables outside the plan with rows that this role may not see; those of the plan are named by the plan. */
+const blindTables = (w: ToLook): string[] =>
+  [...w.around.relations].flatMap(([table, rel]) => {
+    const info = w.catalog.tables.get(table);
+    return rel.rowSecurity &&
+      rel.schema === w.catalog.schema &&
+      !rel.partition &&
+      !rel.extension &&
+      info !== undefined &&
+      !w.own.has(table) &&
+      table !== w.config.subject.table &&
+      w.config.tables[table]?.exclude !== true &&
+      !settledUnrelated(w.config, table, info.columns)
+      ? [table]
+      : [];
+  });
+
 export async function lookEverywhere(
   client: pg.Client,
   given: ToLook,
@@ -256,6 +273,10 @@ export async function lookEverywhere(
       return [t, new Set(columns.map((c) => c.name))] as const;
     }),
   ]);
+  // A role that row level security keeps rows from reads the table without an error and finds nothing.
+  const blind = new Set(blindTables(w));
+  places.notFound = places.notFound.filter((p) => !blind.has(p.table));
+  for (const table of blind) places.open.push({ table, reason: 'not_readable', rowsHidden: true });
   const left = Math.max(0, end - Date.now());
   const all = await accountFor(client, w, searched, [...places.open, ...far.open, ...unsaid]);
   const elsewhere = [...far.open, ...unsaid, ...all.left];
@@ -263,7 +284,16 @@ export async function lookEverywhere(
     guesses,
     places,
     elsewhere,
-    looked: withoutLate(all.looked, places.open),
+    looked: withoutLate(all.looked, places.open).map((t) =>
+      blind.has(t.table)
+        ? {
+            ...t,
+            columns: t.columns.map((c) =>
+              c.state === 'searched' ? { ...c, state: 'open' as const } : c,
+            ),
+          }
+        : t,
+    ),
     empty,
     at,
     left,

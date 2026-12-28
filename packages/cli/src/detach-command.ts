@@ -106,7 +106,17 @@ export async function runDetachCommand(path: string, flags: DetachFlags, raw: Io
     backup,
     '=',
   );
-  if (list === undefined && unlisted.length === 0 && backup.length === 0)
+  // Written beside a file before an answer or `init --force` changed it, with the decisions of that day.
+  const copies = readdirSync(root)
+    .filter((f) => /^stonekeep[\w.-]*\.kopia-\d+$/.test(f))
+    .sort()
+    .map((f) => join(root, f));
+  lines(
+    'Zostają też kopie plików, które program zapisał przed ich zmianą. Mogą być w nich Wasze decyzje; gdy nie są już potrzebne, usuń je ręcznie:',
+    copies,
+    '=',
+  );
+  if (list === undefined && unlisted.length === 0 && backup.length + copies.length === 0)
     io.stdout(`\nW folderze ${shown(root)} nie ma plików Stonekeep.\n`);
 
   const notes = [
@@ -130,7 +140,7 @@ export async function runDetachCommand(path: string, flags: DetachFlags, raw: Io
   };
 
   if (removable.length === 0) {
-    if (list !== undefined || unlisted.length > 0 || backup.length > 0)
+    if (list !== undefined || unlisted.length > 0 || backup.length + copies.length > 0)
       io.stdout('\nNiczego nie usunięto.\n');
     return finish();
   }

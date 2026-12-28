@@ -753,7 +753,11 @@ function init(path: string, flags: InitFlags, io: Io): number {
   const numbered = (list: readonly string[], from: number): string =>
     list.map((s, i) => `  ${from + i}. ${s}\n`).join('');
   io.stdout(
-    `\n${t.next}\n${numbered(steps, 1)}` +
+    // Whoever has the kit came for the plan; the steps below may wait.
+    (kit && lang === 'pl' && !flags.dryRun
+      ? '\nGotowe. Do planu usunięcia potrzebne jest teraz tylko: stonekeep setup --offline\n'
+      : '') +
+      `\n${t.next}\n${numbered(steps, 1)}` +
       (later.length > 0 ? `\n${t.later}\n${numbered(later, steps.length + 1)}` : '') +
       (flags.dryRun ? '' : `\n${t.request(at === '' ? '' : shown(root))}\n`) +
       // Only where SQLite is seen: for every other project the text is as it was.

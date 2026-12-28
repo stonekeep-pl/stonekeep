@@ -46,8 +46,12 @@ describe('the number of an answer', () => {
 });
 
 const T = { table: 'tabela', rows: 2 };
-const place = (over: object): UncoveredTable =>
-  ({ ...T, reason: 'looks_linked', columns: ['kto'], ...over }) as UncoveredTable;
+const place = (over: object): UncoveredTable => ({
+  ...T,
+  reason: 'looks_linked',
+  columns: ['kto'],
+  ...over,
+});
 const decision = (over: object): Question => ({ ...T, ...over }) as unknown as Decision;
 const key = { name: 'kto', columns: ['kto'], rows: 2, others: 0, required: false };
 /** Every kind of question of the dialog, one at a time. */

@@ -4,14 +4,14 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import type { RequestAssessment } from '@stonekeep/connectors';
-import { ruleWithoutLinkPl, setFileRules } from '../src/engine-commands.js';
+import { GUESSED_REASON, ruleWithoutLinkPl, setFileRules } from '../src/engine-commands.js';
 import { printRequestAssessment } from '../src/request-status-command.js';
 import { openLines } from '../src/scan-text.js';
 
 const printed = (
   r: RequestAssessment,
   asked: boolean,
-  run?: { dryRun?: boolean; nobody?: boolean },
+  run?: { dryRun?: boolean; nobody?: boolean; pilot?: boolean },
 ): string => {
   let out = '';
   const io = { stdout: (t: string) => (out += t), stderr: () => {}, cwd: '.', env: {} };
@@ -55,6 +55,32 @@ describe('the summary when nobody has the key', () => {
     expect(out.match(/Następny krok:/g)).toHaveLength(2);
     // `request-status` gives no run at all
     expect(printed(NOBODY, false)).toBe(out);
+  });
+});
+
+describe('the trial version', () => {
+  it('says that this is the plan and that nothing has to be done today', () => {
+    const out = printed(NOBODY, false, { dryRun: true, pilot: true });
+    expect(out).toContain('To jest sam plan. Dziś nic więcej nie trzeba robić.');
+    expect(out).not.toMatch(/Wniosek|Następny krok/);
+    // a run that waits for answers still says what to do
+    expect(printed(NOBODY, true, { dryRun: true, pilot: true })).toContain('Następny krok');
+  });
+});
+
+describe('a guessed reason', () => {
+  it('is called a guess, with the place for the real one', () => {
+    expect(
+      GUESSED_REASON.test(
+        'Dokumenty księgowe zwykle trzeba przechowywać przez okres wymagany prawem (sprawdź, jaki)',
+      ),
+    ).toBe(true);
+    expect(
+      GUESSED_REASON.test(
+        'Accounting records are usually subject to statutory retention (verify the period)',
+      ),
+    ).toBe(true);
+    expect(GUESSED_REASON.test('Ustawa o rachunkowości, art. 74')).toBe(false);
   });
 });
 

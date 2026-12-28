@@ -864,6 +864,13 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   dane: usuń" got the opposite, and it was kept in the config. A number counts, or an answer typed out; Enter is
   answer 1 because the prompt says so; anything else is asked again, and after five times the command ends with exit
   code 5 and nothing written down.
+- **An account that row level security keeps rows from no longer reads "nobody is here".** Such a table reads as empty,
+  without an error: the plan said "nie ma tu tej osoby" and a copy was called complete, while her address was there.
+  Now the tables are named before the plan, each keeps the request open and the copy incomplete, and for the table
+  of people the program says that it cannot know. Only an account that sees every row can.
+- The most important limit is a line of its own at the end of the plan: names and street addresses inside texts are not
+  looked for, with the columns to read. A reason that `setup` guessed from the name of a table is called a guess.
+- `odlacz` names the copies `stonekeep.connector.yaml.kopia-1` and leaves them.
 - A question is asked only where the output is a terminal as well. With the output in a file or a pipe
   `delete --apply` waited for an answer to a question nobody saw; now it ends with exit code 2 and says why.
 

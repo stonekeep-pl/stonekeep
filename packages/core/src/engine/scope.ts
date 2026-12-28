@@ -71,10 +71,16 @@ export const subjectNotUnique = (): EngineStop =>
     'More than one person has this key. Nothing was changed. Choose a key column that is unique.',
   );
 
-export const subjectNotFound = (): EngineStop =>
+export const subjectNotFound = (
+  /** The table of people, when row level security hides rows of it from this role. */
+  hidden?: string,
+): EngineStop =>
   new EngineStop(
     'subject_not_found',
-    'Nobody has this key. Nothing was written. Check the key, and whether the data were deleted earlier.',
+    hidden === undefined
+      ? 'Nobody has this key. Nothing was written. Check the key, and whether the data were deleted earlier.'
+      : `This role finds nobody under this key, and row level security hides rows of "${hidden}" from it, so nobody can say whether the person is there. Nothing was written. Use a role that sees every row.`,
+    hidden === undefined ? [] : [{ table: hidden, cause: 'row_security', rows: null }],
   );
 
 /** Rows the plan deletes or changes are as they were. Half a deletion is none. */
