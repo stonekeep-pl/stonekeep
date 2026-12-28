@@ -9,7 +9,7 @@ zmieniono: 2026-12-28
 
 **Krótko:** proszę odtworzyć bazę z kopii, zrobić zrzut `pg_dump`, usunąć osobę, zrobić drugi zrzut i porównać oba wiersz po wierszu. Każda różnica musi dotyczyć tej osoby i być na liście spisanej przed usunięciem. Liczenie wierszy ani szukanie nazwiska nie wystarczą. Niżej są przykłady, w których jedno i drugie zawodzi.
 
-Wystarczą `psql`, `pg_dump`, `pg_restore`, `awk`, `sort` i `diff`. Baza i osoby są wymyślone, a wyniki pochodzą z prawdziwego uruchomienia.
+**Nie jestem prawnikiem i to nie jest porada prawna**, tylko opis techniczny z 28.12.2026. Wystarczą `psql`, `pg_dump`, `pg_restore`, `awk`, `sort` i `diff`. Baza i osoby są wymyślone, a wyniki pochodzą z prawdziwego uruchomienia.
 
 ## Dlaczego na kopii, a nie na produkcji?
 
@@ -222,14 +222,14 @@ To tylko spis treści. Wiersze i tak ktoś musi przejrzeć, z powodu opisanego w
 
 ## Czego to porównanie nie dowodzi?
 
-- **Innych miejsc.** Zrzut obejmuje jedną bazę. Kopie zapasowe, repliki, pliki i usługi zewnętrzne to osobna sprawa.
+- **Innych miejsc.** Zrzut obejmuje jedną bazę. Kopie zapasowe, repliki, pliki i usługi zewnętrzne to osobna sprawa. [O kopiach piszę tutaj](kopie-zapasowe-usuwanie-danych.html).
 - **Dużych obiektów** (`large objects`). `pg_dump` je zapisuje, ale funkcja `wiersze` je pomija.
 - **Śladów na dysku.** Usunięty wiersz fizycznie leży w pliku tabeli, dopóki miejsca nie zwolni `VACUUM` i nie zajmą go nowe dane.
 - **Trafności listy.** Jeśli nikt nie wpisał tabeli `logowania`, porównanie pokaże, że nic się w niej nie zmieniło. Nie powie, że to błąd.
 
 ## Co zrobić na koniec?
 
-Zapisać datę, wersje narzędzi, liczbę różnic i kto je przejrzał, najlepiej ktoś inny niż osoba, która usuwała. Potem skasować zrzuty i odtworzoną bazę:
+Zapisać datę, wersje narzędzi, liczbę różnic i kto je przejrzał, najlepiej ktoś inny niż osoba, która usuwała. Miejsce na te zapisy jest w [przykładowym protokole](protokol-usuniecia-danych.html). Potem skasować zrzuty i odtworzoną bazę:
 
 ```bash
 rm przed.sql po.sql przed.txt po.txt kopia.dump
@@ -244,4 +244,4 @@ dropdb mkt_szkolenia
 - PostgreSQL: [pg_dump](https://www.postgresql.org/docs/current/app-pgdump.html) (zrzut spójny mimo pracy innych, jedna baza, duże obiekty, znacznik `\restrict`), [COPY](https://www.postgresql.org/docs/current/sql-copy.html) (znak nowego wiersza w danych jest zapisywany jako `\n`, więc jeden wiersz tabeli to jeden wiersz pliku), [ON DELETE](https://www.postgresql.org/docs/current/ddl-constraints.html), [VACUUM](https://www.postgresql.org/docs/current/routine-vacuuming.html)
 - Własne uruchomienie: PostgreSQL 18.7. Godziny w wynikach zależą od ustawionej strefy czasowej.
 
-*Nie jestem prawnikiem i to nie jest porada prawna. Prowadzę sam [Stonekeep](./), otwarty program, który takie usunięcie najpierw planuje, a potem wykonuje. Do opisanego sprawdzenia nie jest potrzebny. Do wydania wersji 0.10.0 proszę nie używać go do usuwania ani eksportu: w wersji 0.9.0 mogą objąć dane innych osób. [Tak wygląda protokół z podobnej próby](./#protokol), na wymyślonych danych.*
+*Prowadzę sam [Stonekeep](./), otwarty program, który takie usunięcie najpierw planuje, a potem wykonuje. Do opisanego sprawdzenia nie jest potrzebny. Do wydania wersji 0.10.0 proszę nie używać go do usuwania ani eksportu: w wersji 0.9.0 mogą objąć dane innych osób. [Tak wygląda protokół z podobnej próby](./#protokol), na wymyślonych danych.*

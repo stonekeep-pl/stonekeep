@@ -128,8 +128,7 @@ test('the commands that nobody should use in the published version carry their w
   // whoever comes straight to one of the two rows sees it there too, above everything else, and cannot copy the command by a press
   for (const id of ['ref-delete-plan', 'ref-export']) {
     const rzad = czesc(html, `id="${id}"`, '</article>');
-    const uwaga = rzad.indexOf('Usuwania i eksportu z wersji 0.9.0 proszę nie używać');
-    assert.ok(uwaga > 0 && uwaga < rzad.indexOf('<dl'), id);
+    assert.match(slowa(rzad.slice(0, rzad.indexOf('<dl'))), /Usuwania i eksportu z wersji 0\.9\.0 proszę nie używać/, id);
     assert.doesNotMatch(rzad, /data-copy>/, id);
   }
   assert.match(czesc(html, 'id="ref-scan"', '</article>'), /data-copy>/);
@@ -187,16 +186,19 @@ test('three ways: the same words in the table and on a phone, no names, no super
 });
 
 test('a guide knows its notation and refuses anything else', () => {
-  const { html, spis } = naHtml('## Jak łatwo?\n\nTekst z `kodem *x*` i **grubym**, [link](a.html).\n\n| A | B |\n|---|---|\n| 1 | [ ] |\n\n```bash\na < b\n```\n');
+  const { html, spis } = naHtml('## Jak łatwo?\n\nTekst z `kodem *x*` i **grubym**, [link](a.html).\n\n| A | B |\n|---|---|\n| 1 | [ ] |\n\n```bash\na < b\n```\n\n1. raz\n2. dwa\n\n> cytat\n>\n> drugi akapit\n');
   assert.deepEqual(spis, [['jak-latwo', 'Jak łatwo?']]);
   assert.match(html, /<h2 id="jak-latwo">/);
   assert.match(html, /<code>kodem \*x\*<\/code> i <b>grubym<\/b>, <a href="a\.html">link<\/a>/);
   assert.match(html, /<th scope="row">1<\/th><td>\[&nbsp;\]<\/td>/);
   assert.match(html, /a &lt; b/);
-  for (const zle of ['# Tytuł', '> cytat', '1. punkt', '**bez końca', '```ruby\nx\n```', '| A | B |\n|---|---|\n| 1 |', '<b>x</b>']) assert.throws(() => naHtml(zle), /guide/, zle);
+  assert.match(html, /<ol><li>raz<\/li><li>dwa<\/li><\/ol>/);
+  assert.match(html, /<blockquote><p>cytat<\/p><p>drugi akapit<\/p><\/blockquote>/);
+  for (const zle of ['# Tytuł', '![zły obraz](a b.svg)', '![bez drugiego układu](a.svg)', '**bez końca', '```ruby\nx\n```', '| A | B |\n|---|---|\n| 1 |', '<b>x</b>']) assert.throws(() => naHtml(zle), /guide/, zle);
 });
 
-test('the guides: author, true dates, sources, the warning about 0.9.0 and no link to a page that waits for a lawyer', () => {
+test('the guides: author, true dates, sources, no advice of a lawyer near the top, the warning about 0.9.0', () => {
+  assert.equal(Object.keys(PORADNIKI).length, 5);
   for (const [f, p] of Object.entries(PORADNIKI)) {
     const html = plik(f);
     const dane = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
@@ -204,15 +206,35 @@ test('the guides: author, true dates, sources, the warning about 0.9.0 and no li
     assert.equal(dane.dateModified, p.zmieniono);
     assert.ok(dane.datePublished <= dane.dateModified);
     assert.ok(dane.author.name.length > 5 && !/\{\{/.test(dane.author.name));
-    assert.match(html, /<div class="zrodla">\s*<p><b>Źródła<\/b>/);
-    assert.match(slowa(html), /Do wydania wersji 0\.10\.0 proszę nie używać go do usuwania ani eksportu/);
-    assert.doesNotMatch(html, /href="[^"]*(?:kopie-zapasowe-usuwanie|protokol-usuniecia|ankieta-klienta)/);
+    assert.match(html, /<div class="zrodla">\s*<p><b>Źródła<\/b>/, f);
+    const artykul = czesc(html, '<article', '</article>');
+    assert.match(slowa(artykul.slice(0, artykul.indexOf('<h2'))), /Nie jestem prawnikiem i to nie jest porada prawna[\s\S]*28\.12\.2026|28\.12\.2026[\s\S]*Nie jestem prawnikiem i to nie jest porada prawna/, f);
+    assert.match(slowa(html), /Do wydania wersji 0\.10\.0 proszę nie używać go do usuwania ani eksportu/, f);
   }
-  assert.match(plik('usuwanie-danych-postgresql.html'), /<article[\s\S]*href="test-odtworzenia-kopii\.html"[\s\S]*<\/article>/);
-  assert.match(plik('test-odtworzenia-kopii.html'), /<article[\s\S]*href="usuwanie-danych-postgresql\.html"[\s\S]*<\/article>/);
-  // the filled form says on its own sheet that it is an example
-  const wzory = plik('test-odtworzenia-kopii.html').split('<div class="wzor">').slice(1).map((x) => x.split('</div>')[0]);
-  assert.equal(wzory.length, 2);
-  assert.doesNotMatch(wzory[0], /PRZYKŁAD/);
-  assert.match(wzory[1], /PRZYKŁAD, dane wymyślone/);
+  // what must stand beside the words that a firm may take over, and the question that nobody has decided
+  const ankieta = slowa(plik('ankieta-klienta-usuwanie-danych.html'));
+  assert.equal(ankieta.match(/Przykład sformułowania, a nie wzór prawny\. Terminy, podstawy i zapisy umowy firma sprawdza sama\. „?Poziom|Przykład sformułowania, a nie wzór prawny\./g).length, 3);
+  assert.match(slowa(plik('kopie-zapasowe-usuwanie-danych.html')), /Sporne: czy wystarczy poczekać[\s\S]*Przeciw:[\s\S]*Za ostrożnością[\s\S]*Rozstrzygnięcia nie znalazłem/);
+});
+
+test('the guides lead to each other, and the footer of every page to all five', () => {
+  const pliki = Object.keys(PORADNIKI);
+  for (const f of ['index.html', 'demo.html', ...pliki]) {
+    const stopka = czesc(plik(f), '<footer class="dol"', '</footer>');
+    for (const p of pliki) assert.ok(stopka.includes(`href="${p}"`), `${f} -> ${p}`);
+  }
+  for (const f of pliki) {
+    const cele = [...czesc(plik(f), '<article', '</article>').matchAll(/href="([\w-]+\.html)"/g)].map((m) => m[1]);
+    assert.ok(cele.some((c) => c !== f && pliki.includes(c)), `${f} leads to no other guide`);
+  }
+});
+
+test('a filled form says on its own sheet that it is an example, an empty one does not', () => {
+  for (const f of ['test-odtworzenia-kopii.html', 'protokol-usuniecia-danych.html']) {
+    const wzory = plik(f).split('<div class="wzor">').slice(1).map((x) => x.split('</div>')[0]);
+    assert.equal(wzory.length, 2, f);
+    assert.doesNotMatch(wzory[0], /PRZYKŁAD/, f);
+    assert.match(wzory[1], /PRZYKŁAD, dane wymyślone/, f);
+    for (const w of wzory) assert.match(w, /Czego nie sprawdzono/, f);
+  }
 });

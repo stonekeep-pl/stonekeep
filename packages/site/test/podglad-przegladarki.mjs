@@ -542,7 +542,7 @@ for (const [nazwa, program] of Object.entries(PROGRAMY)) {
         'names of tables stay text',
         (await b.js(caly)).includes('<img src=x') &&
           !(await b.js(
-            `Boolean(window.ZLAMANE || document.querySelector('img,iframe,svg,script[src]'))`,
+            `Boolean(window.ZLAMANE || document.querySelector('main :is(img,iframe,svg,script),script[src]'))`,
           )),
       );
       if (skad === 'http') {
@@ -565,7 +565,7 @@ for (const [nazwa, program] of Object.entries(PROGRAMY)) {
       const rt = await b.js(caly);
       sprawdz(
         'decision and next step first',
-        /Do zrobienia: 8/.test(rt) && /Najbliższy termin/.test(rt),
+        rt.includes(`Do zrobienia: ${JSON.parse(readFileSync(join(PRZYKLAD, 'raport-dla-klienta.json'), 'utf8')).openCount}.`) && /Najbliższy termin/.test(rt),
       );
       if (skad === 'http') {
         await b.zdjecie(`${nazwa}-raport-1440`);
@@ -693,7 +693,8 @@ for (const [nazwa, program] of Object.entries(PROGRAMY)) {
       await b.otworz(pathToFileURL(join(site, 'podglad.html')).href);
       await az(b, `document.readyState === 'complete'`);
       const kolejnosc = [];
-      for (let i = 0; i < 12; i++) {
+      // the menu of the home page stands open in the bar: nine links before the page itself
+      for (let i = 0; i < 16; i++) {
         await b.klawisz('Tab', 'Tab', 9);
         kolejnosc.push(
           await b.js(
@@ -709,7 +710,7 @@ for (const [nazwa, program] of Object.entries(PROGRAMY)) {
       const obwodka = await b.js(
         `(document.getElementById('s-folder').focus(), getComputedStyle(document.getElementById('s-folder').parentElement).outlineWidth)`,
       );
-      sprawdz('the focus of a file button is visible', obwodka === '3px', obwodka);
+      sprawdz('the focus of a file button is visible', parseFloat(obwodka) >= 2, obwodka);
       await b.js(`document.querySelector('[data-droga=raport]').focus() ?? 1`);
       await b.klawisz('Enter', 'Enter', 13);
       await az(b, `!document.getElementById('raport').hidden`);

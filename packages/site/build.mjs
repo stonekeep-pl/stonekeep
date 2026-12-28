@@ -72,6 +72,8 @@ const assets = [
   'og-usuwanie.png',
   'og-test-kopii.png',
   'og-wspolny.png',
+  'schemat-kopia-szeroki.svg',
+  'schemat-kopia-waski.svg',
   'znak.webmanifest',
 ];
 // Only the fonts the stylesheet asks for, with their licences. fonts/fonts.css and the file names of the

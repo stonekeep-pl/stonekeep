@@ -36,12 +36,31 @@
 .tekst > h2 {
   margin-top: 2.75rem;
 }
-.tekst ul {
-  padding-left: 1.2rem;
+.tekst :is(ul, ol) {
+  padding-left: 1.4rem;
   margin-bottom: 0;
 }
 .tekst li + li {
   margin-top: 0.6rem;
+}
+/* words that one may take over, and what is disputed */
+.tekst blockquote {
+  margin-inline: 0;
+  margin-bottom: 0;
+  border-left: 4px solid var(--linia);
+  padding: 0.2rem 0 0.2rem 1.2rem;
+}
+.tekst blockquote p + p {
+  margin-top: 0.6rem;
+}
+.tekst > picture {
+  display: block;
+  max-width: 46rem;
+}
+.tekst img {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 .tekst > .t {
   max-width: 46rem;

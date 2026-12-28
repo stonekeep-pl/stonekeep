@@ -259,6 +259,21 @@
           "rel": []
         },
         {
+          "href": "ankieta-klienta-usuwanie-danych.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "protokol-usuniecia-danych.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "kopie-zapasowe-usuwanie-danych.html",
+          "target": null,
+          "rel": []
+        },
+        {
           "href": "usuwanie-danych-postgresql.html",
           "target": null,
           "rel": []
@@ -476,7 +491,7 @@
         "Porozmawiajmy"
       ],
       "h1Count": 1,
-      "textLength": 22906
+      "textLength": 23007
     },
     "polityka-prywatnosci.html": {
       "lang": "pl",
@@ -622,6 +637,21 @@
           "rel": []
         },
         {
+          "href": "ankieta-klienta-usuwanie-danych.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "protokol-usuniecia-danych.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "kopie-zapasowe-usuwanie-danych.html",
+          "target": null,
+          "rel": []
+        },
+        {
           "href": "usuwanie-danych-postgresql.html",
           "target": null,
           "rel": []
@@ -696,7 +726,7 @@
         "7. Zmiany"
       ],
       "h1Count": 1,
-      "textLength": 4537
+      "textLength": 4864
     }
   },
   "frazy": [

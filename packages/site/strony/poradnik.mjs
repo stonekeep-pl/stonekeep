@@ -1,5 +1,5 @@
 // A guide ("Poradnik"): an article or a form, written as text in strony/poradniki/<name>.md and set here in the arrangement of the site.
-// Only the notation that the guides use is known: ##, paragraphs, lists, tables, ``` blocks, `code`, **bold**, *italic*, [links](...),
+// Only the notation that the guides use is known: ##, paragraphs, lists (- and 1.), > quotes, ![pictures](...), tables, ``` blocks, `code`, **bold**, *italic*, [links](...),
 // and :::wzor ... ::: around a form that has a printed page of its own. Anything else stops the build, so nothing is set wrongly in silence.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { esc, glowa, naglowek, okruchy, stopka, styl } from './wspolne.mjs';
@@ -37,7 +37,7 @@ function wLinii(s) {
     .replace(/\*([^*]+)\*/g, '<i>$1</i>');
   if (/\*|\]\(|`/.test(t)) throw new Error(`guide: a mark without its end in: ${s.slice(0, 80)}`);
   // an empty box of a form stays whole
-  return t.replace(/\[ \]/g, '[&nbsp;]').replace(/@@(\d+)@@/g, (_, n) => `<code>${esc(kody[n])}</code>`);
+  return t.replace(/\[ \]/g, '[&nbsp;]').replace(/(?<![\w/-])e-mail\p{L}*/gu, '<span class="nb">$&</span>').replace(/@@(\d+)@@/g, (_, n) => `<code>${esc(kody[n])}</code>`);
 }
 const id = (s) =>
   s
@@ -60,9 +60,22 @@ function tabela(linie) {
   const [g, kreski, ...w] = linie.map(komorki);
   if (!kreski.every((k) => /^:?-+:?$/.test(k)) || w.some((k) => k.length !== g.length))
     throw new Error(`guide: a table of another shape: ${linie[0]}`);
+  // a table of two situations has no name above its first column
+  const glowka = g.map((k) => (k ? `<th scope="col">${wLinii(k)}</th>` : '<td></td>')).join('');
   const wiersz = (k) =>
     `<tr>${k.map((x, i) => (i === 0 ? `<th scope="row">${wLinii(x)}</th>` : `<td>${wLinii(x)}</td>`)).join('')}</tr>`;
-  return `<table class="t"><thead><tr>${g.map((k) => `<th scope="col">${wLinii(k)}</th>`).join('')}</tr></thead><tbody>${w.map(wiersz).join('')}</tbody></table>`;
+  return `<table class="t"><thead><tr>${glowka}</tr></thead><tbody>${w.map(wiersz).join('')}</tbody></table>`;
+}
+
+/** A drawing with its second arrangement for a phone: `name-szeroki.svg` and `name-waski.svg`. Its size comes from the file. */
+function obraz(slowa, plik) {
+  const wymiary = (f) =>
+    /viewBox="0 0 (\d+) (\d+)"/.exec(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')).slice(1);
+  const waski = plik.replace('-szeroki', '-waski');
+  if (waski === plik) throw new Error(`guide: a picture needs -szeroki and -waski: ${plik}`);
+  const [w, h] = wymiary(plik);
+  const [w2, h2] = wymiary(waski);
+  return `<picture><source media="(max-width: 43.7rem)" srcset="${waski}" width="${w2}" height="${h2}" /><img src="${plik}" width="${w}" height="${h}" alt="${esc(slowa)}" /></picture>`;
 }
 
 const NAZWA_KODU = { text: 'Wynik', sql: 'SQL', bash: 'Polecenia' };
@@ -105,12 +118,22 @@ export function naHtml(tekst) {
       i++;
     } else if (w.startsWith('- '))
       out.push(`<ul>${zbierz((x) => x.startsWith('- ')).map((x) => `<li>${wLinii(x.slice(2))}</li>`).join('')}</ul>`);
-    else if (w.startsWith('|')) out.push(tabela(zbierz((x) => x.startsWith('|'))));
-    else if (/^(#|>|\d+\. |\s|<)/.test(w))
+    else if (/^\d+\. /.test(w))
+      out.push(`<ol>${zbierz((x) => /^\d+\. /.test(x)).map((x) => `<li>${wLinii(x.replace(/^\d+\. /, ''))}</li>`).join('')}</ol>`);
+    else if (w.startsWith('>')) {
+      const cytat = zbierz((x) => x.startsWith('>')).map((x) => x.replace(/^> ?/, '')).join('\n');
+      out.push(`<blockquote>${cytat.split(/\n\s*\n/).map((p) => `<p>${wLinii(p.replace(/\n/g, ' '))}</p>`).join('')}</blockquote>`);
+    } else if (w.startsWith('![')) {
+      const m = /^!\[([^\]]+)\]\(([\w.-]+)\)$/.exec(w);
+      if (!m) throw new Error(`guide: a picture of another shape: ${w}`);
+      out.push(obraz(m[1], m[2]));
+      i++;
+    } else if (w.startsWith('|')) out.push(tabela(zbierz((x) => x.startsWith('|'))));
+    else if (/^(#|\s|<)/.test(w))
       throw new Error(`guide: unknown notation: ${w.slice(0, 80)}`);
     else
       out.push(
-        `<p>${wLinii(zbierz((x) => x.trim() && !/^(```|## |:::|- |\||---$)/.test(x)).join(' '))}</p>`,
+        `<p>${wLinii(zbierz((x) => x.trim() && !/^(```|## |:::|- |\d+\. |>|!\[|\||---$)/.test(x)).join(' '))}</p>`,
       );
   }
   if (zrodla) out.push('</div>');

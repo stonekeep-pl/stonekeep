@@ -9,7 +9,7 @@ zmieniono: 2026-12-28
 
 **Krótko:** protokół ma odpowiedzieć na pięć pytań: którą kopię odtworzono, ile to trwało, do jakiej chwili sięgają dane, czy zawartość się zgadza i co stało się potem z odtworzoną bazą. Sam komunikat „kopia wykonana” nie odpowiada na żadne z nich. Niżej jest pusty wzór, ten sam wzór wypełniony po prawdziwym teście i objaśnienie pól.
 
-Regularne testowanie zabezpieczeń i zdolność do szybkiego przywrócenia danych po awarii wymienia RODO wśród środków, które stosuje się odpowiednio do ryzyka (art. 32 ust. 1 lit. c i d). Wzoru protokołu nie podaje. Nie jestem prawnikiem i to nie jest porada prawna.
+Regularne testowanie zabezpieczeń i zdolność do szybkiego przywrócenia danych po awarii wymienia RODO wśród środków, które stosuje się odpowiednio do ryzyka (art. 32 ust. 1 lit. c i d). Wzoru protokołu w RODO nie znalazłem. **Nie jestem prawnikiem i to nie jest porada prawna.** To przykład układu, a nie wzór prawny. Źródła czytałem 28.12.2026.
 
 ## Pusty wzór do skopiowania
 
@@ -110,7 +110,7 @@ cmp kopia.txt odtworzona.txt && echo zgodne
 
 Takie porównanie dowodzi, że odtworzono to, co było w pliku. Nie dowodzi, że w pliku jest wszystko, co powinno. Dlatego ktoś, kto zna aplikację, powinien jeszcze przejrzeć listę tabel i ich liczebność.
 
-**Czy usunięci wcześniej wrócili.** Kopia sprzed usunięcia nadal zawiera te osoby. Jeśli prowadzą Państwo listę usunięć, test to dobra okazja, żeby ją sprawdzić.
+**Czy usunięci wcześniej wrócili.** Kopia sprzed usunięcia nadal zawiera te osoby. Jeśli prowadzą Państwo listę usunięć, test to dobra okazja, żeby ją sprawdzić. [Jak to zrobić](kopie-zapasowe-usuwanie-danych.html)
 
 **Co poszło nie tak.** Pole, które najtrudniej wypełnić i które najwięcej daje. Protokół bez żadnej uwagi przy pierwszym teście budzi raczej pytania niż zaufanie.
 
@@ -138,4 +138,4 @@ Przepis mówi o regularnym testowaniu i nie podaje liczby. Rozsądne są moim zd
 
 **Źródła** (przeczytane 28.12.2026): [RODO](https://eur-lex.europa.eu/legal-content/PL/TXT/?uri=CELEX:32016R0679), art. 32 ust. 1 lit. c i d · PostgreSQL: [pg_restore](https://www.postgresql.org/docs/current/app-pgrestore.html), [pg_dump](https://www.postgresql.org/docs/current/app-pgdump.html) · własny test, PostgreSQL 18.7
 
-*Prowadzę [Stonekeep](./), otwarty program do usuwania danych jednej osoby z bazy. Kopii nie robi i nie odtwarza. Do wydania wersji 0.10.0 proszę nie używać go do usuwania ani eksportu: w wersji 0.9.0 mogą objąć dane innych osób. [Protokół próby usunięcia](./#protokol) zaczyna się jednak od tego samego pytania: czy kopia się odtwarza.*
+*Prowadzę [Stonekeep](./), otwarty program do usuwania danych jednej osoby z bazy. Kopii nie robi i nie odtwarza. Do wydania wersji 0.10.0 proszę nie używać go do usuwania ani eksportu: w wersji 0.9.0 mogą objąć dane innych osób. [Protokół próby usunięcia](protokol-usuniecia-danych.html) zaczyna się jednak od tego samego pytania: czy kopia się odtwarza.*

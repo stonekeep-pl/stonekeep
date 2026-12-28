@@ -37,6 +37,9 @@ const STRONY = process.env.STONEKEEP_STRONY?.split(',') ?? [
   'opinia.html',
   'usuwanie-danych-postgresql.html',
   'test-odtworzenia-kopii.html',
+  'ankieta-klienta-usuwanie-danych.html',
+  'kopie-zapasowe-usuwanie-danych.html',
+  'protokol-usuniecia-danych.html',
   '404.html',
 ];
 const SZEROKOSCI = [360, 390, 768, 1440, 1920];
@@ -92,9 +95,9 @@ for (const strona of STRONY) {
   });
 }
 
-test('the forms of the guide print on one page each, the filled one with its mark', { timeout: 60000 }, async () => {
+for (const wzor of ['test-odtworzenia-kopii.html', 'protokol-usuniecia-danych.html']) test(`${wzor}: its forms print on one page each, the filled one with its mark`, { timeout: 60000 }, async () => {
   const { context, page } = await openContext(browser, base, { w: 1440, h: 900, instrument: false });
-  await page.goto(`${base}/test-odtworzenia-kopii.html`, { waitUntil: 'load' });
+  await page.goto(`${base}/${wzor}`, { waitUntil: 'load' });
   // A4 less the margins of the page: 297 - 2 x 14 mm; the width is the one of the sheet
   await page.setViewportSize({ width: Math.round((180 / 25.4) * 96), height: 1000 });
   await page.emulateMedia({ media: 'print' });
