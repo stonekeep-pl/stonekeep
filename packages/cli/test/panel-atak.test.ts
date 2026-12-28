@@ -189,8 +189,7 @@ describe('the job for a CI', () => {
     expect(uses.length, r.all.slice(0, 300)).toBeGreaterThan(0);
     expect(uses.filter((u) => !/@[0-9a-f]{40}$/.test(u))).toEqual([]);
   });
-  // Open: the job is called a trial until the package carries a lock file. `fails` turns red when it does.
-  it.fails('the package that the job installs brings the exact versions of its parts', () => {
+  it('the package that the job installs brings the exact versions of its parts', () => {
     const at = (f: string) => fileURLToPath(new URL(`../${f}`, import.meta.url));
     const ranges = ['', '../core/', '../connectors/', '../ai/'].flatMap((d) => {
       const p = JSON.parse(readFileSync(at(`${d}package.json`), 'utf8')) as {

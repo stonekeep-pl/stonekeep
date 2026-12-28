@@ -1296,6 +1296,20 @@ PostgreSQL, MySQL and MariaDB.
   Before, a request could be closed while such a token remained.
 - InPost ShipX has a sandbox at an address of its own; the check does not call it, and now says so.
 
+### `stonekeep panel polacz`: a project connected to the agency panel
+
+- **Off until a person turns it on.** An agency gives a code, valid for a day and for one use; `stonekeep panel polacz`
+  asks for it (never as an argument, where it would stay in the history), shows the agency and the client, and sends the
+  first file only after a second yes. What would be sent can be read before.
+- **What goes:** the same signed files that `panel plik` writes: numbers, names of tables and fields, never rows of a
+  database. `panel stan` shows the connection, `panel rozlacz` ends it from this side.
+- **A key of its own.** Each connection has an Ed25519 key that signs every request and nothing else; it stays on this
+  computer. After connecting, the agency compares eight characters of it before it can read answers.
+- **For a CI** `panel automat` writes a job with every action named by its commit. It is called a trial: it has not run
+  at GitHub or GitLab yet. The panel itself is not part of this repository.
+- Tested against the real panel on one computer, and by somebody who did not write it. Not tested: a panel on the
+  internet with a certificate, macOS.
+
 ### `stonekeep statystyki`: what the program stopped and what waits for people, in Polish
 
 - **One page about one or several projects.** What needs somebody now with the next step, what the program stopped and
