@@ -7,6 +7,7 @@
 import { kontrola, raportPrzykladowy } from './strony/raport.mjs';
 import { STRONY, oryginal } from './strony/oryginal.mjs';
 import { naglowek, okruchy, stopka, styl, znaki } from './strony/wspolne.mjs';
+import { PODLACZ, podlacz } from './strony/podlacz.mjs';
 import { PORADNIKI, poradnik } from './strony/poradnik.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -120,6 +121,7 @@ export const pages = [
   'opinia.html',
   ...Object.keys(STRONY),
   ...Object.keys(PORADNIKI),
+  PODLACZ,
   '404.html',
 ];
 /** The small sheet of each page that is a file here; the generated ones name theirs themselves. */
@@ -132,6 +134,7 @@ const ARKUSZE = {
 };
 export function template(root, page) {
   if (PORADNIKI[page]) return poradnik(page);
+  if (page === PODLACZ) return podlacz();
   // the page of a wrong address appears at any depth: its links start at the root
   if (page === '404.html')
     return szablon(root, page).replace(/(href|src)="(?!https?:|mailto:|#|\/|\{\{)(?:\.\/)?/g, '$1="/');

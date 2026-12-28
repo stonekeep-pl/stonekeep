@@ -35,6 +35,7 @@ const STRONY = process.env.STONEKEEP_STRONY?.split(',') ?? [
   'polityka-prywatnosci.html',
   'demo.html',
   'opinia.html',
+  'jak-podlaczyc.html',
   'usuwanie-danych-postgresql.html',
   'test-odtworzenia-kopii.html',
   'ankieta-klienta-usuwanie-danych.html',
@@ -108,5 +109,21 @@ for (const wzor of ['test-odtworzenia-kopii.html', 'protokol-usuniecia-danych.ht
     assert.deepEqual([przed, po], ['page', 'page']);
   }
   assert.deepEqual(wzory.map((x) => x[3]), [false, true]);
+  await context.close();
+});
+
+test('jak-podlaczyc.html: a press copies exactly the command that stands there', { timeout: 60000 }, async () => {
+  if (process.env.STONEKEEP_STRONY && !STRONY.includes('jak-podlaczyc.html')) return;
+  const { context, page } = await openContext(browser, base, { w: 390, h: 844, mobile: true, instrument: false });
+  await page.goto(`${base}/jak-podlaczyc.html`, { waitUntil: 'load' });
+  const przyciski = page.locator('[data-kopiuj]');
+  assert.equal(await przyciski.count(), 7);
+  for (let i = 0; i < 7; i += 1) {
+    const b = przyciski.nth(i);
+    await b.click();
+    await page.waitForFunction((n) => document.querySelectorAll('[data-kopiuj]')[n].textContent === 'Skopiowano', i);
+    const [jest, ma] = await page.evaluate(async (n) => [await navigator.clipboard.readText(), document.querySelector(document.querySelectorAll('[data-kopiuj]')[n].dataset.kopiuj).textContent.trim()], i);
+    assert.equal(jest.replace(/\r\n/g, '\n'), ma);
+  }
   await context.close();
 });

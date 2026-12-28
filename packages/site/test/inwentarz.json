@@ -216,6 +216,11 @@
           "rel": []
         },
         {
+          "href": "jak-podlaczyc.html",
+          "target": null,
+          "rel": []
+        },
+        {
           "href": "https://github.com/stonekeep-pl/stonekeep/security/advisories/GHSA-xcqr-f4x9-fp5q",
           "target": null,
           "rel": [
@@ -334,6 +339,12 @@
           "text": "wybierz jedną z trzech dróg"
         },
         {
+          "name": "start-podlacz",
+          "tag": "a",
+          "href": "jak-podlaczyc.html",
+          "text": "jak podłączyć Stonekeep"
+        },
+        {
           "name": "demo-email",
           "tag": "a",
           "href": "mailto:kontakt@stonekeep.pl",
@@ -344,6 +355,12 @@
           "tag": "a",
           "href": "sprawdz-projekt.html",
           "text": "Sprawdź swój projekt"
+        },
+        {
+          "name": "foot-podlacz",
+          "tag": "a",
+          "href": "jak-podlaczyc.html",
+          "text": "Jak podłączyć"
         },
         {
           "name": "foot-raport",
@@ -491,7 +508,7 @@
         "Porozmawiajmy"
       ],
       "h1Count": 1,
-      "textLength": 23007
+      "textLength": 23061
     },
     "polityka-prywatnosci.html": {
       "lang": "pl",
@@ -613,6 +630,11 @@
           "rel": []
         },
         {
+          "href": "jak-podlaczyc.html",
+          "target": null,
+          "rel": []
+        },
+        {
           "href": "raport-przykladowy.html",
           "target": null,
           "rel": []
@@ -682,6 +704,12 @@
           "text": "Sprawdź swój projekt"
         },
         {
+          "name": "foot-podlacz",
+          "tag": "a",
+          "href": "jak-podlaczyc.html",
+          "text": "Jak podłączyć"
+        },
+        {
           "name": "foot-raport",
           "tag": "a",
           "href": "raport-przykladowy.html",
@@ -726,7 +754,7 @@
         "7. Zmiany"
       ],
       "h1Count": 1,
-      "textLength": 4864
+      "textLength": 4878
     }
   },
   "frazy": [

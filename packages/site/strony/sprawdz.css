@@ -61,6 +61,7 @@
 .ref-polecenie > summary code {
   display: inline-block;
   min-width: 11rem;
+  margin-right: 0.8rem;
   font-weight: 600;
 }
 .klin-tresc,

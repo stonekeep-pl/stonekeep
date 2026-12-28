@@ -316,6 +316,7 @@ describe('index.html metadata and structured data', () => {
         'raport-przykladowy.html',
         'sprawdz-projekt.html',
         'start.html',
+        'jak-podlaczyc.html',
         // the guides of 28.12.2026
         'ankieta-klienta-usuwanie-danych.html',
         'kopie-zapasowe-usuwanie-danych.html',
