@@ -1073,7 +1073,15 @@ describe.each(DRIVERS)('SQLite write path on %s (through the switch of the proof
         BEGIN DELETE FROM szukaj WHERE rowid = old.id; END;`);
       expect(await refusedFor(onDelete, 'anonymize')).toEqual([]);
       expect(await refusedFor(onDelete, 'delete')).toEqual(['klienci']);
-      await apply(onDelete, '7', 'anonymize');
+      // Nothing keeps the index in step with a cleaning, so her address stays in it: that is said first now, because
+      // after the cleaning no run would find it. Whoever builds the index anew says so.
+      expect((await failure(apply(onDelete, '7', 'anonymize'))).stop).toBe('decision_needed');
+      const places = ['szukaj', 'szukaj_content'].map((table) => ({
+        table,
+        column: table === 'szukaj' ? 'email' : 'c0',
+        answer: 'not_hers' as const,
+      }));
+      await apply(onDelete, '7', 'anonymize', sklep(), { places });
       expect(count(onDelete, 'klienci')).toBe(3);
       expect(count(onDelete, 'szukaj')).toBe(3);
 

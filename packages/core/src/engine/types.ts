@@ -139,6 +139,8 @@ export interface StepReport {
   action: StepAction;
   /** Rows affected (or that would be affected in a dry run). */
   rows: number;
+  /** Of `rows` of a kept record: those that lose a link or a value. Missing: all, or none (`columns` is empty). */
+  changed?: number;
   /** Columns written by this step (empty for deletes). */
   columns: string[];
   /** Retention reason, for `retain` steps. */
@@ -216,6 +218,11 @@ export interface UncoveredTable {
   record?: 'accounting' | 'medical';
   /** `columns` hold numbers of several kinds of things, and these columns say of which. */
   kinds?: string[];
+  /**
+   * Of these rows, how many each kind has. A value that is no name of a thing is left out. `by`: the column of the
+   * kind, where the place has several.
+   */
+  kindRows?: { by?: string; kind: string; rows: number }[];
   /** Export: nobody has to look. The rows belong to somebody else, or a decision about them is made. */
   settled?: true;
   /** With several `columns`: how many rows each of them has. `rows` counts every row once. */
@@ -312,8 +319,6 @@ export interface UncoveredTable {
    * these; a person who knows that the column never names a customer says so (`notPerson`).
    */
   guessed?: string[];
-  /** With `heldBelow`: nothing hangs below them, but an anonymization has no columns planned for them. */
-  notCleared?: true;
   /** With `heldBelow`: columns with her number that this run empties in such rows. */
   emptied?: string[];
   /**
@@ -436,7 +441,17 @@ type DecisionAbout =
       };
     }
   /** Records a law may order to keep: `tables.<table>.retain` or `erase`. */
-  | { kind: 'retention'; table: string; record: 'accounting' | 'medical'; rows: number };
+  | { kind: 'retention'; table: string; record: 'accounting' | 'medical'; rows: number }
+  /**
+   * An anonymization would clear the address by which these rows were found, and nothing would find them again.
+   * First a person says whose they are (`places`).
+   */
+  | { kind: 'place'; table: string; columns: string[]; rows: number }
+  /**
+   * An anonymization would clear `columns` of the person while `records`, kept by a rule, still point at her: a
+   * medical file would no longer say whose it is. `tables.<person>.keep` or `.anonymize` with one of them answers.
+   */
+  | { kind: 'record_person'; table: string; columns: string[]; records: string[]; rows: number };
 
 /**
  * A copy only: rows that a person has to put in or leave out, once for each column:
@@ -755,6 +770,18 @@ export interface DeleteResult {
    */
   shopWide?: { table: string; column: string; values: number; own?: true; grouped?: true }[];
   /**
+   * What the config puts aside, said in every result: tables whose rows no key makes hers (`owner: []`), and
+   * columns that never name a person (`notPerson`).
+   */
+  putAside?: { table: string; by: 'owner' | 'notPerson'; column?: string; reason?: string }[];
+  /**
+   * Her own row was cleared by an earlier run: her address, phone and name are gone, so this run could look for
+   * nothing. What stands elsewhere is said by the report of that run.
+   */
+  clearedBefore?: true;
+  /** Her own row holds none of these, so nobody looked for one: cleared before, or never written down. */
+  lacks?: ('email' | 'phone')[];
+  /**
    * Small numbers equal to hers in columns that speak of nobody, in tables that lead to nobody:
    * `currencies.decimals`. They are only numbers, so they keep nothing open.
    */
@@ -846,6 +873,9 @@ export interface ExportResult {
   /** Every relation and column of the database, with what became of it. Only identifiers. */
   looked?: LookedAt[];
   shopWide?: NonNullable<DeleteResult['shopWide']>;
+  putAside?: NonNullable<DeleteResult['putAside']>;
+  clearedBefore?: true;
+  lacks?: NonNullable<DeleteResult['lacks']>;
   byChance?: NonNullable<DeleteResult['byChance']>;
   lists?: string[];
   empty?: string[];

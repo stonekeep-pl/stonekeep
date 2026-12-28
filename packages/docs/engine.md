@@ -158,7 +158,8 @@ it) loses her number in the same run when her own row goes and the column may be
 her. For the same reason a report words its next steps by whether her own row goes: what needs her row is advised
 before the plan is carried out, and after it only what a person can do by hand. Answers of a dialog about rows
 without a key are kept nowhere, so the line that carries the plan out repeats them (`--apply --plan … --place …`).
-In an anonymization "hers" about such rows deletes and clears nothing, and the answer says so.
+An anonymization deletes such rows as well, because it clears the address that found them. Without an answer about a
+place that was found by a value it stops (`decisions`, `kind: place`): afterwards no run would find those rows.
 
 **A number that two people have says nothing alone.** `nr = 5` in two shops (`UNIQUE (sklep_id, nr)`) is her number
 and his. A row with it is hers only together with the rest of that unique key, when its table has those columns too
@@ -325,11 +326,23 @@ table is `link:<table>`, kept, and somebody has to look at the text once: `reten
 later person has more than ten times as many rows, or more than 50, the plan does the safe thing again and
 the question comes back with the earlier answer. Lines you write yourself count for any number.
 
+**What is put aside is said every time.** Tables with `owner: []` and columns under `notPerson` stand in every plan,
+copy and report (`putAside`). Where a link of the config is put aside so and still holds her address, the place is open.
+
+**A row that was cleared finds nothing.** After an anonymization her row has no address, phone or name. A later run
+says so (`clearedBefore`), calls no column searched, and does not close the request by itself: the report of the run
+that cleared her counts. Where only one of them is missing, it says which (`lacks`).
+
+**A record that would lose its person is a question.** When an anonymization clears the name of the person while rows
+under `retain` still point at her, it stops (`kind: record_person`) until one of the columns is under `keep`, or under
+`anonymize`, of the table of people.
+
 **One number, several kinds of people.** Next to a column such as `osoba_id` there may be `osoba_typ`
 (`owner_type`, `rodzaj_osoby`), because customer 1 and supplier 1 share the number. A key that the config
 declares over such a column is not followed while some row names another kind than the table it leads to:
 the rows stay out of the copy and out of the deletion, and the place is listed with `kinds`. If the column
-means something else, write `owner` for the table yourself next to `foreignKeys`.
+means something else, write `owner` for the table yourself next to `foreignKeys`; where one of the kinds is called
+like the table of people it means just that, and the line is not followed.
 
 **Places without a link** (`newsletter.email`, `basket.user_id` without a foreign key) are searched for the
 e-mail, phone or key of the person: an id column for her ids, a number column such as `customer_no` for her
@@ -567,6 +580,9 @@ it. A second operator waits for the lock and then finds nobody.
    `manager_id` and the order number in a kept invoice line. A link that may not be empty
    keeps the row it needs, and the request stays open. Rows below a retained row stay with it (`kept_with_parent`).
 3. **Delete.** Rows are deleted children-first, and the subject row is deleted last.
+
+A kept record loses the link to the person, and to another row only when that row goes: the receipts of a card that she
+shares with her husband keep it. `changed` in the step says how many of the kept rows are written.
 
 In `anonymize` mode, step 3 becomes in-place anonymization of PII columns:
 
@@ -940,6 +956,9 @@ identical staging data.
 
 From a trial on ten databases the authors had not seen, in the words of a user; not solved in this version:
 
+- The lines of an order that stays only because a kept invoice needs it are deleted: put `retain` on them as well.
+- Rows with several kinds of things (`model_type`) are never deleted, not even those of the kind that is she. The plan
+  counts the kinds; her rows among them are deleted by hand.
 - Her data in somebody else's row (`audit_log.old_data`, a mail to several people) have no answer of their own. "To jej
   dane" deletes the whole row and "to nie jej dane" is untrue. Choose neither: correct the row by hand and confirm it.
 - The list of free texts to read ("Przejrzyj sam") goes by the names of columns. `special_requests` is not in it.
@@ -947,7 +966,8 @@ From a trial on ten databases the authors had not seen, in the words of a user; 
   tasks still point at her. `--mode anonymize` shows it.
 - `retain` holds for a whole table. Invoices older than the period, or cancelled visits, are deleted in a run of their
   own, with that table as `subject`.
-- `erase` under a parent that is kept, and `anonymize` of a table with `owner: []`, do nothing, without a word.
+- `erase` under a parent that is kept, and `anonymize` of a table with `owner: []`, do nothing. The plan names the table
+  that is put aside, not the line without effect.
 - Handing projects over to another person is refused, also when it is meant: do it by hand before the deletion.
 - `--place table.column=hers` for a place the plan does not list is not answered with a remark.
 - A key from a text column to a number (`activity_log.actor_id` to `users.id`) ends with the error 42883 of the server.

@@ -14,6 +14,8 @@ import type { Io } from './index.js';
 
 type Owner = Extract<Decision, { kind: 'owner' }>;
 type Shared = Extract<Decision, { kind: 'shared' }>;
+type Lost = Extract<Decision, { kind: 'place' }>;
+type Nameless = Extract<Decision, { kind: 'record_person' }>;
 type Retention = Extract<Decision, { kind: 'retention' }>;
 /** A question of a deletion or of a copy. */
 export type Question = Decision | CopyDecision;
@@ -82,7 +84,7 @@ const list = (names: readonly string[]): string => names.join(', ');
 /** One number, several kinds of people: why her number is not enough here, and what can be done. */
 export const kindsPl = (u: UncoveredTable): string =>
   u.kinds?.length
-    ? ` Kolumna ${list(u.kinds)} mówi, z której tabeli jest ten numer, a są tu różne, więc ten sam numer może mieć ktoś inny. Takich wierszy nie usuwam ani nie kopiuję: sprawdź je ręcznie.`
+    ? ` ${u.kinds.length > 1 ? `Kolumny ${list(u.kinds)} mówią` : `Kolumna ${list(u.kinds)} mówi`}, czyj jest ten numer${u.kindRows?.length ? `: ${u.kindRows.map((k) => `${k.by === undefined ? '' : `${k.by} `}${k.kind} (${rowsPl(k.rows)})`).join(', ')}` : ', a są tu różne rodzaje'}. Ten sam numer ma więc ktoś inny albo coś innego. Takich wierszy nie usuwam ani nie kopiuję: usuń ręcznie tylko te, które są tej osoby.`
     : '';
 const quoted = (name: string): string =>
   /^[\p{L}_][\p{L}\p{N}_]*$/u.test(name) ? name : `'${name.replaceAll("'", "''")}'`;
@@ -347,12 +349,21 @@ const withBelow = (d: CopyDecision): string =>
 const COPY_WHY =
   'Kopia dla jednej osoby może naruszyć prawa innej, a bez tych wierszy będzie węższa. Decyduje administrator danych. Program nie udziela porady prawnej.';
 
+/** A medical file that no longer says whose it is. */
+const namelessPl = (d: Nameless): string =>
+  `${d.table}: czyszczenie usunie dane, które mówią, kto to jest (${list(d.columns)}), a zachowane zapisy nadal wskazują ten wpis (${list(d.records)}). Po czyszczeniu nie będzie wiadomo, czyje są.`;
+/** The cleaning takes away the address by which these rows were found. */
+const lostPl = (lost: readonly Lost[]): string =>
+  `Najpierw rozstrzygnij, czyje są wiersze w: ${lost.map((d) => `${d.table} (${rowsPl(d.rows)})`).join(', ')}. Czyszczenie usunie adres i telefon, po których je znalazłem, a po nim żadne polecenie już ich nie znajdzie. Odpowiedzi są niżej (--place).`;
+
 /** Questions sorted by what a wrong answer would destroy: records, other people, the rest. */
 const byHarm = (decisions: readonly Question[]) => ({
   records: decisions.filter((d): d is Retention => d.kind === 'retention'),
   shared: decisions.filter((d): d is Shared => d.kind === 'shared'),
   owner: decisions.filter((d): d is Owner => d.kind === 'owner'),
   copies: decisions.filter((d): d is CopyDecision => d.kind === 'copy'),
+  lost: decisions.filter((d): d is Lost => d.kind === 'place'),
+  nameless: decisions.filter((d): d is Nameless => d.kind === 'record_person'),
 });
 
 /** For a script or a log: what is open, what happens by itself, and lines for the config. */
@@ -365,7 +376,7 @@ export function printDecisions(
   /** The questions are about a copy: nothing is deleted. */
   forCopy = false,
 ): void {
-  const { records, shared, owner, copies } = byHarm(decisions);
+  const { records, shared, owner, copies, lost, nameless } = byHarm(decisions);
   const open = places(uncovered);
   if (decisions.length > 0)
     io.stdout(
@@ -373,6 +384,13 @@ export function printDecisions(
         ? '\nZanim powstanie kopia, ktoś musi to rozstrzygnąć. Raz: odpowiedzi zostają w konfiguracji konektora.\n'
         : '\nZanim cokolwiek zostanie usunięte, ktoś musi to rozstrzygnąć. Raz: odpowiedzi zostają w konfiguracji konektora.\nPierwsza odpowiedź jest zawsze bezpieczna. Plan poniżej policzono bez odpowiedzi: po nich uruchom próbę jeszcze raz.\n',
     );
+  for (const d of nameless)
+    io.stdout(
+      `  ${namelessPl(d)}\n` +
+        `    zostaw te dane:   tables: { ${quoted(d.table)}: { keep: [${d.columns.map((c) => `{ column: ${quoted(c)}, reason: 'dlaczego' }`).join(', ')}] } }\n` +
+        `    wyczyść mimo to:  tables: { ${quoted(d.table)}: { anonymize: [${d.columns.map(quoted).join(', ')}] } }\n`,
+    );
+  if (lost.length > 0) io.stdout(`  ${lostPl(lost)}\n`);
   for (const d of records)
     io.stdout(
       `  ${d.table}: ${rowsPl(d.rows)}, ${d.rows === 1 ? 'który wygląda' : 'które wyglądają'} na ${RECORDS[d.record]}. Prawo zwykle każe je zachować.\n` +
@@ -523,11 +541,11 @@ export function printDecisions(
       // A link is offered for a column it fits.
       const column = u.links?.[0] ?? u.columns?.[0];
       if (u.kinds?.length && column !== undefined) {
+        // No line that would take every kind: the files of a tool have the same number as she has.
         io.stdout(
-          (found(u)
+          found(u)
             ? `    sprawdzone, nie ma wśród nich jej wierszy: --place "${u.table}.${column}=not-hers"\n`
-            : '') +
-            `    jeśli ${list(u.kinds)} znaczy co innego, a numer jest zawsze z tabeli ${subject.table}, wpisz ręcznie: tables: { ${quoted(u.table)}: { owner: ${quoted(column)}, foreignKeys: [{ column: ${quoted(column)}, references: ${subject.table}.${subject.key} }] } }\n`,
+            : '',
         );
         continue;
       }
@@ -601,7 +619,7 @@ export async function askDecisions(
   /** Tables whose rows were called hers by a key that leads to her. */
   const whole = new Set<string>();
   const out: Answers = { config: [], places: [], unsure: [], later: [] };
-  const { records, shared, owner, copies } = byHarm(decisions);
+  const { records, shared, owner, copies, nameless } = byHarm(decisions);
   const open = places(uncovered).filter(found);
   const blind = places(uncovered).filter((u) => !found(u));
   const told = `decyzja w terminalu ${today}`;
@@ -652,6 +670,24 @@ export async function askDecisions(
       : '\nKilka pytań o Twoją bazę. Odpowiedź 1 jest zawsze bezpieczna: niczego więcej nie usuwa. Odpowiedzi o tabelach zostają w konfiguracji konektora, więc pytam o nie raz.\n',
   );
 
+  for (const d of nameless) {
+    const answer = await choose(namelessPl(d), [
+      `Zostaw te dane (${list(d.columns)}). Reszta wpisu zostanie wyczyszczona.`,
+      'Wyczyść je mimo to.',
+    ]);
+    out.config.push(
+      answer === 1
+        ? {
+            table: d.table,
+            keep: d.columns.map((column) => ({
+              column,
+              reason: `Zachowane zapisy muszą mówić, czyje są; ${told}`,
+            })),
+          }
+        : { table: d.table, anonymize: d.columns },
+    );
+  }
+
   for (const record of ['accounting', 'medical'] as const) {
     const these = records.filter((d) => d.record === record);
     if (these.length === 0) continue;
@@ -672,19 +708,22 @@ export async function askDecisions(
 
   const PLACE_OPEN = forCopy
     ? 'Nie wiem. Nie ma ich w kopii, a archiwum to zapisze.'
-    : 'Nie wiem. Wiersze zostają, sprawa zostanie otwarta.';
-  /** "Hers" about rows that no key links to her. An anonymization leaves such rows as they are. */
+    : clears
+      ? 'Nie wiem. Wiersze zostają, a czyszczenie nie ruszy, dopóki tego nie rozstrzygniesz: po nim nikt by ich już nie znalazł.'
+      : 'Nie wiem. Wiersze zostają, sprawa zostanie otwarta.';
+  /** "Hers" about rows that no key links to her. An anonymization deletes them too: afterwards nobody finds them. */
   const hersPl = (rows: number, along = ''): string =>
-    clears
-      ? `To jej dane. Anonimizacja takich wierszy nie obejmuje: ${rowsStayPl(rows)}, a sprawa będzie otwarta, dopóki nie usuniesz ich zwykłym usuwaniem (bez --mode anonymize).`
-      : `To jej dane: ${remove} ${rowsPl(rows)}${along}.`;
+    `To jej dane: ${forCopy ? remove : 'usuń'} ${rowsPl(rows)}${along}.`;
   const answered = new Map<UncoveredTable, number>();
   const aboutNobody = async (u: UncoveredTable, column: string): Promise<number> => {
     const before = answered.get(u);
     if (before !== undefined) return before;
+    // Her key leads to these rows, so a cleaning loses nothing: it clears in them what it knows.
     const answer = await choose(nobodyPl(u, forCopy), [
-      PLACE_OPEN,
-      hersPl(u.rows ?? 0),
+      clears ? 'Nie wiem. Wiersze zostają, sprawa zostanie otwarta.' : PLACE_OPEN,
+      clears
+        ? `To jej dane: ${rowsStayPl(u.rows ?? 0)}, a znikną z nich dane osobowe, które program rozpoznał. Resztę wymieni raport.`
+        : hersPl(u.rows ?? 0),
       forCopy
         ? 'To nie są jej dane: nie ma ich w kopii.'
         : `To nie są jej dane: zostają. Gdy jej wiersz z tabeli ${u.nobody?.parent ?? ''} ma zniknąć, zapytam osobno, co z tym powiązaniem.`,

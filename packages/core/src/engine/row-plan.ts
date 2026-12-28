@@ -356,19 +356,15 @@ export async function planRows(
   for (const { fk, pairs } of links) {
     if (excluded(fk.table)) continue;
     const values = replacement(fk);
-    // Detaching a retained record is its rule, also when the row of the person stays.
-    const always = retained(fk.table) && scopes.has(fk.table);
+    // Detaching a retained record from the person is its rule, also when her row stays. A link to any other row
+    // goes only with that row: seven receipts once lost the card that she and her husband went on using.
+    const always =
+      retained(fk.table) && scopes.has(fk.table) && fk.refTable === config.subject.table;
     const rows = new Set(
       pairs
         // Somebody else's record in the same table keeps its link to a row that stays, such as a note.
         // A link straight to the person goes: it says that she handled the record.
-        .filter(
-          ([c, p]) =>
-            ((always &&
-              (own.get(fk.table)?.has(c) === true || fk.refTable === config.subject.table)) ||
-              goes(fk.refTable, p)) &&
-            !goes(fk.table, c),
-        )
+        .filter(([c, p]) => (always || goes(fk.refTable, p)) && !goes(fk.table, c))
         .map(([c]) => c),
     );
     // Only the config knows this link: the row of another customer keeps it, and that is said.

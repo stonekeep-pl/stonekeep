@@ -96,7 +96,7 @@ it('a declared key over two kinds of people: left out, and the plan says why', a
   declare();
   const r = await run([...EXPORT, '-o', 'kopia.zip']);
   expect(r.code).toBe(4);
-  expect(r.stdout).toContain('Kolumna osoba_typ mówi, z której tabeli jest ten numer');
+  expect(r.stdout).toContain('Kolumna osoba_typ mówi, czyj jest ten numer');
   expect(r.stdout).not.toMatch(/notatki +\d/);
   for (const other of OTHERS) expect(inZip()).not.toContain(other);
 });

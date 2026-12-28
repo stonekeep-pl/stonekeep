@@ -80,6 +80,19 @@ that npm has on the disk, so name the version: `npx @stonekeep/cli@0.10.0`.
 - Reasons, stops and mistakes in the config are said in Polish in a Polish output.
 - What the trial found and this version does not solve is listed in "Known limitations" of `engine.md`.
 
+### From a second trial: somebody in a hurry who believes the program
+
+- **A kept record loses its link only to a row that goes.** With `retain` on receipts, seven receipts of a card shared
+  with a husband lost the card, although the card stayed. An anonymization cut such links as well, where nothing went.
+- **A number with its kind beside it** (`model_type` and `model_id`, `notifiable_type`, `renter_type`, `author_kind`): the
+  plan counts the kinds by name, offers no line that takes them all, and no answer deletes rows of several kinds. A line
+  `owner: model_id` written by hand does not either, where one of the kinds is called like the table of people.
+- **A place that was named is not forgotten.** `--mode anonymize` with the answer "to jej dane" deletes those rows too.
+  Without an answer it stops and says the order. A run after a cleaning says that it could find nothing, and does not
+  close the request.
+- What the config puts aside (`owner: []`, `notPerson`) stands in every plan and report.
+- An anonymization that would clear the name of the person behind a kept record asks first.
+
 ### Grave data to a new recipient stop a change
 
 Without a decision of the client about new recipients, `pr` and `wydanie` stop a

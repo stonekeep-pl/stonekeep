@@ -313,6 +313,12 @@ it('a retained table with no row in this run may keep an older one, so its appro
     'SELECT user_id, billing_name FROM invoices WHERE id = 100',
   );
   expect(invoice).toEqual({ user_id: null, billing_name: 'Alice Liddell' });
+  // The invoice keeps its order, which stays, so the next run finds it there and asks. Without that link too, as an
+  // earlier version left it, nothing leads to it any more.
+  expect((await run(['delete', '--subject', '1'])).stdout).toContain(
+    '--place "invoices.order_id=hers"',
+  );
+  await sql(url, 'UPDATE invoices SET order_id = NULL WHERE id = 100');
   const done = await erase('1');
   const r = await run(['request-status', done.file]);
   expect(r.stdout).toMatch(/invoices +zachowano +0\n/);

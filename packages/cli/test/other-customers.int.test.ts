@@ -545,14 +545,13 @@ describe.each(Object.entries(SHOP).filter(([, shop]) => shop.places !== undefine
           return;
         }
         expect(JSON.stringify(await sql(url, shop.his))).toBe(before);
-        if (shop.place !== undefined && more.length === 0) {
+        // An anonymization deletes them too: it clears the address that found them.
+        if (shop.place !== undefined) {
           expect(await sql(url, shop.hers)).toEqual([]);
           if (shop.place === 'closes') expect(code).toBe(0);
           else expect(code).not.toBe(0);
           return;
         }
-        if (shop.place !== undefined)
-          expect(out).toMatch(/anonimizacja nie obejmuje wierszy, których z tą osobą nie łączy/);
         // A row of hers is left below his, or was only cleared: the request is not closed.
         expect(await sql(url, shop.hers)).not.toEqual([]);
         expect(code).not.toBe(0);
@@ -1291,15 +1290,14 @@ describe('the way on: truthful answers close the request, and what is advised ca
     expect(await sql(url, 'SELECT tresc FROM komentarze')).toEqual([{ tresc: 'jego komentarz' }]);
   }, 120_000);
 
-  it('an anonymization does not offer to clear rows that it leaves as they are', async () => {
+  it('an anonymization says what becomes of rows of nobody below hers: they stay, without what is known', async () => {
     const way = WAY['the same with the key of the orders in the config'];
     if (!way) throw new Error('no such shop');
     const url = await start(way);
     const { out } = await run(url, ['--apply', '--mode', 'anonymize'], ['2']);
     expect(out).toMatch(/pozycje: 1 wiersz wskazuje na wiersze tej osoby/);
-    expect(out).toMatch(
-      /2\. To jej dane\. Anonimizacja takich wierszy nie obejmuje: 1 wiersz zostaje/,
-    );
+    expect(out).toMatch(/2\. To jej dane: 1 wiersz zostaje, a znikną z nich dane osobowe/);
+    expect(out).not.toMatch(/To jej dane: usuń/);
     expect(out).not.toMatch(/To jej dane: wyczyść 1 wiersz/);
     expect(await sql(url, 'SELECT * FROM pozycje WHERE id = 1')).toEqual([
       { id: 1, zamowienie_id: 1, klient_id: null, produkt: 'a' },

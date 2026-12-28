@@ -32,4 +32,24 @@ describe.each(DRIVERS)('SQLite engine on %s: the shop', (driver) => {
       'delete:users': 1,
     });
   });
+
+  it('a receipt loses its card only where the card goes: the plan says how many of them', async () => {
+    const file = newFile(`CREATE TABLE klienci (id INTEGER PRIMARY KEY, email TEXT);
+      INSERT INTO klienci VALUES (1, 'anna@example.test'), (2, 'jan@example.test');
+      CREATE TABLE karty (nr INTEGER PRIMARY KEY, klient_id INTEGER NOT NULL REFERENCES klienci (id), drugi_klient_id INTEGER REFERENCES klienci (id));
+      INSERT INTO karty VALUES (1, 1, NULL), (2, 1, 2);
+      CREATE TABLE paragony (id INTEGER PRIMARY KEY, nr_karty INTEGER REFERENCES karty (nr));
+      INSERT INTO paragony VALUES (1, 1), (2, 1), (3, 1), (4, 2), (5, 2);`);
+    const yaml = `version: 1
+connector: sqlite
+subject: { table: klienci, key: id }
+tables:
+  karty: { sharedRows: { action: keep, reason: 'i męża' } }
+  paragony: { retain: { reason: 'Podatki' } }
+`;
+    const r = await connector(file, driver, { yaml, rulesOnly: true }).delete('1', 'delete');
+    expect(r.steps).toContainEqual(
+      expect.objectContaining({ table: 'paragony', rows: 5, changed: 3, columns: ['nr_karty'] }),
+    );
+  });
 });

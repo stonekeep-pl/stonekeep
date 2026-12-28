@@ -9,6 +9,7 @@ import { normalizeName } from '../normalize.js';
 import type { Catalog, ForeignKeyInfo } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
 import { sqlOf } from './dialect.js';
+import { contactsOf } from './own-values.js';
 import { buildScopes, isOwner, pointsAt, type Scope } from './graph.js';
 import { herKeys, holdsKey, keysFor } from './her-keys.js';
 import { isClearKey, keyName, personKeys } from './key-names.js';
@@ -59,6 +60,8 @@ export interface CopyPlan {
   lists: string[];
   empty: string[];
   judged: NonNullable<DeleteResult['judged']>;
+  /** What her own row says about how to reach her: `contactsOf`. */
+  her: { cleared: boolean; lacks: ('email' | 'phone')[] };
 }
 
 export async function planCopy(
@@ -110,6 +113,7 @@ export async function planCopy(
     lists: [],
     empty: [],
     judged: [],
+    her: await contactsOf(client, catalog, config, subject, pii),
   };
   // Whose the rows are comes first: every other question is about her rows.
   plan.decisions = (await askOwnership(client, catalog, config, rows, subject)).flatMap((d) => {
@@ -289,7 +293,8 @@ export async function planCopy(
   plan.byChance = guesses.chance;
   plan.empty = empty;
   plan.lists = listsToName(catalog, config, pii, scopes);
-  plan.notFound = places.notFound;
+  // "She is not here" is no answer of a copy that had nothing to look for.
+  plan.notFound = plan.her.cleared ? [] : places.notFound;
   plan.judged = places.judged;
   /**
    * What hangs below rows a person called hers, for the copy. A row whose own column of a customer names

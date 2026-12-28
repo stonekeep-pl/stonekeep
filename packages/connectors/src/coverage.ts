@@ -133,6 +133,8 @@ export const COVERAGE_CAUSES = [
   'shared_value',
   /** A value stands here that may be hers or somebody else's. Nobody can tell from the data. */
   'maybe_hers',
+  /** Her own row was cleared by an earlier run, so this one could find nothing of hers anywhere else. */
+  'cleared_before',
   /** A table of the plan, or the people themselves, where something was left out. */
   'plan_table',
   /** Files, an index of words, a table on another server: the program can never look there. */
@@ -192,6 +194,7 @@ const STANDING: Readonly<Record<CoverageCause, boolean>> = {
   too_many_values: false,
   shared_value: false,
   maybe_hers: false,
+  cleared_before: false,
   plan_table: false,
   cannot_look: false,
   report_inconsistent: false,
@@ -522,6 +525,15 @@ export function databaseCoverage(result: DeleteResult): ResourceCoverage[] {
       reason: 'subject_not_found',
       count: null,
       ...(result.peopleHidden ? { cause: 'row_security' as const } : {}),
+    });
+  // Nothing was looked for, because an earlier run took away what she could be found by.
+  if (result.clearedBefore === true)
+    out.push({
+      resource: '*',
+      state: 'unknown',
+      reason: 'not_covered',
+      count: null,
+      cause: 'cleared_before',
     });
   // 0.9.0 did not record which tables it left alone.
   if (result.uncovered === undefined || result.unverified)
@@ -1179,6 +1191,8 @@ const CAUSE_PL: Readonly<Record<CoverageCause, string>> = {
   too_many_values: `W wierszach tej osoby jest za dużo różnych adresów i telefonów, więc części z nich nie szukano w innych tabelach. ${BY_HAND}`,
   cannot_look: `Program nie umie tu szukać (pliki, także duże obiekty, indeks wyszukiwania albo tabela, której dane leżą poza tą bazą). Jeśli nigdy nie ma tu danych osób, powiedz to raz o tej tabeli: unrelatedTables albo notSearched, z datą i rolą; gotowy wiersz pokazuje próba. Zatwierdzenie „zostaje, bo …” tego nie mówi. Jeśli dane mogą tu być: ${BY_HAND}`,
   shared_value: `Tę wartość tej osoby ma też inna osoba, więc sama nie mówi, czyj jest wiersz. Miejsca, w których stoi, plan wymienia jako „może cudze”; wierszy tamtej osoby nie wymienia. Sprawdź je ręcznie. ${BY_HAND}`,
+  cleared_before:
+    'Wpis tej osoby jest już wyczyszczony: nie ma w nim adresu, telefonu ani nazwiska, więc ten przebieg nie mógł jej nigdzie znaleźć. „Nie ma tu tej osoby” niczego tu nie znaczy. O innych miejscach mówi raport z przebiegu, który czyścił: zamknij najpierw jego sprawy, potem zapisz to tutaj (request-status raport.json --decisions decyzje.yaml --confirm "postgres:*")',
   maybe_hers: `Stoi tu adres, telefon, imię i nazwisko albo numer, który może należeć do tej osoby albo do kogoś innego. Przejrzyj te wiersze, dane tej osoby popraw albo usuń w swojej aplikacji i zapisz wynik. ${BY_HAND}`,
   plan_table: `To tabela z planu, a części jej wierszy albo kolumn nikt nie sprawdził. ${BY_HAND}`,
   older_format:

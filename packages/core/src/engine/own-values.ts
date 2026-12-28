@@ -698,6 +698,44 @@ async function hersAmong(
 }
 
 /**
+ * What her own row still says about how to reach her. `cleared`: an earlier run wrote its stand-ins there, or no
+ * name, address and phone is left at all, so no search can find anything of hers elsewhere.
+ */
+export async function contactsOf(
+  client: pg.Client,
+  catalog: Catalog,
+  config: ConnectorConfig,
+  subject: string,
+  pii: ReadonlyMap<string, readonly PiiColumn[]>,
+): Promise<{ cleared: boolean; lacks: ('email' | 'phone')[] }> {
+  const { table, key } = config.subject;
+  const rules = new Map((pii.get(table) ?? []).map((p) => [p.column, p.rule]));
+  type Said = { name: string; kind: 'email' | 'phone' | 'name' };
+  const columns = (catalog.tables.get(table)?.columns ?? []).flatMap(({ name }): Said[] => {
+    const n = normalizeName(name);
+    const rule = rules.get(name) ?? '';
+    if (namesOtherPerson(name) || name === key) return [];
+    if (MAIL.test(n) || rule === 'email') return [{ name, kind: 'email' }];
+    if (PHONE.test(n) || rule === 'phone') return [{ name, kind: 'phone' }];
+    return /(?:^|-)person-name$/.test(rule) ? [{ name, kind: 'name' }] : [];
+  });
+  if (columns.length === 0) return { cleared: false, lacks: [] };
+  const r = await client.query<Record<string, string | null>>(
+    `SELECT ${columns.map((c, i) => `${sqlOf(catalog).text(q(c.name))} AS c${i}`).join(', ')} FROM ${qt(catalog.schema, table)} WHERE ${q(key)} = $1`,
+    [subject],
+  );
+  const standIn = (v: string): boolean => /^anon_[0-9a-f]{8,}/.test(v);
+  const said = columns.map((c, i) => ({ ...c, v: r.rows[0]?.[`c${i}`]?.trim() ?? '' }));
+  const left = said.filter((x) => x.v !== '' && !standIn(x.v));
+  return {
+    cleared: left.length === 0 || said.some((x) => standIn(x.v)),
+    lacks: (['email', 'phone'] as const).filter(
+      (kind) => said.some((x) => x.kind === kind) && !left.some((x) => x.kind === kind),
+    ),
+  };
+}
+
+/**
  * What points at her alone: values of her own row, and of rows that are her. Her own row is found
  * by its key; everything after that reads whole tables and has to be done by `end`.
  */

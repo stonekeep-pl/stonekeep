@@ -503,7 +503,7 @@ const NOT_SEARCHED: Readonly<Record<NonNullable<UncoveredTable['why']>, string>>
   same_name: 'imię i nazwisko tej osoby, ale nic nie mówi, czy to ona',
   in_list: 'numer tej osoby na liście numerów, zwykle obok innych osób',
   set_aside:
-    'numer tej osoby w kolumnie, która według konfiguracji (notPerson) nie wskazuje osób, ale kolumna obok mówi, że to może być ona',
+    'wartość tej osoby w kolumnie, którą konfiguracja odkłada na bok (notPerson albo owner: []), choć to może być ona',
 };
 /** Found, and nobody can say from the data whose it is: no answer deletes such rows. */
 const MAYBE_HERS: ReadonlySet<UncoveredTable['why']> = new Set([
@@ -520,7 +520,7 @@ function printMaybeHers(uncovered: DeleteResult['uncovered'], io: Io, forCopy = 
   if (first === undefined) return;
   const own = these.find((u) => u.why === 'her_rows');
   io.stdout(
-    `Co zrobić z miejscami „może cudze”: przejrzyj te wiersze${forCopy ? ' i dołącz dane tej osoby do kopii ręcznie' : ', dane tej osoby popraw albo usuń ręcznie, a po przebiegu zapisz to: stonekeep request-status raport.json --decisions decyzje.yaml --confirm postgres:' + first.table + ' --role "rola" --evidence "jak sprawdzono"'}.\n` +
+    `Co zrobić z miejscami „może cudze”: przejrzyj te wiersze${forCopy ? ' i dołącz dane tej osoby do kopii ręcznie' : ', dane tej osoby popraw albo usuń ręcznie, najlepiej przed wykonaniem planu: po nim jej adresu nie będzie już w bazie. Po przebiegu zapisz to: stonekeep request-status raport.json --decisions decyzje.yaml --confirm postgres:' + first.table + ' --role "rola" --evidence "jak sprawdzono"'}.\n` +
       (own
         ? `  Jeśli kolumna w jej wierszach zawsze zawiera jej własny adres albo telefon, zapisz to raz: tables: { <tabela>: { personContact: [<kolumna>] } }. Wtedy program szuka go jak jej danych.\n`
         : ''),
@@ -590,8 +590,6 @@ const untouchedPl = (u: UncoveredTable, person?: 'goes' | 'gone'): string => {
     return `${n} z danymi, które wskazują tę osobę. Nikt jeszcze nie rozstrzygnął, czyje to wiersze`;
   if (u.side !== undefined)
     return `${n} z tą samą wartością, co u tej osoby ${u.side.from.join(', ')}. Nikt jeszcze nie rozstrzygnął, czy to jej wiersze`;
-  if (u.notCleared)
-    return `${n} bez zmian mimo odpowiedzi „to jej dane”: anonimizacja nie obejmuje wierszy, których z tą osobą nie łączy żaden klucz. Usuń je zwykłym usuwaniem, bez --mode anonymize`;
   if (u.heldBelow && u.unread?.length)
     return `${rowsStayPl(u.rows ?? 0)} mimo odpowiedzi „to jej dane”: ${unreadPl(u.unread, true, person)}${u.emptied?.length ? `. Znika z nich tylko numer tej osoby (${u.emptied.join(', ')})` : ''}`;
   if (u.heldBelow && u.emptied?.length)
@@ -710,7 +708,7 @@ export function stepRowsPl(s: DeleteResult['steps'][number], people?: string): s
   if (s.rows === 0 || s.columns.length === 0) return rows;
   return s.action === 'anonymize'
     ? `${rows}: ${s.columns.join(', ')}`
-    : `${rows}, wyczyść w ${s.rows === 1 ? 'nim' : 'nich'}: ${s.columns.join(', ')}`;
+    : `${rows}, wyczyść w ${s.changed !== undefined ? `${s.changed} z nich` : s.rows === 1 ? 'nim' : 'nich'}: ${s.columns.join(', ')}`;
 }
 
 /** The sentence `setup` writes for a table that only looks like accounting. It is a guess, not a reason. */
@@ -750,6 +748,24 @@ export function unlinkedPl(
   );
 }
 
+/** Said in every plan and report, so that no table vanishes because somebody once put it aside. */
+function printAside(r: Pick<DeleteResult, 'putAside' | 'clearedBefore' | 'lacks'>, io: Io): void {
+  for (const a of r.putAside ?? [])
+    io.stdout(
+      a.by === 'owner'
+        ? `  odłożone   ${a.table}: według konfiguracji (owner: []) żadne powiązanie nie czyni tych wierszy danymi tej osoby\n`
+        : `  odłożone   ${a.table}.${a.column ?? ''}: według konfiguracji (notPerson) nigdy nie wskazuje osoby: ${reasonPl(a.reason ?? '')}\n`,
+    );
+  if (r.clearedBefore)
+    io.stdout(
+      'UWAGA: wpis tej osoby jest już wyczyszczony, nie ma w nim adresu, telefonu ani nazwiska. Ten przebieg nie mógł jej więc nigdzie znaleźć i nic nie mówi o innych tabelach. Liczy się raport z przebiegu, który czyścił.\n',
+    );
+  else if (r.lacks?.length)
+    io.stdout(
+      `We wpisie tej osoby nie ma ${r.lacks.map((x) => (x === 'email' ? 'adresu e-mail' : 'telefonu')).join(' ani ')}, więc ${r.lacks.length === 1 ? 'go' : 'ich'} nie szukałem. Jeśli wyczyścił ${r.lacks.length === 1 ? 'go' : 'je'} wcześniejszy przebieg, liczy się tamten raport.\n`,
+    );
+}
+
 /** A record that has to stay is of use only while it says whose it is. */
 function printLosesPerson(r: DeleteResult, io: Io): void {
   const person = fileRules?.subject;
@@ -757,6 +773,9 @@ function printLosesPerson(r: DeleteResult, io: Io): void {
   const cleared = r.steps.find((s) => s.action === 'anonymize' && s.table === person && s.rows > 0);
   const [first] = cleared?.columns.filter((c) => /nazwisko|last_?name|surname|name/i.test(c)) ?? [];
   if (kept.length === 0 || !cleared) return;
+  // Before the run it is a question of its own, asked until somebody has decided about her name.
+  if (r.dryRun ? !r.decisions?.some((d) => d.kind === 'record_person') : first === undefined)
+    return;
   io.stdout(
     `UWAGA: zostają zapisy, które trzeba zachować (${kept.join(', ')}), a ${r.dryRun ? 'ten plan czyści' : 'ten przebieg wyczyścił'} dane, które mówią, czyje one są (${cleared.table}: ${cleared.columns.join(', ')}). ` +
       `${r.dryRun ? `Jeśli zapis musi mówić, kogo dotyczy (np. dokumentacja medyczna), nie wykonuj tego planu i dopisz: tables: { ${cleared.table}: { keep: [{ column: ${first ?? cleared.columns[0] ?? ''}, reason: 'dlaczego' }] } }` : 'Zapisz w sprawie, dlaczego to dopuszczalne'}.\n`,
@@ -814,6 +833,7 @@ function printDelete(r: DeleteResult, io: Io): void {
     io.stdout(
       `  bez zmian  ${u.table}${u.columns?.length ? ` (${u.columns.join(', ')})` : ''}: ${untouchedPl(u, person)}${u.parent !== undefined ? ` ${u.parent}` : ''}\n${NO_LINK.has(u.reason) ? ruleWithoutLinkPl(u.table, u.columns) : ''}`,
     );
+  printAside(r, io);
   printLosesPerson(r, io);
   printMaybeHers(r.uncovered, io);
   if (r.unrelated?.length)
@@ -1069,6 +1089,7 @@ function printExportPlan(r: ExportResult, io: Io): void {
   for (const t of r.tables) io.stdout(`  ${pad(t.table, w)}  ${rowsPl(t.rows)}\n`);
   printNotes(r.notes, io);
   printBlind(r.uncovered, io);
+  printAside(r, io);
   for (const u of (r.uncovered ?? []).filter((x) => x.grant === undefined && !besideSqlite(x)))
     io.stdout(
       `  ${u.table}: ${

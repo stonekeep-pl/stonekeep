@@ -97,8 +97,15 @@ export async function withoutUnclearKeys(
   const foreignKeys: Catalog['foreignKeys'] = [];
   for (const fk of catalog.foreignKeys) {
     const { owner, decided } = config.tables[fk.table] ?? {};
-    const byHand = owner?.includes(keyName(fk)) === true && decided?.owner === undefined;
     const column = fk.columns.at(-1) ?? '';
+    const beside = kindColumn(catalog.tables.get(fk.table)?.columns ?? [], column);
+    // `owner` by hand says that the column of kinds means something else. Where one of the kinds is called like
+    // the table of people it means just that, and the key would take the rows of a tool with the same number.
+    const byHand =
+      owner?.includes(keyName(fk)) === true &&
+      decided?.owner === undefined &&
+      (beside === undefined ||
+        (await kindsOfPerson(client, catalog, fk.table, beside, fk.refTable)) === undefined);
     const kind =
       fk.source === 'config' && !byHand
         ? await otherKinds(client, catalog, fk.table, column, fk.refTable)

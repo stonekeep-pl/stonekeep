@@ -5,7 +5,7 @@
  */
 import type pg from 'pg';
 import { normalizeName } from '../normalize.js';
-import type { Catalog, ColumnInfo } from './catalog.js';
+import type { Catalog, ColumnInfo, ForeignKeyInfo } from './catalog.js';
 import { countsThings, isFlag, isSmall } from './chance.js';
 import { canHoldValue, isFile, valueKind } from './coltypes.js';
 import type { ConnectorConfig } from './config.js';
@@ -132,6 +132,10 @@ function nameOf(catalog: Catalog, person: string, at = ''): string[] {
   ];
 }
 
+/** A link of the config to the person that, says the config as well, makes no row hers. */
+const isAside = (catalog: Catalog, config: ConnectorConfig, fk: ForeignKeyInfo): boolean =>
+  fk.source === 'config' && fk.refTable === config.subject.table && !isOwner(catalog, config, fk);
+
 /**
  * Rows that a key gives to her over any number of tables, beside those of the plan: an invoice under an order
  * that a rule keeps is reached by no step, and it is hers all the same. Also rows that only name her by a key,
@@ -154,6 +158,8 @@ async function hersByKeys(
       const above = ways.get(fk.refTable);
       if (above === undefined || fk.table === person || !catalog.tables.has(fk.table)) continue;
       const direct = fk.refTable === person;
+      // `owner: []` beside a key that only the config knows: nothing says these rows anywhere else.
+      if (direct && isAside(catalog, config, fk)) continue;
       // A row with a key of its own to a person is hers by that key, not by a list it stands in.
       if (!direct && personKeys(catalog, person, fk.table).length > 0) continue;
       const params: unknown[] = [subject];
@@ -466,6 +472,8 @@ export async function guessedColumns(
   pii: ReadonlyMap<string, readonly PiiColumn[]>,
   /** The moment the whole search of this run ends. */
   end: number = Date.now() + config.connection.searchTimeoutMs,
+  /** `table column` of the links that this run empties itself. */
+  cut: ReadonlySet<string> = new Set(),
 ): Promise<Guesses> {
   const person = config.subject.table;
   const named = namesPersonOf(person);
@@ -881,11 +889,22 @@ export async function guessedColumns(
       const she = which?.these ? ` AND ${sql.anyOf(sql.asText(q(kind)), params.length)}` : '';
       aside.look.push({ name: column, sql: `((${hers})${she})` });
     }
+    // Her address in a column that the config links to her and puts aside in one breath (`owner: []`).
+    for (const fk of catalog.foreignKeys) {
+      if (aside === undefined || fk.table !== table || !isAside(catalog, config, fk)) continue;
+      if (fk.columns.some((c) => cut.has(`${table} ${c}`))) continue;
+      params.push(subject);
+      const she = `${q(config.subject.key)} = $${params.length}`;
+      const linked = linkedTo(fk, qt(catalog.schema, person), she);
+      for (const name of fk.columns) aside.look.push({ name, sql: `(${linked})` });
+    }
     const asked = kinds.filter((k) => k.look.length > 0);
     if (asked.length === 0) continue;
-    // Not her own rows, and not those a value or a number of hers names already.
+    // Not her own rows, and not those a value or a number of hers names already. A key is compared by nobody there.
+    const keyed = (c: string): boolean =>
+      catalog.foreignKeys.some((fk) => fk.table === table && fk.columns.includes(c));
     const named = info.columns.flatMap((c) => [
-      ...(isLongText(c) ? [isHers(table, c.name, params)] : []),
+      ...(isLongText(c) && !keyed(c.name) ? [isHers(table, c.name, params)] : []),
       ...[table === person ? undefined : weakAt(table, c.name, params)].filter(
         (x) => x !== undefined,
       ),

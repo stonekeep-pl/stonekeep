@@ -38,7 +38,7 @@ import type { PlannedStep } from './statements.js';
 import { keysWithoutLink, settledUnrelated } from './unclear-rows.js';
 import { noGuesses, type Guesses } from './unnamed.js';
 import { hisByGuess, hisOwn, nobodysOwn } from './walls.js';
-import type { DeleteMode, DeleteOptions, DeleteResult, UncoveredTable } from './types.js';
+import type { DeleteOptions, DeleteResult, UncoveredTable } from './types.js';
 
 export interface HersHere {
   table: string;
@@ -934,9 +934,7 @@ export async function lookInPlaces(
     // Her number, but perhaps not her: "hers" would be said about the rows of somebody else too.
     const kinds = new Map<string, string>();
     for (const { column } of found) {
-      const kind = keys.includes(column)
-        ? await otherKinds(client, catalog, table, column, person)
-        : undefined;
+      const kind = await otherKinds(client, catalog, table, column, person);
       if (kind !== undefined) kinds.set(column, kind);
     }
     // A link fits only a column that holds nothing but her number, in the type of that number.
@@ -1033,7 +1031,7 @@ export async function lookInPlaces(
     for (const l of left) if (!kept) l.rows = l.rows.filter((x) => !mine.has(x));
     left = left.filter((l) => l.rows.length > 0);
     const record = recordKind(catalog, person, table);
-    const links = left.map((l) => l.column).filter(fits);
+    const links = left.map((l) => l.column).filter((c) => !kinds.has(c) && fits(c));
     if (left.length > 0) {
       const these = new Set(left.flatMap((l) => l.rows));
       noted(seen.open, table, these);
@@ -1152,7 +1150,21 @@ export async function lookInPlaces(
         // Said when it is not true for all of them.
         ...(links.length > 0 && links.length < left.length ? { links } : {}),
         columns: left.map((l) => l.column),
-        ...(kinds.size > 0 ? { kinds: [...new Set(kinds.values())] } : {}),
+        ...(kinds.size > 0
+          ? {
+              kinds: [...new Set(kinds.values())],
+              ...(await kindRowsOf(
+                client,
+                catalog,
+                ids,
+                table,
+                left.flatMap((l) => {
+                  const kind = kinds.get(l.column);
+                  return kind === undefined ? [] : [{ kind, rows: l.rows }];
+                }),
+              )),
+            }
+          : {}),
         ...(left.some((l) => riddles.includes(l.column))
           ? { guess: left.map((l) => l.column).filter((c) => riddles.includes(c)) }
           : {}),
@@ -1454,13 +1466,42 @@ export function placeInto(
   }
 }
 
-/** Rows a person called hers. An anonymization leaves them open: nobody planned their columns. */
-export function placeSteps(
+/** The kinds of these rows and how many each has: names of things, never a longer text. */
+async function kindRowsOf(
+  client: pg.Client,
+  catalog: Catalog,
   ids: RowIds,
-  mode: DeleteMode,
-  hers: readonly HersHere[],
-): PlannedStep[] {
-  if (mode !== 'delete') return [];
+  table: string,
+  /** The rows found in each column, with the column that says their kind. */
+  found: readonly { kind: string; rows: readonly RowId[] }[],
+): Promise<{ kindRows?: NonNullable<UncoveredTable['kindRows']> }> {
+  const kindRows: NonNullable<UncoveredTable['kindRows']> = [];
+  for (const { kind, rows } of found) {
+    const params: unknown[] = [];
+    const r = await client.query<{ v: string | null; n: string }>(
+      `SELECT ${sqlOf(catalog).text(q(kind))} AS v, count(*)::text AS n FROM ${qt(catalog.schema, table)} WHERE ${ids.among(table, rows, params)} GROUP BY 1`,
+      params,
+    );
+    kindRows.push(
+      ...r.rows
+        .filter((x) => x.v !== null && /^[\p{L}_][\p{L}\p{N}_\\/.:-]{0,79}$/u.test(x.v))
+        .map((x) => ({
+          ...(found.length > 1 ? { by: kind } : {}),
+          kind: x.v ?? '',
+          rows: Number(x.n),
+        }))
+        .sort((a, b) => (a.kind < b.kind ? -1 : 1))
+        .slice(0, 12),
+    );
+  }
+  return kindRows.length > 0 ? { kindRows } : {};
+}
+
+/**
+ * Rows a person called hers. An anonymization deletes them as well: it clears the address that found them, and no
+ * later run would.
+ */
+export function placeSteps(ids: RowIds, hers: readonly HersHere[]): PlannedStep[] {
   return hers.map(({ table, rows }): PlannedStep => {
     const params: unknown[] = [];
     const among = ids.among(table, rows, params);

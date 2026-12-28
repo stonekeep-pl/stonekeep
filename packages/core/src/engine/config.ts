@@ -465,7 +465,10 @@ export type ConfigDecision =
   /** Nobody can look into this column, and a person says that it holds nobody's data. */
   | { table: string; notSearched: { column: string; reason: string; on?: string; by?: string } }
   /** This column never holds the number of a person. */
-  | { table: string; notPerson: { column: string; reason: string } };
+  | { table: string; notPerson: { column: string; reason: string } }
+  /** What an anonymization leaves of the person, because kept records need it, or clears all the same. */
+  | { table: string; keep: readonly { column: string; reason: string }[] }
+  | { table: string; anonymize: readonly string[] };
 
 /** The text of a config with the answers written in. Comments and the order of keys stay. */
 export function withDecisions(yamlText: string, decisions: readonly ConfigDecision[]): string {
@@ -537,6 +540,13 @@ export function withDecisions(yamlText: string, decisions: readonly ConfigDecisi
     } else if ('notPerson' in d) {
       if (doc.hasIn(at('notPerson'))) doc.addIn(at('notPerson'), doc.createNode(d.notPerson));
       else doc.setIn(at('notPerson'), doc.createNode([d.notPerson]));
+    } else if ('keep' in d) {
+      if (!isSeq(doc.getIn(at('keep'), true))) doc.setIn(at('keep'), doc.createNode([]));
+      for (const one of d.keep) doc.addIn(at('keep'), doc.createNode(one));
+    } else if ('anonymize' in d) {
+      if (!isSeq(doc.getIn(at('anonymize'), true)))
+        doc.setIn(at('anonymize'), doc.createNode([], { flow: true }));
+      for (const one of d.anonymize) doc.addIn(at('anonymize'), one);
     } else if (doc.hasIn(at('foreignKeys'))) doc.addIn(at('foreignKeys'), doc.createNode(d.link));
     else doc.setIn(at('foreignKeys'), doc.createNode([d.link]));
   }

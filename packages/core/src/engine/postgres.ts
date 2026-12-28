@@ -18,7 +18,7 @@ import { emptyTable, type ConnectorConfig } from './config.js';
 import { sqlOf, type Dialect } from './dialect.js';
 import { hisByGuess } from './walls.js';
 import { herKeys, holdsKey, keysFor } from './her-keys.js';
-import { buildScopes, childrenFirst, pointsAt, type Scope } from './graph.js';
+import { buildScopes, childrenFirst, pointsAt, type Scope, isOwner } from './graph.js';
 import { personKeys } from './key-names.js';
 import { withoutUnclearKeys } from './kinds.js';
 import { andBelow, holdsPeople, listsToName, usedLists } from './others.js';
@@ -37,6 +37,8 @@ import { buildStatements, type PlannedStep, type Statements } from './statements
 import { isMissing, schemaChanged, schemaMark, schemaText } from './schema-mark.js';
 import { largeObjectsOf, onlyHersGone, type LargeObjects } from './large-objects.js';
 import { objectColumns } from './object-places.js';
+import type { LookedAt } from './account.js';
+import { contactsOf } from './own-values.js';
 import { Rehearsed, lookEverywhere, takeOver, type Looked, type ToLook } from './looking.js';
 import { shortly } from './short-reads.js';
 import { publications, replicationSlots } from './replication.js';
@@ -166,13 +168,113 @@ const textColumns = (catalog: Catalog, table: string): string[] =>
     .filter((c) => !NO_TEXT.test(c.udtName) && !isLink(catalog, table, c.name))
     .map((c) => c.name);
 
+const notSearched = (t: LookedAt): LookedAt => ({
+  ...t,
+  columns: t.columns.map((c) => (c.state === 'searched' ? { ...c, state: 'open' as const } : c)),
+});
+
+/** What the config puts aside for good, by the name of the table. */
+const putAsideOf = (config: ConnectorConfig): NonNullable<DeleteResult['putAside']> =>
+  Object.entries(config.tables)
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .flatMap(([table, t]) => [
+      ...(t.owner?.length === 0 ? [{ table, by: 'owner' as const }] : []),
+      ...t.notPerson.map((n) => ({
+        table,
+        by: 'notPerson' as const,
+        column: n.column,
+        reason: n.reason,
+      })),
+    ]);
+
+/** Rules for what says who somebody is. */
+const WHO = /(?:^|-)(?:person-name|government-id|person-number)$/;
+/**
+ * Records that a rule keeps, still linked to the person after this anonymization, and her name about to go.
+ * Whoever has written one of these columns under `keep` or `anonymize` has thought about it.
+ */
+function recordPerson(
+  catalog: Catalog,
+  config: ConnectorConfig,
+  rows: RowPlan,
+  steps: readonly PlannedStep[],
+  pii: ReadonlyMap<string, readonly PiiColumn[]>,
+): Decision[] {
+  const { table: person } = config.subject;
+  const step = steps.find((s) => s.table === person && s.action === 'anonymize');
+  if (step === undefined || step.rows.length === 0) return [];
+  const who = (pii.get(person) ?? []).filter((p) => WHO.test(p.rule)).map((p) => p.column);
+  const columns = step.columns.filter((c) => who.includes(c));
+  const settings = config.tables[person];
+  if (columns.length === 0 || settings?.keep.some((k) => who.includes(k.column)) === true)
+    return [];
+  if (settings?.anonymize.some((c) => who.includes(c)) === true) return [];
+  const cut = new Set(rows.cuts.map((c) => c.fk));
+  const leads = (table: string, seen: readonly string[]): boolean =>
+    catalog.foreignKeys.some(
+      (fk) =>
+        fk.table === table &&
+        !cut.has(fk) &&
+        isOwner(catalog, config, fk) &&
+        (fk.refTable === person ||
+          (!seen.includes(fk.refTable) &&
+            (rows.own.get(fk.refTable)?.size ?? 0) > 0 &&
+            leads(fk.refTable, [...seen, table]))),
+    );
+  const records = [...rows.own]
+    .filter(([t, list]) => t !== person && list.size > 0 && config.tables[t]?.retain !== undefined)
+    .map(([t]) => t)
+    .filter((t) => leads(t, []))
+    .sort();
+  return records.length === 0
+    ? []
+    : [{ kind: 'record_person', table: person, columns, records, rows: step.rows.length }];
+}
+
+/** Every column of the place holds her key, which an anonymization leaves. Unsure is no. */
+const foundByKey = (u: UncoveredTable, key: string): boolean =>
+  (u.values?.length ?? 0) === 0 &&
+  u.by?.from.some((c) => c !== key) !== true &&
+  (u.columns ?? []).every(
+    (c) => (u.match === key && u.links?.includes(c) !== false) || u.guess?.includes(c) === true,
+  );
+
+/**
+ * Places found by a value that this anonymization clears, and nobody has said whose the rows are. Her key stays,
+ * so what was found by the key alone can be found again.
+ */
+const lostPlaces = (
+  open: readonly UncoveredTable[],
+  steps: readonly { table: string; action: string; rows: readonly unknown[] }[],
+  person: string,
+  key: string,
+): Decision[] =>
+  steps.some((s) => s.table === person && s.action === 'anonymize' && s.rows.length > 0)
+    ? open.flatMap((u): Decision[] =>
+        (u.reason === 'looks_linked' || u.reason === 'not_linked') &&
+        (u.rows ?? 0) > 0 &&
+        // Held by rows of others, or with several kinds of things: the report names it, and no answer helps.
+        !u.heldBelow &&
+        !u.kinds?.length &&
+        // Nobody can say whose it is, or it is the row of another person: no honest answer, so nothing waits for one.
+        !u.sharedKey &&
+        !u.people &&
+        // Below a row of hers: her key leads there, before and after.
+        u.nobody === undefined &&
+        !foundByKey(u, key)
+          ? [{ kind: 'place', table: u.table, columns: [...(u.columns ?? [])], rows: u.rows ?? 0 }]
+          : [],
+      )
+    : [];
+
 /** Rows that were changed or deleted, each once. A record that stays as it was is in its step and not in here. */
 const changedRows = (
-  steps: readonly { table: string; sql?: string; rows: readonly RowId[] }[],
+  steps: readonly Pick<PlannedStep, 'table' | 'sql' | 'rows' | 'written'>[],
 ): number => {
   const rows = new Map<string, Set<RowId>>();
   for (const s of steps)
-    if (s.sql !== undefined) rows.set(s.table, new Set([...(rows.get(s.table) ?? []), ...s.rows]));
+    if (s.sql !== undefined)
+      rows.set(s.table, new Set([...(rows.get(s.table) ?? []), ...(s.written ?? s.rows)]));
   return [...rows.values()].reduce((n, r) => n + r.size, 0);
 };
 
@@ -1137,7 +1239,9 @@ export class PostgresConnector implements Connector {
     const { notFound = [], judged = [], looked = [], shopWide = [] } = plan ?? {};
     const { byChance = [], lists = [], empty = [] } = plan ?? {};
     const missing = uncovered.filter((u) => u.settled !== true);
-    const complete = decisions.length === 0 && missing.length === 0;
+    const her = plan?.her ?? { cleared: false, lacks: [] };
+    const complete = decisions.length === 0 && missing.length === 0 && !her.cleared;
+    const aside = putAsideOf(this.config);
     const databases = this.searchedDatabases?.() ?? [];
     const result: ExportResult = {
       operation: 'export',
@@ -1153,6 +1257,9 @@ export class PostgresConnector implements Connector {
       ...(judged.length > 0 ? { judged } : {}),
       ...(looked.length > 0 ? { looked } : {}),
       ...(shopWide.length > 0 ? { shopWide } : {}),
+      ...(aside.length > 0 ? { putAside: aside } : {}),
+      ...(her.cleared ? { clearedBefore: true as const } : {}),
+      ...(!her.cleared && her.lacks.length > 0 ? { lacks: her.lacks } : {}),
       ...(byChance.length > 0 ? { byChance } : {}),
       ...(lists.length > 0 ? { lists } : {}),
       ...(empty.length > 0 ? { empty } : {}),
@@ -1237,7 +1344,14 @@ export class PostgresConnector implements Connector {
         order,
         (table) => holdsPeople(catalog, config, table, byTable),
         byTable,
-        new Set(saidHers.keys()),
+        // Where a rule keeps a record it takes her number out, so an invoice below her order names nobody after the
+        // first cleaning. A second one deletes nothing of it and asks nothing.
+        new Set([
+          ...saidHers.keys(),
+          ...(mode === 'anonymize'
+            ? Object.keys(config.tables).filter((t) => config.tables[t]?.retain !== undefined)
+            : []),
+        ]),
         unread,
       );
     const rows = await replan(config);
@@ -1428,7 +1542,7 @@ export class PostgresConnector implements Connector {
     const dryRun = options.dryRun ?? true;
     return this.withClient(mode, rawTypes, async (client) => {
       const begin = dryRun ? READ_ONLY : 'BEGIN ISOLATION LEVEL READ COMMITTED';
-      const { table: subjectTable } = this.config.subject;
+      const { table: subjectTable, key: subjectKey } = this.config.subject;
       const { schema } = this.config.connection;
       const sideEffects: ScopeFinding[] = [];
       let refusals: ScopeFinding[] = [];
@@ -1569,6 +1683,7 @@ export class PostgresConnector implements Connector {
           answers: options.places ?? [],
           forCopy: false,
           own: rows.own,
+          cut: new Set(rows.cuts.flatMap(({ fk }) => fk.columns.map((c) => `${fk.table} ${c}`))),
           known: new Map(
             [...catalog.tables.keys()].flatMap((t) =>
               rows.own.has(t) || personKeys(catalog, subjectTable, t).length > 0
@@ -1578,6 +1693,8 @@ export class PostgresConnector implements Connector {
           ),
         };
         if (rehearsing) throw new Rehearsed(what);
+        const her = await contactsOf(client, catalog, config, subject, what.byTable);
+        const aside = putAsideOf(config);
         const looked = await takeOver(client, what, before);
         const places = { ...looked.places, open: [...looked.places.open] };
         uncovered = places.open;
@@ -1588,7 +1705,8 @@ export class PostgresConnector implements Connector {
           ids,
           places.hers,
           rows.own,
-          going,
+          // An anonymization deletes no row of the plan, so every one of them still needs what it points at.
+          mode === 'delete' ? going : new Map<string, RowId[]>(),
           subject,
           [...this.piiByTable(catalog).byTable.values()].flat(),
           unread,
@@ -1640,20 +1758,6 @@ export class PostgresConnector implements Connector {
             ...(mine.guessed.has(table) ? { guessed: mine.guessed.get(table) ?? [] } : {}),
           });
         }
-        // `placeSteps` plans nothing for them in an anonymization: a row of hers that stays keeps the
-        // request open.
-        if (mode !== 'delete')
-          for (const { table, rows: list } of mine.go)
-            uncovered.push({
-              table,
-              reason: 'looks_linked',
-              rows: list.length,
-              columns: what.answers
-                .filter((a) => a.table === table && a.answer === 'hers')
-                .map((a) => a.column),
-              heldBelow: true,
-              notCleared: true,
-            });
         const policy = options.retention?.policy;
         decisions = [
           ...(await askOwnership(
@@ -1664,6 +1768,30 @@ export class PostgresConnector implements Connector {
             subject,
             mode === 'delete' ? policy : undefined,
           )),
+          ...(mode === 'anonymize'
+            ? [
+                ...askRetention(
+                  catalog,
+                  config,
+                  { ...rows, stay: new Map() },
+                  policy,
+                  mine.go.map((p) => ({ table: p.table, rows: p.rows.length })),
+                ),
+                // Cleared before: there is nothing left to lose, and a stand-in is equal to nobody's value.
+                ...(her.cleared
+                  ? []
+                  : [
+                      ...lostPlaces(places.open, steps, subjectTable, subjectKey),
+                      ...recordPerson(
+                        catalog,
+                        config,
+                        rows,
+                        steps,
+                        this.piiByTable(catalog).byTable,
+                      ),
+                    ]),
+              ]
+            : []),
           ...(mode === 'delete'
             ? askRetention(catalog, config, rows, policy, [
                 ...mine.go.map((p) => ({ table: p.table, rows: p.rows.length })),
@@ -1706,8 +1834,8 @@ export class PostgresConnector implements Connector {
           });
         }
         // The links of a circle are emptied before anything of it is deleted.
-        if (mode === 'delete') steps.unshift(...mine.cuts.map((c) => emptyStep(ids, c)));
-        placeInto(steps, [...emptied, ...placeSteps(ids, mode, mine.go)], catalog);
+        steps.unshift(...mine.cuts.map((c) => emptyStep(ids, c)));
+        placeInto(steps, [...emptied, ...placeSteps(ids, mine.go)], catalog);
         const gone = new Map([...going].map(([t, list]) => [t, new Set(list)]));
         for (const p of mine.go)
           gone.set(p.table, new Set([...(gone.get(p.table) ?? []), ...p.rows]));
@@ -1814,6 +1942,8 @@ export class PostgresConnector implements Connector {
           decisions = [];
           if (!dryRun) throw scopeRefused(refusals);
         }
+        // A refusal comes first: whose the rows of a place are changes nothing about it.
+        if (refusals.length > 0) decisions = decisions.filter((d) => d.kind !== 'place');
         if (!dryRun && decisions.length > 0) throw decisionNeeded(decisions);
         // A run that waits for an answer keeps her rows, so nothing has looked at what needs them from
         // another schema: that refusal comes only once they go. Such tables are named now, by their key
@@ -1957,9 +2087,14 @@ export class PostgresConnector implements Connector {
                 })),
               }
             : {}),
-          ...(places.notFound.length > 0 ? { notFound: places.notFound } : {}),
+          // "She is not here" is no answer of a run that had nothing to look for.
+          ...(places.notFound.length > 0 && !her.cleared ? { notFound: places.notFound } : {}),
           ...(judged.length > 0 ? { judged } : {}),
-          looked: looked.looked,
+          // Her address, phone and name are gone since an earlier run: nothing was looked for, whatever was read.
+          looked: her.cleared ? looked.looked.map(notSearched) : looked.looked,
+          ...(her.cleared ? { clearedBefore: true as const } : {}),
+          ...(!her.cleared && her.lacks.length > 0 ? { lacks: her.lacks } : {}),
+          ...(aside.length > 0 ? { putAside: aside } : {}),
           searchedAt: looked.at,
           ...(unseen.trusted.length > 0 ? { trusted: unseen.trusted } : {}),
           ...(looked.guesses.shared.length > 0 ? { shopWide: looked.guesses.shared } : {}),
@@ -2064,7 +2199,8 @@ export class PostgresConnector implements Connector {
         if (!dryRun && (await this.schemaMark(client)) !== mark) throw schemaChanged();
         if (!dryRun && reachesOut) await letTriggersReachThem(client);
         for (const step of steps) {
-          const planned = step.rows.length;
+          // Of a kept record only the rows that lose a link or a value are written.
+          const planned = (step.written ?? step.rows).length;
           let changed = planned;
           let remaining: number | undefined;
           if (!dryRun) {
@@ -2095,8 +2231,11 @@ export class PostgresConnector implements Connector {
           const report: StepReport = {
             table: step.table,
             action: step.action,
-            rows: changed,
+            rows: step.written ? step.rows.length : changed,
             columns: step.columns,
+            ...(step.written && step.written.length < step.rows.length
+              ? { changed: step.written.length }
+              : {}),
           };
           if (step.reason !== undefined) report.reason = step.reason;
           if (remaining !== undefined) report.remaining = remaining;

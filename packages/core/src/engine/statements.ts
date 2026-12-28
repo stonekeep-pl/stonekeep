@@ -16,6 +16,8 @@ export interface PlannedStep {
   columns: string[];
   reason?: string;
   rows: RowId[];
+  /** Of a kept record: the rows that `sql` really writes. Missing: all of `rows`. */
+  written?: RowId[];
   /** Missing when the step changes nothing: a retained record whose link has to stay. */
   sql?: string;
   params: unknown[];
@@ -161,7 +163,9 @@ export function buildStatements(input: {
         (fk) => fk.table === table && scopes.has(fk.refTable) && !settings[fk.refTable]?.retain,
       )
       .flatMap((fk) => fk.columns);
-    const cut = new Set(changes.map((c) => c.column));
+    const cut = new Set(changes.filter((c) => c.rows.size > 0).map((c) => c.column));
+    // Seven receipts of a card that stays were once written "as they were", and counted as changed.
+    const written = anonymize.length > 0 ? own : new Set(changes.flatMap((c) => [...c.rows]));
     steps.push({
       table,
       action: 'retain',
@@ -173,12 +177,13 @@ export function buildStatements(input: {
       ],
       reason: retain.reason,
       rows: [...own],
+      written: [...written],
       ...updateStep(
         catalog,
         plan,
         table,
         changes.filter((c) => c.rows.size > 0),
-        own,
+        written,
         anonymize,
       ),
     });

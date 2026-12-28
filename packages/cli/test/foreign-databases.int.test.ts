@@ -48,6 +48,8 @@ const PATIENTS = `CREATE TABLE pacjenci (id int PRIMARY KEY, imie text, nazwisko
 const RECORDS = `CREATE TABLE dokumentacja (id int PRIMARY KEY, pacjent_id int NOT NULL REFERENCES pacjenci (id), tresc text);
   INSERT INTO dokumentacja VALUES (9, 21, 'ćwiczenia');`;
 const KEEP = "dokumentacja: { retain: { reason: 'Dokumentacja medyczna' } }";
+/** Somebody has decided that the name goes as well; without it a cleaning asks first. */
+const CLEAR = 'pacjenci: { anonymize: [imie, nazwisko] }';
 
 it('before the person of a kept record is cleared, the plan says that the record loses her', async () => {
   await sql(url, PATIENTS + RECORDS);
@@ -95,7 +97,7 @@ it('a copy that a trigger made in this very run is never "brak danych"', async (
      CREATE TRIGGER zapisz AFTER UPDATE OR DELETE ON pacjenci FOR EACH ROW EXECUTE FUNCTION zapisz();`,
   );
   config(
-    `tables:\n  ${KEEP}\n  historia_pacjentow: { owner: pacjent_id, foreignKeys: [{ column: pacjent_id, references: pacjenci.id }] }\n` +
+    `tables:\n  ${KEEP}\n  ${CLEAR}\n  historia_pacjentow: { owner: pacjent_id, foreignKeys: [{ column: pacjent_id, references: pacjenci.id }] }\n` +
       "retentionApprovals: [{ connector: postgres, resource: 'trigger-table:historia_pacjentow', reference: proba, approvedBy: rola, approvedOn: '2026-12-01' }]\n",
   );
   const done = await carryOut('--mode', 'anonymize');
@@ -129,7 +131,7 @@ it('only rows that were changed are counted, each once', async () => {
     `${PATIENTS} ${RECORDS} INSERT INTO dokumentacja VALUES (10, 21, 'x'), (11, 21, 'y');
      CREATE TABLE sms (id int PRIMARY KEY, pacjent_id int REFERENCES pacjenci (id)); INSERT INTO sms VALUES (1, 21);`,
   );
-  config(`tables:\n  ${KEEP}\n`);
+  config(`tables:\n  ${KEEP}\n  ${CLEAR}\n`);
   // Three records and her own row stay as they are; one SMS goes.
   expect((await carryOut()).out).toContain('Gotowe: w jednej transakcji zmieniono 1 wiersz.');
   // Now only her own row is cleared.

@@ -48,6 +48,8 @@ export interface ToLook {
   /** Rows whose owner is clear, also in tables where none is hers. */
   known: Rows;
   forCopy: boolean;
+  /** `table column` of the links that this run empties itself. */
+  cut?: ReadonlySet<string>;
 }
 
 export interface Looked {
@@ -226,6 +228,7 @@ export async function lookEverywhere(
     w.subject,
     w.byTable,
     end,
+    w.cut,
   );
   const places = await placesOf(client, w, guesses, end);
   const far = await searchElsewhere(
