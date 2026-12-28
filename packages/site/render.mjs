@@ -117,7 +117,8 @@ export function template(root, page) {
     return raportPrzykladowy(
       JSON.parse(readFileSync(join(root, 'przyklad', 'raport', 'raport-dla-klienta.json'), 'utf8')),
       kontrola(
-        readFileSync(join(root, 'index.html'), 'utf8'),
+        // the four fields of the check: they stood on the home page until variant B
+        readFileSync(join(root, 'strony', 'kontrola-pola.html'), 'utf8'),
         JSON.parse(readFileSync(join(root, 'dol', 'dane', 'sciezka-pola.json'), 'utf8')),
       ),
     );
@@ -189,6 +190,9 @@ export function render(html, cfg) {
       present(get(cfg, key)) ? '' : body,
     );
   } while (html !== prev);
+  // {{h1}}: the heading of the page itself, for its title and the preview of a link, so that it is written only once
+  const h1 = text(html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1] ?? '');
+  html = html.replaceAll('{{h1}}', () => esc(h1.charAt(0).toLowerCase() + h1.slice(1)));
   html = spojniki(html);
   if (html.includes('<!--jsonld-->')) html = html.replace('<!--jsonld-->', jsonLd(html, cfg));
   // {{raw:key}}: for use inside a JSON string in the page (quotes and < escaped, no HTML escaping)
@@ -234,7 +238,7 @@ export function validate(cfg) {
   if (!present(cfg.links?.github))
     warnings.push('links.github is empty: the free-start section has no repository link');
   if (!present(cfg.founder?.name))
-    warnings.push('founder.name is empty: the "Kto za tym stoi" section is hidden');
+    warnings.push('founder.name is empty: "Kto za tym stoi" does not name a person');
   if (present(cfg.demoEndpoint) && !present(cfg.privacy?.forms))
     warnings.push('privacy.forms is empty: name the form backend in the privacy policy');
   if (!present(cfg.privacy?.hosting))

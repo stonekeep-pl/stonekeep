@@ -68,7 +68,7 @@ window.STONEKEEP_SITE = {
     // How long the hosting provider keeps the IP addresses of visitors in server logs. REQUIRED for a release:
     // look it up in the settings of the hosting (e.g. the access logs of CloudFront). A number of days,
     // or 0 when no access logs are kept. null = not looked up yet; the build refuses it. Never guess a number.
-    hostingLogDays: null,
-    updated: '2026-12-17', // date shown on the policy; set it to the day of the release and whenever the policy changes
+    hostingLogDays: 0, // CloudFront of stonekeep.pl: standard, real-time and delivered logs are all off (read 2026-12-28)
+    updated: '2026-12-28', // date shown on the policy; set it to the day of the release and whenever the policy changes
   },
 };
