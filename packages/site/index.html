@@ -239,10 +239,10 @@
             </thead>
             <tbody>
               <tr><th scope="row">users<span>klienci</span></th><td>2 · bogdan.sosna@poczta.example · Bogdan Sosna · … · manager_id:&nbsp;<b>1</b></td><td>2 · bogdan.sosna@poczta.example · Bogdan Sosna · … · manager_id:&nbsp;<b>puste</b></td></tr>
-              <tr><th scope="row">invoices<span>faktury</span></th><td>100 · <b>1</b> · <b>10</b> · Anna Kalina · <b>anna.kalina@poczta.example</b> · 2500 · 2024-04-01</td><td>100 · <b>puste</b> · <b>puste</b> · Anna Kalina · <b>puste</b> · 2500 · 2024-04-01</td></tr>
+              <tr><th scope="row">invoices<span>faktury</span></th><td>100 · <b>1</b> · <b>10</b> · Anna Kalina · <b>anna.kalina@poczta.example</b> · 2500 · <span class="data">2024-04-01</span></td><td>100 · <b>puste</b> · <b>puste</b> · Anna Kalina · <b>puste</b> · 2500 · <span class="data">2024-04-01</span></td></tr>
             </tbody>
           </table>
-          <p class="mala pod">Bogdan zostaje, zniknął tylko numer Anny. Faktura zostaje z nazwiskiem, bez jej numeru i e-maila.</p>
+          <p class="mala pod">Bogdan zostaje, zniknął tylko numer Anny. Faktura zostaje z nazwiskiem, bez numeru Anny, numeru zamówienia i e-maila.</p>
           <details class="rozwijane">
             <summary>Wszystkie 13 różnic, wiersz po wierszu</summary>
           <table class="t zapis" id="roznice">
@@ -258,8 +258,8 @@
               <tr><th scope="rowgroup" rowspan="1">addresses<span>adresy</span></th><td>1 · 1 · ul. Lipowa 7 · 00-000 · Lipowo</td><td class="usu">usunięto</td></tr>
             </tbody>
             <tbody>
-              <tr><th scope="rowgroup" rowspan="2">orders<span>zamówienia</span></th><td>10 · 1 · 2500 · 2024-04-01 14:00:00+02</td><td class="usu">usunięto</td></tr>
-              <tr><td>11 · 1 · 1200 · 2024-04-02 14:00:00+02</td><td class="usu">usunięto</td></tr>
+              <tr><th scope="rowgroup" rowspan="2">orders<span>zamówienia</span></th><td>10 · 1 · 2500 · <span class="data">2024-04-01</span> 14:00:00+02</td><td class="usu">usunięto</td></tr>
+              <tr><td>11 · 1 · 1200 · <span class="data">2024-04-02</span> 14:00:00+02</td><td class="usu">usunięto</td></tr>
             </tbody>
             <tbody>
               <tr><th scope="rowgroup" rowspan="3">order_items<span>pozycje zamówień</span></th><td>1 · 10 · HER-01 · 2</td><td class="usu">usunięto</td></tr>
@@ -267,15 +267,15 @@
               <tr><td>3 · 11 · HER-01 · 1</td><td class="usu">usunięto</td></tr>
             </tbody>
             <tbody>
-              <tr><th scope="rowgroup" rowspan="2">login_events<span>logowania</span></th><td>1 · anna.kalina@poczta.example · 198.51.100.23 · 2024-05-01 10:00:00+02</td><td class="usu">usunięto</td></tr>
-              <tr><td>2 · anna.kalina@poczta.example · 198.51.100.24 · 2024-05-02 10:00:00+02</td><td class="usu">usunięto</td></tr>
+              <tr><th scope="rowgroup" rowspan="2">login_events<span>logowania</span></th><td>1 · anna.kalina@poczta.example · 198.51.100.23 · <span class="data">2024-05-01</span> 10:00:00+02</td><td class="usu">usunięto</td></tr>
+              <tr><td>2 · anna.kalina@poczta.example · 198.51.100.24 · <span class="data">2024-05-02</span> 10:00:00+02</td><td class="usu">usunięto</td></tr>
             </tbody>
             <tbody>
               <tr><th scope="rowgroup" rowspan="2">support_tickets<span>zgłoszenia</span></th><td>1 · 1 · … +48 000 100 200 w sprawie paczki</td><td class="usu">usunięto</td></tr>
               <tr><td>2 · 1 · Czy kubek jest jeszcze w sklepie?</td><td class="usu">usunięto</td></tr>
             </tbody>
             <tbody>
-              <tr><th scope="rowgroup" rowspan="1">invoices<span>faktury</span></th><td>100 · <b>1</b> · <b>10</b> · Anna Kalina · <b>anna.kalina@poczta.example</b> · 2500 · 2024-04-01</td><td>100 · <b>puste</b> · <b>puste</b> · Anna Kalina · <b>puste</b> · 2500 · 2024-04-01</td></tr>
+              <tr><th scope="rowgroup" rowspan="1">invoices<span>faktury</span></th><td>100 · <b>1</b> · <b>10</b> · Anna Kalina · <b>anna.kalina@poczta.example</b> · 2500 · <span class="data">2024-04-01</span></td><td>100 · <b>puste</b> · <b>puste</b> · Anna Kalina · <b>puste</b> · 2500 · <span class="data">2024-04-01</span></td></tr>
             </tbody>
           </table>
           <p class="mala pod">

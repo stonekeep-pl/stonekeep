@@ -559,6 +559,9 @@ code {
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
+.zapis .data {
+  white-space: nowrap;
+}
 .zapis .usu {
   color: var(--strata);
 }
