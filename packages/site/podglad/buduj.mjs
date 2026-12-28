@@ -8,7 +8,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import { loadConfig, render } from '../render.mjs';
+import { bezWww, loadConfig, render } from '../render.mjs';
 import { css as wspolny, naglowek, stopka } from '../strony/wspolne.mjs';
 import { wycinek } from './wycinek.mjs';
 import { spakuj } from './zasady.mjs';
@@ -284,6 +284,8 @@ export async function strona() {
     ].join('; '),
   };
   return szablon
+    // it stands before the policy below, so the policy needs no word about it; on a disk it does nothing
+    .replace('<head>', () => `<head>${bezWww(konfiguracja.siteUrl)}`)
     .replace(/<(style|script)>\s*(\[\[\w+\]\]);?\s*<\/\1>/g, '<$1>$2</$1>')
     .replace(/\[\[(\w+)\]\]/g, (_, k) => pola[k]);
 }

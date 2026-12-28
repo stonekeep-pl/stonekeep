@@ -209,8 +209,13 @@ describe('the built page', () => {
     );
   });
 
-  it('allows only its own script and style, and no address at all', () => {
-    const html = readFileSync(join(site, 'podglad.html'), 'utf8');
+  it('allows only its own script and style, and no address at all', async () => {
+    // the script that leaves www stands before the policy (www.test.mjs); without it, taken away by its exact text, one script is left
+    const cala = readFileSync(join(site, 'podglad.html'), 'utf8');
+    const www = (await import('../render.mjs')).bezWww('https://stonekeep.pl');
+    assert.equal(cala.split(www).length, 2);
+    assert.ok(cala.indexOf(www) < cala.indexOf('Content-Security-Policy'));
+    const html = cala.replace(www, '');
     const csp = /Content-Security-Policy"\s+content="([^"]+)"/.exec(html)?.[1] ?? '';
     for (const zasada of ["default-src 'none'", "connect-src 'none'", "form-action 'none'"])
       assert.ok(csp.includes(zasada), zasada);

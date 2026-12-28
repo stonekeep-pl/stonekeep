@@ -173,6 +173,18 @@ export function logState(cfg) {
   return 'unknown';
 }
 
+/**
+ * The first thing in <head>: whoever comes by www goes to the address without it, with the same path, query and anchor.
+ * The form endpoint accepts only that origin (form/template.yaml, ALLOWED_ORIGIN): from www every message was refused.
+ * Everywhere else (localhost, a file on a disk) the script does nothing.
+ */
+export function bezWww(siteUrl) {
+  if (!present(siteUrl)) return '';
+  const { hostname, origin } = new URL(siteUrl);
+  if (hostname.startsWith('www.')) return '';
+  return `<script>if(location.hostname==='www.${hostname}')location.replace('${origin}'+location.pathname+location.search+location.hash)</script>`;
+}
+
 export function render(html, cfg) {
   const state = logState(cfg);
   cfg = {
@@ -193,6 +205,7 @@ export function render(html, cfg) {
   // {{h1}}: the heading of the page itself, for its title and the preview of a link, so that it is written only once
   const h1 = text(html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1] ?? '');
   html = html.replaceAll('{{h1}}', () => esc(h1.charAt(0).toLowerCase() + h1.slice(1)));
+  html = html.replace('<head>', () => `<head>${bezWww(cfg.siteUrl)}`);
   html = spojniki(html);
   if (html.includes('<!--jsonld-->')) html = html.replace('<!--jsonld-->', jsonLd(html, cfg));
   // {{raw:key}}: for use inside a JSON string in the page (quotes and < escaped, no HTML escaping)
