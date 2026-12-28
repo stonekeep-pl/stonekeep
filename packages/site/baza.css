@@ -255,6 +255,11 @@ code {
   opacity: 0;
   pointer-events: none;
 }
+/* on a phone the sheet begins with Anna and one line of Bogdan and of Celina; the rest is one press away, without a script (see the end) */
+#w-cala,
+.rozwin {
+  display: none;
+}
 /* what one sees, in one line, for whoever does not read tables */
 .widac {
   float: left;
@@ -1142,6 +1147,36 @@ code {
   }
 }
 
+@media screen and (max-width: 47.5rem) {
+  #w-cala {
+    display: block;
+  }
+  .rozwin {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    border: 1px solid #b9b5aa;
+    border-radius: 3px;
+    margin: 0.5rem 0;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  #w-cala:focus-visible ~ .rozwin {
+    outline: 2px solid var(--link);
+    outline-offset: 2px;
+  }
+  #w-cala:checked ~ .rozwin .wiecej,
+  #w-cala:not(:checked) ~ .rozwin .mniej {
+    display: none;
+  }
+  /* a link that leads to a person opens her rows by itself */
+  #w-cala:not(:checked) ~ .baza #w-towary,
+  #w-cala:not(:checked) ~ .baza #w-bogdan tr:nth-child(n + 3),
+  #w-cala:not(:checked) ~ .baza #w-celina:not(:target) tr:nth-child(n + 3) {
+    display: none;
+  }
+}
 @media print {
   @page {
     size: A4;

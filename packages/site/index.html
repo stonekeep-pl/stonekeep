@@ -95,6 +95,7 @@
           <input type="radio" name="widok" id="w-przed" />
           <input type="radio" name="widok" id="w-po" />
           <input type="radio" name="widok" id="w-roznice" checked />
+          <input type="checkbox" id="w-cala" />
           <p class="widac">
             <span class="tylko-przed">Anna jest w bazie.</span><span class="tylko-po">Anna zniknęła. Została jej faktura. Bogdan został.</span
             ><span class="tylko-roznice">Anna zniknęła. Została jej faktura. Bogdan został.</span>
@@ -130,7 +131,7 @@
               </tbody>
               <tbody id="w-bogdan">
                 <tr class="g"><th colspan="3" scope="rowgroup">Bogdan Sosna</th><td class="ile" colspan="2"><span class="tylko-przed">6 wierszy</span><span class="tylko-po">zostało 6 z 6</span><span class="tylko-roznice">usunięto 0, zmieniono 1</span></td></tr>
-                <tr class="z"><td class="s" aria-hidden="true"><span>±</span></td><th scope="row"><span><u>users</u> klienci</span></th><td class="n"><span>2</span></td><td class="w"><span>Bogdan Sosna · manager_id: <del>1, Anna</del> <ins>puste</ins> · bogdan.sosna@poczta.example</span></td><td class="st"><span>zmieniono</span></td></tr>
+                <tr class="z"><td class="s" aria-hidden="true"><span>±</span></td><th scope="row"><span><u>users</u> klienci</span></th><td class="n"><span>2</span></td><td class="w"><span>Bogdan Sosna · manager_id: <del>1,&nbsp;Anna</del> <ins>puste</ins> · bogdan.sosna@poczta.example</span></td><td class="st"><span>zmieniono</span></td></tr>
                 <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>addresses</u> adresy</span></th><td class="n"><span>2</span></td><td class="w"><span>ul. Morska 56 · 00-000 · Borki</span></td><td class="st"><span>bez zmian</span></td></tr>
                 <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>orders</u> zamówienia</span></th><td class="n"><span>12</span></td><td class="w"><span>999 · 2024-04-03</span></td><td class="st"><span>bez zmian</span></td></tr>
                 <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>order_items</u> pozycje zamówień</span></th><td class="n"><span>4</span></td><td class="w"><span>KUB-02 · 3</span></td><td class="st"><span>bez zmian</span></td></tr>
@@ -150,6 +151,7 @@
                 <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>products</u> towary</span></th><td class="n"><span></span></td><td class="w"><span>KUB-02 · Kubek</span></td><td class="st"><span>bez zmian</span></td></tr>
               </tbody>
           </table>
+          <label class="rozwin" for="w-cala"><span class="wiecej">Pokaż całą bazę (26)</span><span class="mniej">Pokaż tylko Annę</span></label>
           <p class="stan-dolny" role="status">
             <span class="tylko-przed"><b>26 wierszy</b> w 9 tabelach</span>
             <span class="tylko-po"><b>15 wierszy.</b> Puste linie: tu były dane Anny</span>
