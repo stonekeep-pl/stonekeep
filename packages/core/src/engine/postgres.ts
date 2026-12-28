@@ -1933,7 +1933,8 @@ export class PostgresConnector implements Connector {
             columns: [...fk.columns],
           });
         for (const one of await this.gate(client, {
-          ...{ catalog, config, around, mode },
+          // Rows of a place are deleted in an anonymization too, so what a deletion does not support holds there.
+          ...{ catalog, config, around, mode: mine.go.length > 0 ? 'delete' : mode },
           changing: new Set(steps.filter((s) => s.rows.length > 0).map((s) => s.table)),
         }))
           refusals.push(one);

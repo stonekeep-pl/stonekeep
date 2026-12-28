@@ -75,6 +75,10 @@ it('the kinds are counted by name, and no line takes them all', async () => {
   const { out } = await run(DELETE);
   expect(out).toContain('App\\Models\\Klient (1 wiersz), App\\Models\\Narzedzie (2 wiersze)');
   expect(out).not.toMatch(/media\.model_id=hers|owner: model_id/);
+  // The line ends with what a person does now.
+  expect(out).toContain(
+    'Co zrobić: usuń w swojej aplikacji albo ręcznie tylko wiersze rodzaju App\\Models\\Klient, jeśli są tej osoby, a po przebiegu potwierdź to miejsce: stonekeep request-status raport.json --decisions decyzje.yaml --confirm postgres:media --role "rola"',
+  );
   expect(out).toContain('--place "media.model_id=not-hers"');
 });
 

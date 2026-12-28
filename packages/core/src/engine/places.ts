@@ -25,7 +25,7 @@ import {
   namesSomebody,
   personKeys,
 } from './key-names.js';
-import { otherKinds } from './kinds.js';
+import { isPersonKind, otherKinds } from './kinds.js';
 import { at as tableAt, impliedKeys, widen } from './links.js';
 import { andBelow, holdsPeople, rowsOfOthers, typedIn, type RowsOfOthers } from './others.js';
 import { likeOf, named, same } from './own-values.js';
@@ -1162,6 +1162,7 @@ export async function lookInPlaces(
                   const kind = kinds.get(l.column);
                   return kind === undefined ? [] : [{ kind, rows: l.rows }];
                 }),
+                person,
               )),
             }
           : {}),
@@ -1474,6 +1475,7 @@ async function kindRowsOf(
   table: string,
   /** The rows found in each column, with the column that says their kind. */
   found: readonly { kind: string; rows: readonly RowId[] }[],
+  person: string,
 ): Promise<{ kindRows?: NonNullable<UncoveredTable['kindRows']> }> {
   const kindRows: NonNullable<UncoveredTable['kindRows']> = [];
   for (const { kind, rows } of found) {
@@ -1489,6 +1491,7 @@ async function kindRowsOf(
           ...(found.length > 1 ? { by: kind } : {}),
           kind: x.v ?? '',
           rows: Number(x.n),
+          ...(isPersonKind(x.v ?? '', person) ? { person: true as const } : {}),
         }))
         .sort((a, b) => (a.kind < b.kind ? -1 : 1))
         .slice(0, 12),

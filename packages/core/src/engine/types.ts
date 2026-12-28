@@ -220,9 +220,9 @@ export interface UncoveredTable {
   kinds?: string[];
   /**
    * Of these rows, how many each kind has. A value that is no name of a thing is left out. `by`: the column of the
-   * kind, where the place has several.
+   * kind, where the place has several. `person`: the kind is called like the table of people.
    */
-  kindRows?: { by?: string; kind: string; rows: number }[];
+  kindRows?: { by?: string; kind: string; rows: number; person?: true }[];
   /** Export: nobody has to look. The rows belong to somebody else, or a decision about them is made. */
   settled?: true;
   /** With several `columns`: how many rows each of them has. `rows` counts every row once. */

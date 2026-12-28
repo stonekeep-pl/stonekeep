@@ -81,11 +81,23 @@ const belowPl = (list: readonly { table: string; rows: number }[] | undefined): 
     ? ` Od nich zależ${sum(list) === 1 ? 'y' : 'ą'} ${rowsPl(sum(list))} w innych tabelach (${byTable(list)}).`
     : '';
 const list = (names: readonly string[]): string => names.join(', ');
-/** One number, several kinds of people: why her number is not enough here, and what can be done. */
-export const kindsPl = (u: UncoveredTable): string =>
-  u.kinds?.length
-    ? ` ${u.kinds.length > 1 ? `Kolumny ${list(u.kinds)} mówią` : `Kolumna ${list(u.kinds)} mówi`}, czyj jest ten numer${u.kindRows?.length ? `: ${u.kindRows.map((k) => `${k.by === undefined ? '' : `${k.by} `}${k.kind} (${rowsPl(k.rows)})`).join(', ')}` : ', a są tu różne rodzaje'}. Ten sam numer ma więc ktoś inny albo coś innego. Takich wierszy nie usuwam ani nie kopiuję: usuń ręcznie tylko te, które są tej osoby.`
-    : '';
+/** One number, several kinds of people: why her number is not enough here, and what a person does now. */
+export const kindsPl = (u: UncoveredTable, forCopy = false): string => {
+  if (!u.kinds?.length) return '';
+  const each = (u.kindRows ?? []).map(
+    (k) => `${k.by === undefined ? '' : `${k.by} `}${k.kind} (${rowsPl(k.rows)})`,
+  );
+  const hers = [...new Set((u.kindRows ?? []).filter((k) => k.person).map((k) => k.kind))];
+  const which =
+    hers.length > 0 ? `rodzaju ${list(hers)}, jeśli są tej osoby` : 'które są tej osoby';
+  return (
+    ` ${u.kinds.length > 1 ? `Kolumny ${list(u.kinds)} mówią` : `Kolumna ${list(u.kinds)} mówi`}, czyj jest ten numer${each.length > 0 ? `: ${each.join(', ')}` : ', a są tu różne rodzaje'}.` +
+    ` Ten sam numer ma więc ktoś inny albo coś innego, dlatego takich wierszy nie usuwam ani nie kopiuję.` +
+    (forCopy
+      ? ` Co zrobić: dołącz do kopii ręcznie wiersze ${which}.`
+      : ` Co zrobić: usuń w swojej aplikacji albo ręcznie tylko wiersze ${which}, a po przebiegu potwierdź to miejsce: stonekeep request-status raport.json --decisions decyzje.yaml --confirm postgres:${u.table} --role "rola" --evidence "jak sprawdzono".`)
+  );
+};
 const quoted = (name: string): string =>
   /^[\p{L}_][\p{L}\p{N}_]*$/u.test(name) ? name : `'${name.replaceAll("'", "''")}'`;
 
@@ -535,8 +547,8 @@ export function printDecisions(
       const columns = columnsOf(u.table);
       io.stdout(
         found(u)
-          ? `  ${u.table}: ${inRowsPl(u.rows ?? 0)} jest wartość tej osoby (${list(u.columns ?? [])}).${guessPl(u)}${byPl(u, subject)}${kindsPl(u)}${typedPl(u)}${writtenPl(u)}${usedByPl(u)}${belowPl(u.below)}\n`
-          : `  ${u.table}${u.columns?.length ? ` (${list(u.columns)})` : ''}: sprawdź, czy są tu jej dane.${othersHavePl(u, subject.table)}${kindsPl(u)}\n`,
+          ? `  ${u.table}: ${inRowsPl(u.rows ?? 0)} jest wartość tej osoby (${list(u.columns ?? [])}).${guessPl(u)}${byPl(u, subject)}${typedPl(u)}${writtenPl(u)}${usedByPl(u)}${belowPl(u.below)}${kindsPl(u, forCopy)}\n`
+          : `  ${u.table}${u.columns?.length ? ` (${list(u.columns)})` : ''}: sprawdź, czy są tu jej dane.${othersHavePl(u, subject.table)}${kindsPl(u, forCopy)}\n`,
       );
       // A link is offered for a column it fits.
       const column = u.links?.[0] ?? u.columns?.[0];
@@ -1012,7 +1024,9 @@ export async function askDecisions(
       const answer = await choose(theirsPl(u), [
         forCopy
           ? 'Nie wiem. Kopia nie będzie pełna.'
-          : 'Sprawdzę i poprawię ręcznie. Sprawa zostanie otwarta.',
+          : clears
+            ? 'Najpierw sprawdzę i poprawię ręcznie. Czyszczenie nie ruszy: po nim nie byłoby wiadomo, gdzie to było.'
+            : 'Sprawdzę i poprawię ręcznie. Sprawa zostanie otwarta.',
         forCopy
           ? 'Zostaw je poza kopią: to sprawy innych osób. Archiwum to zapisze.'
           : 'Zostaw je bez zmian: ten zapis jest potrzebny w sprawie innej osoby. Raport to zapisze.',
@@ -1074,7 +1088,7 @@ export async function askDecisions(
     }
     if (u.kinds?.length) {
       const answer = await choose(
-        `${u.table}: ${inRowsPl(u.rows ?? 0)} kolumna ${column} ma numer tej osoby.${kindsPl(u)}${belowPl(u.below)}`,
+        `${u.table}: ${inRowsPl(u.rows ?? 0)} kolumna ${column} ma numer tej osoby.${belowPl(u.below)}${kindsPl(u, forCopy)}`,
         [
           'Sprawdzę. Wiersze zostają, sprawa zostanie otwarta.',
           'Sprawdzone, nie ma wśród nich jej wierszy: wszystkie zostają, raport to zapisze.',

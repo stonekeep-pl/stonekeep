@@ -340,7 +340,8 @@ under `retain` still point at her, it stops (`kind: record_person`) until one of
 **One number, several kinds of people.** Next to a column such as `osoba_id` there may be `osoba_typ`
 (`owner_type`, `rodzaj_osoby`), because customer 1 and supplier 1 share the number. A key that the config
 declares over such a column is not followed while some row names another kind than the table it leads to:
-the rows stay out of the copy and out of the deletion, and the place is listed with `kinds`. If the column
+the rows stay out of the copy and out of the deletion, and the place is listed with `kinds`, how many rows each kind
+has (`kindRows`), and what to do: delete the rows of the kind that is she by hand, then confirm the place. If the column
 means something else, write `owner` for the table yourself next to `foreignKeys`; where one of the kinds is called
 like the table of people it means just that, and the line is not followed.
 

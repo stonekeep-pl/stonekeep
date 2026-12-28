@@ -38,6 +38,9 @@ export function kindColumn(
 /** `klient` and `klienci` too: the singular in -t is not one that `namesTable` knows. */
 const isKindOf = (value: string, table: string): boolean =>
   namesTable(value, table) || normalizeName(table).replace(/ci$/, 't') === value;
+/** Is this kind, as it is written (`App\\Models\\Customer`), called like the table of people? */
+export const isPersonKind = (kind: string, person: string): boolean =>
+  isKindOf(normalizeName(kind.split(/[\\/.:]/).pop() ?? kind), person);
 
 /**
  * `autor_id` never names a person, says the config, and `autor_typ` beside it says of whom the number is: which

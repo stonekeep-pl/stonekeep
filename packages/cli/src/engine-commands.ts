@@ -1112,7 +1112,7 @@ function printExportPlan(r: ExportResult, io: Io): void {
                       : u.reason === 'inherited' || u.reason === 'not_searched'
                         ? untouchedPl(u)
                         : u.kinds?.length
-                          ? `może zawierać dane tej osoby (${(u.columns ?? []).join(', ')}).${kindsPl(u)} Nie ma jej w kopii`
+                          ? `może zawierać dane tej osoby (${(u.columns ?? []).join(', ')}).${kindsPl(u, true)} Nie ma jej w kopii`
                           : `może zawierać dane tej osoby, ale ${u.reason === 'excluded' ? 'jest wyłączona w konfiguracji' : 'nie ma powiązania z osobą'}; nie ma jej w kopii`
       }\n`,
     );
