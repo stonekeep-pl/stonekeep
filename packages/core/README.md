@@ -1,7 +1,7 @@
 # @stonekeep/core
 
 The library behind the Stonekeep CLI: schema scanner, rule-based PII classifier, data map and check,
-the Postgres data engine (export, delete, anonymise, mask) and a tamper-evident consent ledger.
+the data engine for PostgreSQL, MySQL, MariaDB and SQLite (export, delete, anonymise; mask for PostgreSQL) and a tamper-evident consent ledger.
 
 ```js
 import { scan, check } from '@stonekeep/core';
@@ -22,4 +22,4 @@ Rules are JSON (`rules/default-rules.json`) and recognise English and Polish fie
 > Stonekeep helps you track and manage personal data. Its classification is heuristic and needs human
 > review. It does **not** guarantee compliance with GDPR/RODO or any other law, and it is not legal advice.
 
-Part of [Stonekeep](https://www.npmjs.com/package/@stonekeep/cli), RODO tooling for small teams in Poland. Licence: Apache-2.0.
+Part of [Stonekeep](https://stonekeep.pl/), open source on [GitHub](https://github.com/stonekeep-pl/stonekeep). Licence: Apache-2.0.

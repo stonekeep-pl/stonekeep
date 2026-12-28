@@ -1,8 +1,9 @@
 {
   "name": "@stonekeep/mcp",
   "version": "0.10.0",
-  "description": "Stonekeep MCP server: scan, plan and dry-run tools for AI coding agents (no destructive tools).",
+  "description": "MCP server for coding agents: find personal data fields in a codebase and preview a deletion. Read-only tools.",
   "license": "Apache-2.0",
+  "mcpName": "io.github.stonekeep-pl/stonekeep",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -44,11 +45,15 @@
     "zod": "3.25.76"
   },
   "keywords": [
+    "mcp",
+    "mcp-server",
+    "modelcontextprotocol",
     "gdpr",
     "rodo",
+    "pii",
+    "personal-data",
     "privacy",
-    "compliance",
-    "poland"
+    "postgresql"
   ],
   "publishConfig": {
     "access": "public"

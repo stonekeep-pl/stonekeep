@@ -1,6 +1,7 @@
 # @stonekeep/mcp
 
-MCP server that gives AI coding agents read-only Stonekeep tools: scan, check, plan and dry run.
+MCP server for coding agents: it finds personal data fields in a codebase, drafts the settings and previews the
+deletion of one person. Its three tools only read.
 There are no destructive tools.
 
 ```json
@@ -65,4 +66,4 @@ or message over 500 characters is cut, and the cut is marked.
 > Stonekeep helps you track and manage personal data. Its classification is heuristic and needs human
 > review. It does **not** guarantee compliance with GDPR/RODO or any other law, and it is not legal advice.
 
-Part of [Stonekeep](https://www.npmjs.com/package/@stonekeep/cli), RODO tooling for small teams in Poland. Licence: Apache-2.0.
+Part of [Stonekeep](https://stonekeep.pl/), open source on [GitHub](https://github.com/stonekeep-pl/stonekeep). Licence: Apache-2.0.

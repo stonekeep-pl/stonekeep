@@ -1,7 +1,7 @@
 {
   "name": "@stonekeep/connectors",
   "version": "0.10.0",
-  "description": "Stonekeep SaaS connectors (Stripe, Auth0, ...) and the deletion orchestrator.",
+  "description": "Finds one person in services such as Stripe, Auth0, PayU, GetResponse and HubSpot for a Stonekeep deletion or copy.",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -36,9 +36,15 @@
   "keywords": [
     "gdpr",
     "rodo",
+    "personal-data",
     "privacy",
-    "compliance",
-    "poland"
+    "data-deletion",
+    "right-to-erasure",
+    "stripe",
+    "auth0",
+    "payu",
+    "mailchimp",
+    "hubspot"
   ],
   "publishConfig": {
     "access": "public"

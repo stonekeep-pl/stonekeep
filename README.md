@@ -1,5 +1,42 @@
 # Stonekeep
 
+**Somebody asks you to delete their data. Where is it, what may go, what has to stay, and how do you show it afterwards?**
+
+Stonekeep is an open source command line tool for teams that have their own application and a PostgreSQL database.
+It reads the schema in your code and lists the fields that look like personal data. For one person it then prepares a
+plan of the deletion. A person approves the plan, and only that plan is carried out. You can check the result without
+us, with `pg_dump` and `diff`.
+
+Try it in the folder of your project. This only reads files:
+
+```bash
+npx @stonekeep/cli scan --dry-run --lang en
+```
+
+What it prints for a small invented shop (first lines):
+
+```text
+Stonekeep scan: 3 files, 12 schema fields, 5 personal data fields
+  location     orders.shipping_address  migrations/001_init.sql:18  (postal-address, 0.85)
+                 its name says "shipping address"
+  demographic  users.date_of_birth      migrations/002_contact_details.sql:3  (date-of-birth, 0.95)
+                 its name says "date of birth"
+  identity     users.display_name       migrations/002_contact_details.sql:6  (person-name, 0.80)
+                 its name says "display name", and the table is about people
+  contact      users.email              migrations/001_init.sql:4  (email, 0.95)
+                 its name says "email"
+  contact      users.phone              migrations/001_init.sql:5  (phone, 0.92)
+                 its name says "phone"
+Probable: 5. Recognised by name, type or format. Nobody has confirmed them yet.
+```
+
+After that it names the fields it is not sure about and asks you. The scan stays on your computer: once `npx` has
+downloaded the program it opens no network connection, and with `--dry-run` it writes nothing. No account, no telemetry.
+Stonekeep does not find every field, does not clean backups and is not legal advice:
+[what it does not do](packages/docs/not-covered.md).
+
+In Polish: [stonekeep.pl](https://stonekeep.pl/) and the [quick start](packages/docs/szybki-start.md).
+
 > [!WARNING]
 > **0.9.0 and earlier: do not run `stonekeep delete --apply` or `stonekeep export` on data you need.**
 > With common schemas they can delete or export rows of other people
@@ -7,20 +44,17 @@
 > `scan`, `check` and `init` only read files and are not affected. 0.10.0 is the fix:
 > [what changes for a project on 0.9.0](CHANGELOG.md), [how to update, in Polish](packages/docs/aktualizacja.md).
 
-Stonekeep is an open-core toolkit that helps engineering teams **find, map and govern personal data**.
-It's built to support export, deletion, anonymization and consent workflows.
-
 What's included:
 
-| Stage | Capability                                                                                                                                                                                                                                   | Docs                                         |
-| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| 1     | **Scanner and CI check.** Find PII fields in SQL, Prisma, TypeORM, Laravel migrations, Doctrine entities, Drizzle, Django, SQLAlchemy and JSON/OpenAPI schemas, and block unmapped PII in pull requests                                      | below                                        |
-| 2     | **Data engine.** Export, delete or anonymize one person's data in Postgres, honouring retention rules; mask production into staging                                                                                                          | [engine.md](packages/docs/engine.md)         |
-| 3     | **SaaS connectors.** Stripe, Auth0, PayU, Przelewy24, Mailchimp, GetResponse and Fakturownia plugins with secret references and 429 retries. `stonekeep delete` runs the database and every SaaS connector in parallel and prints one report | [connectors.md](packages/docs/connectors.md) |
-| 4     | **Consent.** A tamper-evident SQLite consent ledger, verifiable evidence exports and an erasure hook, plus a React SDK (`useConsent`, `<ConsentBanner>`)                                                                                     | [consent.md](packages/docs/consent.md)       |
-| 5     | **HTTP API.** Fastify with OpenAPI 3.1, a job queue, approval-gated deletions, scoped argon2 API keys, rate limits, an audit log and signed webhooks. Includes a Dockerfile and docker-compose                                               | [server.md](packages/docs/server.md)         |
-| 6     | **Console.** A web UI for DPOs and support staff: request queue, impact review, approve/reject with a typed confirmation, and a consent viewer                                                                                               | [ui.md](packages/docs/ui.md)                 |
-| 7     | **AI setup assistant and MCP server.** `stonekeep setup` drafts the connector config from schema metadata behind a privacy guardrail; the MCP server gives coding agents read-only tools; plus `SKILL.md`                                    | [ai.md](packages/docs/ai.md)                 |
+| Stage | Capability                                                                                                                                                                                                                                                                                                                                                                                                                                       | Docs                                         |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------- |
+| 1     | **Scanner and CI check.** Find PII fields in SQL, Prisma, TypeORM, Laravel migrations, Doctrine entities, Drizzle, Django, SQLAlchemy and JSON/OpenAPI schemas, and block unmapped PII in pull requests                                                                                                                                                                                                                                          | below                                        |
+| 2     | **Data engine.** Export, delete or anonymize one person's data by a reviewed plan, honouring retention rules. Built for PostgreSQL; also MySQL, MariaDB and SQLite, and MongoDB for finding and copying ([how each was checked](packages/docs/bazy.md), in Polish). For PostgreSQL also: mask production into staging                                                                                                                            | [engine.md](packages/docs/engine.md)         |
+| 3     | **Services beside the database.** Stripe, Auth0, PayU, Mailchimp, GetResponse and Fakturownia: finds the person's record and deletes what the service allows. 17 more, such as HubSpot, Shopify, WooCommerce and BaseLinker: finds and copies, deletes nothing. Most were never proven on a real customer account ([state of each](packages/docs/integracje.md), in Polish). The database goes first; a service is called only when it succeeded | [connectors.md](packages/docs/connectors.md) |
+| 4     | **Consent.** A tamper-evident SQLite consent ledger, verifiable evidence exports and an erasure hook, plus a React SDK (`useConsent`, `<ConsentBanner>`)                                                                                                                                                                                                                                                                                         | [consent.md](packages/docs/consent.md)       |
+| 5     | **HTTP API** (commercial, not in this repository). Fastify with OpenAPI 3.1, a job queue, approval-gated deletions, scoped argon2 API keys, rate limits, an audit log and signed webhooks. Includes a Dockerfile and docker-compose                                                                                                                                                                                                              | [server.md](packages/docs/server.md)         |
+| 6     | **Console** (commercial, not in this repository). A web UI for DPOs and support staff: request queue, impact review, approve/reject with a typed confirmation, and a consent viewer                                                                                                                                                                                                                                                              | [ui.md](packages/docs/ui.md)                 |
+| 7     | **AI setup assistant and MCP server.** `stonekeep setup` drafts the connector config from schema metadata behind a privacy guardrail; the MCP server gives coding agents read-only tools; plus `SKILL.md`                                                                                                                                                                                                                                        | [ai.md](packages/docs/ai.md)                 |
 
 Built for the Polish market: small teams and solo developers who carry RODO duties without a
 privacy department. The console opens in Polish, documents (Art. 30 record, Art. 33 breach draft for
@@ -28,13 +62,13 @@ UODO) come in Polish, and field-name rules recognise Polish names such as `pesel
 `nazwisko`. See the [roadmap](packages/docs/roadmap.md) and [what Stonekeep does not
 do](packages/docs/not-covered.md).
 
-To try it on any project, run `npx @stonekeep/cli init`. No account, no server, no telemetry.
+To set it up in a project, run `npx @stonekeep/cli init`: [quick start](#quick-start). No account, no server, no
+telemetry.
 
 **Licensing (open core).** The CLI and its libraries (`@stonekeep/cli`, `core`, `connectors`, `ai`,
 `mcp`, `react`) are free under Apache-2.0 and published on npm. The HTTP API with the console
-(`packages/server`, `packages/ui`) is commercial: it is licensed with the "Zespół" and "Software house"
-plans under the Stonekeep Commercial License, installs on your own or your client's server, and is
-not part of this repository (see [stonekeep.pl](https://stonekeep.pl)).
+(`packages/server`, `packages/ui`) is a commercial product under the Stonekeep Commercial License and is not part of
+this repository. What can be ordered today, and what not yet, is on [stonekeep.pl](https://stonekeep.pl/).
 
 > Stonekeep helps you track and manage personal data. Its classification is heuristic and needs human
 > review. It does **not** guarantee compliance with GDPR, CCPA or any other law.

@@ -1,7 +1,7 @@
 {
   "name": "@stonekeep/react",
   "version": "0.10.0",
-  "description": "Stonekeep consent SDK for React: useConsent hook and an accessible <ConsentBanner>.",
+  "description": "Accessible consent banner and useConsent hook for React. Nothing is stored in the browser before a choice.",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -39,9 +39,11 @@
   "keywords": [
     "gdpr",
     "rodo",
+    "consent",
+    "cookie-consent",
+    "consent-banner",
     "privacy",
-    "compliance",
-    "poland"
+    "react"
   ],
   "publishConfig": {
     "access": "public"
