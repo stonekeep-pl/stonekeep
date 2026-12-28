@@ -67,7 +67,14 @@ const ONLY_POSTGRES: readonly [RegExp, string][] = [
     /^a column that no part of the search claims is left over/,
     'asks the catalog of PostgreSQL itself: "every column of every table and view" in mysql-search.int.test.ts',
   ],
-  [/^varchar\(80\)\[\]/, 'no arrays here: JSON, which stands for them, is searched like any text'],
+  [
+    /^varchar\(80\)\[\]|^her number in an array of numbers/,
+    'no arrays here: JSON, which stands for them, is searched like any text',
+  ],
+  [
+    /^in another schema such a place is named|^the phone of her mother as a number/,
+    'another schema is another database here, and a type is changed in another way: both parts of the search are the same code',
+  ],
   [/^a logical replication slot/, 'there are no slots here'],
   [
     /\(without a database password\)|without a password in the address/,

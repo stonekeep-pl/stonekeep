@@ -56,6 +56,30 @@ that npm has on the disk, so name the version: `npx @stonekeep/cli@0.10.0`.
 - One row is in one question of a run, and no answer about something else takes a row of another customer (see
   "Whose row it is, where a number alone does not say" below).
 
+### Whose phone it is
+
+- **A phone in her address book no longer counts as hers.** An e-mail or a phone in any row that belongs to her was
+  taken for a value of hers. With a parcel to a friend, the answer "to jej dane" about another table deleted the rows
+  of the friend. Now only her own row, and a row that is she (one for each person by a unique key), say what is hers.
+  There, a column called like somebody else (`opiekun_telefon`, `kontakt_awaryjny`, `emergency_contact_phone`) is not.
+- **"Searched" means that her value was looked for.** Four places read as searched, with nothing named, although nobody
+  had looked: a value of hers that a second person has too, her whole name in a column of names, her number in an array
+  of numbers, and her rows in a column that `notPerson` puts aside while the column beside it says it is she. Each is
+  now one line with the number of rows, and keeps the request open until a person has looked.
+- Where a value from her other rows stands elsewhere, the plan names the place, keeps the request open and offers no
+  deletion. `personContact` in the config says that a column of her rows always holds her own address or phone.
+
+### From a trial on ten databases nobody here had seen
+
+- A plan that clears a person whose record is kept by `retain` warns that the record will no longer say whose it is,
+  and gives the line with `keep`. The advice after a deletion says it too.
+- A trigger is described as what it may do, also to other tables, with the tables its text writes to. Its copy made in
+  the same run is no longer reported as "sprawdzono, brak danych".
+- A column that is a key and is in `retain.anonymize` as well no longer ends the run with 42601.
+- "zmieniono N wierszy" counts only rows that were changed, each once. `totalRows` in the JSON is that number as well.
+- Reasons, stops and mistakes in the config are said in Polish in a Polish output.
+- What the trial found and this version does not solve is listed in "Known limitations" of `engine.md`.
+
 ### Grave data to a new recipient stop a change
 
 Without a decision of the client about new recipients, `pr` and `wydanie` stop a

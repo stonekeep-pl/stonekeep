@@ -38,11 +38,11 @@ it('the question and the list say that another customer has it, and offer nothin
   expect(out()).not.toMatch(/=hers|to jej dane/);
 });
 
-it('the report says which value of her own row was not looked for', () => {
+it('the report says which value of her own row another person has too', () => {
   const { io, out } = listen();
   printLooked({ shopWide: [{ table: 'klienci', column: 'telefon', values: 1, own: true }] }, io);
   expect(out()).toMatch(
-    /klienci\.telefon: tę wartość tej osoby ma też inna osoba.*Nie szukano jej w innych tabelach/,
+    /klienci\.telefon: tę wartość tej osoby ma też inna osoba.*„może cudze”; wierszy tamtej osoby nie wymieniam/,
   );
   expect(out()).not.toContain('dane sklepu');
 });

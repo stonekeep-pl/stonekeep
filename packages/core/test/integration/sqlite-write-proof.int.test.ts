@@ -270,6 +270,8 @@ describe.each(DRIVERS)('SQLite write path on %s (through the switch of the proof
               ...r,
               plan: undefined,
               looked: undefined,
+              // two runs, two moments
+              searchedAt: undefined,
               transactionId: undefined,
               server: undefined,
             }),
@@ -374,7 +376,8 @@ describe.each(DRIVERS)('SQLite write path on %s (through the switch of the proof
       const f = await failure(apply(file, '7'));
       expect(f.stop).toBe('unplanned_change');
       expect((f.error as EngineStop).findings).toEqual([
-        { table: 'archiwum', rows: 1, cause: 'unplanned_change' },
+        // SQLite has no approval for such a table: `noAccept` keeps the program from advising one
+        { table: 'archiwum', rows: 1, cause: 'unplanned_change', noAccept: true },
       ]);
       expect(snapshot(file)).toEqual(before);
       expect(f.text).not.toMatch(/bogna/);

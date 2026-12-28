@@ -166,6 +166,16 @@ const textColumns = (catalog: Catalog, table: string): string[] =>
     .filter((c) => !NO_TEXT.test(c.udtName) && !isLink(catalog, table, c.name))
     .map((c) => c.name);
 
+/** Rows that were changed or deleted, each once. A record that stays as it was is in its step and not in here. */
+const changedRows = (
+  steps: readonly { table: string; sql?: string; rows: readonly RowId[] }[],
+): number => {
+  const rows = new Map<string, Set<RowId>>();
+  for (const s of steps)
+    if (s.sql !== undefined) rows.set(s.table, new Set([...(rows.get(s.table) ?? []), ...s.rows]));
+  return [...rows.values()].reduce((n, r) => n + r.size, 0);
+};
+
 type Loses = NonNullable<Extract<Decision, { kind: 'shared' }>['loses']>;
 type Held = NonNullable<Extract<Decision, { kind: 'shared' }>['held']>;
 
@@ -2032,7 +2042,7 @@ export class PostgresConnector implements Connector {
               effects: scope.effects.keys(),
               own: rows.own,
               accepted: acceptedColumns(config, day),
-              hers: looked.guesses.pattern,
+              hers: looked.guesses.watched,
             });
 
         const firing = around.triggers.filter((t) =>
@@ -2184,7 +2194,7 @@ export class PostgresConnector implements Connector {
         mode,
         dryRun,
         steps: reports,
-        totalRows: reports.reduce((n, s) => n + s.rows, 0),
+        totalRows: changedRows(steps),
         skipped,
         subjectFound,
         uncovered,

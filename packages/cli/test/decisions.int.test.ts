@@ -45,7 +45,7 @@ beforeEach(async () => {
   );
 });
 
-async function run(argv: string[], answers?: string[]) {
+async function run(argv: string[], answers?: string[], say?: (question: string) => string) {
   let stdout = '';
   const asked: string[] = [];
   const io: Io = {
@@ -53,12 +53,17 @@ async function run(argv: string[], answers?: string[]) {
     stderr: () => undefined,
     cwd: dir,
     env: { STONEKEEP_DATABASE_URL: url, KTO: '1' },
+    ...(say
+      ? { ask: (q: string) => Promise.resolve(q.startsWith('Zapisać je?') ? 'tak' : say(q)) }
+      : {}),
     ...(answers
       ? {
           ask: (q: string) => {
             if (q.startsWith('Zapisać je?')) return Promise.resolve('tak');
             asked.push(q);
-            return Promise.resolve(answers.shift() ?? 'nie');
+            // with nothing left to type: Enter at a question with numbers, "nie" at the last one
+            const last = q.startsWith('Numer odpowiedzi') ? '' : 'nie';
+            return Promise.resolve(answers.shift() ?? last);
           },
         }
       : {}),
@@ -106,10 +111,14 @@ it.each(['', 'tak', '1', 'nie wiem'])(
   '%j everywhere deletes nothing that is in doubt',
   async (answer) => {
     const r = await run([...DELETE, '--apply'], Array<string>(30).fill(answer));
-    expect(r.code).toBe(answer === 'tak' ? 0 : 5);
-    // the answers are kept, only the last question is asked again
-    if (answer !== 'tak')
-      expect((await run([...DELETE, '--apply'], Array<string>(9).fill('tak'))).code).toBe(0);
+    expect(r.code).toBe(5);
+    expect(await count('zamowienia')).toBe(2);
+    // "tak" is no number: nothing was written down. The other answers are kept.
+    if (answer === 'tak') expect(readFileSync(file, 'utf8')).toBe(BASE);
+    const done = await run([...DELETE, '--apply'], undefined, (q) =>
+      q.startsWith('Numer odpowiedzi') ? '' : 'tak',
+    );
+    expect(done.code).toBe(0);
     expect(await count('zamowienia')).toBe(1); // her own order is clear and goes
     expect(await sql(url, 'SELECT * FROM zamowienia')).toEqual([
       { id: 20, klient_id: 2, obsluguje_id: null },

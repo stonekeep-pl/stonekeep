@@ -61,6 +61,8 @@ function updateStep(
     ...changes.map((c) => ({ columns: [c.column], rows: c.rows })),
     ...(anonymize.length > 0 ? [{ columns: anonymize.map((a) => a.column), rows }] : []),
   ];
+  // A link that is to be cleared as well stands in the statement once: her link goes, any other row is cleared.
+  const cleared = new Map(anonymize.map((a) => [a.column, a.expression]));
   for (const column of new Set(changes.map((c) => c.column))) {
     const cases = changes
       .filter((c) => c.column === column)
@@ -70,9 +72,12 @@ function updateStep(
         params.push(c.value);
         return `WHEN ${among} THEN $${params.length}`;
       });
-    sets.push(`${q(column)} = CASE ${cases.join(' ')} ELSE ${q(column)} END`);
+    sets.push(
+      `${q(column)} = CASE ${cases.join(' ')} ELSE ${cleared.get(column) ?? q(column)} END`,
+    );
+    cleared.delete(column);
   }
-  for (const { column, expression } of anonymize) sets.push(`${q(column)} = ${expression}`);
+  for (const [column, expression] of cleared) sets.push(`${q(column)} = ${expression}`);
   if (sets.length === 0) return { params: [] };
   const where = ids.among(table, rows, params);
   if (!ids.lasting(table))

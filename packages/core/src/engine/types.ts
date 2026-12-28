@@ -227,7 +227,12 @@ export interface UncoveredTable {
    * `no_rights`, a `foreign` table on another server, a table here with a `foreign_part` (its own rows were
    * not read either), `objects` that no column names, `too_many` values in her rows, `more` of which were
    * not looked for, `shared`: another person of the table of people has the same value, or `unknown`: no
-   * rule of this program says anything about the column.
+   * rule of this program says anything about the column. With `rows`, where nobody can say from here whose the
+   * value is, so that no answer makes the rows hers: `her_rows`, an e-mail or a phone that stands only in a
+   * row of hers and may be somebody else's; `same_value`, a value of hers that another person has too, in rows
+   * that are not his; `same_name`, her whole name in a row that no key gives to anybody; `in_list`, her number in
+   * a list of numbers of people; `set_aside`, her number in a column that `notPerson` puts aside, in a row where
+   * the column beside it says that the number is of a person (`autor_typ`).
    */
   why?:
     | 'time'
@@ -238,7 +243,12 @@ export interface UncoveredTable {
     | 'foreign_part'
     | 'objects'
     | 'unknown'
-    | 'shared';
+    | 'shared'
+    | 'her_rows'
+    | 'same_value'
+    | 'same_name'
+    | 'in_list'
+    | 'set_aside';
   /** For `foreign`: it reads a file of the server or what a program prints there. */
   file?: true;
   /** For `foreign`: where the table leads, for a statement about it. */
@@ -535,6 +545,8 @@ export interface ScopeFinding {
   active?: boolean;
   /** For `trigger`: it wakes another program (NOTIFY), and what that does is not seen here. */
   notifies?: true;
+  /** For `trigger`: tables its text writes to, as far as the text names them. */
+  writes?: string[];
   /** The accepted column still holds a value of hers after the run. */
   holds?: true;
   /** Another transaction wrote the row (`other`), or nobody can tell it from a trigger (`either`). */

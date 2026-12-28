@@ -40,6 +40,27 @@ const isKindOf = (value: string, table: string): boolean =>
   namesTable(value, table) || normalizeName(table).replace(/ci$/, 't') === value;
 
 /**
+ * `autor_id` never names a person, says the config, and `autor_typ` beside it says of whom the number is: which
+ * kinds may be the person. Where one is called like the table of people it is that one; otherwise nobody knows,
+ * and undefined stands for all.
+ */
+export async function kindsOfPerson(
+  client: pg.Client,
+  catalog: Catalog,
+  table: string,
+  kind: string,
+  person: string,
+): Promise<string[] | undefined> {
+  const r = await client.query<{ v: string }>(
+    `SELECT DISTINCT ${sqlOf(catalog).text(q(kind))} AS v FROM ${qt(catalog.schema, table)} WHERE ${q(kind)} IS NOT NULL`,
+  );
+  const these = r.rows
+    .map(({ v }) => v)
+    .filter((v) => isKindOf(normalizeName(v.split(/[\\/.:]/).pop() ?? v), person));
+  return these.length > 0 ? these : undefined;
+}
+
+/**
  * The kind column, when some row of the table names another kind than `refTable`. The whole table
  * counts and not only the rows of one person: the config is used for everybody.
  */

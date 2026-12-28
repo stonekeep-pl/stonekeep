@@ -274,6 +274,8 @@ interface TriggerInfo {
   onUpdate: boolean;
   /** Wakes another program, which does whatever it does after COMMIT. */
   notifies: boolean;
+  /** Tables its text writes to, as far as the text names them. */
+  writes?: Key[];
   /** Digest of the definition and, for a trigger, of the function body. */
   definition: string;
 }
@@ -382,18 +384,19 @@ export async function readSurroundings(client: pg.Client, schema: string): Promi
     u: boolean;
     w: boolean;
     f: string;
+    b: string | null;
   }>(
     // tgtype: 8 = DELETE, 16 = UPDATE. Disabled and replica-only triggers do not fire here.
     // The copies on the partitions of a trigger of the whole table have a parent (tgparentid).
     `SELECT json_build_object('s', n.nspname, 't', ${ROOT}, 'n', g.tgname,
               'd', (g.tgtype & 8) <> 0, 'u', (g.tgtype & 16) <> 0,
               'w', p.prosrc ~* '\\m(pg_notify|notify)\\M' OR p.proname = 'triggered_change_notification',
-              'f', md5(pg_get_triggerdef(g.oid) || p.prosrc)) AS j
+              'f', md5(pg_get_triggerdef(g.oid) || p.prosrc), 'b', p.prosrc) AS j
        FROM pg_trigger g JOIN pg_proc p ON p.oid = g.tgfoid JOIN pg_class c ON c.oid = g.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE NOT g.tgisinternal AND g.tgenabled IN ('O', 'A') AND (coalesce(to_jsonb(g) ->> 'tgparentid', '0') = '0' OR (c.relispartition AND NOT ${isPart('c')}))
      UNION ALL
      SELECT json_build_object('s', n.nspname, 't', ${ROOT}, 'n', r.rulename,
-              'd', r.ev_type = '4', 'u', r.ev_type = '2', 'w', pg_get_ruledef(r.oid) ~* '\\m(pg_notify|notify)\\M', 'f', md5(pg_get_ruledef(r.oid))) AS j
+              'd', r.ev_type = '4', 'u', r.ev_type = '2', 'w', pg_get_ruledef(r.oid) ~* '\\m(pg_notify|notify)\\M', 'f', md5(pg_get_ruledef(r.oid)), 'b', pg_get_ruledef(r.oid)) AS j
        FROM pg_rewrite r JOIN pg_class c ON c.oid = r.ev_class JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE c.relkind IN ('r', 'p') AND r.ev_enabled IN ('O', 'A')`,
   );
@@ -433,6 +436,20 @@ export async function readSurroundings(client: pg.Client, schema: string): Promi
        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE (c.relkind IN ('m', 'f') OR (c.relkind IN ('r', 'p') AND ${isDivided('c.oid')})) AND ${USER_SCHEMA('n')}`,
   );
+  const known = new Set(relations.map((r) => key(r.s, r.t)));
+  /** `UPDATE public.bookings SET …` in the text of a trigger. A name without a schema is looked for beside it. */
+  const writesTo = (text: string, schema: string): Key[] => [
+    ...new Set(
+      [
+        ...text.matchAll(
+          /\b(?:update(?:\s+only)?|insert\s+into|delete\s+from|merge\s+into)\s+(?:("[^"]+"|[\w$]+)\s*\.\s*)?("[^"]+"|[\w$]+)/gi,
+        ),
+      ].map(([, s, name = '']) => {
+        const plain = (x: string): string => (x.startsWith('"') ? x.slice(1, -1) : x.toLowerCase());
+        return key(s === undefined ? schema : plain(s), plain(name));
+      }),
+    ),
+  ];
   return {
     stored: new Map([
       [
@@ -502,6 +519,7 @@ export async function readSurroundings(client: pg.Client, schema: string): Promi
       onDelete: t.d,
       onUpdate: t.u,
       notifies: t.w,
+      writes: writesTo(t.b ?? '', t.s).filter((k) => known.has(k)),
       definition: t.f,
     })),
     materialized: materialized.map((m) => ({ view: key(m.s, m.v), table: key(m.ts, m.t) })),
@@ -717,6 +735,7 @@ export async function analyseScope(
         cause: 'trigger',
         trigger: t.name,
         ...(t.notifies ? { notifies: true as const } : {}),
+        ...(t.writes?.length ? { writes: t.writes } : {}),
         rows: null,
       });
 

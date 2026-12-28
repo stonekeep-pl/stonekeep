@@ -131,6 +131,8 @@ export const COVERAGE_CAUSES = [
   'too_many_values',
   /** A value of her own row that another person has too: not looked for elsewhere. */
   'shared_value',
+  /** A value stands here that may be hers or somebody else's. Nobody can tell from the data. */
+  'maybe_hers',
   /** A table of the plan, or the people themselves, where something was left out. */
   'plan_table',
   /** Files, an index of words, a table on another server: the program can never look there. */
@@ -189,6 +191,7 @@ const STANDING: Readonly<Record<CoverageCause, boolean>> = {
   search_failed: false,
   too_many_values: false,
   shared_value: false,
+  maybe_hers: false,
   plan_table: false,
   cannot_look: false,
   report_inconsistent: false,
@@ -548,6 +551,9 @@ export function databaseCoverage(result: DeleteResult): ResourceCoverage[] {
   for (const f of result.sideEffects ?? [])
     if (f.cause === 'still_needed' || f.cause === 'record_needs')
       kept.set(f.table, (kept.get(f.table) ?? 0) + (f.rows ?? 0));
+  const written = new Set(
+    (result.sideEffects ?? []).filter((f) => f.cause === 'trigger_table').map((f) => f.table),
+  );
   for (const [resource, { rows, retained, remaining }] of byTable) {
     const byDatabase = remaining - (kept.get(resource) ?? 0);
     if (remaining > 0 && byDatabase <= 0) continue;
@@ -565,6 +571,8 @@ export function databaseCoverage(result: DeleteResult): ResourceCoverage[] {
     else if (missing) continue;
     // Her rows there stay for a reason that has its own line. "Nothing found" would be false.
     else if (rows === 0 && stays.has(resource)) continue;
+    // A trigger wrote there in this very run, and that has a line of its own.
+    else if (rows === 0 && written.has(resource)) continue;
     // Reports of 0.9.0 do not say whether the subject existed, so their 0 proves nothing.
     else if (rows === 0 && result.subjectFound === undefined)
       out.push({ resource, state: 'unknown', reason: 'no_report', count: null });
@@ -662,6 +670,12 @@ function causeOf(
         return 'too_many_values';
       case 'shared':
         return 'shared_value';
+      case 'her_rows':
+      case 'same_value':
+      case 'same_name':
+      case 'in_list':
+      case 'set_aside':
+        return 'maybe_hers';
       case 'unknown':
         return 'search_failed';
       // Files and tables of another server. "It stays, because ..." does not say that nobody is in there;
@@ -1134,7 +1148,7 @@ const CAUSE_PL: Readonly<Record<CoverageCause, string>> = {
   still_needed:
     'Te wiersze zostały, bo potrzebują ich inne. Wyczyść w nich dane: to samo polecenie z --mode anonymize',
   record_needs:
-    'Ten wiersz potrzebują zachowane dokumenty. Zatwierdź to w retentionApprovals, a jeśli dokument nie wymaga tych danych, wyczyść je: to samo polecenie z --mode anonymize',
+    'Ten wiersz potrzebują zachowane dokumenty. Zatwierdź to w retentionApprovals, a jeśli dokument nie wymaga tych danych, wyczyść je: to samo polecenie z --mode anonymize. Uwaga: zachowany dokument przestanie wtedy mówić, czyj jest',
   large_object:
     'Zostały duże obiekty (pliki w bazie). Usuń je (lo_unlink, vacuumlo) i zapisz wynik',
   link_cleared:
@@ -1164,7 +1178,8 @@ const CAUSE_PL: Readonly<Record<CoverageCause, string>> = {
   search_failed: `Program nie przeszukał tego miejsca, choć powinien. To błąd programu: zgłoś go. ${BY_HAND}`,
   too_many_values: `W wierszach tej osoby jest za dużo różnych adresów i telefonów, więc części z nich nie szukano w innych tabelach. ${BY_HAND}`,
   cannot_look: `Program nie umie tu szukać (pliki, także duże obiekty, indeks wyszukiwania albo tabela, której dane leżą poza tą bazą). Jeśli nigdy nie ma tu danych osób, powiedz to raz o tej tabeli: unrelatedTables albo notSearched, z datą i rolą; gotowy wiersz pokazuje próba. Zatwierdzenie „zostaje, bo …” tego nie mówi. Jeśli dane mogą tu być: ${BY_HAND}`,
-  shared_value: `Tę wartość tej osoby ma też inna osoba, więc nie szukano jej w innych tabelach: wiersze tej osoby z tą wartością mogą zostać. Sprawdź je ręcznie. ${BY_HAND}`,
+  shared_value: `Tę wartość tej osoby ma też inna osoba, więc sama nie mówi, czyj jest wiersz. Miejsca, w których stoi, plan wymienia jako „może cudze”; wierszy tamtej osoby nie wymienia. Sprawdź je ręcznie. ${BY_HAND}`,
+  maybe_hers: `Stoi tu adres, telefon, imię i nazwisko albo numer, który może należeć do tej osoby albo do kogoś innego. Przejrzyj te wiersze, dane tej osoby popraw albo usuń w swojej aplikacji i zapisz wynik. ${BY_HAND}`,
   plan_table: `To tabela z planu, a części jej wierszy albo kolumn nikt nie sprawdził. ${BY_HAND}`,
   older_format:
     'Raport ma starszy format (wersja 0.9.0 lub wcześniejsza). Nie da się sprawdzić, czy niczego w nim nie brakuje, więc na jego podstawie wniosku nie można zamknąć. Sprawdź bazę i dostawców od nowa i zapisz wynik',

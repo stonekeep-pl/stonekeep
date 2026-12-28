@@ -240,6 +240,37 @@ export async function lookEverywhere(
     end,
     guesses.late,
   );
+  // What may be hers or somebody else's is named there as well.
+  for (const [why, hers, names] of [
+    ['her_rows', guesses.maybe, undefined],
+    ['same_value', guesses.common, undefined],
+    ['same_name', undefined, guesses.names.length > 0 ? guesses.names : undefined],
+  ] as const) {
+    if (hers === undefined && names === undefined) continue;
+    const more = await searchElsewhere(
+      client,
+      w.around,
+      w.catalog,
+      w.config,
+      hers,
+      [],
+      new Set([...w.own.keys(), w.config.subject.table]),
+      w.forCopy,
+      end,
+      guesses.late,
+      guesses.pattern,
+      names,
+    );
+    for (const u of more.open) {
+      if (u.why === 'time' && !far.open.some((x) => x.table === u.table && x.why === 'time'))
+        far.open.push({ table: u.table, reason: 'not_searched', why: 'time' });
+      // Whatever else is open there, the first search has said it.
+      if (u.rows === undefined || u.settled) continue;
+      const { table, columns = [], rows } = u;
+      far.open.push({ table, reason: 'not_searched', why, rows, columns });
+      for (const c of columns) far.searched.get(table)?.delete(c);
+    }
+  }
   places.open = onlyTime(places.open);
   const late = lateOf(places.open);
   const empty = await emptyOf(
@@ -276,6 +307,10 @@ export async function lookEverywhere(
   // A role that row level security keeps rows from reads the table without an error and finds nothing.
   const blind = new Set(blindTables(w));
   places.notFound = places.notFound.filter((p) => !blind.has(p.table));
+  // One line for the table: that rows are hidden says more than that nobody knows what it is.
+  places.open = places.open.filter(
+    (u) => !blind.has(u.table) || u.rows !== undefined || u.reason !== 'not_linked',
+  );
   for (const table of blind) places.open.push({ table, reason: 'not_readable', rowsHidden: true });
   const left = Math.max(0, end - Date.now());
   const all = await accountFor(client, w, searched, [...places.open, ...far.open, ...unsaid]);

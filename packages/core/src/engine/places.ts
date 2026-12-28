@@ -417,9 +417,17 @@ export async function lookInPlaces(
   const isPlace = (u: UncoveredTable): boolean =>
     u.reason === 'looks_linked' || u.reason === 'not_linked';
   const guessed = new Map(guesses.found.map((g) => [g.table, g]));
+  /** Where rows are named that may be hers: this says more than "nobody knows what this table is". */
+  const maybe = new Set(
+    guesses.notSearched.flatMap((n) => (n.rows === undefined ? [] : [n.table])),
+  );
   const listed: UncoveredTable[] = [
     // Columns that can hold anything (JSON): where her value was found, that is said instead.
-    ...uncovered.filter((u) => u.reason !== 'free_form' || !guessed.has(u.table)),
+    ...uncovered.filter((u) =>
+      guessed.has(u.table)
+        ? u.reason !== 'free_form'
+        : !maybe.has(u.table) || (u.reason !== 'free_form' && u.reason !== 'not_linked'),
+    ),
     // What was found is never lost, whatever else is said about the table.
     ...guesses.found
       .filter((g) => !uncovered.some((u) => u.table === g.table && isPlace(u)))
@@ -432,7 +440,9 @@ export async function lookInPlaces(
       // What was found in an index for searching is said with the rows.
       .map((n) => ({
         ...n,
-        columns: n.columns?.filter((c) => guessed.get(n.table)?.values.includes(c) !== true),
+        columns: n.columns?.filter(
+          (c) => n.rows !== undefined || guessed.get(n.table)?.values.includes(c) !== true,
+        ),
       }))
       .filter((n) => n.columns === undefined || n.columns.length > 0)
       .map(({ columns, ...n }): UncoveredTable => ({

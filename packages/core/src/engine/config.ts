@@ -158,6 +158,11 @@ const tableSchema = z
      * values that point at her alone are looked for there all the same.
      */
     notPerson: z.array(keepSchema).default([]),
+    /**
+     * Columns whose e-mails and phones, in rows a key gives to her, are her own (`zamowienia.email_kontaktowy`).
+     * Without it they may be anybody's: a parcel to a friend, an address book.
+     */
+    personContact: z.array(ident).default([]),
     /** Columns of files or of an index for searching that a person looked into: nobody's data there. */
     notSearched: z.array(keepSchema).default([]),
     /** Value for a link that has to be cleared and may not be NULL, e.g. the id of "nobody". */

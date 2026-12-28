@@ -9,7 +9,7 @@ import type { Catalog, ColumnInfo } from './catalog.js';
 import { countsThings, isFlag, isSmall } from './chance.js';
 import { canHoldValue, isFile, valueKind } from './coltypes.js';
 import type { ConnectorConfig } from './config.js';
-import { sqlOf } from './dialect.js';
+import { joined, sqlOf } from './dialect.js';
 import { herKeyColumns, herKeys, holdsKey, inWhole, keysFor, type HerKey } from './her-keys.js';
 import {
   namesOtherTable,
@@ -24,9 +24,11 @@ import {
   hersIn,
   isNumberType,
   isPhoneName,
+  same,
   type HerValues,
   type Hers,
 } from './own-values.js';
+import { kindColumn, kindsOfPerson } from './kinds.js';
 import { inTime, limited } from './short-reads.js';
 import { pointers } from './links.js';
 import { touchingPeople } from './others.js';
@@ -108,6 +110,36 @@ async function herself(
     sure,
     all: new Set([...own.values(), ...sure]),
   };
+}
+
+/** Why a place may be hers and may be somebody else's. */
+type MaybeWhy = 'her_rows' | 'same_value' | 'same_name' | 'in_list' | 'set_aside';
+
+/** Her first and last name together, both ways round, as the server writes them small. Never one word alone. */
+async function namesOf(
+  client: pg.Client,
+  catalog: Catalog,
+  config: ConnectorConfig,
+  subject: string,
+): Promise<string[]> {
+  const { table, key } = config.subject;
+  const { written, both } = sqlOf(catalog);
+  const texts = (catalog.tables.get(table)?.columns ?? []).filter(isText).map((c) => c.name);
+  const first = texts.find((c) => FIRST.test(normalizeName(c)));
+  const last = texts.find((c) => LAST.test(normalizeName(c)));
+  const asked = [
+    ...texts.filter((c) => WHOLE.test(normalizeName(c))).map((c) => written(q(c))),
+    ...(first !== undefined && last !== undefined
+      ? [written(both(q(first), q(last))), written(both(q(last), q(first)))]
+      : []),
+  ];
+  if (asked.length === 0) return [];
+  const r = await client.query<Record<string, string | null>>(
+    `SELECT ${asked.map((x, i) => `${x} AS c${i}`).join(', ')} FROM ${qt(catalog.schema, table)} WHERE ${q(key)} = $1`,
+    [subject],
+  );
+  const found = asked.flatMap((_, i) => r.rows[0]?.[`c${i}`] ?? []);
+  return [...new Set(found.filter((n) => n.length >= 5 && n.trim().includes(' ')))];
 }
 
 // --------------------------------------------------------------- who wrote it
@@ -272,11 +304,20 @@ export interface Guesses {
     columns?: string[];
     why: NonNullable<UncoveredTable['why']>;
     more?: number;
+    /** Rows with a value that may be hers or somebody else's. */
+    rows?: number;
   }[];
   /** Columns that were really read, by table. */
   searched: ReadonlyMap<string, ReadonlySet<string>>;
   /** The pattern for her values, read before anything is changed. */
   pattern: Hers | undefined;
+  /** Values that may be hers or somebody else's: `HerValues.maybe`. */
+  maybe: Hers | undefined;
+  /** Values of her own row that another person has too. */
+  common: Hers | undefined;
+  /** Her first and last name together, in small letters. */
+  names: readonly string[];
+  watched: Hers | undefined;
   /** Values of her rows that are the shop's own, and were not looked for. */
   shared: { table: string; column: string; values: number; own?: true; grouped?: true }[];
   /** Numbers equal to hers that are only numbers. Said, and asked about by nobody. See `chance.ts`. */
@@ -298,6 +339,10 @@ export const noGuesses: Guesses = {
   notSearched: [],
   searched: new Map(),
   pattern: undefined,
+  maybe: undefined,
+  common: undefined,
+  names: [],
+  watched: undefined,
   shared: [],
   chance: [],
   checked: new Map(),
@@ -382,6 +427,9 @@ export async function guessedColumns(
     .filter(isShort);
   const {
     pattern,
+    maybe,
+    common,
+    watched,
     left,
     shared,
     checked,
@@ -638,10 +686,177 @@ export async function guessedColumns(
       if (only.length > 0) chance.push({ table, columns: only });
     }
   }
+  /**
+   * What may be hers and may be somebody else's. One read of a table, after everything that points at her alone:
+   * a value that stands only in her other rows, one that a second person has too, her whole name, her number in
+   * a list of numbers. The place is named; no answer makes the rows hers.
+   */
+  const names = late ? [] : await inTime(() => namesOf(reader, catalog, config, subject));
+  const hasIt = (at: string, params: unknown[]): string =>
+    (common?.at ?? [])
+      .map(({ column, kind, is }) => {
+        params.push([is]);
+        return sql.anyOf(same(kind, `${at}${q(column)}`, sql), params.length);
+      })
+      .join(' OR ');
+  for (const [table, info] of late ? [] : catalog.tables) {
+    if (config.tables[table]?.exclude === true) continue;
+    if (settledUnrelated(config, table, info.columns)) continue;
+    if (notSearched.some((n) => n.table === table && n.why === 'time')) continue;
+    if (names === undefined) {
+      notSearched.push({ table, why: 'time' });
+      continue;
+    }
+    const params: unknown[] = [];
+    const at = qt(catalog.schema, table);
+    const keys = table === person ? [] : personKeys(catalog, person, table);
+    const loose = table === person ? [] : keysWithoutLink(catalog, config, table);
+    const values = (these: Hers | undefined): { name: string; sql: string }[] =>
+      these === undefined
+        ? []
+        : info.columns.flatMap((c) => {
+            const here = isLongText(c) ? hersIn(these, whereIn(table, c.name)) : undefined;
+            return here ? [{ name: c.name, sql: sql.matches(q(c.name), here, params) }] : [];
+          });
+    const kinds: { why: MaybeWhy; look: { name: string; sql: string }[]; not: string[] }[] = [
+      { why: 'her_rows', look: values(maybe), not: [] },
+      { why: 'same_value', look: values(common?.hers), not: [] },
+      { why: 'same_name', look: [], not: [] },
+      { why: 'in_list', look: [], not: [] },
+      { why: 'set_aside', look: [], not: [] },
+    ];
+    const [, twice, called, listed, aside] = kinds;
+    if (twice && twice.look.length > 0)
+      // The row of the other person, and the rows a key gives to him: there the value is his.
+      twice.not =
+        table === person
+          ? [hasIt('', params)]
+          : [
+              ...keys.map((fk) => joined(fk, at, 'p')),
+              ...loose.map((c) =>
+                sql.eq(
+                  sql.trim(sql.asText(`p.${q(config.subject.key)}`)),
+                  sql.trim(sql.asText(`${at}.${q(c)}`)),
+                ),
+              ),
+            ].map(
+              (link) =>
+                `EXISTS (SELECT 1 FROM ${qt(catalog.schema, person)} p WHERE ${link} AND (${hasIt('p.', params)}))`,
+            );
+    if (called && table !== person && names.length > 0) {
+      const texts = info.columns.filter(isText).map((c) => c.name);
+      const first = texts.find((c) => FIRST.test(normalizeName(c)));
+      const last = texts.find((c) => LAST.test(normalizeName(c)));
+      params.push(names);
+      const place = params.length;
+      const most = Math.max(...names.map((n) => n.length)) + 8;
+      const least = Math.min(...names.map((n) => n.length));
+      const is = (x: string): string =>
+        `CASE WHEN ${sql.chars(sql.asText(x))} BETWEEN ${least} AND ${most} THEN ${sql.anyOf(sql.written(x), place)} ELSE false END`;
+      called.look = [
+        ...texts.map((name) => ({ name, sql: is(q(name)) })),
+        ...(first !== undefined && last !== undefined
+          ? [{ name: last, sql: is(sql.both(q(first), q(last))) }]
+          : []),
+      ];
+      // A row that a key gives to somebody is not in doubt.
+      called.not = [...keys.flatMap((fk) => fk.columns), ...loose].map((c) => sql.given(q(c)));
+    }
+    if (listed && table !== person)
+      listed.look = info.columns.flatMap(({ name, udtName }) => {
+        const one = name.replace(/(?<=[a-z])s$/i, '');
+        if (!/^_int[248]$/.test(udtName)) return [];
+        if (config.tables[table]?.notPerson.some((n) => n.column === name) === true) return [];
+        if (
+          !namesPerson(one) &&
+          !(/_?id$/i.test(one) && mayBePerson(catalog, config, table, one, elsewhere))
+        )
+          return [];
+        const numbers = keysFor(alone, one)
+          .map((k) => k.value)
+          .filter((v) => /^\d+$/.test(v));
+        if (numbers.length === 0) return [];
+        params.push(numbers);
+        return [
+          {
+            name,
+            sql: `EXISTS (SELECT 1 FROM unnest(${q(name)}) x WHERE x::text = ANY ($${params.length}::text[]))`,
+          },
+        ];
+      });
+    // "This column never names a person", but one beside it says of whom the number is, and here it is she.
+    for (const { column } of table === person ? [] : (config.tables[table]?.notPerson ?? [])) {
+      const kind = kindColumn(info.columns, column);
+      if (aside === undefined || kind === undefined) continue;
+      const which = await inTime(async () => ({
+        these: await kindsOfPerson(reader, catalog, table, kind, person),
+      }));
+      const { hers } = holdsKey(catalog, table, column, keysFor(alone, column), params, 'hers');
+      if (which?.these) params.push(which.these);
+      const she = which?.these ? ` AND ${sql.anyOf(sql.asText(q(kind)), params.length)}` : '';
+      aside.look.push({ name: column, sql: `((${hers})${she})` });
+    }
+    const asked = kinds.filter((k) => k.look.length > 0);
+    if (asked.length === 0) continue;
+    // Not her own rows, and not those a value or a number of hers names already.
+    const named = info.columns.flatMap((c) => [
+      ...(isLongText(c) ? [isHers(table, c.name, params)] : []),
+      ...[table === person ? undefined : weakAt(table, c.name, params)].filter(
+        (x) => x !== undefined,
+      ),
+      ...(loose.includes(c.name)
+        ? [holdsKey(catalog, table, c.name, keysFor(alone, c.name), params, 'hers').hers]
+        : []),
+    ]);
+    const mine = own.get(table);
+    if (mine && mine.size > 0) named.push(ids.among(table, mine, params));
+    if (table === person) {
+      params.push(subject);
+      named.push(`NOT ${sql.differs(q(config.subject.key), `$${params.length}`)}`);
+    }
+    // An empty column compares to nothing, and nothing is no reason to leave the row out.
+    const none = (x: string): string => `CASE WHEN ${x} THEN 1 ELSE 0 END = 0`;
+    const rest = named.filter((x) => x !== 'false').map((x) => ` AND ${none(x)}`);
+    const wanted = asked.map((k) => ({
+      ...k,
+      where: [`(${k.look.map((l) => l.sql).join(' OR ')})`, ...k.not.map(none)].join(' AND '),
+    }));
+    const r = await inTime(() =>
+      reader.query<Record<string, string | null>>(
+        `SELECT ${wanted
+          .flatMap((k, i) => [
+            `${sql.countIf(k.where)} AS n${i}`,
+            ...k.look.map(
+              (l, j) => `${sql.yesNo(sql.some(`(${l.sql}) AND ${k.where}`))} AS c${i}_${j}`,
+            ),
+          ])
+          .join(
+            ', ',
+          )} FROM ${at} WHERE (${wanted.map((k) => `(${k.where})`).join(' OR ')})${rest.join('')}`,
+        params,
+      ),
+    );
+    if (r === undefined) {
+      notSearched.push({ table, why: 'time' });
+      continue;
+    }
+    for (const [i, { why, look }] of wanted.entries()) {
+      const columns = [
+        ...new Set(look.filter((_, j) => r.rows[0]?.[`c${i}_${j}`] === 'true').map((l) => l.name)),
+      ];
+      if (columns.length === 0) continue;
+      notSearched.push({ table, columns, why, rows: Number(r.rows[0]?.[`n${i}`] ?? 0) });
+      for (const c of columns) searched.get(table)?.delete(c);
+    }
+  }
   return {
     found,
     searched,
     pattern,
+    maybe,
+    common: common?.hers,
+    names: names ?? [],
+    watched,
     shared,
     chance,
     checked,

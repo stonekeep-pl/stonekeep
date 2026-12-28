@@ -311,7 +311,14 @@ describe('8. "done" means that her own values were looked for', () => {
       url,
       `${meta('dom 600 100 200')} UPDATE klienci SET telefon = '600100200' WHERE id = 2;`,
     );
-    expect(await found()).toBeUndefined();
+    // Never hers; since the trial on foreign databases the place is named, or she would be called gone.
+    expect(await found()).toEqual({
+      table: 'meta',
+      reason: 'not_searched',
+      why: 'same_value',
+      columns: ['wartosc'],
+      rows: 1,
+    });
   });
 
   it('"never the number of a person" does not hide her e-mail in the same column', async () => {

@@ -465,7 +465,7 @@ export function printLooked(
       s.grouped
         ? `${s.table}.${s.column}: krótki numer telefonu tej osoby (7 lub 8 cyfr) liczę w tekstach tylko tam, gdzie tekst mówi, że to telefon, albo cyfry są pogrupowane. Samych 7 cyfr z rzędu nie uznano za nią.\n`
         : s.own
-          ? `${s.table}.${s.column}: tę wartość tej osoby ma też inna osoba w tej tabeli, więc wskazuje ona nie tylko ją. Nie szukano jej w innych tabelach: jej wiersze z tą wartością mogą zostać. Sprawdź je ręcznie.\n`
+          ? `${s.table}.${s.column}: tę wartość tej osoby ma też inna osoba w tej tabeli, więc wskazuje ona nie tylko ją. Miejsca, w których stoi, są niżej albo wyżej jako „może cudze”; wierszy tamtej osoby nie wymieniam. Sprawdź je ręcznie.\n`
           : `${s.table}.${s.column}: adresy albo telefony z jej wierszy, które mają też inne osoby (${s.values}), to raczej dane sklepu. Nie szukano ich gdzie indziej.\n`,
     );
   if (r.byChance?.length)
@@ -496,8 +496,36 @@ const NOT_SEARCHED: Readonly<Record<NonNullable<UncoveredTable['why']>, string>>
     'program nie przeszukał tych kolumn, choć powinien, więc sprawa zostaje otwarta. To błąd programu: zgłoś go',
   too_many: 'w jej wierszach jest za dużo różnych adresów i telefonów',
   shared:
-    'tę wartość tej osoby ma też inna osoba, więc nie szukano jej w innych tabelach; sprawa zostaje otwarta, dopóki ktoś nie sprawdzi jej wierszy ręcznie',
+    'tę wartość tej osoby ma też inna osoba, więc sama nie mówi, czyj jest wiersz; sprawa zostaje otwarta, dopóki ktoś nie sprawdzi jej wierszy ręcznie',
+  her_rows:
+    'adres albo telefon, który stoi tylko w wierszach tej osoby (np. w jej zamówieniu albo książce adresowej), więc może być cudzy',
+  same_value: 'wartość tej osoby, którą ma też inna osoba',
+  same_name: 'imię i nazwisko tej osoby, ale nic nie mówi, czy to ona',
+  in_list: 'numer tej osoby na liście numerów, zwykle obok innych osób',
+  set_aside:
+    'numer tej osoby w kolumnie, która według konfiguracji (notPerson) nie wskazuje osób, ale kolumna obok mówi, że to może być ona',
 };
+/** Found, and nobody can say from the data whose it is: no answer deletes such rows. */
+const MAYBE_HERS: ReadonlySet<UncoveredTable['why']> = new Set([
+  'her_rows',
+  'same_value',
+  'same_name',
+  'in_list',
+  'set_aside',
+]);
+/** What to do with them, once for the whole plan. */
+function printMaybeHers(uncovered: DeleteResult['uncovered'], io: Io, forCopy = false): void {
+  const these = (uncovered ?? []).filter((u) => MAYBE_HERS.has(u.why));
+  const [first] = these;
+  if (first === undefined) return;
+  const own = these.find((u) => u.why === 'her_rows');
+  io.stdout(
+    `Co zrobić z miejscami „może cudze”: przejrzyj te wiersze${forCopy ? ' i dołącz dane tej osoby do kopii ręcznie' : ', dane tej osoby popraw albo usuń ręcznie, a po przebiegu zapisz to: stonekeep request-status raport.json --decisions decyzje.yaml --confirm postgres:' + first.table + ' --role "rola" --evidence "jak sprawdzono"'}.\n` +
+      (own
+        ? `  Jeśli kolumna w jej wierszach zawsze zawiera jej własny adres albo telefon, zapisz to raz: tables: { <tabela>: { personContact: [<kolumna>] } }. Wtedy program szuka go jak jej danych.\n`
+        : ''),
+  );
+}
 /** Why rows stay that a table needs, or may need, which this role may not read. */
 const unreadPl = (tables: readonly string[], below = false, person?: 'goes' | 'gone'): string => {
   const where = below ? 'do tych wierszy albo do wierszy pod nimi' : 'do tych wierszy';
@@ -579,6 +607,7 @@ const untouchedPl = (u: UncoveredTable, person?: 'goes' | 'gone'): string => {
   if (u.reason !== 'not_searched') return UNTOUCHED[u.reason];
   if (u.file)
     return 'tabela czyta plik albo wynik programu na serwerze bazy (file_fdw): nie szukano tu danych tej osoby';
+  if (MAYBE_HERS.has(u.why)) return `może cudze: ${n}, w nich ${NOT_SEARCHED[u.why ?? 'time']}`;
   return u.why === 'too_many'
     ? `${NOT_SEARCHED.too_many}, ${u.more ?? 0} z nich nie szukano w innych tabelach`
     : NOT_SEARCHED[u.why ?? 'time'];
@@ -586,7 +615,7 @@ const untouchedPl = (u: UncoveredTable, person?: 'goes' | 'gone'): string => {
 const CHECK: Readonly<Partial<Record<ScopeFinding['cause'], string>>> = {
   link_cleared: 'poza planem, zniknie tylko powiązanie',
   linked_outside: 'poza planem, powiązane z osobą i bez zmian',
-  trigger: 'wyzwalacz albo reguła, może kopiować dane',
+  trigger: 'wyzwalacz albo reguła: może kopiować dane i zmieniać wiersze innych tabel',
   trigger_table: 'zapis wyzwalacza, przyjęty w konfiguracji',
   replication_slot: 'slot replikacji odda jeszcze usunięte wiersze temu, kto go czyta',
   replication_slots_hidden: 'ta rola nie widzi slotów replikacji: sprawdź je jako administrator',
@@ -721,6 +750,19 @@ export function unlinkedPl(
   );
 }
 
+/** A record that has to stay is of use only while it says whose it is. */
+function printLosesPerson(r: DeleteResult, io: Io): void {
+  const person = fileRules?.subject;
+  const kept = r.steps.filter((s) => s.action === 'retain' && s.rows > 0).map((s) => s.table);
+  const cleared = r.steps.find((s) => s.action === 'anonymize' && s.table === person && s.rows > 0);
+  const [first] = cleared?.columns.filter((c) => /nazwisko|last_?name|surname|name/i.test(c)) ?? [];
+  if (kept.length === 0 || !cleared) return;
+  io.stdout(
+    `UWAGA: zostają zapisy, które trzeba zachować (${kept.join(', ')}), a ${r.dryRun ? 'ten plan czyści' : 'ten przebieg wyczyścił'} dane, które mówią, czyje one są (${cleared.table}: ${cleared.columns.join(', ')}). ` +
+      `${r.dryRun ? `Jeśli zapis musi mówić, kogo dotyczy (np. dokumentacja medyczna), nie wykonuj tego planu i dopisz: tables: { ${cleared.table}: { keep: [{ column: ${first ?? cleared.columns[0] ?? ''}, reason: 'dlaczego' }] } }` : 'Zapisz w sprawie, dlaczego to dopuszczalne'}.\n`,
+  );
+}
+
 function printDelete(r: DeleteResult, io: Io): void {
   // nobody has this key: that comes first, and a plan of rows that are none would only hide it
   if (r.subjectFound === false) {
@@ -772,6 +814,8 @@ function printDelete(r: DeleteResult, io: Io): void {
     io.stdout(
       `  bez zmian  ${u.table}${u.columns?.length ? ` (${u.columns.join(', ')})` : ''}: ${untouchedPl(u, person)}${u.parent !== undefined ? ` ${u.parent}` : ''}\n${NO_LINK.has(u.reason) ? ruleWithoutLinkPl(u.table, u.columns) : ''}`,
     );
+  printLosesPerson(r, io);
+  printMaybeHers(r.uncovered, io);
   if (r.unrelated?.length)
     io.stdout(`  uznane za niezwiązane z tymi osobami: ${r.unrelated.join(', ')}\n`);
   for (const t of r.statements ?? [])
@@ -780,7 +824,7 @@ function printDelete(r: DeleteResult, io: Io): void {
     );
   for (const f of r.sideEffects ?? [])
     io.stdout(
-      `  sprawdź    ${f.trigger === undefined ? f.table : `${f.table}.${f.trigger}`}${f.cause === 'no_rights' && f.columns?.length ? ` (${f.columns.join(', ')})` : ''}: ${CHECK[f.cause] ?? f.cause}\n` +
+      `  sprawdź    ${f.trigger === undefined ? f.table : `${f.table}.${f.trigger}`}${f.cause === 'no_rights' && f.columns?.length ? ` (${f.columns.join(', ')})` : ''}: ${CHECK[f.cause] ?? f.cause}${f.writes?.length ? `. W jego treści są zapisy do: ${f.writes.join(', ')}` : ''}\n` +
         (f.unread?.length ? `             ${unreadPl(f.unread, false, person)}.\n` : '') +
         (f.guessed ?? [])
           .map((g) => {
@@ -935,7 +979,13 @@ export function printDeletionReport(
         `  retain     ${pad(k.resource, 15)}  ${k.countKnown === false ? 'nie policzono' : recordsPl(k.count)}  (${k.reason})\n`,
       );
     if (c.note !== undefined) io.stdout(`  informacja: ${c.note}\n`);
-    if (c.error) io.stdout(`  błąd: ${problemPl(c.error.message)}\n`);
+    // A stop has its reason in Polish at the end; the sentence of the engine is for the JSON.
+    if (c.error) {
+      const said = problemPl(c.error.message);
+      io.stdout(
+        `  błąd: ${r.stopped && said === c.error.message ? 'zatrzymano, powód jest niżej przy słowie „Zatrzymano”' : said}\n`,
+      );
+    }
     const rights = c.error ? noTableRightPl(c.error.message, r.dryRun) : undefined;
     if (rights !== undefined) io.stdout(`  wskazówka: ${rights}\n`);
     io.stdout('\n');
@@ -1045,6 +1095,7 @@ function printExportPlan(r: ExportResult, io: Io): void {
                           : `może zawierać dane tej osoby, ale ${u.reason === 'excluded' ? 'jest wyłączona w konfiguracji' : 'nie ma powiązania z osobą'}; nie ma jej w kopii`
       }\n`,
     );
+  printMaybeHers(r.uncovered, io, true);
   if (r.alsoOthers?.length)
     io.stdout(
       `UWAGA: w kopii są też wiersze, które wskazują inne osoby: ${r.alsoOthers.map((a) => `${a.table}: ${rowsPl(a.rows)} (${a.columns.join(', ')})`).join('; ')}. Przejrzyj je, zanim wydasz kopię.\n`,

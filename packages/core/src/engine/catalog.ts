@@ -264,6 +264,7 @@ export function applyConfig(raw: Catalog, config: ConnectorConfig): Catalog {
       if (target) target.primaryKey = [...t.primaryKey];
     }
     requireColumns(info, t.anonymize, `tables.${name}.anonymize`);
+    requireColumns(info, t.personContact, `tables.${name}.personContact`);
     const kept = t.keep.map((k) => k.column);
     requireColumns(info, kept, `tables.${name}.keep`);
     requireColumns(
