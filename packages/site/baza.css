@@ -418,7 +418,7 @@ code {
 #w-roznice:checked ~ .baza .u .st {
   color: var(--strata);
 }
-#w-roznice:checked ~ .baza .z :is(.s, .st, ins) {
+#w-roznice:checked ~ .baza .z :is(.st, ins) {
   color: var(--tusz);
   font-weight: 600;
 }
@@ -498,8 +498,17 @@ code {
   font-size: 0.9375rem;
   line-height: 1.4;
 }
-.kv + .t {
-  margin-top: 2.5rem;
+.rozwijane {
+  margin-top: 1.5rem;
+}
+.rozwijane > summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 0.6rem 0;
+}
+.rozwijane > .t,
+.rozwijane > .mala {
+  margin-top: 0.4rem;
 }
 .t caption,
 .para caption {

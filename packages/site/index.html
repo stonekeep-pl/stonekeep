@@ -127,13 +127,13 @@
                 <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span><u>login_events</u> logowania</span></th><td class="n"><span>2</span></td><td class="w"><span>anna.kalina@poczta.example · 198.51.100.24 · 2024-05-02</span></td><td class="st"><span>usunięto</span></td></tr>
                 <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span><u>support_tickets</u> zgłoszenia</span></th><td class="n"><span>1</span></td><td class="w"><span>… +48 000 100 200 w sprawie paczki</span></td><td class="st"><span>usunięto</span></td></tr>
                 <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span><u>support_tickets</u> zgłoszenia</span></th><td class="n"><span>2</span></td><td class="w"><span>Czy kubek jest jeszcze w sklepie?</span></td><td class="st"><span>usunięto</span></td></tr>
-                <tr class="z"><td class="s" aria-hidden="true"><span>±</span></td><th scope="row"><span><u>invoices</u> faktury</span></th><td class="n"><span>100</span></td><td class="w"><span>Anna Kalina · <del>anna.kalina@poczta.example</del> <ins>bez e-maila</ins> · 2500 · 2024-04-01</span></td><td class="st"><span>zostaje: faktura, bez e-maila</span></td></tr>
+                <tr class="z"><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>invoices</u> faktury</span></th><td class="n"><span>100</span></td><td class="w"><span>Anna Kalina · <del>anna.kalina@poczta.example</del> <ins>bez e-maila</ins> · 2500 · 2024-04-01</span></td><td class="st"><span>zostaje: faktura, bez e-maila</span></td></tr>
                 <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>invoice_lines</u> pozycje faktur</span></th><td class="n"><span>1</span></td><td class="w"><span>Herbata lipowa x2 · 2000</span></td><td class="st"><span>zostaje: faktura</span></td></tr>
                 <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>invoice_lines</u> pozycje faktur</span></th><td class="n"><span>2</span></td><td class="w"><span>Kubek · 500</span></td><td class="st"><span>zostaje: faktura</span></td></tr>
               </tbody>
               <tbody id="w-bogdan">
                 <tr class="g"><th colspan="3" scope="rowgroup">Bogdan Sosna</th><td class="ile" colspan="2"><span class="tylko-przed">6 wierszy</span><span class="tylko-po">zostało 6 z 6</span><span class="tylko-roznice">usunięto 0, zmieniono 1</span></td></tr>
-                <tr class="z"><td class="s" aria-hidden="true"><span>±</span></td><th scope="row"><span><u>users</u> klienci</span></th><td class="n"><span>2</span></td><td class="w"><span>Bogdan Sosna · manager_id: <del>1,&nbsp;Anna</del> <ins>puste</ins> · bogdan.sosna@poczta.example</span></td><td class="st"><span>zmieniono</span></td></tr>
+                <tr class="z"><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>users</u> klienci</span></th><td class="n"><span>2</span></td><td class="w"><span>Bogdan Sosna · manager_id: <del>1,&nbsp;Anna</del> <ins>puste</ins> · bogdan.sosna@poczta.example</span></td><td class="st"><span>zmieniono</span></td></tr>
                 <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>addresses</u> adresy</span></th><td class="n"><span>2</span></td><td class="w"><span>ul. Morska 56 · 00-000 · Borki</span></td><td class="st"><span>bez zmian</span></td></tr>
                 <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>orders</u> zamówienia</span></th><td class="n"><span>12</span></td><td class="w"><span>999 · 2024-04-03</span></td><td class="st"><span>bez zmian</span></td></tr>
                 <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>order_items</u> pozycje zamówień</span></th><td class="n"><span>4</span></td><td class="w"><span>KUB-02 · 3</span></td><td class="st"><span>bez zmian</span></td></tr>
@@ -239,7 +239,7 @@
             </thead>
             <tbody>
               <tr><th scope="rowgroup" rowspan="2">users<span>klienci</span></th><td>1 · anna.kalina@poczta.example · Anna Kalina · +48 000 100 200 · …</td><td class="usu">usunięto</td></tr>
-              <tr><td>2 · bogdan.sosna@poczta.example · Bogdan Sosna · … · manager_id:&nbsp;<b>1</b></td><td>2 · bogdan.sosna@poczta.example · Bogdan Sosna · … · manager_id:&nbsp;<b>\N</b></td></tr>
+              <tr><td>2 · bogdan.sosna@poczta.example · Bogdan Sosna · … · manager_id:&nbsp;<b>1</b></td><td>2 · bogdan.sosna@poczta.example · Bogdan Sosna · … · manager_id:&nbsp;<b>puste</b></td></tr>
             </tbody>
             <tbody>
               <tr><th scope="rowgroup" rowspan="1">addresses<span>adresy</span></th><td>1 · 1 · ul. Lipowa 7 · 00-000 · Lipowo</td><td class="usu">usunięto</td></tr>
@@ -262,12 +262,12 @@
               <tr><td>2 · 1 · Czy kubek jest jeszcze w sklepie?</td><td class="usu">usunięto</td></tr>
             </tbody>
             <tbody>
-              <tr><th scope="rowgroup" rowspan="1">invoices<span>faktury</span></th><td>100 · <b>1</b> · <b>10</b> · Anna Kalina · <b>anna.kalina@poczta.example</b> · 2500 · 2024-04-01</td><td>100 · <b>\N</b> · <b>\N</b> · Anna Kalina · <b>\N</b> · 2500 · 2024-04-01</td></tr>
+              <tr><th scope="rowgroup" rowspan="1">invoices<span>faktury</span></th><td>100 · <b>1</b> · <b>10</b> · Anna Kalina · <b>anna.kalina@poczta.example</b> · 2500 · 2024-04-01</td><td>100 · <b>puste</b> · <b>puste</b> · Anna Kalina · <b>puste</b> · 2500 · 2024-04-01</td></tr>
             </tbody>
           </table>
           <p class="mala pod">
-            Zapis <code>\N</code> oznacza puste pole. Wiersz Bogdana zostaje, zniknął z niego tylko numer Anny. Faktura zostaje
-            z nazwiskiem. Trzy kropki stoją tam, gdzie wiersz skrócono, a skrócona część się nie zmieniła albo zniknęła razem z wierszem.
+            Wiersz Bogdana zostaje, zniknął z niego tylko numer Anny. Faktura zostaje z nazwiskiem. W zrzucie puste pole ma postać
+            <code>\N</code>. Trzy kropki stoją tam, gdzie wiersz skrócono.
           </p>
         </div>
       </section>
@@ -288,8 +288,10 @@
             <dt>Porównuje</dt><dd><code>pg_dump</code> i <code>diff</code>, przed usunięciem i po nim</dd>
             <dt>Przegląda różnice</dt><dd>ktoś z Państwa firmy, wiersz po wierszu</dd>
           </dl>
+          <details class="rozwijane">
+            <summary>Jak powtórzyć to samodzielnie: cztery polecenia</summary>
           <table class="t polecenia">
-            <caption>Te polecenia mogą Państwo uruchomić sami</caption>
+            <caption class="sr">Polecenia i ich wynik w tej próbie</caption>
             <thead>
               <tr><th scope="col">Polecenie</th><th scope="col">Wynik w tej próbie</th></tr>
             </thead>
@@ -297,9 +299,10 @@
               <tr><td><code>pg_dump --data-only -d KOPIA -f przed.sql</code></td><td>zrzut przed usunięciem</td></tr>
               <tr><td><code>pg_dump --data-only -d KOPIA -f po.sql</code></td><td>taki sam zrzut po usunięciu</td></tr>
               <tr><td><code>grep -i -c anna przed.sql po.sql</code></td><td>4 wiersze przed, 1 po: faktura</td></tr>
-              <tr><td><code>diff -U0 przed.sql po.sql</code></td><td>13 wierszy z minusem i 2 z plusem. Poza nimi tylko znaczniki <code>\restrict</code> i <code>\unrestrict</code></td></tr>
+              <tr><td><code>diff -U0 przed.sql po.sql</code></td><td>13 wierszy z minusem i 2 z plusem. Poza nimi są tylko wiersze <code>\restrict</code> i <code>\unrestrict</code>: <code>pg_dump</code> dopisuje je do każdego zrzutu i za każdym razem inaczej</td></tr>
             </tbody>
           </table>
+          </details>
         </div>
       </section>
 
