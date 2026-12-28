@@ -259,5 +259,7 @@ test('how to connect: four worries with their proofs first, the warning and the 
   // hints for the designer and the notes of the team stay in the drafts
   assert.doesNotMatch(slowa(html), /\*\[|Nie na stronę|zakładka strony|gotowy dla projektanta/);
   assert.match(html, /id="dla-szefa"/);
+  // one man speaks, as on the home page; "nas" and "zbieramy" stand only in the questions that a team asks itself
+  assert.doesNotMatch(slowa(czesc(html, '<main', '</main>')), /(?<!\p{L})(?:nasz\p{L}*|(?:do|u|od) nas|nam|nie my|sprzedajemy)(?!\p{L})/iu);
   for (const f of ['index.html', 'start.html', 'sprawdz-projekt.html']) assert.match(czesc(plik(f), '<main', '</main>'), /href="jak-podlaczyc\.html"/, f);
 });
