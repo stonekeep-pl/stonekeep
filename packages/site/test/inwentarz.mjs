@@ -47,7 +47,7 @@ export const FRAZY = [
   'jeszcze nie wiem',
   'To nie jest oferta w rozumieniu Kodeksu cywilnego',
   'Firma nie jest jeszcze zarejestrowana',
-  'Kod piszę z pomocą narzędzi AI',
+  'Prawie cały kod powstaje z pomocą AI i widać to w historii zmian',
   // what leaves the machine
   'Nie wysyła do mnie kodu ani danych',
   'Zewnętrzne AI działa tylko wtedy, gdy sami je Państwo włączą',
