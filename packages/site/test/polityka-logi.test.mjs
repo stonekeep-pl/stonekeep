@@ -45,9 +45,11 @@ describe('the sentence about IP addresses in server logs', () => {
     assert.doesNotMatch(html, /czas wynikający z jego ustawień/);
   });
 
-  it('the shipped config holds no invented number', () => {
-    assert.equal(base.privacy.hostingLogDays, null);
-    assert.equal(logState(base), 'unknown');
+  it('the shipped config says 0 only with the day it was read, not an invented number', () => {
+    assert.equal(base.privacy.hostingLogDays, 0);
+    assert.equal(logState(base), 'none');
+    const line = readFileSync(join(site, 'config.js'), 'utf8').split('\n').find((l) => /^\s*hostingLogDays:/.test(l));
+    assert.match(line, /CloudFront .* all off \(read \d{4}-\d{2}-\d{2}\)/);
   });
 
   it('an extension of the deadline comes with the reason, in the first month', () => {
