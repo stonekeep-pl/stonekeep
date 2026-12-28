@@ -24,7 +24,7 @@ What follows from this:
   account and no config file.
 - **No privacy team assumed.** Defaults that are safe for one person: dry runs, clear warnings,
   plain-language explanations of each RODO duty.
-- **Local and free to start.** The CLI, CI check and documents are free and run offline. People pay
+- **Local and free to start.** The CLI, CI check and documents are free. Scanning, the CI check and the documents run offline; a command uses the network only when that is its job (your database and services, the AI provider you chose, an agency panel you connected). People pay
   for convenience at team scale, not for the right to comply.
 
 ## Why Poland

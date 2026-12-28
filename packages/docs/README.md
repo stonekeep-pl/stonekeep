@@ -6,6 +6,7 @@
 - [Szybki start (PL)](szybki-start.md): `stonekeep init` i pierwsze kroki z RODO w pięć minut
 - [Decyzje o polach (PL)](decyzje.md): `stonekeep check --base`, po co są dane i kto je dostaje
 - [Ścieżki danych w kodzie (PL)](flows.md): `stonekeep flows`, dokąd kod może przekazywać dane osobowe i co zmieniło nowe wydanie
+- [Połączenie z panelem agencji (PL)](panel-polaczenie.md): `stonekeep panel polacz`, `wyslij`, `stan`, `rozlacz`, CI
 - [Zmiana w pull requeście i raport wydania (PL)](zmiany.md): `stonekeep pr`, zasady klienta, wyjątki, `stonekeep wydanie`
 - [Integracje (PL)](integracje.md): co Stonekeep robi w Stripe, Auth0, PayU, Przelewy24, Mailchimp, GetResponse i Fakturowni
 - [Konta testowe (PL)](konta-testowe.md): jak otworzyć konto testowe w PayU, Przelewy24, Fakturowni i BaseLinkerze, sprawdzić integrację jednym poleceniem i zamknąć konto

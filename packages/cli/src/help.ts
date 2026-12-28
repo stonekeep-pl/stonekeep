@@ -429,7 +429,7 @@ Zmiany i raporty dla klienta
   flows [folder]       Możliwe drogi danych osobowych w kodzie: logi, AI, analityka, HTTP, pliki
   report create|verify|sign|keygen   Raport dla klienta, jego podpis i sprawdzenie
   przejrzystosc        Informacja o przetwarzaniu a mapa danych: powiązania, różnice, przeglądy
-  panel plik|odpowiedzi  Pliki dla panelu agencji i z panelu; nic nie jest wysyłane
+  panel <co>           Panel agencji: polacz, wyslij (tylko na Twoje polecenie) i pliki przenoszone ręcznie
   statystyki [foldery] Strona z liczbami: co zatrzymano, co czeka na ludzi, ile pól; z plików i historii git
   uslugi sprawdz|zatwierdz  Własny opis usługi: sprawdzenie pliku i zgoda na jej użycie na tym komputerze
 
@@ -465,7 +465,9 @@ Kody wyjścia: 0 w porządku; 1 znaleziono coś, co wymaga uwagi (np. pole spoza
 ustawień, bezpieczeństwa albo bazy; 3 część konektorów zawiodła; 4 wniosku nie można jeszcze zamknąć albo
 wynik jest niepełny; 5 zatrzymano celowo i niczego nie zmieniono, także po Ctrl+D przy pytaniu.
 Adresy baz i sekrety program czyta ze zmiennych środowiskowych, które nazywa plik konektora. Wyniki nie
-zawierają wartości z bazy ani klucza osoby. Stonekeep działa lokalnie i nie wysyła telemetrii.
+zawierają wartości z bazy ani klucza osoby. Stonekeep działa na Twoim komputerze i nie wysyła telemetrii.
+Z siecią łączą się tylko polecenia, które po to są: do Twojej bazy i usług, do modelu AI, a po
+stonekeep panel polacz do panelu agencji.
 `;
 
 /** The names that have a text of their own here. */

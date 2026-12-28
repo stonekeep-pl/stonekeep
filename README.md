@@ -39,10 +39,14 @@ not part of this repository (see [stonekeep.pl](https://stonekeep.pl)).
 > Stonekeep helps you track and manage personal data. Its classification is heuristic and needs human
 > review. It does **not** guarantee compliance with GDPR, CCPA or any other law.
 
-- **Local only.** There's no telemetry. `scan` and `check` read schema definitions and never read
-  data values. String literals in SQL migrations are masked before parsing, so seed data is never
-  picked up. The engine commands connect only to the databases named in your connector config.
-  Their output contains identifiers and counts, never data values or the subject's key.
+- **Local by default, no telemetry.** `scan` and `check` read schema definitions, never read data
+  values and open no network connection. String literals in SQL migrations are masked before parsing,
+  so seed data is never picked up. A command reaches the network only when that is what it is for: the
+  engine commands connect to the databases and services named in your connector config, the AI
+  commands to the model provider you chose, and `stonekeep panel wyslij` sends files to an agency
+  panel after you connected the project yourself (`stonekeep panel polacz`) and said yes to each
+  send. See [panel-polaczenie.md](packages/docs/panel-polaczenie.md). The output of the engine
+  commands contains identifiers and counts, never data values or the subject's key.
 - **Destructive actions are dry runs by default.** `delete` and `mask` change nothing unless you pass
   `--apply`.
 - **Rules are config, not code.** Classification uses regex and heuristic rules defined in
@@ -235,7 +239,7 @@ jobs:
   pii-check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           persist-credentials: false
       - uses: stonekeep-pl/stonekeep@v0
@@ -278,7 +282,7 @@ jobs:
   pii-check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           persist-credentials: false # the next steps need no token
           fetch-depth: 0 # pr compares with the target branch

@@ -287,7 +287,7 @@ jobs:
   dane-osobowe:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with: { fetch-depth: 0 }
       - run: npm ci
       - run: >
@@ -380,8 +380,10 @@ Przykład do uruchomienia: [Sklep Wisła, dwa wydania](../../examples/sklep-wisl
 
 ## Plik dla panelu agencji i odpowiedzi klienta
 
-Agencja, która prowadzi sprawy w panelu, przenosi wyniki plikiem. Stonekeep niczego nie wysyła, a panel nie zapisuje
-niczego w repozytorium.
+Agencja, która prowadzi sprawy w panelu, dostaje wyniki plikiem. Polecenia `panel plik` i `panel odpowiedzi <plik>`
+niczego nie wysyłają i nie łączą się z siecią, a panel nie zapisuje niczego w repozytorium. Plik przenosisz ręcznie
+albo, po jednorazowym połączeniu projektu z panelem, wysyłasz poleceniem `stonekeep panel wyslij <plik>`:
+[Połączenie z panelem agencji](panel-polaczenie.md). Plik sprawy zawsze dodaje się ręcznie.
 
 ```bash
 stonekeep panel plik --type wydanie --project sklep-wisla --folder raport --technical raport-dla-programistow -o do-panelu.json

@@ -82,7 +82,9 @@ function argument(path: string): string {
  * One version for the whole team: a new one is a change of this file, which somebody decides about. It
  * has to know `pr`, the newest command of the job, or every change would be red for the wrong reason.
  */
-const CLI = `@stonekeep/cli@${versionFor('pr')}`;
+/** The name of the package on npm, in one place for every job file that the program writes. */
+export const CI_PACKAGE_NAME = '@stonekeep/cli';
+const CLI = `${CI_PACKAGE_NAME}@${versionFor('pr')}`;
 /** Said in the file while the job names a version newer than this program, which npm may not have yet. */
 const waitsFor = (lang: CiLang, indent: string): string =>
   !aheadOf('pr')
@@ -118,8 +120,10 @@ const fromKitNote = (lang: CiLang, indent: string, file: 'github' | 'gitlab'): s
  * version, the one Stonekeep is tested with: a range would run whatever was published that day.
  */
 const WITH_TYPESCRIPT = `npx --yes -p ${CLI} -p typescript@5.9.3 stonekeep`;
+/** The commit of v4.3.1, read from the repository of the action. */
+export const CHECKOUT = 'actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1';
 /** The commit of v4.4.0, the same as in action.yml. A tag can be moved to other code, a commit cannot. */
-const SETUP_NODE = 'actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0';
+export const SETUP_NODE = 'actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0';
 
 /** A command as a YAML value: a block when the path needs quotes. */
 function commandYaml(command: string, path: string, indent: string, options = ''): string {
@@ -174,12 +178,10 @@ jobs:
     steps:
 ${
   lang === 'pl'
-    ? `      # v4 to znacznik, który właściciel akcji może przestawić na inny kod. Żeby go przypiąć, wpisz zamiast v4
-      # pełny skrót commitu wydania z github.com/actions/checkout/releases, tak jak niżej przy setup-node.`
-    : `      # v4 is a tag, which the owner of the action can move to other code. To pin it, write the full commit hash
-      # of a release from github.com/actions/checkout/releases instead of v4, as setup-node has below.`
+    ? '      # Akcje przypięto do pełnego skrótu commitu: znacznik taki jak v4 właściciel akcji może przestawić na inny kod.'
+    : '      # The actions are pinned to a full commit hash: the owner of an action can move a tag like v4 to other code.'
 }
-      - uses: actions/checkout@v4
+      - uses: ${CHECKOUT}
         with:
           persist-credentials: false # ${lang === 'pl' ? 'kolejne kroki nie potrzebują tokenu' : 'the next steps need no token'}
           fetch-depth: 0 # ${lang === 'pl' ? 'pr porównuje z gałęzią docelową' : 'pr compares with the target branch'}

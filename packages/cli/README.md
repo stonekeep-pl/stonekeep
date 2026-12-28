@@ -13,8 +13,8 @@ npx @stonekeep/cli odlacz      # remove what init created and nobody changed; as
 
 On Windows PowerShell type `npx.cmd` instead of `npx` if it says that `npx.ps1` cannot be loaded.
 
-Reads SQL migrations, Prisma, TypeORM, Laravel migrations, Doctrine entities, Drizzle, models and migrations of Django, SQLAlchemy, SQLModel and Alembic, JSON Schema and OpenAPI. Reads schema definitions only, never
-data values, and sends nothing anywhere (no telemetry).
+Reads SQL migrations, Prisma, TypeORM, Laravel migrations, Doctrine entities, Drizzle, models and migrations of Django, SQLAlchemy, SQLModel and Alembic, JSON Schema and OpenAPI. Scanning reads schema definitions only, never
+data values, and sends nothing anywhere. There is no telemetry in any command.
 
 Engine commands work on one person's data in Postgres and the connected SaaS services:
 

@@ -5,7 +5,9 @@ co wiadomo o danych i dokąd mogą wychodzić. Strona jest jednym plikiem HTML. 
 nie ma w niej skryptów i niczego nie pobiera.
 
 Liczby istnieją od pierwszego dnia, bo program nie zbiera ich w trakcie pracy. Liczy je z tego, co projekt
-już ma: z plików na dysku i z lokalnej historii git. Niczego nie wysyła i nie zapisuje w repozytorium.
+już ma: z plików na dysku i z lokalnej historii git. To polecenie niczego nie wysyła i nie zapisuje
+w repozytorium. Te same liczby można wysłać agencji osobnym poleceniem, `stonekeep panel wyslij`, ale dopiero
+po połączeniu projektu z panelem i po Twoim „tak”: [Połączenie z panelem agencji](panel-polaczenie.md).
 
 **Strona nie ocenia zgodności z przepisami.** Nie ma na niej punktacji, procentów ani wyliczeń
 zaoszczędzonego czasu. Pokazuje, co program odczytał z plików, i mówi, skąd wziął każdą liczbę.
