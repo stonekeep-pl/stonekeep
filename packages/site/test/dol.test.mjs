@@ -125,12 +125,6 @@ test('formularz: tylko wartości logiczne, wysłanie tylko po res.ok', () => {
 // ---- teksty ----
 const norm = (s) => tekst(s.replace(/\{\{release\.current\}\}/g, '0.9.0'));
 
-test('zdania zatwierdzone występują na obecnej stronie', () => {
-  const strona = norm(readFileSync(join(SITE, 'index.html'), 'utf8'));
-  const brak = zatw.filter((z) => !strona.includes(norm(z)));
-  assert.deepEqual(brak, []);
-});
-
 function csv(t) {
   const rows = []; let cur = []; let f = ''; let q = false;
   for (let i = 0; i < t.length; i++) {
@@ -302,22 +296,6 @@ test('powiazania.js zgadza się z kto-co.json i formularz.json', async () => {
   const m = await import('../dol/powiazania.js');
   assert.deepEqual(m.POWIAZANIA, ktoCo.powiazania);
   assert.deepEqual(m.ZAKRES_Z_SLADOW, formularz.podpowiedzi.sladDoZakresu);
-});
-
-// ---- zdania dla właściciela sklepu: tylko to, co zatwierdzone lub nowe z dowodem ----
-test('kto co robi: trzy poziomy każdej sprawy to dosłownie zdania tabeli z index.html', () => {
-  const strona = readFileSync(join(SITE, 'index.html'), 'utf8');
-  const tb = strona.slice(strona.indexOf('<table class="modes">'), strona.indexOf('</table>', strona.indexOf('<table class="modes">')));
-  const wiersze = [...tb.matchAll(/<tr>\s*<th scope="row">([\s\S]*?)<\/th>([\s\S]*?)<\/tr>/g)].map((m) => [norm(m[1]).trim(), [...m[2].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) => norm(c[1]).trim())]);
-  assert.equal(wiersze.length, 8);
-  for (const [i, [nazwa, td]] of wiersze.entries()) {
-    const s = ktoCo.sprawy[i];
-    assert.equal(norm(s.nazwa).trim(), nazwa);
-    assert.deepEqual([s.poziomy.auto, s.poziomy.czlowiek, s.poziomy.poza].map((x) => norm(x).trim()), td, s.id);
-  }
-  const frag = norm(readFileSync(join(TU, 'fragmenty', 'kto-co.html'), 'utf8'));
-  for (const [, td] of wiersze) for (const x of td) assert.ok(frag.includes(x), x);
-  assert.ok(!ktoCo.sprawy.some((s) => s.lacza), 'łączniki między poziomami zostały usunięte');
 });
 
 test('fragmenty nie niosą dowodów dla nas ani zdań powtarzających tekst obok', () => {

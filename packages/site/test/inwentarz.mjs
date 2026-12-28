@@ -1,5 +1,5 @@
 // Inventory of everything that must survive the redesign, read from a built folder and compared with the
-// machine-readable list inwentarz.json (made once from the frozen V1 build).
+// machine-readable list inwentarz.json (made from the V1 build, and anew from the home page of 28.12.2026).
 //
 //   node packages/site/test/inwentarz.mjs zbierz <dist-folder> [out.json]   writes the inventory of a build
 //   node packages/site/test/inwentarz.mjs sprawdz <dist-folder>             lists what is missing (exit 1 if any)
@@ -14,63 +14,52 @@ const say = (s = '') => process.stdout.write(`${s}\n`);
 
 const PAGES = ['index.html', 'polityka-prywatnosci.html'];
 
-// Phrases that carry a legal or honesty reservation. A phrase must be in the V1 build (generator checks) and in
-// the new one. They are fragments, not whole paragraphs, so that the editor may rewrite around them but not drop
-// the reservation. Kept by hand because a regex cannot tell a reservation from an ordinary sentence.
+// Phrases of the home page that carry a legal or honesty reservation. They are fragments, not whole paragraphs, so that the
+// editor may rewrite around them but not drop the reservation. Kept by hand because a regex cannot tell a reservation from
+// an ordinary sentence. Since 28.12.2026 they are the ones of the page "the whole database"; the earlier list is in git.
 export const FRAZY = [
-  // honesty about what the product is
+  // what is shown is a trial on invented data
+  'wymyślone osoby',
+  'PRZYKŁAD, dane wymyślone',
+  'To próba na kopii. Prawdziwe usunięcie z bazy produkcyjnej to osobny krok i osobny zapis.',
+  'Bazy produkcyjnej nie zmieniano',
+  'Role, daty i nazwy firm w tym przykładzie są wymyślone',
+  // what it does not prove
   'nie gwarantuje zgodności z prawem',
   'nie zastępuje porady prawnej',
-  'To podpowiedzi, nie ocena prawna',
-  'Nie zastępuje prawnika ani inspektora ochrony danych',
-  'Przejrzyj je z prawnikiem lub inspektorem',
-  'wynik musi przejrzeć człowiek',
-  'Przebieg obok jest zmyślony',
-  'Symulacja',
-  'na atrapach API, nie na prawdziwych kontach dostawców',
-  'Raport dla klienta jest w następnej wersji',
-  'Przelewy24 wymaga kroku ręcznego',
-  'Dane od dostawcy zbiera człowiek',
-  'Nie znaleźliśmy w dokumentacji Przelewy24 sposobu na usunięcie danych transakcji przez API',
-  // what changes data and what cannot be undone
-  'Bez --apply nic się nie zmienia',
-  'zmienia dane dopiero z flagą --apply',
-  'Stonekeep nie cofa',
-  'Zmian w Stripe, PayU, Mailchimp i Auth0 nie da się cofnąć',
-  'Przed prawdziwym usunięciem zrób kopię zapasową',
-  'Eksport, usuwanie i maskowanie działają tylko z PostgreSQL',
+  'Protokół nie potwierdza zgodności z RODO i nie zastępuje prawnika',
+  'Protokół opisuje jedną bazę w jednym dniu. Nie jest oceną prawną.',
+  'nazwisk w środku tekstów',
+  'Program ich nie czyści, a danymi w kopiach też trzeba się zająć',
+  'Program nie znajduje wszystkiego',
+  'od 54 do 69 na 100 kolumn',
+  'Próba nie obejmuje plików, poczty ani usług zewnętrznych',
+  // what cannot be undone and what is dangerous
+  'Po zakończeniu dane można odzyskać tylko z własnej kopii zapasowej',
+  'usuwanie i eksport mogą objąć dane innych osób',
+  'nie ma jeszcze w npm',
+  // who stands behind it
+  'Nie mam jeszcze klientów ani zarejestrowanej firmy',
+  'na bazie klienta jeszcze jej nie robiłem',
+  'po zarejestrowaniu firmy',
+  'jeszcze nie zmierzone',
+  'Kod piszę z pomocą narzędzi AI',
   // what leaves the machine
-  'Do nas nie trafiają dane, klucze ani telemetria',
-  'wysyła nazwy tabel, kolumn i typów do firmy Anthropic',
-  '--offline',
-  'czyta definicje tabel, nie wartości',
-  'Napisy w migracjach SQL są maskowane przed analizą',
-  'Bez plików cookie',
-  // commercial boundary
-  'nie ma jej w otwartym kodzie',
-  'komercyjna konsola',
-  'Apache-2.0',
-  'w prywatnych repozytoriach to płatna funkcja GitHub',
-  // legal deadlines and conditions
-  'art. 33 ust. 1',
-  'art. 12 ust. 3',
-  'art. 5 ust. 2 i art. 24',
-  'art. 7 ust. 1',
-  'Zgłoszenie nie jest wymagane, gdy ryzyko dla praw lub wolności osób jest mało prawdopodobne',
-  'W trudnych sprawach można go przedłużyć o dwa miesiące',
-  'Ty decydujesz',
-  'Właściciel ocenia ryzyko',
+  'Nie wysyła do mnie kodu ani danych',
+  'Zewnętrzne AI działa tylko wtedy, gdy sami je Państwo włączą',
+  'bez konta i bez telemetrii',
+  'nie używa plików cookie',
   // the form
   'art. 6 ust. 1 lit. a RODO',
-  'Zgodę możesz cofnąć w każdej chwili',
-  'usuniemy je po zakończeniu kontaktu',
-  'Tylko do odpowiedzi na to zgłoszenie. Bez newslettera',
+  'Zgodę można cofnąć w każdej chwili',
+  'usunę je po zakończeniu kontaktu',
+  'Tylko do odpowiedzi na tę wiadomość. Bez newslettera.',
   'kontakt@stonekeep.pl',
 ];
 
-// Prices, versions and licence marks: exact needles.
-export const CENY = ['0 zł', 'Wycena po krótkiej rozmowie', 'Program i jego kod są darmowe'];
-export const WERSJE = ['0.9.0', 'stonekeep-pl/stonekeep@v0.9.0', 'Node.js 20', '@stonekeep/cli'];
+// Prices (in words: the owner has set no figure), versions and licence marks: exact needles.
+export const CENY = ['Program Stonekeep jest otwarty i bezpłatny', 'Odpłatnie', 'Cenę podam przed zleceniem'];
+export const WERSJE = ['0.9.0', '0.10.0', 'Apache-2.0'];
 
 // ids that belonged to the V1 scene only; they may go. Everything else that is an anchor or a form id must stay.
 export const WYCOFANE_V1 = new Set([
@@ -340,7 +329,7 @@ export function zbierz(distIn) {
     ),
   ].sort();
   const files = walkFiles(dist).filter((f) =>
-    /^(robots\.txt|sitemap\.xml|znak[^/]*|og-przekroj\.png|polityka-prywatnosci\.html|przyklad\/.*)$/.test(
+    /^(robots\.txt|sitemap\.xml|znak[^/]*|og-(?:przekroj|baza)\.png|polityka-prywatnosci\.html|przyklad\/.*)$/.test(
       f,
     ),
   );
@@ -350,7 +339,7 @@ export function zbierz(distIn) {
   };
   return {
     schemat: 1,
-    zrodlo: 'baseline site-V1-pelna/dist',
+    zrodlo: 'home page of 28.12.2026, the whole database (branch lading-b)',
     pages: Object.fromEntries(Object.entries(pages).map(([k, v]) => [k, slim(v)])),
     frazy: FRAZY.map(clean),
     ceny: CENY.map(clean),
@@ -500,19 +489,15 @@ export function sprawdz(distIn, inv) {
     for (const s of inv.artykuly)
       if (!all.includes(s)) add(`artykul:${s}`, `legal reference missing: "${s}"`);
     for (const s of inv.liczby) if (!all.includes(s)) add(`liczba:${s}`, `figure missing: "${s}"`);
-    // the words of the first screen, the sentence below it and the row of the report they lead to
+    // the words of the first screen and the question of the second
     for (const s of [
-      'Gdzie trafiają dane?',
-      'Stonekeep czyta kod sklepu i pokazuje pola, których brakuje w mapie, czyli w spisie danych osobowych.',
-      'Zobacz przykładowy raport',
-      'Sprawdź swój projekt',
-      'W kodzie przybyło jedno pole.',
-      'W mapie nie przybyło nic.',
-      'brak w mapie',
-      'Jedno pole bez wpisu w mapie',
-      'users.pesel',
-      'Zobacz, jak to działa',
-      'Umów demo',
+      'Czy dane zniknęły?',
+      'Duży klient pyta w ankiecie, czy umieją Państwo usunąć dane jednej osoby i jak to sprawdzają.',
+      'Anna zniknęła. Została jej faktura. Bogdan został.',
+      'Zobacz protokół',
+      'Porozmawiajmy',
+      'Celina wróciła z kopii',
+      'Kiedy ostatnio odtwarzali Państwo kopię? I kto sprawdził, czy nikt nie wrócił?',
     ])
       if (!all.includes(s)) add(`kadr:${s}`, `text of the first screen missing: "${s}"`);
   }

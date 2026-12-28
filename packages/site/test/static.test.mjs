@@ -24,8 +24,6 @@ import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildCopy } from './build-copy.mjs';
 import { sprawdz } from './inwentarz.mjs';
-import { STANY } from './selektory.mjs';
-import { KADRY, WYSOKIE } from '../blok1-dane.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SRC = resolve(process.env.STONEKEEP_SITE_SRC ?? join(here, '..'));
@@ -553,10 +551,10 @@ describe('the example pages', () => {
     assert.match(pierwszy, /href="sprawdz-projekt\.html"/);
     assert.doesNotMatch(pierwszy, /następnej wersji/);
     assert.match(drugi, /Sprawa otwarta/);
-    // the rows are read from the first page, and the build stops when the page and the recording say different things
+    // the rows are read from strony/kontrola-pola.html, and the build stops when they and the recording say different things
     const { kontrola } = await import('../strony/raport.mjs');
     const site = new URL('../', import.meta.url);
-    const strona = readFileSync(new URL('index.html', site), 'utf8');
+    const strona = readFileSync(new URL('strony/kontrola-pola.html', site), 'utf8');
     const sciezka = JSON.parse(readFileSync(new URL('dol/dane/sciezka-pola.json', site), 'utf8'));
     assert.deepEqual(kontrola(strona, sciezka).pola.map((p) => p.brak), [true, false, false, false]);
     assert.throws(() => kontrola(strona.replace('class="brak"', 'class="jest"'), sciezka), /nie zgadzają się/);
@@ -570,7 +568,9 @@ describe('the example pages', () => {
 });
 
 /* ====================================================================================================
-   The page "Przekrój": stills, files of the scene, ids, simulation marks, weights.
+   The home page "the whole database" (28.12.2026): its words, links, ids and weights. What the page says about the run
+   of the demo is held together by baza.test.mjs. The files of the older page "Przekrój" are still in the build and are
+   checked below as files; the promises about its stone were retired together with the page.
    ==================================================================================================== */
 
 const idx = pages['index.html'];
@@ -580,189 +580,39 @@ const distText = (rel) => readFileSync(join(dist, ...rel.split('/')), 'utf8');
 const gz = (buf) => gzipSync(buf, { level: 6 }).length;
 const kb = (n) => `${(n / 1024).toFixed(1)} KB`;
 
-describe('the first block: one screen in the ordinary flow, as it stands in the HTML (no JavaScript needed)', () => {
-  const sections = allEls(idx.doc).filter((e) => e.tag === 'section' && classes(e).includes('blok1'));
-  const sec = sections[0];
+describe('the first screen, as it stands in the HTML (no JavaScript needed)', () => {
   const wszystkie = allEls(idx.doc);
   const miejsce = (e) => wszystkie.indexOf(e);
-  const plik = (adres) => adres.trim().split(/\s+/)[0].replace(/[?#].*$/, '');
-  const obraz = (jaki) => within(sec, (e) => e.tag === 'img' && e.attrs['data-still'] === jaki);
-
-  it('exactly one section.blok1 with one stage, an id and the headline as its name', () => {
-    assert.equal(sections.length, 1);
-    assert.equal(within(sec, (e) => e.attrs['data-scena-kadr'] !== undefined).length, 1);
-    assert.ok(sec.attrs.id, 'the block needs an id');
-    const nazwa = byId(sec.attrs['aria-labelledby']);
-    assert.ok(nazwa, 'aria-labelledby names no element');
-    assert.equal(nazwa.tag, 'h1');
-    assert.ok(within(sec, (e) => e === nazwa).length === 1, 'the name of the block is its own headline');
-  });
-
-  it('the block starts as a still and carries nothing of a scrolled chapter', () => {
-    assert.equal(sec.attrs['data-render'], 'still', 'the scene takes over only after a first render');
-    for (const a of ['data-postep', 'data-akt', 'data-galaz', 'data-ruch', 'data-dlugosc'])
-      assert.equal(sec.attrs[a], undefined, `${a} belonged to the chapter that was scrolled`);
-    for (const k of ['rozdzial-sceny', 'akty', 'akt', 'pomin', 'przypis'])
-      assert.deepEqual(
-        wszystkie.filter((e) => classes(e).includes(k)).map((e) => e.tag),
-        [],
-        `.${k}`,
-      );
-    // the state of the event is written by scripts only: the page without script shows the open stone
-    const html = wszystkie.find((e) => e.tag === 'html');
-    assert.equal(html.attrs['data-pekniecie'], undefined);
-    assert.ok(STANY.includes('czeka') && STANY.includes('bylo'));
-  });
-
-  it('two stills: the open stone is the picture of the page, the whole one lies over it only for the event', () => {
-    const [otwarty, caly] = [obraz('otwarty'), obraz('caly')];
-    assert.equal(within(sec, (e) => e.tag === 'img').length, 2, 'the block has two pictures and no third');
-    assert.equal(otwarty.length, 1);
-    assert.equal(caly.length, 1);
-    assert.ok(miejsce(otwarty[0]) < miejsce(caly[0]), 'the open stone comes first: the whole one covers it');
-    const o = otwarty[0].attrs;
-    assert.ok(o.alt && o.alt.length > 40, 'the open stone says what is seen');
-    assert.equal(o.fetchpriority, 'high', 'the picture of the page is fetched first');
-    assert.equal(o.loading, undefined, 'the picture of the page is not lazy');
-    assert.equal(caly[0].attrs.alt, '', 'the whole stone is a moment of the event, not a second picture to read');
-    assert.equal(caly[0].attrs.loading, undefined, 'a lazy whole stone would show the open one first');
-    for (const img of [otwarty[0], caly[0]]) {
-      assert.match(img.attrs.width ?? '', /^\d+$/, 'width attribute (no layout shift)');
-      assert.match(img.attrs.height ?? '', /^\d+$/, 'height attribute (no layout shift)');
-      assert.equal(img.parent.tag, 'picture');
-      assert.ok(isFile(plik(img.attrs.src)), img.attrs.src);
-      for (const z of within(img.parent, (e) => e.tag === 'source')) {
-        assert.ok(isFile(plik(z.attrs.srcset)), z.attrs.srcset);
-        assert.match(z.attrs.width ?? '', /^\d+$/);
-        assert.match(z.attrs.height ?? '', /^\d+$/);
-        assert.ok(z.attrs.media, 'a source without a query would hide every one after it');
-      }
-    }
-  });
-
-  it('both stills come in the same compositions, the ones blok1-dane.js names, in its order and sizes', () => {
-    const zrodla = (jaki) =>
-      within(obraz(jaki)[0].parent, (e) => e.tag === 'source').map((z) => ({
-        media: z.attrs.media,
-        plik: plik(z.attrs.srcset),
-        w: +z.attrs.width,
-        h: +z.attrs.height,
-      }));
-    const waskie = [
-      '(max-width: 63.99em) and (max-aspect-ratio: 8/17)',
-      '(max-width: 34.99em), (max-width: 63.99em) and (min-height: 33.01em)',
-    ];
-    const szerokie = KADRY.filter((k) => k.media);
-    const ostatni = KADRY.find((k) => !k.media);
-    for (const jaki of ['otwarty', 'caly']) {
-      const oczekiwane = [
-        ...WYSOKIE.map((k, i) => ({ media: waskie[i], plik: `kadry/${jaki}-${k.nazwa}.webp`, w: k.W, h: k.H })),
-        ...szerokie.map((k) => ({ media: k.media, plik: `kadry/${jaki}-${k.nazwa}.webp`, w: k.W, h: k.H })),
-      ];
-      const sa = zrodla(jaki);
-      // with reduced motion and without scripts the whole stone is never shown: one transparent pixel stands for it, first in its picture
-      if (jaki === 'caly') {
-        assert.deepEqual(sa.shift(), {
-          media: '(prefers-reduced-motion: reduce), (scripting: none)',
-          plik: 'kadry/pusty.webp',
-          w: 1,
-          h: 1,
-        });
-        assert.ok(statSync(join(dist, 'kadry', 'pusty.webp')).size < 100);
-      }
-      assert.deepEqual(sa, oczekiwane, jaki);
-      const img = obraz(jaki)[0].attrs;
-      assert.equal(plik(img.src), `kadry/${jaki}-${ostatni.nazwa}.webp`);
-      assert.deepEqual([+img.width, +img.height], [ostatni.W, ostatni.H]);
-    }
-    // nothing else of this kind lies in the build, and no still is heavier than a first picture may be
-    const wBudowie = readdirSync(join(dist, 'kadry')).filter((f) => /^(caly|otwarty)-/.test(f));
-    assert.equal(wBudowie.length, 2 * (WYSOKIE.length + KADRY.length));
-    for (const f of wBudowie)
-      assert.ok(statSync(join(dist, 'kadry', f)).size <= 45 * 1024, `${f} is heavier than 45 KB`);
-  });
-
-  it('no canvas in the HTML: the scene adds one, as decoration, and takes it away again', () => {
-    assert.equal(within(sec, (e) => e.tag === 'canvas').length, 0);
-    const kod = distText('blok1.js');
-    assert.match(kod, /createElement\('canvas'\)/);
-    assert.match(kod, /setAttribute\('aria-hidden', 'true'\)/);
-    assert.match(kod, /tabIndex = -1/);
-  });
+  const sec = byId('baza');
 
   it('the words of the first screen, word for word and in document order', () => {
     const h1 = wszystkie.filter((e) => e.tag === 'h1');
     assert.equal(h1.length, 1);
-    assert.equal(norm(textOf(h1[0])), 'Gdzie trafiają dane?');
-    const zdanie = within(sec, (e) => e.tag === 'p' && classes(e).includes('zdanie'));
-    assert.equal(zdanie.length, 1);
-    assert.equal(
-      norm(textOf(zdanie[0])),
-      'Stonekeep czyta kod sklepu i pokazuje pola, których brakuje w mapie, czyli w spisie danych osobowych.',
-    );
-    const plyta = within(sec, (e) => classes(e).includes('plyta'));
-    assert.equal(plyta.length, 1, 'one slab');
-    const polowy = plyta[0].kids.filter((k) => k.type === 'el');
-    assert.deepEqual(
-      polowy.map((a) => [a.tag, norm(textOf(a)), a.attrs.href, a.attrs['data-cta']]),
-      [
-        ['a', 'Zobacz przykładowy raport', 'raport-przykladowy.html', 'hero-raport'],
-        ['a', 'Sprawdź swój projekt', 'sprawdz-projekt.html', 'hero-sprawdz'],
-      ],
-      'the slab is two links and nothing else',
-    );
-    assert.ok(miejsce(h1[0]) < miejsce(zdanie[0]) && miejsce(zdanie[0]) < miejsce(plyta[0]));
-    // nothing in the block has to be operated, waited for or skipped
-    assert.deepEqual(
-      within(sec, (e) => ['button', 'input', 'select', 'details', 'video'].includes(e.tag)).map((e) => e.tag),
-      [],
-    );
-    assert.deepEqual(
-      within(sec, (e) => e.attrs.hidden !== undefined || e.attrs.tabindex !== undefined).map((e) => e.tag),
-      [],
-    );
-    assert.equal(
-      within(sec, (e) => e.attrs['aria-hidden'] === 'true' && norm(textOf(e)) !== '').length,
-      0,
-      'no words of the block are kept from assistive technology',
-    );
-  });
-
-  it('the slab is whole until the stone gives, and only where a script can break it', () => {
-    const plyta = within(sec, (e) => classes(e).includes('plyta'))[0];
-    assert.notEqual(plyta.attrs['data-plyta-cala'], undefined);
-    // whoever sets it down takes it away: the controller with every state, the entry when nothing will play
-    assert.match(distText('blok1.js'), /toggleAttribute\('data-plyta-cala', stan === 'czeka' \|\| stan === 'rysa'\)/);
-    assert.equal((distText('przekroj.js').match(/removeAttribute\('data-plyta-cala'\)/g) ?? []).length, 2);
-    assert.match(distText('skrypty/plyta.js'), /hasAttribute\('data-plyta-cala'\)/);
-    // without plyta.js the halves are drawn by the page: they are joined only while the head says the event is to come
-    assert.match(
-      distText('blok1.css'),
-      /html:is\(\[data-pekniecie='czeka'\], \[data-pekniecie='rysa'\]\) \.blok1 \.plyta > \*::before/,
-    );
-    assert.doesNotMatch(distText('blok1.css'), /\[data-plyta-cala\]/, 'the attribute alone must not change the page without script');
-  });
-
-  it('the head says before the first paint that the stone will break, and only with motion allowed', () => {
-    const glowa = wszystkie.find((e) => e.tag === 'head');
-    const skrypty = within(glowa, (e) => e.tag === 'script' && !e.attrs.src).map((e) => rawText(e));
-    const ten = skrypty.filter((t) => t.includes("dataset.pekniecie = 'czeka'"));
-    assert.equal(ten.length, 1);
-    assert.match(ten[0], /prefers-reduced-motion: reduce[^\n]*\breturn\b/);
-    assert.match(ten[0], /saveData/);
-    assert.match(ten[0], /location\.hash\.length > 1[^\n]*\breturn\b/, 'a visitor sent to a section below is not shown an event above');
-    // where the styles take the picture away, nothing waits for it: the same query in the head and in blok1.css
-    assert.match(ten[0], /matchMedia\('\(max-width: 34\.99em\) and \(max-height: 33em\)'\)\.matches\) return;/);
-    assert.match(
-      distText('blok1.css'),
-      /@media \(max-width: 34\.99em\) and \(max-height: 33em\) \{[\s\S]*?\.blok1 \.scena \{\s*display: none;/,
-    );
-    // every state the scripts write is one of the agreed ones
-    const pisane = [...`${distText('blok1.js')}${distText('przekroj.js')}`.matchAll(/pisz\('([\w-]+)'\)/g)].map((m) => m[1]);
-    assert.deepEqual([...new Set(pisane)].sort(), ['bylo', 'peka', 'rysa'], 'one event, three states, whoever draws it');
-    assert.deepEqual(pisane.filter((st) => !STANY.includes(st)), []);
-    for (const st of [...distText('blok1.css').matchAll(/data-pekniecie='([\w-]+)'/g)].map((m) => m[1]))
-      assert.ok(STANY.includes(st), `blok1.css reads the state "${st}"`);
+    assert.equal(sec.attrs['aria-labelledby'], h1[0].attrs.id);
+    assert.equal(norm(textOf(h1[0])), 'Czy dane zniknęły?');
+    const jeden = (klasa) => {
+      const e = within(sec, (x) => classes(x).includes(klasa));
+      assert.equal(e.length, 1, klasa);
+      return e[0];
+    };
+    const [pytanie, usluga, widac] = ['lead', 'usluga', 'widac'].map(jeden);
+    assert.equal(norm(textOf(pytanie)), 'Duży klient pyta w ankiecie, czy umieją Państwo usunąć dane jednej osoby i jak to sprawdzają.');
+    assert.equal(norm(textOf(usluga)), 'Protokół to usługa: robimy go wspólnie. Program Stonekeep jest otwarty i bezpłatny.');
+    // the line above the table is true to each of its three views
+    const zdania = within(widac, (e) => e.tag === 'span').map((e) => [e.attrs.class, norm(textOf(e))]);
+    assert.deepEqual(zdania, [
+      ['tylko-przed', 'Anna jest w bazie.'],
+      ['tylko-po', 'Anna zniknęła. Została jej faktura. Bogdan został.'],
+      ['tylko-roznice', 'Anna zniknęła. Została jej faktura. Bogdan został.'],
+    ]);
+    const kolejno = [h1[0], pytanie, usluga, widac, byId('w-anna'), byId('w-celina')].map(miejsce);
+    assert.deepEqual(kolejno, [...kolejno].sort((a, b) => a - b));
+    // the views work without a script: three radio buttons, one of them chosen
+    const widoki = within(sec, (e) => e.tag === 'input' && e.attrs.type === 'radio');
+    assert.deepEqual(widoki.map((e) => [e.attrs.id, e.attrs.checked !== undefined]), [['w-przed', false], ['w-po', false], ['w-roznice', true]]);
+    assert.equal(within(sec, (e) => e.tag === 'button' || e.attrs.hidden !== undefined).length, 0, 'nothing needs a script');
+    // whatever is kept from assistive technology is a sign, never a word
+    for (const e of within(sec, (x) => x.attrs['aria-hidden'] === 'true')) assert.match(norm(textOf(e)), /^[−]?$/);
   });
 
   it('one screen, ordinary flow: no style and no script of the block holds or moves the page', () => {
@@ -786,51 +636,24 @@ describe('the first block: one screen in the ordinary flow, as it stands in the 
     assert.doesNotMatch(distText('blok1-dane.js'), /scrollY|pageYOffset|document\.|window\./);
   });
 
-  it('the second sentence follows in the ordinary flow and is where „Jak działa” leads', () => {
-    const rodzenstwo = sec.parent.kids.filter((k) => k.type === 'el');
-    const nastepna = rodzenstwo[rodzenstwo.indexOf(sec) + 1];
-    assert.equal(nastepna.tag, 'section');
-    assert.ok(classes(nastepna).includes('blok2'));
-    assert.equal(nastepna.attrs.id, 'jak');
-    const h2 = within(nastepna, (e) => e.tag === 'h2');
-    assert.equal(h2.length, 1);
-    assert.equal(norm(textOf(h2[0])), 'W kodzie przybyło jedno pole. W mapie nie przybyło nic.');
-    assert.equal(nastepna.attrs['aria-labelledby'], h2[0].attrs.id);
-    assert.equal(norm(textOf(nastepna)), norm(textOf(h2[0])), 'the band carries this one sentence only');
-  });
-
-  it('the warning about version 0.9.0 is ordinary, visible text in „Kto co robi”', () => {
-    const uwagi = wszystkie.filter((e) => classes(e).includes('uwaga-wersji'));
+  it('the warning about version 0.9.0 is ordinary, visible text beside the program, not beside the button of the talk', () => {
+    const uwagi = wszystkie.filter((e) => classes(e).includes('czeka') && /0\.9\.0/.test(textOf(e)));
     assert.equal(uwagi.length, 1);
     const u = uwagi[0];
-    assert.equal(
+    assert.match(
       norm(textOf(u)),
-      'Usuwania i eksportu z wersji 0.9.0 nie uruchamiaj na danych, które są Ci potrzebne: poprawiamy je w następnej wersji. Skan i kontrola nie dotykają bazy.',
+      /^Usuwanie pokazane na tej stronie działa w wersji 0\.10\.0, której nie ma jeszcze w npm\. W wersji 0\.9\.0 usuwanie i eksport mogą objąć dane innych osób\. Proszę nie uruchamiać ich na danych, które są potrzebne\./,
     );
-    let wZakresie = false;
+    assert.ok(within(u, (e) => e.tag === 'a' && /GHSA-xcqr-f4x9-fp5q$/.test(e.attrs.href)).length === 1, 'the published description of the fault');
+    assert.equal(u.parent.tag, 'dd');
+    assert.ok(within(u.parent, (e) => e.attrs.href === 'sprawdz-projekt.html').length === 1, 'the same cell invites to try the program');
     for (let n = u; n && n.tag !== '#root'; n = n.parent) {
       assert.equal(n.attrs.hidden, undefined, `<${n.tag}> around the warning is hidden`);
       assert.notEqual(n.attrs['aria-hidden'], 'true');
       assert.ok(!['details', 'dialog', 'template', 'noscript'].includes(n.tag), `the warning sits in <${n.tag}>`);
-      if (n.attrs.id === 'zakres') wZakresie = true;
     }
-    assert.ok(wZakresie, 'the warning stands in #zakres');
-    // its styles make it louder, never quieter
-    const regula = distText('blok1.css').match(/^\.uwaga-wersji \{[^}]*\}/m)?.[0] ?? '';
-    assert.match(regula, /font-weight: 600/);
-    assert.doesNotMatch(regula, /display:\s*none|visibility|opacity|font-size|clip/);
-    for (const f of ['przekroj.css', 'przekroj-mobile.css', 'dol/dol.css', 'dol/telefon.css'])
-      assert.doesNotMatch(distText(f), /uwaga-wersji/, `${f} restyles the warning`);
-  });
-
-  it('the anchors of the old chapter still lead somewhere: #jak, #zostaje, #rozdzial', () => {
-    assert.equal(byId('rozdzial'), sec);
-    assert.ok(classes(byId('jak')).includes('blok2'));
-    const zostaje = byId('zostaje');
-    assert.ok(zostaje);
-    let n = zostaje;
-    while (n && n.attrs.id !== 'zakres') n = n.parent;
-    assert.ok(n, '#zostaje lies in „Kto co robi”, where the page says what stays with whom');
+    for (const r of distText('baza.css').matchAll(/([^{}]*\.gdzie[^{}]*)\{([^}]*)\}/g))
+      assert.doesNotMatch(r[2], /display:\s*none|visibility|opacity|clip/, r[1].trim());
   });
 
   // Controls that do nothing without a script, and messages that are not true yet, start hidden.
@@ -856,23 +679,19 @@ describe('the first block: one screen in the ordinary flow, as it stands in the 
   });
 
   it('first frame: the title is real text and both actions are links', () => {
-    const h1 = allEls(idx.doc).find((e) => e.tag === 'h1');
-    assert.equal(norm(textOf(h1)), 'Gdzie trafiają dane?');
-    const links = allEls(idx.doc)
-      .filter((e) => e.tag === 'a')
-      .map((e) => [norm(textOf(e)), e.attrs.href]);
-    assert.ok(links.some(([t, h]) => t === 'Zobacz, jak to działa' && h === '#jak'));
-    assert.ok(links.some(([t, h]) => t === 'Umów demo' && h === '#demo'));
+    const links = within(sec, (e) => e.tag === 'a').map((e) => [norm(textOf(e)), e.attrs.href]);
+    assert.ok(links.some(([t, h]) => t === 'Zobacz protokół' && h === '#protokol'));
+    assert.ok(links.some(([t, h]) => t === 'Porozmawiajmy' && h === '#demo'));
   });
 
-  it('nav links lead to ids that exist (no scene needed)', () => {
-    for (const id of ['funkcje', 'zakres', 'jak', 'cennik', 'faq', 'demo']) {
-      assert.ok(byId(id), `#${id}`);
-      assert.ok(
-        within(idx.doc, (e) => e.tag === 'a' && e.attrs.href === `#${id}`).length > 0,
-        `no link to #${id}`,
-      );
-    }
+  it('nav links lead to ids that exist, and so do the addresses that the other pages use', () => {
+    const nav = wszystkie.find((e) => e.tag === 'nav' && e.attrs['aria-label'] === 'Sekcje');
+    assert.deepEqual(
+      within(nav, (e) => e.tag === 'a').map((e) => e.attrs.href),
+      ['#kopia', '#porownanie', '#protokol', '#zaczac', '#faq'],
+    );
+    for (const a of wszystkie.filter((e) => e.tag === 'a' && /^#./.test(e.attrs.href ?? ''))) assert.ok(byId(a.attrs.href.slice(1)), a.attrs.href);
+    for (const id of ['funkcje', 'cennik', 'faq', 'demo']) assert.ok(byId(id), `#${id} is linked from the other pages`);
   });
 });
 
@@ -883,22 +702,22 @@ describe('inventory: nothing that must survive has disappeared (inwentarz.json)'
   });
   it('the inventory itself is not empty (an empty list would prove nothing)', () => {
     assert.ok(inv.pages['index.html'].ids.length >= 20);
-    assert.ok(inv.pages['index.html'].cta.length >= 20);
-    assert.ok(inv.frazy.length >= 40);
-    assert.ok(inv.pages['index.html'].form.fields.length >= 12);
+    assert.ok(inv.pages['index.html'].cta.length >= 14);
+    assert.ok(inv.frazy.length >= 30);
+    assert.ok(inv.pages['index.html'].form.fields.length >= 7);
   });
-  it('it can fail: a copy without #zakres, without a data-cta and without a legal reservation is caught', () => {
+  it('it can fail: a copy without #protokol, without a data-cta and without a legal reservation is caught', () => {
     const work = mkdtempSync(join(tmpdir(), 'stonekeep-inv-'));
     try {
       cpSync(dist, work, { recursive: true });
       let html = readFileSync(join(work, 'index.html'), 'utf8');
       html = html
-        .replaceAll('id="zakres"', 'id="x"')
+        .replaceAll('id="protokol"', 'id="x"')
         .replaceAll('data-cta="nav-github"', '')
         .replace(/nie\s+gwarantuje\s+zgodności/g, 'gwarantuje zgodność');
       writeFileSync(join(work, 'index.html'), html);
       const p = sprawdz(work, inv).join('\n');
-      assert.match(p, /id #zakres/);
+      assert.match(p, /id #protokol/);
       assert.match(p, /data-cta nav-github/);
       assert.match(p, /nie gwarantuje zgodności z prawem/);
     } finally {
@@ -1032,39 +851,14 @@ describe('modules: everything the scripts import is in dist, and the version rea
     );
   });
 
-  it('the entry script is loaded as a module with ?v=<hash>', () => {
-    const tag = allEls(idx.doc).find(
-      (e) => e.tag === 'script' && /przekroj\.js/.test(e.attrs.src ?? ''),
-    );
-    assert.ok(tag, 'script tag');
-    assert.equal(tag.attrs.type, 'module');
-    assert.match(tag.attrs.src, /^przekroj\.js\?v=[0-9a-f]{10}$/);
-    for (const l of allEls(idx.doc).filter((e) => e.tag === 'link' && e.attrs.rel === 'stylesheet'))
-      // dol/dol.css is the second stylesheet on purpose: the lower page, loaded after the first screen;
-      // plyta.css is the split button, blok1.css the first block
-      assert.match(l.attrs.href, /^(przekroj(-mobile)?|blok1|plyta|dol\/(dol|telefon))\.css\?v=[0-9a-f]{10}$/);
-  });
-
-  it('the entry takes its version from import.meta.url and passes it to every dynamic import', () => {
-    const code = distText('przekroj.js');
-    assert.match(code, /import\.meta\.url/);
-    // the entry asks for the first block and the sundial, the block for the scene and its poses
-    const dyn = g.edges.filter((e) => e.dynamic && ['przekroj.js', 'blok1.js'].includes(e.from));
-    assert.deepEqual(
-      dyn.map((e) => e.to.replace(/^.*\//, '')).sort(),
-      ['blok1.js', 'poza.js', 'scena.js', 'zegar.js'],
-      'the first block, the scene, its poses and the sundial are imported dynamically',
-    );
-    assert.match(distText('blok1.js'), /new URL\(import\.meta\.url\)\.search/);
-    // the head starts the block and the scene before the entry runs: with the same version, or the modules would load twice
-    const glowa = distText('index.html').match(/dataset\.pekniecie = 'czeka';[\s\S]*?<\/script>/)[0];
-    assert.match(glowa, /var v = 'przekroj\.js\?v=[0-9a-f]{10}'\.split\('\?'\)\[1\];/);
-    assert.match(glowa, /import\('\.\/blok1\.js' \+ v\)\s*\.then\(function \(m\) \{\s*return m\.start\(\);/);
-    assert.match(glowa, /import\('\.\/scena\/scena\.js' \+ v\)\.catch/);
-    assert.deepEqual(
-      dyn.filter((e) => !e.versioned).map((e) => e.to),
-      [],
-    );
+  it('the entry script is loaded as a module with ?v=<hash>, and the styles travel inside the page', () => {
+    const tags = allEls(idx.doc).filter((e) => e.tag === 'script' && e.attrs.src);
+    assert.equal(tags.length, 1, 'one script and no other');
+    assert.equal(tags[0].attrs.type, 'module');
+    assert.match(tags[0].attrs.src, /^baza\.js\?v=[0-9a-f]{10}$/);
+    assert.deepEqual(specifiers('baza.js'), [], 'the script of the page imports nothing');
+    assert.deepEqual(allEls(idx.doc).filter((e) => e.tag === 'link' && e.attrs.rel === 'stylesheet').map((e) => e.attrs.href), []);
+    assert.equal(allEls(idx.doc).filter((e) => e.tag === 'style').length, 1);
   });
 
   it('a static import inside the graph would load the module without the version (stale-cache risk)', () => {
@@ -1076,50 +870,9 @@ describe('modules: everything the scripts import is in dist, and the version rea
     assert.deepEqual(bare, []);
   });
 
-  it('every file in scena/ and the entry modules is covered by the build hash of przekroj.js', async () => {
-    // Change one module in a copy: the version of the entry script must change.
-    const base = idx.html.match(/przekroj\.js\?v=([0-9a-f]{10})/)?.[1];
-    const probe = mkdtempSync(join(tmpdir(), 'stonekeep-hash-'));
-    try {
-      for (const rel of g.files.filter((f) => f !== 'przekroj.js' && isFile(f))) {
-        rmSync(probe, { recursive: true, force: true });
-        cpSync(SRC, probe, {
-          recursive: true,
-          filter: (p) =>
-            !['dist', 'test', 'artboard', 'node_modules'].includes(
-              relative(SRC, p).split(/[\\/]/)[0],
-            ),
-        });
-        writeFileSync(
-          join(probe, ...rel.split('/')),
-          `${readFileSync(join(probe, ...rel.split('/')), 'utf8')}\n// changed\n`,
-        );
-        const copy = await buildCopy(probe);
-        try {
-          const changed = readFileSync(join(copy.dist, 'index.html'), 'utf8').match(
-            /przekroj\.js\?v=([0-9a-f]{10})/,
-          )?.[1];
-          assert.notEqual(changed, base, `${rel} changed but przekroj.js?v= did not`);
-        } finally {
-          copy.cleanup();
-        }
-      }
-    } finally {
-      rmSync(probe, { recursive: true, force: true });
-    }
-  });
 });
 
 describe('simulation marks and print', () => {
-  it('the first block simulates nothing, and what is invented further down says so', () => {
-    const sec = allEls(idx.doc).find((e) => e.tag === 'section' && classes(e).includes('blok1'));
-    // the chapter that played a request is gone with its mark „Symulacja”: the block shows a stone and says what the product does
-    assert.doesNotMatch(norm(textOf(sec)), /wniosek|żądani|usunię|symulacj/i);
-    const strona = norm(textOf(idx.doc));
-    assert.match(strona, /Raport z kontroli · przykład na wymyślonym projekcie/);
-    assert.match(strona, /Przebieg obok jest zmyślony/);
-  });
-
   it('the page has a print rule', () => {
     assert.match(distText('przekroj.css'), /@media\s+print/, 'przekroj.css has no @media print');
   });
@@ -1141,15 +894,25 @@ describe('ids and hooks that must survive', () => {
   const IDS = [
     'top',
     'tresc',
+    'baza',
+    'w-celina',
+    'kopia',
+    'porownanie',
+    'zasada',
+    'protokol',
+    'granice',
+    'zaczac',
+    'kto',
+    'demo',
+    // addresses of the older page that may stand in a link somewhere
     'funkcje',
     'zakres',
     'jak',
+    'raport',
     'bezpieczenstwo',
     'start',
     'cennik',
     'faq',
-    'demo',
-    'naruszenie',
   ];
   const FORM = [
     'demoForm',
@@ -1164,7 +927,6 @@ describe('ids and hooks that must survive', () => {
     'f-hp',
     'f-msg',
     'f-consent',
-    'scopeChips',
     'site-config',
   ];
   for (const [name, ids] of [
@@ -1182,7 +944,6 @@ describe('ids and hooks that must survive', () => {
     const ctas = allEls(idx.doc).filter((e) => e.attrs['data-cta'] !== undefined);
     assert.ok(ctas.length >= 6);
     const copies = allEls(idx.doc).filter((e) => e.attrs['data-copy'] !== undefined);
-    assert.ok(copies.length >= 4);
     for (const b of copies) {
       let p = b.parent;
       while (p && !(classes(p).includes('wiersz') || classes(p).includes('gha-code'))) p = p.parent;
@@ -1250,8 +1011,8 @@ describe('no forbidden things (contract of the redesign)', () => {
     assert.deepEqual(bad, []);
   });
 
-  it('the menu starts with the two ways on every page, and its open sheet can be scrolled', () => {
-    for (const f of ['index.html', 'raport-przykladowy.html', 'sprawdz-projekt.html']) {
+  it('the menu of the other pages starts with the two ways, and its open sheet can be scrolled', () => {
+    for (const f of ['raport-przykladowy.html', 'sprawdz-projekt.html']) {
       const menu = distText(f).split('id="menu"')[1].split('</details>')[0];
       const cele = [...menu.matchAll(/<a\s[^>]*href="([^"]+)"/g)].map((m) => m[1]);
       assert.deepEqual(cele.slice(0, 2), ['raport-przykladowy.html', 'sprawdz-projekt.html'], f);
@@ -1280,70 +1041,18 @@ describe('no forbidden things (contract of the redesign)', () => {
 });
 
 describe('weights (gzip level 6, upper bound; lab numbers, not field data)', () => {
-  // First screen without the scene = HTML + CSS (wide and mobile together) + every declared font file
-  // (an upper bound: not all are fetched on one device) + the scripts loaded at once. Images of the page are
-  // inline SVG, so there is nothing else.
-  const css = ['przekroj.css', 'przekroj-mobile.css', 'blok1.css', 'plyta.css'];
-  // the entry and what it asks for at once: the first block and its numbers, the slab; the scene's own files are counted separately below
-  const entry = ['przekroj.js', 'blok1.js', 'blok1-dane.js', 'skrypty/plyta.js', 'skrypty/plyta-vt.js'];
-  const fontFiles = [
-    ...new Set(
-      [...distText('przekroj.css').matchAll(/url\(([^)]+\.woff2)\)/g)].map((m) =>
-        m[1].replace(/['"]/g, ''),
-      ),
-    ),
-  ];
-
-  // The two pictures of the first block. A window takes one composition of each, so the heaviest pair is the bound.
-  const stillFiles = () => {
-    const obrazy = allEls(idx.doc).filter(
-      (e) =>
-        e.tag === 'picture' &&
-        within(e, (x) => x.tag === 'img' && x.attrs['data-still'] !== undefined).length === 1,
-    );
-    assert.equal(obrazy.length, 2, 'the open and the whole stone');
-    const waga = (c) =>
-      statSync(join(dist, ...distPath(c.trim().split(/\s+/)[0].replace(/[?#].*$/, '')).split('/'))).size;
-    return obrazy.map((o) =>
-      Math.max(...within(o, (e) => e.tag === 'img' || e.tag === 'source').map((e) => waga(e.attrs.srcset ?? e.attrs.src))),
-    );
-  };
-
-  it('the pictures of the lower sections wait for the visitor, and without the script nothing waits', () => {
+  it('first screen (HTML with its styles, the script, whatever is asked for at once) is at most 40 KB', (t) => {
     const html = distText('index.html');
-    const glowa = html.slice(0, html.indexOf('</head>'));
-    // only the script switches the waiting on, and it stands before the styles that ask for the pictures
-    assert.ok(glowa.indexOf("h.dataset.czeka = ''") > 0);
-    assert.ok(glowa.indexOf("h.dataset.czeka = ''") < glowa.search(/<style|rel="stylesheet"/));
-    assert.doesNotMatch(html, /<html[^>]*data-czeka/);
-    const css = readFileSync(new URL('../przekroj.css', import.meta.url), 'utf8');
-    const regula = css.slice(css.lastIndexOf('@media screen'));
-    for (const w of ['background-image', 'border-image-source', 'mask-image']) assert.ok(regula.includes(`${w}: none !important`), w);
-    for (const sel of regula.match(/^ {2}html.*$/gm)) assert.match(sel, /^ {2}html\[data-czeka\] :is\(\.dol \.d, \.foot\):not\(\[data-blisko\]\)/);
-  });
-
-  it('first screen before the scene (HTML, CSS, fonts, both stills, the scripts asked for at once) is at most 195 KB', (t) => {
-    const parts = {
-      'index.html': gz(readFileSync(join(dist, 'index.html'))),
-      css: css.reduce((n, f) => n + gz(readFileSync(join(dist, f))), 0),
-      fonts: fontFiles.reduce(
-        (n, f) => n + gz(readFileSync(join(dist, ...distPath(f).split('/')))),
-        0,
-      ),
-      // an image is already compressed: its transferred size is its file size (a WebP cannot be gzipped further)
-      stills: stillFiles().reduce((n, b) => n + b, 0),
-      entry: entry.reduce((n, f) => n + gz(readFileSync(join(dist, f))), 0),
-    };
+    const parts = { 'index.html': gz(Buffer.from(html)), 'baza.js': gz(readFileSync(join(dist, 'baza.js'))) };
     const total = Object.values(parts).reduce((a, b) => a + b, 0);
-    t.diagnostic(
-      `first screen ${kb(total)}: ${Object.entries(parts)
-        .map(([k, v]) => `${k} ${kb(v)}`)
-        .join(', ')}; ${fontFiles.length} font files (an upper bound: both font sets, and the heaviest composition of each still)`,
-    );
-    assert.equal(fontFiles.length, 2, 'both sets of Jost are counted');
-    assert.ok(parts.stills <= 75 * 1024, `the two stills weigh ${kb(parts.stills)} > 75 KB`);
-    assert.ok(parts.entry <= 30 * 1024, `the scripts asked for at once weigh ${kb(parts.entry)} > 30 KB`);
-    assert.ok(total <= 195 * 1024, `${kb(total)} > 195 KB`);
+    t.diagnostic(`first screen ${kb(total)}: ${Object.entries(parts).map(([k, v]) => `${k} ${kb(v)}`).join(', ')}`);
+    assert.ok(total <= 40 * 1024, `${kb(total)} > 40 KB`);
+    // nothing else is asked for: no font, no picture before the visitor comes to it
+    assert.doesNotMatch(html, /@font-face|rel="preload"|url\(/);
+    for (const img of allEls(idx.doc).filter((e) => e.tag === 'img')) {
+      assert.equal(img.attrs.loading, 'lazy', img.attrs.src);
+      assert.match(`${img.attrs.width} ${img.attrs.height}`, /^\d+ \d+$/, 'its size is known before it comes');
+    }
   });
 
   // The skin of the stone is baked beforehand and travels as files: that costs weight and saves the visitor 6 to
@@ -1672,15 +1381,6 @@ describe('a choice that swaps a panel is told to a screen reader (found 24.12.20
     assert.deepEqual(await proba(() => true), []);
   });
 
-  it('the page has one quiet place for it, empty until then', () => {
-    const live = within(idx.doc, (e) => 'data-dol-live' in e.attrs);
-    assert.equal(live.length, 1);
-    assert.equal(live[0].attrs.role, 'status');
-    assert.equal(live[0].attrs['aria-live'], 'polite');
-    assert.equal(textOf(live[0]).trim(), '');
-    assert.match(distText('dol/dol.js'), /wybory\(stan, \{ komunikat,/);
-    assert.match(distText('dol/dol.js'), /wybor\.oglos\(zmiana\)/);
-  });
 });
 
 describe('found 25.12.2026 on the way to 0.10.0', () => {
