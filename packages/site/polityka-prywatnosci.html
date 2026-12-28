@@ -6,7 +6,7 @@
     <title>Polityka prywatności · Stonekeep</title>
     <meta
       name="description"
-      content="Kto administruje danymi z formularza Stonekeep, w jakim celu, jak długo i jakie masz prawa."
+      content="Kto administruje danymi z formularza Stonekeep, w jakim celu, jak długo i jakie mają Państwo prawa."
     />
     <meta name="theme-color" content="#ece8df" />
     <!--if:siteUrl-->
@@ -35,7 +35,7 @@
   </head>
   <body>
     <!--
-      Wzór przygotowany na podstawie tego, co strona faktycznie robi (formularz demo, brak cookies,
+      Wzór przygotowany na podstawie tego, co strona faktycznie robi (formularz rozmowy, brak cookies,
       opcjonalna analityka bez cookies). Przed publikacją niech sprawdzi go prawnik lub IOD,
       a dane administratora i podmiotów przetwarzających uzupełnij w config.js.
     -->
@@ -46,45 +46,42 @@
 
       <h2>1. Administrator danych</h2>
       <p>
-        Administratorem Twoich danych osobowych jest
+        Administratorem Państwa danych osobowych jest
         <strong>{{company.name}}</strong><!--if:company.address-->, {{company.address}}<!--/if:company.address--><!--if:company.nip-->,
         NIP {{company.nip}}<!--/if:company.nip--><!--if:company.regon-->, REGON {{company.regon}}<!--/if:company.regon--><!--if:company.krs-->,
-        KRS {{company.krs}}<!--/if:company.krs-->. W sprawach danych osobowych napisz na
+        KRS {{company.krs}}<!--/if:company.krs-->. W sprawach danych osobowych proszę pisać na
         <a href="mailto:{{contactEmail}}">{{contactEmail}}</a>.
       </p>
 
-      <h2>2. Jakie dane zbieramy i po co</h2>
+      <h2>2. Jakie dane zbieram i po co</h2>
       <p>
-        Zbieramy dane tylko wtedy, gdy wyślesz formularz „Umów demo”: imię i nazwisko, adres e-mail,
-        nazwę firmy lub projektu (opcjonalnie), wielkość zespołu, wybrane obszary zainteresowania i
-        treść wiadomości (opcjonalnie). Zapisujemy też adres strony, z której wysłano formularz.
+        Gdy wyślą Państwo formularz „Porozmawiajmy”, dostaję imię i nazwisko, adres e-mail, a jeśli je Państwo wpiszą, także
+        nazwę firmy lub projektu i treść wiadomości. Zapisuje się też adres strony, z której wysłano formularz. Używam ich tylko
+        do odpowiedzi i umówienia rozmowy. Podstawa: art. 6 ust. 1 lit. b RODO, gdy piszą Państwo we własnym imieniu, albo
+        lit. f, gdy w imieniu firmy. Mój uzasadniony interes to odpowiedź na wiadomość.
       </p>
       <p>
-        Gdy wyślesz formularz „Twoja opinia” (strona opinia.html), dostajemy ocenę, wybrane elementy,
-        które przetestowałeś, treść opinii oraz adres strony. Imię i adres e-mail podajesz
-        dobrowolnie, tylko jeśli chcesz odpowiedzi; bez nich nie wiemy, od kogo jest opinia, i nie
-        możemy na nią odpisać. Opinia jedzie tą samą drogą co zgłoszenie demo (punkt 4).
+        Gdy wyślą Państwo formularz „Twoja opinia” (strona opinia.html), dostaję ocenę, wybrane elementy, które Państwo
+        przetestowali, treść opinii oraz adres strony. Imię i adres e-mail podają Państwo dobrowolnie, tylko jeśli chcą Państwo
+        odpowiedzi; bez nich nie wiem, od kogo jest opinia, i nie mogę na nią odpisać. Używam ich tylko do odpowiedzi na opinię,
+        a podstawą jest Państwa zgoda (art. 6 ust. 1 lit. a RODO). Opinia trafia do mnie tą samą drogą co wiadomość z formularza
+        „Porozmawiajmy” (punkt 4).
       </p>
       <p>
-        Używamy ich wyłącznie po to, żeby odpowiedzieć na zgłoszenie i umówić rozmowę o demo albo odpowiedzieć na opinię.
-        Podstawą jest Twoja zgoda (art. 6 ust. 1 lit. a RODO). Nie wysyłamy newslettera, nie
-        profilujemy i nie podejmujemy decyzji w sposób zautomatyzowany.
-      </p>
-      <p>
-        Podanie danych jest dobrowolne, ale bez imienia i adresu e-mail nie możemy odpowiedzieć.
+        Nie wysyłam newslettera, nie profiluję i nie podejmuję decyzji w sposób zautomatyzowany. Podanie danych jest dobrowolne,
+        ale bez imienia i adresu e-mail nie mogę odpowiedzieć.
       </p>
 
-      <h2>3. Jak długo przechowujemy dane</h2>
+      <h2>3. Jak długo przechowuję dane</h2>
       <p>
-        Do zakończenia kontaktu w sprawie demo, nie dłużej niż {{privacy.retentionMonths}} miesięcy
-        od ostatniej wiadomości, albo do cofnięcia zgody, jeśli nastąpi wcześniej. Jeśli zostaniesz
-        naszym klientem, dalsze przetwarzanie opisze umowa.
+        Najpóźniej {{privacy.retentionMonths}} miesięcy po ostatniej wiadomości. Jeśli zawrzemy umowę, dalsze przetwarzanie
+        opisze umowa. Dane z formularza „Twoja opinia” usuwam wcześniej, jeśli cofną Państwo zgodę.
       </p>
 
-      <h2>4. Komu przekazujemy dane</h2>
+      <h2>4. Komu przekazuję dane</h2>
       <p>
-        Dane widzimy tylko my oraz firmy, które technicznie obsługują stronę i komunikację na nasze
-        zlecenie (podmioty przetwarzające):
+        Dane widzę tylko ja oraz firmy, które technicznie obsługują stronę i komunikację na moje zlecenie (podmioty
+        przetwarzające):
       </p>
       <ul>
         <!--if:privacy.hosting-->
@@ -100,12 +97,12 @@
       <p>
         Jeśli któryś z tych podmiotów przetwarza dane poza Europejskim Obszarem Gospodarczym, odbywa
         się to na podstawie decyzji Komisji Europejskiej stwierdzającej odpowiedni poziom ochrony
-        (np. EU-US Data Privacy Framework) lub standardowych klauzul umownych. Na żądanie wyślemy
+        (np. EU-US Data Privacy Framework) lub standardowych klauzul umownych. Na żądanie wyślę
         szczegóły.
       </p>
-      <p>Nie sprzedajemy danych i nie udostępniamy ich w celach marketingowych.</p>
+      <p>Nie sprzedaję danych i nie udostępniam ich w celach marketingowych.</p>
 
-      <h2>5. Twoje prawa</h2>
+      <h2>5. Państwa prawa</h2>
       <ul>
         <li>dostęp do danych i otrzymanie ich kopii (art. 15 RODO),</li>
         <li>sprostowanie danych (art. 16),</li>
@@ -113,62 +110,65 @@
         <li>ograniczenie przetwarzania (art. 18),</li>
         <li>przeniesienie danych (art. 20),</li>
         <li>
-          cofnięcie zgody w dowolnym momencie, bez wpływu na zgodność z prawem wcześniejszego
-          przetwarzania (art. 7 ust. 3).
+          cofnięcie zgody w dowolnym momencie, bez wpływu na zgodność z prawem wcześniejszego przetwarzania (art. 7 ust. 3);
+          dotyczy to formularza „Twoja opinia”.
         </li>
       </ul>
       <p>
-        Wystarczy wiadomość na <a href="mailto:{{contactEmail}}">{{contactEmail}}</a>. Odpowiemy bez
-        zbędnej zwłoki, najpóźniej w ciągu miesiąca (art. 12 ust. 3). Jeśli sprawa będzie
-        skomplikowana, możemy przedłużyć ten termin o najwyżej dwa miesiące, a w pierwszym
-        miesiącu powiemy Ci o tym i o przyczynie.
+        <strong>Prawo sprzeciwu.</strong> Gdy podstawą jest uzasadniony interes, mogą Państwo w każdej chwili wnieść sprzeciw
+        z przyczyn związanych z Państwa szczególną sytuacją (art. 21 RODO).
       </p>
       <p>
-        Masz też prawo wnieść skargę do Prezesa Urzędu Ochrony Danych Osobowych, ul. Stanisława
-        Moniuszki 1A, 00-014 Warszawa, <a href="https://uodo.gov.pl" rel="noopener">uodo.gov.pl</a>.
+        Wystarczy wiadomość na <a href="mailto:{{contactEmail}}">{{contactEmail}}</a>. Odpowiem bez zbędnej zwłoki, najpóźniej
+        w ciągu miesiąca (art. 12 ust. 3). Jeśli sprawa będzie skomplikowana, mogę przedłużyć ten termin o najwyżej dwa miesiące,
+        a w pierwszym miesiącu powiem Państwu o tym i o przyczynie.
+      </p>
+      <p>
+        Mają Państwo też prawo wnieść skargę do Prezesa Urzędu Ochrony Danych Osobowych, ul. Stanisława Moniuszki 1A, 00-014
+        Warszawa, <a href="https://uodo.gov.pl" rel="noopener">uodo.gov.pl</a>.
       </p>
 
       <h2>6. Pliki cookie i statystyki</h2>
       <p>
         Strona nie używa plików cookie ani pamięci przeglądarki do śledzenia. Czcionki i pozostałe
-        zasoby są serwowane z naszego serwera, bez zewnętrznych dostawców.
+        zasoby pochodzą z serwera tej strony, bez zewnętrznych dostawców.
       </p>
       <!--if:analytics.src-->
       <p>
-        Liczymy odwiedziny narzędziem statystycznym, które nie używa plików cookie i nie zapisuje
-        identyfikatorów pozwalających rozpoznać Cię między wizytami. Widzimy tylko zbiorcze liczby:
-        odsłony, źródła wejść, kraj, typ urządzenia i kliknięcia w przyciski. Nie zapisujemy treści
+        Liczę odwiedziny narzędziem statystycznym, które nie używa plików cookie i nie zapisuje
+        identyfikatorów pozwalających rozpoznać Państwa między wizytami. Widzę tylko zbiorcze liczby:
+        odsłony, źródła wejść, kraj, typ urządzenia i kliknięcia w przyciski. Nie zapisuję treści
         formularza w statystykach.
       </p>
       <!--/if:analytics.src-->
       <!--if:privacy.logDays-->
       <p>
-        Serwer strony otrzymuje Twój adres IP, aby wysłać stronę. Dostawca hostingu przechowuje go
-        w logach przez {{privacy.hostingLogDays}} dni, aby zapewnić bezpieczeństwo strony. To nasz
-        prawnie uzasadniony interes (art. 6 ust. 1 lit. f RODO). Możesz wnieść sprzeciw z przyczyn
-        związanych z Twoją szczególną sytuacją (art. 21 RODO).
+        Serwer strony otrzymuje Państwa adres IP, aby wysłać stronę. Dostawca hostingu przechowuje go
+        w logach przez {{privacy.hostingLogDays}} dni, aby zapewnić bezpieczeństwo strony. To mój
+        prawnie uzasadniony interes (art. 6 ust. 1 lit. f RODO). Mogą Państwo wnieść sprzeciw z przyczyn
+        związanych z Państwa szczególną sytuacją (art. 21 RODO).
       </p>
       <!--/if:privacy.logDays-->
       <!--if:privacy.logNone-->
       <p>
-        Serwer strony otrzymuje Twój adres IP, aby wysłać stronę. To nasz prawnie uzasadniony
-        interes (art. 6 ust. 1 lit. f RODO); możesz wnieść sprzeciw z przyczyn związanych z Twoją
-        szczególną sytuacją (art. 21 RODO). Nie włączyliśmy logów odwiedzin, więc sami nie
-        przechowujemy Twojego adresu IP. Dostawca hostingu może zapisywać go we własnych dziennikach
+        Serwer strony otrzymuje Państwa adres IP, aby wysłać stronę. To mój prawnie uzasadniony
+        interes (art. 6 ust. 1 lit. f RODO); mogą Państwo wnieść sprzeciw z przyczyn związanych z Państwa
+        szczególną sytuacją (art. 21 RODO). Logi odwiedzin są wyłączone, więc sam nie
+        przechowuję Państwa adresu IP. Dostawca hostingu może zapisywać go we własnych dziennikach
         bezpieczeństwa; opisuje to jego polityka prywatności.
       </p>
       <!--/if:privacy.logNone-->
       <!--if:privacy.logUnknown-->
       <p>
-        Serwer strony otrzymuje Twój adres IP, aby wysłać stronę. Dostawca hostingu może
-        przechowywać go w logach w celu zapewnienia bezpieczeństwa strony. To nasz prawnie
-        uzasadniony interes (art. 6 ust. 1 lit. f RODO). Okres przechowywania podamy tu przed
+        Serwer strony otrzymuje Państwa adres IP, aby wysłać stronę. Dostawca hostingu może
+        przechowywać go w logach w celu zapewnienia bezpieczeństwa strony. To mój prawnie
+        uzasadniony interes (art. 6 ust. 1 lit. f RODO). Okres przechowywania podam tu przed
         publikacją strony.
       </p>
       <!--/if:privacy.logUnknown-->
 
       <h2>7. Zmiany</h2>
-      <p>Gdy zmienimy sposób przetwarzania danych, zaktualizujemy tę stronę i datę na górze.</p>
+      <p>Gdy zmienię sposób przetwarzania danych, zaktualizuję tę stronę i datę na górze.</p>
     </main>
   </body>
 </html>
