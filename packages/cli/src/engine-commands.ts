@@ -608,6 +608,8 @@ const untouchedPl = (u: UncoveredTable, person?: 'goes' | 'gone'): string => {
   if (u.reason !== 'not_searched') return UNTOUCHED[u.reason];
   if (u.file)
     return 'tabela czyta plik albo wynik programu na serwerze bazy (file_fdw): nie szukano tu danych tej osoby';
+  if (u.why === 'others_too' && u.columns?.length)
+    return `może cudze: ${ofRowsPl(u.rows ?? 0, u.of ?? u.rows ?? 0, ['wskazuje', 'wskazują'])} w ${u.columns.length === 1 ? 'kolumnie' : 'kolumnach'} ${u.columns.join(', ')} inną osobę, a powiązanie zna tylko konfiguracja, więc zostają, cokolwiek w niej wpisano`;
   if (u.why === 'others_too')
     return `może cudze: ${ofRowsPl(u.rows ?? 0, u.of ?? u.rows ?? 0)} też ${NOT_SEARCHED.others_too}`;
   if (MAYBE_HERS.has(u.why)) return `może cudze: ${n}, w nich ${NOT_SEARCHED[u.why ?? 'time']}`;

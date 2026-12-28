@@ -332,8 +332,18 @@ somebody else, in a text, an array or JSON. The question says beforehand how man
 the answer they are named (`why: others_too`), the rest goes, and a person takes her data out of them by hand. Not
 somebody else's: her own address in any spelling, one the shop uses in the rows of several people, and one that fills a
 column in at least four of five rows (the sender of every mail). A line of the config from a column called like the key of
-a person to that key (`klient_id`) counts as a key, because databases without declared keys have nothing else. A phone
+a person to that key (`klient_id`) counts as a key, because databases without declared keys have nothing else. But it is
+no proof: under such a line a row stays, whatever `sharedRows` says, when it holds the address of another person of the
+table of people or when another link of the row names another customer (not a column such as `dodane_przez`). A present for
+somebody who is no customer goes with her row. The key of the table itself (`wc_customer_lookup.customer_id` beside
+`user_id`, or any key the database counts) is offered as no link to a person, and while a question counts rows with an
+address of somebody else, only `--place …=hers` is offered. A phone
 is told by its form: nine digits in a row count only in a column of phones or after a word such as `tel.`.
+
+**A row answered "not hers" is not touched.** Nothing of that run deletes it, clears it or cuts its link, and what it hangs
+below stays with it. Where the database itself has a foreign key from it to her row, her row has to stay too, and the plan
+says so (`still_needed`). Only a key of the database to a thing of hers (her category) is emptied when a person decides
+that the thing goes: the question about it says so.
 
 **What is put aside is said every time.** Tables with `owner: []` and columns under `notPerson` stand in every plan,
 copy and report (`putAside`). Where a link of the config is put aside so and still holds her address, the place is open.

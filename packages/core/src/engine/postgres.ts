@@ -26,6 +26,7 @@ import { askOwnership, outgrownAnswers, askRetention } from './ownership.js';
 import { passwordMark } from './password-key.js';
 import {
   emptyStep,
+  notHersIn,
   placeInto,
   placeSteps,
   rowsOfPlace,
@@ -37,6 +38,7 @@ import {
 import { herContacts, withOthersIn, type Contacts } from './foreign-contacts.js';
 import {
   goingRows,
+  holdsLink,
   planRows,
   type RowId,
   type RowIds,
@@ -63,6 +65,7 @@ import {
 import type { OwnCode } from './own-code.js';
 import { unsupported } from './unsupported.js';
 import {
+  isOwnNumber,
   idsElsewhere,
   keysWithoutLink,
   looseKeys,
@@ -268,7 +271,7 @@ async function guardOthers(
   if (asked.length + places.hers.length === 0) return { hers: [], open: [], shop };
   const known = await herContacts(client, catalog, config, ids, own, subject);
   const look = (table: string, rows: readonly RowId[]): Promise<Set<RowId>> =>
-    withOthersIn(client, catalog, config, ids, table, rows, known, shop);
+    withOthersIn(client, catalog, config, ids, table, rows, subject, known, shop);
   for (const u of asked) {
     const n = (await look(u.table, rowsOfPlace.get(u) ?? [])).size;
     if (n > 0) u.withOthers = n;
@@ -300,6 +303,9 @@ async function guardBelow(
   ids: RowIds,
   mine: { go: HersHere[]; cuts: PlaceCut[] },
   guarded: Guarded,
+  /** Rows a person called not hers: they stay, and with them what they hang below. */
+  notHers: ReadonlyMap<string, ReadonlySet<RowId>>,
+  subject: string,
 ): Promise<void> {
   const direct = new Map(guarded.hers.map((h) => [h.table, new Set(h.rows)]));
   const start = new Map<string, Set<RowId>>();
@@ -307,13 +313,22 @@ async function guardBelow(
     const lower = rows.filter((r) => direct.get(table)?.has(r) !== true);
     if (lower.length === 0 || guarded.known === undefined) continue;
     const stay = await withOthersIn(
-      ...([client, catalog, config, ids, table, lower, guarded.known, guarded.shop] as const),
+      ...([client, catalog, config, ids, table, lower, subject] as const),
+      ...([guarded.known, guarded.shop] as const),
     );
     if (stay.size > 0) start.set(table, stay);
   }
-  if (start.size === 0) return;
+  const said = new Map<string, Set<RowId>>();
+  for (const { table, rows } of mine.go) {
+    const these = rows.filter((r) => notHers.get(table)?.has(r));
+    if (these.length > 0) said.set(table, new Set(these));
+  }
+  if (start.size + said.size === 0) return;
   const all = new Map(mine.go.map((g) => [g.table, new Set(g.rows)]));
-  const held = await withAbove(client, catalog, ids, start, all);
+  const first = new Map(start);
+  for (const [table, rows] of said)
+    first.set(table, new Set([...(first.get(table) ?? []), ...rows]));
+  const held = await withAbove(client, catalog, ids, first, all);
   const rest = mine.go.map(({ table, rows }) => ({
     table,
     rows: rows.filter((r) => held.get(table)?.has(r) !== true),
@@ -336,11 +351,15 @@ async function guardBelow(
         rows: with_,
         of: all.get(table)?.size ?? with_,
       });
-    if (rows.size > with_)
+    // What a person called not hers is said among the judged places.
+    const above = [...rows].filter(
+      (r) => start.get(table)?.has(r) !== true && said.get(table)?.has(r) !== true,
+    ).length;
+    if (above > 0)
       guarded.open.push({
         table,
         reason: 'looks_linked',
-        rows: rows.size - with_,
+        rows: above,
         heldBelow: true,
       });
   }
@@ -1427,6 +1446,8 @@ export class PostgresConnector implements Connector {
     saidHers: ReadonlyMap<string, ReadonlySet<string>>,
     /** See `unreadKeys`. */
     unread?: ReadonlyMap<string, readonly string[]>,
+    /** See `planRows`. */
+    notHers?: ReadonlyMap<string, ReadonlySet<RowId>>,
   ): Promise<{
     rows: RowPlan;
     statements: Statements;
@@ -1468,6 +1489,7 @@ export class PostgresConnector implements Connector {
             : []),
         ]),
         unread,
+        notHers,
       );
     const rows = await replan(config);
     const make = (choices: Choices): Statements =>
@@ -1701,7 +1723,9 @@ export class PostgresConnector implements Connector {
       let mark = '';
       let before: Awaited<ReturnType<typeof this.lookFirst>>;
       let rehearsing = false;
-      const work = async (): Promise<StepReport[]> => {
+      const work = async (
+        notHers?: ReadonlyMap<string, ReadonlySet<RowId>>,
+      ): Promise<StepReport[]> => {
         const out: StepReport[] = [];
         const onlyPlanned = dryRun || rehearsing ? undefined : await this.watch(client);
         const day = dateInZone(new Date().toISOString());
@@ -1724,11 +1748,13 @@ export class PostgresConnector implements Connector {
             saidHers.set(a.table, (saidHers.get(a.table) ?? new Set<string>()).add(a.column));
         const around = await this.surroundings(client);
         const unread = unreadKeys(around, catalog);
-        let plan = await this.plan(client, catalog, mode, subject, config, saidHers, unread);
+        const make = (): ReturnType<typeof this.plan> =>
+          this.plan(client, catalog, mode, subject, config, saidHers, unread, notHers);
+        let plan = await make();
         const earlier = await outgrownAnswers(client, catalog, config, plan.rows, subject);
         if (earlier.before.size > 0) {
           ({ config } = earlier);
-          plan = await this.plan(client, catalog, mode, subject, config, saidHers, unread);
+          plan = await make();
         }
         const { rows, scopes } = plan;
         const { ids } = rows;
@@ -1755,15 +1781,20 @@ export class PostgresConnector implements Connector {
           const [kept, shared, needs] = [by('kept'), by('shared'), by('needed')];
           if (kept[0] !== undefined)
             uncovered.push({ table, reason: 'kept_with_parent', parent: kept[0] });
-          const contact = [...list.values()].filter((s) => s.reason === 'contact').length;
-          if (contact > 0)
-            uncovered.push({
-              table,
-              reason: 'not_searched',
-              why: 'others_too',
-              rows: contact,
-              of: rows.own.get(table)?.size ?? contact,
-            });
+          const contact = by('contact');
+          const links = [...new Set(contact.filter((c) => c !== ''))].sort();
+          for (const columns of links.length > 0 ? [[], links] : [[]]) {
+            const n = contact.filter((c) => (c === '') === (columns.length === 0)).length;
+            if (n > 0)
+              uncovered.push({
+                table,
+                reason: 'not_searched',
+                why: 'others_too',
+                rows: n,
+                of: rows.own.get(table)?.size ?? n,
+                ...(columns.length > 0 ? { columns } : {}),
+              });
+          }
           if (shared.length > 0)
             uncovered.push({
               table,
@@ -1821,6 +1852,19 @@ export class PostgresConnector implements Connector {
         const aside = putAsideOf(config);
         const looked = await takeOver(client, what, before);
         const places = { ...looked.places, open: [...looked.places.open] };
+        // The plan was made before the places were read. Where it would cut a link in a row that a person called
+        // not hers, it is made again without that row, so that every number of it agrees.
+        const left = notHersIn(places);
+        if (
+          notHers === undefined &&
+          rows.cuts.some(
+            ({ fk, rows: cut }) =>
+              holdsLink(config, fk) && [...cut].some((r) => left.get(fk.table)?.has(r)),
+          )
+        ) {
+          sideEffects.length = 0;
+          return work(left);
+        }
         uncovered = places.open;
         const guarded = await guardOthers(
           client,
@@ -1845,8 +1889,13 @@ export class PostgresConnector implements Connector {
           [...this.piiByTable(catalog).byTable.values()].flat(),
           unread,
         );
-        await guardBelow(client, catalog, config, ids, mine, guarded);
+        await guardBelow(client, catalog, config, ids, mine, guarded, left, subject);
         for (const one of guarded.open) uncovered.push(one);
+        for (const u of uncovered) {
+          if (u.rows !== undefined || u.reason !== 'looks_linked') continue;
+          const own = u.columns?.filter((c) => isOwnNumber(catalog, config, u.table, c)) ?? [];
+          if (own.length > 0) u.links = u.columns?.filter((c) => !own.includes(c)) ?? [];
+        }
         // Her number in a row of hers that has to stay. Once her own row is gone no run finds such a row
         // again, so the number goes now, as the link of a row that the plan keeps does.
         const emptied: PlannedStep[] = [];

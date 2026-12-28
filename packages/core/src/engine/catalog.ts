@@ -17,6 +17,8 @@ export interface ColumnInfo {
   /** `ALWAYS` / `BY DEFAULT` for identity columns. */
   identity: 'ALWAYS' | 'BY DEFAULT' | null;
   generated: boolean;
+  /** PostgreSQL: `serial`, numbered by a sequence. An `identity` column is told by that field. */
+  serial?: true;
 }
 
 export interface TableInfo {
@@ -72,6 +74,7 @@ interface ColumnRow {
   is_nullable: string;
   character_maximum_length: number | string | null;
   identity_generation: string | null;
+  serial: string | null;
   is_generated: string;
 }
 
@@ -108,7 +111,9 @@ export const WHOLE = (k: string, columns: string, position: string): string =>
 export async function introspect(client: pg.Client, schema: string): Promise<Catalog> {
   const columns = await client.query<ColumnRow>(
     `SELECT c.table_name, c.column_name, c.data_type, c.udt_name, c.is_nullable,
-            c.character_maximum_length, c.identity_generation, c.is_generated
+            c.character_maximum_length, c.identity_generation, c.is_generated,
+            (SELECT pg_get_expr(d.adbin, d.adrelid) LIKE 'nextval(%' FROM pg_attrdef d
+              WHERE d.adrelid = format('%I.%I', c.table_schema, c.table_name)::regclass AND d.adnum = c.ordinal_position)::text AS serial
        FROM information_schema.columns c
        JOIN information_schema.tables t
          ON t.table_schema = c.table_schema AND t.table_name = c.table_name
@@ -171,6 +176,7 @@ export async function introspect(client: pg.Client, schema: string): Promise<Cat
         row.character_maximum_length === null ? null : Number(row.character_maximum_length),
       identity: identity === 'ALWAYS' || identity === 'BY DEFAULT' ? identity : null,
       generated: row.is_generated === 'ALWAYS',
+      ...(row.serial === 'true' ? { serial: true as const } : {}),
     });
   }
 

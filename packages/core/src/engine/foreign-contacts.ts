@@ -11,10 +11,11 @@ import { canHoldValue, isFile } from './coltypes.js';
 import type { ConnectorConfig } from './config.js';
 import { sqlOf } from './dialect.js';
 import { isOwner } from './graph.js';
-import { isClearKey, personKeys } from './key-names.js';
+import { isClearKey, keyName, namesPerson, personKeys } from './key-names.js';
 import { isNumberType, isPersonRow, isPhoneName, namesOtherPerson } from './own-values.js';
 import type { RowId, RowIds } from './row-plan.js';
 import { q, qt } from './sql.js';
+import { isOwnNumber } from './unclear-rows.js';
 
 /** E-mails in small letters, phones as their last nine digits. */
 export type Contacts = ReadonlySet<string>;
@@ -197,8 +198,11 @@ export async function withOthersIn(
   ids: RowIds,
   table: string,
   rows: readonly RowId[],
+  subject: string,
   hers: Contacts,
   shop: Contacts = new Set(),
+  /** Only the address of another person of the table of people counts: a line of the config gives her the row. */
+  onlyPeople = false,
 ): Promise<Set<RowId>> {
   const sql = sqlOf(catalog);
   const at = qt(catalog.schema, table);
@@ -209,6 +213,16 @@ export async function withOthersIn(
     for (const { row, found } of await cells(client, catalog, table, ids.id(table), among, params))
       for (const f of found)
         if (!hers.has(f.contact) && !shop.has(f.contact)) others.push({ row, ...f });
+  }
+  if (onlyPeople && others.length > 0) {
+    const people = await ofOthers(
+      client,
+      catalog,
+      config,
+      subject,
+      others.map((o) => o.contact),
+    );
+    others.splice(0, others.length, ...others.filter((o) => people.has(o.contact)));
   }
   // An address in four of five rows is the most frequent one in these rows too: one count for a column.
   const often = new Map<string, Map<string, number>>();
@@ -241,19 +255,68 @@ export async function withOthersIn(
       `SELECT 1 FROM ${qt(catalog.schema, person)} WHERE ${columns.map((c) => `lower(${sql.trim(sql.asText(q(c.name)))}) = $1`).join(' OR ')} LIMIT 1`,
       [contact],
     );
-    return (customer.rowCount ?? 0) === 0;
+    if ((customer.rowCount ?? 0) === 0) return true;
+    // The shop writes from an account of its own: the rows of several people have it, and no customer does that.
+    const keys = personKeys(catalog, person, table).filter((fk) => fk.columns.length === 1);
+    for (const fk of keys) {
+      const several = await client.query<{ n: string }>(
+        `SELECT count(DISTINCT ${q(fk.columns[0] ?? '')}) AS n FROM ${at} WHERE lower(${sql.trim(sql.asText(q(column)))}) LIKE $1`,
+        [`%${contact.replace(/[\\%_]/g, '\\$&')}%`],
+      );
+      if (onlyPeople && Number(several.rows[0]?.n ?? 0) >= 3) return true;
+    }
+    return false;
   }
 }
+
+/** Those of these addresses that another person of the table of people has. */
+async function ofOthers(
+  client: pg.Client,
+  catalog: Catalog,
+  config: ConnectorConfig,
+  subject: string,
+  contacts: readonly string[],
+): Promise<Set<string>> {
+  const sql = sqlOf(catalog);
+  const { table: person, key } = config.subject;
+  const out = new Set<string>();
+  const all = [...new Set(contacts)];
+  for (const { name } of readable(catalog, person)) {
+    if (name === key || namesOtherPerson(name)) continue;
+    const phones = isPhoneName(name);
+    const these = all.filter((c) => c.includes('@') !== phones);
+    const text = sql.trim(sql.asText(q(name)));
+    const value = phones ? sql.phone(text) : `lower(${text})`;
+    for (let i = 0; i < these.length; i += PART) {
+      const r = await client.query<{ v: string }>(
+        `SELECT DISTINCT ${value} AS v FROM ${qt(catalog.schema, person)} WHERE NOT (${q(key)} = $1) AND ${sql.anyOf(value, 2)}`,
+        [subject, these.slice(i, i + PART)],
+      );
+      for (const { v } of r.rows) out.add(v);
+    }
+  }
+  return out;
+}
+
+/** `id_customer` of PrestaShop, `id_klienta`: the word for a number stands before the word for a person. */
+const numbersPerson = (column: string, person: string): boolean => {
+  const [, word] = /^(?:id|nr)_(\w+)$/.exec(normalizeName(column)) ?? [];
+  return (
+    word !== undefined && [word, word.replace(/a$/, '')].some((w) => namesPerson(`${w}_id`, person))
+  );
+};
 
 /**
  * Is this link as good as a key of the database? Declared there, or a line of the config from a column called like
  * the key of a person to that key: a shop on MySQL declares none. A link over an e-mail, or from a column whose name
  * says nothing, is an answer of somebody.
  */
-export const isRealKey = (config: ConnectorConfig, fk: ForeignKeyInfo): boolean =>
+export const isRealKey = (catalog: Catalog, config: ConnectorConfig, fk: ForeignKeyInfo): boolean =>
   fk.source === 'database' ||
   fk.refTable !== config.subject.table ||
-  (isClearKey(fk, config.subject.table) &&
+  (!isOwnNumber(catalog, config, fk.table, keyName(fk)) &&
+    (isClearKey(fk, config.subject.table) ||
+      numbersPerson(fk.columns.at(-1) ?? '', config.subject.table)) &&
     fk.refColumns.length === 1 &&
     fk.refColumns[0] === config.subject.key &&
     config.tables[fk.table]?.decided?.owner === undefined);

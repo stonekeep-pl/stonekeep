@@ -29,7 +29,7 @@ export const GROUPS = {
       ...['engine-unnamed', 'engine-ways-out', 'retention-plan', 'retention-support'],
       ...['engine-one-limit', 'engine-other-customers', 'engine-wall', 'engine-empty'],
       ...['engine-dictionaries', 'engine-lists-owners', 'engine-whose-value'],
-      ...['engine-second-trial', 'engine-others-too'],
+      ...['engine-second-trial', 'engine-others-too', 'engine-declared-key'],
     ]),
   },
   // the command line, which is what a person uses; its configs get the engine of this server

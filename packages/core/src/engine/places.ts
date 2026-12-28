@@ -35,13 +35,38 @@ import { ROW, RowIds, type RowId } from './row-plan.js';
 import { inTime, limited } from './short-reads.js';
 import { q, qt } from './sql.js';
 import type { PlannedStep } from './statements.js';
-import { isVersionNote, isVersions, keysWithoutLink, settledUnrelated } from './unclear-rows.js';
+import {
+  isOwnNumber,
+  isVersionNote,
+  isVersions,
+  keysWithoutLink,
+  settledUnrelated,
+} from './unclear-rows.js';
 import { noGuesses, type Guesses } from './unnamed.js';
 import { hisByGuess, hisOwn, nobodysOwn } from './walls.js';
 import type { DeleteOptions, DeleteResult, UncoveredTable } from './types.js';
 
 /** The rows behind a named place, for whoever has to look into them. Never in a result. */
 export const rowsOfPlace = new WeakMap<UncoveredTable, readonly RowId[]>();
+/** Rows that a person called not hers, by the judged or open place. Nothing of the run touches them. */
+const untouched = new WeakMap<object, readonly RowId[]>();
+const notHers = (
+  table: string,
+  column: string,
+  rows: readonly RowId[],
+): NonNullable<DeleteResult['judged']>[number] => {
+  const one = { table, columns: [column], rows: rows.length };
+  untouched.set(one, rows);
+  return one;
+};
+export function notHersIn({ judged, open }: Places): Map<string, Set<RowId>> {
+  const out = new Map<string, Set<RowId>>();
+  for (const one of [...judged, ...open]) {
+    const rows = untouched.get(one);
+    if (rows !== undefined) noted(out, one.table, rows);
+  }
+  return out;
+}
 
 export interface HersHere {
   table: string;
@@ -331,7 +356,11 @@ export async function nobodyBelow(
         if (!last) continue;
         done.add(`${table} ${column} ${fk.refTable}`);
         if (said === 'not_hers' || saidOf(answers, table, column, 'theirs') === 'leave')
-          out.judged.push({ table, columns: [column], rows: rows.length });
+          out.judged.push(
+            said === 'not_hers'
+              ? notHers(table, column, rows)
+              : { table, columns: [column], rows: rows.length },
+          );
         else {
           // An answer about the copy given for another column of these rows (their text) decided them
           // once. It must not stop deciding in silence.
@@ -514,7 +543,7 @@ export async function lookInPlaces(
             (k) => own.get(table)?.has(k) !== true && spoken.all.get(table)?.has(k) !== true,
           );
           if (rows.length > 0 && saidOf(answers, table, column, 'shared') === 'not_hers')
-            found.judged.push({ table, columns: [column], rows: rows.length });
+            found.judged.push(notHers(table, column, rows));
           else if (rows.length > 0)
             found.open.push({
               table,
@@ -578,7 +607,13 @@ export async function lookInPlaces(
           ].sort();
         const both = never ? [] : all.filter((x) => x.h === 'true');
         if (both.length > 0 && saidOf(answers, table, column, 'shared') === 'not_hers')
-          found.judged.push({ table, columns: [column], rows: both.length });
+          found.judged.push(
+            notHers(
+              table,
+              column,
+              both.map((x) => x.k),
+            ),
+          );
         else if (both.length > 0)
           found.open.push({
             table,
@@ -619,8 +654,7 @@ export async function lookInPlaces(
           const alsoHis = numbers.filter((_, i) => rows.some((x) => x[`a${i}`] === 'true'));
           if (said === 'hers' && settings?.retain === undefined)
             found.hers.push({ table, rows: list });
-          else if (said === 'not_hers')
-            found.judged.push({ table, columns: [column], rows: list.length });
+          else if (said === 'not_hers') found.judged.push(notHers(table, column, list));
           else {
             const one: UncoveredTable = {
               table,
@@ -911,7 +945,7 @@ export async function lookInPlaces(
     const unsure = found.filter((f) => f.twice.length > 0);
     for (const { column, twice } of unsure)
       if (saidOf(answers, table, column, 'shared') === 'not_hers')
-        out.judged.push({ table, columns: [column], rows: twice.length });
+        out.judged.push(notHers(table, column, twice));
       else {
         noted(seen.open, table, twice);
         out.open.push({
@@ -953,6 +987,7 @@ export async function lookInPlaces(
       catalog.tables.get(table)?.columns.find((c) => c.name === column)?.udtName;
     const fits = (c: string): boolean =>
       (keys.includes(c) || riddles.includes(c)) &&
+      !isOwnNumber(catalog, config, table, c) &&
       // A link would pass over every row that writes her number another way.
       !found.some((f) => f.column === c && f.alike > 0) &&
       // And only a column that is compared with the key of the request: `stary_id` is no key to her id.
@@ -1007,8 +1042,8 @@ export async function lookInPlaces(
         table,
         stay.flatMap((x) => x.rows),
       );
-      if (stay.length > 0)
-        out.open.push({
+      if (stay.length > 0) {
+        const one: UncoveredTable = {
           table,
           reason: 'looks_linked',
           theirs: true,
@@ -1021,7 +1056,15 @@ export async function lookInPlaces(
           ...(stay.some((x) => x.both)
             ? { both: stay.filter((x) => x.both).map((x) => x.column) }
             : {}),
-        });
+        };
+        const said = stay.filter((x) => answerOf(x.column) === 'not_hers');
+        if (said.length > 0)
+          untouched.set(
+            one,
+            said.flatMap((x) => x.rows),
+          );
+        out.open.push(one);
+      }
     }
     const kept = config.tables[table]?.retain !== undefined;
     let left = found.filter(({ column, rows }) => {
@@ -1036,7 +1079,7 @@ export async function lookInPlaces(
     for (const { column, rows } of found) {
       if (answerOf(column) !== 'not_hers') continue;
       const stay = rows.filter((x) => !mine.has(x));
-      if (stay.length > 0) out.judged.push({ table, columns: [column], rows: stay.length });
+      if (stay.length > 0) out.judged.push(notHers(table, column, stay));
     }
     // One yes decides for the whole row, also where another column of it was left open.
     for (const l of left) if (!kept) l.rows = l.rows.filter((x) => !mine.has(x));
