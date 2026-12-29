@@ -113,7 +113,7 @@ for (const f of PAGE_FILES) {
     .filter((v) => v !== undefined);
 }
 /** Pages that the others link into; their own contents are checked elsewhere. */
-for (const f of ['raport-przykladowy.html', 'sprawdz-projekt.html'])
+for (const f of ['raport-przykladowy.html', 'sprawdz-projekt.html', 'proba-krok-po-kroku.html', 'kopie-zapasowe-usuwanie-danych.html'])
   pages[f] = {
     ids: allEls(parse(readFileSync(join(dist, f), 'utf8')))
       .map((e) => e.attrs.id)
@@ -156,7 +156,12 @@ for (const file of PAGE_FILES) {
             broken.push(`${describeRef(r)}: no id on this page`);
         } else if (c.kind === 'local' && c.fragment) {
           const target = distPath(c.path);
-          if (!Object.hasOwn(pages, target))
+          // a page of a PDF: the file is there and has that many pages
+          const str = /^page=(\d+)$/.exec(c.fragment)?.[1];
+          if (str && target.endsWith('.pdf')) {
+            const n = (readFileSync(join(dist, target), 'latin1').match(/\/Type\s*\/Page(?![s\w])/g) ?? []).length;
+            if (Number(str) < 1 || Number(str) > n) broken.push(`${describeRef(r)}: the file has ${n} pages`);
+          } else if (!Object.hasOwn(pages, target))
             broken.push(`${describeRef(r)}: fragment on a non-page`);
           else if (!idsOf(target).has(c.fragment))
             broken.push(`${describeRef(r)}: no id on ${target}`);
@@ -253,7 +258,8 @@ for (const file of PAGE_FILES) {
       const bad = allEls(doc)
         .filter((e) => e.tag === 'button' || (e.tag === 'a' && e.attrs.href !== undefined))
         .filter((e) => {
-          const name = e.attrs['aria-label'] ?? norm(textOf(e, true));
+          // a picture that is a link is named by its text for screen readers
+          const name = e.attrs['aria-label'] ?? norm(textOf(e, true)) + allEls(e).map((x) => (x.tag === 'img' ? (x.attrs.alt ?? '') : '')).join(' ');
           return name.trim() === '';
         })
         .map((e) => `${e.tag} ${e.attrs.href ?? e.attrs.class ?? ''}`);
@@ -299,8 +305,8 @@ describe('index.html metadata and structured data', () => {
   });
 
   it('og:image and twitter card point at the site origin', () => {
-    assert.equal(meta('og:image')?.attrs.content, `${siteUrl}/og-glowna.png`);
-    assert.ok(statSync(join(dist, 'og-glowna.png')).size <= 150 * 1024, 'the picture of a shared link is at most 150 KB');
+    assert.equal(meta('og:image')?.attrs.content, `${siteUrl}/og-cwiczenie.png`);
+    assert.ok(statSync(join(dist, 'og-cwiczenie.png')).size <= 150 * 1024, 'the picture of a shared link is at most 150 KB');
     assert.equal(meta('twitter:card')?.attrs.content, 'summary_large_image');
   });
 
@@ -317,6 +323,7 @@ describe('index.html metadata and structured data', () => {
         'sprawdz-projekt.html',
         'start.html',
         'jak-podlaczyc.html',
+        'proba-krok-po-kroku.html',
         // the guides of 28.12.2026
         'ankieta-klienta-usuwanie-danych.html',
         'kopie-zapasowe-usuwanie-danych.html',
@@ -348,7 +355,7 @@ describe('index.html metadata and structured data', () => {
     assert.ok(tag.attrs.content?.trim(), 'empty content');
   });
 
-  it('JSON-LD parses and the FAQPage equals the visible FAQ', () => {
+  it('JSON-LD parses; the questions stand on the page and no longer in the data', () => {
     const blocks = allEls(doc).filter(
       (e) => e.tag === 'script' && e.attrs.type === 'application/ld+json',
     );
@@ -362,20 +369,15 @@ describe('index.html metadata and structured data', () => {
     assert.equal(org?.url, `${siteUrl}/`);
     assert.equal(app?.url, `${siteUrl}/`);
 
-    const faqPage = graph.find((n) => n['@type'] === 'FAQPage');
-    assert.ok(faqPage, 'FAQPage missing');
-    const structured = faqPage.mainEntity.map((q) => ({
-      q: norm(q.name),
-      a: norm(q.acceptedAnswer.text),
-    }));
+    // Google has not shown FAQPage since 7.05.2026: it was weight without use
+    assert.equal(graph.find((n) => n['@type'] === 'FAQPage'), undefined);
     const visible = allEls(doc)
       .filter((e) => e.tag === 'details' && classes(e).includes('faq-item'))
       .map((d) => ({
         q: norm(textOf(allEls(d).find((e) => e.tag === 'summary'))),
         a: norm(textOf(allEls(d).find((e) => classes(e).includes('faq-a')))),
       }));
-    assert.ok(visible.length > 0, 'no visible FAQ items');
-    assert.deepEqual(structured, visible);
+    assert.ok(visible.length >= 5 && visible.every((v) => v.q && v.a), 'the visible questions, each with its answer');
   });
 
   it('JSON-LD carries no forbidden element (no raw "<" or "{{")', () => {
@@ -595,36 +597,58 @@ const kb = (n) => `${(n / 1024).toFixed(1)} KB`;
 describe('the first screen, as it stands in the HTML (no JavaScript needed)', () => {
   const wszystkie = allEls(idx.doc);
   const miejsce = (e) => wszystkie.indexOf(e);
-  const sec = byId('baza');
+  // the block with the offer; above it stands one real fine while config.js (fine) shows it (baza.test.mjs)
+  const sec = within(byId('tresc'), (e) => e.tag === 'section' && classes(e).includes('wejscie'))[0];
 
   it('the words of the first screen, word for word and in document order', () => {
     const h1 = wszystkie.filter((e) => e.tag === 'h1');
     assert.equal(h1.length, 1);
     assert.equal(sec.attrs['aria-labelledby'], h1[0].attrs.id);
-    assert.equal(norm(textOf(h1[0])), 'Czy dane zniknęły?');
+    // the way to a fine and what the program does at each step.
+    // This is the block that belongs to the fines above it; the one without them is checked in baza.test.mjs
+    assert.equal(norm(textOf(h1[0])), 'Prośba o usunięcie danych może skończyć się karą. Warto się przygotować');
     const jeden = (klasa) => {
       const e = within(sec, (x) => classes(x).includes(klasa));
       assert.equal(e.length, 1, klasa);
       return e[0];
     };
-    const [pytanie, usluga, widac] = ['lead', 'usluga', 'widac'].map(jeden);
-    assert.equal(norm(textOf(pytanie)), 'Duży klient pyta w ankiecie, czy umieją Państwo usunąć dane jednej osoby i jak to sprawdzają.');
-    assert.equal(norm(textOf(usluga)), 'Protokół to płatna usługa, robimy go wspólnie. Zlecenia przyjmę po rejestracji firmy. Program jest otwarty i bezpłatny.');
+    const [dla, lead, nieChroni, przyciski, warunek, droga] = ['dla', 'lead', 'nie-chroni', 'przyciski', 'warunek', 'droga'].map(jeden);
+    assert.equal(norm(textOf(lead)), 'Te trzy kary nałożono za niewykonanie nakazu usunięcia danych. Wskazują Państwo jedną osobę. Stonekeep sam szuka jej danych w bazie i układa plan. Państwo dopisują, czego brakuje, i zatwierdzają. Wtedy sam usuwa z bazy to, co jest w planie, i porównuje wynik z planem. Zaczynamy na kopii bazy.');
+    assert.equal(norm(textOf(nieChroni)), 'Ani test, ani program nie chronią przed karą. Dane trzeba naprawdę usunąć, gdy klient poprosi albo nakaże to urząd, a wtedy mają Państwo gotowy plan.');
+    assert.equal(norm(textOf(warunek)), 'Rozmowa jest bezpłatna, możliwa już dziś. Płatne testy usunięcia danych zacznę po wydaniu wersji 0.10.0 i rejestracji firmy.');
+    // the way to a fine is what can happen, not the story of the firms above; the last step has no answer beside it
+    assert.deepEqual(within(droga, (e) => e.tag === 'tr').map((r) => r.kids.filter((k) => ['th', 'td'].includes(k.tag)).map((k) => norm(textOf(k)))), [
+      ['Tak może dojść do kary', 'Ze Stonekeep, od wersji 0.10.0'],
+      ['Klient prosi o usunięcie danych', 'Program szuka jego danych w bazie i spisuje plan'],
+      ['Termin mija bez odpowiedzi, zwykle po miesiącu', 'Państwo zatwierdzają gotowy plan, więc łatwiej odpowiedzieć na czas'],
+      ['Urząd nakazuje usunięcie', 'Program usuwa z bazy wiersze z zatwierdzonego planu i je liczy'],
+      ['Urząd pyta, co zrobiono', 'Raport z programu pokazuje, co program usunął z bazy'],
+      ['Nakaz niewykonany: może być kara'],
+    ]);
+    assert.match(norm(textOf(droga)), /Test odbywa się na kopii, a danych osób nie oglądam\.$/);
+    assert.doesNotMatch(norm(textOf(sec)), /unikn|uchroni|chronimy|zabezpiecz|gwaran|ryzyko|zgodnoś|dowód/i);
+    assert.equal(within(sec, (e) => e.tag === 'img').length, 0);
+    const kolejno = [dla, h1[0], lead, nieChroni, przyciski, warunek, droga].map(miejsce);
+    assert.deepEqual(kolejno, [...kolejno].sort((a, b) => a - b));
+    assert.equal(within(sec, (e) => e.tag === 'button' || e.attrs.hidden !== undefined).length, 0, 'nothing needs a script');
+  });
+
+  it('the table of the whole database works without a script, on the page for programmers', () => {
+    const doc = parse(readFileSync(join(dist, 'proba-krok-po-kroku.html'), 'utf8'));
+    const baza = allEls(doc).find((e) => e.attrs.id === 'baza');
     // the line above the table is true to each of its three views
-    const zdania = within(widac, (e) => e.tag === 'span').map((e) => [e.attrs.class, norm(textOf(e))]);
-    assert.deepEqual(zdania, [
+    const widac = within(baza, (e) => classes(e).includes('widac'))[0];
+    assert.deepEqual(within(widac, (e) => e.tag === 'span').map((e) => [e.attrs.class, norm(textOf(e))]), [
       ['tylko-przed', 'Anna jest w bazie.'],
       ['tylko-po', 'Anna zniknęła. Została jej faktura. Bogdan został.'],
       ['tylko-roznice', 'Anna zniknęła. Została jej faktura. Bogdan został.'],
     ]);
-    const kolejno = [h1[0], pytanie, widac, byId('w-anna'), byId('w-celina'), usluga].map(miejsce);
-    assert.deepEqual(kolejno, [...kolejno].sort((a, b) => a - b));
-    // the views work without a script: three radio buttons, one of them chosen
-    const widoki = within(sec, (e) => e.tag === 'input' && e.attrs.type === 'radio');
+    // three radio buttons, one of them chosen
+    const widoki = within(baza, (e) => e.tag === 'input' && e.attrs.type === 'radio');
     assert.deepEqual(widoki.map((e) => [e.attrs.id, e.attrs.checked !== undefined]), [['w-przed', false], ['w-po', false], ['w-roznice', true]]);
-    assert.equal(within(sec, (e) => e.tag === 'button' || e.attrs.hidden !== undefined).length, 0, 'nothing needs a script');
+    assert.equal(within(baza, (e) => e.tag === 'button' || e.attrs.hidden !== undefined).length, 0, 'nothing needs a script');
     // whatever is kept from assistive technology is a sign, never a word
-    for (const e of within(sec, (x) => x.attrs['aria-hidden'] === 'true')) assert.match(norm(textOf(e)), /^[−]?$/);
+    for (const e of within(baza, (x) => x.attrs['aria-hidden'] === 'true')) assert.match(norm(textOf(e)), /^[−]?$/);
   });
 
   it('one screen, ordinary flow: no style and no script of the block holds or moves the page', () => {
@@ -649,15 +673,15 @@ describe('the first screen, as it stands in the HTML (no JavaScript needed)', ()
   });
 
   it('the warning about version 0.9.0 is ordinary, visible text beside the program, not beside the button of the talk', () => {
-    const uwagi = wszystkie.filter((e) => classes(e).includes('czeka') && /0\.9\.0/.test(textOf(e)));
+    const uwagi = wszystkie.filter((e) => classes(e).includes('zle') && /0\.9\.0/.test(textOf(e)));
     assert.equal(uwagi.length, 1);
     const u = uwagi[0];
     assert.match(
       norm(textOf(u)),
-      /^Usuwanie pokazane na tej stronie działa w wersji 0\.10\.0, której nie ma jeszcze w npm\. W wersji 0\.9\.0 usuwanie i eksport mogą objąć dane innych osób\. Proszę ich nie używać\./,
+      /^Usuwanie pokazane na tej stronie działa w wersji 0\.10\.0, której nie ma jeszcze w npm\. Dziś jest tam wersja 0\.9\.0: znajduje w kodzie pola z danymi osobowymi\. Proszę nią nie usuwać ani nie eksportować danych, bo może to objąć także dane innych osób\./,
     );
     assert.ok(within(u, (e) => e.tag === 'a' && /GHSA-xcqr-f4x9-fp5q$/.test(e.attrs.href)).length === 1, 'the published description of the fault');
-    assert.equal(u.parent.tag, 'dd');
+    assert.equal(u.parent.attrs.class, 'pod-stopniami');
     assert.ok(within(u.parent, (e) => e.attrs.href === 'sprawdz-projekt.html').length === 1, 'the same cell invites to try the program');
     for (let n = u; n && n.tag !== '#root'; n = n.parent) {
       assert.equal(n.attrs.hidden, undefined, `<${n.tag}> around the warning is hidden`);
@@ -692,7 +716,7 @@ describe('the first screen, as it stands in the HTML (no JavaScript needed)', ()
 
   it('first frame: the title is real text and both actions are links', () => {
     const links = within(sec, (e) => e.tag === 'a').map((e) => [norm(textOf(e)), e.attrs.href]);
-    assert.ok(links.some(([t, h]) => t === 'Zobacz protokół' && h === '#protokol'));
+    assert.ok(links.some(([t, h]) => (t === 'Zobacz, co Państwo dostaną' && h === '#po-probie') || (t === 'Zobacz, jak działa program' && h === '#przebieg')));
     assert.ok(links.some(([t, h]) => t === 'Porozmawiajmy' && h === '#demo'));
   });
 
@@ -700,10 +724,11 @@ describe('the first screen, as it stands in the HTML (no JavaScript needed)', ()
     const nav = wszystkie.find((e) => e.tag === 'nav' && e.attrs['aria-label'] === 'Sekcje');
     assert.deepEqual(
       within(nav, (e) => e.tag === 'a').map((e) => e.attrs.href),
-      ['#kopia', '#porownanie', '#protokol', '#zaczac', '#faq'],
+      // since the evening of 28.12.2026: the proofs are a page of their own
+      ['#przebieg', '#cena', 'proba-krok-po-kroku.html', '#kto'],
     );
     for (const a of wszystkie.filter((e) => e.tag === 'a' && /^#./.test(e.attrs.href ?? ''))) assert.ok(byId(a.attrs.href.slice(1)), a.attrs.href);
-    for (const id of ['funkcje', 'cennik', 'faq', 'demo']) assert.ok(byId(id), `#${id} is linked from the other pages`);
+    for (const id of ['funkcje', 'cennik', 'faq', 'porownanie', 'demo']) assert.ok(byId(id), `#${id} is linked from the other pages`);
   });
 });
 
@@ -903,6 +928,7 @@ describe('simulation marks and print', () => {
 });
 
 describe('ids and hooks that must survive', () => {
+  const PRZENIESIONE = [.../const PRZENIESIONE = \[([^\]]+)\]/.exec(distText('baza.js'))[1].matchAll(/'([\w-]+)'/g)].map((m) => m[1]);
   const IDS = [
     'top',
     'tresc',
@@ -913,6 +939,9 @@ describe('ids and hooks that must survive', () => {
     'zasada',
     'protokol',
     'granice',
+    'po-probie',
+    'przebieg',
+    'samemu',
     'zaczac',
     'kto',
     'demo',
@@ -946,7 +975,8 @@ describe('ids and hooks that must survive', () => {
   ])
     it(name, () =>
       assert.deepEqual(
-        ids.filter((id) => !idsOf('index.html').has(id)),
+        // an address of the proofs may also be sent on: baza.js names it, and the page for programmers has it (28.12.2026)
+        ids.filter((id) => !idsOf('index.html').has(id) && !(PRZENIESIONE.includes(id) && idsOf('proba-krok-po-kroku.html').has(id))),
         [],
       ),
     );

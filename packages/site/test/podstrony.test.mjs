@@ -5,7 +5,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { inflateSync } from 'node:zlib';
 import { PORADNIKI, naHtml } from '../strony/poradnik.mjs';
+import { loadConfig, render, validate } from '../render.mjs';
+import { poTekscie, typografia } from '../strony/typografia.mjs';
 import { buildCopy } from './build-copy.mjs';
 
 const site = fileURLToPath(new URL('..', import.meta.url));
@@ -19,9 +22,11 @@ const PODSTRONY = [
   'demo.html',
   'opinia.html',
   'jak-podlaczyc.html',
+  'proba-krok-po-kroku.html',
   ...Object.keys(PORADNIKI),
 ];
 let dist, cleanup;
+const zrodlo = (f) => readFileSync(join(site, f), 'utf8');
 const plik = (f) => readFileSync(join(dist, f), 'utf8');
 before(async () => ({ dist, cleanup } = await buildCopy(site)));
 after(() => cleanup?.());
@@ -100,8 +105,8 @@ test('"Państwo" on every page; only the letter to the programmer says "Ty"', ()
   for (const f of [...PODSTRONY, 'podglad.html', '404.html']) {
     // the letter and the recordings of the program stand in <pre>; "Wskaż pliki" on a button is the name of an action, as "Kopiuj"
     const tekst = slowa(plik(f).replace(/<pre[\s\S]*?<\/pre\s*>|<code[\s\S]*?<\/code\s*>/g, ' ').replace(/<span class="przycisk[\s\S]*?<\/span>/g, ' '));
-    // the form is called so in the privacy policy, and its page has the name in the title
-    const bez = tekst.replaceAll('„Twoja opinia”', '').replace('Twoja opinia · Stonekeep', '');
+    // the form is called so in the privacy policy
+    const bez = tekst.replaceAll('„Państwa opinia”', '');
     assert.equal(bez.match(ty)?.[0], undefined, `${f}: ${bez.slice(Math.max(0, bez.search(ty) - 60), bez.search(ty) + 60)}`);
   }
   for (const f of ['podglad/ui.js', 'podglad/zdania.js', 'skrypty/kontakt.js'])
@@ -115,7 +120,7 @@ test('no postal address of the owner anywhere while none is set', async () => {
   for (const p of pages) {
     // the only address is the one of the office that takes complaints
     const tekst = slowa(render(template(site, p), cfg)).replace(/ul\. Stanisława Moniuszki 1A, 00-014 Warszawa/, '');
-    assert.doesNotMatch(p === 'index.html' ? tekst.replaceAll('ul. Lipowa 7 · 00-000', '').replace(/ul\. [\p{L} ]+ \d+ · 00-000/gu, '') : tekst, /\bul\. |\b\d\d-\d{3}\b/, p);
+    assert.doesNotMatch(p === 'proba-krok-po-kroku.html' ? tekst.replaceAll('ul. Lipowa 7 · 00-000', '').replace(/ul\. [\p{L} ]+ \d+ · 00-000/gu, '') : tekst, /\bul\. |\b\d\d-\d{3}\b/, p);
   }
 });
 
@@ -136,11 +141,11 @@ test('delete and export of the published version are not described: one sentence
   assert.doesNotMatch(potem, /nie-uzywac/);
 });
 
-test('the services on the home page are those of the table in the docs, with the same six that delete', () => {
+test('the services on the page for programmers are those of the table in the docs, with the same six that delete', () => {
   const doc = readFileSync(join(site, '../docs/integracje.md'), 'utf8');
   const tabela = doc.slice(doc.indexOf('<!-- generated:integration-state:start -->'), doc.indexOf('<!-- generated:integration-state:end -->'));
   const wiersze = [...tabela.matchAll(/^\| (.+) \|$/gm)].map((m) => m[1].split(' | ').map((x) => x.trim())).filter(([u]) => u !== 'Usługa' && !/^-+$/.test(u));
-  const html = plik('index.html');
+  const html = plik('proba-krok-po-kroku.html');
   const lista = [...czesc(html, '<details class="rozwijane" id="uslugi">', '</details>').matchAll(/<th scope="row">([^<]+)<\/th><td>([^<]+)</g)].map(([, u, co]) => [u, /usuwa/.test(co)]);
   assert.deepEqual(lista, wiersze.map((w) => [w[0], w[3] !== 'Nic']));
   const tekst = slowa(czesc(html, 'id="wiecej"', '</section>'));
@@ -151,7 +156,7 @@ test('the services on the home page are those of the table in the docs, with the
 });
 
 test('no limit of what the program can do is lost', () => {
-  const tekst = slowa(czesc(plik('index.html'), 'id="wiecej"', '</section>'));
+  const tekst = slowa(czesc(plik('proba-krok-po-kroku.html'), 'id="wiecej"', '</section>'));
   for (const granica of [
     'której nie ma jeszcze w npm',
     'tak, na sprawdzonych wersjach',
@@ -166,7 +171,7 @@ test('no limit of what the program can do is lost', () => {
 });
 
 test('three ways: the same words in the table and on a phone, no names, no superlatives, equal weight in the last row', () => {
-  const html = czesc(plik('index.html'), 'id="sposoby"', '</section>\n\n      <section class="czesc" id="zaczac"');
+  const html = czesc(plik('proba-krok-po-kroku.html'), 'id="sposoby"', '</section>');
   const tabele = html.match(/<table[\s\S]*?<\/table>/g);
   assert.equal(tabele.length, 2, 'seven rows that tell most, the others behind one press');
   const tabela = tabele.join('');
@@ -191,7 +196,7 @@ test('three ways: the same words in the table and on a phone, no names, no super
     if (b === 'poza jego zakresem') assert.ok(!czesc1.slice(czesc1.indexOf(skrypt + a) + (skrypt + a).length).trim().startsWith(program), pytanie);
     else assert.ok(czesc1.includes(program + b), pytanie);
   }
-  // one qualifier for the whole column and the sentence above the table, not a word in every cell (the owner, 28.12.2026)
+  // one qualifier for the whole column and the sentence above the table, not a word in every cell
   assert.doesNotMatch(slowa(html), /zwykle/i);
   for (const x of tabele) assert.match(x, /<th scope="col">Program do dokumentacji RODO <small>typowo<\/small><\/th>/);
   assert.ok(telefon.includes('Wiersze „Program do dokumentacji RODO” opisują typowy program. Gdzie takiego wiersza nie ma, pytanie jest poza jego zakresem.'));
@@ -215,7 +220,7 @@ test('the guides: author, true dates, sources, no advice of a lawyer near the to
   assert.equal(Object.keys(PORADNIKI).length, 5);
   for (const [f, p] of Object.entries(PORADNIKI)) {
     const html = plik(f);
-    const dane = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+    const [dane] = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])['@graph'];
     assert.equal(dane['@type'], 'Article');
     assert.equal(dane.dateModified, p.zmieniono);
     assert.ok(dane.datePublished <= dane.dateModified);
@@ -287,3 +292,240 @@ test('one form for a talk: demo.html has none and sends on; opinia.html names th
   assert.ok(slowa(plik('opinia.html')).includes(`usunę je najpóźniej ${miesiace} miesięcy po ostatniej wiadomości albo wcześniej, po cofnięciu zgody.`));
   for (const f of ['index.html', 'demo.html', 'opinia.html']) assert.doesNotMatch(slowa(plik(f)), /po zakończeniu kontaktu/, f);
 });
+
+test('Polish typesetting: no one-letter word ends a line, on any page', () => {
+  for (const f of ['index.html', ...PODSTRONY, 'podglad.html', '404.html', 'przyklad/index.html']) {
+    const zle = [];
+    const html = plik(f);
+    poTekscie(html.slice(html.indexOf('<body')), (tekst) => {
+      for (const m of tekst.matchAll(/(?<=^|[\s(„>])[aiouwzAIOUWZ][ \n\t]+(?=\S)/g)) zle.push(tekst.slice(Math.max(0, m.index - 20), m.index + 25).trim());
+      return tekst;
+    });
+    assert.deepEqual(zle, [], f);
+  }
+  const nb = (s) => s.replaceAll('~', '\u00a0');
+  assert.equal(typografia('<p>na fakturze i u Bogdana, i w Windows, w <a href="x">bazie</a> 10 listopada 2026</p>'), nb('<p>na fakturze i~u~Bogdana, i~w~Windows, w~<a href="x">bazie</a> 10~listopada 2026</p>'));
+  assert.equal(typografia('<p>W <b>art. 17 ust. 3 lit. b RODO</b></p><p>art. 17 RODO</p>'), nb('<p>W~<b>art.~17 ust.~3 lit.~b RODO</b></p><p>art.~17~RODO</p>'));
+  assert.equal(typografia('<pre>a b i c</pre><code>rm i x</code><script>a b</script>'), '<pre>a b i c</pre><code>rm i x</code><script>a b</script>', 'commands stay letter for letter');
+});
+
+test('one warning, one colour: delete and export of 0.9.0 stand beside the same red bar everywhere', () => {
+  for (const [f, znak] of [['index.html', '<p class="gdzie zle">'], ['sprawdz-projekt.html', '<p class="gdzie zle" id="nie-uzywac">'], ['jak-podlaczyc.html', '<div class="pasek">']]) {
+    const html = plik(f);
+    assert.ok(html.split(znak).slice(1).some((x) => /0\.9\.0[\s\S]*innych\s+osób/.test(x.slice(0, 900))), f);
+  }
+  assert.match(plik('jak-podlaczyc.html'), /\.pasek \{\s*border-left: 4px solid var\(--strata\)/);
+});
+
+test('free help stands beside the situation it helps in; the proofs lead on to the talk', () => {
+  const kiedy = czesc(plik('index.html'), 'id="kiedy"', '</div>');
+  assert.match(slowa(kiedy), /Ankieta już przyszła\?/);
+  assert.deepEqual([...kiedy.matchAll(/<a[^>]*href="([\w-]+\.html)"/g)].map((m) => m[1]), ['ankieta-klienta-usuwanie-danych.html', 'protokol-usuniecia-danych.html']);
+  const protokol = czesc(plik('proba-krok-po-kroku.html'), 'id="protokol"', '</section>\n\n');
+  assert.match(protokol.slice(protokol.lastIndexOf('.pdf')), /<a class="przycisk" href="\.\/#demo"/);
+});
+
+test('the proofs moved: the home page leads to them from the menu, the table and their old addresses', () => {
+  const dom = plik('index.html');
+  assert.match(czesc(dom, '<header', '</header>'), /href="proba-krok-po-kroku\.html">Dla programisty</);
+  assert.match(czesc(dom, 'id="samemu"', '</section>'), /href="proba-krok-po-kroku\.html#polecenia"/);
+  const proba = plik('proba-krok-po-kroku.html');
+  const [, lista] = /const PRZENIESIONE = \[([^\]]+)\]/.exec(zrodlo('baza.js'));
+  const adresy = [...lista.matchAll(/'([\w-]+)'/g)].map((m) => m[1]);
+  for (const a of ['protokol', 'kopia', 'porownanie', 'polecenia']) assert.ok(adresy.includes(a) && dom.includes(`id="${a}"`), `${a}: also without a script`);
+  for (const a of adresy) assert.equal(proba.split(`id="${a}"`).length, 2, a);
+  // nobody is sent through the old address by a page of ours
+  for (const f of ['index.html', ...PODSTRONY, 'podglad.html']) assert.doesNotMatch(plik(f), new RegExp(`href="${f === 'index.html' ? '(?:\\./)?' : '\\./'}#(?:${adresy.join('|')})"`), f);
+});
+
+test('what can be checked is linked, only to the public main branch', () => {
+  const kto = czesc(plik('index.html'), 'id="kto"', '</section>');
+  const linki = [...kto.matchAll(/href="(https:\/\/github\.com[^"]+)"/g)].map((m) => m[1].replace('https://github.com/stonekeep-pl/stonekeep/', ''));
+  assert.deepEqual(linki, ['commits/main', 'tree/main/packages/core/test', 'security/advisories/GHSA-xcqr-f4x9-fp5q', 'blob/main/LICENSE']);
+  // the trials with hidden traps are not public yet: that sentence promises no link
+  assert.doesNotMatch(kto, /<a [^>]*>[^<]*pułapk/);
+  assert.doesNotMatch(czesc(kto, 'class="osoba"', '</div>'), /class="(?:mala|dla)"/, 'nothing about him in small print');
+});
+
+test('the databases are shown, code and services are one closed part that says what does not work; the form asks for the question of the client first', () => {
+  const html = plik('index.html');
+  const program = plik('proba-krok-po-kroku.html');
+  const wiecej = czesc(program, 'id="wiecej"', '</section>');
+  assert.match(html, /href="proba-krok-po-kroku\.html#wiecej"/);
+  assert.match(html, /href="proba-krok-po-kroku\.html#sposoby"/);
+  assert.match(wiecej, /<details class="rozwijane" id="mozliwosci">\s*<summary>Kod i\s24 usługi: co działa, a\sco nie<\/summary>/);
+  // the databases stand open, only code and services are folded
+  assert.ok(wiecej.indexOf('class="t bazy"') < wiecej.indexOf('id="mozliwosci"'));
+  assert.ok(wiecej.indexOf('id="uslugi"') > wiecej.indexOf('id="mozliwosci"'));
+  const demo = czesc(html, 'id="demo"', '</section>');
+  assert.deepEqual([...demo.matchAll(/<(?:input|textarea) id="([\w-]+)"/g)].map((m) => m[1]).filter((x) => x !== 'f-hp'), ['f-msg', 'f-name', 'f-email', 'f-company']);
+  assert.match(slowa(demo), /Bezpłatnie\. Płatne testy usunięcia danych zacznę po wydaniu wersji 0\.10\.0 i rejestracji firmy\./);
+  assert.match(slowa(demo), /Odpowiada [\p{L} ]+, w ciągu dwóch dni roboczych\./u);
+  const telefon = program.slice(program.indexOf('<div class="sposoby-telefon">'));
+  assert.match(telefon, /^<div class="sposoby-telefon">\s*<div>\s*<h3>Kiedy to lepszy wybór<\/h3>/);
+  assert.match(plik('start.html'), /<h2><a href="proba-krok-po-kroku\.html#protokol">Zobaczyć przykładowy protokół<\/a><\/h2>/);
+});
+
+test('tags for the search engines: each indexable page has a title and a description of its own and names itself', () => {
+  const mapa = [...plik('sitemap.xml').matchAll(/<loc>https:\/\/stonekeep\.pl\/([^<]*)<\/loc>/g)].map((m) => m[1] || 'index.html');
+  const wszystkie = ['index.html', 'podglad.html', '404.html', 'przyklad/index.html', ...PODSTRONY];
+  const tytuly = new Map();
+  const opisy = new Map();
+  for (const f of wszystkie) {
+    // podglad.html carries a whole program, with pages that it writes
+    const html = plik(f).replace(/<script>[\s\S]*?<\/script>/g, '');
+    const m = (re) => html.match(re)?.[1];
+    const tytul = m(/<title>([^<]+)<\/title>/).replaceAll('\u00a0', ' ');
+    assert.equal(tytuly.get(tytul), undefined, `${f} and ${tytuly.get(tytul)}: one title`);
+    tytuly.set(tytul, f);
+    const dlaWyszukiwarki = !/<meta name="robots" content="noindex"/.test(html);
+    // what may be found stands in the sitemap, and nothing else does
+    assert.equal(mapa.includes(f), dlaWyszukiwarki, f);
+    if (!dlaWyszukiwarki) continue;
+    assert.ok(tytul.length >= 25 && tytul.length <= 72, `${f}: title of ${tytul.length} characters`);
+    const opis = m(/name="description"\s+content="([^"]+)"/);
+    assert.ok(opis?.length >= 60 && opis.length <= 175, `${f}: description of ${opis?.length} characters`);
+    assert.equal(opisy.get(opis), undefined, `${f} and ${opisy.get(opis)}: one description`);
+    opisy.set(opis, f);
+    assert.equal(m(/<link rel="canonical" href="([^"]+)"/), `https://stonekeep.pl/${f === 'index.html' ? '' : f}`, f);
+    assert.equal(html.match(/<h1[ >]/g).length, 1, f);
+  }
+  assert.equal(opisy.size, 13);
+});
+
+test('structured data say only what the page shows, and never a version of the program', () => {
+  const tekstZ = (s) => slowa(s).replaceAll('\u00a0', ' ').trim();
+  for (const f of ['index.html', 'podglad.html', '404.html', 'przyklad/index.html', ...PODSTRONY]) {
+    const html = plik(f);
+    for (const [, json] of html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) {
+      const { '@graph': graf } = JSON.parse(json);
+      assert.doesNotMatch(json, /softwareVersion|\d+\.\d+\.\d+|FAQPage|aggregateRating|"review"|streetAddress|PostalAddress|telephone/i, f);
+      if (!PORADNIKI[f]) continue;
+      const [artykul, okruchy] = graf;
+      assert.deepEqual([artykul['@type'], okruchy['@type'], graf.length], ['Article', 'BreadcrumbList', 2], f);
+      assert.equal(artykul.headline, tekstZ(html.match(/<h1>([\s\S]*?)<\/h1>/)[1]), f);
+      // the author, by the name of the footer, and the day stand in sight under the heading, the same as in the data
+      const pod = html.match(/<\/h1>\s*<p class="mala">([\s\S]*?)<\/p>/)[1];
+      assert.ok(tekstZ(pod).startsWith(`${artykul.author.name}, `), f);
+      assert.ok(tekstZ(czesc(html, '<footer class="dol"', '</footer>')).includes(artykul.author.name), f);
+      const dni = [...pod.matchAll(/<time datetime="([^"]+)">/g)].map((m) => m[1]);
+      assert.deepEqual(dni, [...new Set([artykul.datePublished, artykul.dateModified])], f);
+      assert.match(artykul.author.url, /^https:\/\/stonekeep\.pl\/#kto$/);
+      assert.equal(okruchy.itemListElement.map((x) => x.name).join(' / '), tekstZ(html.match(/<p class="okruchy">([\s\S]*?)<\/p>/)[1]), f);
+      assert.match(html, /property="og:type" content="article"/, f);
+      assert.ok(plik('sitemap.xml').includes(`${f}</loc><lastmod>${artykul.dateModified}</lastmod>`), `${f}: the day in the sitemap`);
+    }
+    if (!PORADNIKI[f] && f !== '404.html') assert.match(html, /property="og:type" content="website"/, f);
+  }
+  assert.match(plik('index.html'), /id="kto"/);
+});
+
+test('a heading with new words keeps its old address, and each guide is linked by words that say what it is', () => {
+  for (const [f, id, nowe] of [
+    ['kopie-zapasowe-usuwanie-danych.html', 'co-mowi-uodo', 'Co mówi UODO o danych osobowych w kopiach zapasowych?'],
+    ['protokol-usuniecia-danych.html', 'czy-ten-wzor-nadaje-sie-na', 'Czy ten wzór nadaje się na koniec umowy powierzenia?'],
+    ['protokol-usuniecia-danych.html', 'a-po-prawdziwym-usunieciu-w-produkcji', 'Co zapisać po usunięciu w bazie produkcyjnej?'],
+  ]) {
+    const html = plik(f);
+    assert.equal(slowa(html.match(new RegExp(`<h2 id="${id}">([\\s\\S]*?)<\\/h2>`))[1]).replaceAll('\u00a0', ' '), nowe);
+    assert.match(html, new RegExp(`<a href="#${id}">`), 'the contents lead there');
+  }
+  const linki = (f) => [...czesc(plik(f), '<main', '</main>').matchAll(/<a[^>]*href="([^"#]+\.html)"[^>]*>([\s\S]*?)<\/a>/g)].map((m) => [m[1], slowa(m[2]).replaceAll('\u00a0', ' ').trim()]);
+  for (const f of ['index.html', ...PODSTRONY]) for (const [cel, slowaLinku] of linki(f)) if (PORADNIKI[cel]) assert.ok(slowaLinku.split(' ').length >= 3, `${f} -> ${cel}: "${slowaLinku}"`);
+  assert.ok(linki('jak-podlaczyc.html').some(([c, s]) => c === 'podglad.html' && s === 'Podobne sprawdzenie w przeglądarce, bez instalacji'));
+});
+
+test('the price stands in one source, all pages say the same, and it is an announcement, not a shop', () => {
+  const cfg = loadConfig(site);
+  const { first, full, care, careMore } = cfg.price;
+  const kwoty = new Set([first, full, care, careMore, first * 1.23, full * 1.23, care * 1.23, careMore * 1.23].map((n) => { const gr = Math.round(n * 100); return gr % 100 === 0 ? String(gr / 100) : (gr / 100).toFixed(2).replace('.', ','); }));
+  for (const f of ['index.html', 'podglad.html', ...PODSTRONY]) {
+    const slowa = plik(f).replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;|\u00a0/g, ' ');
+    if (f === 'index.html') for (const n of kwoty) assert.ok(slowa.includes(`${n} zł`), n);
+    for (const [, n] of slowa.matchAll(/(\d[\d ]*) zł (?:netto|brutto)/g)) assert.ok(kwoty.has(n.replace(/ /g, '')), `${f}: ${n} zł`);
+    assert.doesNotMatch(slowa, /Cenę podam przed zleceniem|rabat|promocj/i, f);
+  }
+  const zrodloStrony = zrodlo('index.html');
+  assert.doesNotMatch(zrodloStrony, /\b(1 ?500|2 ?500|1 ?845|3 ?075|299|490)(?: |&nbsp;)zł/, 'a number written by hand');
+  const cena = plik('index.html').match(/<section class="czesc szara" id="cena"[\s\S]*?<\/section>/)[0];
+  assert.doesNotMatch(cena, /<(s|del|strike)\b|line-through|zamiast|Zamów\b|Kup\b/);
+  assert.match(cena.replace(/&nbsp;|\u00a0/g, ' '), /nie oferta w rozumieniu Kodeksu cywilnego\. Zamówień jeszcze nie przyjmuję\./);
+  assert.match(cena, /class="przycisk glowny" href="#demo"/);
+  // no price of the trial in the structured data while nothing can be ordered
+  const dane = plik('index.html').match(/<script type="application\/ld\+json">[\s\S]*?<\/script>/)[0];
+  assert.deepEqual([...dane.matchAll(/"price":"([^"]*)"/g)].map((m) => m[1]), ['0']);
+  // the three orders are gone: the lower price leaves the page and nothing is left half said
+  const potem = render(zrodloStrony, { ...cfg, price: { ...cfg.price, firstLeft: 0 } }).replace(/&nbsp;|\u00a0/g, ' ');
+  assert.doesNotMatch(potem, new RegExp(`${first}(?: |&nbsp;)zł|Wolne:|pierwsze trzy (?:zlecenia|umowy)|Niższa cena|<!--if`));
+  assert.match(potem, new RegExp(`<p class="stawka"><span><b>${full} zł netto</b> \\(z VAT ${full * 1.23} zł\\)</span> <span class="co-miesiac">`));
+  assert.match(validate({ ...cfg, price: { ...cfg.price, firstLeft: 4 } }).errors.join(), /firstLeft/);
+  assert.match(validate({ ...cfg, price: undefined }).errors.join(), /price/);
+});
+
+test('the example as files: each marked, with its size on the page, and nothing in it of the computer it was made on', () => {
+  const strona = plik('proba-krok-po-kroku.html').replace(/&nbsp;|\u00a0/g, ' ');
+  const pelny = plik('index.html').replace(/&nbsp;|\u00a0/g, ' ').match(/href="protokol-pelny\.pdf"[^>]*>[^<]+<\/a> \(PDF, 9 stron, (\d+) kB\)/)?.[1];
+  assert.equal(pelny, String(Math.round(readFileSync(join(dist, 'protokol-pelny.pdf')).length / 1000)));
+  for (const [f, stron] of [['protokol-stonekeep.pdf', '1 strona'], ['porownanie.pdf', '1 strona'], ['protokol-pelny.pdf', '9 stron']]) {
+    const pdf = readFileSync(join(dist, f));
+    assert.ok(pdf.length < 1_000_000, `${f}: ${pdf.length}`);
+    assert.ok(strona.includes(`(PDF, ${stron}, ${Math.round(pdf.length / 1000)} kB)`), `${f}: the page names another size`);
+    const surowy = pdf.toString('latin1');
+    assert.match(surowy, /\/Marked true/, f);
+    assert.match(surowy, /\/Lang\s*\(pl\)/, f);
+    assert.equal((surowy.match(/\/Type\s*\/Page(?![s\w])/g) ?? []).length, Number.parseInt(stron, 10), f);
+    // what is packed is read too
+    let rozpakowane = 0;
+    let t = surowy;
+    for (const m of surowy.matchAll(/(?<!end)stream\r?\n/g)) {
+      const od = m.index + m[0].length;
+      try {
+        t += inflateSync(pdf.subarray(od, pdf.indexOf('endstream', od))).toString('latin1');
+        rozpakowane++;
+      } catch {
+        // a stream that is not packed this way stands in `surowy` as it is
+      }
+    }
+    assert.ok(rozpakowane > 3, `${f}: ${rozpakowane} streams read`);
+    assert.doesNotMatch(t, /Mozilla|Headless|Windows NT|file:\/\/\/|Users[\\/]/i, f);
+  }
+  // an example is not to be found instead of the guide: it stays out of the search engines
+  for (const f of ['protokol-stonekeep.pdf', 'porownanie.pdf', 'protokol-pelny.pdf']) assert.ok(plik('robots.txt').includes(`Disallow: /${f}\n`), f);
+});
+
+test('free and paid side by side: four steps, each with its price and with what it gives; the monthly part says what a month holds', () => {
+  const cfg = loadConfig(site);
+  const czyste = (x) => slowa(x).replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+  const samemu = czesc(plik('index.html'), 'id="samemu"', '</section>');
+  const karty = samemu.match(/<ol class="stopnie">[\s\S]*<\/ol>/)[0].split(/<h3>/).slice(1);
+  const { first, full, care, careMore } = cfg.price;
+  assert.deepEqual(karty.map((k) => [czyste(k.slice(0, k.indexOf('</h3>'))), czyste(k.match(/<p class="kwota">([\s\S]*?)<\/p>/)[1]), k.match(/<ul>[\s\S]*?<\/ul>/)[0].split('<li>').length - 1]), [
+    ['Program', '0 zł', 4],
+    ['Test usunięcia danych', `${first} zł netto raz; pierwsze trzy umowy, potem ${full} zł netto`, 4],
+    ['Wdrożenie', 'Stała cena raz; ustalimy ją przed umową', 3],
+    ['Panel i opieka', `Planowana cena ${care} zł netto miesięcznie za jedną aplikację; ${careMore} zł netto za dwie i więcej w jednej firmie. Agencje z wieloma klientami: cena osobno`, 5],
+  ]);
+  for (const z of ['raz w miesiącu program sprawdza u Państwa', 'kodu nie dostaję', 'Panel działa na serwerze, który prowadzę. Trafiają tam dane spraw i użytkowników panelu, a nie Państwa baza.', 'raz na kwartał krótki raport', 'do godziny odpowiedzi na pytania w miesiącu', 'rezygnacja z miesięcznym wyprzedzeniem']) assert.ok(czyste(karty[3]).includes(z), z);
+  // the free step loses nothing: what one does alone is linked in it
+  for (const cel of ['proba-krok-po-kroku.html#polecenia', 'protokol-usuniecia-danych.html', 'kopie-zapasowe-usuwanie-danych.html']) assert.ok(karty[0].includes(`href="${cel}"`), cel);
+  assert.match(czyste(samemu), /robi program, także gdy pracują Państwo beze mnie\. Płacą Państwo za moją pracę wokół niego i za panel\./);
+  // the warning about the version of today is open text in the same section, in no folded part, and leaves with release.pending
+  assert.doesNotMatch(samemu, /<details/);
+  assert.equal(/Proszę nią nie usuwać ani nie eksportować danych, bo może to objąć także dane innych osób\./.test(czyste(samemu)), Boolean(cfg.release.pending));
+  const potem = render(zrodlo('index.html'), { ...cfg, release: { ...cfg.release, pending: '' } });
+  assert.doesNotMatch(czesc(potem, 'id="samemu"', '</section>'), /od wersji 0\.10\.0|Dziś jest tam/);
+  // a lower price that is used up leaves the card too
+  assert.match(czyste(render(zrodlo('index.html'), { ...cfg, price: { ...cfg.price, firstLeft: 0 } })), new RegExp(`Test usunięcia danych ${full} zł netto raz `));
+});
+
+test('the price section: the order with the payment last, the amounts, when one pays, the limits, the note with the seller', () => {
+  const html = czesc(plik('index.html'), 'id="cena"', '</section>');
+  const cena = slowa(html.replace(/\u00a0/g, ' '));
+  assert.doesNotMatch(html, /<details/);
+  const kolejno = ['Zapłata', 'zł netto', 'Płacą Państwo dopiero po otrzymaniu trzech plików', 'Wynik testu nie zmienia ceny', 'Na razie tylko PostgreSQL', 'Pierwsze trzy umowy są tańsze', 'Szukanie, usuwanie i liczenie robi program', 'Zapowiedź przyszłych usług tylko dla firm', 'Liczy się dzień podpisania umowy, rozmowa nie rezerwuje ceny', 'Cena panelu z opieką może się zmienić do dnia startu', 'Sprzedawca:', 'Firma nie jest jeszcze zarejestrowana'].map((s) => cena.indexOf(s));
+  assert.ok(kolejno.every((n) => n > 0), String(kolejno));
+  assert.deepEqual(kolejno, [...kolejno].sort((a, b) => a - b));
+  // nobody can sign yet: how many of the three are free is not shown (config.js keeps the number)
+  assert.doesNotMatch(cena, /Wolne:/);
+});
+

@@ -1,7 +1,8 @@
 ---
-tytul: Ankieta klienta: jak odpowiedzieć o usuwaniu danych
+tytul: Ankieta RODO od klienta: jak opisać usuwanie danych
 h1: Jak odpowiedzieć na pytanie z ankiety o usuwanie danych?
-opis: Cztery znaczenia pytania o usuwanie danych, trzy przykładowe odpowiedzi, od „robimy to ręcznie” po próbę z protokołem, i zdania, których lepiej nie pisać.
+opis: Klient przysłał ankietę dla podmiotu przetwarzającego? Cztery znaczenia pytania o usuwanie danych, trzy odpowiedzi i zdania, których lepiej unikać.
+og: Klient pyta w ankiecie, jak usuwają Państwo dane. Co odpisać?
 okruch: Ankieta klienta
 opublikowano: 2026-12-28
 zmieniono: 2026-12-28
@@ -17,7 +18,7 @@ Słowo „usuwanie” ma w ankietach cztery różne znaczenia. Przeczytałem dwi
 
 | O co chodzi | Gdzie to znalazłem | Co jest odpowiedzią |
 |---|---|---|
-| Dane **jednej osoby**, na jej żądanie | ARiMR: czy zapewniają Państwo realizację praw z art. 15-22 RODO. Politechnika: czy jest procedura realizacji praw osób. CAIQ: DSP-11.1 | Opis, jak znajdują i usuwają Państwo dane tej osoby |
+| Dane **jednej osoby**, na jej żądanie | ARiMR: czy zapewniają Państwo realizację praw z art. 15–22 RODO. Politechnika: czy jest procedura realizacji praw osób. CAIQ: DSP-11.1 | Opis, jak znajdują i usuwają Państwo dane tej osoby |
 | Dane, którym **minął termin** | Politechnika: procedura retencji. CAIQ: DSP-16.1 | Tabela: rodzaj danych, termin, kto pilnuje |
 | **Nośniki**: dyski, laptopy | ARiMR: zbywanie sprzętu. CAIQ: DSP-02.1 | Procedura dla sprzętu albo dokument dostawcy chmury |
 | Wszystkie dane klienta **po zakończeniu umowy** | W umowie powierzenia. Art. 28 ust. 3 lit. g RODO mówi, że umowa ma to regulować | Zwrot lub usunięcie, termin, kopie |
@@ -68,6 +69,8 @@ Najważniejsze jest tu przedostatnie zdanie. Bez niego klient uzna, że procedur
 
 Taka odpowiedź mówi też, czego nie sprawdzono. To ją wzmacnia, bo klient nie musi się tego domyślać. Jak zrobić porównanie samym `pg_dump` i `diff`, opisuję krok po kroku w osobnym tekście: [Jak usunąć dane jednej osoby z PostgreSQL i sprawdzić, że zniknęły?](usuwanie-danych-postgresql.html)
 
+Odtworzenie kopii też warto zapisać: [protokół testu odtworzenia kopii zapasowej](test-odtworzenia-kopii.html).
+
 ## Czego lepiej nie pisać?
 
 | Zdanie | Co jest z nim nie tak | Co napisać zamiast |
@@ -102,4 +105,4 @@ Jeśli o dane osobowe w aplikacji zapytał Państwa klient z zagranicy, proszę 
 - [Ankieta ARiMR](https://www.gov.pl/attachment/5014951a-fb99-4aa5-97e4-5eb7ab77e8df) i [ankieta Politechniki Śląskiej](https://www.polsl.pl/rr9-bbi/wp-content/uploads/sites/600/2023/11/zal.-2-Ankieta-weryfikacyjna-podmiotu-przetwarzajacego.docx)
 - CAIQ 4.0.1, pytania DSP-02.1, DSP-11.1 i DSP-16.1, czytane w [odpisie na stronie prywatnej](https://wilsonmar.github.io/caiq), nie w pliku wydawcy
 
-*Prowadzę sam [Stonekeep](./), otwarty program do usuwania danych jednej osoby z bazy. Do odpowiedzi na ankietę nie jest potrzebny. Do wydania wersji 0.10.0 proszę nie używać go do usuwania ani eksportu: w wersji 0.9.0 mogą objąć dane innych osób. [Wzór protokołu z takiej próby](./#protokol) można obejrzeć bez rejestracji. Dane w nim są wymyślone.*
+*Prowadzę sam [Stonekeep](./), otwarty program do usuwania danych jednej osoby z bazy. Do odpowiedzi na ankietę nie jest potrzebny. Do wydania wersji 0.10.0 proszę nie używać go do usuwania ani eksportu: w wersji 0.9.0 mogą objąć dane innych osób. [Wzór protokołu usunięcia danych](protokol-usuniecia-danych.html) można skopiować bez rejestracji. Dane w przykładzie są wymyślone.*

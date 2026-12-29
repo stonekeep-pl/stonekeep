@@ -11,7 +11,7 @@
   grid-column: 1;
 }
 .pytanie h2 {
-  font-size: 1.125rem;
+  font-size: var(--podtytul);
   line-height: 1.4;
   letter-spacing: 0;
 }
@@ -39,18 +39,21 @@
   margin-top: 1.4rem;
   font-size: 0.9375rem;
 }
+.pasek > p {
+  max-width: var(--miara);
+}
 .pasek > * + * {
   margin-top: 0.4rem;
 }
 .obok > h3 {
-  font-size: 1.125rem;
+  font-size: var(--podtytul);
 }
 .obok > h3 + * {
   margin-top: 0.6rem;
 }
 .obok > p,
 .obok > ul {
-  max-width: 44rem;
+  max-width: var(--miara);
 }
 .obok > .zapisek,
 .obok > .polecenie {
@@ -93,7 +96,7 @@
 }
 .punkt > * {
   grid-column: 2;
-  max-width: 44rem;
+  max-width: var(--miara);
 }
 .punkt > h3 {
   grid-column: 1;
@@ -115,6 +118,9 @@
   margin-top: 0.4rem;
 }
 @media (max-width: 47.5rem) {
+  .wynik {
+    white-space: pre-wrap;
+  }
   .pytanie,
   .punkt {
     grid-template-columns: minmax(0, 1fr);

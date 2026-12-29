@@ -2,7 +2,7 @@
 // Only the notation that the guides use is known: ##, paragraphs, lists (- and 1.), > quotes, ![pictures](...), tables, ``` blocks, `code`, **bold**, *italic*, [links](...),
 // and :::wzor ... ::: around a form that has a printed page of its own. Anything else stops the build, so nothing is set wrongly in silence.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { esc, glowa, naglowek, okruchy, stopka, styl } from './wspolne.mjs';
+import { data, esc, glowa, naglowek, okruchy, stopka, styl } from './wspolne.mjs';
 
 const folder = new URL('./poradniki/', import.meta.url);
 const POLA = ['tytul', 'h1', 'opis', 'okruch', 'opublikowano', 'zmieniono'];
@@ -24,6 +24,9 @@ export const PORADNIKI = Object.fromEntries(
     .map((f) => [f.replace(/\.md$/, '.html'), czytaj(f)]),
 );
 
+/** An option such as --schema-only never breaks after a hyphen. */
+export const opcje = (kod) => esc(kod).replace(/(?<=^|\s)--?[a-z][\w-]*/g, '<span class="nb">$&</span>');
+
 /** Marks inside a line. Code first: nothing inside it is a mark. */
 function wLinii(s) {
   const kody = [];
@@ -37,7 +40,7 @@ function wLinii(s) {
     .replace(/\*([^*]+)\*/g, '<i>$1</i>');
   if (/\*|\]\(|`/.test(t)) throw new Error(`guide: a mark without its end in: ${s.slice(0, 80)}`);
   // an empty box of a form stays whole
-  return t.replace(/\[ \]/g, '[&nbsp;]').replace(/(?<![\w/-])e-mail\p{L}*/gu, '<span class="nb">$&</span>').replace(/@@(\d+)@@/g, (_, n) => `<code>${esc(kody[n])}</code>`);
+  return t.replace(/\[ \]/g, '[&nbsp;]').replace(/(?<![\w/-])e-mail\p{L}*/gu, '<span class="nb">$&</span>').replace(/@@(\d+)@@/g, (_, n) => `<code>${opcje(kody[n])}</code>`);
 }
 const id = (s) =>
   s
@@ -110,9 +113,11 @@ export function naHtml(tekst, { polecenie } = {}) {
         `<pre class="zapisek${nazwa === 'Wynik' ? ' wynik' : ''}" tabindex="0" role="group" aria-label="${nazwa}"><code>${esc(kod.join('\n'))}</code></pre>`,
       );
     } else if (w.startsWith('## ')) {
-      const n = w.slice(3);
-      spis.push([id(n), n]);
-      out.push(`<h2 id="${id(n)}">${wLinii(n)}</h2>`);
+      // a heading with new words keeps its old address: ## Words {#old-address}
+      const [, n, stare] = /^## (.*?)(?: \{#([\w-]+)\})?$/.exec(w);
+      const adres = stare ?? id(n);
+      spis.push([adres, n]);
+      out.push(`<h2 id="${adres}">${wLinii(n)}</h2>`);
       i++;
     } else if (w.startsWith('### ')) {
       out.push(`<h3>${wLinii(w.slice(4))}</h3>`);
@@ -152,18 +157,32 @@ export function naHtml(tekst, { polecenie } = {}) {
 export function poradnik(strona) {
   const p = PORADNIKI[strona];
   const { html, spis } = naHtml(p.tresc);
+  // only what the page itself shows: the text, who wrote it, when, and where one is
   const dane = JSON.stringify({
     '@context': 'https://schema.org',
-    '@type': 'Article',
-    headline: p.h1,
-    description: p.opis,
-    inLanguage: 'pl',
-    datePublished: p.opublikowano,
-    dateModified: p.zmieniono,
-    author: { '@type': 'Person', name: '{{raw:founder.name}}' },
-    mainEntityOfPage: `{{raw:siteUrl}}/${strona}`,
+    '@graph': [
+      {
+        '@type': 'Article',
+        headline: p.h1,
+        description: p.opis,
+        inLanguage: 'pl',
+        datePublished: p.opublikowano,
+        dateModified: p.zmieniono,
+        author: { '@type': 'Person', name: '{{raw:founder.name}}', url: '{{raw:siteUrl}}/#kto' },
+        mainEntityOfPage: `{{raw:siteUrl}}/${strona}`,
+      },
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Strona główna', item: '{{raw:siteUrl}}/' },
+          { '@type': 'ListItem', position: 2, name: p.okruch },
+        ],
+      },
+    ],
   }).replace(/</g, '\\u003c');
-  return `${glowa({ tytul: p.tytul, opis: p.opis, sciezka: strona })}<script type="application/ld+json">${dane}</script>
+  const dzien = (iso) => `<time datetime="${iso}">${data(iso)}</time>`;
+  const kiedy = `${dzien(p.opublikowano)}${p.zmieniono === p.opublikowano ? '' : `, zaktualizowano ${dzien(p.zmieniono)}`}`;
+  return `${glowa({ tytul: p.tytul, ogTytul: p.og, opis: p.opis, sciezka: strona, typ: 'article' })}<script type="application/ld+json">${dane}</script>
     ${styl('poradnik')}
 </head>
 <body>
@@ -172,6 +191,7 @@ ${naglowek()}
   <div class="zdanie boczna">
     ${okruchy(p.okruch)}
     <h1>${esc(p.h1)}</h1>
+    <p class="mala">{{founder.name}}, ${kiedy}</p>
     <nav class="tresci" aria-label="Spis treści"><ol>${spis.map(([a, n]) => `<li><a href="#${a}">${esc(n)}</a></li>`).join('')}</ol></nav>
   </div>
   <article class="tekst">

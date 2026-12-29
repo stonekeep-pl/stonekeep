@@ -16,7 +16,7 @@
   font-size: 1.375rem;
 }
 .drogi p {
-  max-width: 40rem;
+  max-width: var(--miara);
 }
 .drogi p + p {
   margin-top: 0.7rem;

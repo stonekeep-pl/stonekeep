@@ -1,7 +1,7 @@
 /* A guide: one column that is easy to read, 65 to 75 characters; code scrolls inside itself; a form has a printed page of its own. */
 .otwarcie h1 {
-  font-size: 2.125rem;
-  line-height: 1.18;
+  font-size: 2rem;
+  line-height: 1.2;
 }
 .tresci ol {
   list-style: none;
@@ -13,7 +13,6 @@
   display: block;
   padding: 0.45rem 0;
   border-bottom: 1px solid var(--linia-2);
-  color: var(--tusz);
   font-size: 0.9375rem;
   line-height: 1.4;
   text-decoration: none;
@@ -22,16 +21,16 @@
   text-decoration: underline;
 }
 .tekst > * {
-  max-width: 36rem;
+  max-width: var(--miara);
 }
 .tekst > * + * {
   margin-top: 1rem;
 }
 .tekst > p:first-child {
-  font-size: 1.125rem;
+  font-size: var(--podtytul);
 }
 .tekst h2 {
-  font-size: 1.5rem;
+  font-size: 1.375rem;
 }
 .tekst > h2 {
   margin-top: 2.75rem;
@@ -82,6 +81,9 @@
   border: 1px solid var(--linia);
   padding: 1.75rem 2rem;
   max-width: 50rem;
+}
+.wzor > p {
+  max-width: var(--miara);
 }
 .wzor > * + * {
   margin-top: 0.8rem;

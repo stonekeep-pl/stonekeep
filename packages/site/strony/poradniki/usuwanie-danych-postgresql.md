@@ -1,13 +1,15 @@
 ---
-tytul: Jak usunąć dane osoby z PostgreSQL i to sprawdzić: pg_dump, diff
+tytul: Jak usunąć dane osobowe z bazy PostgreSQL i to sprawdzić
 h1: Jak usunąć dane jednej osoby z PostgreSQL i sprawdzić, że zniknęły?
-opis: Zrzut przed, zrzut po i porównanie wiersz po wierszu. Przykład do powtórzenia, z prawdziwymi wynikami i pomyłką, której samo liczenie wierszy nie wykryje.
+opis: Zrzuty pg_dump przed usunięciem i po nim, porównane wiersz po wierszu. Przykład do powtórzenia i pomyłka, której samo liczenie wierszy nie wykryje.
 okruch: Usuwanie danych z PostgreSQL
 opublikowano: 2026-12-28
 zmieniono: 2026-12-28
 ---
 
 **Krótko:** proszę odtworzyć bazę z kopii, zrobić zrzut `pg_dump`, usunąć osobę, zrobić drugi zrzut i porównać oba wiersz po wierszu. Każda różnica musi dotyczyć tej osoby i być na liście spisanej przed usunięciem. Liczenie wierszy ani szukanie nazwiska nie wystarczą. Niżej są przykłady, w których jedno i drugie zawodzi.
+
+Osoba, która prosi o usunięcie, korzysta z prawa do usunięcia danych, zwanego też „prawem do bycia zapomnianym” (art. 17 RODO).
 
 **Nie jestem prawnikiem i to nie jest porada prawna**, tylko opis techniczny z 28.12.2026. Wystarczą `psql`, `pg_dump`, `pg_restore`, `awk`, `sort` i `diff`. Baza i osoby są wymyślone, a wyniki pochodzą z prawdziwego uruchomienia.
 
@@ -229,7 +231,7 @@ To tylko spis treści. Wiersze i tak ktoś musi przejrzeć, z powodu opisanego w
 
 ## Co zrobić na koniec?
 
-Zapisać datę, wersje narzędzi, liczbę różnic i kto je przejrzał, najlepiej ktoś inny niż osoba, która usuwała. Miejsce na te zapisy jest w [przykładowym protokole](protokol-usuniecia-danych.html). Potem skasować zrzuty i odtworzoną bazę:
+Zapisać datę, wersje narzędzi, liczbę różnic i kto je przejrzał, najlepiej ktoś inny niż osoba, która usuwała. Miejsce na te zapisy jest we [wzorze protokołu usunięcia danych](protokol-usuniecia-danych.html). Potem skasować zrzuty i odtworzoną bazę:
 
 ```bash
 rm przed.sql po.sql przed.txt po.txt kopia.dump
@@ -244,4 +246,4 @@ dropdb mkt_szkolenia
 - PostgreSQL: [pg_dump](https://www.postgresql.org/docs/current/app-pgdump.html) (zrzut spójny mimo pracy innych, jedna baza, duże obiekty, znacznik `\restrict`), [COPY](https://www.postgresql.org/docs/current/sql-copy.html) (znak nowego wiersza w danych jest zapisywany jako `\n`, więc jeden wiersz tabeli to jeden wiersz pliku), [ON DELETE](https://www.postgresql.org/docs/current/ddl-constraints.html), [VACUUM](https://www.postgresql.org/docs/current/routine-vacuuming.html)
 - Własne uruchomienie: PostgreSQL 18.7. Godziny w wynikach zależą od ustawionej strefy czasowej.
 
-*Prowadzę sam [Stonekeep](./), otwarty program, który takie usunięcie najpierw planuje, a potem wykonuje. Do opisanego sprawdzenia nie jest potrzebny. Do wydania wersji 0.10.0 proszę nie używać go do usuwania ani eksportu: w wersji 0.9.0 mogą objąć dane innych osób. [Tak wygląda protokół z podobnej próby](./#protokol), na wymyślonych danych.*
+*Prowadzę sam [Stonekeep](./), otwarty program, który takie usunięcie najpierw planuje, a potem wykonuje. Do opisanego sprawdzenia nie jest potrzebny. Do wydania wersji 0.10.0 proszę nie używać go do usuwania ani eksportu: w wersji 0.9.0 mogą objąć dane innych osób. [Tak wygląda protokół z podobnej próby](proba-krok-po-kroku.html#protokol), na wymyślonych danych.*

@@ -38,6 +38,22 @@ window.STONEKEEP_SITE = {
     github: '',
   },
 
+  // The price of one trial with its protocol, in zł without VAT. The only place with these numbers: the pages take them from here
+  // and count the VAT (23%) themselves. After a signed contract lower firstLeft the same day; at 0 everything about the first
+  // three orders leaves the page.
+  price: {
+    first: 1500,
+    firstLeft: 3,
+    full: 2500,
+    tables: 50, // up to so many tables in one PostgreSQL database
+    care: 299, // the panel with care, a month, for one application
+    careMore: 490, // the same for two applications and more
+  },
+
+  // The first block with one real fine and the sentence about it under the lead.
+  // false takes both off, nothing else has to change.
+  fine: { show: true },
+
   // What visitors can install today. While `pending` is not empty, everything that only the next
   // version can do carries the mark „w następnej wersji”. Empty `pending` after publishing it to npm.
   release: {

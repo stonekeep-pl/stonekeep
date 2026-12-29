@@ -9,6 +9,26 @@ export const esc = (s) =>
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
   );
 
+/** 2026-12-28 in words. */
+const MIESIACE = [
+  'stycznia',
+  'lutego',
+  'marca',
+  'kwietnia',
+  'maja',
+  'czerwca',
+  'lipca',
+  'sierpnia',
+  'września',
+  'października',
+  'listopada',
+  'grudnia',
+];
+export const data = (iso) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  return `${d} ${MIESIACE[m - 1]} ${y}`;
+};
+
 const wytnij = (od, po) => {
   const s = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const i = s.indexOf(od);
@@ -48,6 +68,14 @@ const OBRAZY = {
     'og-usuwanie.png',
     'Tytuł „Jak usunąć dane osoby z PostgreSQL i to sprawdzić”. Niżej fragment porównania: komentarz usunięty, faktura przed i po, bez numeru osoby.',
   ],
+  'kopie-zapasowe-usuwanie-danych.html': [
+    'og-kopie.png',
+    'Tytuł „Usunięta osoba wraca z kopii zapasowej”. Po usunięciu w bazie są Ewa Klon i Piotr Jesion, po odtworzeniu kopii znów także Marta Wierzba.',
+  ],
+  'ankieta-klienta-usuwanie-danych.html': [
+    'og-ankieta.png',
+    'Pytanie „Klient pyta w ankiecie, jak usuwają Państwo dane. Co odpisać?”. Niżej cztery punkty: co znika z bazy, co zostaje i dlaczego, co z kopiami zapasowymi, jak sprawdzono wynik.',
+  ],
   'test-odtworzenia-kopii.html': [
     'og-test-kopii.png',
     'Tytuł „Protokół testu odtworzenia kopii zapasowej: wzór”. Trzy pola z przykładu: czas 5,0 s, zgodna zawartość 1 430 000 wierszy, powrotu usuniętych osób nie sprawdzono.',
@@ -59,8 +87,8 @@ const OBRAZ = [
 ];
 
 /** What every page says about itself besides its title: icons, the picture of a shared link, the colour of the bar. */
-export const znaki = (sciezka, [obraz, slowa] = OBRAZY[sciezka] ?? OBRAZ) => `<meta name="theme-color" content="#24231f" />
-    <meta property="og:type" content="website" />
+export const znaki = (sciezka, typ = 'website', [obraz, slowa] = OBRAZY[sciezka] ?? OBRAZ) => `<meta name="theme-color" content="#24231f" />
+    <meta property="og:type" content="${typ}" />
     <meta property="og:locale" content="pl_PL" />
     <meta property="og:site_name" content="Stonekeep" />
     <!--if:siteUrl--><link rel="canonical" href="{{siteUrl}}/${sciezka}" />
@@ -75,14 +103,14 @@ export const znaki = (sciezka, [obraz, slowa] = OBRAZY[sciezka] ?? OBRAZ) => `<m
     <link rel="apple-touch-icon" href="znak-180.png" />
     <link rel="manifest" href="znak.webmanifest" />`;
 
-export const glowa = ({ tytul, opis, sciezka, ogOpis }) => `<!doctype html>
+export const glowa = ({ tytul, ogTytul, opis, sciezka, ogOpis, typ }) => `<!doctype html>
 <html lang="pl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${esc(tytul)}</title>
 <meta name="description" content="${esc(opis)}">
-<meta property="og:title" content="${esc(tytul)}">
+<meta property="og:title" content="${esc(ogTytul ?? tytul)}">
 <meta property="og:description" content="${esc(ogOpis ?? opis)}">
-    ${znaki(sciezka)}
+    ${znaki(sciezka, typ)}
 `;

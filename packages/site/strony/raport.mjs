@@ -1,26 +1,8 @@
 // Przykładowy raport: Sklep Wisła. Funkcja czysta: JSON raportu dla klienta (przyklad/raport/raport-dla-klienta.json)
 // na wejściu, gotowy szablon HTML na wyjściu (render.mjs wypełnia {{...}} i <!--if:...-->). Żadna liczba ani data
 // nie jest wpisana ręcznie: liczby i terminy pochodzą z JSON-a, a zgodność sum jest sprawdzana (wyjątek przy rozjeździe).
-import { esc, glowa, naglowek, okruchy, stopka, styl } from './wspolne.mjs';
+import { data, esc, glowa, naglowek, okruchy, stopka, styl } from './wspolne.mjs';
 
-const MIESIACE = [
-  'stycznia',
-  'lutego',
-  'marca',
-  'kwietnia',
-  'maja',
-  'czerwca',
-  'lipca',
-  'sierpnia',
-  'września',
-  'października',
-  'listopada',
-  'grudnia',
-];
-export const data = (iso) => {
-  const [y, m, d] = iso.split('-').map(Number);
-  return `${d} ${MIESIACE[m - 1]} ${y}`;
-};
 const zad = (n) =>
   `${n} ${n === 1 ? 'zadanie' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'zadania' : 'zadań'}`;
 /** Krótka nazwa kroku, słowami właściciela sklepu (rozpoznanie po treści zadania z JSON-a, brak dopasowania = pełny tekst). */
@@ -156,7 +138,7 @@ export function raportPrzykladowy(j, k) {
       .join('\n');
 
   return `${glowa({
-    tytul: 'Przykładowy raport o danych osobowych w projekcie · Stonekeep',
+    tytul: 'Mapa danych osobowych w projekcie: przykładowy raport',
     opis: 'Wymyślony sklep: jedno pole bez wpisu w mapie danych i wniosek o usunięcie, który czeka na decyzje ludzi. Tu widać, co jest w raporcie.',
     sciezka: 'raport-przykladowy.html',
   })}${styl('raport')}
@@ -167,7 +149,7 @@ ${naglowek()}
   <section class="czesc otwarcie" aria-labelledby="k1-h">
     <div class="zdanie">
       ${okruchy('Przykładowy raport')}
-      <h1 id="k1-h">Jedno pole bez wpisu w mapie</h1>
+      <h1 id="k1-h">Jedno pole bez wpisu w mapie danych osobowych</h1>
       <p class="lead">Przykładowy raport z kontroli, na wymyślonym projekcie</p>
       <p>Tak wygląda porównanie schematu z kodu z mapą danych.</p>
       <p class="przyciski"><a class="przycisk glowny" href="sprawdz-projekt.html" data-cta="raport-kontrola-sprawdz">Sprawdź swój projekt</a></p>
@@ -192,6 +174,7 @@ ${k.linie.map(wiersz).join('\n')}
       <h2 id="drugi-h">Drugi przykład: wniosek o&nbsp;usunięcie danych</h2>
       <p>Przykład do nauki: wymyślony sklep, atrapy usług</p>
       <!--if:release.pending--><p class="mala">Taki raport będzie <b>w następnej wersji</b>. Wersja {{release.current}} z npm pokazuje plan i wynik w terminalu i zgłasza kroki ręczne.</p><!--/if:release.pending-->
+      <p class="mala">Do zapisania próby na kopii bazy służy <a href="protokol-usuniecia-danych.html" data-cta="raport-wzor">wzór protokołu usunięcia danych osobowych</a>.</p>
       <p class="przyciski"><a class="przycisk" href="raport-dla-klienta.html" data-cta="raport-pelny-gora">Pełny raport dla klienta</a></p>
     </div>
     <div class="kartka sprawa">

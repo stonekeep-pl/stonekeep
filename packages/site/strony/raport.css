@@ -16,6 +16,9 @@
   max-width: none;
   color: var(--tusz);
 }
+.sprawa > .mala {
+  max-width: var(--miara);
+}
 .sprawa > * + * {
   margin-top: 0.8rem;
 }
@@ -23,7 +26,7 @@
   margin-top: 1.8rem;
 }
 .sprawa > h3:first-child {
-  font-size: 1.25rem;
+  font-size: 1.375rem;
 }
 .czemu {
   max-width: none;
@@ -31,6 +34,10 @@
 .czemu tbody th {
   width: 34%;
   padding-right: 1.5rem;
+}
+/* a day stays with its month and its year */
+.czemu td:last-child {
+  white-space: nowrap;
 }
 .czemu th,
 .czemu td {
@@ -67,6 +74,9 @@
   .czemu tbody th {
     width: auto;
     padding-right: 0;
+  }
+  .pola code {
+    overflow-wrap: anywhere;
   }
   .zapisek {
     white-space: pre-wrap;

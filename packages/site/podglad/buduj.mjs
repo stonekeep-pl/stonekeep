@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { bezWww, loadConfig, render } from '../render.mjs';
 import { naglowek, okruchy, stopka, znaki } from '../strony/wspolne.mjs';
+import { typografia } from '../strony/typografia.mjs';
 import { wycinek } from './wycinek.mjs';
 import { spakuj } from './zasady.mjs';
 
@@ -258,7 +259,7 @@ export async function strona() {
       // saved on a disk "./" would open a folder, and index.html would be a second address of the home page
       .replace(/href="\.\/(?=["#])/g, `href="${konfiguracja.siteUrl}/`)
       .trim();
-  const szablon = readFileSync(join(tu, 'strona.html'), 'utf8');
+  const szablon = typografia(readFileSync(join(tu, 'strona.html'), 'utf8'));
   const czesci = {
     naglowek: wspolne(naglowek()),
     stopka: wspolne(stopka()),

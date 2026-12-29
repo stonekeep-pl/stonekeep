@@ -3,7 +3,7 @@
   white-space: pre-wrap;
 }
 .zlecenie {
-  max-width: 46rem;
+  max-width: 41rem;
   padding: 1.75rem 2rem;
   color: var(--tusz);
 }
@@ -74,7 +74,7 @@
   margin-top: 0.8rem;
 }
 .ref h3 {
-  font-size: 1.125rem;
+  font-size: var(--podtytul);
 }
 .ref h4 {
   font-size: 1rem;
@@ -92,13 +92,17 @@
 }
 .ref p,
 .ref li {
-  max-width: 46rem;
+  max-width: var(--miara);
 }
 .ref pre,
 .projekt pre {
   background: var(--tlo);
   border: 1px solid var(--linia);
   padding: 0.8rem 1rem;
+}
+/* a recorded line in the explanations may be longer than a phone */
+.ref :not(pre) > code {
+  overflow-wrap: anywhere;
 }
 .ref pre code,
 .projekt pre code {
@@ -129,7 +133,7 @@
 .ref dl {
   display: grid;
   grid-template-columns: 8rem minmax(0, 1fr);
-  margin: 0;
+  margin: 0.8rem 0 0;
   border-top: 1px solid var(--linia-2);
 }
 .ref dt,
@@ -173,21 +177,13 @@
   .wynik {
     white-space: pre-wrap;
   }
-  .wynik .o {
-    display: none;
-  }
-  .wynik .pl {
-    display: block;
-    padding-left: 2ch;
-    color: var(--tusz-2);
-  }
   .zlecenie {
     padding: 1.1rem 1rem;
   }
-  .polecenie {
+  :where(div, p).polecenie {
     flex-direction: column;
   }
-  .polecenie .przycisk {
+  :where(div, p).polecenie .przycisk {
     border-width: 1px 0 0;
   }
   .ref-polecenie > summary code {

@@ -59,7 +59,7 @@ fieldset.pole .pole > label {
   gap: 0.3rem;
 }
 .chips label:hover span {
-  background: var(--tlo);
+  background: var(--linia);
 }
 .chips input:checked + span {
   background: var(--wybrane);

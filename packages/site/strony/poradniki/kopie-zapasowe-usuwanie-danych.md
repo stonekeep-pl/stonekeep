@@ -2,6 +2,7 @@
 tytul: Usuwanie danych z kopii zapasowych: dlaczego osoba wraca
 h1: Co z danymi usuniętej osoby w kopiach zapasowych?
 opis: Usunięta osoba wraca po odtworzeniu kopii. Co pisze UODO, co EROD, jak prowadzić listę usunięć i dlaczego sam numer użytkownika na niej nie wystarczy.
+og: Usunięta osoba wraca z kopii zapasowej
 okruch: Kopie zapasowe
 opublikowano: 2026-12-28
 zmieniono: 2026-12-28
@@ -35,7 +36,7 @@ Marta wróciła razem ze wszystkimi wierszami, a jej e-mail znów jest na faktur
 
 **Czy tak jest przy każdym rodzaju kopii?** Nie. Jeśli mają Państwo kopię bazową i ciągłe archiwum dziennika WAL, PostgreSQL odtwarza kolejne zmiany po kopii. Przy odtworzeniu do samego końca powtórzy więc też usunięcie. Osoba wróci, gdy wybiorą Państwo punkt w czasie **sprzed** usunięcia, na przykład żeby cofnąć czyjąś pomyłkę. To mój wniosek z dokumentacji, tej wersji nie uruchamiałem.
 
-## Co mówi UODO?
+## Co mówi UODO o danych osobowych w kopiach zapasowych? {#co-mowi-uodo}
 
 W [biuletynie z 28 listopada 2025 r.](https://nowybiuletyn.uodo.gov.pl/usuwanie-danych-z-kopii-zapasowych-systemow-informatycznych/) UODO opisał odpowiedź udzieloną inspektorowi ochrony danych. W skrócie:
 
@@ -120,7 +121,7 @@ Po ponownym usunięciu Marty przy numerze 2 pojawia się „nie ma w bazie”. J
 6. **Zrobić nową kopię** i dopiero teraz uruchomić aplikację.
 7. **Zapisać**, kto to zrobił, kiedy i ile osób wróciło.
 
-Ta lista kroków to moja propozycja, a nie zalecenie urzędu. Miejsce na zapis z próby na kopii jest w [przykładowym protokole](protokol-usuniecia-danych.html).
+Ta lista kroków to moja propozycja, a nie zalecenie urzędu. Miejsce na zapis z próby na kopii jest we [wzorze protokołu usunięcia danych](protokol-usuniecia-danych.html).
 
 ## Co przygotować do odpowiedzi dla osoby, która prosiła o usunięcie?
 
@@ -150,4 +151,4 @@ Od trzech pytań do osoby, która zajmuje się serwerami: ile dni żyje najstars
 - PostgreSQL: [ciągła archiwizacja i odtwarzanie do punktu w czasie](https://www.postgresql.org/docs/current/continuous-archiving.html)
 - Własne uruchomienie: PostgreSQL 18.7, `pg_dump -Fc` i `pg_restore`, wymyślone osoby
 
-*Prowadzę sam [Stonekeep](./), otwarty program do usuwania danych jednej osoby z bazy. Kopii zapasowych nie czyści i listy usunięć nie prowadzi. Do wydania wersji 0.10.0 proszę nie używać go do usuwania ani eksportu: w wersji 0.9.0 mogą objąć dane innych osób. [Na stronie](./#kopia) pokazuję podobny przykład: osobę, która wróciła z kopii.*
+*Prowadzę sam [Stonekeep](./), otwarty program do usuwania danych jednej osoby z bazy. Kopii zapasowych nie czyści i listy usunięć nie prowadzi. Do wydania wersji 0.10.0 proszę nie używać go do usuwania ani eksportu: w wersji 0.9.0 mogą objąć dane innych osób. [Na stronie „Test krok po kroku”](proba-krok-po-kroku.html#kopia) pokazuję podobny przykład: osobę, która wróciła z kopii.*

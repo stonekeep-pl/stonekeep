@@ -36,14 +36,14 @@ zmieniono: 2026-12-28
 | Kto zdecydował? | [Plan: . Zgoda: , data, godzina] |
 | Co stało się z odtworzoną bazą i zrzutami? | [Usunięto je: data, godzina. Potwierdza: ] |
 
-**Co mogą Państwo napisać klientowi:** [Skrót z datą, z tym, co zostało, i z tym, czego nie sprawdzono.]
-
 **Ustalenia potwierdza:** [rola po stronie firmy] · **Próbę prowadził:** [ ]
 :::
 
+**Odpowiedź dla klienta proszę napisać osobno, nie w protokole.** Wystarczy skrót z datą, z tym, co zostało, i z tym, czego nie sprawdzono. Przykład jest niżej, pod wypełnionym wzorem.
+
 ## Ten sam wzór, wypełniony
 
-Przykład sformułowań, a nie wzór prawny. Liczby pochodzą z prawdziwej próby na małej bazie wymyślonej firmy szkoleniowej. *Pochyłe* wartości, czyli role, terminy i godziny, są wymyślone.
+Przykład sformułowań, a nie wzór prawny. Liczby pochodzą z prawdziwej próby na małej bazie wymyślonej firmy szkoleniowej. *Pochyłe* wartości, czyli role, terminy i godziny, są wymyślone. Przykład z załącznikami jest [na stronie „Test krok po kroku”](proba-krok-po-kroku.html#protokol).
 
 :::wzor
 **Protokół próby usunięcia danych jednej osoby** · Protokół nr *0/PRZYKŁAD* · **PRZYKŁAD, dane wymyślone**
@@ -66,10 +66,10 @@ Przykład sformułowań, a nie wzór prawny. Liczby pochodzą z prawdziwej prób
 | Kto zdecydował? | Plan: *programista*. Zgoda: *dyrektor techniczny, 28.12.2026, 11:20* |
 | Co stało się z odtworzoną bazą i zrzutami? | Usunięto je: *28.12.2026, 15:30*. Potwierdza: *administrator systemów* |
 
-**Co mogą Państwo napisać klientowi:** „Dnia 28.12.2026 na bazie odtworzonej z kopii zapasowej usunęliśmy próbnie dane jednej osoby. Bazy produkcyjnej nie zmienialiśmy. Została faktura z jej nazwiskiem i jeden komentarz innej osoby, w którym pada jej imię. Porównanie bazy przed i po nie wykazało utraty danych innych osób. Nie sprawdziliśmy jeszcze, czy z kopii wróciły osoby usunięte wcześniej. Próba dotyczyła jednej bazy i nie objęła pozostałych kopii, plików, poczty ani usług zewnętrznych.”
-
 **Ustalenia potwierdza:** *dyrektor techniczny* · **Próbę prowadził:** *Jan Kowalski*
 :::
+
+**Co po takiej próbie mogą Państwo napisać klientowi:** „Dnia 28.12.2026 na bazie odtworzonej z kopii zapasowej usunęliśmy próbnie dane jednej osoby. Bazy produkcyjnej nie zmienialiśmy. Została faktura z jej nazwiskiem i jeden komentarz innej osoby, w którym pada jej imię. Porównanie bazy przed i po nie wykazało utraty danych innych osób. Nie sprawdziliśmy jeszcze, czy z kopii wróciły osoby usunięte wcześniej. Próba dotyczyła jednej bazy i nie objęła pozostałych kopii, plików, poczty ani usług zewnętrznych.”
 
 Całą próbę, polecenie po poleceniu, można powtórzyć według tekstu [Jak usunąć dane jednej osoby z PostgreSQL i sprawdzić, że zniknęły?](usuwanie-danych-postgresql.html)
 
@@ -97,13 +97,13 @@ Całą próbę, polecenie po poleceniu, można powtórzyć według tekstu [Jak u
 
 **Czy wrócili usunięci wcześniej.** Szukamy po numerach z listy usunięć. Jeśli listy nie ma, uczciwy wpis brzmi „nie sprawdzono”. Zgadnięte „nie” to najłatwiejsze do obalenia zdanie w całym dokumencie. [Jak prowadzić taką listę](kopie-zapasowe-usuwanie-danych.html)
 
-**Co z kopiami.** Data zniknięcia ostatniej kopii z tą osobą, wzięta z ustawień, a nie z polityki. Czy samo czekanie na ten dzień wystarczy, jest sporne. UODO w [odpowiedzi opisanej w swoim biuletynie](https://nowybiuletyn.uodo.gov.pl/usuwanie-danych-z-kopii-zapasowych-systemow-informatycznych/) mówi o usunięciu także z kopii. [Obie strony opisuję tutaj](kopie-zapasowe-usuwanie-danych.html).
+**Co z kopiami.** Data zniknięcia ostatniej kopii z tą osobą, wzięta z ustawień, a nie z polityki. Czy samo czekanie na ten dzień wystarczy, jest sporne. UODO w [odpowiedzi opisanej w swoim biuletynie](https://nowybiuletyn.uodo.gov.pl/usuwanie-danych-z-kopii-zapasowych-systemow-informatycznych/) mówi o usunięciu także z kopii. Oba stanowiska opisuję w [tekście o danych w kopiach zapasowych](kopie-zapasowe-usuwanie-danych.html).
 
 **Kto zdecydował.** Chodzi o zatwierdzenie planu w firmie. Powinno mieć godzinę wcześniejszą niż usunięcie. Wpisane później nie pokazuje, że ktoś przeczytał plan na czas.
 
 **Co stało się z bazą i zrzutami.** Wpisujemy po fakcie, z godziną. Zrzuty zawierają dane wszystkich klientów, więc zapomniany plik jest większym kłopotem niż ten, od którego się zaczęło.
 
-## Czy ten wzór nadaje się na koniec umowy?
+## Czy ten wzór nadaje się na koniec umowy powierzenia? {#czy-ten-wzor-nadaje-sie-na}
 
 Nie wprost. To dwie różne sytuacje, które RODO opisuje w różnych miejscach:
 
@@ -116,7 +116,7 @@ Nie wprost. To dwie różne sytuacje, które RODO opisuje w różnych miejscach:
 
 Co powinien zawierać dokument na koniec umowy, proszę sprawdzić w umowie i zapytać prawnika. Na taką rozmowę warto przynieść: numer umowy, informację, czy dane zwrócono i w jakiej postaci, listę systemów, listę podwykonawców i dzień, w którym znika ostatnia kopia. To moja lista, a nie lista z przepisu.
 
-## A po prawdziwym usunięciu, w produkcji?
+## Co zapisać po usunięciu w bazie produkcyjnej? {#a-po-prawdziwym-usunieciu-w-produkcji}
 
 To osobny krok i osobny zapis. Większość pól pozostaje ta sama, ale w skrócie trzeba napisać, że zmieniono bazę produkcyjną, a zamiast porównania zrzutów podać to, co naprawdę sprawdzono. Na produkcji inni w tym czasie zapisują, więc takie porównanie pokazałoby też ich zmiany.
 
@@ -124,4 +124,4 @@ To osobny krok i osobny zapis. Większość pól pozostaje ta sama, ale w skróc
 
 **Źródła** (przeczytane 28.12.2026): [RODO](https://eur-lex.europa.eu/legal-content/PL/TXT/?uri=CELEX:32016R0679), art. 5 ust. 2, art. 17, art. 28 ust. 3 lit. g · [Biuletyn UODO, 28.11.2025](https://nowybiuletyn.uodo.gov.pl/usuwanie-danych-z-kopii-zapasowych-systemow-informatycznych/) · własna próba, PostgreSQL 18.7
 
-*Prowadzę [Stonekeep](./), otwarty program do usuwania danych jednej osoby z bazy. Do wypełnienia tego wzoru nie jest potrzebny. Do wydania wersji 0.10.0 proszę nie używać go do usuwania ani eksportu: w wersji 0.9.0 mogą objąć dane innych osób. [Na stronie głównej](./#protokol) jest ten sam protokół dla innej wymyślonej firmy.*
+*Prowadzę [Stonekeep](./), otwarty program do usuwania danych jednej osoby z bazy. Do wypełnienia tego wzoru nie jest potrzebny. Do wydania wersji 0.10.0 proszę nie używać go do usuwania ani eksportu: w wersji 0.9.0 mogą objąć dane innych osób. [Na stronie „Test krok po kroku”](proba-krok-po-kroku.html#protokol) jest ten sam protokół dla innej wymyślonej firmy.*

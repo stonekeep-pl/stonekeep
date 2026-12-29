@@ -25,7 +25,7 @@ body {
   text-decoration: none;
 }
 .wybory a:hover {
-  background: var(--tlo);
+  background: var(--linia);
 }
 .wybory [aria-current] {
   background: var(--wybrane);
@@ -38,8 +38,10 @@ body {
   padding: 1.6rem 1.8rem 1.8rem;
   margin-bottom: 1rem;
 }
-.droga p {
-  max-width: 44rem;
+.droga p,
+.droga + p,
+.sr + p {
+  max-width: var(--miara);
 }
 .droga > * + *,
 .stan > * + *,

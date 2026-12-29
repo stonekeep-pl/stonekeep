@@ -17,6 +17,9 @@
   --czeka: #8a4b00; /* waits for somebody */
   --zapisane: #3d6414; /* recorded, done */
   --sans: 'Segoe UI', system-ui, Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --piasek: #e7dcc6; /* the sign and the button in the bar */
+  --miara: 36rem; /* one measure for text that is read: 65 to 80 characters */
+  --podtytul: 1.1875rem; /* lead, small headings: 19 px, on a phone 18 */
   --mono: 'Cascadia Mono', Consolas, 'SFMono-Regular', ui-monospace, monospace;
   --m: 1.5rem;
   color-scheme: light;
@@ -102,7 +105,7 @@ code {
 /* ---- the bar of the panel */
 .gora {
   background: var(--grafit);
-  color: #f4f1ea;
+  color: var(--tlo);
   display: flex;
   align-items: center;
   gap: 0 1.75rem;
@@ -118,7 +121,7 @@ code {
   text-decoration: underline;
 }
 .gora :focus-visible {
-  outline-color: #f4f1ea;
+  outline-color: var(--tlo);
 }
 .marka {
   display: flex;
@@ -149,13 +152,16 @@ code {
   margin-left: auto;
 }
 .gora .rozmowa {
-  background: #e7dcc6;
+  background: var(--piasek);
   color: var(--tusz);
   font-weight: 600;
   border-radius: 3px;
   min-height: 2rem;
   padding: 0 0.8rem;
   margin: 0.375rem 0;
+}
+.gora .rozmowa:hover {
+  background: var(--papier);
 }
 /* ---- the one composition of the page: the sentence on the left, its proof on the right */
 .czesc {
@@ -180,7 +186,7 @@ code {
   margin-top: 0.4rem;
 }
 .lead {
-  font-size: 1.1875rem;
+  font-size: var(--podtytul);
   line-height: 1.5;
 }
 .mala {
@@ -212,14 +218,14 @@ code {
   cursor: pointer;
 }
 .przycisk:hover {
-  background: var(--tlo);
+  background: var(--linia);
 }
 .przycisk.glowny {
   background: var(--grafit);
   color: #fff;
 }
 .przycisk.glowny:hover {
-  background: #3a3832;
+  background: var(--tusz-2);
 }
 /* ---- the tables and facts of the panel, one step larger, because here they are read and not worked with */
 .t {
@@ -231,6 +237,10 @@ code {
 }
 .rozwijane {
   margin-top: 1.5rem;
+}
+/* its words stand level with the heading beside them */
+.obok > .rozwijane:first-child {
+  margin-top: -0.35rem;
 }
 .rozwijane > summary {
   cursor: pointer;
@@ -249,11 +259,16 @@ code {
   padding: 0.45rem 1rem 0.45rem 0;
   border-bottom: 1px solid var(--linia-2);
 }
-.t thead th {
+.t thead :is(th, td) {
   color: var(--tusz-2);
   font-size: 0.875rem;
   border-top: 1px solid var(--linia);
   border-bottom-color: var(--pole);
+}
+/* on the grey ground the pale line would vanish */
+.szara .t:not(.kartka *) tbody :is(th, td),
+.szara :is(.kv > *, .spis > li) {
+  border-bottom-color: var(--linia);
 }
 .kv {
   display: grid;
@@ -274,7 +289,7 @@ code {
 }
 .kv dd {
   max-width: none;
-  padding-right: max(0rem, 100% - 42rem);
+  padding-right: max(0rem, 100% - var(--miara));
 }
 .gdzie {
   border-left: 4px solid var(--tusz-2);
@@ -304,7 +319,10 @@ code {
   border: 1px solid var(--linia);
   max-width: 54rem;
   padding: 2.75rem 3rem 2.25rem;
-  color: #000;
+  --czern: var(--tusz);
+  --kreska: var(--pole);
+  --drugi: var(--tusz-2);
+  color: var(--czern);
   font-size: 0.875rem;
   line-height: 1.45;
   font-variant-numeric: tabular-nums;
@@ -355,8 +373,17 @@ code {
   position: absolute;
   left: -999rem;
 }
+/* what became of the message: a bar beside the words, as with every other state */
 .form-msg:not(:empty):not(.sr) {
+  border-left: 4px solid var(--strata);
+  background: var(--tlo);
+  padding: 0.7rem 1rem;
   margin-top: 0.8rem;
+}
+#formDone {
+  border-left: 4px solid var(--zapisane);
+  background: var(--tlo);
+  padding: 0.7rem 1rem;
 }
 .dol {
   position: relative;
@@ -365,6 +392,12 @@ code {
   padding: 1.5rem var(--m) 2rem;
   color: var(--tusz-2);
   font-size: 0.875rem;
+}
+.dol a {
+  color: inherit;
+}
+.dol a:hover {
+  color: var(--link);
 }
 .dol ul {
   list-style: none;
@@ -419,14 +452,14 @@ pre {
   border: 1px solid var(--linia);
   padding: 0.9rem 1.1rem;
 }
-/* the command one copies: one line, one press */
-.polecenie {
+/* the command one copies: one line, one press. (The rows of sprawdz-projekt.html hold an <article class="polecenie">, which is no box) */
+:where(div, p).polecenie {
   display: flex;
   align-items: stretch;
   border: 1px solid var(--grafit);
   border-radius: 3px;
 }
-.polecenie code {
+:where(div, p).polecenie code {
   flex: 1;
   min-width: 0;
   padding: 0.8rem 1rem;
@@ -434,7 +467,7 @@ pre {
   overflow-wrap: anywhere;
   user-select: all;
 }
-.polecenie .przycisk {
+:where(div, p).polecenie .przycisk {
   border-width: 0 0 0 1px;
   border-radius: 0 2px 2px 0;
   height: auto;
@@ -485,6 +518,14 @@ ol.spis > li::before {
 .obok > * + * {
   margin-top: 1rem;
 }
+.obok p:not(.przyciski, .sposoby-telefon, .kartka *),
+.obok > ul:not(.spis) {
+  max-width: var(--miara);
+}
+/* the line under a row goes on, its words stop at the measure */
+:is(.obok, .czesc) > .spis > li {
+  padding-right: max(0rem, 100% - var(--miara) - 1.9rem);
+}
 .obok > h2,
 .obok > h3 {
   margin-top: 2.25rem;
@@ -525,7 +566,7 @@ h2.maly {
   .gora nav:first-of-type {
     order: 3;
     width: 100%;
-    border-top: 1px solid #3f3d37;
+    border-top: 1px solid var(--tusz-2);
     margin-inline: calc(-1 * var(--m));
     padding-inline: var(--m);
     box-sizing: content-box;
@@ -572,15 +613,13 @@ h2.maly {
 @media (max-width: 47.5rem) {
   :root {
     --m: 0.875rem;
+    --podtytul: 1.125rem;
   }
   h1 {
     font-size: 2.25rem;
   }
   h2 {
     font-size: 1.5rem;
-  }
-  .lead {
-    font-size: 1.125rem;
   }
   .przyciski .przycisk {
     flex: 1 1 9rem;
@@ -605,6 +644,24 @@ h2.maly {
   .gora .rozmowa {
     min-height: 2.5rem;
     margin-block: 0.25rem;
+  }
+}
+/* the narrowest phones: three columns of words need the space between them */
+@media (max-width: 23.5rem) {
+  .t th,
+  .t td {
+    padding-right: 0.6rem;
+  }
+}
+/* a line of the scan: the field, and its file and line under it */
+@media (max-width: 47.5rem) {
+  .wynik .o {
+    display: none;
+  }
+  .wynik .pl {
+    display: block;
+    padding-left: 2ch;
+    color: var(--tusz-2);
   }
 }
 /* a table of words becomes rows of answers; each cell says by data-e whose column it was */
@@ -635,6 +692,10 @@ h2.maly {
   }
 }
 @media print {
+  /* a sheet of paper is narrow enough by itself */
+  :root {
+    --miara: 100rem;
+  }
   html {
     font-size: 10pt;
   }
@@ -667,6 +728,9 @@ h2.maly {
     background: none;
   }
   .kartka {
+    --czern: #000;
+    --kreska: #888;
+    --drugi: #444;
     border: 0;
     padding: 0;
   }

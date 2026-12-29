@@ -7,12 +7,12 @@
   border-top: 1px solid var(--linia);
 }
 .punkty h2 {
-  font-size: 1.125rem;
+  font-size: var(--podtytul);
   line-height: 1.4;
   letter-spacing: 0;
 }
 .punkty div > * {
-  max-width: 44rem;
+  max-width: var(--miara);
 }
 .punkty div > * + * {
   margin-top: 0.8rem;

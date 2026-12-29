@@ -110,7 +110,7 @@ cmp kopia.txt odtworzona.txt && echo zgodne
 
 Takie porównanie dowodzi, że odtworzono to, co było w pliku. Nie dowodzi, że w pliku jest wszystko, co powinno. Dlatego ktoś, kto zna aplikację, powinien jeszcze przejrzeć listę tabel i ich liczebność.
 
-**Czy usunięci wcześniej wrócili.** Kopia sprzed usunięcia nadal zawiera te osoby. Jeśli prowadzą Państwo listę usunięć, test to dobra okazja, żeby ją sprawdzić. [Jak to zrobić](kopie-zapasowe-usuwanie-danych.html)
+**Czy usunięci wcześniej wrócili.** Kopia sprzed usunięcia nadal zawiera te osoby. Jeśli prowadzą Państwo listę usunięć, test to dobra okazja, żeby ją sprawdzić. [Jak sprawdzić, czy usunięte osoby nie wróciły z kopii](kopie-zapasowe-usuwanie-danych.html)
 
 **Co poszło nie tak.** Pole, które najtrudniej wypełnić i które najwięcej daje. Protokół bez żadnej uwagi przy pierwszym teście budzi raczej pytania niż zaufanie.
 

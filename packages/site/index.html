@@ -4,10 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="google-site-verification" content="CFOmnhonMQMDTxkmDPOT_1Jha8oOHqYkNWMT-oQvzB4" />
-    <title>Protokół próby usunięcia danych osobowych · Stonekeep</title>
+    <title>Stonekeep: test usunięcia danych osobowych na kopii bazy</title>
     <meta
       name="description"
-      content="Próba usunięcia danych osobowych jednej osoby na odtworzonej kopii bazy PostgreSQL. Porównanie przed i po zwykłym narzędziem, protokół na jedną stronę."
+      content="Duży klient pyta, jak usuwają Państwo dane osobowe? Test na odtworzonej kopii bazy PostgreSQL, porównanie przed i po, protokół na jedną stronę."
     />
     <meta name="theme-color" content="#24231f" />
     <!--if:siteUrl-->
@@ -16,20 +16,20 @@
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="pl_PL" />
     <meta property="og:site_name" content="Stonekeep" />
-    <meta property="og:title" content="Stonekeep: {{h1}}" />
+    <meta property="og:title" content="Stonekeep: klient prosi o usunięcie danych. Gdzie one są?" />
     <meta
       property="og:description"
-      content="Próba na odtworzonej kopii bazy, porównanie przed i po, protokół na jedną stronę do ankiety klienta."
+      content="Test na kopii danych, na Państwa komputerze. Widać, co zniknie i co trzeba zostawić. Zostaje plan na prawdziwą prośbę."
     />
     <!--if:siteUrl-->
     <meta property="og:url" content="{{siteUrl}}/" />
-    <meta property="og:image" content="{{siteUrl}}/og-glowna.png" />
+    <meta property="og:image" content="{{siteUrl}}/og-cwiczenie.png" />
     <!--/if:siteUrl-->
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="Pytanie „Czy dane zniknęły?”. Niżej trzy wiersze wymyślonej bazy: Anna Kalina usunięta, jej faktura zostaje, Bogdan Sosna zostaje."
+      content="Tytuł „Klient prosi o usunięcie danych. Gdzie one są?”. Obok strona przykładu: plan, w którym przy każdej tabeli stoi decyzja, powód i osoba."
     />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="znak.svg" type="image/svg+xml" />
@@ -59,11 +59,10 @@
       >
       <nav aria-label="Sekcje">
         <ul>
-          <li><a href="#kopia">Kopie zapasowe</a></li>
-          <li><a href="#porownanie">Porównanie</a></li>
-          <li><a href="#protokol">Protokół</a></li>
-          <li><a href="#zaczac">Od czego zacząć</a></li>
-          <li><a href="#faq">Pytania</a></li>
+          <li><a href="#przebieg">Jak to działa</a></li>
+          <li><a href="#cena">Cena</a></li>
+          <li><a href="proba-krok-po-kroku.html">Dla programisty</a></li>
+          <li><a href="#kto">Kto za tym stoi</a></li>
         </ul>
       </nav>
       <nav aria-label="Kod i kontakt">
@@ -75,566 +74,326 @@
     </header>
 
     <main id="tresc">
-      <section class="czesc pierwsza" id="baza" aria-labelledby="baza-h">
+      <!--if:fine.show--><!-- the first block: two numbers, the sum of all fines of UODO for breaches of the GDPR and one fine a small firm can picture as its own;
+           then the way out. Every sum is added up again from kary-uodo-2019-2025.csv by baza.test.mjs; config.js (fine) takes the block and the sentence under the heading off -->
+      <section class="kara" aria-labelledby="kara-l" data-nosnippet>
+        <p class="ile"><span id="kara-l">Suma 122 kar nałożonych przez UODO za naruszenia RODO w latach 2019 do 2025</span> <b>59&nbsp;437&nbsp;631,19&nbsp;zł</b></p>
+        <div class="dwie">
+          <div>
+            <p>Głównie za inne naruszenia niż usuwanie danych. Większość kwoty nieprawomocna.</p>
+            <details class="skad">
+              <summary>Skąd te liczby</summary>
+              <p>122 kary ze 106 decyzji od 25.04.2019 do 29.12.2025, bez kar uchylonych, o których wiem, także nieprawomocnie, i bez 7 kar na łącznie 96&nbsp;741&nbsp;zł, których decyzji nie znalazłem. Trzy największe, dla banku, sieci restauracji i sprzedawcy energii, to 62,1&nbsp;% kwoty. Jako prawomocne potwierdziłem 6&nbsp;844&nbsp;712,94&nbsp;zł, reszta może się zmienić. Trzy kary za niewykonanie nakazu usunięcia to razem 57&nbsp;974&nbsp;zł, około 0,1&nbsp;% sumy. Obliczenie własne z <a href="https://orzeczenia.uodo.gov.pl/" rel="noopener">decyzji</a> i sprawozdań UODO za <a href="https://bip.uodo.gov.pl/pl/file/5192" rel="noopener">2023</a> i <a href="https://uodo.gov.pl/pl/file/8177" rel="noopener">2025&nbsp;rok</a> oraz orzeczeń sądów, stan na 28.12.2026.</p>
+              <p><a href="kary-uodo-2019-2025.csv">Pełna lista 122 kar (CSV)</a>: data, sygnatura, kwota, stan, link.</p>
+            </details>
+          </div>
+          <div>
+            <p class="druga"><span>Prawomocna kara dla jednoosobowej działalności za niewykonanie nakazu usunięcia jednego numeru telefonu</span> <a href="https://orzeczenia.uodo.gov.pl/document/urn:ndoc:gov:pl:uodo:2024:doke_561_2/content" rel="noopener"><b>25&nbsp;255&nbsp;zł</b></a></p>
+            <p>Pozostałe dwie kary tego rodzaju: <a href="https://orzeczenia.uodo.gov.pl/document/urn:ndoc:gov:pl:uodo:2023:doke_561_18/content" rel="noopener">23&nbsp;580&nbsp;zł</a> (dane dwóch osób) i <a href="https://orzeczenia.uodo.gov.pl/document/urn:ndoc:gov:pl:uodo:2021:dke_561_15/content" rel="noopener">9139&nbsp;zł</a> (numery telefonów jednej osoby).</p>
+          </div>
+        </div>
+      </section>
+      <!--/if:fine.show-->
+      <!-- the heading and the sentences under it stand only here -->
+      <!--if:fine.show--><section class="czesc wejscie" aria-labelledby="gora-h">
         <div class="zdanie">
-          <p class="dla">Dla firm z własną aplikacją na PostgreSQL</p>
-          <!-- the heading stands only here: og:title takes it from this line -->
-          <h1 id="baza-h">Czy dane zniknęły?</h1>
-          <p class="lead">Duży klient pyta w ankiecie, czy umieją Państwo usunąć dane jednej osoby i jak to sprawdzają.</p>
-          <p>Dostają Państwo jedną stronę: co usunięto, co zostało i kto to sprawdził.</p>
+          <p class="dla">Dla firm z aplikacją napisaną specjalnie dla nich i programistą, który ją zna</p>
+          <h1 id="gora-h">Prośba o usunięcie danych może skończyć się karą. Warto się przygotować</h1>
+          <p class="lead">
+            Te trzy kary nałożono za niewykonanie nakazu usunięcia danych. Wskazują Państwo jedną osobę. <b>Stonekeep sam szuka jej danych w bazie i układa plan.</b> Państwo dopisują, czego brakuje, i zatwierdzają. <b>Wtedy sam usuwa z bazy to, co jest w planie, i porównuje wynik z planem.</b> Zaczynamy na kopii bazy.
+          </p>
+          <p class="nie-chroni">Ani test, ani program nie chronią przed karą. Dane trzeba naprawdę usunąć, gdy klient poprosi albo nakaże to urząd, a wtedy mają Państwo gotowy plan.</p>
           <p class="przyciski">
-            <a class="przycisk glowny" href="#protokol" data-cta="hero-protokol">Zobacz protokół</a>
+            <a class="przycisk glowny" href="#przebieg" data-cta="hero-przebieg">Zobacz, jak działa program</a>
             <a class="przycisk" href="#demo" data-cta="hero">Porozmawiajmy</a>
           </p>
+          <p class="warunek">Rozmowa jest bezpłatna, możliwa już dziś. Płatne testy usunięcia danych zacznę <!--if:release.pending-->po wydaniu wersji 0.10.0 i rejestracji firmy<!--/if:release.pending--><!--ifnot:release.pending-->po rejestracji firmy<!--/ifnot:release.pending-->.</p>
         </div>
-        <fieldset class="arkusz">
-          <legend class="sr">Widok bazy</legend>
-          <input type="radio" name="widok" id="w-przed" />
-          <input type="radio" name="widok" id="w-po" />
-          <input type="radio" name="widok" id="w-roznice" checked />
-          <input type="checkbox" id="w-cala" />
-          <p class="widac">
-            <span class="tylko-przed">Anna jest w bazie.</span><span class="tylko-po">Anna zniknęła. Została jej faktura. Bogdan został.</span
-            ><span class="tylko-roznice">Anna zniknęła. Została jej faktura. Bogdan został.</span>
-          </p>
-          <div class="widoki">
-            <label for="w-przed"><span>Przed<i> usunięciem</i></span> <b>26</b></label>
-            <label for="w-po"><span>Po<i> usunięciu</i></span> <b>15</b></label>
-            <label for="w-roznice"><span>Co się zmieniło</span> <b>13</b></label>
-          </div>
-          <table class="baza">
-            <caption class="sr">Wszystkie wiersze bazy sklepu, ułożone według osób, i co się z nimi stało</caption>
-            <colgroup><col class="k-s" /><col class="k-t" /><col class="k-n" /><col /><col class="k-st" /></colgroup>
-            <thead>
-              <tr><td class="s"></td><th scope="col">Tabela</th><th scope="col" class="n">Nr</th><th scope="col">Zawartość wiersza</th><th scope="col">Co się stało</th></tr>
-            </thead>
-              <tbody id="w-anna">
-                <tr class="g"><th colspan="3" scope="rowgroup">Anna Kalina</th><td class="ile" colspan="2"><span class="tylko-przed">14 wierszy</span><span class="tylko-po">została faktura</span><span class="tylko-roznice">usunięto 11, zostają 3</span></td></tr>
-                <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span><u>users</u> klienci</span></th><td class="n"><span>1</span></td><td class="w"><span>Anna Kalina · anna.kalina@poczta.example · +48 000 100 200 · 198.51.100.23</span></td><td class="st"><span>usunięto</span></td></tr>
-                <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span><u>addresses</u> adresy</span></th><td class="n"><span>1</span></td><td class="w"><span>ul. Lipowa 7 · 00-000 · Lipowo</span></td><td class="st"><span>usunięto</span></td></tr>
-                <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span><u>orders</u> zamówienia</span></th><td class="n"><span>10</span></td><td class="w"><span>2500 · 2024-04-01</span></td><td class="st"><span>usunięto</span></td></tr>
-                <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span><u>orders</u> zamówienia</span></th><td class="n"><span>11</span></td><td class="w"><span>1200 · 2024-04-02</span></td><td class="st"><span>usunięto</span></td></tr>
-                <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span><u>order_items</u> pozycje zamówień</span></th><td class="n"><span>1</span></td><td class="w"><span>HER-01 · 2</span></td><td class="st"><span>usunięto</span></td></tr>
-                <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span><u>order_items</u> pozycje zamówień</span></th><td class="n"><span>2</span></td><td class="w"><span>KUB-02 · 1</span></td><td class="st"><span>usunięto</span></td></tr>
-                <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span><u>order_items</u> pozycje zamówień</span></th><td class="n"><span>3</span></td><td class="w"><span>HER-01 · 1</span></td><td class="st"><span>usunięto</span></td></tr>
-                <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span><u>login_events</u> logowania</span></th><td class="n"><span>1</span></td><td class="w"><span>anna.kalina@poczta.example · 198.51.100.23 · 2024-05-01</span></td><td class="st"><span>usunięto</span></td></tr>
-                <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span><u>login_events</u> logowania</span></th><td class="n"><span>2</span></td><td class="w"><span>anna.kalina@poczta.example · 198.51.100.24 · 2024-05-02</span></td><td class="st"><span>usunięto</span></td></tr>
-                <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span><u>support_tickets</u> zgłoszenia</span></th><td class="n"><span>1</span></td><td class="w"><span>… +48 000 100 200 w sprawie paczki</span></td><td class="st"><span>usunięto</span></td></tr>
-                <tr class="u"><td class="s" aria-hidden="true"><span>−</span></td><th scope="row"><span><u>support_tickets</u> zgłoszenia</span></th><td class="n"><span>2</span></td><td class="w"><span>Czy kubek jest jeszcze w sklepie?</span></td><td class="st"><span>usunięto</span></td></tr>
-                <tr class="z"><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>invoices</u> faktury</span></th><td class="n"><span>100</span></td><td class="w"><span>Anna Kalina · <del>anna.kalina@poczta.example</del> <ins>bez e-maila</ins> · 2500 · 2024-04-01</span></td><td class="st"><span>zostaje: faktura, bez e-maila</span></td></tr>
-                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>invoice_lines</u> pozycje faktur</span></th><td class="n"><span>1</span></td><td class="w"><span>Herbata lipowa x2 · 2000</span></td><td class="st"><span>zostaje: faktura</span></td></tr>
-                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>invoice_lines</u> pozycje faktur</span></th><td class="n"><span>2</span></td><td class="w"><span>Kubek · 500</span></td><td class="st"><span>zostaje: faktura</span></td></tr>
-              </tbody>
-              <tbody id="w-bogdan">
-                <tr class="g"><th colspan="3" scope="rowgroup">Bogdan Sosna</th><td class="ile" colspan="2"><span class="tylko-przed">6 wierszy</span><span class="tylko-po">zostało 6 z 6</span><span class="tylko-roznice">usunięto 0, zmieniono 1</span></td></tr>
-                <tr class="z"><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>users</u> klienci</span></th><td class="n"><span>2</span></td><td class="w"><span>Bogdan Sosna · manager_id (przełożona): <del>1,&nbsp;Anna</del> <ins>puste</ins> · …</span></td><td class="st"><span>zmieniono</span></td></tr>
-                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>addresses</u> adresy</span></th><td class="n"><span>2</span></td><td class="w"><span>ul. Morska 56 · 00-000 · Borki</span></td><td class="st"><span>bez zmian</span></td></tr>
-                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>orders</u> zamówienia</span></th><td class="n"><span>12</span></td><td class="w"><span>999 · 2024-04-03</span></td><td class="st"><span>bez zmian</span></td></tr>
-                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>order_items</u> pozycje zamówień</span></th><td class="n"><span>4</span></td><td class="w"><span>KUB-02 · 3</span></td><td class="st"><span>bez zmian</span></td></tr>
-                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>invoices</u> faktury</span></th><td class="n"><span>101</span></td><td class="w"><span>Bogdan Sosna · bogdan.sosna@poczta.example · 999 · 2024-04-03</span></td><td class="st"><span>bez zmian</span></td></tr>
-                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>invoice_lines</u> pozycje faktur</span></th><td class="n"><span>3</span></td><td class="w"><span>Kubek x3 · 999</span></td><td class="st"><span>bez zmian</span></td></tr>
-              </tbody>
-              <tbody id="w-celina">
-                <tr class="g"><th colspan="3" scope="rowgroup">Celina Brzoza</th><td class="ile" colspan="2"><span class="tylko-przed">4 wiersze</span><span class="tylko-po">zostały 4 z 4</span><span class="tylko-roznice">bez zmian</span></td></tr>
-                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>users</u> klienci</span></th><td class="n"><span>3</span></td><td class="w"><span>Celina Brzoza · celina.brzoza@poczta.example · +48 000 100 202 · 192.0.2.144</span></td><td class="st"><span>bez zmian</span></td></tr>
-                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>addresses</u> adresy</span></th><td class="n"><span>3</span></td><td class="w"><span>ul. Polna 1 · 00-000 · Sarnowo</span></td><td class="st"><span>bez zmian</span></td></tr>
-                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>login_events</u> logowania</span></th><td class="n"><span>3</span></td><td class="w"><span>celina.brzoza@poczta.example · 192.0.2.144 · 2024-05-03</span></td><td class="st"><span>bez zmian</span></td></tr>
-                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>support_tickets</u> zgłoszenia</span></th><td class="n"><span>3</span></td><td class="w"><span>Kiedy zwrot?</span></td><td class="st"><span>bez zmian</span></td></tr>
-              </tbody>
-              <tbody id="w-towary">
-                <tr class="g"><th colspan="3" scope="rowgroup">Towary (nie dotyczą osób)</th><td class="ile" colspan="2"><span class="tylko-przed">2 wiersze</span><span class="tylko-po">zostały 2 z 2</span><span class="tylko-roznice">bez zmian</span></td></tr>
-                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>products</u> towary</span></th><td class="n"><span></span></td><td class="w"><span>HER-01 · Herbata lipowa</span></td><td class="st"><span>bez zmian</span></td></tr>
-                <tr><td class="s" aria-hidden="true"><span></span></td><th scope="row"><span><u>products</u> towary</span></th><td class="n"><span></span></td><td class="w"><span>KUB-02 · Kubek</span></td><td class="st"><span>bez zmian</span></td></tr>
-              </tbody>
-          </table>
-          <label class="rozwin" for="w-cala"><span class="wiecej">Pokaż całą bazę (26)</span><span class="mniej">Pokaż tylko Annę</span></label>
-          <p class="kto-tak">Faktura musi zostać. Potwierdziła to główna księgowa sklepu.</p>
-          <p class="stan-dolny" role="status">
-            <span class="tylko-przed"><b>26 wierszy</b> w 9 tabelach</span>
-            <span class="tylko-po"><b>15 wierszy.</b> Puste linie: tu były dane Anny</span>
-            <span class="tylko-roznice"><b>11 usunięto, 2 zmieniono.</b> Pozostałe wiersze bez zmian.</span>
-            <span>Prawdziwy PostgreSQL, wymyślone osoby. Długie wiersze skrócono.</span>
-          </p>
-        </fieldset>
-        <div class="zdanie potem">
-          <p>
-            Tę stronę można dołączyć do ankiety. To próba na kopii, a nie na bazie produkcyjnej. Odbywa się według planu, który
-            zatwierdza ktoś z Państwa firmy. Bazę przed i po porównują zwykłe narzędzia (pg_dump i diff), a nie Stonekeep.
-          </p>
-          <p class="mala usluga">
-            Protokół to płatna usługa, robimy go wspólnie. Zlecenia przyjmę po rejestracji firmy. Program jest otwarty i bezpłatny.
-          </p>
-          <a class="kartka-mala" href="#protokol" data-cta="hero-kartka">
-            <span class="pasek"><span>Protokół nr 0/PRZYKŁAD</span><b>PRZYKŁAD, dane wymyślone</b></span>
-            <span><b>W skrócie</b> Dane jednej osoby usunięto próbnie z&nbsp;bazy odtworzonej z&nbsp;kopii. Bazy produkcyjnej nie zmieniano. Porównanie innym narzędziem nie wykazało utraty danych innych osób.</span>
-            <span><b>Czego nie sprawdzono</b> Pozostałych kopii zapasowych, plików, poczty, usług zewnętrznych i&nbsp;nazwisk w&nbsp;środku tekstów.</span>
-            <span class="wiecej">Cały protokół</span>
-          </a>
-        </div>
-      </section>
-
-      <section class="czesc" id="kopia" aria-labelledby="kopia-h">
-        <div class="zdanie">
-          <p class="dowod" id="dowod-a">Dowód A. Przykład, dane wymyślone</p>
-          <h2 id="kopia-h">Celina wróciła z kopii</h2>
-          <p>
-            W <a href="#w-celina">pierwszej tabeli</a> na tej stronie jest Celina Brzoza. Nie powinno jej tam być. Usunięto ją ze sklepu
-            wcześniej, ale już po zrobieniu nocnej kopii.
-          </p>
-          <p>Kopię odtworzono i Celina znów jest w bazie. Nic w niej nie mówi, że Celinę już usunięto. Szukanie po imieniu pokazuje dwa wiersze, a należą do niej cztery.</p>
-          <p>Dlatego protokół pyta też o osoby usunięte wcześniej. Szukają ich Państwo po numerach z własnej listy. Jeśli ktoś się znajdzie, trzeba zająć się także kopiami.</p>
-        </div>
-        <div>
-          <ol class="droga">
-            <li><b>1. Nocna kopia</b>Celina jest w sklepie</li>
-            <li><b>2. Usunięcie</b>Celina znika ze sklepu</li>
-            <li><b>3. Odtworzenie</b>baza wraca z kopii</li>
-            <li class="zle"><b>4. Po odtworzeniu</b>Celina znów jest w bazie</li>
-          </ol>
-          <div class="para">
-            <table class="baza">
-              <caption>Sklep po usunięciu Celiny: <b>0 wierszy</b></caption>
-              <colgroup><col class="k-t" /><col /></colgroup>
-              <thead><tr><th scope="col">Tabela</th><th scope="col">Zawartość wiersza</th></tr></thead>
-              <tbody>
-                <tr><td><span class="sr">brak wierszy</span></td><td></td></tr>
-                <tr aria-hidden="true"><td></td><td></td></tr>
-                <tr aria-hidden="true"><td></td><td></td></tr>
-                <tr aria-hidden="true"><td></td><td></td></tr>
-              </tbody>
-            </table>
-            <table class="baza">
-              <caption>Baza odtworzona z kopii: <b>4 wiersze</b></caption>
-              <colgroup><col class="k-t" /><col /></colgroup>
-              <thead><tr><th scope="col">Tabela</th><th scope="col">Zawartość wiersza</th></tr></thead>
-              <tbody>
-                <tr><th scope="row"><span><u>users</u> klienci</span></th><td>Celina Brzoza · celina.brzoza@poczta.example</td></tr>
-                <tr><th scope="row"><span><u>addresses</u> adresy</span></th><td>ul. Polna 1 · 00-000 · Sarnowo</td></tr>
-                <tr><th scope="row"><span><u>login_events</u> logowania</span></th><td>celina.brzoza@poczta.example · 192.0.2.144</td></tr>
-                <tr><th scope="row"><span><u>support_tickets</u> zgłoszenia</span></th><td>Kiedy zwrot?</td></tr>
-              </tbody>
-            </table>
-          </div>
-          <p class="pytanie">Kiedy ostatnio odtwarzali Państwo kopię? I kto sprawdził, czy nikt nie wrócił?</p>
-        </div>
-      </section>
-
-      <section class="czesc" id="porownanie" aria-labelledby="funkcje">
-        <div class="zdanie">
-          <p class="dowod" id="dowod-b">Dowód B. Przykład, dane wymyślone</p>
-          <h2 id="funkcje">Zniknęła tylko Anna</h2>
-          <p>
-            Usunięto 11 jej wierszy. W 2 innych usunięto jej dane albo powiązanie z nią: na fakturze i u Bogdana. Poza tym nic się
-            nie zmieniło.
-          </p>
-          <p>
-            Widać to w porównaniu dwóch zrzutów bazy. Zrobiły je <code>pg_dump</code> i <code>diff</code>, powszechnie znane narzędzia, a nie
-            Stonekeep.
-          </p>
-        </div>
-        <div>
-          <table class="t zapis" id="zmienione">
-            <caption>Dwa wiersze, które zostały, ale się zmieniły</caption>
-            <thead>
-              <tr><th scope="col">Tabela</th><th scope="col">Przed</th><th scope="col">Po</th></tr>
-            </thead>
-            <tbody>
-              <tr><th scope="row">users<span>klienci</span></th><td>2 · bogdan.sosna@poczta.example · Bogdan Sosna · … · manager_id (przełożona):&nbsp;<b>1</b></td><td>2 · bogdan.sosna@poczta.example · Bogdan Sosna · … · manager_id (przełożona):&nbsp;<b>puste</b></td></tr>
-              <tr><th scope="row">invoices<span>faktury</span></th><td>100 · <b>1</b> · <b>10</b> · Anna Kalina · <b>anna.kalina@poczta.example</b> · 2500 · <span class="data">2024-04-01</span></td><td>100 · <b>puste</b> · <b>puste</b> · Anna Kalina · <b>puste</b> · 2500 · <span class="data">2024-04-01</span></td></tr>
-            </tbody>
-          </table>
-          <p class="mala pod">Bogdan zostaje, zniknął tylko numer Anny. Faktura zostaje z nazwiskiem, bez numeru Anny, numeru zamówienia i e-maila.</p>
-          <details class="rozwijane">
-            <summary>Wszystkie 13 różnic, wiersz po wierszu</summary>
-          <table class="t zapis" id="roznice">
-            <caption class="sr">Wszystkie różnice między zrzutem przed i po</caption>
-            <thead>
-              <tr><th scope="col">Tabela</th><th scope="col">Przed</th><th scope="col">Po</th></tr>
-            </thead>
-            <tbody>
-              <tr><th scope="rowgroup" rowspan="2">users<span>klienci</span></th><td>1 · anna.kalina@poczta.example · Anna Kalina · +48 000 100 200 · …</td><td class="usu">usunięto</td></tr>
-              <tr><td>2 · bogdan.sosna@poczta.example · Bogdan Sosna · … · manager_id (przełożona):&nbsp;<b>1</b></td><td>2 · bogdan.sosna@poczta.example · Bogdan Sosna · … · manager_id (przełożona):&nbsp;<b>puste</b></td></tr>
-            </tbody>
-            <tbody>
-              <tr><th scope="rowgroup" rowspan="1">addresses<span>adresy</span></th><td>1 · 1 · ul. Lipowa 7 · 00-000 · Lipowo</td><td class="usu">usunięto</td></tr>
-            </tbody>
-            <tbody>
-              <tr><th scope="rowgroup" rowspan="2">orders<span>zamówienia</span></th><td>10 · 1 · 2500 · <span class="data">2024-04-01</span> 14:00:00+02</td><td class="usu">usunięto</td></tr>
-              <tr><td>11 · 1 · 1200 · <span class="data">2024-04-02</span> 14:00:00+02</td><td class="usu">usunięto</td></tr>
-            </tbody>
-            <tbody>
-              <tr><th scope="rowgroup" rowspan="3">order_items<span>pozycje zamówień</span></th><td>1 · 10 · HER-01 · 2</td><td class="usu">usunięto</td></tr>
-              <tr><td>2 · 10 · KUB-02 · 1</td><td class="usu">usunięto</td></tr>
-              <tr><td>3 · 11 · HER-01 · 1</td><td class="usu">usunięto</td></tr>
-            </tbody>
-            <tbody>
-              <tr><th scope="rowgroup" rowspan="2">login_events<span>logowania</span></th><td>1 · anna.kalina@poczta.example · 198.51.100.23 · <span class="data">2024-05-01</span> 10:00:00+02</td><td class="usu">usunięto</td></tr>
-              <tr><td>2 · anna.kalina@poczta.example · 198.51.100.24 · <span class="data">2024-05-02</span> 10:00:00+02</td><td class="usu">usunięto</td></tr>
-            </tbody>
-            <tbody>
-              <tr><th scope="rowgroup" rowspan="2">support_tickets<span>zgłoszenia</span></th><td>1 · 1 · … +48 000 100 200 w sprawie paczki</td><td class="usu">usunięto</td></tr>
-              <tr><td>2 · 1 · Czy kubek jest jeszcze w sklepie?</td><td class="usu">usunięto</td></tr>
-            </tbody>
-            <tbody>
-              <tr><th scope="rowgroup" rowspan="1">invoices<span>faktury</span></th><td>100 · <b>1</b> · <b>10</b> · Anna Kalina · <b>anna.kalina@poczta.example</b> · 2500 · <span class="data">2024-04-01</span></td><td>100 · <b>puste</b> · <b>puste</b> · Anna Kalina · <b>puste</b> · 2500 · <span class="data">2024-04-01</span></td></tr>
-            </tbody>
-          </table>
-          <p class="mala pod">
-            W zrzucie puste pole ma postać
-            <code>\N</code>. Trzy kropki stoją tam, gdzie wiersz skrócono.
-          </p>
-
-          </details>
-        </div>
-      </section>
-
-      <section class="czesc" id="zasada" aria-labelledby="jak">
-        <div class="zdanie">
-          <h2 id="jak">Wynik sprawdza ktoś inny niż ten, kto usuwał</h2>
-          <p>
-            Usunąć dane może też Państwa programista, także z pomocą AI. Klientowi trzeba jeszcze pokazać, co zniknęło, co
-            zostało i kto to sprawdził.
-          </p>
-          <p>Dlatego bazę porównują zwykłe narzędzia, a różnice przegląda ktoś z Państwa firmy.</p>
-        </div>
-        <div>
-          <dl class="kv">
-            <dt>Zatwierdza plan</dt><dd>ktoś z Państwa firmy, zanim cokolwiek zniknie</dd>
-            <dt>Usuwa</dt><dd>Stonekeep, tylko według tego planu</dd>
-            <dt>Porównuje</dt><dd><code>pg_dump</code> i <code>diff</code>, przed usunięciem i po nim</dd>
-            <dt>Przegląda różnice</dt><dd>ktoś z Państwa firmy, wiersz po wierszu</dd>
-          </dl>
-          <details class="rozwijane">
-            <summary>Jak powtórzyć to samodzielnie: cztery polecenia</summary>
-          <table class="t polecenia">
-            <caption class="sr">Polecenia i ich wynik w tej próbie</caption>
-            <thead>
-              <tr><th scope="col">Polecenie</th><th scope="col">Wynik w tej próbie</th></tr>
-            </thead>
-            <tbody>
-              <tr><td><code>pg_dump --data-only -d KOPIA -f przed.sql</code></td><td>zrzut przed usunięciem</td></tr>
-              <tr><td><code>pg_dump --data-only -d KOPIA -f po.sql</code></td><td>taki sam zrzut po usunięciu</td></tr>
-              <tr><td><code>grep -i -c anna przed.sql po.sql</code></td><td>4 wiersze przed, 1 po: faktura</td></tr>
-              <tr><td><code>diff -U0 przed.sql po.sql</code></td><td>13 wierszy z minusem i 2 z plusem. Poza nimi są tylko wiersze <code>\restrict</code> i <code>\unrestrict</code>: <code>pg_dump</code> dopisuje je do każdego zrzutu i za każdym razem inaczej</td></tr>
-            </tbody>
-          </table>
-          </details>
-        </div>
-      </section>
-
-      <section class="czesc szara" id="protokol" aria-labelledby="raport">
-        <div class="zdanie">
-          <h2 id="raport">Tę stronę dołączają Państwo do ankiety</h2>
-          <p>
-            Odpowiada na trzy pytania: czy kopia się odtwarza, jak usuwają Państwo dane jednej osoby i jak to sprawdzają. Liczby
-            pochodzą z próby pokazanej wyżej. Litera przy odpowiedzi prowadzi do dowodu.
-          </p>
-          <p>To próba na kopii. Prawdziwe usunięcie z bazy produkcyjnej to osobny krok i osobny zapis.</p>
-          <p>Role, daty i nazwy firm w tym przykładzie są wymyślone. W prawdziwym protokole wpisują je Państwo.</p>
-        </div>
-        <article class="kartka" aria-labelledby="kartka-h">
-          <p class="pasek"><span>Protokół nr 0/PRZYKŁAD</span><b>PRZYKŁAD, dane wymyślone</b></p>
-          <h3 id="kartka-h">Protokół próby usunięcia danych osobowych jednej osoby</h3>
-          <dl class="meta">
-            <div><dt>Przygotował</dt><dd>Wykonawca Przykładowy, Jan Kowalski, jan@wykonawca.example</dd></div>
-            <div><dt>Data</dt><dd>28.12.2026</dd></div>
-            <div><dt>Aplikacja</dt><dd>sklep internetowy, PostgreSQL</dd></div>
-            <div><dt>Narzędzia</dt><dd>Stonekeep 0.10.0, pg_dump 18.7, diff</dd></div>
-          </dl>
-          <div class="ramki">
-            <section>
-              <h4>W skrócie</h4>
-              <p>Dane jednej osoby usunięto próbnie z&nbsp;bazy odtworzonej z&nbsp;kopii. Bazy produkcyjnej nie zmieniano. Porównanie innym narzędziem nie wykazało utraty danych innych osób.</p>
-            </section>
-            <section>
-              <h4>Czego nie sprawdzono</h4>
-              <p>Pozostałych kopii zapasowych, plików, poczty, usług zewnętrznych i&nbsp;nazwisk w&nbsp;środku tekstów. Protokół opisuje jedną bazę w&nbsp;jednym dniu. Nie jest oceną prawną.</p>
-            </section>
-          </div>
+        <!-- the way to such a fine as the law describes it, and beside each step what the firm holds after the trial; not the story of the three firms above -->
+        <div class="droga">
           <table>
-            <thead><tr><th scope="col">Pytanie z ankiety</th><th scope="col">Wynik</th><th scope="col">Dowód</th></tr></thead>
+            <thead><tr><th scope="col">Tak może dojść do kary</th><th scope="col">Ze Stonekeep<!--if:release.pending-->, od wersji 0.10.0<!--/if:release.pending--></th></tr></thead>
             <tbody>
-              <tr><th scope="row">Czy kopia zapasowa się odtwarza?</th><td>Tak, 28.12.2026: 9 tabel, 26 wierszy, takie same jak w chwili kopii. Czas: poniżej sekundy</td><td class="lit"></td></tr>
-              <tr><th scope="row">Której kopii użyto?</th><td>Nocna kopia z 27.12.2026. Przechowuje ją: administrator systemów. Odtworzoną bazę widzieli: administrator systemów, programista</td><td class="lit"></td></tr>
-              <tr><th scope="row">Co usunięto?</th><td>11 wierszy w 6 tabelach; w 2 wierszach usunięto jej dane albo powiązanie z nią</td><td class="lit"><a href="#dowod-b" aria-label="Dowód B: jej wiersze">B</a></td></tr>
-              <tr><th scope="row">Jak to sprawdzono poza programem?</th><td>Porównano dwa zrzuty z&nbsp;pg_dump: 13 różnic. Każdą sprawdził pracownik firmy: administrator systemów</td><td class="lit"><a href="#dowod-b" aria-label="Dowód B: porównanie przed i po">B</a></td></tr>
-              <tr><th scope="row">Co zostaje i&nbsp;dlaczego?</th><td>1 faktura z pozycjami; podstawę potwierdza: główna księgowa</td><td class="lit"><a href="#dowod-b" aria-label="Dowód B: wiersz faktury">B</a></td></tr>
-              <tr><th scope="row">Czy usunięci wcześniej wrócili z&nbsp;kopii?</th><td>Tak, jedna sprawdzona osoba: 4 wiersze w 4 tabelach. W kopiach nadal jest</td><td class="lit"><a href="#dowod-a" aria-label="Dowód A: Celina wróciła z kopii">A</a></td></tr>
-              <tr><th scope="row">Co z&nbsp;tymi kopiami?</th><td>Znikną do: 26.01.2027. Odpowiada: administrator systemów. Do tego dnia usunięcie powtarza się po każdym odtworzeniu</td><td class="lit"></td></tr>
-              <tr><th scope="row">Kto zdecydował?</th><td>Plan: programista. Zgoda: dyrektor techniczny, 28.12.2026, 11:20</td><td class="lit"></td></tr>
-              <tr><th scope="row">Co stało się z&nbsp;odtworzoną bazą i&nbsp;zrzutami?</th><td>Usunięto je: 28.12.2026, 15:30. Potwierdza: administrator systemów</td><td class="lit"></td></tr>
+              <tr><th scope="row">Klient prosi o usunięcie danych</th><td><b>Program szuka</b> jego danych w bazie i spisuje plan</td></tr>
+              <tr><th scope="row">Termin mija bez odpowiedzi, zwykle po miesiącu</th><td><b>Państwo zatwierdzają</b> gotowy plan, więc łatwiej odpowiedzieć na czas</td></tr>
+              <tr><th scope="row">Urząd nakazuje usunięcie</th><td><b>Program usuwa</b> z bazy wiersze z zatwierdzonego planu i je liczy</td></tr>
+              <tr><th scope="row">Urząd pyta, co zrobiono</th><td><b>Raport z programu</b> pokazuje, co program usunął z bazy</td></tr>
+              <tr class="koniec"><th scope="row" colspan="2">Nakaz niewykonany: może być kara</th></tr>
             </tbody>
           </table>
-          <h4>Co mogą Państwo napisać klientowi</h4>
-          <p class="cytat">„Dnia 28.12.2026 na bazie odtworzonej z&nbsp;kopii zapasowej usunęliśmy próbnie dane jednej osoby. Bazy produkcyjnej nie zmienialiśmy. Została faktura z&nbsp;jej nazwiskiem. Próba wykazała też, że w&nbsp;kopiach są nadal dane jednej osoby usuniętej wcześniej. Kopie te znikną do 26.01.2027. Porównanie bazy przed i&nbsp;po nie wykazało utraty danych innych osób. Próba dotyczyła jednej bazy i&nbsp;nie objęła pozostałych kopii, plików, poczty ani usług zewnętrznych.”</p>
-          <p class="kto"><b>Ustalenia potwierdza:</b> Sklep Przykładowy, dyrektor techniczny. <b>Próbę prowadził:</b> Jan Kowalski, Wykonawca Przykładowy. Wykonawca nie widział danych osób.</p>
-          <p class="stopka-kartki">Przykład. Firmy, osoby i dane są wymyślone. Pominięto część z poleceniami do powtórzenia porównania: są wyżej na stronie.</p>
-        </article>
-      </section>
-
-      <section class="czesc" id="granice" aria-labelledby="zakres">
-        <div class="zdanie">
-          <h2 id="zakres">Czego program nie robi</h2>
-          <p>Protokół opisuje jedną bazę w jednym dniu. O reszcie mówię od razu, bo klient też o to zapyta.</p>
+          <p>Test odbywa się na kopii, a danych osób nie oglądam.</p>
         </div>
-        <dl class="kv">
-          <dt>Kopie zapasowe</dt>
-          <dd>Program ich nie czyści, a danymi w kopiach też trzeba się zająć. W protokole jest zapisane, kiedy każda kopia znika i kto za to odpowiada.</dd>
-          <dt>Szukanie danych</dt>
-          <dd>Program nie znajduje wszystkiego. Na wymyślonych bazach, których autor reguł wcześniej nie widział, sam rozpoznał od 54 do 69 na 100 kolumn z danymi osobowymi, a razem z tymi, o które pyta człowieka, od 85 do 99. Dlatego plan czyta ktoś, kto zna aplikację.</dd>
-          <dt>Pliki, poczta, usługi</dt>
-          <dd>Próba nie obejmuje plików, poczty ani usług zewnętrznych.</dd>
-          <dt>Ocena prawna</dt>
-          <dd>Protokół nie potwierdza zgodności z RODO i nie zastępuje prawnika.</dd>
-        </dl>
-      </section>
-
-      <!-- quieter than the proof above; the services are held together with packages/docs/integracje.md by wiecej.test.mjs -->
-      <section class="czesc" id="wiecej" aria-labelledby="wiecej-h">
+      </section><!--/if:fine.show-->
+      <!-- without the fines the block says what is done, and the plan of the example stands beside it -->
+      <!--ifnot:fine.show--><section class="czesc wejscie" aria-labelledby="gora-h">
         <div class="zdanie">
-          <h2 id="wiecej-h">Co jeszcze potrafi program</h2>
-          <p>Protokół robimy dziś na PostgreSQL. Sam program obsługuje więcej. Tabela dotyczy wersji 0.10.0, której nie ma jeszcze w npm.</p>
-        </div>
-        <div class="obok">
-          <table class="t bazy">
-            <caption class="sr">Bazy danych: gdzie program znajdzie dane osoby i gdzie je usunie</caption>
-            <thead>
-              <tr><th scope="col">Baza</th><th scope="col">Znajdzie dane osoby</th><th scope="col">Usunie dane osoby</th></tr>
-            </thead>
-            <tbody>
-              <tr><th scope="row"><b>PostgreSQL</b></th><td>tak</td><td>tak</td></tr>
-              <tr><th scope="row">MySQL, MariaDB</th><td>tak</td><td>tak, na sprawdzonych wersjach</td></tr>
-              <tr><th scope="row">SQLite</th><td>tak</td><td>tak, na Linuksie i w Windows</td></tr>
-              <tr><th scope="row">MongoDB</th><td>tak, z kopią do pliku</td><td>nie, tylko człowiek</td></tr>
-              <tr><th scope="row">SQL Server</th><td>czyta pliki ze strukturą bazy</td><td>nie</td></tr>
-            </tbody>
-          </table>
-          <p><b>W kodzie</b> szuka pól z danymi osobowymi w plikach SQL, Prisma, TypeORM, Drizzle, Laravel, Doctrine, Django i SQLAlchemy.</p>
-          <p>
-            <b>W usługach, 24 opisane:</b> PayU, Przelewy24, Fakturownia, BaseLinker, InPost, IdoSell, WooCommerce, Shopify, Stripe,
-            HubSpot, Mailchimp, GetResponse, Zendesk i inne. W sześciu z nich program usuwa albo czyści część danych. W pozostałych
-            mówi, co człowiek ma zrobić ręcznie. Sprawdzone z dokumentacją usług i na atrapach. Na testowych kontach sprawdzono dotąd
-            część działań w PayU i Fakturowni.
+          <p class="dla">Dla firm z aplikacją napisaną specjalnie dla nich i programistą, który ją zna</p>
+          <h1 id="gora-h">Klient prosi o usunięcie danych. Gdzie one są?</h1>
+          <p class="lead">Prowadzę test na kopii bazy, na Państwa komputerze:</p>
+          <ol class="robimy">
+            <li><b>Szukamy danych klienta</b> w bazie i pytamy programistę.</li>
+            <li><b>Decydują Państwo</b>, co usunąć, a co zostawić, np. faktury.</li>
+            <li><b>Programista usuwa i sprawdza</b>, czy nie zniknęły dane innych.</li>
+            <li><b>Szukamy w kopii osób już usuniętych</b>, które Państwo wskażą.</li>
+            <li><b>Zostają Państwu plan</b> i dokument z wynikiem.</li>
+          </ol>
+          <p class="nie-chroni">Jeśli coś w teście pójdzie źle, to na kopii. Działającej aplikacji nie ruszamy, a danych osób nie oglądam.</p>
+          <p class="przyciski">
+            <a class="przycisk glowny" href="#po-probie" data-cta="hero-po-probie">Zobacz, co Państwo dostaną</a>
+            <a class="przycisk" href="#demo" data-cta="hero">Porozmawiajmy</a>
           </p>
-          <details class="rozwijane" id="uslugi">
-            <summary>Cała lista usług</summary>
-            <table class="t">
-              <thead><tr><th scope="col">Usługa</th><th scope="col">Co robi program</th></tr></thead>
-              <tbody>
-                <tr><th scope="row">Auth0</th><td>usuwa albo czyści część danych, resztę podaje jako ręczne kroki</td></tr>
-                <tr><th scope="row">BaseLinker</th><td>podaje ręczne kroki</td></tr>
-                <tr><th scope="row">Brevo</th><td>podaje ręczne kroki</td></tr>
-                <tr><th scope="row">Fakturownia</th><td>usuwa albo czyści część danych, resztę podaje jako ręczne kroki</td></tr>
-                <tr><th scope="row">Freshdesk</th><td>podaje ręczne kroki</td></tr>
-                <tr><th scope="row">GetResponse</th><td>usuwa albo czyści część danych, resztę podaje jako ręczne kroki</td></tr>
-                <tr><th scope="row">HubSpot</th><td>podaje ręczne kroki</td></tr>
-                <tr><th scope="row">IdoSell</th><td>podaje ręczne kroki</td></tr>
-                <tr><th scope="row">InPost (ShipX)</th><td>podaje ręczne kroki</td></tr>
-                <tr><th scope="row">Intercom</th><td>podaje ręczne kroki</td></tr>
-                <tr><th scope="row">Klaviyo</th><td>podaje ręczne kroki</td></tr>
-                <tr><th scope="row">Livespace</th><td>podaje ręczne kroki</td></tr>
-                <tr><th scope="row">Mailchimp</th><td>usuwa albo czyści część danych, resztę podaje jako ręczne kroki</td></tr>
-                <tr><th scope="row">MailerLite</th><td>podaje ręczne kroki</td></tr>
-                <tr><th scope="row">PayU</th><td>usuwa albo czyści część danych, resztę podaje jako ręczne kroki</td></tr>
-                <tr><th scope="row">Pipedrive</th><td>podaje ręczne kroki</td></tr>
-                <tr><th scope="row">Przelewy24</th><td>podaje ręczne kroki</td></tr>
-                <tr><th scope="row">SendGrid</th><td>podaje ręczne kroki</td></tr>
-                <tr><th scope="row">Shopify</th><td>podaje ręczne kroki</td></tr>
-                <tr><th scope="row">SMSAPI</th><td>podaje ręczne kroki</td></tr>
-                <tr><th scope="row">Stripe</th><td>usuwa albo czyści część danych, resztę podaje jako ręczne kroki</td></tr>
-                <tr><th scope="row">User.com</th><td>podaje ręczne kroki</td></tr>
-                <tr><th scope="row">WooCommerce</th><td>podaje ręczne kroki</td></tr>
-                <tr><th scope="row">Zendesk</th><td>podaje ręczne kroki</td></tr>
+          <p class="warunek">Rozmowa jest bezpłatna, możliwa już dziś. Płatne testy usunięcia danych zacznę <!--if:release.pending-->po wydaniu wersji 0.10.0 i rejestracji firmy<!--/if:release.pending--><!--ifnot:release.pending-->po rejestracji firmy<!--/ifnot:release.pending-->.</p>
+        </div>
+        <!-- three rows of page 6 of protokol-pelny.pdf, word for word, as text: a picture of the whole page could not be read on a phone -->
+        <figure class="plan">
+          <div class="papier">
+            <div class="glowa">
+              <span class="marka"><svg viewBox="0 0 17 40" aria-hidden="true">
+                <path d="M0 0l3.900 1.200 1.600 2.300.2 2.700-.9 3.300-.4 4.800-.9 7.200-.3 2.600.7 3.800.2 3.600.1 8H0z" fill="#8a7f69" />
+                <path d="M6.300 1.900l4.600 3 3.700 5.700-1.400 7 .6 11.200 2 9.200-1.500 1.200-5.700.8-3.200-.7-.1-8-.2-3.500-.7-3.800.4-2.400.8-7.100.4-4.900.9-3.300-.2-2.700z" fill="#24231f" /></svg>
+                Stonekeep</span>
+              <span class="znacznik">PRZYKŁAD, dane wymyślone</span>
+            </div>
+            <p class="tytul">Plan zatwierdzony przed testem</p>
+            <table role="table">
+              <caption class="sr">Trzy wiersze przykładowego planu</caption>
+              <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Tabela</th><th scope="col" role="columnheader">Decyzja</th><th scope="col" role="columnheader">Dlaczego</th><th scope="col" role="columnheader">Kto potwierdził</th></tr></thead>
+              <tbody role="rowgroup">
+                <tr role="row"><th scope="row" role="rowheader">adresy</th><td role="cell">usunąć</td><td role="cell">wszystkie paczki doręczone</td><td role="cell">obsługa klienta</td></tr>
+                <tr role="row"><th scope="row" role="rowheader">zamówienia</th><td role="cell">usunąć</td><td role="cell">zrealizowane; główna księgowa uznała, że nie są już potrzebne</td><td role="cell">główna księgowa</td></tr>
+                <tr role="row"><th scope="row" role="rowheader">faktury</th><td role="cell"><b>zostawić</b>, usunąć e&#8209;mail i&nbsp;numery</td><td role="cell">dokument księgowy</td><td role="cell">główna księgowa</td></tr>
               </tbody>
             </table>
-          </details>
-        </div>
-      </section>
+          </div>
+          <figcaption>Przy każdej decyzji jest powód i osoba.</figcaption>
+        </figure>
+      </section><!--/ifnot:fine.show-->
 
-      <section class="czesc" id="sposoby" aria-labelledby="sposoby-h">
+      <!-- the page is one chain since 29.12.2026: each part answers the question that the one above leaves -->
+      <section class="czesc pelna szara" id="przebieg" aria-labelledby="przebieg-h">
         <div class="zdanie">
-          <h2 id="sposoby-h">Kiedy Stonekeep, a kiedy coś innego</h2>
-          <p>Trzy sposoby na to samo pytanie klienta: czy dane tej osoby zniknęły? Kolumna Stonekeep opisuje wersję 0.10.0, której nie ma jeszcze w npm. Opisy innych sposobów są ogólne: poszczególne programy różnią się, a niektóre łączą się też z bazą danych.</p>
+          <h2 id="przebieg-h">Stonekeep pracuje, Państwo zatwierdzają plan</h2>
+          <p>Uruchamiają go Państwo u siebie, na kopii bazy. Nie potrzebuje konta i nie wysyła mi danych, a działająca aplikacja się nie zmienia.<!--if:release.pending--> Usuwanie i cofanie: od wersji 0.10.0.<!--/if:release.pending--></p>
         </div>
-        <div class="obok">
-          <!-- one content, two arrangements: a table where there is room for three columns, a list of answers on a phone -->
-          <table class="t sposoby">
-            <caption class="sr">Trzy sposoby usunięcia danych jednej osoby</caption>
-            <thead>
-              <tr><td></td><th scope="col">Własny skrypt SQL</th><th scope="col">Program do dokumentacji RODO <small>typowo</small></th><th scope="col" class="my">Stonekeep</th></tr>
-            </thead>
+        <!-- two parts that the program does alone, one moment of a person between them; the seconds are measured (the table on the page for programmers) -->
+        <ol class="samo">
+          <li class="maszyna">
+            <span class="kto-robi">Stonekeep sam</span>
+            <h3>Szuka i układa plan</h3>
+            <p class="ile-trwa">12&nbsp;do&nbsp;18&nbsp;s</p>
+            <ul>
+              <li>czyta budowę bazy</li>
+              <li>szuka tej osoby w tabelach i po powiązaniach</li>
+              <li>spisuje, co usunąć, a co zostawić</li>
+              <li>pyta o miejsca, które rozpozna jako wątpliwe</li>
+            </ul>
+          </li>
+          <li class="czlowiek">
+            <span class="kto-robi">Państwo</span>
+            <h3>Decydują</h3>
+            <p>Dopisują, czego program nie znalazł. Odpowiadają na pytania i mówią, co musi zostać, na przykład faktury. Bez Państwa zgody nic nie znika.</p>
+          </li>
+          <li class="maszyna">
+            <span class="kto-robi">Stonekeep sam</span>
+            <h3>Usuwa i porównuje z planem</h3>
+            <p class="ile-trwa">12&nbsp;do&nbsp;17&nbsp;s</p>
+            <ul>
+              <li>wykonuje cały plan albo nic</li>
+              <li>liczy usunięte wiersze</li>
+              <li>cofa całość, gdy liczba usuniętych się nie zgadza</li>
+              <li>zapisuje raport</li>
+            </ul>
+          </li>
+        </ol>
+        <p class="calosc">Mój pomiar na wymyślonym sklepie: 100&nbsp;000 klientów, 2,25 mln wierszy, laptop, PostgreSQL, wersja 0.10.0 przed wydaniem; 5 pomiarów, każdy dla innej osoby. U Państwa czas może być inny. Czas ludzi zmierzę przy pierwszych firmach.</p>
+        <div class="roznica">
+          <h3>Ta sama osoba, ta sama baza</h3>
+          <p>Moje dwie próby na bazie wymyślonego sklepu, 29 grudnia 2026, wersja 0.10.0 przed wydaniem. <a href="proba-krok-po-kroku.html#bez-i-ze" data-cta="roznica-polecenia">Polecenia i wyniki</a></p>
+          <table>
+            <thead><tr><td></td><th scope="col">Bez Stonekeep: proste szukanie i zwykłe polecenia SQL</th><th scope="col">Ze Stonekeep</th></tr></thead>
             <tbody>
-              <tr><th scope="row">Skąd wiadomo, gdzie są dane</th><td>z wiedzy programisty</td><td>z rejestru, który wypełnia człowiek</td><td class="my">z bazy i z kodu; nie znajduje wszystkiego, a przy wątpliwości pyta człowieka</td></tr>
-              <tr><th scope="row">Co człowiek zatwierdza</th><td>treść skryptu</td><td>wpis w rejestrze</td><td class="my">plan: tabele, liczby wierszy i to, co zostaje</td></tr>
-              <tr><th scope="row">Faktury i inne dane do zachowania</th><td>warunek wpisany w skrypcie</td><td>termin w rejestrze</td><td class="my">zostają według ustawień, z zapisanym powodem</td></tr>
-              <tr><th scope="row">Gdy liczba wierszy nie zgadza się z planem</th><td>zależy od autora skryptu</td><td>poza jego zakresem</td><td class="my">baza cofa całą zmianę</td></tr>
-              <tr><th scope="row">Co zostaje na papierze</th><td>to, co ktoś zapisze</td><td>wpis o obsłużeniu wniosku</td><td class="my">co usunięto, co zostało i dlaczego, kto zdecydował, czego nie sprawdzono</td></tr>
-              <tr><th scope="row">Nowe pole z danymi osobowymi w kodzie</th><td>ktoś musi je zauważyć</td><td>ktoś musi je zgłosić</td><td class="my">włączona kontrola zmian kodu zatrzymuje rozpoznane pole bez wpisu</td></tr>
-              <tr class="wybor"><th scope="row">Kiedy to lepszy wybór</th><td>mała baza, którą jedna osoba zna w całości</td><td>praca inspektora: rejestry, umowy, oceny</td><td class="my">własna aplikacja i klient, który prosi o dowód</td></tr>
+              <tr>
+                <th scope="row">Ile wierszy tej osoby widać <small>jest ich 13</small></th>
+                <td data-e="Bez Stonekeep: proste szukanie i zwykłe polecenia SQL"><b>5</b> <svg viewBox="0 0 308 20" aria-hidden="true"><rect x="0" width="20" height="20" /><rect x="24" width="20" height="20" /><rect x="48" width="20" height="20" /><rect x="72" width="20" height="20" /><rect x="96" width="20" height="20" /><rect class="brak" x="120" width="20" height="20" /><rect class="brak" x="144" width="20" height="20" /><rect class="brak" x="168" width="20" height="20" /><rect class="brak" x="192" width="20" height="20" /><rect class="brak" x="216" width="20" height="20" /><rect class="brak" x="240" width="20" height="20" /><rect class="brak" x="264" width="20" height="20" /><rect class="brak" x="288" width="20" height="20" /></svg> <p>Po nazwisku, e-mailu i telefonie. Nie widać adresu, 2 zamówień, 3 ich pozycji, zgłoszenia i powiązania u innej osoby.</p></td>
+                <td data-e="Ze Stonekeep"><b>13</b> <svg viewBox="0 0 308 20" aria-hidden="true"><rect x="0" width="20" height="20" /><rect x="24" width="20" height="20" /><rect x="48" width="20" height="20" /><rect x="72" width="20" height="20" /><rect x="96" width="20" height="20" /><rect x="120" width="20" height="20" /><rect x="144" width="20" height="20" /><rect x="168" width="20" height="20" /><rect x="192" width="20" height="20" /><rect x="216" width="20" height="20" /><rect x="240" width="20" height="20" /><rect x="264" width="20" height="20" /><rect x="288" width="20" height="20" /></svg> <p>Także po powiązaniach między tabelami. Przy 2 wierszach program zapytał, czy to dane tej osoby.</p></td>
+              </tr>
+              <tr>
+                <th scope="row">Baza sama kasuje przy tym adres innego klienta <small>taki błąd podłożyłem celowo</small></th>
+                <td data-e="Bez Stonekeep: proste szukanie i zwykłe polecenia SQL"><b>Adres zniknął</b> <p>Polecenia SQL przeszły, baza niczego nie zgłosiła.</p></td>
+                <td data-e="Ze Stonekeep"><b>Wszystko cofnięte</b> <p>Program zauważył wiersz spoza planu i zatrzymał się.</p></td>
+              </tr>
             </tbody>
           </table>
-          <p class="mala sposoby-telefon">Wiersze „Program do dokumentacji RODO” opisują typowy program. Gdzie takiego wiersza nie ma, pytanie jest poza jego zakresem.</p>
-          <div class="sposoby-telefon">
-            <div>
-              <h3>Skąd wiadomo, gdzie są dane</h3>
-              <p class="my"><b>Stonekeep:</b> z bazy i z kodu; nie znajduje wszystkiego, a przy wątpliwości pyta człowieka</p>
-              <p><b>Własny skrypt SQL:</b> z wiedzy programisty</p>
-              <p><b>Program do dokumentacji RODO:</b> z rejestru, który wypełnia człowiek</p>
-            </div>
-            <div>
-              <h3>Co człowiek zatwierdza</h3>
-              <p class="my"><b>Stonekeep:</b> plan: tabele, liczby wierszy i to, co zostaje</p>
-              <p><b>Własny skrypt SQL:</b> treść skryptu</p>
-              <p><b>Program do dokumentacji RODO:</b> wpis w rejestrze</p>
-            </div>
-            <div>
-              <h3>Faktury i inne dane do zachowania</h3>
-              <p class="my"><b>Stonekeep:</b> zostają według ustawień, z zapisanym powodem</p>
-              <p><b>Własny skrypt SQL:</b> warunek wpisany w skrypcie</p>
-              <p><b>Program do dokumentacji RODO:</b> termin w rejestrze</p>
-            </div>
-            <div>
-              <h3>Gdy liczba wierszy nie zgadza się z planem</h3>
-              <p class="my"><b>Stonekeep:</b> baza cofa całą zmianę</p>
-              <p><b>Własny skrypt SQL:</b> zależy od autora skryptu</p>
-            </div>
-            <div>
-              <h3>Co zostaje na papierze</h3>
-              <p class="my"><b>Stonekeep:</b> co usunięto, co zostało i dlaczego, kto zdecydował, czego nie sprawdzono</p>
-              <p><b>Własny skrypt SQL:</b> to, co ktoś zapisze</p>
-              <p><b>Program do dokumentacji RODO:</b> wpis o obsłużeniu wniosku</p>
-            </div>
-            <div>
-              <h3>Nowe pole z danymi osobowymi w kodzie</h3>
-              <p class="my"><b>Stonekeep:</b> włączona kontrola zmian kodu zatrzymuje rozpoznane pole bez wpisu</p>
-              <p><b>Własny skrypt SQL:</b> ktoś musi je zauważyć</p>
-              <p><b>Program do dokumentacji RODO:</b> ktoś musi je zgłosić</p>
-            </div>
-            <div>
-              <h3>Kiedy to lepszy wybór</h3>
-              <p class="my"><b>Stonekeep:</b> własna aplikacja i klient, który prosi o dowód</p>
-              <p><b>Własny skrypt SQL:</b> mała baza, którą jedna osoba zna w całości</p>
-              <p><b>Program do dokumentacji RODO:</b> praca inspektora: rejestry, umowy, oceny</p>
-            </div>
-          </div>
-          <details class="rozwijane" id="sposoby-reszta">
-            <summary>Pozostałe porównania</summary>
-          <table class="t sposoby">
-            <caption class="sr">Pozostałe porównania trzech sposobów</caption>
-            <thead>
-              <tr><td></td><th scope="col">Własny skrypt SQL</th><th scope="col">Program do dokumentacji RODO <small>typowo</small></th><th scope="col" class="my">Stonekeep</th></tr>
-            </thead>
-            <tbody>
-              <tr><th scope="row">Wiersz, który dotyczy dwóch osób</th><td>zależy od autora skryptu</td><td rowspan="3">poza jego zakresem</td><td class="my">zostaje; w części przypadków program pyta, zanim cokolwiek zrobi</td></tr>
-              <tr><th scope="row">Miejsca, których nie sprawdzono</th><td>zależy od autora skryptu</td><td class="my">program wypisuje te, które rozpoznał</td></tr>
-              <tr><th scope="row">Kto może to sprawdzić</th><td>każdy, jeśli zrobiono zrzut bazy przed i po</td><td class="my">każdy, jeśli zrobiono zrzut bazy przed i po</td></tr>
-              <tr><th scope="row">Po co są dane i kto za nie odpowiada</th><td>nie dotyczy</td><td>rejestr czynności</td><td class="my">decyzja przy polu: cel, rola albo zespół, termin przeglądu</td></tr>
-              <tr><th scope="row">Usługi zewnętrzne</th><td>każda osobno</td><td>lista odbiorców</td><td class="my">24 opisane: w 6 usuwa albo czyści część danych, w pozostałych podaje ręczne kroki</td></tr>
-              <tr><th scope="row">Dokumenty RODO po polsku</th><td>nie</td><td>tak, to jego główne zadanie</td><td class="my">szkice: rejestr czynności, ocena skutków, audyt</td></tr>
-              <tr><th scope="row">Gdzie trafiają dane</th><td>zostają u Państwa</td><td>zależy od dostawcy</td><td class="my">zostają u Państwa: bez konta i bez telemetrii</td></tr>
-              <tr><th scope="row">Koszt</th><td>czas programisty</td><td>abonament albo licencja</td><td class="my">program bezpłatny i otwarty, pomoc płatna</td></tr>
-            </tbody>
-          </table>
-          <div class="sposoby-telefon">
-            <div>
-              <h3>Wiersz, który dotyczy dwóch osób</h3>
-              <p class="my"><b>Stonekeep:</b> zostaje; w części przypadków program pyta, zanim cokolwiek zrobi</p>
-              <p><b>Własny skrypt SQL:</b> zależy od autora skryptu</p>
-            </div>
-            <div>
-              <h3>Miejsca, których nie sprawdzono</h3>
-              <p class="my"><b>Stonekeep:</b> program wypisuje te, które rozpoznał</p>
-              <p><b>Własny skrypt SQL:</b> zależy od autora skryptu</p>
-            </div>
-            <div>
-              <h3>Kto może to sprawdzić</h3>
-              <p class="my"><b>Stonekeep:</b> każdy, jeśli zrobiono zrzut bazy przed i po</p>
-              <p><b>Własny skrypt SQL:</b> każdy, jeśli zrobiono zrzut bazy przed i po</p>
-            </div>
-            <div>
-              <h3>Po co są dane i kto za nie odpowiada</h3>
-              <p class="my"><b>Stonekeep:</b> decyzja przy polu: cel, rola albo zespół, termin przeglądu</p>
-              <p><b>Własny skrypt SQL:</b> nie dotyczy</p>
-              <p><b>Program do dokumentacji RODO:</b> rejestr czynności</p>
-            </div>
-            <div>
-              <h3>Usługi zewnętrzne</h3>
-              <p class="my"><b>Stonekeep:</b> 24 opisane: w 6 usuwa albo czyści część danych, w pozostałych podaje ręczne kroki</p>
-              <p><b>Własny skrypt SQL:</b> każda osobno</p>
-              <p><b>Program do dokumentacji RODO:</b> lista odbiorców</p>
-            </div>
-            <div>
-              <h3>Dokumenty RODO po polsku</h3>
-              <p class="my"><b>Stonekeep:</b> szkice: rejestr czynności, ocena skutków, audyt</p>
-              <p><b>Własny skrypt SQL:</b> nie</p>
-              <p><b>Program do dokumentacji RODO:</b> tak, to jego główne zadanie</p>
-            </div>
-            <div>
-              <h3>Gdzie trafiają dane</h3>
-              <p class="my"><b>Stonekeep:</b> zostają u Państwa: bez konta i bez telemetrii</p>
-              <p><b>Własny skrypt SQL:</b> zostają u Państwa</p>
-              <p><b>Program do dokumentacji RODO:</b> zależy od dostawcy</p>
-            </div>
-            <div>
-              <h3>Koszt</h3>
-              <p class="my"><b>Stonekeep:</b> program bezpłatny i otwarty, pomoc płatna</p>
-              <p><b>Własny skrypt SQL:</b> czas programisty</p>
-              <p><b>Program do dokumentacji RODO:</b> abonament albo licencja</p>
-            </div>
-          </div>
-          </details>
-          <p>Te sposoby się uzupełniają. Skrypt albo asystent AI też może usunąć dane poprawnie. Różnica jest w tym, co mogą Państwo potem pokazać.</p>
+          <p>Programista, który dobrze zna bazę, może znaleźć te wiersze i sprawdzić liczby także sam. Program nie znajduje wszystkiego i nie zauważy błędu w samym planie. Dlatego plan sprawdzają i zatwierdzają Państwo.</p>
         </div>
+        <p class="calosc" id="wraca"><b>Usunięta osoba może wrócić z kopii zapasowej.</b> Kopia z poniedziałku nie wie, kogo usunęli Państwo we wtorek. Podczas testu sprawdzamy, czy wróciły osoby, które Państwo wskażą. <a href="kopie-zapasowe-usuwanie-danych.html#co-wpisac-na-liste-usuniec" data-cta="wraca-poradnik">Jak prowadzić listę usunięć</a>. Po teście usuwają Państwo odtworzoną bazę i pliki robocze.</p>
       </section>
 
-      <section class="czesc" id="zaczac" aria-labelledby="start">
+      <section class="czesc pelna" id="samemu" aria-labelledby="samemu-h">
         <div class="zdanie">
-          <h2 id="start">Od czego zacząć</h2>
-          <p>Od rozmowy: 20 minut, bezpłatnie, bez dostępu do Państwa danych. Zapytam, jak dziś usuwają Państwo dane i o co pyta klient.</p>
-          <p class="przyciski"><a class="przycisk glowny" href="#demo" data-cta="start-demo">Porozmawiajmy</a></p>
+          <h2 id="samemu-h">Program jest bezpłatny. Co daje płatna pomoc?</h2>
+          <p>Szukanie, plan, usuwanie, liczenie i raport robi program, także gdy pracują Państwo beze mnie. Płacą Państwo za moją pracę wokół niego i za panel.</p>
         </div>
-        <dl class="kv">
-          <dt id="cennik">Protokół</dt>
-          <dd>Odpłatnie. Usuwamy dane jednej osoby z odtworzonej kopii. Bazy produkcyjnej nie dotykamy. Cenę podam przed zleceniem. <b>Płatne zlecenia przyjmę<!--if:release.pending--> po wydaniu wersji 0.10.0 i<!--/if:release.pending--> po zarejestrowaniu firmy.</b> To nie jest oferta w rozumieniu Kodeksu cywilnego.</dd>
-          <dt>Z Państwa strony</dt>
-          <dd>Ktoś, kto odtworzy kopię, programista, który zna aplikację, i osoba, która zatwierdzi plan. Ile to zajmie, jeszcze nie wiem. Zmierzę to przy pierwszych trzech projektach.</dd>
-          <dt>Sam program</dt>
-          <dd>Otwarty i bezpłatny, licencja Apache-2.0. Skan czyta definicje tabel w kodzie i pokazuje pola, które wyglądają na dane osobowe. Działa na Państwa komputerze, bez konta i bez telemetrii. <a href="sprawdz-projekt.html" data-cta="start-sprawdz">Sprawdź swój projekt</a> albo <a href="start.html" data-cta="start-trzy">wybierz jedną z trzech dróg</a>. Krok po kroku: <a href="jak-podlaczyc.html" data-cta="start-podlacz">jak podłączyć Stonekeep</a>.
+        <!-- what costs and what does not; the numbers stand in config.js -->
+        <ol class="stopnie">
+          <li class="teraz">
+            <span class="kto-robi maszyna">bezpłatnie<!--if:release.pending-->, od wersji 0.10.0<!--/if:release.pending--></span>
+            <h3>Program</h3>
+            <p class="kwota">0&nbsp;zł</p>
+            <ul>
+              <li>szuka danych jednej osoby i układa plan</li>
+              <li>po Państwa zgodzie usuwa, liczy i zapisuje raport</li>
+              <li>otwarty kod, działa u Państwa, bez konta</li>
+              <li>test robią Państwo sami: <a href="proba-krok-po-kroku.html#polecenia" data-cta="cena-polecenia">polecenia</a>, <a href="protokol-usuniecia-danych.html" data-cta="cena-wzor">wzór protokołu usunięcia</a>, <a href="kopie-zapasowe-usuwanie-danych.html" data-cta="cena-kopie">poradnik o kopiach zapasowych</a></li>
+            </ul>
+          </li>
+          <li>
+            <span class="kto-robi">zapowiedź, od tego zaczniemy</span>
+            <h3>Test usunięcia danych</h3>
+            <p class="kwota"><!--if:price.firstOpen-->{{price.first}}&nbsp;zł netto <small>raz; pierwsze trzy umowy, potem {{price.full}}&nbsp;zł netto</small><!--/if:price.firstOpen--><!--ifnot:price.firstOpen-->{{price.full}}&nbsp;zł netto <small>raz</small><!--/ifnot:price.firstOpen--></p>
+            <p>Usuwamy naprawdę jedną osobę, na kopii Państwa bazy, i liczymy każdy zmieniony wiersz. Na koniec protokół podpisany przez obie strony.</p>
+            <ul>
+              <li><b>wiadomo, czy kopia się odtwarza</b> i czy wróciły z niej usunięte osoby, które Państwo wskażą</li>
+              <li><b>widać, czy baza kasuje przy tym coś cudzego</b></li>
+              <li><b>szukamy także tam, gdzie łatwo coś pominąć,</b> na przykład w tabelach bez powiązań</li>
+              <li><b>ustawienia programu zostają u Państwa;</b> podłączenie go do działającej aplikacji to osobna usługa</li>
+            </ul>
+            <p><a href="#po-probie" data-cta="stopnie-wartosc">Co Państwo dostają</a> · <a href="#cena" data-cta="stopnie-cena">Cena i warunki</a></p>
+          </li>
+          <li>
+            <span class="kto-robi">zapowiedź, po teście</span>
+            <h3>Wdrożenie</h3>
+            <p class="kwota">Stała cena <small>raz; ustalimy ją przed umową</small></p>
+            <ul>
+              <li>pomogę podłączyć program do Państwa aplikacji</li>
+              <li><b>przy następnej prośbie to on</b> szuka danych, układa plan i usuwa po Państwa zgodzie</li>
+              <li>włączymy kontrolę kodu: nowe rozpoznane pole z danymi osobowymi nie przejdzie bez wpisu</li>
+            </ul>
+          </li>
+          <li>
+            <span class="kto-robi">w przygotowaniu</span>
+            <h3>Panel i opieka</h3>
+            <p class="kwota"><small class="nad">Planowana cena</small>{{price.care}}&nbsp;zł netto <small>miesięcznie za jedną aplikację; {{price.careMore}}&nbsp;zł netto za dwie i więcej w jednej firmie. Agencje z wieloma klientami: cena osobno</small></p>
+            <ul>
+              <li><b>panel:</b> prośby, terminy i decyzje w jednym miejscu</li>
+              <li><b>raz w miesiącu</b> program sprawdza u Państwa, czy rozpoznaje w kodzie nowe pola na dane osobowe; kodu nie dostaję, omawiam wynik</li>
+              <li>raz na kwartał krótki raport</li>
+              <li>do godziny odpowiedzi na pytania w miesiącu</li>
+              <li>rezygnacja z miesięcznym wyprzedzeniem</li>
+            </ul>
+            <p>Panel działa na serwerze, który prowadzę. Trafiają tam dane spraw i użytkowników panelu, a nie Państwa baza. Podpiszemy osobną umowę powierzenia.</p>
+          </li>
+        </ol>
+        <div class="pod-stopniami">
+          <p>Przy teście pracuję bez wglądu w wiersze Państwa bazy. W żadnym przypadku nie ma porady prawnej, certyfikatu, niezależnego audytu ani czyszczenia kopii zapasowych.</p>
+          <p><b>Chcą Państwo zacząć samemu?</b> <a href="sprawdz-projekt.html" data-cta="start-sprawdz">Sprawdź swój projekt</a>, <a href="start.html" data-cta="start-trzy">wybierz jedną z trzech dróg</a> albo zobacz, <a href="jak-podlaczyc.html" data-cta="start-podlacz">jak podłączyć Stonekeep</a>. Program działa na Państwa komputerze, bez konta i bez telemetrii.</p>
           <!--if:release.pending-->
-          <p class="gdzie czeka">
-            <b>Usuwanie pokazane na tej stronie działa w wersji 0.10.0, której nie ma jeszcze w npm.</b> W wersji {{release.current}} usuwanie
-            i eksport mogą objąć dane innych osób. Proszę ich nie używać.
-            <a href="https://github.com/stonekeep-pl/stonekeep/security/advisories/GHSA-xcqr-f4x9-fp5q" rel="noopener">Opis błędu</a>
+          <p class="gdzie zle">
+            <b>Usuwanie pokazane na tej stronie działa w wersji 0.10.0, której nie ma jeszcze w npm.</b> Dziś jest tam wersja {{release.current}}: znajduje w kodzie pola z danymi osobowymi. Proszę nią nie usuwać ani nie eksportować danych, bo może to objąć także dane innych osób. <a href="https://github.com/stonekeep-pl/stonekeep/security/advisories/GHSA-xcqr-f4x9-fp5q" rel="noopener">Opis błędu</a>
           </p>
-          <!--/if:release.pending--></dd>
-        </dl>
+          <!--/if:release.pending-->
+        </div>
+      </section>
+
+      <section class="czesc pelna" id="po-probie" aria-labelledby="po-probie-h">
+        <div class="zdanie">
+          <h2 id="po-probie-h">Dokument można wygenerować w sekundę. <span class="linia">Wynik trzeba sprawdzić na bazie</span></h2>
+          <p>Protokół, plan i zdania do ankiety napisze dziś każda sztuczna inteligencja. Liczby będą jednak prawdziwe dopiero wtedy, gdy ktoś usunie te dane na kopii i porówna całą bazę. Płacą Państwo za przeprowadzenie takiego testu.</p>
+        </div>
+        <!-- the answers are the reason for the price, not the paper: they come only from a real deletion on a copy -->
+        <div class="dowod">
+          <div>
+            <table class="t dzis">
+              <caption class="sr">Trzy pytania: co wiadomo bez testu, a co po nim</caption>
+              <thead><tr><th scope="col">Pytanie</th><th scope="col">Bez testu, przykład</th><th scope="col">Po teście, przykład</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Czy kopia zapasowa się odtwarza i kto z niej wraca?</th><td data-e="Bez testu, przykład">może się okazać dopiero przy awarii</td><td data-e="Po teście, przykład"><b>Odtworzona. Wróciła 1&nbsp;usunięta osoba</b> i 4 jej wiersze</td></tr>
+                <tr><th scope="row">Czy nie zniknie coś cudzego?</th><td data-e="Bez testu, przykład">„nie powinno”</td><td data-e="Po teście, przykład"><b>0 zmian poza planem</b> w porównaniu całej bazy przed i po</td></tr>
+                <tr><th scope="row">Gdzie są dane tej osoby?</th><td data-e="Bez testu, przykład">widać 5 wierszy; nie widać adresu, 2 zamówień i zgłoszenia</td><td data-e="Po teście, przykład"><b>Znalezione 13 wierszy:</b> 11 usunięto, 2 wyczyszczono</td></tr>
+              </tbody>
+            </table>
+            <p class="skad-liczby"><b>Przykład dla wymyślonego sklepu.</b> W tym przykładzie test nazywa się jeszcze próbą. <a href="protokol-stonekeep.pdf" data-cta="po-probie-strona">Protokół z tymi liczbami</a> (PDF, 1&nbsp;strona, 76&nbsp;kB) · <a href="protokol-pelny.pdf" data-cta="po-probie-pdf">Cały przykład</a> (PDF, 9 stron, 738&nbsp;kB)</p>
+          </div>
+          <div>
+            <h3>Co jest w cenie</h3>
+            <ul class="w-cenie">
+              <li><b>Ustawienie programu</b> pod Państwa tabele, razem z Państwa pracownikiem. Ustawienia zostają u Państwa.</li>
+              <li><b>Prawdziwe usunięcie na kopii</b> i porównanie całej bazy narzędziem, które nie jest moje.</li>
+              <li><b>Pytania, na które odpowiedzą tylko Państwo:</b> co musi zostać i dlaczego. Zapisuję, kto tak zdecydował.</li>
+              <li><b>Sprawdzenie kopii:</b> czy się odtwarza i czy wróciły z niej osoby, które Państwo wskażą.</li>
+              <li><b>Zapis z tymi liczbami</b> w trzech plikach PDF, także gdy wynik jest niekorzystny. Do ankiety jest w nich <a href="protokol-pelny.pdf#page=3" data-cta="po-probie-3">gotowa odpowiedź</a>, na prawdziwą prośbę <a href="protokol-pelny.pdf#page=6" data-cta="po-probie-6">plan</a>. Błędy poprawiam bez dopłaty, jeśli zgłoszą je Państwo w terminie z umowy.</li>
+            </ul>
+            <div class="za-ile">
+              <div>
+                <span class="kto-robi">zapowiedź</span>
+                <p class="kwota"><!--if:price.firstOpen-->{{price.first}}&nbsp;zł netto <small>(z VAT {{price.firstVat}}&nbsp;zł), pierwsze trzy umowy, potem {{price.full}}&nbsp;zł netto (z VAT {{price.fullVat}}&nbsp;zł)</small><!--/if:price.firstOpen--><!--ifnot:price.firstOpen-->{{price.full}}&nbsp;zł netto <small>(z VAT {{price.fullVat}}&nbsp;zł)</small><!--/ifnot:price.firstOpen--></p>
+              </div>
+              <p><b>Płacą Państwo dopiero po teście, gdy dostaną Państwo jego wyniki w trzech plikach.</b> Jeśli testu nie da się zrobić na Państwa bazie, nie płacą Państwo nic. Cena jest stała, bez zaliczki: jedna aplikacja, jedna baza PostgreSQL do {{price.tables}} tabel. <a href="#cena" data-cta="wartosc-cena">Warunki</a></p>
+            </div>
+          </div>
+        </div>
+        <div class="kolumny">
+          <div id="kiedy">
+            <h3>Kiedy to się przydaje</h3>
+            <p><b>Gdy ktoś prosi o usunięcie swoich danych.</b> Odpowiedzieć trzeba zwykle w <a href="https://eur-lex.europa.eu/legal-content/PL/TXT/?uri=CELEX:32016R0679" rel="noopener">miesiąc</a>.</p>
+            <p><b>Gdy duży klient przysyła ankietę o ochronie danych.</b> Narodowe Centrum Badań i Rozwoju <a href="https://www.gov.pl/attachment/4ecb527d-9572-4d10-9633-1606d7f9b6f2" rel="noopener">pyta na przykład</a> firmy, którym powierza dane, czy dane każdej osoby da się trwale usunąć. Ankieta już przyszła? <a href="ankieta-klienta-usuwanie-danych.html" data-cta="kiedy-ankieta">Jak odpowiedzieć na ankietę klienta</a> · <a href="protokol-usuniecia-danych.html" data-cta="kiedy-wzor">Wzór protokołu usunięcia danych osobowych</a></p>
+          </div>
+          <div id="granice">
+            <h3 id="zakres">Czego to nie obejmuje</h3>
+            <ul class="nie">
+              <li><b>Reszty ankiety.</b> Pomagam tylko przy pytaniach o usuwanie danych i o kopie.</li>
+              <li><b>Porady prawnej.</b> Test nie potwierdza zgodności z przepisami o ochronie danych (RODO).</li>
+              <li><b>Danych poza bazą:</b> plików, poczty, innych usług. Kopii zapasowych też nie czyszczę.</li>
+            </ul>
+          </div>
+        </div>
       </section>
 
       <section class="czesc" id="kto" aria-labelledby="kto-h">
         <div class="zdanie">
           <h2 id="kto-h">Kto za tym stoi</h2>
-          <p>Proszę nie wierzyć na słowo. Prawie wszystko poniżej można sprawdzić.</p>
+          <p>Za Stonekeep stoi jedna osoba, ja. Proszę nie wierzyć na słowo: prawie wszystko poniżej można sprawdzić.</p>
           <!--if:founder.name-->
           <div class="osoba">
             <!--if:founder.photo-->
             <img class="portret" src="{{founder.photo}}" width="840" height="1050" loading="lazy" decoding="async" alt="{{founder.name}}" />
             <!--/if:founder.photo-->
             <p><b>{{founder.name}}</b></p>
-            <!--if:founder.role--><p class="dla">{{founder.role}}</p><!--/if:founder.role-->
-            <!--if:founder.bio--><p class="mala">{{founder.bio}}</p><!--/if:founder.bio-->
+            <!--if:founder.role--><p>{{founder.role}}</p><!--/if:founder.role-->
+            <!--if:founder.bio--><p>{{founder.bio}}</p><!--/if:founder.bio-->
           </div>
           <!--/if:founder.name-->
         </div>
         <dl class="kv">
           <dt>Od kiedy</dt>
-          <dd>Prowadzę Stonekeep sam. Pierwsza wersja: 10 listopada 2026. Nie mam jeszcze klientów ani zarejestrowanej firmy. Próba udała się w wymyślonym sklepie, na bazie klienta jeszcze jej nie robiłem. Szukam pierwszych trzech projektów.</dd>
+          <dd>Pierwsza wersja: 10 listopada 2026. Nie mam jeszcze klientów ani zarejestrowanej firmy. Test udał się w wymyślonym sklepie, na bazie klienta jeszcze go nie robiłem. Szukam pierwszych trzech firm.</dd>
           <dt>Jak powstaje kod</dt>
-          <dd>Prawie cały kod powstaje z pomocą AI i widać to w historii zmian. Dlatego nie wystarcza mi, że kod wygląda dobrze. Od wersji 0.10.0 program musi przed wydaniem przejść testy na prawdziwych bazach i próby na bazach z ukrytymi pułapkami. Kod testów jest publiczny. Poważny błąd, który przeszedł do wersji 0.9.0, <a href="https://github.com/stonekeep-pl/stonekeep/security/advisories/GHSA-xcqr-f4x9-fp5q" rel="noopener">opisałem publicznie</a>.</dd>
+          <dd>Prawie cały kod powstaje z pomocą AI i <a href="https://github.com/stonekeep-pl/stonekeep/commits/main" rel="noopener">widać to w historii zmian</a>. Dlatego nie wystarcza mi, że kod wygląda dobrze. Od wersji 0.10.0 program musi przed wydaniem przejść testy programu na prawdziwych bazach i na bazach z ukrytymi pułapkami. <a href="https://github.com/stonekeep-pl/stonekeep/tree/main/packages/core/test" rel="noopener">Kod testów jest publiczny</a>. Poważny błąd, który przeszedł do wersji 0.9.0, <a href="https://github.com/stonekeep-pl/stonekeep/security/advisories/GHSA-xcqr-f4x9-fp5q" rel="noopener">opisałem publicznie</a>.</dd>
           <dt id="bezpieczenstwo">Państwa dane</dt>
-          <dd>Zostają u Państwa. Program działa na Państwa komputerze albo serwerze. Nie wysyła do mnie kodu ani danych. Zewnętrzne AI działa tylko wtedy, gdy sami je Państwo włączą.</dd>
+          <dd>Zostają u Państwa. Program działa na Państwa komputerze albo serwerze. Nie wysyła do mnie kodu ani danych. Inaczej będzie w panelu: dane spraw trafią na serwer, który prowadzę. Zewnętrzne AI działa tylko wtedy, gdy sami je Państwo włączą.</dd>
           <dt>Jeśli przestanę</dt>
-          <dd>Kod programu zostaje na licencji Apache-2.0 i może go rozwijać Państwa zespół albo inna firma. Plany i raporty to zwykłe pliki u Państwa.</dd>
+          <dd>Kod programu zostaje na <a href="https://github.com/stonekeep-pl/stonekeep/blob/main/LICENSE" rel="noopener">licencji Apache-2.0</a> i może go rozwijać Państwa zespół albo inna firma. Plany i raporty to zwykłe pliki u Państwa.</dd>
         </dl>
+      </section>
+
+      <!-- the numbers stand once, in config.js (price); a price of the first orders that is used up goes with firstLeft: 0 -->
+      <section class="czesc szara" id="cena" aria-labelledby="cena-h">
+        <div class="zdanie">
+          <h2 id="cena-h">Ile to kosztuje: najpierw protokół, potem zapłata</h2>
+          <p><b>Czy to się da zrobić u Państwa?</b> Zwykle tak, jeśli mają Państwo dostęp do bazy aplikacji, jest to PostgreSQL i umieją Państwo odtworzyć kopię zapasową. Sklep na gotowej platformie zwykle nie ma dostępu do bazy.</p>
+          <p>Niektórych baz program jeszcze nie obsłuży. Programista sprawdzi to przed testem: <a href="proba-krok-po-kroku.html#ktorych-baz-nie" data-cta="granice-bazy">których</a>.</p>
+        </div>
+        <div class="obok">
+          <span id="cennik"></span><span id="start"></span>
+          <ol class="kolejno" aria-label="Kolejność"><li>Rozmowa <small>20 minut, bezpłatnie</small></li><li>Umowa <small>ze stałą ceną</small></li><li>Test <small>na kopii bazy</small></li><li>Protokół <small>dostają go Państwo</small></li><li class="koniec">Zapłata <small>dopiero teraz</small></li></ol>
+          <p class="stawka"><!--if:price.firstOpen--><span><b>{{price.first}}&nbsp;zł netto</b> (z VAT {{price.firstVat}}&nbsp;zł) za pierwsze trzy umowy,</span> <span>potem <!--/if:price.firstOpen--><!--ifnot:price.firstOpen--><span><!--/ifnot:price.firstOpen--><b>{{price.full}}&nbsp;zł netto</b> (z VAT {{price.fullVat}}&nbsp;zł)</span> <span class="co-miesiac">Potem, jeśli Państwo zechcą i gdy panel będzie gotowy, planowana cena: <b>{{price.care}}&nbsp;zł netto</b> miesięcznie (z VAT {{price.careVat}}&nbsp;zł) za jedną aplikację, {{price.careMore}}&nbsp;zł netto (z VAT {{price.careMoreVat}}&nbsp;zł) za dwie i więcej w jednej firmie</span></p>
+          <p><b>Płacą Państwo dopiero po otrzymaniu trzech plików z protokołem, a jeśli testu nie da się zrobić na Państwa bazie, nie płacą Państwo nic.</b> Wynik testu nie zmienia ceny. Na razie tylko PostgreSQL: jedna aplikacja, jedna baza do {{price.tables}} tabel. Przy większej stałą cenę ustalamy przed umową.</p>
+          <p>To stała cena za moją pracę: przygotowanie, poprowadzenie testu i trzy dokumenty, bez zaliczki.<!--if:price.firstOpen--> Pierwsze trzy umowy są tańsze, bo to moje pierwsze testy u klientów. Mogę potem poprosić o szczerą ocenę. To dobrowolne i nie wpływa na cenę.<!--/if:price.firstOpen--></p>
+          <p>Jeśli programista zna bazę i ma czas,<!--if:release.pending--> od wersji 0.10.0<!--/if:release.pending--> zrobi ten test sam, bezpłatnym programem i poleceniami ze strony. Ja przydam się wtedy, gdy ma go poprowadzić ktoś spoza firmy i potwierdzić podpisem jego przebieg.</p>
+          <p id="zaczac">Szukanie, usuwanie i liczenie robi program. <b>Z Państwa strony potrzebni są:</b> ktoś, kto odtworzy kopię, programista, który zna aplikację, i osoba, która zatwierdzi plan, inna niż ta, która usuwa. Ile godzin to zajmie, jeszcze nie wiem. Zmierzę to przy pierwszych trzech firmach.</p>
+          <p class="zapowiedz">Zapowiedź przyszłych usług tylko dla firm (test, wdrożenie, panel z opieką), nie oferta w rozumieniu Kodeksu cywilnego. Zamówień jeszcze nie przyjmuję. <!--if:price.firstOpen-->Niższa cena testu: trzy pierwsze podpisane umowy, jedna na firmę. Liczy się dzień podpisania umowy, rozmowa nie rezerwuje ceny. <!--/if:price.firstOpen-->Kwoty bez VAT; jeśli będzie należny, <!--if:price.firstOpen-->{{price.firstVat}}&nbsp;zł i <!--/if:price.firstOpen-->{{price.fullVat}}&nbsp;zł brutto oraz {{price.careVat}}&nbsp;zł i {{price.careMoreVat}}&nbsp;zł miesięcznie. Cena panelu z opieką może się zmienić do dnia startu. Sprzedawca: {{founder.name}}, <a href="mailto:kontakt@stonekeep.pl">kontakt@stonekeep.pl</a>. Firma nie jest jeszcze zarejestrowana. Start wdrożeń i panelu ogłoszę osobno.</p>
+          <p class="przyciski"><a class="przycisk glowny" href="#demo" data-cta="cena-demo">Porozmawiajmy: 20 minut, bezpłatnie</a></p>
+        </div>
       </section>
 
       <section class="czesc" aria-labelledby="faq">
@@ -643,40 +402,59 @@
         </div>
         <div class="pytania">
           <details class="faq-item">
+            <summary>Nie wystarczy własny skrypt?</summary>
+            <div class="faq-a"><p>Skrypt albo asystent AI też może usunąć dane poprawnie i porównać liczby, jeśli ktoś o to zadba. W Stonekeep szukanie powiązanych wierszy, porównanie z planem i raport są już wbudowane. <a href="proba-krok-po-kroku.html#sposoby" data-cta="faq-sposoby">Porównanie trzech sposobów</a></p></div>
+          </details>
+          <details class="faq-item">
             <summary>Czy usunięcie można cofnąć?</summary>
-            <div class="faq-a"><p>Jeśli w trakcie pojawi się błąd, baza cofa wszystkie zmiany. Po zakończeniu dane można odzyskać tylko z własnej kopii zapasowej. Dlatego próba odbywa się na odtworzonej kopii, a nie na bazie produkcyjnej.</p></div>
+            <div class="faq-a"><p>Jeśli w trakcie pojawi się błąd, baza cofa wszystkie zmiany. Po zakończeniu dane można odzyskać tylko z własnej kopii zapasowej. Dlatego test odbywa się na odtworzonej kopii, a nie na bazie produkcyjnej.</p></div>
           </details>
           <details class="faq-item">
             <summary>Co z fakturami?</summary>
-            <div class="faq-a"><p>W ustawieniach wskazują Państwo tabele, które trzeba zachować. Ich wiersze zostają, a wybrane pola program czyści. W przykładzie na tej stronie została faktura z nazwiskiem, ale bez adresu e-mail. Jak długo ją przechowywać, wynika z przepisów. Okres ustalają Państwo z księgowością albo prawnikiem.</p></div>
+            <div class="faq-a"><p>Program zostawia wiersze w tabelach, które wskażą Państwo w ustawieniach, i czyści w nich wybrane pola. W <a href="proba-krok-po-kroku.html">naszym przykładzie</a> została faktura z nazwiskiem, ale bez adresu e-mail. Jak długo ją przechowywać, wynika z przepisów. Okres ustalają Państwo z księgowością albo prawnikiem.</p></div>
           </details>
           <details class="faq-item">
             <summary>Czy to działa z inną bazą niż PostgreSQL?</summary>
-            <div class="faq-a"><p>Tak, program usuwa dane także w MySQL, MariaDB i SQLite. Protokół zaczynam od PostgreSQL, bo tę bazę sprawdziłem najdokładniej. O inną proszę zapytać: przed próbą sprawdzę Państwa wersję.</p></div>
+            <div class="faq-a"><p>Tak, program usuwa dane także w MySQL, MariaDB i SQLite. Protokół zaczynam od PostgreSQL, bo tę bazę sprawdziłem najdokładniej. O inną proszę zapytać: przed testem sprawdzę Państwa wersję.</p></div>
           </details>
           <details class="faq-item">
             <summary>Czy ktoś z zewnątrz zobaczy dane naszych klientów?</summary>
             <div class="faq-a"><p>Pracujemy tak, żeby nie zobaczył. Porównanie bazy przed i po otwierają Państwo sami, a ja dostaję tylko nazwy tabel i liczby. Z nich powstaje protokół.</p></div>
           </details>
-          <details class="faq-item">
-            <summary>Czy protokół potwierdza zgodność z RODO?</summary>
-            <div class="faq-a"><p>Nie. Pokazuje, co usunięto z jednej bazy, co zostało, kto zdecydował i czego nie sprawdzono. Ocena prawna należy do prawnika albo inspektora ochrony danych.</p></div>
-          </details>
+        </div>
+      </section>
+
+      <!-- the proofs, the abilities and the comparison stand on the page for programmers: baza.js sends whoever comes by an old address
+           on to them, and without a script the same addresses end here, at the way to it -->
+      <section class="czesc szara" id="protokol" aria-labelledby="tech-h">
+        <div class="zdanie">
+          <h2 id="tech-h">Dla programisty</h2>
+        </div>
+        <div class="obok">
+          <span id="kopia"></span><span id="funkcje"></span><span id="porownanie"></span><span id="polecenia"></span>
+          <span id="wiecej"></span><span id="sposoby"></span>
+          <p>Cały test na wymyślonym sklepie: dane przed i po, polecenia i protokół. Na tej samej stronie: <a href="proba-krok-po-kroku.html#wiecej" data-cta="tech-wiecej">bazy, kod i 24 usługi, co działa, a co nie</a>, i <a href="proba-krok-po-kroku.html#sposoby" data-cta="tech-sposoby">porównanie z własnym skryptem</a>.</p>
+          <p class="przyciski"><a class="przycisk" href="proba-krok-po-kroku.html" data-cta="tech-proba">Test krok po kroku</a></p>
         </div>
       </section>
 
       <section class="czesc szara" id="demo" aria-labelledby="demo-h">
         <div class="zdanie">
-          <h2 id="demo-h">Porozmawiajmy</h2>
-          <p>Dwadzieścia minut o tym, jak dziś usuwają Państwo dane i co odpowiadają klientom. Bezpłatnie.</p>
+          <h2 id="demo-h">Zacznijmy od 20 minut rozmowy</h2>
+          <p>Zapytam, skąd wzięła się sprawa i w jakiej bazie są dane, i powiem, czy test wygląda u Państwa na możliwy. Nazwisk proszę nie podawać. Bezpłatnie. Płatne testy usunięcia danych zacznę <!--if:release.pending-->po wydaniu wersji 0.10.0 i rejestracji firmy<!--/if:release.pending--><!--ifnot:release.pending-->po rejestracji firmy<!--/ifnot:release.pending-->.</p>
           <p>
-            Odpowiadam w ciągu dwóch dni roboczych.<!--if:contactEmail--> Można też po prostu napisać:
+            Odpowiada<!--if:founder.name--> {{founder.name}},<!--/if:founder.name--> w ciągu dwóch dni roboczych.<!--if:contactEmail--> Można też po prostu napisać:
             <a href="mailto:{{contactEmail}}" data-cta="demo-email">{{contactEmail}}</a>.<!--/if:contactEmail-->
           </p>
         </div>
         <div class="kartka formularz">
           <form id="demoForm" method="post" action="mailto:{{contactEmail}}" enctype="text/plain" aria-describedby="formMsg">
             <noscript><p class="mala">Bez JavaScriptu ten formularz otworzy Państwa program pocztowy z gotową wiadomością do {{contactEmail}}. Nic nie wyjdzie z tej strony, dopóki sami jej Państwo nie wyślą.</p></noscript>
+            <div class="pole">
+              <label for="f-msg">O co chodzi? <small>(opcjonalnie)</small></label>
+              <textarea id="f-msg" name="message" rows="3" aria-describedby="h-msg"></textarea>
+              <p class="mala" id="h-msg">Prośba o usunięcie danych, ankieta od klienta albo coś innego. Proszę nie wpisywać danych osób, których dotyczy sprawa.</p>
+            </div>
             <div class="pole">
               <label for="f-name">Imię i nazwisko</label>
               <input id="f-name" name="name" autocomplete="name" autocapitalize="words" required aria-describedby="e-name" />
@@ -691,11 +469,6 @@
             <div class="hp" aria-hidden="true">
               <label for="f-hp">Proszę nie wypełniać tego pola</label>
               <input id="f-hp" name="website" tabindex="-1" autocomplete="off" />
-            </div>
-            <div class="pole">
-              <label for="f-msg">O co zapytał klient? <small>(opcjonalnie)</small></label>
-              <textarea id="f-msg" name="message" rows="3" aria-describedby="h-msg"></textarea>
-              <p class="mala" id="h-msg">Najlepiej słowami z ankiety. Proszę nie wpisywać danych osób, których dotyczy sprawa.</p>
             </div>
             <div class="pole">
               <label for="f-company">Firma lub projekt <small>(opcjonalnie)</small></label>

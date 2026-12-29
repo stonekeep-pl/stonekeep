@@ -12,40 +12,36 @@ import { fileURLToPath } from 'node:url';
 import { allEls, classes, norm, parse, rawText, textOf } from './html.mjs';
 const say = (s = '') => process.stdout.write(`${s}\n`);
 
-const PAGES = ['index.html', 'polityka-prywatnosci.html'];
+const PAGES = ['index.html', 'proba-krok-po-kroku.html', 'polityka-prywatnosci.html'];
 
 // Phrases of the home page that carry a legal or honesty reservation. They are fragments, not whole paragraphs, so that the
 // editor may rewrite around them but not drop the reservation. Kept by hand because a regex cannot tell a reservation from
 // an ordinary sentence. Since 28.12.2026 they are the ones of the page "the whole database"; the earlier list is in git.
 export const FRAZY = [
-  // what is shown is a trial on invented data
-  'wymyślone osoby',
-  'PRZYKŁAD, dane wymyślone',
-  'To próba na kopii. Prawdziwe usunięcie z bazy produkcyjnej to osobny krok i osobny zapis.',
-  'To próba na kopii, a nie na bazie produkcyjnej',
-  'Została faktura z jej nazwiskiem. Próba wykazała też, że w kopiach są nadal dane jednej osoby usuniętej wcześniej.',
-  'Bazy produkcyjnej nie zmieniano',
-  'Role, daty i nazwy firm w tym przykładzie są wymyślone',
-  // what it does not prove
+  // what the trial does not cover and does not prove (part 6, 28.12.2026 in the evening)
+  'Test nie potwierdza zgodności z przepisami o ochronie danych (RODO)',
+  'Pomagam tylko przy pytaniach o usuwanie danych i o kopie',
+  'Danych poza bazą: plików, poczty, innych usług. Kopii zapasowych też nie czyszczę.',
+  'Na razie tylko PostgreSQL: jedna aplikacja, jedna baza',
+  'Niektórych baz program jeszcze nie obsłuży. Programista sprawdzi to przed testem: których',
+  'Sklep na gotowej platformie zwykle nie ma dostępu do bazy',
+  'Przykład dla wymyślonego sklepu',
+  'Bez Państwa zgody nic nie znika',
+  'nie zauważy błędu w samym planie',
   'nie gwarantuje zgodności z prawem',
   'nie zastępuje porady prawnej',
-  'Protokół nie potwierdza zgodności z RODO i nie zastępuje prawnika',
-  'Protokół opisuje jedną bazę w jednym dniu. Nie jest oceną prawną.',
-  'nazwisk w środku tekstów',
-  'Program ich nie czyści, a danymi w kopiach też trzeba się zająć',
   'Program nie znajduje wszystkiego',
-  'od 54 do 69 na 100 kolumn',
-  'Próba nie obejmuje plików, poczty ani usług zewnętrznych',
   // what cannot be undone and what is dangerous
   'Po zakończeniu dane można odzyskać tylko z własnej kopii zapasowej',
-  'usuwanie i eksport mogą objąć dane innych osób',
   'nie ma jeszcze w npm',
   // who stands behind it
   'Nie mam jeszcze klientów ani zarejestrowanej firmy',
-  'na bazie klienta jeszcze jej nie robiłem',
-  'po zarejestrowaniu firmy',
+  'na bazie klienta jeszcze go nie robiłem',
+  'Płatne testy usunięcia danych zacznę po wydaniu wersji 0.10.0 i rejestracji firmy',
+  'Proszę nią nie usuwać ani nie eksportować danych, bo może to objąć także dane innych osób',
+  'Nazwisk proszę nie podawać',
+  'To dobrowolne i nie wpływa na cenę',
   'jeszcze nie wiem',
-  'To nie jest oferta w rozumieniu Kodeksu cywilnego',
   'Firma nie jest jeszcze zarejestrowana',
   'Prawie cały kod powstaje z pomocą AI i widać to w historii zmian',
   // what leaves the machine
@@ -61,8 +57,25 @@ export const FRAZY = [
   'kontakt@stonekeep.pl',
 ];
 
-// Prices (in words: the owner has set no figure), versions and licence marks: exact needles.
-export const CENY = ['Program jest otwarty i bezpłatny', 'Protokół to płatna usługa', 'Odpłatnie', 'Cenę podam przed zleceniem'];
+// The reservations of the proofs, on the page for programmers since 28.12.2026 in the evening.
+export const FRAZY_PROBA = [
+  'Program nie znajduje wszystkiego',
+  'od 54 do 69 na 100 kolumn',
+  'wymyślone osoby',
+  'PRZYKŁAD, dane wymyślone',
+  'To próba na kopii. Prawdziwe usunięcie z bazy produkcyjnej to osobny krok i osobny zapis.',
+  'Do bazy próbnej wróciła osoba usunięta wcześniej, bo kopia powstała przed jej usunięciem',
+  'To nie jest niezależny audyt',
+  'Bazy produkcyjnej nie zmieniano',
+  'Role, daty i nazwy firm w tym przykładzie są wymyślone',
+  'Protokół opisuje jedną bazę w jednym dniu. Nie jest oceną prawną.',
+  'nazwisk w środku tekstów',
+  'firmy i ich użytkownicy wskazują na siebie nawzajem',
+  'Jeśli testu nie da się zrobić, nic Państwo nie płacą',
+];
+
+// Prices in words (the figures stand in config.js, price), versions and licence marks: exact needles.
+export const CENY = ['Rozmowa jest bezpłatna', 'Płacą Państwo dopiero po otrzymaniu trzech plików z protokołem', 'nie oferta w rozumieniu Kodeksu cywilnego. Zamówień jeszcze nie przyjmuję'];
 export const WERSJE = ['0.9.0', '0.10.0', 'Apache-2.0'];
 
 // ids that belonged to the V1 scene only; they may go. Everything else that is an anchor or a form id must stay.
@@ -186,6 +199,11 @@ function pageInventory(dist, file) {
         'formMsg',
         'formDoneTitle',
         'formDoneText',
+        // the old addresses of the proofs: links to them are out there
+        'protokol',
+        'kopia',
+        'porownanie',
+        'polecenia',
       ].filter((i) => els.some((e) => e.attrs.id === i)),
     ]),
   ]
@@ -313,10 +331,11 @@ export function zbierz(distIn) {
   const idx = pages['index.html'];
   const all = idx.text;
   const miss = (arr) => arr.filter((s) => !all.includes(clean(s)));
-  const bad = [...miss(FRAZY), ...miss(CENY), ...miss(WERSJE)];
+  const proba = pages['proba-krok-po-kroku.html'].text;
+  const bad = [...miss(FRAZY), ...miss(CENY), ...miss(WERSJE), ...FRAZY_PROBA.filter((s) => !proba.includes(clean(s)))];
   if (bad.length)
     throw new Error(
-      `these inventory phrases are not in ${dist}/index.html (typo or wrong source): ${JSON.stringify(bad)}`,
+      `these inventory phrases are not in ${dist} (typo or wrong source): ${JSON.stringify(bad)}`,
     );
   const articles = [
     ...new Set(
@@ -343,9 +362,10 @@ export function zbierz(distIn) {
   };
   return {
     schemat: 1,
-    zrodlo: 'home page of 28.12.2026 with the abilities and the three ways (branch strony-spokojne)',
+    zrodlo: 'home page of 28.12.2026 with the new top, the proofs on a page of their own (branch gora-prosta)',
     pages: Object.fromEntries(Object.entries(pages).map(([k, v]) => [k, slim(v)])),
     frazy: FRAZY.map(clean),
+    frazyProba: FRAZY_PROBA.map(clean),
     ceny: CENY.map(clean),
     wersje: WERSJE.map(clean),
     artykuly: articles,
@@ -411,24 +431,13 @@ export function sprawdz(distIn, inv) {
       );
       if (!same) add(at(`head link ${l.rel} ${l.href}`), 'missing');
     }
-    // JSON-LD: the same graph, except that the FAQ may follow the visible FAQ
-    const strip = (g) =>
-      JSON.stringify(
-        g.map((b) => ({
-          ...b,
-          '@graph': (b['@graph'] ?? []).map((n) =>
-            n['@type'] === 'FAQPage' ? { '@type': 'FAQPage' } : n,
-          ),
-        })),
-      );
+    // JSON-LD: the same graph
+    const strip = (g) => JSON.stringify(g);
     if (strip(now.jsonld) !== strip(was.jsonld))
       add(
         at('JSON-LD'),
         'the structured data differs from the inventory (Organization/SoftwareApplication/prices/urls)',
       );
-    const faqs = (x) =>
-      x.flatMap((b) => (b['@graph'] ?? []).filter((n) => n['@type'] === 'FAQPage')).length;
-    if (faqs(now.jsonld) !== faqs(was.jsonld)) add(at('JSON-LD FAQPage'), 'FAQPage missing');
     // ids and anchors
     for (const id of was.ids) if (!now.ids.includes(id)) add(at(`id #${id}`), 'missing');
     for (const id of now.anchors)
@@ -493,17 +502,23 @@ export function sprawdz(distIn, inv) {
     for (const s of inv.artykuly)
       if (!all.includes(s)) add(`artykul:${s}`, `legal reference missing: "${s}"`);
     for (const s of inv.liczby) if (!all.includes(s)) add(`liczba:${s}`, `figure missing: "${s}"`);
-    // the words of the first screen and the question of the second
+    // the first screen and the names of the parts under it
     for (const s of [
-      'Czy dane zniknęły?',
-      'Duży klient pyta w ankiecie, czy umieją Państwo usunąć dane jednej osoby i jak to sprawdzają.',
-      'Anna zniknęła. Została jej faktura. Bogdan został.',
-      'Zobacz protokół',
+      'Prośba o usunięcie danych może skończyć się karą. Warto się przygotować',
+      'Ani test, ani program nie chronią przed karą.',
       'Porozmawiajmy',
-      'Celina wróciła z kopii',
-      'Kiedy ostatnio odtwarzali Państwo kopię? I kto sprawdził, czy nikt nie wrócił?',
+      'Kiedy to się przydaje',
+      'Dokument można wygenerować w sekundę. Wynik trzeba sprawdzić na bazie',
+      'Stonekeep pracuje, Państwo zatwierdzają plan',
+      'Usunięta osoba może wrócić',
+      'Czego to nie obejmuje',
     ])
       if (!all.includes(s)) add(`kadr:${s}`, `text of the first screen missing: "${s}"`);
+  }
+  const proba = cur['proba-krok-po-kroku.html'];
+  if (proba) {
+    for (const s of [...inv.frazyProba, 'Anna zniknęła. Została jej faktura. Bogdan został.', 'Celina wróciła z kopii', 'Jak powtórzyć porównanie: cztery polecenia'])
+      if (!proba.text.includes(s)) add(`proba:${s.slice(0, 48)}`, `missing on the page for programmers: "${s}"`);
   }
   for (const f of inv.pliki) if (!existsSync(join(dist, f))) add(`plik:${f}`, 'file missing');
   // mojibake and replacement characters: Polish letters must be intact in every page

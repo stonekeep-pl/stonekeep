@@ -11,16 +11,58 @@ try {
 // Never pass form contents here: only event names and coarse, non-personal properties.
 function track(name, props) {
   try {
-    if (typeof window.plausible === 'function') window.plausible(name, props ? { props } : undefined);
+    if (typeof window.plausible === 'function')
+      window.plausible(name, props ? { props } : undefined);
     else if (typeof window.umami?.track === 'function') window.umami.track(name, props);
   } catch {
     /* analytics must never break the page */
   }
 }
+// the proofs moved to a page of their own on 28.12.2026; links to their old places are still out there
+const PRZENIESIONE = [
+  'protokol',
+  'kopia',
+  'porownanie',
+  'polecenia',
+  'roznice',
+  'dowod-a',
+  'dowod-b',
+  'baza',
+  'w-celina',
+  'funkcje',
+  'zasada',
+  'jak',
+  'raport',
+  'wiecej',
+  'mozliwosci',
+  'uslugi',
+  'sposoby',
+];
+function przeniesione() {
+  const cel = location.hash.slice(1);
+  if (PRZENIESIONE.includes(cel)) location.replace(`proba-krok-po-kroku.html#${cel}`);
+}
+addEventListener('hashchange', przeniesione);
+przeniesione();
 document.addEventListener('click', (e) => {
   const a = e.target.closest('[data-cta]');
   if (a) track('CTA', { where: a.dataset.cta });
 });
+
+// an address that leads into a closed part of the page opens it
+function otworz() {
+  const cel =
+    location.hash.length > 1 && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if (!cel) return;
+  let zmiana = false;
+  for (let d = cel.closest('details'); d; d = d.parentElement.closest('details')) {
+    zmiana ||= !d.open;
+    d.open = true;
+  }
+  if (zmiana) cel.scrollIntoView();
+}
+addEventListener('hashchange', otworz);
+otworz();
 
 const form = $('#demoForm');
 const msg = $('#formMsg');
@@ -106,7 +148,10 @@ form.addEventListener('submit', async (e) => {
         .join('\n');
       track('Demo request', { via: 'email' });
       location.href = `mailto:${cfg.contactEmail}?subject=${encodeURIComponent('Rozmowa o Stonekeep')}&body=${encodeURIComponent(body)}`;
-      showDone('Otworzył się program pocztowy.', 'Proszę wysłać przygotowaną wiadomość. Odpowiem w ciągu dwóch dni roboczych.');
+      showDone(
+        'Otworzył się program pocztowy.',
+        'Proszę wysłać przygotowaną wiadomość. Odpowiem w ciągu dwóch dni roboczych.',
+      );
     } else {
       fail('Formularz nie jest jeszcze podłączony. Nic nie zostało wysłane.');
     }

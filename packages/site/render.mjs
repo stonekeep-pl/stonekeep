@@ -8,6 +8,8 @@ import { kontrola, raportPrzykladowy } from './strony/raport.mjs';
 import { STRONY, oryginal } from './strony/oryginal.mjs';
 import { naglowek, okruchy, stopka, styl, znaki } from './strony/wspolne.mjs';
 import { PODLACZ, podlacz } from './strony/podlacz.mjs';
+import { PROBA, proba } from './strony/proba.mjs';
+import { typografia } from './strony/typografia.mjs';
 import { PORADNIKI, poradnik } from './strony/poradnik.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -48,7 +50,7 @@ const text = (html) =>
     .replace(/&amp;/g, '&')
     .trim();
 
-function jsonLd(html, cfg) {
+function jsonLd(cfg) {
   const url = cfg.siteUrl ? `${cfg.siteUrl}/` : undefined;
   const strona = {
     '@type': 'WebSite',
@@ -70,45 +72,30 @@ function jsonLd(html, cfg) {
     founder: present(cfg.founder?.name) ? { '@type': 'Person', name: cfg.founder.name } : undefined,
     sameAs: [cfg.links?.github, cfg.links?.npm, cfg.founder?.linkedin].filter(present),
   };
-  // what the published version does; with 0.10.0 the deletion joins this sentence
+  // What the published version does; with 0.10.0 the deletion joins this sentence. No version: 0.9.0 is the one we warn against.
+  // No rating and no review, because there is none; no macOS, because nobody has tried it there.
   const app = {
     '@type': 'SoftwareApplication',
     name: 'Stonekeep',
     applicationCategory: 'DeveloperApplication',
-    operatingSystem: 'Windows, macOS, Linux (Node.js 20+)',
-    softwareVersion: cfg.release?.current || undefined,
+    operatingSystem: 'Windows, Linux (Node.js 20+)',
     inLanguage: 'pl',
     isAccessibleForFree: true,
     description:
-      'Otwarty program wiersza poleceń. Czyta definicje tabel w kodzie, pokazuje pola, które wyglądają na dane osobowe, i pilnuje, żeby każde nowe pole trafiło do mapy danych.',
+      'Otwarty program wiersza poleceń. Czyta definicje tabel w kodzie, pokazuje pola, które wyglądają na dane osobowe, i pilnuje, żeby nowe rozpoznane pole trafiło do mapy danych.',
     license: 'https://www.apache.org/licenses/LICENSE-2.0',
     downloadUrl: cfg.links?.npm || undefined,
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'PLN' },
     url,
     publisher: url ? { '@id': `${url}#org` } : undefined,
   };
-  const faq = [
-    ...html.matchAll(
-      /<details class="faq-item"[^>]*>\s*<summary>([\s\S]*?)<\/summary>\s*<div class="faq-a">([\s\S]*?)<\/div>\s*<\/details>/g,
-    ),
-  ].map(([, q, a]) => ({
-    '@type': 'Question',
-    name: text(q),
-    acceptedAnswer: { '@type': 'Answer', text: text(a) },
-  }));
+  // the questions stay on the page; Google has not shown FAQPage since 7.05.2026
   const graph = [strona, org, app];
-  if (faq.length) graph.push({ '@type': 'FAQPage', mainEntity: faq });
   const json = JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }, (_, v) =>
     Array.isArray(v) && v.length === 0 ? undefined : v,
   );
   return `<script type="application/ld+json">${json.replace(/</g, '\\u003c')}</script>`;
 }
-
-/** Polish typesetting: a one-letter word never ends a line. */
-const spojniki = (html) =>
-  html.replace(/<(p|h1|h2|h3|li|dd|td|th|summary)[ >][^]*?<\/\1>/g, (x) =>
-    x.replace(/(^|[\s>(])([aiouwzAIOUWZ])\s+(?=[^<\s])/g, '$1$2\u00a0'),
-  );
 
 /** Pages of the site. The example report is written from the data of the demo, the rest are templates. */
 export const pages = [
@@ -122,6 +109,7 @@ export const pages = [
   ...Object.keys(STRONY),
   ...Object.keys(PORADNIKI),
   PODLACZ,
+  PROBA,
   '404.html',
 ];
 /** The small sheet of each page that is a file here; the generated ones name theirs themselves. */
@@ -134,6 +122,7 @@ const ARKUSZE = {
 export function template(root, page) {
   if (PORADNIKI[page]) return poradnik(page);
   if (page === PODLACZ) return podlacz();
+  if (page === PROBA) return proba();
   // the page of a wrong address appears at any depth: its links start at the root
   if (page === '404.html')
     return szablon(root, page).replace(/(href|src)="(?!https?:|mailto:|#|\/|\{\{)(?:\.\/)?/g, '$1="/');
@@ -220,8 +209,15 @@ export function bezWww(siteUrl) {
 
 export function render(html, cfg) {
   const state = logState(cfg);
+  const zVat = (netto) => {
+    if (!Number.isFinite(netto)) return '';
+    const gr = Math.round(netto * 123);
+    return gr % 100 === 0 ? String(gr / 100) : (gr / 100).toFixed(2).replace('.', ',');
+  };
   cfg = {
     ...cfg,
+    fine: { show: cfg.fine?.show === true ? '1' : '' },
+    price: { ...cfg.price, firstOpen: cfg.price?.firstLeft > 0 ? '1' : '', firstVat: zVat(cfg.price?.first), fullVat: zVat(cfg.price?.full), careVat: zVat(cfg.price?.care), careMoreVat: zVat(cfg.price?.careMore) },
     privacy: { ...cfg.privacy, logDays: state === 'days' ? '1' : '', logNone: state === 'none' ? '1' : '', logUnknown: state === 'unknown' ? '1' : '' },
   };
   // innermost first, so nested blocks with different keys work
@@ -239,18 +235,20 @@ export function render(html, cfg) {
   const h1 = text(html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1] ?? '');
   html = html.replaceAll('{{h1}}', () => esc(h1.charAt(0).toLowerCase() + h1.slice(1)));
   html = html.replace('<head>', () => `<head>${bezWww(cfg.siteUrl)}`);
-  html = spojniki(html);
-  if (html.includes('<!--jsonld-->')) html = html.replace('<!--jsonld-->', jsonLd(html, cfg));
+  if (html.includes('<!--jsonld-->')) html = html.replace('<!--jsonld-->', jsonLd(cfg));
   // {{raw:key}}: for use inside a JSON string in the page (quotes and < escaped, no HTML escaping)
   html = html.replace(/\{\{raw:([\w.]+)\}\}/g, (_, key) =>
     JSON.stringify(String(get(cfg, key) ?? ''))
       .slice(1, -1)
       .replace(/</g, '\\u003c'),
   );
-  return html.replace(/\{\{([\w.]+)\}\}/g, (_, key) => {
-    const v = get(cfg, key);
-    return present(v) ? esc(v) : '';
-  });
+  // last, so that words from config.js are set like the rest
+  return typografia(
+    html.replace(/\{\{([\w.]+)\}\}/g, (_, key) => {
+      const v = get(cfg, key);
+      return present(v) ? esc(v) : '';
+    }),
+  );
 }
 
 const isHttps = (v) => /^https:\/\/[^\s"'<>]+$/.test(v);
@@ -281,6 +279,12 @@ export function validate(cfg, dzis = new Date().toISOString().slice(0, 10)) {
     errors.push(
       'privacy.hostingLogDays is null: look up how many days the hosting keeps IP addresses in logs (0 when none) and write the number',
     );
+  const { first, firstLeft, full, tables, care, careMore } = cfg.price ?? {};
+  if (![care, careMore].every((n) => Number.isInteger(n) && n > 0) || care >= careMore)
+    errors.push('price: care and careMore must be whole numbers above 0, care below careMore');
+  if (![first, full, tables].every((n) => Number.isInteger(n) && n > 0) || first >= full)
+    errors.push('price: first, full and tables must be whole numbers above 0, first below full');
+  if (!Number.isInteger(firstLeft) || firstLeft < 0 || firstLeft > 3) errors.push('price.firstLeft must be 0, 1, 2 or 3');
   if (!present(cfg.demoEndpoint))
     warnings.push('demoEndpoint is empty: demo requests fall back to an e-mail link');
   else if (!isHttps(cfg.demoEndpoint)) errors.push('demoEndpoint must be an https URL');

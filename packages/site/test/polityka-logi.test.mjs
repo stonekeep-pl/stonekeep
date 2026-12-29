@@ -77,16 +77,16 @@ describe('the form „Porozmawiajmy” (28.12.2026: no consent box, the visitor 
 
   it('the policy describes every field that the page sends, and none that it does not have', () => {
     const pola = [...dom.slice(dom.indexOf('<form id="demoForm"'), dom.indexOf('</form>')).matchAll(/ name="(\w+)"/g)].map((m) => m[1]);
-    assert.deepEqual(pola, ['name', 'email', 'website', 'message', 'company']);
-    const punkt = html.slice(html.indexOf('2. Jakie dane'), html.indexOf('„Twoja opinia”'));
+    assert.deepEqual(pola, ['message', 'name', 'email', 'website', 'company']);
+    const punkt = html.slice(html.indexOf('2. Jakie dane'), html.indexOf('„Państwa opinia”'));
     for (const s of ['imię i nazwisko', 'adres e-mail', 'nazwę firmy lub projektu', 'treść wiadomości', 'adres strony, z której wysłano formularz']) assert.ok(punkt.includes(s), s);
     assert.doesNotMatch(punkt, /wielkość zespołu|obszary/);
   });
 
-  it('consent stays only with the form „Twoja opinia”, and the page speaks with one voice', () => {
+  it('consent stays only with the form „Państwa opinia”, and the page speaks with one voice', () => {
     assert.match(html, /opinii[\s\S]*?podstawą jest Państwa zgoda \(art\. 6 ust\. 1 lit\. a RODO\)/);
-    assert.match(html, /cofnięcie zgody[\s\S]*?dotyczy to formularza „Twoja opinia”/);
-    const tekst = html.replace(/<style[\s\S]*?<\/style>|<[^>]+>/g, ' ').replaceAll('„Twoja opinia”', '');
+    assert.match(html, /cofnięcie zgody[\s\S]*?dotyczy to formularza „Państwa opinia”/);
+    const tekst = html.replace(/<style[\s\S]*?<\/style>|<[^>]+>/g, ' ').replaceAll('„Państwa opinia”', '');
     assert.doesNotMatch(tekst, /(?<![\p{L}])(?:Tw[oó]j\p{L}*|Ci|Cię|nasz\p{L}*|demo)(?![\p{L}])/iu);
   });
 });

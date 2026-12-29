@@ -1,4 +1,4 @@
-/* global document, innerWidth, getComputedStyle */
+/* global document, getComputedStyle */
 // STONEKEEP_PLAYWRIGHT=%LOCALAPPDATA%/Stonekeep/tools/visual node --test test/podstrony.mjs      (first: node build.mjs)
 // Every built page in Edge at five widths: axe, nothing wider than the window, targets for a finger, no error, no request outside,
 // the same without scripts, the skip link by keyboard, nothing that moves with reduced motion, forms on one printed page each.
@@ -35,6 +35,7 @@ const STRONY = process.env.STONEKEEP_STRONY?.split(',') ?? [
   'polityka-prywatnosci.html',
   'opinia.html',
   'jak-podlaczyc.html',
+  'proba-krok-po-kroku.html',
   'usuwanie-danych-postgresql.html',
   'test-odtworzenia-kopii.html',
   'ankieta-klienta-usuwanie-danych.html',
@@ -42,23 +43,38 @@ const STRONY = process.env.STONEKEEP_STRONY?.split(',') ?? [
   'protokol-usuniecia-danych.html',
   '404.html',
 ];
-const SZEROKOSCI = [360, 390, 768, 1440, 1920];
+const SZEROKOSCI = [360, 390, 768, 1100, 1440, 1900];
 
 for (const strona of STRONY) {
   test(strona, { timeout: 120000 }, async () => {
     for (const w of SZEROKOSCI) {
       const { context, page, log } = await openContext(browser, base, { w, h: w < 768 ? 844 : 900, mobile: w < 768, instrument: false, reducedMotion: 'reduce' });
       await page.goto(`${base}/${strona}`, { waitUntil: 'networkidle' });
-      const stan = await page.evaluate(() => {
+      const stan = await page.evaluate((szer) => {
         const zle = [];
         for (const e of document.querySelectorAll('a, button, summary, input:not([type=hidden]), select')) {
           const r = e.getBoundingClientRect();
           if (!r.width || e.closest('.hp, .skip, .sr, p, li:not(.gora li, .dol li), td, dd, th, label') || getComputedStyle(e).position === 'absolute') continue;
           if (r.height < 40) zle.push(`${e.tagName} ${e.textContent.trim().slice(0, 30)} ${Math.round(r.height)}`);
         }
-        return { bok: document.documentElement.scrollWidth - innerWidth, zle, ruch: document.getAnimations().filter((a) => a.playState === 'running').length, h1: document.querySelectorAll('h1').length };
-      });
+        // the width asked for: an emulated phone widens its own window until everything fits, and innerWidth would say that all is well
+        const bok = document.documentElement.scrollWidth - szer;
+        return { bok, zle, ruch: document.getAnimations().filter((a) => a.playState === 'running').length, h1: document.querySelectorAll('h1').length };
+      }, w);
       assert.ok(stan.bok <= 0, `${w}: ${stan.bok} px wider than the window`);
+      // each folded part by itself: opened, it stays inside the page too, and its parts stand one under another
+      const otwarte = await page.evaluate((szer) => {
+        const zle = [];
+        for (const d of document.querySelectorAll('main details')) {
+          const bylo = d.open;
+          d.open = true;
+          const x = document.documentElement.scrollWidth - szer;
+          if (x > 0) zle.push(`${d.id || d.textContent.trim().slice(0, 30)}: ${x} px`);
+          d.open = bylo;
+        }
+        return zle;
+      }, w);
+      assert.deepEqual(otwarte, [], `${w}: opened parts wider than the window`);
       assert.equal(stan.ruch, 0, `${w}: something moves`);
       assert.equal(stan.h1, 1, `${w}: h1`);
       if (w < 768) assert.deepEqual(stan.zle, [], `${w}: too small for a finger`);
@@ -142,4 +158,95 @@ test('demo.html: the old address leads straight to the one form, with scripts an
     assert.deepEqual(log.external, []);
     await context.close();
   }
+});
+
+test('the abilities on the page for programmers: an address inside the closed part opens it, the old address on the home page leads there, a press works without scripts', { timeout: 60000 }, async () => {
+  const { context, page } = await openContext(browser, base, { w: 1440, h: 900, instrument: false });
+  const otwarte = () => page.waitForFunction(() => { const [m, u] = ['mozliwosci', 'uslugi'].map((x) => document.getElementById(x)); const y = u?.getBoundingClientRect().top; return m?.open && y > -5 && y < innerHeight; });
+  await page.goto(`${base}/proba-krok-po-kroku.html#uslugi`, { waitUntil: 'load' });
+  await otwarte();
+  await page.goto(`${base}/?stary#uslugi`, { waitUntil: 'load' });
+  await page.waitForURL(`${base}/proba-krok-po-kroku.html#uslugi`);
+  await otwarte();
+  await context.close();
+  const bez = await openContext(browser, base, { w: 390, h: 844, mobile: true, js: false });
+  await bez.page.goto(`${base}/proba-krok-po-kroku.html`, { waitUntil: 'load' });
+  assert.ok(await bez.page.locator('.bazy').isVisible(), 'the databases need no press');
+  await bez.page.locator('#mozliwosci > summary').click();
+  assert.ok(await bez.page.locator('#uslugi > summary').isVisible());
+  await bez.context.close();
+});
+
+test('index.html: the old addresses of the proofs lead to the page where they stand now; without a script to the way there', { timeout: 60000 }, async () => {
+  const { context, page } = await openContext(browser, base, { w: 1440, h: 900, instrument: false });
+  for (const a of ['protokol', 'kopia', 'porownanie', 'polecenia', 'dowod-a']) {
+    await page.goto(`${base}/?${a}#${a}`, { waitUntil: 'load' });
+    await page.waitForURL(`${base}/proba-krok-po-kroku.html#${a}`);
+    await page.waitForFunction((x) => { const y = document.getElementById(x)?.getBoundingClientRect().top; return y > -5 && y < innerHeight; }, a);
+  }
+  // the parts of the home page itself stay where they are
+  await page.goto(`${base}/?cena#cena`, { waitUntil: 'load' });
+  await page.waitForTimeout(300);
+  assert.equal(page.url(), `${base}/?cena#cena`);
+  await context.close();
+  const bez = await openContext(browser, base, { w: 390, h: 844, mobile: true, js: false });
+  for (const a of ['protokol', 'kopia', 'porownanie', 'polecenia']) {
+    await bez.page.goto(`${base}/?${a}#${a}`, { waitUntil: 'load' });
+    const r = await bez.page.locator('[data-cta="tech-proba"]').boundingBox();
+    assert.ok(r.y > 0 && r.y < 844, `${a}: the way on stands on the screen`);
+  }
+  await bez.context.close();
+});
+
+test('index.html: the first screen shows the fine and the way out together, the amount on one line; without the fine the buttons too', { timeout: 60000 }, async () => {
+  for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1280, 720], [1440, 900], [1900, 1000]]) {
+    const { context, page } = await openContext(browser, base, { w, h, mobile: w < 768, instrument: false });
+    await page.goto(`${base}/`, { waitUntil: 'load' });
+    const dol = async (s) => { const r = await page.locator(s).boundingBox(); return r.y + r.height; };
+    if (await page.locator('.kara').count()) {
+      const kwota = await page.locator('.kara .ile b').evaluate((x) => { const r = document.createRange(); r.selectNodeContents(x); const q = r.getBoundingClientRect(); return [q.right, q.height, parseFloat(getComputedStyle(x).fontSize)]; });
+      assert.ok(kwota[0] <= w, `${w}: the amount ends at ${Math.round(kwota[0])}`);
+      assert.ok(kwota[1] < 1.6 * kwota[2], `${w}: the amount stands on one line`);
+      // on a phone the two numbers with their limits fill the first screen and the heading of the way out begins on it; on a computer it stands there whole
+      const poczatek = (await page.locator('.wejscie h1').boundingBox()).y;
+      assert.ok((w < 768 ? poczatek + 20 : await dol('.wejscie h1')) < h, `${w}: the heading stands at ${Math.round(poczatek)} of ${h}`);
+      // the sentence that the trial does not protect belongs to the same glance on a computer
+      if (w === 1440) assert.ok((await dol('.nie-chroni')) <= h, `${w}: the sentence ends at ${Math.round(await dol('.nie-chroni'))} of ${h}`);
+    } else assert.ok((await dol('.wejscie .przyciski')) < h * 0.88, `${w}: the buttons end at ${Math.round(await dol('.wejscie .przyciski'))} of ${h}`);
+    await context.close();
+  }
+});
+
+test('index.html, proba-krok-po-kroku.html: with the text of a phone enlarged to 150 and 200 % nothing scrolls sideways', { timeout: 60000 }, async () => {
+  // found on 28.12.2026 by a measurement of 64 windows: the table of the databases kept 275 px
+  for (const strona of ['', 'proba-krok-po-kroku.html'])
+    for (const w of [195, 215, 240, 260, 287, 320]) {
+      const { context, page } = await openContext(browser, base, { w, h: 480, instrument: false });
+      await page.goto(`${base}/${strona}`, { waitUntil: 'load' });
+      assert.ok((await page.evaluate(() => document.documentElement.scrollWidth)) <= w, `${strona} ${w}`);
+      await context.close();
+    }
+});
+
+test('index.html: failure and success of the form are marked by a bar beside the words, not by colour alone', { timeout: 60000 }, async () => {
+  for (const [status, sel, kolor] of [[500, '#formMsg', 'rgb(163, 18, 58)'], [200, '#formDone', 'rgb(61, 100, 20)']]) {
+    const stub = { status, calls: [] };
+    const { context, page, log } = await openContext(browser, base, { w: 1440, h: 900, instrument: false, stub });
+    await page.goto(`${base}/`, { waitUntil: 'load' });
+    await page.fill('#f-name', 'Jan Testowy');
+    await page.fill('#f-email', 'test@example.com');
+    await page.click('#demoSubmit');
+    await page.waitForFunction((s) => { const e = document.querySelector(s); return !e.hidden && e.textContent.trim() && getComputedStyle(e).borderLeftWidth === '4px'; }, sel);
+    assert.equal(await page.locator(sel).evaluate((e) => getComputedStyle(e).borderLeftColor), kolor);
+    assert.equal(stub.calls.filter((c) => c.method === 'POST').length, 1);
+    assert.deepEqual(log.external, [], 'nothing left this computer');
+    await context.close();
+  }
+});
+
+test('jak-podlaczyc.html: on a phone no output of the program is cut', { timeout: 30000 }, async () => {
+  const { context, page } = await openContext(browser, base, { w: 390, h: 844, mobile: true, instrument: false });
+  await page.goto(`${base}/jak-podlaczyc.html`, { waitUntil: 'load' });
+  assert.deepEqual(await page.locator('pre').evaluateAll((a) => a.filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent.slice(0, 40))), []);
+  await context.close();
 });

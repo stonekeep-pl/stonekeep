@@ -10,6 +10,14 @@ import { naHtml } from './poradnik.mjs';
 export const PODLACZ = 'jak-podlaczyc.html';
 const LINK = `{{siteUrl}}/${PODLACZ}#dla-szefa`;
 
+/** A line of the scan on a phone: the field first, its file and line under it, as on sprawdz-projekt.html. In a wide window nothing changes. */
+const wyniki = (html) =>
+  html.replace(
+    /^( {2}\S+)( +)(\S+)( +)(\S+:\d+)( +)(\([^)]*\))(\n|$)/gm,
+    (_, rodzaj, o1, pole, o2, plik, o3, regula, koniec) =>
+      `${rodzaj} <span class="o">${o1.slice(1)}</span>${pole}<span class="o">${o2}</span><span class="pl">${plik}${o3}<span class="nb">${regula}</span>${koniec}</span>`,
+  );
+
 /** A flag or a file name never breaks at its hyphen. */
 const slowa = (kod) =>
   kod.replace(/\S+/g, (s) => (/-/.test(s) && s.length < 34 ? `<span class="nb">${esc(s)}</span>` : esc(s)));
@@ -30,7 +38,7 @@ export function podlacz() {
   });
   const [pierwszy, ...dalej] = sekcje;
   const czesc = ({ id, klasa, tytul, lewo, prawo }) => {
-    const obok = naHtml(prawo, { polecenie }).html;
+    const obok = wyniki(naHtml(prawo, { polecenie }).html);
     const zdanie = naHtml(lewo.replace('@link', '')).html;
     // the part for whoever decides is sent as a link of its own
     const link = lewo.includes('@link')
@@ -46,7 +54,7 @@ ${obok}
   };
   const przod = naHtml(pierwszy.lewo, { polecenie }).html;
   return `${glowa({
-    tytul: 'Jak podłączyć Stonekeep do projektu, krok po kroku · Stonekeep',
+    tytul: 'Jak podłączyć Stonekeep do projektu, krok po kroku',
     opis: 'Pierwsze polecenie niczego nie zapisuje i nie łączy się z bazą. Co się zmienia w projekcie, co wychodzi z komputera i jak się wycofać, z dowodami.',
     sciezka: PODLACZ,
   })}${styl('podlacz')}

@@ -68,6 +68,8 @@ Przykłady pochodzą z wymyślonego sklepu: jeden plik SQL, 9 tabel, 43 pola. Wy
 
 === zobaczyc | 1. Tylko zobaczyć
 około 5 minut · 1 polecenie · 0 nowych plików
+
+[Podobne sprawdzenie w przeglądarce, bez instalacji](podglad.html)
 >>>
 ### Krok 1. Uruchomić w głównym folderze projektu
 

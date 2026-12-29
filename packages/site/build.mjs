@@ -29,12 +29,13 @@ const cfg = loadConfig(root);
  * only while it proves true, and the day of a build says nothing. The policy takes its date from config.js.
  */
 const ZMIENIONE = {
-  '': '2026-12-28',
+  '': '2026-12-29',
   'raport-przykladowy.html': '2026-12-28',
   'sprawdz-projekt.html': '2026-12-28',
   'start.html': '2026-12-28',
   'podglad.html': '2026-12-28',
   'jak-podlaczyc.html': '2026-12-28',
+  'proba-krok-po-kroku.html': '2026-12-28',
   ...Object.fromEntries(Object.entries(PORADNIKI).map(([p, { zmieniono }]) => [p, zmieniono])),
 };
 const { errors, warnings } = validate(cfg);
@@ -51,7 +52,12 @@ if (errors.length) {
 
 const assets = [
   'wspolne.css',
+  // the example of the protocol: for the customer, on request, for the firm
+  'protokol-stonekeep.pdf',
+  'porownanie.pdf',
+  'protokol-pelny.pdf',
   'baza.css',
+  'proba.css',
   'baza.js',
   'przekroj.css',
   'przekroj-mobile.css',
@@ -68,10 +74,16 @@ const assets = [
   'og-przekroj.png',
   // og-przekroj.png and og-baza.png: links that people shared before still ask for them
   'og-baza.png',
+  'og-cwiczenie.png',
+  // every fine behind the sum in the first block, to be added up again by anybody
+  'kary-uodo-2019-2025.csv',
+  // the picture of links shared before the new top
   'og-glowna.png',
   'og-sprawdz.png',
   'og-usuwanie.png',
   'og-test-kopii.png',
+  'og-kopie.png',
+  'og-ankieta.png',
   'og-wspolny.png',
   'schemat-kopia-szeroki.svg',
   'schemat-kopia-waski.svg',
@@ -117,7 +129,7 @@ mkdirSync(out, { recursive: true });
 const pictures = (text) => takePictures(root, text);
 // Cache busting: assets keep their names but pages ask for `name?v=<content hash>`, so a new deploy is
 // picked up at once even by browsers that still hold the previous file in their cache.
-const versioned = ['wspolne.css', 'baza.css', 'baza.js', 'przekroj.css', 'przekroj-mobile.css', 'blok1.css', 'plyta.css', 'przekroj.js', ...scripts, ...stills, ...dolFiles.filter((f) => f.endsWith('.css'))];
+const versioned = ['wspolne.css', 'baza.css', 'proba.css', 'baza.js', 'przekroj.css', 'przekroj-mobile.css', 'blok1.css', 'plyta.css', 'przekroj.js', ...scripts, ...stills, ...dolFiles.filter((f) => f.endsWith('.css'))];
 // The entry script hands its own version to the modules it loads, so it stands for all of them.
 const modules = [
   'przekroj.js',
@@ -201,7 +213,7 @@ writeFileSync(
   join(out, 'robots.txt'),
   draft
     ? 'User-agent: *\nDisallow: /\n'
-    : `User-agent: *\nDisallow: /przyklad/raport/\nAllow: /\n\nSitemap: ${base}/sitemap.xml\n`,
+    : `User-agent: *\nDisallow: /przyklad/raport/\nDisallow: /protokol-stonekeep.pdf\nDisallow: /porownanie.pdf\nDisallow: /protokol-pelny.pdf\nAllow: /\n\nSitemap: ${base}/sitemap.xml\n`,
 );
 writeFileSync(
   join(out, 'sitemap.xml'),

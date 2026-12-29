@@ -35,7 +35,7 @@
   grid-column: 1;
 }
 .tresc h3 {
-  font-size: 1.125rem;
+  font-size: var(--podtytul);
 }
 .tresc .wiersz {
   grid-column: 2;
@@ -95,6 +95,10 @@
 .obok > .spis,
 .obok > .spis + * {
   margin-top: 1rem;
+}
+.koniec span {
+  display: block;
+  max-width: var(--miara);
 }
 .koniec {
   display: block;

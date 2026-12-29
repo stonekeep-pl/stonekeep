@@ -1,482 +1,31 @@
-/* The home page, "the whole database": only what no other page has. The shared part (colours, type, header, buttons, tables,
-   forms, footer) is wspolne.css and stands before this file. */
-.pierwsza {
-  border-top: 0;
-  padding: 0.6rem var(--m) 3rem;
-}
-.pierwsza .zdanie {
-  padding-top: 2.4rem;
-}
-@media (min-width: 68.01rem) {
-  /* on a phone the sheet comes before the explanation; on a desktop it stands beside both */
-  .pierwsza {
-    grid-template-rows: auto 1fr;
-    row-gap: 0;
-  }
-  .pierwsza .arkusz {
-    grid-area: 1 / 2 / 3 / 3;
-  }
-  .pierwsza .potem {
-    padding-top: 1.4rem;
-  }
-}
-.zdanie > .usluga {
-  margin-top: 0.8rem;
-}
-/* ---- the sheet: the whole database, 24 px a row, so that all of it stands in one window */
-.arkusz {
-  border: 0;
-  margin: 0;
-  padding: 0;
-  min-width: 0;
-  font-size: 0.8125rem;
-  line-height: 1.0625rem;
-}
-.arkusz > input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-/* on a phone the sheet begins with Anna and one line of Bogdan and of Celina; the rest is one press away, without a script (see the end) */
-#w-cala,
-.rozwin {
-  display: none;
-}
-/* what one sees, in one line, for whoever does not read tables */
-.widac {
-  float: left;
-  font-size: 1.1875rem;
-  font-weight: 600;
-  line-height: 2.45rem;
-}
-/* why something of hers stays, and who answers for it */
-.kto-tak {
-  padding: 0.2rem 0.5rem;
-  color: var(--tusz-2);
-}
-.widoki {
-  display: flex;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.35rem 0;
-}
-.widoki label {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  min-height: 1.75rem;
-  padding: 0 0.7rem;
-  border: 1px solid #b9b5aa;
-  border-radius: 3px;
-  cursor: pointer;
-}
-.widoki label:hover {
-  background: var(--tlo);
-}
-.widoki i {
-  font-style: normal;
-}
-.widoki b {
-  font-variant-numeric: tabular-nums;
-}
-#w-przed:checked ~ .widoki [for='w-przed'],
-#w-po:checked ~ .widoki [for='w-po'],
-#w-roznice:checked ~ .widoki [for='w-roznice'] {
-  background: var(--wybrane);
-  border-color: var(--grafit);
-  font-weight: 600;
-}
-#w-przed:focus-visible ~ .widoki [for='w-przed'],
-#w-po:focus-visible ~ .widoki [for='w-po'],
-#w-roznice:focus-visible ~ .widoki [for='w-roznice'] {
-  outline: 2px solid var(--link);
-  outline-offset: 2px;
-}
-.baza {
-  width: 100%;
-  border-collapse: collapse;
-  table-layout: fixed;
-  border-top: 1px solid var(--linia);
-}
-.baza col.k-s {
-  width: 1.7rem;
-}
-.baza col.k-t {
-  width: 12.6rem;
-}
-.baza col.k-n {
-  width: 2.6rem;
-}
-.baza col.k-st {
-  width: 11.5rem;
-}
-.baza th,
-.baza td {
-  font-weight: 400;
-  text-align: left;
-  padding: 0.1875rem 0.5rem;
-  height: 1.5rem;
-  border-bottom: 1px solid var(--linia-2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* a changed row always shows its new value */
-.baza .z .w {
-  white-space: normal;
-}
-.baza thead > tr > * {
-  color: var(--tusz-2);
-  border-bottom-color: var(--pole);
-}
-.baza .n {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-.baza .s {
-  text-align: center;
-  padding-inline: 0;
-  font-weight: 600;
-}
-.baza .st {
-  color: var(--tusz-2);
-}
-/* the name in the database and beside it the Polish one */
-.baza u {
-  text-decoration: none;
-  margin-right: 0.3rem;
-}
-.baza th:has(u) {
-  color: var(--tusz-2);
-}
-.baza th u {
-  color: var(--tusz);
-}
-#w-roznice:checked ~ .baza .u u {
-  color: inherit;
-}
-.baza .g > * {
-  background: var(--tlo);
-  border-bottom-color: var(--linia);
-}
-.baza .g th {
-  font-weight: 600;
-}
-.baza .g .ile {
-  color: var(--tusz-2);
-}
-.baza .g .ile > span {
-  display: block;
-  width: 10.5rem;
-  margin-left: auto;
-}
-.baza tbody:target {
-  scroll-margin-top: 30vh;
-}
-.baza tbody:target > .g > * {
-  background: var(--wybrane);
-}
-.baza del {
-  color: var(--tusz-2);
-}
-.baza ins {
-  text-decoration: none;
-  white-space: nowrap;
-}
-/* differences: what went is crossed out, its sign and its word are red */
-#w-roznice:checked ~ .baza .u .w,
-#w-roznice:checked ~ .baza .u .n,
-#w-roznice:checked ~ .baza .u th {
-  color: var(--tusz-2);
-  text-decoration: line-through;
-}
-#w-roznice:checked ~ .baza .u .s,
-#w-roznice:checked ~ .baza .u .st {
-  color: var(--strata);
-}
-#w-roznice:checked ~ .baza .z :is(.st, ins) {
-  color: var(--tusz);
-  font-weight: 600;
-}
-/* before: no marks at all */
-#w-przed:checked ~ .baza del {
-  color: inherit;
-  text-decoration: none;
-}
-#w-przed:checked ~ .baza :is(ins, .s span, tr:not(.g) .st span),
-#w-po:checked ~ .baza :is(del, .s span, tr:not(.g) .st span) {
-  display: none;
-}
-/* after: her lines stay ruled and empty, so nothing jumps and the place can be compared */
-.baza .u span {
-  transition: opacity 0.35s;
-}
-#w-po:checked ~ .baza .u .w {
-  text-overflow: clip;
-}
-#w-po:checked ~ .baza .u span {
-  opacity: 0;
-  visibility: hidden;
-}
-#w-przed:not(:checked) ~ * .tylko-przed,
-#w-po:not(:checked) ~ * .tylko-po,
-#w-roznice:not(:checked) ~ * .tylko-roznice {
-  display: none;
-}
-.stan-dolny {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.2rem 1.4rem;
-  padding: 0.4rem 0.5rem;
-  background: var(--tlo);
-  border-bottom: 1px solid var(--linia);
-  color: var(--tusz-2);
-}
-/* the document the rows lead to */
-.kartka-mala {
-  display: grid;
-  gap: 0.55rem;
-  border: 1px solid #b9b5aa;
-  padding: 0.8rem 1rem 0.9rem;
-  color: #000;
-  font-size: 0.8125rem;
-  line-height: 1.45;
-  text-decoration: none;
-}
-.zdanie > .kartka-mala {
-  margin-top: 1.4rem;
-}
-.kartka-mala > span > b {
-  display: block;
-}
-.kartka-mala .wiecej {
-  color: var(--link);
-  text-decoration: underline;
-  text-underline-offset: 0.18em;
-}
-.kartka-mala:hover .wiecej {
-  text-decoration-thickness: 2px;
-}
-.stan-dolny b {
-  color: var(--tusz);
-}
-@media (prefers-reduced-motion: reduce) {
-  .baza .u span {
-    transition: none;
-  }
-}
-.t caption,
-.para caption {
+/* The home page: only what no other page has, and what it shares with the page for programmers. The shared part (colours, type, header,
+   buttons, tables, forms, footer) is wspolne.css and stands before this file. */
+.t caption {
   text-align: left;
   font-weight: 600;
   padding-bottom: 0.5rem;
 }
-.dowod {
-  font-size: 0.875rem;
-  color: var(--tusz-2);
-  scroll-margin-top: 5rem;
+/* the price: two numbers of one size, one under the other, and what they mean at the size of the text */
+#cena .stawka {
+  max-width: none;
+  border-top: 2px solid var(--tusz);
 }
-.dowod + h2 {
-  margin-top: 0.15rem;
-}
-/* the lines of the comparison, before beside after */
-.zapis {
-  max-width: 76rem;
-  table-layout: fixed;
-  font-size: 0.8125rem;
-  line-height: 1.45;
-}
-.zapis th:first-child {
-  width: 8.5rem;
-}
-.zapis thead th:last-child {
-  width: 40%;
-}
-.zapis tbody th span {
+.stawka span {
   display: block;
-  color: var(--tusz-2);
+  border-bottom: 1px solid var(--linia);
+  padding: 0.7rem 0 0.8rem;
 }
-.zapis td {
-  overflow-wrap: anywhere;
-  font-variant-numeric: tabular-nums;
-}
-.zapis .data {
+.stawka b {
+  font-size: 1.75rem;
+  line-height: 1.2;
   white-space: nowrap;
 }
-.zapis .usu {
-  color: var(--strata);
+.zapowiedz {
+  border-left: 4px solid var(--tusz-2);
+  padding-left: 1rem;
 }
-/* a command stays on one line, so that it can be read and copied */
-.polecenia td:first-child {
-  white-space: nowrap;
-}
-.pod {
-  margin-top: 0.8rem;
-  max-width: 44rem;
-}
-/* the way of a case, as in the panel: words, no progress bar */
-.droga {
-  list-style: none;
-  margin: 0 0 2.25rem;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-}
-.droga li {
-  border-top: 2px solid var(--tusz-2);
-  padding: 0.5rem 0.8rem 0 0;
-  color: var(--tusz-2);
-  font-size: 0.875rem;
-  line-height: 1.45;
-}
-.droga b {
-  display: block;
-  color: var(--tusz);
-}
-.droga .zle {
-  border-color: var(--strata);
-}
-.droga .zle b {
-  color: var(--strata);
-}
-.para {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 2rem 2.5rem;
-}
-.para .baza {
-  font-size: 0.8125rem;
-  line-height: 1.0625rem;
-}
-.para .baza caption {
-  font-size: 0.9375rem;
-  line-height: 1.4;
-  font-weight: 400;
-}
-/* the question to take along: the largest words below the first screen */
-.pytanie {
-  font-size: 2rem;
-  font-weight: 600;
-  line-height: 1.25;
-  letter-spacing: -0.01em;
-  margin-top: 2.75rem;
-  text-wrap: balance;
-}
-/* ---- the sheet of paper: black, one grey, the same letters as the printed protocol */
-@media (min-width: 68.01rem) and (min-height: 40rem) {
-  #protokol .zdanie {
-    position: sticky;
-    top: 2.5rem;
-    align-self: start;
-  }
-}
-.pasek {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0.3rem 1.5rem;
-  padding-bottom: 0.45rem;
-  border-bottom: 2px solid #000;
-}
-.pasek b {
-  border: 1px solid #000;
-  padding: 0 0.45rem;
-}
-#kartka-h {
-  font-size: 1.5rem;
-  line-height: 1.25;
-  margin: 0.9rem 0 0.7rem;
-}
-.meta {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0 1.4rem;
-  margin: 0;
-  border-top: 1px solid #888;
-}
-.meta div {
-  display: grid;
-  grid-template-columns: 5.5rem 1fr;
-  border-bottom: 1px solid #888;
-  padding: 0.3rem 0;
-}
-.meta dt,
-.kartka thead th,
-.stopka-kartki {
-  color: #444;
-}
-.meta dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.ramki {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1.4rem;
-  margin: 1.1rem 0;
-}
-.ramki section {
-  border: 1.5px solid #000;
-  padding: 0.7rem 1rem 0.85rem;
-}
-.ramki p {
-  font-size: 0.9375rem;
-}
-.kartka h4 {
-  font-size: 0.9375rem;
-  font-weight: 600;
-  margin: 0 0 0.25rem;
-}
-.ramki h4 {
-  font-size: 1.0625rem;
-}
-.kartka table {
-  width: 100%;
-  border-collapse: collapse;
-  margin-bottom: 1.1rem;
-}
-.kartka table th,
-.kartka table td {
-  text-align: left;
-  vertical-align: top;
-  font-weight: 400;
-  border-bottom: 1px solid #888;
-  padding: 0.3rem 0;
-}
-.kartka thead th {
-  border-top: 1px solid #888;
-  border-bottom-color: #000;
-}
-.kartka tbody th {
-  width: 38%;
-  padding-right: 1.2rem;
-}
-.kartka thead th:last-child {
-  width: 3.4rem;
-}
-.kartka .lit {
-  text-align: center;
-}
-.lit a {
-  display: inline-block;
-  min-width: 1.5rem;
-  min-height: 1.5rem;
-  font-weight: 600;
-}
-.cytat {
-  border-left: 2px solid #000;
-  padding-left: 0.8rem;
-}
-.kto {
-  margin-top: 1.1rem;
-  padding-top: 0.6rem;
-  border-top: 2px solid #000;
-}
-.stopka-kartki {
-  margin-top: 1rem;
-  font-size: 0.8125rem;
+#cena h3 {
+  font-size: var(--podtytul);
 }
 /* the portrait of the owner (config.js, founder.photo); without it the column holds only its words */
 .portret {
@@ -492,6 +41,11 @@
 }
 .osoba .portret {
   margin-bottom: 0.8rem;
+}
+/* who he is and what the university has to do with it: as plain as the rest, nothing in small print */
+#kto dt {
+  color: var(--tusz);
+  font-weight: 600;
 }
 .osoba p + p {
   margin-top: 0.3rem;
@@ -509,14 +63,14 @@
 }
 .faq-a {
   padding: 0 0 1.1rem 1.1rem;
-  max-width: 43rem;
+  max-width: var(--miara);
 }
 #h-dane {
   margin-top: 0.9rem;
 }
 /* three ways side by side: ours is marked by its ground only, the last row weighs the same in each */
 .bazy {
-  max-width: 48rem;
+  max-width: 54rem;
 }
 .sposoby {
   max-width: none;
@@ -530,7 +84,7 @@
 /* the one qualifier of the middle column, instead of a word in every cell */
 .sposoby thead small {
   display: block;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 400;
   color: var(--tusz-2);
 }
@@ -551,6 +105,9 @@
 .sposoby tbody th[scope='row'] {
   color: var(--tusz-2);
 }
+.sposoby tbody .my {
+  border-bottom-color: var(--linia);
+}
 .sposoby .wybor :is(th, td) {
   font-weight: 600;
   color: var(--tusz);
@@ -561,236 +118,12 @@
 .sposoby-telefon {
   display: none;
 }
-@media (min-width: 112rem) {
-  .arkusz,
-  .para .baza {
-    font-size: 0.9375rem;
-    line-height: 1.25rem;
-  }
-  .baza th,
-  .baza td {
-    height: 1.6875rem;
-  }
-  .baza col.k-t {
-    width: 14.6rem;
-  }
-  .baza col.k-n {
-    width: 3.2rem;
-  }
-  .baza col.k-st {
-    width: 14rem;
-  }
-  .baza .g .ile > span {
-    width: 13rem;
-  }
-}
-@media (max-width: 68rem) {
-  .pierwsza {
-    padding-block: 0 2.5rem;
-  }
-  .pierwsza .zdanie {
-    padding-top: 1.75rem;
-  }
-  .pierwsza .potem {
-    padding-top: 0;
-  }
-}
 @media (max-width: 47.5rem) {
-  .pytanie {
-    font-size: 1.625rem;
-    margin-top: 2rem;
-  }
-  .pierwsza {
-    row-gap: 1.25rem;
-  }
-  .pierwsza .zdanie:first-child {
-    padding-top: 1.1rem;
-  }
-  .pierwsza .przyciski {
-    margin-top: 1.1rem;
-  }
-  .zapis thead {
-    position: absolute;
-    clip-path: inset(50%);
-  }
-  .zapis :is(tbody, tr, th, td) {
-    display: block;
-    border: 0;
-    padding: 0;
-  }
-  .zapis th:first-child {
-    width: auto;
-    padding-top: 0.6rem;
-    font-weight: 600;
-  }
-  .zapis tbody th span {
-    display: inline;
-    font-weight: 400;
-    margin-left: 0.5rem;
-  }
-  .zapis tr {
-    border-bottom: 1px solid var(--linia-2);
-    padding: 0.35rem 0;
-  }
-  .zapis td + td:not(.usu)::before {
-    content: 'po: ';
-    color: var(--tusz-2);
-  }
-  .polecenia thead {
-    position: absolute;
-    clip-path: inset(50%);
-  }
-  .polecenia :is(tr, td) {
-    display: block;
-    border: 0;
-    padding: 0;
-  }
-  .polecenia tr {
-    border-bottom: 1px solid var(--linia-2);
-    padding: 0.5rem 0;
-  }
-  .polecenia td:first-child {
-    white-space: normal;
-  }
-  .polecenia code {
-    overflow-wrap: anywhere;
-  }
-  .baza .g th {
-    white-space: normal;
-  }
-  .para {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .droga {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .droga li {
-    border-top: 0;
-    border-left: 3px solid var(--tusz-2);
-    padding: 0.15rem 0 0.7rem 0.8rem;
-  }
-  .meta,
-  .ramki {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-  }
-  .ramki {
-    gap: 0.7rem;
-  }
-  .kartka thead {
-    position: absolute;
-    clip-path: inset(50%);
-  }
-  .kartka :is(table, tbody, tr, th, td) {
-    display: block;
-    width: auto;
-  }
-  .kartka tbody tr:first-child {
-    border-top: 1px solid #888;
-  }
-  .kartka tbody th {
-    width: auto;
-    border: 0;
-    padding: 0.4rem 0 0;
-    color: #444;
-  }
-  .kartka tbody td {
-    border: 0;
-    padding: 0 0 0.4rem;
-  }
-  .kartka tbody tr {
-    border-bottom: 1px solid #888;
-  }
-  .kartka tbody .lit {
-    text-align: left;
-    padding-bottom: 0.2rem;
-  }
-  .kartka .lit:empty {
-    display: none;
-  }
-  .kartka .lit a::before {
-    content: 'Dowód ';
-  }
   .portret {
     width: 100%;
   }
   .kartka #demoSubmit {
     width: 100%;
-  }
-  .widoki label {
-    min-height: 2.75rem;
-    flex: 1 1 auto;
-    justify-content: center;
-    padding: 0 0.5rem;
-  }
-  .widoki i {
-    display: none;
-  }
-  .widac {
-    float: none;
-    line-height: 1.75rem;
-  }
-  /* sign, table, content; the word of the state stands in the line of the person */
-  .baza col.k-n,
-  .baza col.k-st {
-    width: 0;
-  }
-  .baza col.k-t {
-    width: 7.6rem;
-  }
-  /* no room for both names: the Polish one is seen, both are read aloud */
-  .baza u {
-    position: absolute;
-    clip-path: inset(50%);
-  }
-  .baza th:has(u) {
-    color: inherit;
-  }
-  /* the number and the word of the state leave the picture, not the page: a screen reader still says them */
-  .baza tr:not(.g) > :is(.n, .st) {
-    padding: 0;
-  }
-  .baza tr:not(.g) > :is(.n, .st) > span,
-  .baza thead :is(.n, .n ~ .n) {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .baza .g .ile > span {
-    width: auto;
-    text-align: right;
-  }
-}
-@media screen and (max-width: 47.5rem) {
-  #w-cala {
-    display: block;
-  }
-  .rozwin {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 2.75rem;
-    border: 1px solid #b9b5aa;
-    border-radius: 3px;
-    margin: 0.5rem 0;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  #w-cala:focus-visible ~ .rozwin {
-    outline: 2px solid var(--link);
-    outline-offset: 2px;
-  }
-  #w-cala:checked ~ .rozwin .wiecej,
-  #w-cala:not(:checked) ~ .rozwin .mniej {
-    display: none;
-  }
-  /* a link that leads to a person opens her rows by itself */
-  #w-cala:not(:checked) ~ .baza #w-towary,
-  #w-cala:not(:checked) ~ .baza #w-bogdan tr:nth-child(n + 3),
-  #w-cala:not(:checked) ~ .baza #w-celina:not(:target) tr:nth-child(n + 3) {
-    display: none;
   }
 }
 @media screen and (max-width: 47.5rem) {
@@ -826,37 +159,911 @@
     color: var(--tusz);
   }
 }
+/* ---- chapters: 144 px between them, 96 inside */
+@media (min-width: 68.01rem) {
+  #samemu,
+  #wiecej,
+  #kto {
+    padding-bottom: 3rem;
+  }
+  #sposoby,
+  #kto,
+  .czesc:has(#faq) {
+    padding-top: 3rem;
+  }
+}
 @media print {
+  /* the closed part with the abilities is open on paper */
+  #mozliwosci::details-content {
+    content-visibility: visible;
+    height: auto;
+  }
   @page {
     size: A4;
     margin: 14mm 15mm;
   }
-  .widoki,
   #demo {
     display: none;
   }
-  /* the first sheet with all 26 rows stays on the first page */
-  .baza th,
-  .baza td {
-    height: 5mm;
-    padding-block: 0.3mm;
-  }
-  .pierwsza {
-    padding: 2mm 0 6mm;
-  }
-  .arkusz {
-    margin-top: 5mm;
-  }
-  .pierwsza .zdanie {
-    padding-top: 2mm;
-  }
-  #protokol,
+  #cena,
+  #sposoby,
   .czesc:has(#faq) {
     break-before: page;
   }
   tr,
-  .kv > *,
-  .ramki section {
+  .kv > * {
+    break-inside: avoid;
+  }
+}
+
+/* ---- the new top of the home page (28.12.2026): one offer in words, beside it a page of the example */
+.wejscie {
+  grid-template-columns: minmax(0, 34rem) minmax(0, 1fr);
+  align-items: start;
+  padding-top: 0;
+  padding-bottom: 0;
+  background: var(--tlo);
+  box-shadow: 0 0 0 100vmax var(--tlo);
+  clip-path: inset(0 -100vmax);
+  border-top: 0;
+}
+.wejscie .zdanie {
+  padding: 5rem 0 4rem;
+}
+.wejscie h1 {
+  font-size: 2.625rem;
+  line-height: 1.1;
+}
+.wejscie .lead {
+  margin-top: 1rem;
+  font-size: 1.25rem;
+  line-height: 1.55;
+}
+.wejscie .przyciski {
+  margin-top: 2rem;
+}
+/* the first block: one real fine (config.js, fine). The ground of the bar goes on, the number is the largest thing of the site, and
+   nothing else speaks: no red, no sign, no frame */
+.kara {
+  background: var(--grafit);
+  color: var(--tlo);
+  padding: 0.6rem var(--m) 1.5rem;
+}
+.kara .ile span {
+  display: block;
+  font-size: 1.25rem;
+}
+/* as large as the window lets it in one line; the test measures that the amount ends inside of it */
+.kara .ile b {
+  display: block;
+  /* the type has air of its own above the digits */
+  margin: -0.07em 0 0 -0.045em;
+  color: #fff;
+  font-size: min(9rem, calc((100vw - 2 * var(--m)) / 7.75));
+  line-height: 1.02;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.kara a {
+  color: #fff;
+}
+/* under the sum two halves: what the sum is made of, and one fine that a small firm can picture as its own */
+.dwie {
+  display: grid;
+  grid-template-columns: minmax(0, 34rem) minmax(0, 1fr);
+  gap: 1rem 4rem;
+  margin-top: 0.7rem;
+}
+.dwie p + p {
+  margin-top: 0.6rem;
+}
+.druga {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem 1.5rem;
+}
+.druga a {
+  order: -1;
+}
+.druga span {
+  max-width: 30rem;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+.druga b {
+  display: inline-block;
+  color: #fff;
+  font-size: 3.25rem;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+.skad {
+  margin-top: 0.4rem;
+}
+.skad summary {
+  width: fit-content;
+  padding: 0.35rem 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.skad p {
+  margin: 0.5rem 0 0;
+}
+@media (max-width: 60rem) {
+  /* 44 px high under a finger */
+  .skad summary {
+    padding: 0.7rem 0;
+  }
+  .dwie {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .druga {
+    display: block;
+  }
+  .druga b {
+    font-size: 2.25rem;
+  }
+}
+.kara + .wejscie .zdanie {
+  padding-top: 1.25rem;
+}
+.kara + .wejscie .plan {
+  margin-top: 2.1rem;
+}
+/* what is done, in five lines that are read in one glance beside the plan */
+.robimy {
+  margin: 0.6rem 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: krok;
+}
+.robimy li {
+  position: relative;
+  padding: 0.18rem 0 0.18rem 2rem;
+  font-size: 1.125rem;
+  line-height: 1.4;
+  counter-increment: krok;
+}
+.robimy li::before {
+  content: counter(krok);
+  position: absolute;
+  left: 0;
+  color: var(--strata);
+  font-weight: 600;
+}
+/* the way to such a fine, and beside each step what the firm holds after the trial */
+.droga {
+  align-self: start;
+  margin: 2.1rem 0 3rem;
+  padding: 1.6rem 2.25rem 1.4rem;
+  background: #fff;
+  border: 1px solid #b9b5a8;
+}
+.droga table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+.droga :is(th, td) {
+  width: 50%;
+  padding: 1rem 1.5rem 1rem 0;
+  border-bottom: 1px solid #d5d2c8;
+  vertical-align: top;
+  font-size: 1.125rem;
+  font-weight: 400;
+}
+.droga thead th {
+  padding-top: 0;
+  border-bottom: 2px solid var(--grafit);
+  font-weight: 600;
+}
+.droga .koniec th {
+  font-weight: 600;
+}
+.droga p {
+  margin-top: 1rem;
+}
+@media (max-width: 48rem) {
+  .droga {
+    margin: 1.5rem 0 2rem;
+    padding: 1rem 1rem 1rem;
+  }
+  .droga :is(th, td) {
+    padding: 0.7rem 0.75rem 0.7rem 0;
+    font-size: 1rem;
+  }
+}
+.wejscie .nie-chroni {
+  margin-top: 1rem;
+  font-size: 1.25rem;
+  line-height: 1.55;
+}
+.wejscie .warunek {
+  margin-top: 1rem;
+}
+/* the paper of the example: three rows of its plan, as large as the text of the page */
+.plan {
+  margin: 4.75rem 0 4rem;
+  justify-self: end;
+  width: min(100%, 47rem);
+}
+.papier {
+  background: #fff;
+  border: 1px solid #b9b5aa;
+  padding: 1.9rem 2.25rem 2.25rem;
+}
+.papier .glowa {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem 1rem;
+  padding-bottom: 0.8rem;
+  border-bottom: 2px solid var(--tusz);
+}
+.papier .marka {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--tusz);
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.papier .marka svg {
+  display: block;
+  width: auto;
+  height: 2.1rem;
+}
+.papier .znacznik {
+  border: 1px solid var(--strata);
+  padding: 0.05rem 0.5rem;
+  color: var(--strata);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.papier .tytul {
+  margin: 1.2rem 0 0.9rem;
+  font-size: 1.625rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.papier table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.papier :is(th, td) {
+  text-align: left;
+  vertical-align: top;
+  font-weight: 400;
+  border-bottom: 1px solid var(--linia);
+  padding: 0.7rem 1rem 0.7rem 0;
+}
+.papier :is(th, td):last-child {
+  padding-right: 0;
+}
+.papier thead th {
+  color: var(--tusz-2);
+  font-size: 0.875rem;
+  padding-block: 0 0.35rem;
+  border-bottom-color: var(--tusz);
+}
+.papier tbody th {
+  font-weight: 600;
+}
+.plan figcaption {
+  margin-top: 0.8rem;
+  color: var(--tusz-2);
+}
+/* a part over the whole width: heading, steps, then the two pictures of numbers */
+.pelna {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pelna .zdanie {
+  max-width: 46rem;
+}
+.szara {
+  box-shadow: 0 0 0 100vmax var(--tlo);
+  clip-path: inset(0 -100vmax);
+}
+/* two wide parts of the program and one narrow moment of a person between them */
+.samo {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 3fr) minmax(0, 5fr);
+  gap: 3px;
+}
+.samo > li {
+  padding: 1.4rem 1.6rem 1.6rem;
+}
+.samo .maszyna {
+  background: var(--grafit);
+  color: #fff;
+}
+.samo .maszyna .kto-robi {
+  background: var(--piasek);
+  color: var(--tusz);
+}
+.samo .czlowiek {
+  background: var(--papier);
+}
+.samo h3 {
+  margin: 0.9rem 0 0.2rem;
+  font-size: 1.5rem;
+}
+.samo .ile-trwa {
+  font-size: 2.25rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.samo ul {
+  margin: 0.7rem 0 0;
+  padding-left: 1.1rem;
+}
+.samo ul li + li {
+  margin-top: 0.3rem;
+}
+.kto-robi {
+  display: inline-block;
+  padding: 0.1rem 0.6rem;
+  border: 1px solid var(--pole);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.maszyna {
+  background: var(--piasek);
+}
+/* what is free and what is paid: four steps, the one that can be had first is the dark one */
+.stopnie {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3px;
+}
+.stopnie > li {
+  padding: 1.2rem 1.25rem 1.4rem;
+  background: var(--tlo);
+}
+.stopnie h3 {
+  margin: 0.9rem 0 0.3rem;
+  font-size: 1.375rem;
+}
+.stopnie .kto-robi {
+  color: var(--tusz);
+}
+.stopnie .kto-robi:not(.maszyna) {
+  background: var(--papier);
+}
+.stopnie .teraz {
+  background: var(--grafit);
+  color: #fff;
+}
+.stopnie .teraz a {
+  color: #fff;
+}
+.stopnie .kwota {
+  margin-top: 0.1rem;
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.stopnie small {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.9375rem;
+  font-weight: 400;
+  line-height: 1.45;
+}
+.stopnie .nad {
+  margin: 0 0 0.1rem;
+}
+.stopnie ul {
+  margin: 1rem 0 0;
+  padding-left: 1.1rem;
+}
+.stopnie ul li {
+  padding: 0;
+  background: none;
+}
+.stopnie ul li + li {
+  margin-top: 0.45rem;
+}
+.stopnie ul + p {
+  margin-top: 1rem;
+}
+.pod-stopniami {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1rem 3rem;
+  align-items: start;
+}
+.pod-stopniami p {
+  margin: 0;
+}
+@media (max-width: 68rem) {
+  .stopnie {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 48rem) {
+  .pod-stopniami {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stopnie {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* the same person in the same database, without the program and with it: thirteen squares are her thirteen rows */
+.roznica {
+  padding: 1.6rem 1.75rem 1.5rem;
+  background: var(--papier);
+  border: 1px solid #b9b5a8;
+}
+.roznica h3 {
+  font-size: 1.375rem;
+}
+.roznica > p {
+  margin-top: 0.3rem;
+}
+.roznica table {
+  width: 100%;
+  margin: 1.2rem 0 1rem;
+  border-collapse: collapse;
+  table-layout: fixed;
+  text-align: left;
+}
+.roznica :is(th, td) {
+  padding: 1rem 1.5rem 1.1rem 0;
+  border-bottom: 1px solid var(--linia);
+  vertical-align: top;
+  font-weight: 400;
+}
+.roznica thead :is(th, td) {
+  padding-block: 0 0.6rem;
+  border-bottom: 2px solid var(--grafit);
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+.roznica thead td {
+  width: 26%;
+}
+.roznica tbody th {
+  font-size: 1.125rem;
+}
+.roznica small {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.9375rem;
+  color: var(--tusz-2);
+}
+.roznica td b {
+  display: block;
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.roznica td p {
+  margin-top: 0.5rem;
+  max-width: 28rem;
+}
+.roznica svg {
+  display: block;
+  width: 100%;
+  max-width: 19.25rem;
+  margin-top: 0.5rem;
+  fill: var(--grafit);
+}
+.roznica .brak {
+  fill: var(--papier);
+  stroke: var(--strata);
+  stroke-width: 2;
+}
+#kiedy h3 {
+  font-size: var(--podtytul);
+}
+#kiedy h3 ~ p {
+  margin-top: 0.6rem;
+}
+.pod h3 {
+  margin-bottom: 0.5rem;
+  font-size: var(--podtytul);
+}
+/* who may ask, and what the trial leaves out: under the four pages of the example */
+.pod {
+  grid-column: 2;
+  max-width: 60rem;
+}
+/* the order: the payment is the last */
+.kolejno {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 3px;
+  max-width: 60rem;
+}
+.kolejno li {
+  padding: 0.8rem 0.9rem;
+  background: var(--papier);
+  border-top: 3px solid var(--pole);
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+.kolejno .koniec {
+  background: var(--grafit);
+  border-color: var(--grafit);
+  color: #fff;
+}
+.kolejno small {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+@media (max-width: 68rem) {
+  .pod {
+    grid-column: auto;
+  }
+}
+@media (max-width: 48rem) {
+  .samo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .samo > li {
+    padding: 1.1rem 1rem 1.3rem;
+  }
+  /* on a phone each question is a heading with two answers under their names */
+  .roznica {
+    padding: 1.1rem 1rem 1.2rem;
+  }
+  .roznica thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .roznica :is(table, tbody, tr, th, td) {
+    display: block;
+    width: auto;
+  }
+  .roznica tbody :is(th, td) {
+    padding: 0.7rem 0 0;
+    border: 0;
+  }
+  .roznica tbody tr {
+    padding: 0.4rem 0 1.1rem;
+    border-top: 2px solid var(--grafit);
+  }
+  .roznica tbody th {
+    font-weight: 600;
+  }
+  .roznica td::before {
+    content: attr(data-e);
+    color: var(--tusz-2);
+  }
+  .kolejno {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kolejno li {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1rem;
+    border-top-width: 1px;
+  }
+}
+.kolumny {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2.5rem 3rem;
+}
+.kolumny.trzy {
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2.5rem;
+}
+.kolumny > * {
+  border-top: 2px solid var(--tusz);
+  padding-top: 0.9rem;
+}
+.kolumny h3 {
+  font-size: var(--podtytul);
+  margin-bottom: 0.4rem;
+}
+.calosc {
+  grid-column: 1 / -1;
+  max-width: 46rem;
+}
+.kolumny p + p {
+  margin-top: 0.8rem;
+}
+/* three answers that only a deletion on the copy can give, and beside them what is in the price */
+.linia {
+  display: block;
+}
+.dowod {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 2rem 3.5rem;
+  align-items: start;
+}
+.skad-liczby {
+  margin-top: 1rem;
+  font-size: 0.9375rem;
+}
+.dowod h3 {
+  margin: 0 0 0.6rem;
+  font-size: 1.375rem;
+}
+.dzis {
+  max-width: none;
+  table-layout: fixed;
+}
+.dzis :is(th, td) {
+  padding-block: 0.8rem;
+  font-size: 1rem;
+  vertical-align: top;
+}
+.dzis thead :is(th, td) {
+  border-top: 0;
+  border-bottom: 2px solid var(--grafit);
+  color: var(--tusz);
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+.dzis tbody th {
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+.dzis tbody :is(th, td) {
+  padding-block: 1.3rem;
+}
+.dzis tbody b {
+  display: block;
+  margin-bottom: 0.2rem;
+  font-size: 1.375rem;
+  line-height: 1.25;
+}
+.za-ile {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 1rem 2rem;
+  align-items: center;
+  margin-top: 1.8rem;
+  padding: 1.3rem 1.5rem 1.4rem;
+  background: var(--grafit);
+  color: #fff;
+}
+.za-ile .kwota {
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.za-ile .kto-robi {
+  background: var(--papier);
+  color: var(--tusz);
+}
+.za-ile .kwota {
+  margin-top: 0.5rem;
+}
+.za-ile small {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.9375rem;
+  font-weight: 400;
+}
+.za-ile a {
+  color: #fff;
+}
+.w-cenie {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+.w-cenie li + li {
+  margin-top: 0.6rem;
+}
+.nie {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+.nie li + li {
+  margin-top: 0.5rem;
+}
+@media (max-width: 68rem) {
+  .wejscie {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .wejscie .zdanie {
+    padding: 2.5rem 0 2rem;
+    max-width: 40rem;
+  }
+  .plan {
+    margin: 0 0 2.5rem;
+    justify-self: start;
+  }
+  .kolumny.trzy {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.75rem;
+  }
+}
+@media (max-width: 47.5rem) {
+  .kara {
+    padding: 1.2rem var(--m) 1.4rem;
+  }
+  .kara p + p {
+    margin-top: 0.6rem;
+  }
+  .kara .ile span {
+    font-size: 1.125rem;
+  }
+  .wejscie .zdanie,
+  .kara + .wejscie .zdanie {
+    padding: 1.4rem 0 1.6rem;
+  }
+  .kara + .wejscie .plan {
+    margin-top: 0;
+  }
+  .wejscie h1 {
+    font-size: 1.75rem;
+    line-height: 1.14;
+  }
+  .wejscie .nie-chroni {
+    font-size: 1.125rem;
+    line-height: 1.5;
+  }
+  .wejscie .lead {
+    margin-top: 0.9rem;
+    font-size: 1.125rem;
+    line-height: 1.5;
+  }
+  .wejscie .przyciski {
+    margin-top: 1.25rem;
+  }
+  .wejscie .przyciski {
+    flex-wrap: nowrap;
+  }
+  .wejscie .przycisk {
+    flex: 1 1 auto;
+    padding-inline: 0.75rem;
+  }
+  /* on a phone a row of the plan is what, its decision, then the reason and the person */
+  .papier {
+    padding: 1.1rem 0.9rem 0.4rem;
+  }
+  .papier .marka {
+    font-size: 1.0625rem;
+  }
+  .papier .marka svg {
+    height: 1.7rem;
+  }
+  .papier .tytul {
+    margin: 0.9rem 0 0.6rem;
+    font-size: 1.3125rem;
+  }
+  .papier thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .papier :is(table, tbody, th, td) {
+    display: block;
+  }
+  .papier tbody :is(th, td) {
+    border: 0;
+    padding: 0;
+  }
+  .papier tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 7rem) minmax(0, 1fr);
+    column-gap: 0.75rem;
+    border-top: 1px solid var(--linia);
+    padding: 0.55rem 0 0.65rem;
+  }
+  .papier tbody td:nth-child(n + 3) {
+    grid-column: 2;
+    color: var(--tusz-2);
+    font-size: 0.9375rem;
+  }
+  .kolumny {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.75rem;
+  }
+  .dowod,
+  .za-ile {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* on a phone each question is a heading with its two answers under their names: three columns broke the longest word */
+  .dzis thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .dzis :is(tbody, tr, th, td) {
+    display: block;
+    width: auto;
+  }
+  .dzis tbody :is(th, td) {
+    padding: 0.5rem 0 0;
+    border: 0;
+  }
+  .dzis tbody tr {
+    padding: 0.6rem 0 1rem;
+    border-top: 2px solid var(--grafit);
+  }
+  .dzis td::before {
+    content: attr(data-e);
+    display: block;
+    color: var(--tusz-2);
+    font-size: 0.9375rem;
+  }
+}
+/* text enlarged to 150 or 200 % on a phone: a window of 180 to 300 px, where three columns have no room */
+@media (max-width: 19rem) {
+  .bazy thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .bazy,
+  .bazy :is(tbody, tr, th, td) {
+    display: block;
+    width: auto;
+  }
+  .bazy tbody :is(th, td) {
+    border: 0;
+    padding: 0;
+  }
+  .bazy tbody tr {
+    border-bottom: 1px solid var(--linia);
+    padding: 0.5rem 0;
+  }
+  .bazy td::before {
+    content: attr(data-e) ': ';
+    color: var(--tusz-2);
+  }
+  .papier tbody tr {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .papier tbody td:nth-child(n) {
+    grid-column: 1;
+  }
+  main {
+    overflow-wrap: anywhere;
+  }
+}
+@media print {
+  /* the first block in ink on paper, not as a dark field */
+  .kara,
+  .kara :is(a, .ile b) {
+    background: none;
+    color: #000;
+  }
+  .kara {
+    padding: 4mm 0;
+    border-bottom: 1px solid var(--pole);
+  }
+  .kara .ile b {
+    font-size: 60pt;
+  }
+  .wejscie .zdanie {
+    padding: 2mm 0 5mm;
+  }
+  .plan {
+    margin: 0;
+    width: 100%;
+  }
+  .kolumny {
+    margin-top: 3mm;
+  }
+  .kolumny.trzy {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6mm;
+  }
+  /* a heading is not left alone at the foot of a page */
+  .samo > li,
+  .roznica tr {
     break-inside: avoid;
   }
 }
