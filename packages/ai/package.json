@@ -1,7 +1,7 @@
 {
   "name": "@stonekeep/ai",
-  "version": "0.9.0",
-  "description": "Stonekeep AI setup assistant with a pre-send privacy guardrail.",
+  "version": "0.10.0",
+  "description": "Drafts the Stonekeep settings from names of tables and columns. A guardrail checks every prompt before it is sent.",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -12,29 +12,47 @@
       "import": "./dist/index.js"
     }
   },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/stonekeep-pl/stonekeep.git",
+    "directory": "packages/ai"
+  },
+  "homepage": "https://stonekeep.pl/",
+  "bugs": "https://github.com/stonekeep-pl/stonekeep/issues",
   "files": [
     "dist",
+    "!dist/**/*.map",
     "eval"
   ],
   "engines": {
-    "node": ">=20"
+    "node": "^20.19.0 || ^22.13.0 || >=24.0.0"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "eval": "node dist/eval-cli.js"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.6.0",
     "@stonekeep/core": "workspace:*",
-    "yaml": "^2.9.1",
-    "zod": "^3.25.76"
+    "yaml": "2.9.1",
+    "zod": "3.25.76"
+  },
+  "peerDependencies": {
+    "@anthropic-ai/sdk": "^1.6.0"
+  },
+  "peerDependenciesMeta": {
+    "@anthropic-ai/sdk": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@anthropic-ai/sdk": "^1.6.0"
   },
   "keywords": [
     "gdpr",
     "rodo",
-    "privacy",
-    "compliance",
-    "poland"
+    "pii",
+    "personal-data",
+    "privacy"
   ],
   "publishConfig": {
     "access": "public"

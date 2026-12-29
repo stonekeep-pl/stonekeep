@@ -1,0 +1,47 @@
+// migrate-mongo
+module.exports = {
+  async up(db) {
+    await db.createCollection('klienci', {
+      validator: {
+        $jsonSchema: {
+          bsonType: 'object',
+          required: ['email'],
+          properties: {
+            imie: { bsonType: 'string' },
+            nazwisko: { bsonType: 'string', description: 'nazwisko klienta' },
+            email: { bsonType: 'string' },
+            telefon: { bsonType: 'string' },
+            nip: { bsonType: ['string', 'null'] },
+            adresy: {
+              bsonType: 'array',
+              items: {
+                bsonType: 'object',
+                properties: {
+                  ulica: { bsonType: 'string' },
+                  miasto: { bsonType: 'string' },
+                  domyslny: { bsonType: 'bool' },
+                },
+              },
+            },
+            zgody: {
+              bsonType: 'object',
+              properties: {
+                marketing: { bsonType: 'bool' },
+                kiedy: { bsonType: 'date' },
+              },
+            },
+            punkty: { bsonType: 'int' },
+          },
+        },
+      },
+    });
+    await db.command({
+      collMod: 'klienci',
+      validator: { $jsonSchema: { bsonType: 'object', properties: { dataUrodzenia: { bsonType: 'date' } } } },
+    });
+    await db.createCollection('koszyki');
+  },
+  async down(db) {
+    await db.collection('klienci').drop();
+  },
+};

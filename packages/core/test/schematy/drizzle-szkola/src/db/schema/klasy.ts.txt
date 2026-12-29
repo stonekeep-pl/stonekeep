@@ -1,0 +1,17 @@
+import { integer, pgTable, serial, varchar } from 'drizzle-orm/pg-core';
+
+export const nauczyciele = pgTable('nauczyciele', {
+  id: serial('id').primaryKey(),
+  imie: varchar('imie', { length: 80 }).notNull(),
+  nazwisko: varchar('nazwisko', { length: 120 }).notNull(),
+  emailSluzbowy: varchar('email_sluzbowy', { length: 180 }),
+  nip: varchar('nip', { length: 10 }),
+  numerKonta: varchar('numer_konta', { length: 26 }),
+});
+
+export const klasy = pgTable('klasy', {
+  id: serial('id').primaryKey(),
+  nazwa: varchar('nazwa', { length: 10 }).notNull(),
+  rokSzkolny: integer('rok_szkolny').notNull(),
+  wychowawcaId: integer('wychowawca_id').references(() => nauczyciele.id),
+});

@@ -12,8 +12,11 @@ import {
   type PgHarness,
 } from '../../core/test/integration/harness.js';
 import { FakeAuth0, FakeStripe } from '../../connectors/test/fakes.js';
-import { main, type Io } from '../src/index.js';
+import type { Io } from '../src/index.js';
+import { main } from './agreed.js';
+import { needsPlan, planned } from './planned.js';
 import { EXIT_PARTIAL } from '../src/engine-commands.js';
+import { notCarriedOut } from './carried-out.js';
 
 const server = setupServer();
 const dir = mkdtempSync(join(tmpdir(), 'stonekeep-saas-cli-'));
@@ -54,7 +57,8 @@ beforeEach(async () => {
   server.resetHandlers(...stripe.handlers(), ...auth0.handlers());
 });
 
-async function run(argv: string[]) {
+async function run(argv: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
+  if (needsPlan(argv)) return run(await planned(argv, run));
   let stdout = '';
   let stderr = '';
   const io: Io = {
@@ -69,6 +73,7 @@ async function run(argv: string[]) {
     },
   };
   const code = await main([...argv, '--connector', yamlPath], io);
+  expect(notCarriedOut(argv, code, stdout)).toBeUndefined();
   return { code, stdout, stderr };
 }
 
@@ -76,9 +81,9 @@ describe('stonekeep delete with SaaS connectors', () => {
   it('runs Postgres, Stripe and Auth0 together and prints one report', async () => {
     const { code, stdout } = await run(['delete', '--subject', '1', '--apply']);
     expect(code).toBe(0);
-    expect(stdout).toMatch(/^COMPLETED {2}delete across 3 connectors/);
-    expect(stdout).toMatch(/\[stripe\] succeeded[\s\S]*retain\s+invoice\s+3\s/);
-    expect(stdout).toMatch(/\[auth0\] succeeded[\s\S]*delete\s+user\s+1/);
+    expect(stdout).toMatch(/^ZAKOŃCZONO {2}usuwanie, 3 systemy /);
+    expect(stdout).toMatch(/\[stripe\] gotowe[\s\S]*retain\s+invoice\s+3\s/);
+    expect(stdout).toMatch(/\[auth0\] gotowe[\s\S]*delete\s+user\s+1/);
     expect(findPii(stdout)).toEqual([]);
     expect(stdout).not.toContain(stripe.validKey);
   });
@@ -87,18 +92,23 @@ describe('stonekeep delete with SaaS connectors', () => {
     stripe.fail('POST /v1/customers/', 500, 99);
     const first = await run(['delete', '--subject', '1', '--apply']);
     expect(first.code).toBe(EXIT_PARTIAL);
-    expect(first.stdout).toMatch(/^PARTIAL FAILURE/);
-    expect(first.stdout).toContain('hint: Re-run to retry stripe');
+    expect(first.stdout).toMatch(/^CZĘŚCIOWY BŁĄD/);
+    expect(first.stdout).toContain('wskazówka: Uruchom ponownie, żeby powtórzyć: stripe');
+    const code = /--finish-earlier-erasure (\S+)/.exec(first.stdout)?.[1] ?? '';
 
     stripe.clearFaults();
-    const retry = await run([
+    const again = [
       'delete',
       '--subject',
       '1',
       '--apply',
       '--saas-identity',
       'stripe.customerId=cus_Alice00000001',
-    ]);
+    ];
+    // Nobody has this key any more. Without the code of the first run no provider is called.
+    expect((await run(again)).code).toBe(5);
+    expect(stripe.customers.get('cus_Alice00000001')?.email).not.toBeNull();
+    const retry = await run([...again, '--finish-earlier-erasure', code]);
     expect(retry.code).toBe(0);
     expect(stripe.customers.get('cus_Alice00000001')?.email).toBeNull();
     expect(retry.stdout).not.toContain('cus_Alice00000001');
@@ -107,6 +117,16 @@ describe('stonekeep delete with SaaS connectors', () => {
   it('rejects malformed --saas-identity values', async () => {
     const r = await run(['delete', '--subject', '1', '--saas-identity', 'stripe=cus_1']);
     expect(r.code).toBe(2);
-    expect(r.stderr).toMatch(/--saas-identity must look like/);
+    expect(r.stderr).toMatch(/--saas-identity ma postać <usługa>\.<pole>=<wartość>/);
+  });
+
+  it('--saas-identity-env never repeats a value typed by mistake', async () => {
+    for (const typed of ['cus-typed/value', 'cus_not_a_variable']) {
+      const id = `stripe.customerId=${typed}`;
+      const r = await run(['delete', '--subject', '1', '--saas-identity-env', id]);
+      expect(r.code).toBe(2);
+      expect(r.stderr).toContain('--saas-identity-env');
+      expect(r.stdout + r.stderr).not.toContain(typed);
+    }
   });
 });

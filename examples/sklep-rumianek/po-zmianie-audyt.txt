@@ -1,0 +1,47 @@
+Audyt ochrony danych: stan na 2027-03-20
+  do ponownego przejrzenia (zakończenie: właściciel sklepu, 2026-12-27)
+
+Do ponownego przejrzenia po zmianie w projekcie (13):
+  ! dane-szczegolne: spełnione (IOD, 2026-12-22)
+      Pola z danymi szczególnych kategorii: doszło „zlecenia_nfz.stopien_niepelnosprawnosci: Dane dotyczące zdrowia (art. 9 RODO); czynność zlecenia-nfz, wyjątek z art. 9 ust. 2 w rejestrze: art. 9 ust. 2 lit. h RODO (opieka zdrowotna lub socjalna)”
+  ! minimalizacja: spełnione (IOD, 2026-12-22)
+      Pola z danymi osobowymi: doszło „zlecenia_nfz.numer_rachunku_bankowego: Dane finansowe (rachunek bankowy, karta, dochody)”, „zlecenia_nfz.stopien_niepelnosprawnosci: Dane dotyczące zdrowia (art. 9 RODO)”
+  ! polityki: spełnione (IOD, 2026-12-27)
+      Kategorie danych w czynnościach: doszło „zlecenia-nfz: Dane finansowe (rachunek bankowy, karta, dochody)”
+  ! srodki-bezpieczenstwa: spełnione (IOD, 2026-12-22)
+      Kategorie danych w czynnościach: doszło „zlecenia-nfz: Dane finansowe (rachunek bankowy, karta, dochody)”
+  ! dane-produkcyjne-w-testach: spełnione (IOD, 2026-12-22)
+      Pola z danymi osobowymi: doszło „zlecenia_nfz.numer_rachunku_bankowego: Dane finansowe (rachunek bankowy, karta, dochody)”, „zlecenia_nfz.stopien_niepelnosprawnosci: Dane dotyczące zdrowia (art. 9 RODO)”
+  ! zawiadomienie-osob: spełnione (IOD, 2026-12-22)
+      Kategorie danych w czynnościach: doszło „zlecenia-nfz: Dane finansowe (rachunek bankowy, karta, dochody)”
+  ! dpia-potrzeba: spełnione (IOD, 2026-12-22)
+      Oceny skutków dla ochrony danych: doszło „zlecenia-nfz: ocena do ponownego przejrzenia”
+      Oceny skutków dla ochrony danych: nie ma już „zlecenia-nfz: ocena zakończona”
+      Pola z danymi szczególnych kategorii: doszło „zlecenia_nfz.stopien_niepelnosprawnosci: Dane dotyczące zdrowia (art. 9 RODO); czynność zlecenia-nfz, wyjątek z art. 9 ust. 2 w rejestrze: art. 9 ust. 2 lit. h RODO (opieka zdrowotna lub socjalna)”
+  ! dpia-wykonanie: spełnione (IOD, 2026-12-22)
+      Oceny skutków dla ochrony danych: doszło „zlecenia-nfz: ocena do ponownego przejrzenia”
+      Oceny skutków dla ochrony danych: nie ma już „zlecenia-nfz: ocena zakończona”
+  ! konsultacje-uprzednie: nie dotyczy (właściciel sklepu, 2026-12-22)
+      Oceny skutków dla ochrony danych: doszło „zlecenia-nfz: ocena do ponownego przejrzenia”
+      Oceny skutków dla ochrony danych: nie ma już „zlecenia-nfz: ocena zakończona”
+  ! iod-wyznaczenie: spełnione (właściciel sklepu, 2026-12-22)
+      Pola z danymi szczególnych kategorii: doszło „zlecenia_nfz.stopien_niepelnosprawnosci: Dane dotyczące zdrowia (art. 9 RODO); czynność zlecenia-nfz, wyjątek z art. 9 ust. 2 w rejestrze: art. 9 ust. 2 lit. h RODO (opieka zdrowotna lub socjalna)”
+  ! faza-projektowania: spełnione (IOD, 2026-12-22)
+      Pola z danymi osobowymi: doszło „zlecenia_nfz.numer_rachunku_bankowego: Dane finansowe (rachunek bankowy, karta, dochody)”, „zlecenia_nfz.stopien_niepelnosprawnosci: Dane dotyczące zdrowia (art. 9 RODO)”
+  ! domyslna-ochrona: spełnione (IOD, 2026-12-22)
+      Pola z danymi osobowymi: doszło „zlecenia_nfz.numer_rachunku_bankowego: Dane finansowe (rachunek bankowy, karta, dochody)”, „zlecenia_nfz.stopien_niepelnosprawnosci: Dane dotyczące zdrowia (art. 9 RODO)”
+  ! dane-kandydatow-i-pracownikow: spełnione (właściciel sklepu, 2026-12-22)
+      Kategorie danych w czynnościach: doszło „zlecenia-nfz: Dane finansowe (rachunek bankowy, karta, dochody)”
+  Co dalej: nowa ocena (stonekeep audyt ocen <punkt> …) albo, jeśli odpowiedź nadal jest prawdziwa: stonekeep audyt potwierdz <punkt> --role <rola>
+
+Działania naprawcze po terminie (1):
+  ! umowy-powierzenia-1 (duża): termin 2027-03-15, odpowiada właściciel sklepu. Zawrzeć umowę powierzenia z dostawcą hostingu i dopisać go do rejestru czynności.
+  Co dalej: stonekeep audyt wykonano <ustalenie> --dowod "…" --role <rola>   albo   stonekeep audyt termin <ustalenie> <data> --reason "…" --role <rola>
+
+Działania naprawcze w toku (1): zgoda-1 do 2027-06-30 (średnia; programista)
+uwaga: dpia-wykonanie: fakt wbrew odpowiedzi: wynik „spełnione”, a fakty z projektu (oceny skutków dla ochrony danych) pokazują: „zlecenia-nfz: ocena do ponownego przejrzenia”
+Nie sprawdzono (brak pliku, to nie znaczy „nic nie znaleziono”): możliwe drogi danych w kodzie; rejestr podmiotu przetwarzającego; dane wysyłane z kodu do usług sztucznej inteligencji; reguły przechowywania
+Bez zmian, nadal aktualne: 46 odpowiedzi.
+Następny audyt: do 2027-12-22
+
+Wynik: coś wymaga ponownego przejrzenia albo minął termin. Kod 1.

@@ -105,7 +105,17 @@ export const RODO_FACTS = {
   maxFinePercent: 4,
   /** Art. 30(5): exemption threshold (rarely applicable in practice). */
   ropaExemptionEmployees: 250,
+  /**
+   * Adopted change of Art. 30(5), procedure 2025/0130(COD), text PE-CONS 49/26 (art. 1(2), art. 8), read
+   * on 2026-12-16: signed that day, not yet in the Official Journal. In force on the 20th day after
+   * publication. Below 1000 people the record is then kept only for processing likely to result in a high
+   * risk (Art. 35) and where Art. 37(1)(b) or (c) requires a DPO. After publication: enter the date here
+   * and make it the rule in advice.ts.
+   */
+  ropaExemptionEmployeesAdopted: 1000,
   /** Art. 10 of the Polish Act of 10 May 2018: notify UODO of a DPO within 14 days. */
   dpoNotifyDays: 14,
-  uodoAddress: 'Prezes Urzędu Ochrony Danych Osobowych, ul. Stawki 2, 00-193 Warszawa',
+  /** From https://uodo.gov.pl (contact details), read on 2026-12-15. */
+  uodoAddress:
+    'Prezes Urzędu Ochrony Danych Osobowych, ul. Stanisława Moniuszki 1A, 00-014 Warszawa',
 } as const;

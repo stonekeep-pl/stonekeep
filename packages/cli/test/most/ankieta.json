@@ -1,0 +1,29 @@
+{
+  "kind": "stonekeep-most",
+  "version": 1,
+  "direction": "do-panelu",
+  "type": "ankieta",
+  "project": "sklep-wisla",
+  "createdAt": "2026-12-20T09:00:00Z",
+  "tool": {
+    "name": "@stonekeep/cli",
+    "version": "0.10.0"
+  },
+  "files": [
+    {
+      "path": "MANIFEST.json",
+      "sha256": "1b8380f415ced16fa2142abdfe934c6716c2f428d657063a259130108c6da2f9",
+      "text": "{\n  \"kind\": \"stonekeep-ankieta-pakiet\",\n  \"version\": 1,\n  \"generatedAt\": \"2026-12-17\",\n  \"stonekeepVersion\": \"0.9.0\",\n  \"title\": \"Ankieta bezpieczeństwa dostawcy\",\n  \"customer\": \"Hurtownia Bałtyk Sp. z o.o. (przykład)\",\n  \"questions\": 20,\n  \"counts\": {\n    \"potwierdzone\": 3,\n    \"częściowo\": 2,\n    \"brak dowodu\": 9,\n    \"wymaga przeglądu\": 6\n  },\n  \"files\": [\n    {\n      \"path\": \"PODSUMOWANIE.md\",\n      \"bytes\": 19878,\n      \"sha256\": \"996eedd3bdc35494bdc6b1aa5a7f04c277220c013d4e7a252e0587b178e64b87\"\n    },\n    {\n      \"path\": \"ankieta.csv\",\n      \"bytes\": 8817,\n      \"sha256\": \"e4fdc4c2a0e4af776774c1adb4e9588e6aae3808664ff5ca937ca36b7cedb0ec\"\n    },\n    {\n      \"path\": \"ankieta.xlsx\",\n      \"bytes\": 9068,\n      \"sha256\": \"468983f45475e4817da4a6e27fc0fa1717ce2104c3afb8de744c0ca5ff8d1f73\"\n    },\n    {\n      \"path\": \"dowody.csv\",\n      \"bytes\": 3894,\n      \"sha256\": \"2de2442b6187f2de874863df38b75023140f603c22c4e1fd4237af6e40951aed\"\n    },\n    {\n      \"path\": \"dowody/E-004-reguly.yaml\",\n      \"bytes\": 2542,\n      \"sha256\": \"be9e691149525e4248f2d643e97d487c7025feeb39391a7b46b28638529c33d0\"\n    },\n    {\n      \"path\": \"dowody/E-006-procedura-kopii-zapasowych.md\",\n      \"bytes\": 488,\n      \"sha256\": \"dd4a66c5d60d7c7494d414961d1f5f552c6b1ab7c4f03fb551e1d4e19935f6a6\"\n    },\n    {\n      \"path\": \"dowody/E-007-protokol-odtworzenia-z-kopii.md\",\n      \"bytes\": 470,\n      \"sha256\": \"3fe30bd01dea50a9cc50039e27679bd3edd4faabfcac65712b7b3fdf572a5e45\"\n    },\n    {\n      \"path\": \"dowody/E-008-stonekeep-datamap.json\",\n      \"bytes\": 2630,\n      \"sha256\": \"6814655160c422055859c5577035f829bbe2eb8634381adacf0b1e34b295cdf6\"\n    },\n    {\n      \"path\": \"dowody/E-010-stonekeep.policy.yaml\",\n      \"bytes\": 1198,\n      \"sha256\": \"9c0032a19e3c286291c25275f2d4c3d6c1f891397dc1ff7a459c2642f8094ed1\"\n    }\n  ]\n}\n"
+    },
+    {
+      "path": "podpis-manifest.json",
+      "sha256": "d39421fc7dffcea27916714f864566a137ebf8e2ca4a5ea3744c54e7857f6605",
+      "text": "{\n  \"createdAt\": \"2026-12-20T09:00:00Z\",\n  \"files\": [\n    {\n      \"path\": \"MANIFEST.json\",\n      \"sha256\": \"1b8380f415ced16fa2142abdfe934c6716c2f428d657063a259130108c6da2f9\",\n      \"size\": 1814\n    }\n  ],\n  \"format\": \"stonekeep-signed-manifest\",\n  \"formatVersion\": 1,\n  \"project\": \"sklep-wisla\",\n  \"revisions\": {\n    \"base\": null,\n    \"head\": null\n  },\n  \"rulesVersion\": {\n    \"sha256\": null,\n    \"source\": \"default\",\n    \"version\": null\n  },\n  \"scope\": {\n    \"filesRead\": null,\n    \"notChecked\": null,\n    \"notes\": [],\n    \"parseErrors\": null,\n    \"toCheck\": null,\n    \"unsupportedFiles\": null\n  },\n  \"toolVersion\": \"0.9.0\"\n}\n"
+    },
+    {
+      "path": "podpis-manifest.sig",
+      "sha256": "40b8a7f92e80a1f87cab46f657da1bf2062e95a3ba4b57468bbb26072004a2d8",
+      "text": "{\n  \"algorithm\": \"ed25519\",\n  \"format\": \"stonekeep-signature\",\n  \"keyFingerprint\": \"ff9186e51dcf83ce912c050f8e776760c4ccf5685c828a57f22517677f5283b6\",\n  \"manifestSha256\": \"d39421fc7dffcea27916714f864566a137ebf8e2ca4a5ea3744c54e7857f6605\",\n  \"publicKey\": \"xe3OH7ms7bibk512hHmZ0omxpU4uMFiEeL7EFLExtDY=\",\n  \"signature\": \"DoCdplxF8CiMUKX/PjhZZ1/LgYDYOWDy4MysMMQdylTit7zyfgMFO3LfU8DddhEmagqHyTPGUooou9KhvviMBg==\"\n}\n"
+    }
+  ]
+}

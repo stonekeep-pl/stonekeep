@@ -1,0 +1,7 @@
+{
+  "flows": {
+    "targets": {
+      "SMSAPI_URL": { "name": "smsapi", "kind": "external_service" }
+    }
+  }
+}

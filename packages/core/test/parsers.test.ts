@@ -65,6 +65,74 @@ INSERT INTO t (note) VALUES ('secret@example.com');`,
     ]);
     expect(names(fields)).toEqual(['t.note']);
   });
+
+  it.each([
+    ['CREATE TABLE', 'CREATE TABLE users (id int, email text);'],
+    ['CREATE TABLE IF NOT EXISTS', 'CREATE TABLE IF NOT EXISTS users (id int, email text);'],
+    [
+      'CREATE TABLE LIKE',
+      'CREATE TABLE base (id int, email text); CREATE TABLE users (LIKE base);',
+    ],
+  ])('keeps a column added in a file that sorts before %s', (_name, create) => {
+    const fields = parseSql([
+      { path: 'db/002_pesel.sql', content: 'ALTER TABLE users ADD COLUMN pesel char(11);' },
+      { path: 'db/schema.sql', content: create },
+    ]).filter((f) => f.entity === 'users');
+    expect(fields.map((f) => f.field).sort()).toEqual(['email', 'id', 'pesel']);
+    expect(fields.find((f) => f.field === 'pesel')?.location.file).toBe('db/002_pesel.sql');
+  });
+
+  // Until 0.9.0 the second CREATE replaced the first. A database refuses a second CREATE without
+  // DROP, and with IF NOT EXISTS it does nothing: the first definition is the one that exists.
+  // Dropping its fields could hide personal data, so they stay and a note asks a person.
+  it('a table created twice without DROP keeps the fields of both definitions', () => {
+    const notes: string[] = [];
+    const fields = parseSql(
+      [
+        { path: '1.sql', content: 'CREATE TABLE users (id int, pesel text);' },
+        { path: '2.sql', content: 'CREATE TABLE users (id int, email text);' },
+      ],
+      undefined,
+      (n) => notes.push(n),
+    );
+    expect([...new Set(fields.map((f) => f.field))].sort()).toEqual(['email', 'id', 'pesel']);
+    expect(notes).toHaveLength(1);
+  });
+
+  it('reads columns named key, index, period, exclude, fulltext and spatial, and still skips the index lines', () => {
+    const names = (sql: string): string[] =>
+      parseSql([{ path: 'm.sql', content: sql }]).map((f) => f.field);
+    // legal names without quotes in PostgreSQL and SQLite; they used to vanish without a word
+    expect(
+      names(
+        `CREATE TABLE t (id int, key varchar(64), index int, period varchar(10) NOT NULL, exclude boolean,
+         fulltext text, spatial numeric(9,6), last int);`,
+      ),
+    ).toEqual(['id', 'key', 'index', 'period', 'exclude', 'fulltext', 'spatial', 'last']);
+    expect(
+      names(
+        `CREATE TABLE t (key varchar(max), period daterange CHECK (period IS NOT NULL), index enum('a','b'));
+         ALTER TABLE t ADD key2 int, ADD COLUMN fulltext text; ALTER TABLE t ADD exclude text;`,
+      ),
+    ).toEqual(['key', 'period', 'index', 'key2', 'fulltext', 'exclude']);
+    // and these are no columns
+    expect(
+      names(
+        `CREATE TABLE t (a int, b int, KEY (a), KEY idx_a (a), KEY idx_b(b) USING BTREE, INDEX ix USING btree (a, b),
+         KEY low ((lower(a))), KEY \`key\` (\`a\`(10)), FULLTEXT KEY ft (a), FULLTEXT (a), SPATIAL INDEX sp (b),
+         INDEX ix2 NONCLUSTERED (a), EXCLUDE USING gist (a WITH =), EXCLUDE (a WITH =),
+         PERIOD FOR SYSTEM_TIME (a, b), PRIMARY KEY (a), UNIQUE (b), CHECK (a > 0), CONSTRAINT c UNIQUE (a));
+         ALTER TABLE t ADD KEY k (a), ADD INDEX (b), ADD FULLTEXT INDEX f (a), ADD UNIQUE KEY u (a);
+         ALTER TABLE t DROP KEY k, DROP INDEX ix, DROP PRIMARY KEY, DROP CONSTRAINT c;`,
+      ),
+    ).toEqual(['a', 'b']);
+    expect(
+      names(
+        `CREATE TABLE t (a int, key text, period text, index text);
+         ALTER TABLE t DROP COLUMN key; ALTER TABLE t DROP COLUMN IF EXISTS period CASCADE; ALTER TABLE t DROP index;`,
+      ),
+    ).toEqual(['a']);
+  });
 });
 
 describe('parsePrisma', () => {
@@ -176,5 +244,75 @@ components:
       parseSchemaDocument({ path: 'p.json', content: '{"name":"x","properties":{"email":{}}}' }),
     ).toEqual([]);
     expect(parseSchemaDocument({ path: 'bad.json', content: '{ not json' })).toEqual([]);
+  });
+});
+
+describe('the base type of a domain', () => {
+  it.each([
+    ['character varying(255)', 'character varying(255)'],
+    ["character varying(11) CHECK (VALUE ~ '^[0-9]+$')", 'character varying(11)'],
+    ['timestamp with time zone NOT NULL', 'timestamp with time zone'],
+    ['text COLLATE "pl"', 'text'],
+    ['double precision', 'double precision'],
+    ['numeric(10, 2) DEFAULT 0', 'numeric(10,2)'],
+  ])('%s is read as %s', (written, read) => {
+    const [field] = parseSql([
+      { path: 'a.sql', content: `CREATE DOMAIN d_t AS ${written};\nCREATE TABLE t (x d_t);\n` },
+    ]);
+    expect(field?.fullType).toBe(read);
+  });
+
+  it('a long comment inside the statement does not stall the scan', () => {
+    const content = `CREATE DOMAIN d_t AS text /*${'x'.repeat(200_000)}*/ ${'y'.repeat(300)};\nCREATE TABLE t (x d_t);\n`;
+    const started = performance.now();
+    expect(parseSql([{ path: 'a.sql', content }])).toHaveLength(1);
+    expect(performance.now() - started).toBeLessThan(5_000);
+  });
+});
+
+describe('a list keeps its brackets in the whole type, and recognition reads what it read before', () => {
+  const prisma = (line: string) =>
+    parsePrisma([
+      {
+        path: 's.prisma',
+        content: `model K {\n  id Int @id\n  ${line}\n}\nmodel Order {\n  id Int @id\n}\n`,
+      },
+    ]).find((f) => f.field !== 'id');
+  it.each([
+    ['email String[]', 'String', 'String[]'],
+    ['telefon Int[]', 'Int', 'Int[]'],
+    ['imie String[] @db.VarChar(20)', 'String', 'VarChar(20)[]'],
+  ])('Prisma %s', (line, raw, full) => {
+    const f = prisma(line);
+    expect([f?.rawType, f?.fullType]).toEqual([raw, full]);
+  });
+  it('a relation of Prisma is no column', () => {
+    expect(prisma('orders Order[]')).toBeUndefined();
+  });
+  it.each([
+    ["@Column('text', { array: true }) email: string;", 'text', 'text[]'],
+    [
+      "@Column({ type: 'varchar', length: 20, array: true }) imie: string;",
+      'varchar',
+      'varchar(20)[]',
+    ],
+    ['@Column({ array: true }) tagi: string[];', 'string[]', undefined],
+  ])('TypeORM %s', (column, raw, full) => {
+    const [f] = parseTypeOrm([
+      { path: 'k.entity.ts', content: `@Entity()\nexport class K {\n  ${column}\n}\n` },
+    ]);
+    expect([f?.rawType, f?.fullType]).toEqual([raw, full]);
+  });
+  it('JSON Schema: an array of texts', () => {
+    const [f] = parseSchemaDocument({
+      path: 'k.schema.json',
+      content: JSON.stringify({
+        $schema: 'http://json-schema.org/draft-07/schema#',
+        title: 'K',
+        type: 'object',
+        properties: { email: { type: 'array', items: { type: 'string', format: 'email' } } },
+      }),
+    });
+    expect([f?.rawType, f?.fullType, f?.format]).toEqual(['string', 'string[]', 'email']);
   });
 });

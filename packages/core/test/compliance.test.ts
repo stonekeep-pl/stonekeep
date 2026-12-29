@@ -36,7 +36,7 @@ const datamap: DataMap = {
 const profile = parseCompanyProfile({
   company: { name: 'Sklep Ceramika', address: 'ul. Lipowa 3, Kraków', email: 'rodo@ceramika.test' },
   activities: ['shop', 'accounts', 'invoices', 'newsletter'],
-  services: ['hosting-eu', 'payments', 'mailing', 'accounting'],
+  services: ['hosting-eu', 'payments', 'mailing-non-eea', 'accounting'],
   security: ['https', 'backup', '2fa'],
   incidentContact: 'Anna Nowak, +48 600 100 200',
 });
@@ -46,8 +46,9 @@ describe('profileToRopa', () => {
 
   it('chooses legal bases and retention from the presets', () => {
     expect(ropa?.activities.map((a) => [a.id, a.legalBasis])).toEqual([
-      ['shop', ['contract']],
-      ['accounts', ['contract']],
+      // Keeping data for claims is a purpose of its own, with its own basis (Art. 6(1)(f)).
+      ['shop', ['contract', 'legitimate_interests']],
+      ['accounts', ['contract', 'legitimate_interests']],
       ['invoices', ['legal_obligation']],
       ['newsletter', ['consent']],
     ]);
@@ -68,8 +69,10 @@ describe('profileToRopa', () => {
 
   it('records non-EU transfers with a safeguard and routes services to activities', () => {
     const newsletter = ropa?.activities.find((a) => a.id === 'newsletter');
-    expect(newsletter?.transfers[0]?.country).toBe('USA');
-    expect(newsletter?.transfers[0]?.safeguard).toMatch(/Data Privacy Framework/);
+    // A provider "outside the EEA" is not necessarily American: the country is left to fill in.
+    expect(newsletter?.transfers[0]?.country).toMatch(/^TODO/);
+    expect(newsletter?.transfers[0]?.safeguard).toMatch(/decyzja Komisji Europejskiej/);
+    expect(newsletter?.transfers[0]?.safeguard).toMatch(/standardowe klauzule umowne/);
     const invoices = ropa?.activities.find((a) => a.id === 'invoices');
     expect(invoices?.recipients).toEqual(
       expect.arrayContaining(['Biuro rachunkowe (podmiot przetwarzający)']),
@@ -142,6 +145,6 @@ describe('catalog and documents', () => {
       'administrator nie wyznaczył inspektora ochrony danych',
     );
     expect(doc('procedura-naruszen.md')?.content).toContain('Anna Nowak, +48 600 100 200');
-    expect(doc('procedura-naruszen.md')?.when).toContain('72 godzinach');
+    expect(doc('procedura-naruszen.md')?.when).toContain('od pierwszej godziny');
   });
 });

@@ -1,6 +1,10 @@
 packages:
   - packages/*
 
+# A new version of a dependency waits three days (in minutes) before it may enter the lock file: a stolen package
+# is mostly found and withdrawn sooner. An urgent security fix goes through `minimumReleaseAgeExclude`, by name.
+minimumReleaseAge: 4320
+
 # Native modules that must run their install script (prebuilt binary download / build).
 onlyBuiltDependencies:
   - esbuild

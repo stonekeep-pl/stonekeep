@@ -1,0 +1,14 @@
+import { integer, pgSchema, serial, smallint, text, varchar } from 'drizzle-orm/pg-core';
+import { uczniowie } from './uczniowie';
+
+const dziennik = pgSchema('dziennik');
+
+export const oceny = dziennik.table('oceny', {
+  id: serial('id').primaryKey(),
+  uczenId: integer('uczen_id')
+    .notNull()
+    .references(() => uczniowie.id),
+  przedmiot: varchar('przedmiot', { length: 60 }).notNull(),
+  ocena: smallint('ocena').notNull(),
+  uwagaNauczyciela: text('uwaga_nauczyciela'),
+});

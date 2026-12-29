@@ -1,0 +1,133 @@
+{
+  "version": 1,
+  "kind": "technical",
+  "simulation": true,
+  "project": "sklep-wisla",
+  "caseNumber": "WISLA-DEMO-1",
+  "runId": "4048c3f2-b4ac-4bca-8f64-c80ea722eb8e",
+  "deletionSha256": "3500e2728e5b7f073e33bd71115a6cb26b69013e2b9029ad54d95d135693c820",
+  "tool": {
+    "name": "@stonekeep/core",
+    "version": "0.10.0"
+  },
+  "commit": "9330739b7b87e3850afccfdba9f7ce15196ba4d0",
+  "dataMap": {
+    "version": 1,
+    "sha256": "6814655160c422055859c5577035f829bbe2eb8634381adacf0b1e34b295cdf6"
+  },
+  "policy": {
+    "version": 1,
+    "sha256": "9c0032a19e3c286291c25275f2d4c3d6c1f891397dc1ff7a459c2642f8094ed1"
+  },
+  "connectors": [
+    {
+      "name": "postgres",
+      "type": "postgres",
+      "checkedAgainst": "brak deklaracji"
+    },
+    {
+      "name": "payu",
+      "type": "payu",
+      "checkedAgainst": "lokalna atrapa (mock), nie prawdziwy dostawca; dokumentacja dostawcy czytana 2026-12-26 do 2026-12-27; sam program działał 2026-12-27 w sandboksie PayU (operacje, które nie miały czego znaleźć: 2, bez zapisanej karty, więc bez usunięcia tokenu)"
+    },
+    {
+      "name": "przelewy24",
+      "type": "przelewy24",
+      "checkedAgainst": "lokalna atrapa (mock), nie prawdziwy dostawca; dokumentacja dostawcy czytana 2026-12-26; na prawdziwym koncie dotąd nie sprawdzono"
+    }
+  ],
+  "resources": [
+    {
+      "connector": "postgres",
+      "resource": "orders",
+      "state": "retained",
+      "reason": "kept_by_rule",
+      "count": 2
+    },
+    {
+      "connector": "postgres",
+      "resource": "newsletter",
+      "state": "executed",
+      "reason": "acknowledged_by_system",
+      "count": 1
+    },
+    {
+      "connector": "postgres",
+      "resource": "users",
+      "state": "executed",
+      "reason": "acknowledged_by_system",
+      "count": 1
+    },
+    {
+      "connector": "postgres",
+      "resource": "invoices",
+      "state": "retained",
+      "reason": "kept_with_parent",
+      "count": null
+    },
+    {
+      "connector": "payu",
+      "resource": "card_token",
+      "state": "executed",
+      "reason": "acknowledged_by_system",
+      "count": 2
+    },
+    {
+      "connector": "payu",
+      "resource": "blik_token",
+      "state": "no_match",
+      "reason": "not_found_by_exact_id",
+      "count": 0
+    },
+    {
+      "connector": "payu",
+      "resource": "pex_token",
+      "state": "no_match",
+      "reason": "not_found_by_exact_id",
+      "count": 0
+    },
+    {
+      "connector": "payu",
+      "resource": "other_token",
+      "state": "no_match",
+      "reason": "not_found_by_exact_id",
+      "count": 0
+    },
+    {
+      "connector": "payu",
+      "resource": "order",
+      "state": "retained",
+      "reason": "kept_by_rule",
+      "count": null
+    },
+    {
+      "connector": "payu",
+      "resource": "live_data",
+      "state": "unknown",
+      "reason": "not_measured",
+      "count": null
+    },
+    {
+      "connector": "przelewy24",
+      "resource": "transaction",
+      "state": "manual_required",
+      "reason": "no_erase_api",
+      "count": null
+    },
+    {
+      "connector": "przelewy24",
+      "resource": "blik_alias",
+      "state": "manual_required",
+      "reason": "no_erase_api",
+      "count": null
+    }
+  ],
+  "interim": null,
+  "changesCompared": true,
+  "reviewFindings": [],
+  "howToVerify": [
+    "stonekeep report verify <folder raportu>",
+    "stonekeep request-status <raport z usunięcia> --decisions <plik decyzji>",
+    "Pliki bez nazwy projektu, zgodności nie sprawdzono: raport z usunięcia, sprawa"
+  ]
+}

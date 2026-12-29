@@ -1,0 +1,18 @@
+# Nazwy dla raportu dla właściciela sklepu (dane wymyślone).
+version: 1
+project: sklep-wisla
+tables:
+  users: klienci
+  orders: zamówienia
+  invoices: faktury
+  newsletter: lista wysyłkowa
+systems:
+  postgres: baza sklepu
+  payu: PayU
+  przelewy24: Przelewy24
+resources:
+  payu:
+    card_token: zapisane karty
+    order: zamówienia
+  przelewy24:
+    transaction: transakcje

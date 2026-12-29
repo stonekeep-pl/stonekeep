@@ -1,0 +1,8 @@
+{
+  "flows": {
+    "loggers": ["botLog"],
+    "targets": {
+      "HELPDESK_HOOK": { "name": "helpdesk", "kind": "external_service" }
+    }
+  }
+}

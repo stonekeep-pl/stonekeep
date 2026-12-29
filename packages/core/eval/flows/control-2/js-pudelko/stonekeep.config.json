@@ -1,0 +1,7 @@
+{
+  "flows": {
+    "targets": {
+      "CARRIER_URL": { "name": "firma-kurierska", "kind": "external_service" }
+    }
+  }
+}

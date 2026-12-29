@@ -47,16 +47,38 @@ files ──► parsers ──► SchemaField[] ──► classifier (rules JSON
    say that all personal data is mapped. Fix the file, add it to `exclude`, or pass
    `--allow-incomplete`.
 
-Field identity is `Entity.field`, which is independent of file and line. Moving a column definition
-therefore doesn't break `check`.
+Field identity does not depend on file and line, so moving a column definition doesn't break `check`. It
+has six parts:
+
+| Part                  | From                                                    | Where it is written             |
+| --------------------- | ------------------------------------------------------- | ------------------------------- |
+| organisation, project | `organization`, `project` in `stonekeep.config.json`    | head of the map                 |
+| data source           | `sources` in the config: a name and the files of each   | `dataSource`, id `panel/…`      |
+| schema                | `CREATE TABLE auth.users`, `USE`, `@@schema`, `schema:` | `schema`, id `auth.users.email` |
+| table, column         | the schema file                                         | `entity`, `field`               |
+
+The default schema (`public`, `dbo`, `main`) stays out of the id unless another schema has a table of the
+same name. A map is written as version 1 as long as no field needs more than table and column and the config
+names no owner and no column is settled with `ignore`; otherwise as version 2. Stonekeep 0.9.0 reads version 1 only and refuses version 2.
+
+A shorter id (`users.email`) from an old map or decision counts when it fits one field of the code. When it
+fits several, it counts for none of them, and `check` says so. `stonekeep migracja` rewrites the names in
+the map, the config, the policy and the record: a preview, `--apply` with a backup, `--undo`. A map that
+names another organisation or project than the config is refused.
+
+Limits: `flows` and the transparency links still name a table without its schema. A code-first entity
+(TypeORM, Prisma) that declares no schema is another field than the same table in SQL under a named schema.
 
 ## Invariants
 
 - Stonekeep never reads, stores or logs data values. Only identifiers and paths appear in output.
-- There's no network I/O and no telemetry.
+- The scanner does no network I/O, and no command sends telemetry. Commands that exist to talk to
+  something (your database and services, an AI provider, a connected agency panel) are the only ones
+  that open a connection; in the CLI and core that code is one file, `panel-lacze.ts`, and a test
+  reads every other source file for it.
 - `scan` only writes the datamap. `--dry-run` writes nothing.
-- Exit codes: `0` ok, `1` unmapped PII or an incomplete scan (policy failure), `2` usage or
-  configuration error.
+- Exit codes: `0` ok, `1` unmapped PII or an incomplete check (policy failure), `2` usage or
+  configuration error, `4` a scan that did not read every schema file (unless `--allow-incomplete`).
 
 ## Known limitations (Stage 1)
 

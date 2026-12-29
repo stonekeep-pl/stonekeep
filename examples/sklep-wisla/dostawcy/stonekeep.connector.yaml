@@ -1,0 +1,100 @@
+# Sklep Wisła i cztery usługi (dane wymyślone). Adresy usług scenariusz zamienia na adresy lokalnych atrap.
+# Sekrety są tylko referencjami env:, nigdy wartościami.
+version: 1
+connector: postgres
+connection:
+  urlEnv: STONEKEEP_DATABASE_URL
+  schema: public
+subject:
+  table: users
+  key: id
+datamap: stonekeep-datamap.json
+tables:
+  orders:
+    retain:
+      reason: Zamówienie jest dowodem sprzedaży; adres dostawy zostaje zanonimizowany
+      reference: null
+      anonymize: [adres_dostawy]
+  invoices:
+    retain:
+      reason: Faktura jest dokumentem księgowym
+      reference: null
+      anonymize: []
+# Decyzje raz dla całego sklepu. Wymyślone, do potwierdzenia przez osobę odpowiedzialną.
+retentionApprovals:
+  - connector: postgres
+    resource: invoices
+    reference: PRZYKLAD-faktury
+    approvedBy: właścicielka sklepu (przykład)
+    approvedOn: 2026-12-01
+  - connector: postgres
+    resource: orders
+    reference: PRZYKLAD-zamowienia
+    approvedBy: właścicielka sklepu (przykład)
+    approvedOn: 2026-12-01
+  - connector: fakturownia
+    resource: invoice
+    reference: PRZYKLAD-faktury
+    approvedBy: właścicielka sklepu (przykład)
+    approvedOn: 2026-12-01
+  - connector: fakturownia
+    resource: client_card
+    reference: PRZYKLAD-faktury
+    approvedBy: właścicielka sklepu (przykład)
+    approvedOn: 2026-12-01
+  - connector: fakturownia
+    resource: invoice_not_linked
+    reference: PRZYKLAD-karta-do-kazdej-faktury
+    approvedBy: właścicielka sklepu (przykład)
+    approvedOn: 2026-12-01
+  - connector: getresponse
+    resource: inactive_contact
+    reference: PRZYKLAD-60-dni
+    approvedBy: właścicielka sklepu (przykład)
+    approvedOn: 2026-12-01
+  # Miejsca, do których program nie zagląda, a z których ten sklep nie korzysta: zatwierdzone raz,
+  # żeby nie wracały jako krok ręczny przy każdym wniosku.
+  - connector: getresponse
+    resource: shop_customer
+    reference: PRZYKLAD-sklep-niepodlaczony-do-getresponse
+    approvedBy: właścicielka sklepu (przykład)
+    approvedOn: 2026-12-01
+  - connector: fakturownia
+    resource: cost_invoice
+    reference: PRZYKLAD-klienci-nie-sa-dostawcami
+    approvedBy: właścicielka sklepu (przykład)
+    approvedOn: 2026-12-01
+  - connector: payu
+    resource: order
+    reference: PRZYKLAD-platnosci
+    approvedBy: właścicielka sklepu (przykład)
+    approvedOn: 2026-12-01
+saas:
+  - type: getresponse
+    apiBase: __GETRESPONSE_URL__
+    apiKey: env:GETRESPONSE_API_KEY
+    campaignIds: [NEWS, PROMO]
+    identity:
+      email: { column: email }
+      name: { column: imie_nazwisko } # tylko do porównania: sam adres nie dowodzi, czyj to kontakt
+  - type: fakturownia
+    apiBase: __FAKTUROWNIA_URL__
+    domain: sklep-wisla
+    apiToken: env:FAKTUROWNIA_API_TOKEN
+    identity:
+      externalId: { column: id }
+      email: { column: email }
+  - type: payu
+    apiBase: __PAYU_URL__
+    # „production” oznacza tu tylko, że raport nie liczy danych jako testowych. Adres to lokalna atrapa.
+    environment: production
+    clientId: env:PAYU_CLIENT_ID
+    clientSecret: env:PAYU_CLIENT_SECRET
+    identity:
+      email: { column: email }
+      extCustomerId: { column: id }
+  - type: przelewy24
+    apiBase: __P24_URL__
+    environment: sandbox
+    posId: '345678'
+    apiKey: env:P24_API_KEY

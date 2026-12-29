@@ -11,6 +11,8 @@ export {
   connectorConfigSchema,
   loadConnectorConfig,
   parseConnectorConfig,
+  withDecisions,
+  type ConfigDecision,
   type ConnectorConfig,
   type ConnectorConfigInput,
   type LoadedConnectorConfig,
@@ -39,6 +41,20 @@ export {
   type ExportTable,
 } from './bundle.js';
 export { PostgresConnector, type PostgresConnectorOptions } from './postgres.js';
+export { MysqlConnector, TESTED_SERVERS, type TestedServer } from './mysql.js';
+export { sqliteDrivers } from '../optional.js';
+export {
+  SqliteConnector,
+  sqliteFilesBeside,
+  sqlitePath,
+  WRITES_REFUSED as SQLITE_WRITES_REFUSED,
+  sqliteWritesHere,
+  SQLITE_WRITES_PROVEN_ON,
+  type SqliteWritesHere,
+} from './sqlite.js';
+export { shopConfig, shopOf, type Shop, type ShopConfig, type ShopPerson } from './shop-config.js';
+export type { RetentionInput } from './plan-facts.js';
+export { EngineStop, TRIGGER_TABLE_PREFIX, type EngineStopReason } from './scope.js';
 export {
   MIN_MASK_SECRET_LENGTH,
   planMask,
@@ -55,3 +71,4 @@ export {
   requireEnv,
   type EngineContext,
 } from './context.js';
+export type { OwnCode } from './own-code.js';

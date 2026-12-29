@@ -1,0 +1,73 @@
+version: 2
+
+sources:
+  - name: rejestracja
+    description: baza rejestracji przychodni
+    database: surowe
+    schema: rej
+    tables:
+      - name: pacjenci
+        description: jeden wiersz na pacjenta
+        columns:
+          - name: pacjent_id
+            tests:
+              - unique
+              - not_null
+          - name: imie
+          - name: nazwisko
+          - name: pesel
+            description: numer PESEL
+            meta:
+              contains_pii: true
+          - name: telefon
+          - name: adres_email
+      - name: wizyty
+        identifier: wizyty_2026
+        columns:
+          - name: wizyta_id
+          - name: pacjent_id
+            tests:
+              - relationships:
+                  to: source('rejestracja', 'pacjenci')
+                  field: pacjent_id
+          - name: termin
+          - name: rozpoznanie_icd10
+            description: 'kod rozpoznania, np. J06'
+      - name: slownik_gabinetow
+
+models:
+  - name: stg_pacjenci
+    description: pacjenci po oczyszczeniu
+    columns:
+      - name: pacjent_id
+        description: klucz
+        data_tests:
+          - unique
+      - name: imie
+        data_type: varchar
+      - name: nazwisko
+        data_type: varchar
+      - name: pesel_skrot
+        description: skrót SHA-256 numeru PESEL
+        data_type: varchar(64)
+      - name: rok_urodzenia
+        data_type: int
+      - name: plec
+        tests:
+          - accepted_values:
+              values: ['K', 'M']
+      - name: telefon_kontaktowy
+      - name: email
+
+  - name: stg_wizyty
+    columns:
+      - name: wizyta_id
+      - name: pacjent_id
+      - name: lekarz_id
+      - name: termin_wizyty
+        data_type: timestamp
+      - name: rozpoznanie
+      - name: zalecenia
+        description: >
+          zalecenia lekarza,
+          tekst swobodny

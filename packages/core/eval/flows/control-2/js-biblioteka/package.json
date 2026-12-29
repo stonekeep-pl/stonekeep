@@ -1,0 +1,7 @@
+{
+  "name": "biblioteka-miejska",
+  "version": "0.9.3",
+  "private": true,
+  "main": "server.js",
+  "dependencies": { "axios": "^1.6.0", "express": "^4.19.0", "sequelize": "^6.37.0" }
+}

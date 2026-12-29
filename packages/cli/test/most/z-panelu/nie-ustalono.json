@@ -1,0 +1,66 @@
+{
+  "kind": "stonekeep-most",
+  "version": 1,
+  "direction": "z-panelu",
+  "type": "odpowiedzi",
+  "project": "sklep-wisla",
+  "createdAt": "2026-12-20T08:51:31Z",
+  "uwaga": "Ta kopia działa także wtedy, gdy odpowiedzi zostaną później wycofane lub zmienione. Przed wpisaniem do projektu sprawdź w panelu, czy są nadal ważne.",
+  "podpisPlikuWydania": "podpisany kluczem projektu",
+  "inReplyTo": {
+    "type": "wydanie",
+    "sha256": "27e8d4fb79a077966c66df3adccce8fd328879ecf6a73a3ca319a2714b0715c3",
+    "commit": "59e38f66100c26452888437115580e34094b575f"
+  },
+  "answers": [
+    {
+      "entryId": "[\"new-ai-transfer\",\"transfer\",\"orders.telefon_odbiorcy\",\"external\",\"asystent fala\",\"\",\"Asystent Fala\"]",
+      "no": "Z1",
+      "fieldId": "orders.telefon_odbiorcy",
+      "recipient": "Asystent Fala",
+      "decision": "nie ustalono",
+      "reason": "",
+      "role": "administrator danych",
+      "decidedOn": "2026-12-20"
+    },
+    {
+      "entryId": "[\"new-field\",\"schema\",\"orders.telefon_odbiorcy\",\"\",\"\",\"\",\"\"]",
+      "no": "Z2",
+      "fieldId": "orders.telefon_odbiorcy",
+      "recipient": null,
+      "decision": "dopuszczone",
+      "reason": "Kurier musi zadzwonić do osoby, która odbiera paczkę.",
+      "role": "administrator danych",
+      "decidedOn": "2026-12-20",
+      "policy": {
+        "purpose": "kurier dzwoni do osoby, która odbiera paczkę",
+        "owner": "zespół zamówień",
+        "recipients": [
+          "Kurier Bałtyk"
+        ],
+        "retention": "rok od dostawy",
+        "noticeReview": "tak"
+      }
+    },
+    {
+      "entryId": "[\"new-path\",\"transfer\",\"orders.telefon_odbiorcy\",\"log\",\"\",\"\",\"\"]",
+      "no": "Z3",
+      "fieldId": "orders.telefon_odbiorcy",
+      "recipient": null,
+      "decision": "niedopuszczone",
+      "reason": "Dziennik aplikacji nie potrzebuje numeru telefonu.",
+      "role": "administrator danych",
+      "decidedOn": "2026-12-20"
+    },
+    {
+      "entryId": "[\"new-field\",\"schema\",\"users.pesel\",\"\",\"\",\"\",\"\"]",
+      "no": "Z4",
+      "fieldId": "users.pesel",
+      "recipient": null,
+      "decision": "niedopuszczone",
+      "reason": "Nikt nie umie powiedzieć, po co sklepowi numer PESEL.",
+      "role": "administrator danych",
+      "decidedOn": "2026-12-20"
+    }
+  ]
+}

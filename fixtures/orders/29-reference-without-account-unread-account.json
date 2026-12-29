@@ -1,0 +1,69 @@
+{
+  "case": "shop 1001 names base 5001 without an account; base-1 was not read and base-2 has its own 5001: the base-2 row needs a choice of account, it is not a copy",
+  "request": {
+    "orderId": "1001",
+    "sourceSystem": "shop",
+    "sourceAccountId": "shop-a",
+    "now": "2026-06-15T10:00:00Z",
+    "writes": false
+  },
+  "scope": {
+    "shop": {
+      "accounts": [
+        "shop-a"
+      ],
+      "access": "local"
+    },
+    "base": {
+      "accounts": [
+        "base-1",
+        "base-2"
+      ],
+      "access": "adapter"
+    },
+    "allegro": {
+      "accounts": [
+        "allegro-a"
+      ],
+      "access": "adapter"
+    }
+  },
+  "manualCards": [],
+  "readings": [
+    {
+      "system": "shop",
+      "accountId": "shop-a",
+      "at": "2026-06-15T10:00:00Z",
+      "outcome": "found",
+      "orders": [
+        {
+          "sellerAccountId": "shop-a",
+          "status": "PAID",
+          "createdAt": "2026-06-01T08:00:00Z",
+          "ref": "1001",
+          "linkedTo": [
+            {
+              "system": "base",
+              "ref": "5001"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "system": "base",
+      "accountId": "base-2",
+      "at": "2026-06-15T10:00:00Z",
+      "outcome": "found",
+      "orders": [
+        {
+          "sellerAccountId": "base-2",
+          "status": "PAID",
+          "createdAt": "2026-06-01T08:00:00Z",
+          "ref": "5001",
+          "emailKey": "k-9"
+        }
+      ]
+    }
+  ]
+}

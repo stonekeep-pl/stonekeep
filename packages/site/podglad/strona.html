@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta http-equiv="Content-Security-Policy" content="[[csp]]" />
+    <title>Dane osobowe w schemacie bazy: sprawdzenie w przeglądarce</title>
+    <meta
+      name="description"
+      content="Wskazują Państwo pliki .sql, Prisma, TypeORM albo OpenAPI, a strona pokazuje pola, które wyglądają na dane osobowe. Pliki zostają na Państwa komputerze."
+    />
+    <meta name="theme-color" content="#24231f" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pl_PL" />
+    <meta property="og:site_name" content="Stonekeep" />
+    <meta property="og:title" content="Dane osobowe w schemacie bazy: sprawdzenie w przeglądarce" />
+    <meta
+      property="og:description"
+      content="Wskazują Państwo pliki .sql, Prisma, TypeORM albo OpenAPI, a strona pokazuje pola, które wyglądają na dane osobowe. Pliki zostają na Państwa komputerze."
+    />
+    <link rel="canonical" href="[[adres]]/podglad.html" />
+    <meta property="og:url" content="[[adres]]/podglad.html" />
+    <meta property="og:image" content="[[adres]]/og-wspolny.png" />
+    [[ogalt]]
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="znak.svg" type="image/svg+xml" />
+    <style>
+      [[styl]]
+    </style>
+  </head>
+  <body>
+    [[naglowek]]
+    <main id="tresc">
+      <div class="czesc otwarcie">
+        <section class="zdanie boczna" aria-labelledby="c-h">
+          [[okruchy]]
+          <h1 id="c-h">Co chcą Państwo sprawdzić: schemat bazy czy raport?</h1>
+          <p class="lead">
+            Wskazują Państwo pliki, a wynik widać od razu. Zostają na tym urządzeniu: strona ich nie
+            wysyła i niczego nie zapamiętuje. Działa też bez internetu.
+          </p>
+          <noscript>
+            <p class="uwaga">
+              Ta strona czyta pliki na Państwa urządzeniu, dlatego potrzebuje JavaScriptu. Bez niego zostaje gotowa prośba do programisty:
+              <a href="sprawdz-projekt.html">Sprawdź swój projekt</a>.
+            </p>
+          </noscript>
+          <nav class="wybory" aria-label="Co otworzyć">
+            <a href="#schemat" data-droga="schemat">Pliki schematu</a>
+            <a href="#raport" data-droga="raport">Raport Stonekeep</a>
+          </nav>
+        </section>
+
+        <div>
+        <section id="schemat" class="droga" aria-labelledby="schemat-h">
+          <h2 id="schemat-h" tabindex="-1">Jakie dane osobowe są w schemacie?</h2>
+          <p>
+            Schemat to opis tabel: jakie mają pola (.sql, Prisma, TypeORM, OpenAPI). Nie ma w nim
+            danych klientów. Najczęściej leży w folderze „migrations”. Kopii bazy proszę nie wskazywać.
+          </p>
+          <p class="mala">
+            Przy folderze przeglądarka zapyta o „przesłanie” plików. To jej stały tekst: ta strona
+            nie ma jak ich wysłać. Najpierw pokaże się lista, a pliki otworzą się dopiero po Państwa zgodzie.
+          </p>
+          <div class="rzad">
+            <span class="przycisk glowny wybor"
+              >Wskaż folder<input
+                type="file"
+                webkitdirectory
+                multiple
+                id="s-folder"
+                aria-label="Wskaż folder ze schematem"
+            /></span>
+            <span class="przycisk wybor"
+              >Wskaż pliki<input
+                type="file"
+                multiple
+                id="s-pliki"
+                aria-label="Wskaż pliki schematu"
+            /></span>
+          </div>
+          <p class="mala">
+            Nie mają Państwo plików? <a href="sprawdz-projekt.html">Gotowa prośba do programisty</a>.
+          </p>
+          <div id="s-wynik"></div>
+        </section>
+
+        <section id="raport" class="droga" aria-labelledby="raport-h">
+          <h2 id="raport-h" tabindex="-1">Co mówi raport i czy ktoś go nie zmienił?</h2>
+          <p>
+            Ktoś przysłał Państwu folder z raportem? Proszę wskazać go cały, z plikiem manifest.json. Archiwum .zip trzeba najpierw rozpakować. Takie raporty przygotuje następna wersja Stonekeep,
+            wersja z npm jeszcze ich nie robi.
+          </p>
+          <label class="podpis" for="r-suma"
+            >Suma kontrolna, jeśli przyszła osobno (nieobowiązkowo)</label
+          >
+          <input
+            type="text"
+            id="r-suma"
+            autocomplete="off"
+            spellcheck="false"
+            aria-describedby="r-suma-o"
+          />
+          <p class="mala" id="r-suma-o">
+            64 znaki, na przykład z e-maila. Bez niej wiadomo tylko, czy pliki pasują do siebie.
+          </p>
+          <div class="rzad">
+            <span class="przycisk glowny wybor"
+              >Wskaż folder raportu<input
+                type="file"
+                webkitdirectory
+                multiple
+                id="r-folder"
+                aria-label="Wskaż folder raportu"
+            /></span>
+            <span class="przycisk wybor"
+              >Wskaż pliki raportu<input
+                type="file"
+                multiple
+                id="r-pliki"
+                aria-label="Wskaż pliki raportu, wszystkie naraz"
+            /></span>
+          </div>
+          <div id="r-wynik"></div>
+        </section>
+        <p class="sr" role="status" id="status"></p>
+          <p class="mala">
+            <a href="podglad.html" download>Ta strona jako jeden plik</a> działa też po pobraniu, bez internetu. Stonekeep rozpoznaje pola po nazwach, więc wynik przegląda człowiek.
+          </p>
+        </div>
+      </div>
+    </main>
+    [[stopka]]
+    <script>
+      [[skrypt]];
+    </script>
+  </body>
+</html>

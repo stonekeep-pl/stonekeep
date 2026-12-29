@@ -7,3 +7,50 @@ fixtures
 SKILL.md
 packages/ui/test-results
 packages/server/ui
+
+# Generated table: formatting it would look like drift
+packages/docs/integracje.md
+
+# Written by `stonekeep`; a test compares these bytes with what the commands write
+examples/sklep-rumianek/projekt/stonekeep-datamap.json
+examples/sklep-rumianek/projekt/stonekeep.dpia.yaml
+examples/sklep-rumianek/projekt/ocena-zlecenia-nfz.md
+examples/sklep-rumianek/projekt/ocena-zlecenia-nfz.html
+examples/sklep-rumianek/projekt/stonekeep.audyt.yaml
+examples/sklep-rumianek/projekt/audyt.md
+examples/sklep-rumianek/projekt/audyt.html
+
+# Written by the demo; the report manifest lists checksums of these bytes
+packages/site/przyklad
+
+# Built by packages/site/podglad/buduj.mjs: its CSP holds the checksum of these bytes
+packages/site/podglad.html
+
+# Sketches of the redesign, not part of the build
+packages/site/artboard
+
+# Written by the owner
+CLAUDE.md
+MASTER-AWS.md
+packages/site/test/makieta
+
+# The site is written in its own source (living-monolith) with its own layout; CSP hashes and the copy
+# tests read these bytes, and the next transfer would overwrite a reformat
+packages/site
+examples/sklep-wisla/raporty/
+examples/sklep-wisla/odbiorca/zapis/
+examples/ankieta-dostawcy/wynik
+
+# Measured code: labels belong to lines, and the held-out sets stay as their authors wrote them
+packages/core/eval/flows/dev
+packages/core/eval/flows/control-*
+packages/core/eval/flows/py-control-*
+
+# Files that the agency panel wrote, byte for byte: the test is about the format of the other side
+packages/cli/test/most/z-panelu
+
+# Written by `stonekeep statystyki`; a test compares these bytes with what the command writes
+examples/statystyki/statystyki.html
+examples/statystyki/statystyki.json
+# Left by a real run of examples/sklep-wisla/przebieg.mjs; kept as the run wrote them
+examples/statystyki/z-przebiegu/

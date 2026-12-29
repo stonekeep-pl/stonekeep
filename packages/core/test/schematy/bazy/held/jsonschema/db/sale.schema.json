@@ -1,0 +1,12 @@
+{
+  "$jsonSchema": {
+    "bsonType": "object",
+    "title": "sale",
+    "properties": {
+      "numer": { "bsonType": "string" },
+      "pietro": { "bsonType": "int" },
+      "opiekunSali": { "bsonType": "string" },
+      "telefonWewnetrzny": { "bsonType": "string" }
+    }
+  }
+}

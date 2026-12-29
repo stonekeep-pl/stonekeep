@@ -1,0 +1,1300 @@
+{
+  "schemat": 1,
+  "zrodlo": "home page of 28.12.2026 with the new top, the proofs on a page of their own (branch gora-prosta); 29.12.2026: one chain, the abilities and the comparison on the page for programmers; the links cena-ankieta and start-demo went with the shorter parts, their targets stay linked (kiedy-ankieta, cena-demo); the first button leads to how the program works, not to the papers; the cuts of the example (pages 2 and 4) went: the answers stand there instead",
+  "pages": {
+    "index.html": {
+      "lang": "pl",
+      "title": "Stonekeep: test usunięcia danych osobowych na kopii bazy",
+      "meta": {
+        "viewport": "width=device-width, initial-scale=1, viewport-fit=cover",
+        "google-site-verification": "CFOmnhonMQMDTxkmDPOT_1Jha8oOHqYkNWMT-oQvzB4",
+        "description": "Duży klient pyta, jak usuwają Państwo dane osobowe? Test na odtworzonej kopii bazy PostgreSQL, porównanie przed i po, protokół na jedną stronę.",
+        "theme-color": "#24231f",
+        "og:type": "website",
+        "og:locale": "pl_PL",
+        "og:site_name": "Stonekeep",
+        "og:title": "Stonekeep: przećwiczmy usunięcie danych jednej osoby, zanim ktoś o to poprosi",
+        "og:description": "Test na kopii danych, na Państwa komputerze. Widać, co zniknie i co trzeba zostawić. Zostaje plan na prawdziwą prośbę.",
+        "og:url": "https://stonekeep.pl/",
+        "og:image": "https://stonekeep.pl/og-cwiczenie.png",
+        "og:image:width": "1200",
+        "og:image:height": "630",
+        "og:image:alt": "Tytuł „Klient prosi o usunięcie danych. Gdzie one są?”. Obok strona przykładu: plan, w którym przy każdej tabeli stoi decyzja, powód i osoba.",
+        "twitter:card": "summary_large_image"
+      },
+      "headLinks": [
+        {
+          "rel": "canonical",
+          "href": "https://stonekeep.pl/",
+          "type": null,
+          "sizes": null
+        },
+        {
+          "rel": "icon",
+          "href": "znak.svg",
+          "type": "image/svg+xml",
+          "sizes": null
+        },
+        {
+          "rel": "icon",
+          "href": "znak-192.png",
+          "type": "image/png",
+          "sizes": "192x192"
+        },
+        {
+          "rel": "apple-touch-icon",
+          "href": "znak-180.png",
+          "type": null,
+          "sizes": null
+        },
+        {
+          "rel": "manifest",
+          "href": "znak.webmanifest",
+          "type": null,
+          "sizes": null
+        }
+      ],
+      "jsonld": [
+        {
+          "@context": "https://schema.org",
+          "@graph": [
+            {
+              "@type": "WebSite",
+              "@id": "https://stonekeep.pl/#site",
+              "name": "Stonekeep",
+              "alternateName": "stonekeep.pl",
+              "url": "https://stonekeep.pl/",
+              "inLanguage": "pl",
+              "publisher": {
+                "@id": "https://stonekeep.pl/#org"
+              }
+            },
+            {
+              "@type": "Organization",
+              "@id": "https://stonekeep.pl/#org",
+              "name": "Stonekeep",
+              "url": "https://stonekeep.pl/",
+              "logo": "https://stonekeep.pl/znak-512.png",
+              "email": "kontakt@stonekeep.pl",
+              "founder": {
+                "@type": "Person",
+                "name": "Sarmat Dzarakhokhov"
+              },
+              "sameAs": [
+                "https://github.com/stonekeep-pl/stonekeep",
+                "https://www.npmjs.com/package/@stonekeep/cli"
+              ]
+            },
+            {
+              "@type": "SoftwareApplication",
+              "name": "Stonekeep",
+              "applicationCategory": "DeveloperApplication",
+              "operatingSystem": "Windows, Linux (Node.js 20+)",
+              "inLanguage": "pl",
+              "isAccessibleForFree": true,
+              "description": "Otwarty program wiersza poleceń. Czyta definicje tabel w kodzie, pokazuje pola, które wyglądają na dane osobowe, i pilnuje, żeby nowe rozpoznane pole trafiło do mapy danych.",
+              "license": "https://www.apache.org/licenses/LICENSE-2.0",
+              "downloadUrl": "https://www.npmjs.com/package/@stonekeep/cli",
+              "offers": {
+                "@type": "Offer",
+                "price": "0",
+                "priceCurrency": "PLN"
+              },
+              "url": "https://stonekeep.pl/",
+              "publisher": {
+                "@id": "https://stonekeep.pl/#org"
+              }
+            }
+          ]
+        }
+      ],
+      "ids": [
+        "cena",
+        "demo",
+        "demoForm",
+        "demoSubmit",
+        "e-email",
+        "e-name",
+        "f-company",
+        "f-email",
+        "f-hp",
+        "f-msg",
+        "f-name",
+        "formDone",
+        "formDoneText",
+        "formDoneTitle",
+        "formMsg",
+        "h-dane",
+        "h-email",
+        "h-msg",
+        "kopia",
+        "kto",
+        "przebieg",
+        "polecenia",
+        "porownanie",
+        "protokol",
+        "przebieg",
+        "site-config",
+        "top",
+        "tresc"
+      ],
+      "anchors": [
+        "cena",
+        "demo",
+        "kto",
+        "przebieg",
+        "przebieg",
+        "top",
+        "tresc"
+      ],
+      "links": [
+        {
+          "href": "proba-krok-po-kroku.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "https://github.com/stonekeep-pl/stonekeep",
+          "target": null,
+          "rel": [
+            "noopener"
+          ]
+        },
+        {
+          "href": "https://eur-lex.europa.eu/legal-content/PL/TXT/?uri=CELEX:32016R0679",
+          "target": null,
+          "rel": [
+            "noopener"
+          ]
+        },
+        {
+          "href": "https://www.gov.pl/attachment/4ecb527d-9572-4d10-9633-1606d7f9b6f2",
+          "target": null,
+          "rel": [
+            "noopener"
+          ]
+        },
+        {
+          "href": "ankieta-klienta-usuwanie-danych.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "protokol-usuniecia-danych.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "protokol-pelny.pdf",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "protokol-pelny.pdf#page=6",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "protokol-pelny.pdf#page=3",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "kopie-zapasowe-usuwanie-danych.html#co-wpisac-na-liste-usuniec",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "proba-krok-po-kroku.html#ktorych-baz-nie",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "mailto:kontakt@stonekeep.pl",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "proba-krok-po-kroku.html#polecenia",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "kopie-zapasowe-usuwanie-danych.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "https://github.com/stonekeep-pl/stonekeep/commits/main",
+          "target": null,
+          "rel": [
+            "noopener"
+          ]
+        },
+        {
+          "href": "https://github.com/stonekeep-pl/stonekeep/tree/main/packages/core/test",
+          "target": null,
+          "rel": [
+            "noopener"
+          ]
+        },
+        {
+          "href": "https://github.com/stonekeep-pl/stonekeep/security/advisories/GHSA-xcqr-f4x9-fp5q",
+          "target": null,
+          "rel": [
+            "noopener"
+          ]
+        },
+        {
+          "href": "https://github.com/stonekeep-pl/stonekeep/blob/main/LICENSE",
+          "target": null,
+          "rel": [
+            "noopener"
+          ]
+        },
+        {
+          "href": "sprawdz-projekt.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "start.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "jak-podlaczyc.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "polityka-prywatnosci.html",
+          "target": "_blank",
+          "rel": [
+            "noopener"
+          ]
+        },
+        {
+          "href": "raport-przykladowy.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "https://github.com/stonekeep-pl/stonekeep/tree/main/packages/docs",
+          "target": null,
+          "rel": [
+            "noopener"
+          ]
+        },
+        {
+          "href": "https://www.npmjs.com/package/@stonekeep/cli",
+          "target": null,
+          "rel": [
+            "noopener"
+          ]
+        },
+        {
+          "href": "polityka-prywatnosci.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "usuwanie-danych-postgresql.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "test-odtworzenia-kopii.html",
+          "target": null,
+          "rel": []
+        }
+      ],
+      "cta": [
+        {
+          "name": "nav-github",
+          "tag": "a",
+          "href": "https://github.com/stonekeep-pl/stonekeep",
+          "text": "GitHub"
+        },
+        {
+          "name": "nav",
+          "tag": "a",
+          "href": "#demo",
+          "text": "Porozmawiajmy"
+        },
+        {
+          "name": "hero-przebieg",
+          "tag": "a",
+          "href": "#przebieg",
+          "text": "Zobacz, jak działa program"
+        },
+        {
+          "name": "hero",
+          "tag": "a",
+          "href": "#demo",
+          "text": "Porozmawiajmy"
+        },
+        {
+          "name": "kiedy-ankieta",
+          "tag": "a",
+          "href": "ankieta-klienta-usuwanie-danych.html",
+          "text": "Jak odpowiedzieć na ankietę klienta"
+        },
+        {
+          "name": "kiedy-wzor",
+          "tag": "a",
+          "href": "protokol-usuniecia-danych.html",
+          "text": "Wzór protokołu usunięcia danych osobowych"
+        },
+        {
+          "name": "po-probie-pdf",
+          "tag": "a",
+          "href": "protokol-pelny.pdf",
+          "text": "Cały przykład"
+        },
+        {
+          "name": "po-probie-6",
+          "tag": "a",
+          "href": "protokol-pelny.pdf#page=6",
+          "text": ""
+        },
+        {
+          "name": "po-probie-3",
+          "tag": "a",
+          "href": "protokol-pelny.pdf#page=3",
+          "text": ""
+        },
+        {
+          "name": "wraca-poradnik",
+          "tag": "a",
+          "href": "kopie-zapasowe-usuwanie-danych.html#co-wpisac-na-liste-usuniec",
+          "text": "Jak prowadzić taką listę"
+        },
+        {
+          "name": "granice-bazy",
+          "tag": "a",
+          "href": "proba-krok-po-kroku.html#ktorych-baz-nie",
+          "text": "których"
+        },
+        {
+          "name": "cena-polecenia",
+          "tag": "a",
+          "href": "proba-krok-po-kroku.html#polecenia",
+          "text": "polecenia są na stronie"
+        },
+        {
+          "name": "cena-wzor",
+          "tag": "a",
+          "href": "protokol-usuniecia-danych.html",
+          "text": "wzór jest na stronie"
+        },
+        {
+          "name": "cena-kopie",
+          "tag": "a",
+          "href": "kopie-zapasowe-usuwanie-danych.html",
+          "text": "Sprawdzają Państwo sami, według poradnika"
+        },
+        {
+          "name": "cena-demo",
+          "tag": "a",
+          "href": "#demo",
+          "text": "Porozmawiajmy: 20 minut, bezpłatnie"
+        },
+        {
+          "name": "start-sprawdz",
+          "tag": "a",
+          "href": "sprawdz-projekt.html",
+          "text": "Sprawdź swój projekt"
+        },
+        {
+          "name": "start-trzy",
+          "tag": "a",
+          "href": "start.html",
+          "text": "wybierz jedną z trzech dróg"
+        },
+        {
+          "name": "start-podlacz",
+          "tag": "a",
+          "href": "jak-podlaczyc.html",
+          "text": "jak podłączyć Stonekeep"
+        },
+        {
+          "name": "tech-proba",
+          "tag": "a",
+          "href": "proba-krok-po-kroku.html",
+          "text": "Test krok po kroku"
+        },
+        {
+          "name": "demo-email",
+          "tag": "a",
+          "href": "mailto:kontakt@stonekeep.pl",
+          "text": "kontakt@stonekeep.pl"
+        },
+        {
+          "name": "foot-sprawdz",
+          "tag": "a",
+          "href": "sprawdz-projekt.html",
+          "text": "Sprawdź swój projekt"
+        },
+        {
+          "name": "foot-podlacz",
+          "tag": "a",
+          "href": "jak-podlaczyc.html",
+          "text": "Jak podłączyć"
+        },
+        {
+          "name": "foot-raport",
+          "tag": "a",
+          "href": "raport-przykladowy.html",
+          "text": "Przykładowy raport z kontroli"
+        },
+        {
+          "name": "foot-docs",
+          "tag": "a",
+          "href": "https://github.com/stonekeep-pl/stonekeep/tree/main/packages/docs",
+          "text": "Dokumentacja"
+        },
+        {
+          "name": "foot-github",
+          "tag": "a",
+          "href": "https://github.com/stonekeep-pl/stonekeep",
+          "text": "GitHub"
+        },
+        {
+          "name": "foot-npm",
+          "tag": "a",
+          "href": "https://www.npmjs.com/package/@stonekeep/cli",
+          "text": "npm"
+        },
+        {
+          "name": "foot-email",
+          "tag": "a",
+          "href": "mailto:kontakt@stonekeep.pl",
+          "text": "kontakt@stonekeep.pl"
+        }
+      ],
+      "copies": [],
+      "siteConfig": {
+        "demoEndpoint": "https://kny5qbafq6lgymyb3xakxfi3cm0apzkx.lambda-url.eu-north-1.on.aws/",
+        "contactEmail": "kontakt@stonekeep.pl"
+      },
+      "form": {
+        "id": "demoForm",
+        "novalidate": false,
+        "fields": [
+          {
+            "tag": "textarea",
+            "id": "f-msg",
+            "name": "message",
+            "type": null,
+            "value": null,
+            "required": false,
+            "autocomplete": null
+          },
+          {
+            "tag": "input",
+            "id": "f-name",
+            "name": "name",
+            "type": "text",
+            "value": null,
+            "required": true,
+            "autocomplete": "name"
+          },
+          {
+            "tag": "input",
+            "id": "f-email",
+            "name": "email",
+            "type": "email",
+            "value": null,
+            "required": true,
+            "autocomplete": "email"
+          },
+          {
+            "tag": "input",
+            "id": "f-hp",
+            "name": "website",
+            "type": "text",
+            "value": null,
+            "required": false,
+            "autocomplete": "off"
+          },
+          {
+            "tag": "input",
+            "id": "f-company",
+            "name": "company",
+            "type": "text",
+            "value": null,
+            "required": false,
+            "autocomplete": "organization"
+          },
+          {
+            "tag": "button",
+            "id": "demoSubmit",
+            "name": null,
+            "type": "submit",
+            "value": null,
+            "required": false,
+            "autocomplete": null
+          }
+        ],
+        "legends": [],
+        "labels": [
+          {
+            "for": "f-msg",
+            "text": "O co chodzi? (opcjonalnie)"
+          },
+          {
+            "for": "f-name",
+            "text": "Imię i nazwisko"
+          },
+          {
+            "for": "f-email",
+            "text": "E-mail"
+          },
+          {
+            "for": "f-hp",
+            "text": "Proszę nie wypełniać tego pola"
+          },
+          {
+            "for": "f-company",
+            "text": "Firma lub projekt (opcjonalnie)"
+          }
+        ],
+        "msgRole": "status",
+        "msgLive": "polite",
+        "consentLink": {
+          "href": "polityka-prywatnosci.html",
+          "target": "_blank",
+          "rel": "noopener"
+        },
+        "doneTexts": [
+          "Dziękuję. Wiadomość dotarła.",
+          "Odpowiem w ciągu dwóch dni roboczych."
+        ],
+        "submitText": "Wyślij wiadomość"
+      },
+      "headings": [
+        "Prośba o usunięcie danych może skończyć się karą. Warto się przygotować",
+        "Kiedy to się przydaje",
+        "Co mają Państwo po próbie",
+        "Program sam szuka, sam liczy i sam się cofa",
+        "Usunięta osoba może wrócić",
+        "Czego to nie obejmuje",
+        "Ile to kosztuje",
+        "Kto za tym stoi",
+        "Od czego zacząć",
+        "Dla programisty",
+        "Co jeszcze potrafi program",
+        "Kiedy Stonekeep, a kiedy coś innego",
+        "Pytania",
+        "Porozmawiajmy"
+      ],
+      "h1Count": 1,
+      "textLength": 20184
+    },
+    "proba-krok-po-kroku.html": {
+      "lang": "pl",
+      "title": "Test usunięcia danych krok po kroku, na wymyślonym sklepie · Stonekeep",
+      "meta": {
+        "viewport": "width=device-width, initial-scale=1, viewport-fit=cover",
+        "description": "Dla programisty: baza przed i po usunięciu danych jednej osoby, 13 różnic, cztery polecenia do powtórzenia porównania i protokół z dwunastoma odpowiedziami.",
+        "og:title": "Test usunięcia danych krok po kroku, na wymyślonym sklepie · Stonekeep",
+        "og:description": "Dla programisty: baza przed i po usunięciu danych jednej osoby, 13 różnic, cztery polecenia do powtórzenia porównania i protokół z dwunastoma odpowiedziami.",
+        "theme-color": "#24231f",
+        "og:type": "website",
+        "og:locale": "pl_PL",
+        "og:site_name": "Stonekeep",
+        "og:url": "https://stonekeep.pl/proba-krok-po-kroku.html",
+        "og:image": "https://stonekeep.pl/og-wspolny.png",
+        "og:image:width": "1200",
+        "og:image:height": "630",
+        "og:image:alt": "Tytuł „Co usunięto, co zostało i kto to sprawdził”. Fragment protokołu: 11 wierszy w 6 tabelach, zostaje 1 faktura, różnice sprawdził administrator systemów.",
+        "twitter:card": "summary_large_image"
+      },
+      "headLinks": [
+        {
+          "rel": "canonical",
+          "href": "https://stonekeep.pl/proba-krok-po-kroku.html",
+          "type": null,
+          "sizes": null
+        },
+        {
+          "rel": "icon",
+          "href": "znak.svg",
+          "type": "image/svg+xml",
+          "sizes": null
+        },
+        {
+          "rel": "icon",
+          "href": "znak-192.png",
+          "type": "image/png",
+          "sizes": "192x192"
+        },
+        {
+          "rel": "apple-touch-icon",
+          "href": "znak-180.png",
+          "type": null,
+          "sizes": null
+        },
+        {
+          "rel": "manifest",
+          "href": "znak.webmanifest",
+          "type": null,
+          "sizes": null
+        }
+      ],
+      "jsonld": [],
+      "ids": [
+        "baza",
+        "dowod-a",
+        "dowod-b",
+        "kopia",
+        "polecenia",
+        "porownanie",
+        "protokol",
+        "top",
+        "tresc",
+        "w-celina"
+      ],
+      "anchors": [
+        "baza",
+        "dowod-a",
+        "dowod-b",
+        "kopia",
+        "polecenia",
+        "porownanie",
+        "protokol",
+        "tresc",
+        "w-celina"
+      ],
+      "links": [
+        {
+          "href": "./",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "./#przebieg",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "./#cena",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "proba-krok-po-kroku.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "./#kto",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "https://github.com/stonekeep-pl/stonekeep",
+          "target": null,
+          "rel": [
+            "noopener"
+          ]
+        },
+        {
+          "href": "./#demo",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "kopie-zapasowe-usuwanie-danych.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "usuwanie-danych-postgresql.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "protokol-stonekeep.pdf",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "porownanie.pdf",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "protokol-pelny.pdf",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "sprawdz-projekt.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "jak-podlaczyc.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "raport-przykladowy.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "https://github.com/stonekeep-pl/stonekeep/tree/main/packages/docs",
+          "target": null,
+          "rel": [
+            "noopener"
+          ]
+        },
+        {
+          "href": "https://www.npmjs.com/package/@stonekeep/cli",
+          "target": null,
+          "rel": [
+            "noopener"
+          ]
+        },
+        {
+          "href": "polityka-prywatnosci.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "mailto:kontakt@stonekeep.pl",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "ankieta-klienta-usuwanie-danych.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "protokol-usuniecia-danych.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "test-odtworzenia-kopii.html",
+          "target": null,
+          "rel": []
+        }
+      ],
+      "cta": [
+        {
+          "name": "nav-github",
+          "tag": "a",
+          "href": "https://github.com/stonekeep-pl/stonekeep",
+          "text": "GitHub"
+        },
+        {
+          "name": "nav",
+          "tag": "a",
+          "href": "./#demo",
+          "text": "Porozmawiajmy"
+        },
+        {
+          "name": "kopia-poradnik",
+          "tag": "a",
+          "href": "kopie-zapasowe-usuwanie-danych.html",
+          "text": "Usuwanie danych z kopii zapasowych: co pisze UODO i co robić po odtworzeniu"
+        },
+        {
+          "name": "porownanie-poradnik",
+          "tag": "a",
+          "href": "usuwanie-danych-postgresql.html",
+          "text": "Jak usunąć dane osobowe z bazy PostgreSQL i to sprawdzić"
+        },
+        {
+          "name": "protokol-pdf-klient",
+          "tag": "a",
+          "href": "protokol-stonekeep.pdf",
+          "text": "Protokół dla Państwa klienta"
+        },
+        {
+          "name": "protokol-pdf-porownanie",
+          "tag": "a",
+          "href": "porownanie.pdf",
+          "text": "Porównanie bazy przed i po"
+        },
+        {
+          "name": "protokol-pdf-pelny",
+          "tag": "a",
+          "href": "protokol-pelny.pdf",
+          "text": "Pełny protokół dla Państwa firmy"
+        },
+        {
+          "name": "protokol-demo",
+          "tag": "a",
+          "href": "./#demo",
+          "text": "Porozmawiajmy: 20 minut, bezpłatnie"
+        },
+        {
+          "name": "foot-sprawdz",
+          "tag": "a",
+          "href": "sprawdz-projekt.html",
+          "text": "Sprawdź swój projekt"
+        },
+        {
+          "name": "foot-podlacz",
+          "tag": "a",
+          "href": "jak-podlaczyc.html",
+          "text": "Jak podłączyć"
+        },
+        {
+          "name": "foot-raport",
+          "tag": "a",
+          "href": "raport-przykladowy.html",
+          "text": "Przykładowy raport z kontroli"
+        },
+        {
+          "name": "foot-docs",
+          "tag": "a",
+          "href": "https://github.com/stonekeep-pl/stonekeep/tree/main/packages/docs",
+          "text": "Dokumentacja"
+        },
+        {
+          "name": "foot-github",
+          "tag": "a",
+          "href": "https://github.com/stonekeep-pl/stonekeep",
+          "text": "GitHub"
+        },
+        {
+          "name": "foot-npm",
+          "tag": "a",
+          "href": "https://www.npmjs.com/package/@stonekeep/cli",
+          "text": "npm"
+        },
+        {
+          "name": "foot-email",
+          "tag": "a",
+          "href": "mailto:kontakt@stonekeep.pl",
+          "text": "kontakt@stonekeep.pl"
+        }
+      ],
+      "copies": [],
+      "siteConfig": null,
+      "form": null,
+      "headings": [
+        "Test krok po kroku",
+        "Celina wróciła z kopii",
+        "Zniknęła tylko Anna",
+        "Jak powtórzyć porównanie: cztery polecenia",
+        "Protokół: przykład dla wymyślonego sklepu"
+      ],
+      "h1Count": 1,
+      "textLength": 11967
+    },
+    "polityka-prywatnosci.html": {
+      "lang": "pl",
+      "title": "Polityka prywatności · Stonekeep",
+      "meta": {
+        "viewport": "width=device-width, initial-scale=1, viewport-fit=cover",
+        "description": "Kto administruje danymi z formularza Stonekeep, w jakim celu, jak długo i jakie mają Państwo prawa.",
+        "og:title": "Polityka prywatności",
+        "og:description": "Kto administruje danymi z formularza Stonekeep, w jakim celu, jak długo i jakie mają Państwo prawa.",
+        "theme-color": "#24231f",
+        "og:type": "website",
+        "og:locale": "pl_PL",
+        "og:site_name": "Stonekeep",
+        "og:url": "https://stonekeep.pl/polityka-prywatnosci.html",
+        "og:image": "https://stonekeep.pl/og-wspolny.png",
+        "og:image:width": "1200",
+        "og:image:height": "630",
+        "og:image:alt": "Tytuł „Co usunięto, co zostało i kto to sprawdził”. Fragment protokołu: 11 wierszy w 6 tabelach, zostaje 1 faktura, różnice sprawdził administrator systemów.",
+        "twitter:card": "summary_large_image"
+      },
+      "headLinks": [
+        {
+          "rel": "canonical",
+          "href": "https://stonekeep.pl/polityka-prywatnosci.html",
+          "type": null,
+          "sizes": null
+        },
+        {
+          "rel": "icon",
+          "href": "znak.svg",
+          "type": "image/svg+xml",
+          "sizes": null
+        },
+        {
+          "rel": "icon",
+          "href": "znak-192.png",
+          "type": "image/png",
+          "sizes": "192x192"
+        },
+        {
+          "rel": "apple-touch-icon",
+          "href": "znak-180.png",
+          "type": null,
+          "sizes": null
+        },
+        {
+          "rel": "manifest",
+          "href": "znak.webmanifest",
+          "type": null,
+          "sizes": null
+        }
+      ],
+      "jsonld": [],
+      "ids": [
+        "top",
+        "tresc"
+      ],
+      "anchors": [
+        "tresc"
+      ],
+      "links": [
+        {
+          "href": "./",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "./#przebieg",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "./#cena",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "proba-krok-po-kroku.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "./#kto",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "https://github.com/stonekeep-pl/stonekeep",
+          "target": null,
+          "rel": [
+            "noopener"
+          ]
+        },
+        {
+          "href": "./#demo",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "mailto:kontakt@stonekeep.pl",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "https://uodo.gov.pl",
+          "target": null,
+          "rel": [
+            "noopener"
+          ]
+        },
+        {
+          "href": "sprawdz-projekt.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "jak-podlaczyc.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "raport-przykladowy.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "https://github.com/stonekeep-pl/stonekeep/tree/main/packages/docs",
+          "target": null,
+          "rel": [
+            "noopener"
+          ]
+        },
+        {
+          "href": "https://www.npmjs.com/package/@stonekeep/cli",
+          "target": null,
+          "rel": [
+            "noopener"
+          ]
+        },
+        {
+          "href": "polityka-prywatnosci.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "ankieta-klienta-usuwanie-danych.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "protokol-usuniecia-danych.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "kopie-zapasowe-usuwanie-danych.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "usuwanie-danych-postgresql.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "test-odtworzenia-kopii.html",
+          "target": null,
+          "rel": []
+        }
+      ],
+      "cta": [
+        {
+          "name": "nav-github",
+          "tag": "a",
+          "href": "https://github.com/stonekeep-pl/stonekeep",
+          "text": "GitHub"
+        },
+        {
+          "name": "nav",
+          "tag": "a",
+          "href": "./#demo",
+          "text": "Porozmawiajmy"
+        },
+        {
+          "name": "foot-sprawdz",
+          "tag": "a",
+          "href": "sprawdz-projekt.html",
+          "text": "Sprawdź swój projekt"
+        },
+        {
+          "name": "foot-podlacz",
+          "tag": "a",
+          "href": "jak-podlaczyc.html",
+          "text": "Jak podłączyć"
+        },
+        {
+          "name": "foot-raport",
+          "tag": "a",
+          "href": "raport-przykladowy.html",
+          "text": "Przykładowy raport z kontroli"
+        },
+        {
+          "name": "foot-docs",
+          "tag": "a",
+          "href": "https://github.com/stonekeep-pl/stonekeep/tree/main/packages/docs",
+          "text": "Dokumentacja"
+        },
+        {
+          "name": "foot-github",
+          "tag": "a",
+          "href": "https://github.com/stonekeep-pl/stonekeep",
+          "text": "GitHub"
+        },
+        {
+          "name": "foot-npm",
+          "tag": "a",
+          "href": "https://www.npmjs.com/package/@stonekeep/cli",
+          "text": "npm"
+        },
+        {
+          "name": "foot-email",
+          "tag": "a",
+          "href": "mailto:kontakt@stonekeep.pl",
+          "text": "kontakt@stonekeep.pl"
+        }
+      ],
+      "copies": [],
+      "siteConfig": null,
+      "form": null,
+      "headings": [
+        "Polityka prywatności",
+        "1. Administrator danych",
+        "2. Jakie dane zbieram i po co",
+        "3. Jak długo przechowuję dane",
+        "4. Komu przekazuję dane",
+        "5. Państwa prawa",
+        "6. Pliki cookie i statystyki",
+        "7. Zmiany"
+      ],
+      "h1Count": 1,
+      "textLength": 4879
+    }
+  },
+  "frazy": [
+    "Test nie potwierdza zgodności z przepisami o ochronie danych (RODO)",
+    "Pomagam tylko przy pytaniach o usuwanie danych i o kopie",
+    "Danych poza bazą: plików, poczty, innych usług. Kopii zapasowych też nie czyszczę.",
+    "Na razie tylko PostgreSQL: jedna aplikacja, jedna baza",
+    "Niektórych baz program jeszcze nie obsłuży. Programista sprawdzi to przed testem: których",
+    "Sklep na gotowej platformie zwykle nie ma dostępu do bazy",
+    "Przykład dla wymyślonego sklepu",
+    "nie gwarantuje zgodności z prawem",
+    "nie zastępuje porady prawnej",
+    "Program nie znajduje wszystkiego",
+    "Po zakończeniu dane można odzyskać tylko z własnej kopii zapasowej",
+    "nie ma jeszcze w npm",
+    "Nie mam jeszcze klientów ani zarejestrowanej firmy",
+    "na bazie klienta jeszcze go nie robiłem",
+    "Płatne testy usunięcia danych zacznę po wydaniu wersji 0.10.0 i rejestracji firmy",
+    "Proszę nią nie usuwać ani nie eksportować danych, bo może to objąć także dane innych osób",
+    "Nazwisk proszę nie podawać",
+    "To dobrowolne i nie wpływa na cenę",
+    "jeszcze nie wiem",
+    "Firma nie jest jeszcze zarejestrowana",
+    "Prawie cały kod powstaje z pomocą AI i widać to w historii zmian",
+    "Nie wysyła do mnie kodu ani danych",
+    "Zewnętrzne AI działa tylko wtedy, gdy sami je Państwo włączą",
+    "bez konta i bez telemetrii",
+    "nie używa plików cookie",
+    "art. 6 ust. 1 lit. b albo f RODO",
+    "Usunę je najpóźniej 12 miesięcy po ostatniej wiadomości",
+    "Mogą Państwo wnieść sprzeciw",
+    "Tylko do odpowiedzi na tę wiadomość. Bez newslettera.",
+    "kontakt@stonekeep.pl",
+    "Bez Państwa zgody nic nie znika",
+    "nie zauważy błędu w samym planie"
+  ],
+  "frazyProba": [
+    "Program nie znajduje wszystkiego",
+    "od 54 do 69 na 100 kolumn",
+    "wymyślone osoby",
+    "PRZYKŁAD, dane wymyślone",
+    "To próba na kopii. Prawdziwe usunięcie z bazy produkcyjnej to osobny krok i osobny zapis.",
+    "Do bazy próbnej wróciła osoba usunięta wcześniej, bo kopia powstała przed jej usunięciem",
+    "To nie jest niezależny audyt",
+    "Bazy produkcyjnej nie zmieniano",
+    "Role, daty i nazwy firm w tym przykładzie są wymyślone",
+    "Protokół opisuje jedną bazę w jednym dniu. Nie jest oceną prawną.",
+    "nazwisk w środku tekstów",
+    "firmy i ich użytkownicy wskazują na siebie nawzajem",
+    "Jeśli testu nie da się zrobić, nic Państwo nie płacą"
+  ],
+  "ceny": [
+    "Rozmowa jest bezpłatna",
+    "Płacą Państwo dopiero po otrzymaniu trzech plików z protokołem",
+    "nie oferta w rozumieniu Kodeksu cywilnego. Zamówień jeszcze nie przyjmuję"
+  ],
+  "wersje": [
+    "0.9.0",
+    "0.10.0",
+    "Apache-2.0"
+  ],
+  "artykuly": [
+    "art. 6 ust. 1 lit. b"
+  ],
+  "liczby": [],
+  "pliki": [
+    "og-ankieta.png",
+    "og-baza.png",
+    "og-cwiczenie.png",
+    "og-glowna.png",
+    "og-kopie.png",
+    "og-przekroj.png",
+    "og-sprawdz.png",
+    "og-test-kopii.png",
+    "og-usuwanie.png",
+    "og-wspolny.png",
+    "polityka-prywatnosci.html",
+    "przyklad/index.html",
+    "przyklad/raport/manifest.json",
+    "przyklad/raport/raport-dla-klienta.html",
+    "przyklad/raport/raport-dla-klienta.json",
+    "przyklad/raport/zalacznik-techniczny.html",
+    "przyklad/raport/zalacznik-techniczny.json",
+    "przyklad/wynik.json",
+    "robots.txt",
+    "sitemap.xml",
+    "znak-180.png",
+    "znak-192.png",
+    "znak-512.png",
+    "znak.svg",
+    "znak.webmanifest"
+  ],
+  "wycofaneIdV1": [
+    "cien-szeroki",
+    "cien-waski",
+    "et-faktura",
+    "et-profil",
+    "et-sciana",
+    "ew-faktura",
+    "ew-profil",
+    "ew-sciana",
+    "ew-zadanie",
+    "farba",
+    "ht-lewa",
+    "ht-prawa",
+    "ht-stoi",
+    "hw-lewa",
+    "hw-prawa",
+    "hw-stoi",
+    "jak-h",
+    "lico",
+    "nowe-pole",
+    "przesun",
+    "raport",
+    "raport-h",
+    "scena-blok",
+    "scena-odcisk",
+    "scena-przekroj",
+    "scena-zostaje",
+    "st-skala",
+    "suwak",
+    "sw-skala",
+    "t-faktura",
+    "t-karty",
+    "t-profil",
+    "t-sciana",
+    "t-warstwa",
+    "w-faktura",
+    "w-karty",
+    "w-profil",
+    "w-sciana",
+    "w-warstwa",
+    "ziarno",
+    "zostaje",
+    "zostaje-h"
+  ],
+  "zmiany": [],
+  "zmianyPoprzedniejStrony": [
+    {
+      "id": "index.html JSON-LD SoftwareApplication.description",
+      "powod": "2026-12-16: „zatrzymuje build” jest prawdą tylko z kontrolą w CI, zdanie „Nowe pole bez wpisu w mapie nie przejdzie kontroli.” zawsze (S142). Oczekiwany opis zmieniony razem ze stroną, porównanie JSON-LD działa dalej."
+    },
+    {
+      "id": "index.html faq: Co z fakturami?",
+      "powod": "2026-12-20: pola po czyszczeniu mogą nadal wskazywać osobę, więc zdanie mówi „czyszczone”, nie „anonimizowane” (art. 4 pkt 1 RODO); sprawdzenie prawa, PRAWO-1 pkt 6."
+    },
+    {
+      "id": "index.html terminy: 1 miesiąc",
+      "powod": "2026-12-20: przedłużenie o dwa miesiące wymaga złożonego żądania lub wielu żądań i informacji o przyczynie w pierwszym miesiącu (art. 12 ust. 3 RODO); sprawdzenie prawa, PRAWO-1 pkt 11."
+    },
+    {
+      "id": "index.html form novalidate",
+      "powod": "2026-12-17: bez JavaScript formularz bez action wysłałby imię i adres e-mail w adresie strony (GET). Teraz ma method=post i action=mailto:, więc atrybut novalidate zdejmuje skrypt strony (form.noValidate = true), a bez skryptu sprawdza formularz przeglądarka."
+    },
+    {
+      "id": "fraza:Symulacja",
+      "powod": "2026-12-24: właściciel wybrał pierwszy blok z samym pęknięciem kamienia; rozdział, który odgrywał wniosek o usunięcie danych (akty 5 i 6), został usunięty, więc znak „Symulacja” nie ma czego oznaczać. Wymyślone przebiegi niżej na stronie mają własne znaki („przykład na wymyślonym projekcie”, „Przebieg obok jest zmyślony”) i zostają w inwentarzu."
+    },
+    {
+      "id": "fraza:Dane od dostawcy zbiera człowiek",
+      "powod": "2026-12-24: zdanie stało w akcie 6 usuniętego rozdziału. To samo ograniczenie mówią niżej zdania, które zostają w inwentarzu: „Przelewy24 wymaga kroku ręcznego” i „Nie znaleźliśmy w dokumentacji Przelewy24 sposobu na usunięcie danych transakcji przez API”."
+    },
+    {
+      "id": "kadr:Brak w mapie",
+      "powod": "2026-12-24: wykute słowo aktu 4 usuniętego rozdziału. Stan pola mówi raport pod pierwszym blokiem („brak w mapie” w wierszu users.pesel i nagłówek „Jedno pole bez wpisu w mapie”); test sprawdza teraz te słowa i słowa pierwszego ekranu."
+    }
+  ]
+}

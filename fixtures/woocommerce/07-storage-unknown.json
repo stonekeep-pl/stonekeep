@@ -1,0 +1,135 @@
+{
+  "kind": "stonekeep-woo-report",
+  "version": 1,
+  "read_only": true,
+  "reportId": "a0000000-0000-4000-8000-000000000001",
+  "shopId": "a0000000-0000-4000-8000-000000000100",
+  "requestRef": "a0000000-0000-4000-8000-000000000200",
+  "createdAt": "2026-03-10T10:00:00Z",
+  "versions": {
+    "plugin": "0.1.0",
+    "woocommerce": "9.0.0",
+    "wordpress": "6.6.0"
+  },
+  "multisite": false,
+  "storage": {
+    "mode": "unknown",
+    "authoritative": null,
+    "secondCopy": "unknown",
+    "ordersPendingSync": null
+  },
+  "person": {
+    "basis": "account_confirmed",
+    "sharedEmail": "no_signal",
+    "otherEmailsOnAccount": false
+  },
+  "groups": [
+    {
+      "id": "account",
+      "count": 1,
+      "measured": true,
+      "matchedBy": "account_id",
+      "containsThirdPartyRisk": false,
+      "limits": []
+    },
+    {
+      "id": "orders",
+      "count": null,
+      "measured": false,
+      "matchedBy": "none",
+      "containsThirdPartyRisk": false,
+      "limits": [
+        "not_available"
+      ]
+    },
+    {
+      "id": "refunds",
+      "count": null,
+      "measured": false,
+      "matchedBy": "none",
+      "containsThirdPartyRisk": true,
+      "limits": [
+        "not_available"
+      ]
+    },
+    {
+      "id": "shipping",
+      "count": null,
+      "measured": false,
+      "matchedBy": "none",
+      "containsThirdPartyRisk": true,
+      "limits": [
+        "not_available"
+      ]
+    },
+    {
+      "id": "notes",
+      "count": null,
+      "measured": false,
+      "matchedBy": "none",
+      "containsThirdPartyRisk": true,
+      "limits": [
+        "not_available"
+      ]
+    },
+    {
+      "id": "tokens",
+      "count": 0,
+      "measured": true,
+      "matchedBy": "account_id",
+      "containsThirdPartyRisk": false,
+      "limits": []
+    },
+    {
+      "id": "downloads",
+      "count": 0,
+      "measured": true,
+      "matchedBy": "account_id_or_email",
+      "containsThirdPartyRisk": false,
+      "limits": []
+    },
+    {
+      "id": "sessions",
+      "count": 0,
+      "measured": true,
+      "matchedBy": "account_id",
+      "containsThirdPartyRisk": false,
+      "limits": [
+        "guest_sessions_not_attributable"
+      ]
+    },
+    {
+      "id": "analytics",
+      "count": 1,
+      "measured": true,
+      "matchedBy": "account_id_or_email",
+      "containsThirdPartyRisk": false,
+      "limits": [
+        "analytics_may_lag"
+      ]
+    },
+    {
+      "id": "unknown_extension",
+      "count": null,
+      "measured": false,
+      "matchedBy": "none",
+      "containsThirdPartyRisk": true,
+      "limits": [
+        "extension_data_not_countable"
+      ]
+    }
+  ],
+  "orderLinks": null,
+  "statuses": null,
+  "unrecognised": {
+    "exporters": [],
+    "erasers": [],
+    "orderTypes": [],
+    "omittedNames": 0
+  },
+  "limits": [
+    "recipients_not_checked",
+    "backups_not_checked",
+    "second_copy_not_checked"
+  ]
+}

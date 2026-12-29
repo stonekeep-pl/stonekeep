@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "fields": [
+    {
+      "id": "users.email",
+      "entity": "users",
+      "field": "email",
+      "category": "contact",
+      "rule": "email",
+      "confidence": 0.9,
+      "source": "sql",
+      "location": {
+        "file": "schema.sql",
+        "line": 1
+      }
+    },
+    {
+      "id": "users.phone",
+      "entity": "users",
+      "field": "phone",
+      "category": "contact",
+      "rule": "phone",
+      "confidence": 0.9,
+      "source": "sql",
+      "location": {
+        "file": "schema.sql",
+        "line": 1
+      }
+    },
+    {
+      "id": "users.name",
+      "entity": "users",
+      "field": "name",
+      "category": "identity",
+      "rule": "name",
+      "confidence": 0.9,
+      "source": "sql",
+      "location": {
+        "file": "schema.sql",
+        "line": 1
+      }
+    }
+  ]
+}

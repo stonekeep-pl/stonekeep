@@ -1,0 +1,23 @@
+{
+  "validator": {
+    "$jsonSchema": {
+      "bsonType": "object",
+      "title": "pracownicy",
+      "properties": {
+        "imie": { "bsonType": "string" },
+        "nazwisko": { "bsonType": "string" },
+        "pesel": { "bsonType": "string" },
+        "pensja": { "bsonType": "decimal" },
+        "numerKonta": { "bsonType": "string" },
+        "przelozony": { "bsonType": "objectId" },
+        "badaniaLekarskie": {
+          "bsonType": "array",
+          "items": {
+            "bsonType": "object",
+            "properties": { "data": { "bsonType": "date" }, "wynik": { "bsonType": "string" } }
+          }
+        }
+      }
+    }
+  }
+}

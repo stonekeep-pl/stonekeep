@@ -1,0 +1,61 @@
+const mongoose = require('mongoose');
+const { Schema } = mongoose;
+const wtyczkaAudytu = require('../lib/audyt');
+
+const adresSchema = new Schema(
+  {
+    ulica: String,
+    nrDomu: { type: String, trim: true },
+    kodPocztowy: { type: String, match: /^\d{2}-\d{3}$/ },
+    miasto: String,
+    kraj: { type: String, default: 'PL' },
+  },
+  { _id: false },
+);
+
+const klientSchema = new Schema(
+  {
+    imie: { type: String, required: true },
+    nazwisko: { type: String, required: [true, 'Podaj nazwisko'] },
+    email: { type: String, lowercase: true, unique: true, index: true },
+    telefon: String,
+    dataUrodzenia: Date,
+    haslo: { type: String, select: false },
+    adresDostawy: adresSchema,
+    adresyDodatkowe: [adresSchema],
+    firma: {
+      nazwa: String,
+      nip: { type: String, minlength: 10, maxlength: 10 },
+      regon: String,
+    },
+    zgody: [
+      {
+        rodzaj: { type: String, enum: ['marketing', 'profilowanie'] },
+        udzielona: Date,
+        adresIp: String,
+      },
+    ],
+    etykiety: [String],
+    ulubione: [{ type: Schema.Types.ObjectId, ref: 'Produkt' }],
+    polecajacy: { type: mongoose.Schema.Types.ObjectId, ref: 'Klient' },
+    preferencje: { type: Map, of: String },
+    daneDodatkowe: Schema.Types.Mixed,
+    urzadzenie: {
+      type: { type: String },
+      identyfikator: String,
+    },
+    saldoPunktow: { type: Number, default: 0, min: 0 },
+  },
+  { timestamps: true, collection: 'klienci' },
+);
+
+klientSchema.virtual('pelneNazwisko').get(function () {
+  return `${this.imie} ${this.nazwisko}`;
+});
+klientSchema.index({ nazwisko: 1, imie: 1 });
+klientSchema.plugin(wtyczkaAudytu);
+klientSchema.pre('save', function (next) {
+  next();
+});
+
+module.exports = mongoose.model('Klient', klientSchema);

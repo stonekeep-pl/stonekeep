@@ -1,0 +1,112 @@
+{
+  "wersja": "0.9.0",
+  "uwaga": "Przebieg, godziny i liczby są wymyślone, ale artefakty niżej są prawdziwym wyjściem wersji 0.9.0.",
+  "zdarzenia": [
+    {
+      "id": "alarm",
+      "czas": "09:12",
+      "ton": "neutral",
+      "kto": "Twoje systemy",
+      "artefakt": null,
+      "brakArtefaktu": "Stonekeep nic nie zapisuje. Nie widzi alarmu i nie ustala, że doszło do naruszenia.",
+      "czlowiek": "Kiedy je stwierdzono, ocenia człowiek."
+    },
+    {
+      "id": "stwierdzone",
+      "czas": "10:05",
+      "ton": "red",
+      "kto": "Człowiek",
+      "artefakt": {
+        "krok": "breach",
+        "polecenie": "npx @stonekeep/cli breach --tables users --discovered 2026-12-16T10:05:00+01:00 --lang pl -o zgloszenie-uodo.md",
+        "linie": [
+          "Wrote zgloszenie-uodo.md: 4160 records, 4160 data subjects, risk high. Notify the supervisory authority by 2026-12-19T09:05:00.000Z."
+        ],
+        "plik": {
+          "nazwa": "zgloszenie-uodo.md",
+          "linia": "- **Termin zgłoszenia do organu nadzorczego (art. 33 ust. 1 RODO, 72 godziny):** 2026-12-19 09:05 UTC"
+        }
+      },
+      "opis": "Chwilę stwierdzenia podajesz w --discovered. Termin 72 godzin liczy się od niej, a program zapisuje go jako 2026-12-19 09:05 UTC, czyli 10:05 w Polsce.",
+      "czlowiek": "Człowiek ustala chwilę stwierdzenia. Bez --discovered program użyje chwili uruchomienia polecenia."
+    },
+    {
+      "id": "zakres",
+      "czas": "10:12",
+      "ton": "neutral",
+      "kto": "Program",
+      "artefakt": {
+        "krok": "breach-json",
+        "polecenie": "npx @stonekeep/cli breach --tables users --discovered 2026-12-16T10:05:00+01:00 --lang pl --json",
+        "wyciag": {
+          "records": 4160,
+          "subjects": {
+            "linked": 4160,
+            "unlinkedRows": 0,
+            "min": 4160,
+            "max": 4160
+          },
+          "categories": [
+            "contact: users.email",
+            "government_id: users.pesel",
+            "identity: users.full_name"
+          ],
+          "risk": "high",
+          "highRiskCategories": [
+            "government_id"
+          ]
+        },
+        "wyciagBezPesel": {
+          "records": 4160,
+          "categories": [
+            "contact",
+            "identity"
+          ],
+          "risk": "elevated",
+          "highRiskCategories": []
+        }
+      },
+      "opis": "Liczba wierszy tabeli i osób oraz kategorie z mapy. To nie jest liczba rekordów, które wyciekły.",
+      "czlowiek": "Człowiek ustala, ile rekordów naprawdę wyciekło, np. z logów."
+    },
+    {
+      "id": "szkic",
+      "czas": "10:30",
+      "ton": "amber",
+      "kto": "Program, potem człowiek",
+      "artefakt": {
+        "krok": "breach",
+        "plik": {
+          "nazwa": "zgloszenie-uodo.md",
+          "linie": [
+            "### Ocena ryzyka (orientacyjna)",
+            "**Wysokie ryzyko.** Naruszenie obejmuje kategorie danych, które zwykle powodują wysokie ryzyko dla osób fizycznych. Należy zgłosić naruszenie Prezesowi UODO oraz, o ile nie zachodzi wyjątek z art. 34 ust. 3, bez zbędnej zwłoki zawiadomić osoby, których dane dotyczą (art. 34 RODO).",
+            "Uzupełnij pozycje TODO przed wysłaniem zgłoszenia. Informacje można przekazywać etapami (art. 33 ust. 4 RODO).",
+            "TODO: opisz, co się stało i w jaki sposób. Naruszenie dotyczy około 4160 osób i 4160 rekordów. Kategorie danych osobowych: dane kontaktowe, numery identyfikacyjne i dokumentów (np. PESEL), dane identyfikacyjne.",
+            "- TODO: inspektor ochrony danych, TODO",
+            "- TODO: nazwa administratora, TODO: e-mail lub telefon"
+          ]
+        }
+      },
+      "opis": "Szkic ma pola TODO i orientacyjną ocenę ryzyka. Informacje można przekazywać etapami.",
+      "czlowiek": "Szkic wysyłasz do UODO sam. Stonekeep niczego nie wysyła."
+    },
+    {
+      "id": "decyzja",
+      "czas": "11:00",
+      "ton": "amber",
+      "kto": "Właściciel",
+      "artefakt": {
+        "krok": "dokumenty",
+        "plik": {
+          "nazwa": "rodo/rejestr-naruszen.md",
+          "istnieje": true,
+          "tresc": "# Rejestr naruszeń ochrony danych osobowych (art. 33 ust. 5 RODO)\n\n> Wzór przygotowany przez Stonekeep (2026-12-16) na podstawie rejestru czynności przetwarzania i mapy danych. Dostosuj go do swojej sytuacji. Nie stanowi porady prawnej.\n\nWpisuj każde naruszenie, także to, którego nie zgłaszasz do UODO; wtedy wpisz uzasadnienie braku zgłoszenia.\n"
+        }
+      },
+      "opis": "Po decyzji człowiek zapisuje naruszenie w wewnętrznym rejestrze. Szablon daje polecenie dokumenty.",
+      "czlowiek": "Człowiek ocenia ryzyko dla osób i decyduje, czy zgłosić naruszenie do UODO",
+      "brakWProgramie": "Programu nie ma w tym kroku: nie przygotowuje zawiadomienia osób i niczego nie wysyła."
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+/* Three ways as three rows: the choice on the left, what it means on the right. */
+.drogi {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--pole);
+}
+.drogi > li {
+  display: grid;
+  grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
+  gap: 0.6rem 2.5rem;
+  padding: 1.6rem 0 1.7rem;
+  border-bottom: 1px solid var(--linia);
+}
+.drogi h2 {
+  font-size: 1.375rem;
+}
+.drogi p {
+  max-width: var(--miara);
+}
+.drogi p + p {
+  margin-top: 0.7rem;
+}
+@media (max-width: 47.5rem) {
+  .drogi > li {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 1.2rem 0 1.3rem;
+  }
+}

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { przelewy24Capabilities } from '../capabilities/przelewy24.js';
 import { HttpClient, safeCode } from '../http.js';
 import { secretRefSchema } from '../secrets.js';
 import {
@@ -9,12 +10,18 @@ import {
   type SaasOutcome,
   type SaasPlugin,
 } from '../types.js';
+import { sandboxStaysSandbox } from './shared.js';
+
+const HOSTS = {
+  production: 'https://secure.przelewy24.pl',
+  sandbox: 'https://sandbox.przelewy24.pl',
+};
 
 /**
  * Przelewy24 (Poland) connector, https://developers.przelewy24.pl/.
  *
- * Przelewy24 exposes no customer object and no documented endpoint to erase a person:
- * it keeps transactions as accounting records. So this connector does not pretend to erase.
+ * Its REST documentation (1.0.18, read 2026-12-26) has no customer object, no way to find
+ * transactions by person and no method that erases anything. So this connector does not pretend to erase.
  * It verifies the API credentials (`GET /api/v1/testAccess`) and reports the subject as
  * "handled manually": the console lists Przelewy24 as a processor that still holds
  * transaction records, and the DPO must send the request to Przelewy24 (their data
@@ -33,14 +40,10 @@ export const przelewy24ConfigSchema = z
     environment: z.enum(['sandbox', 'production']).default('sandbox'),
     apiBase: z.string().url().optional(),
   })
-  .strict();
+  .strict()
+  .superRefine(sandboxStaysSandbox(HOSTS));
 
 export type Przelewy24Config = z.output<typeof przelewy24ConfigSchema>;
-
-const HOSTS = {
-  production: 'https://secure.przelewy24.pl',
-  sandbox: 'https://sandbox.przelewy24.pl',
-};
 
 function p24ErrorCode(body: unknown): string | undefined {
   if (typeof body !== 'object' || body === null) return undefined;
@@ -53,9 +56,11 @@ class Przelewy24Connector implements SaasConnector {
   readonly name: string;
   readonly identityColumns: Readonly<Record<string, string>>;
   private readonly http: HttpClient;
+  readonly environment: 'live' | 'test';
 
   constructor(config: Przelewy24Config, apiKey: string, ctx: PluginContext) {
     this.name = config.name ?? 'przelewy24';
+    this.environment = config.environment === 'production' ? 'live' : 'test';
     this.identityColumns = config.identity.email ? { email: config.identity.email.column } : {};
     const basic = Buffer.from(`${config.posId}:${apiKey}`).toString('base64');
     this.http = new HttpClient({
@@ -83,10 +88,27 @@ class Przelewy24Connector implements SaasConnector {
         {
           resource: 'transaction',
           count: 0,
-          reason: 'Przelewy24 keeps transactions as accounting records and offers no erase API',
+          countKnown: false,
+          reason:
+            'transakcje pozostają w Przelewy24, które nie ma w API usuwania; wniosek o usunięcie danych trzeba wysłać ręcznie',
         },
       ],
-      note: 'manual step: if the person also asks Przelewy24 to erase data, send the request to Przelewy24',
+      // Nothing was asked or counted, in a real run and in a dry run alike.
+      coverage: [
+        {
+          resource: 'transaction',
+          state: 'manual_required',
+          reason: 'no_erase_api',
+          count: null,
+        },
+        {
+          resource: 'blik_alias',
+          state: 'manual_required',
+          reason: 'no_erase_api',
+          count: null,
+        },
+      ],
+      note: 'krok ręczny: jeśli osoba chce usunięcia danych także w Przelewy24, przekaż tam jej wniosek',
     });
   }
 }
@@ -96,6 +118,7 @@ export const przelewy24Plugin: SaasPlugin<Przelewy24Config> = {
   description:
     'Przelewy24 (PL): verifies access and flags the manual step (no erase API exists); transactions are retained',
   configSchema: przelewy24ConfigSchema,
+  capabilities: przelewy24Capabilities,
   async create(config, ctx) {
     const key = await ctx.secrets.resolve(config.apiKey);
     return new Przelewy24Connector(config, key.reveal(), ctx);

@@ -1,0 +1,5876 @@
+{
+  "version": 1,
+  "comment": "Synthetic labelled schema fields (Polish-first plus en/de/ro regression guards). Labels come from language and meaning, written without reference to the detector rules. Split by family only. expected: a category, null (must not be reported) or \"ambiguous\" (not decidable from the name alone; not an error class). Decisions: PESEL = government_id (not Art. 9); date of birth = demographic; organisation NIP/REGON/KRS = null; NIP of a sole trader (JDG) = government_id; NIP under a customer entity = ambiguous.",
+  "cases": [
+    {
+      "id": "pl-001",
+      "family": "pesel",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "numer_pesel",
+      "type": "string",
+      "expected": "government_id",
+      "note": "PESEL is a national identification number: government_id, not an Art. 9 special category (it encodes birth date and sex but is not itself a special-category datum)."
+    },
+    {
+      "id": "pl-002",
+      "family": "pesel",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "pesel",
+      "type": "string",
+      "expected": "government_id",
+      "note": "PESEL is a national identification number: government_id, not an Art. 9 special category (it encodes birth date and sex but is not itself a special-category datum)."
+    },
+    {
+      "id": "pl-003",
+      "family": "pesel",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "nrPESEL",
+      "type": "string",
+      "expected": "government_id",
+      "note": "PESEL is a national identification number: government_id, not an Art. 9 special category (it encodes birth date and sex but is not itself a special-category datum)."
+    },
+    {
+      "id": "pl-004",
+      "family": "pesel",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "PeselKlienta",
+      "type": "string",
+      "expected": "government_id",
+      "note": "PESEL is a national identification number: government_id, not an Art. 9 special category (it encodes birth date and sex but is not itself a special-category datum)."
+    },
+    {
+      "id": "pl-005",
+      "family": "pesel",
+      "lang": "pl",
+      "entity": "kandydaci",
+      "field": "nr_pesel",
+      "type": "string",
+      "expected": "government_id",
+      "note": "PESEL is a national identification number: government_id, not an Art. 9 special category (it encodes birth date and sex but is not itself a special-category datum)."
+    },
+    {
+      "id": "pl-006",
+      "family": "pesel",
+      "lang": "pl",
+      "entity": "pacjenci",
+      "field": "PESEL",
+      "type": "string",
+      "expected": "government_id",
+      "note": "PESEL is a national identification number: government_id, not an Art. 9 special category (it encodes birth date and sex but is not itself a special-category datum)."
+    },
+    {
+      "id": "pl-007",
+      "family": "pesel",
+      "lang": "pl",
+      "entity": "uczniowie",
+      "field": "numerPesel",
+      "type": "string",
+      "expected": "government_id",
+      "note": "PESEL is a national identification number: government_id, not an Art. 9 special category (it encodes birth date and sex but is not itself a special-category datum)."
+    },
+    {
+      "id": "pl-008",
+      "family": "pesel",
+      "lang": "pl",
+      "entity": "kontakty",
+      "field": "pesel_rodzica",
+      "type": "string",
+      "expected": "government_id",
+      "note": "PESEL is a national identification number: government_id, not an Art. 9 special category (it encodes birth date and sex but is not itself a special-category datum)."
+    },
+    {
+      "id": "pl-009",
+      "family": "nr_dowodu",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "nr_dowodu",
+      "type": "string",
+      "expected": "government_id",
+      "note": "Identity card number."
+    },
+    {
+      "id": "pl-010",
+      "family": "nr_dowodu",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "numer_dowodu_osobistego",
+      "type": "string",
+      "expected": "government_id",
+      "note": "Identity card number."
+    },
+    {
+      "id": "pl-011",
+      "family": "nr_dowodu",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "nrDowodu",
+      "type": "string",
+      "expected": "government_id",
+      "note": "Identity card number."
+    },
+    {
+      "id": "pl-012",
+      "family": "nr_dowodu",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "seria_numer_dowodu",
+      "type": "string",
+      "expected": "government_id",
+      "note": "Identity card number."
+    },
+    {
+      "id": "pl-013",
+      "family": "nr_dowodu",
+      "lang": "pl",
+      "entity": "kandydaci",
+      "field": "dowod_osobisty_nr",
+      "type": "string",
+      "expected": "government_id",
+      "note": "Identity card number."
+    },
+    {
+      "id": "pl-014",
+      "family": "nr_dowodu",
+      "lang": "pl",
+      "entity": "pacjenci",
+      "field": "NumerDowodu",
+      "type": "string",
+      "expected": "government_id",
+      "note": "Identity card number."
+    },
+    {
+      "id": "pl-015",
+      "family": "nr_dowodu",
+      "lang": "pl",
+      "entity": "uczniowie",
+      "field": "dowód_osobisty",
+      "type": "string",
+      "expected": "government_id",
+      "note": "Identity card number."
+    },
+    {
+      "id": "pl-016",
+      "family": "paszport",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "nr_paszportu",
+      "type": "string",
+      "expected": "government_id",
+      "note": "Passport number."
+    },
+    {
+      "id": "pl-017",
+      "family": "paszport",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "numer_paszportu",
+      "type": "string",
+      "expected": "government_id",
+      "note": "Passport number."
+    },
+    {
+      "id": "pl-018",
+      "family": "paszport",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "paszportNr",
+      "type": "string",
+      "expected": "government_id",
+      "note": "Passport number."
+    },
+    {
+      "id": "pl-019",
+      "family": "paszport",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "NumerPaszportu",
+      "type": "string",
+      "expected": "government_id",
+      "note": "Passport number."
+    },
+    {
+      "id": "pl-020",
+      "family": "paszport",
+      "lang": "pl",
+      "entity": "kandydaci",
+      "field": "nr_pasz",
+      "type": "string",
+      "expected": "government_id",
+      "note": "Passport number."
+    },
+    {
+      "id": "pl-021",
+      "family": "prawo_jazdy",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "nr_prawa_jazdy",
+      "type": "string",
+      "expected": "government_id",
+      "note": "Driving licence number."
+    },
+    {
+      "id": "pl-022",
+      "family": "prawo_jazdy",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "numer_prawa_jazdy",
+      "type": "string",
+      "expected": "government_id",
+      "note": "Driving licence number."
+    },
+    {
+      "id": "pl-023",
+      "family": "prawo_jazdy",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "prawoJazdyNr",
+      "type": "string",
+      "expected": "government_id",
+      "note": "Driving licence number."
+    },
+    {
+      "id": "pl-024",
+      "family": "prawo_jazdy",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "NumerPrawaJazdy",
+      "type": "string",
+      "expected": "government_id",
+      "note": "Driving licence number."
+    },
+    {
+      "id": "pl-025",
+      "family": "nip_osoba_fizyczna",
+      "lang": "pl",
+      "entity": "przedsiebiorca_jdg",
+      "field": "nip",
+      "type": "string",
+      "expected": "government_id",
+      "note": "NIP of a natural person running a sole proprietorship (JDG): the number is attached to the person, so government_id."
+    },
+    {
+      "id": "pl-026",
+      "family": "nip_osoba_fizyczna",
+      "lang": "pl",
+      "entity": "osoby_fizyczne_dzialalnosc",
+      "field": "numer_nip",
+      "type": "string",
+      "expected": "government_id",
+      "note": "NIP of a natural person running a sole proprietorship (JDG): the number is attached to the person, so government_id."
+    },
+    {
+      "id": "pl-027",
+      "family": "nip_osoba_fizyczna",
+      "lang": "pl",
+      "entity": "wlasciciele_jdg",
+      "field": "nipWlasciciela",
+      "type": "string",
+      "expected": "government_id",
+      "note": "NIP of a natural person running a sole proprietorship (JDG): the number is attached to the person, so government_id."
+    },
+    {
+      "id": "pl-028",
+      "family": "nip_osoba_fizyczna",
+      "lang": "pl",
+      "entity": "przedsiebiorcy_jdg",
+      "field": "NIP",
+      "type": "string",
+      "expected": "government_id",
+      "note": "NIP of a natural person running a sole proprietorship (JDG): the number is attached to the person, so government_id."
+    },
+    {
+      "id": "pl-029",
+      "family": "nip_osoba_fizyczna",
+      "lang": "pl",
+      "entity": "jdg",
+      "field": "nip_przedsiebiorcy",
+      "type": "string",
+      "expected": "government_id",
+      "note": "NIP of a natural person running a sole proprietorship (JDG): the number is attached to the person, so government_id."
+    },
+    {
+      "id": "pl-030",
+      "family": "nip_organizacja",
+      "lang": "pl",
+      "entity": "firma",
+      "field": "nip",
+      "type": "string",
+      "expected": null,
+      "note": "NIP of an organisation (company, contractor): a legal-entity tax id is not by itself personal data of a natural person, so it must not be reported."
+    },
+    {
+      "id": "pl-031",
+      "family": "nip_organizacja",
+      "lang": "pl",
+      "entity": "kontrahent",
+      "field": "numer_nip",
+      "type": "string",
+      "expected": null,
+      "note": "NIP of an organisation (company, contractor): a legal-entity tax id is not by itself personal data of a natural person, so it must not be reported."
+    },
+    {
+      "id": "pl-032",
+      "family": "nip_organizacja",
+      "lang": "pl",
+      "entity": "kontrahenci",
+      "field": "nipKontrahenta",
+      "type": "string",
+      "expected": null,
+      "note": "NIP of an organisation (company, contractor): a legal-entity tax id is not by itself personal data of a natural person, so it must not be reported."
+    },
+    {
+      "id": "pl-033",
+      "family": "nip_organizacja",
+      "lang": "pl",
+      "entity": "spolki",
+      "field": "NIP",
+      "type": "string",
+      "expected": null,
+      "note": "NIP of an organisation (company, contractor): a legal-entity tax id is not by itself personal data of a natural person, so it must not be reported."
+    },
+    {
+      "id": "pl-034",
+      "family": "nip_organizacja",
+      "lang": "pl",
+      "entity": "dostawcy",
+      "field": "nip_spolki",
+      "type": "string",
+      "expected": null,
+      "note": "NIP of an organisation (company, contractor): a legal-entity tax id is not by itself personal data of a natural person, so it must not be reported."
+    },
+    {
+      "id": "pl-035",
+      "family": "nip_nieznany_podmiot",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "nip",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "Customer entity can hold both companies and sole traders, so NIP cannot be decided from the name alone."
+    },
+    {
+      "id": "pl-036",
+      "family": "nip_nieznany_podmiot",
+      "lang": "pl",
+      "entity": "odbiorcy",
+      "field": "numer_nip",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "Customer entity can hold both companies and sole traders, so NIP cannot be decided from the name alone."
+    },
+    {
+      "id": "pl-037",
+      "family": "nip_nieznany_podmiot",
+      "lang": "pl",
+      "entity": "zamawiajacy",
+      "field": "NIP",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "Customer entity can hold both companies and sole traders, so NIP cannot be decided from the name alone."
+    },
+    {
+      "id": "pl-038",
+      "family": "regon_organizacja",
+      "lang": "pl",
+      "entity": "firma",
+      "field": "regon",
+      "type": "string",
+      "expected": null,
+      "note": "REGON of an organisation: legal-entity register number."
+    },
+    {
+      "id": "pl-039",
+      "family": "regon_organizacja",
+      "lang": "pl",
+      "entity": "kontrahent",
+      "field": "numer_regon",
+      "type": "string",
+      "expected": null,
+      "note": "REGON of an organisation: legal-entity register number."
+    },
+    {
+      "id": "pl-040",
+      "family": "regon_organizacja",
+      "lang": "pl",
+      "entity": "spolki",
+      "field": "nrRegon",
+      "type": "string",
+      "expected": null,
+      "note": "REGON of an organisation: legal-entity register number."
+    },
+    {
+      "id": "pl-041",
+      "family": "krs_organizacja",
+      "lang": "pl",
+      "entity": "firma",
+      "field": "nr_krs",
+      "type": "string",
+      "expected": null,
+      "note": "KRS is the court register of legal entities (not natural persons)."
+    },
+    {
+      "id": "pl-042",
+      "family": "krs_organizacja",
+      "lang": "pl",
+      "entity": "kontrahent",
+      "field": "krs",
+      "type": "string",
+      "expected": null,
+      "note": "KRS is the court register of legal entities (not natural persons)."
+    },
+    {
+      "id": "pl-043",
+      "family": "krs_organizacja",
+      "lang": "pl",
+      "entity": "firma",
+      "field": "numerKRS",
+      "type": "string",
+      "expected": null,
+      "note": "KRS is the court register of legal entities (not natural persons)."
+    },
+    {
+      "id": "pl-044",
+      "family": "imie",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "imie",
+      "type": "string",
+      "expected": "identity",
+      "note": "Given name."
+    },
+    {
+      "id": "pl-045",
+      "family": "imie",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "imię",
+      "type": "string",
+      "expected": "identity",
+      "note": "Given name."
+    },
+    {
+      "id": "pl-046",
+      "family": "imie",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "imie_klienta",
+      "type": "string",
+      "expected": "identity",
+      "note": "Given name."
+    },
+    {
+      "id": "pl-047",
+      "family": "imie",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "imiona",
+      "type": "string",
+      "expected": "identity",
+      "note": "Given name."
+    },
+    {
+      "id": "pl-048",
+      "family": "imie",
+      "lang": "pl",
+      "entity": "kandydaci",
+      "field": "pierwsze_imie",
+      "type": "string",
+      "expected": "identity",
+      "note": "Given name."
+    },
+    {
+      "id": "pl-049",
+      "family": "imie",
+      "lang": "pl",
+      "entity": "pacjenci",
+      "field": "drugie_imie",
+      "type": "string",
+      "expected": "identity",
+      "note": "Given name."
+    },
+    {
+      "id": "pl-050",
+      "family": "imie",
+      "lang": "pl",
+      "entity": "uczniowie",
+      "field": "ImieKlienta",
+      "type": "string",
+      "expected": "identity",
+      "note": "Given name."
+    },
+    {
+      "id": "pl-051",
+      "family": "imie",
+      "lang": "pl",
+      "entity": "kontakty",
+      "field": "Imię",
+      "type": "string",
+      "expected": "identity",
+      "note": "Given name."
+    },
+    {
+      "id": "pl-052",
+      "family": "imie",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "IMIE",
+      "type": "string",
+      "expected": "identity",
+      "note": "Given name."
+    },
+    {
+      "id": "pl-053",
+      "family": "imie",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "imiePracownika",
+      "type": "string",
+      "expected": "identity",
+      "note": "Given name."
+    },
+    {
+      "id": "pl-054",
+      "family": "nazwisko",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "nazwisko",
+      "type": "string",
+      "expected": "identity",
+      "note": "Surname."
+    },
+    {
+      "id": "pl-055",
+      "family": "nazwisko",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "nazwisko_klienta",
+      "type": "string",
+      "expected": "identity",
+      "note": "Surname."
+    },
+    {
+      "id": "pl-056",
+      "family": "nazwisko",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "Nazwisko",
+      "type": "string",
+      "expected": "identity",
+      "note": "Surname."
+    },
+    {
+      "id": "pl-057",
+      "family": "nazwisko",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "nazwiskoPracownika",
+      "type": "string",
+      "expected": "identity",
+      "note": "Surname."
+    },
+    {
+      "id": "pl-058",
+      "family": "nazwisko",
+      "lang": "pl",
+      "entity": "kandydaci",
+      "field": "NAZWISKO",
+      "type": "string",
+      "expected": "identity",
+      "note": "Surname."
+    },
+    {
+      "id": "pl-059",
+      "family": "nazwisko",
+      "lang": "pl",
+      "entity": "pacjenci",
+      "field": "nazwisko_pacjenta",
+      "type": "string",
+      "expected": "identity",
+      "note": "Surname."
+    },
+    {
+      "id": "pl-060",
+      "family": "nazwisko",
+      "lang": "pl",
+      "entity": "uczniowie",
+      "field": "NazwiskoKandydata",
+      "type": "string",
+      "expected": "identity",
+      "note": "Surname."
+    },
+    {
+      "id": "pl-061",
+      "family": "nazwisko_rodowe",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "nazwisko_rodowe",
+      "type": "string",
+      "expected": "identity",
+      "note": "Maiden (birth) surname, a name-type identifier."
+    },
+    {
+      "id": "pl-062",
+      "family": "nazwisko_rodowe",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "nazwiskoRodowe",
+      "type": "string",
+      "expected": "identity",
+      "note": "Maiden (birth) surname, a name-type identifier."
+    },
+    {
+      "id": "pl-063",
+      "family": "nazwisko_rodowe",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "nazwisko_panienskie",
+      "type": "string",
+      "expected": "identity",
+      "note": "Maiden (birth) surname, a name-type identifier."
+    },
+    {
+      "id": "pl-064",
+      "family": "nazwisko_rodowe",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "NazwiskoRodowe",
+      "type": "string",
+      "expected": "identity",
+      "note": "Maiden (birth) surname, a name-type identifier."
+    },
+    {
+      "id": "pl-065",
+      "family": "nazwisko_rodowe",
+      "lang": "pl",
+      "entity": "kandydaci",
+      "field": "nazwisko_panieńskie",
+      "type": "string",
+      "expected": "identity",
+      "note": "Maiden (birth) surname, a name-type identifier."
+    },
+    {
+      "id": "pl-066",
+      "family": "nazwisko_rodowe",
+      "lang": "pl",
+      "entity": "pacjenci",
+      "field": "nazwisko_rodowe_matki",
+      "type": "string",
+      "expected": "identity",
+      "note": "Maiden (birth) surname, a name-type identifier."
+    },
+    {
+      "id": "pl-067",
+      "family": "imie_i_nazwisko",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "imie_nazwisko",
+      "type": "string",
+      "expected": "identity",
+      "note": "Full name of a person."
+    },
+    {
+      "id": "pl-068",
+      "family": "imie_i_nazwisko",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "imie_i_nazwisko",
+      "type": "string",
+      "expected": "identity",
+      "note": "Full name of a person."
+    },
+    {
+      "id": "pl-069",
+      "family": "imie_i_nazwisko",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "imięNazwisko",
+      "type": "string",
+      "expected": "identity",
+      "note": "Full name of a person."
+    },
+    {
+      "id": "pl-070",
+      "family": "imie_i_nazwisko",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "ImieINazwisko",
+      "type": "string",
+      "expected": "identity",
+      "note": "Full name of a person."
+    },
+    {
+      "id": "pl-071",
+      "family": "imie_i_nazwisko",
+      "lang": "pl",
+      "entity": "kandydaci",
+      "field": "pelne_imie_i_nazwisko",
+      "type": "string",
+      "expected": "identity",
+      "note": "Full name of a person."
+    },
+    {
+      "id": "pl-072",
+      "family": "imie_i_nazwisko",
+      "lang": "pl",
+      "entity": "pacjenci",
+      "field": "nazwa_osoby",
+      "type": "string",
+      "expected": "identity",
+      "note": "Full name of a person."
+    },
+    {
+      "id": "pl-073",
+      "family": "imie_rodzica",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "imie_matki",
+      "type": "string",
+      "expected": "identity",
+      "note": "Name of a parent or other named relative."
+    },
+    {
+      "id": "pl-074",
+      "family": "imie_rodzica",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "imieOjca",
+      "type": "string",
+      "expected": "identity",
+      "note": "Name of a parent or other named relative."
+    },
+    {
+      "id": "pl-075",
+      "family": "imie_rodzica",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "imie_ojca",
+      "type": "string",
+      "expected": "identity",
+      "note": "Name of a parent or other named relative."
+    },
+    {
+      "id": "pl-076",
+      "family": "imie_rodzica",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "nazwisko_opiekuna",
+      "type": "string",
+      "expected": "identity",
+      "note": "Name of a parent or other named relative."
+    },
+    {
+      "id": "pl-077",
+      "family": "imie_rodzica",
+      "lang": "pl",
+      "entity": "kandydaci",
+      "field": "imie_opiekuna",
+      "type": "string",
+      "expected": "identity",
+      "note": "Name of a parent or other named relative."
+    },
+    {
+      "id": "pl-078",
+      "family": "imie_rodzica",
+      "lang": "pl",
+      "entity": "pacjenci",
+      "field": "ImieRodzica",
+      "type": "string",
+      "expected": "identity",
+      "note": "Name of a parent or other named relative."
+    },
+    {
+      "id": "pl-079",
+      "family": "imie_dziecka",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "imie_dziecka",
+      "type": "string",
+      "expected": "identity",
+      "note": "Name of a child."
+    },
+    {
+      "id": "pl-080",
+      "family": "imie_dziecka",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "nazwisko_dziecka",
+      "type": "string",
+      "expected": "identity",
+      "note": "Name of a child."
+    },
+    {
+      "id": "pl-081",
+      "family": "imie_dziecka",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "imieDziecka",
+      "type": "string",
+      "expected": "identity",
+      "note": "Name of a child."
+    },
+    {
+      "id": "pl-082",
+      "family": "imie_dziecka",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "ImieUcznia",
+      "type": "string",
+      "expected": "identity",
+      "note": "Name of a child."
+    },
+    {
+      "id": "pl-083",
+      "family": "nr_rejestracyjny",
+      "lang": "pl",
+      "entity": "pojazdy_klientow",
+      "field": "nr_rejestracyjny",
+      "type": "string",
+      "expected": "identity",
+      "note": "Vehicle registration plate of a private owner: an indirect identifier of a natural person, treated as identity."
+    },
+    {
+      "id": "pl-084",
+      "family": "nr_rejestracyjny",
+      "lang": "pl",
+      "entity": "ubezpieczeni",
+      "field": "numer_rejestracyjny_pojazdu",
+      "type": "string",
+      "expected": "identity",
+      "note": "Vehicle registration plate of a private owner: an indirect identifier of a natural person, treated as identity."
+    },
+    {
+      "id": "pl-085",
+      "family": "nr_rejestracyjny",
+      "lang": "pl",
+      "entity": "pojazdy_prywatne",
+      "field": "nrRejestracyjny",
+      "type": "string",
+      "expected": "identity",
+      "note": "Vehicle registration plate of a private owner: an indirect identifier of a natural person, treated as identity."
+    },
+    {
+      "id": "pl-086",
+      "family": "nr_rejestracyjny",
+      "lang": "pl",
+      "entity": "wlasciciele_pojazdow",
+      "field": "tablica_rejestracyjna",
+      "type": "string",
+      "expected": "identity",
+      "note": "Vehicle registration plate of a private owner: an indirect identifier of a natural person, treated as identity."
+    },
+    {
+      "id": "pl-087",
+      "family": "nr_rejestracyjny",
+      "lang": "pl",
+      "entity": "parking_abonenci",
+      "field": "rejestracja_auto",
+      "type": "string",
+      "expected": "identity",
+      "note": "Vehicle registration plate of a private owner: an indirect identifier of a natural person, treated as identity."
+    },
+    {
+      "id": "pl-088",
+      "family": "nr_rejestracyjny",
+      "lang": "pl",
+      "entity": "pojazdy_klientow",
+      "field": "NumerRejestracyjny",
+      "type": "string",
+      "expected": "identity",
+      "note": "Vehicle registration plate of a private owner: an indirect identifier of a natural person, treated as identity."
+    },
+    {
+      "id": "pl-089",
+      "family": "nr_albumu",
+      "lang": "pl",
+      "entity": "studenci",
+      "field": "nr_albumu",
+      "type": "string",
+      "expected": "identity",
+      "note": "Student or pupil record number linked to a person."
+    },
+    {
+      "id": "pl-090",
+      "family": "nr_albumu",
+      "lang": "pl",
+      "entity": "uczniowie",
+      "field": "numer_legitymacji",
+      "type": "string",
+      "expected": "identity",
+      "note": "Student or pupil record number linked to a person."
+    },
+    {
+      "id": "pl-091",
+      "family": "nr_albumu",
+      "lang": "pl",
+      "entity": "sluchacze",
+      "field": "nr_indeksu",
+      "type": "string",
+      "expected": "identity",
+      "note": "Student or pupil record number linked to a person."
+    },
+    {
+      "id": "pl-092",
+      "family": "nr_albumu",
+      "lang": "pl",
+      "entity": "studenci",
+      "field": "numerAlbumu",
+      "type": "string",
+      "expected": "identity",
+      "note": "Student or pupil record number linked to a person."
+    },
+    {
+      "id": "pl-093",
+      "family": "zdjecie",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "zdjecie",
+      "type": "string",
+      "expected": "identity",
+      "note": "Photograph of a person: identifies a natural person."
+    },
+    {
+      "id": "pl-094",
+      "family": "zdjecie",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "zdjęcie_profilowe",
+      "type": "string",
+      "expected": "identity",
+      "note": "Photograph of a person: identifies a natural person."
+    },
+    {
+      "id": "pl-095",
+      "family": "zdjecie",
+      "lang": "pl",
+      "entity": "profile",
+      "field": "fotografia",
+      "type": "string",
+      "expected": "identity",
+      "note": "Photograph of a person: identifies a natural person."
+    },
+    {
+      "id": "pl-096",
+      "family": "zdjecie",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "ZdjecieOsoby",
+      "type": "string",
+      "expected": "identity",
+      "note": "Photograph of a person: identifies a natural person."
+    },
+    {
+      "id": "pl-097",
+      "family": "telefon",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "telefon",
+      "type": "string",
+      "expected": "contact",
+      "note": "Phone number of a person."
+    },
+    {
+      "id": "pl-098",
+      "family": "telefon",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "nr_telefonu",
+      "type": "string",
+      "expected": "contact",
+      "note": "Phone number of a person."
+    },
+    {
+      "id": "pl-099",
+      "family": "telefon",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "numerTelefonu",
+      "type": "string",
+      "expected": "contact",
+      "note": "Phone number of a person."
+    },
+    {
+      "id": "pl-100",
+      "family": "telefon",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "tel",
+      "type": "string",
+      "expected": "contact",
+      "note": "Phone number of a person."
+    },
+    {
+      "id": "pl-101",
+      "family": "telefon",
+      "lang": "pl",
+      "entity": "kandydaci",
+      "field": "telefon_komorkowy",
+      "type": "string",
+      "expected": "contact",
+      "note": "Phone number of a person."
+    },
+    {
+      "id": "pl-102",
+      "family": "telefon",
+      "lang": "pl",
+      "entity": "pacjenci",
+      "field": "Telefon",
+      "type": "string",
+      "expected": "contact",
+      "note": "Phone number of a person."
+    },
+    {
+      "id": "pl-103",
+      "family": "telefon",
+      "lang": "pl",
+      "entity": "uczniowie",
+      "field": "nr_tel",
+      "type": "string",
+      "expected": "contact",
+      "note": "Phone number of a person."
+    },
+    {
+      "id": "pl-104",
+      "family": "telefon",
+      "lang": "pl",
+      "entity": "kontakty",
+      "field": "numer_tel_kom",
+      "type": "string",
+      "expected": "contact",
+      "note": "Phone number of a person."
+    },
+    {
+      "id": "pl-105",
+      "family": "telefon",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "TELEFON",
+      "type": "string",
+      "expected": "contact",
+      "note": "Phone number of a person."
+    },
+    {
+      "id": "pl-106",
+      "family": "telefon",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "telefon_domowy",
+      "type": "string",
+      "expected": "contact",
+      "note": "Phone number of a person."
+    },
+    {
+      "id": "pl-107",
+      "family": "telefon",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "NumerTelefonu",
+      "type": "string",
+      "expected": "contact",
+      "note": "Phone number of a person."
+    },
+    {
+      "id": "pl-108",
+      "family": "telefon_opiekuna",
+      "lang": "pl",
+      "entity": "uczniowie",
+      "field": "telefon_opiekuna",
+      "type": "string",
+      "expected": "contact",
+      "note": "Phone of a guardian: contact data of a third person (the guardian)."
+    },
+    {
+      "id": "pl-109",
+      "family": "telefon_opiekuna",
+      "lang": "pl",
+      "entity": "pacjenci",
+      "field": "telefonOpiekuna",
+      "type": "string",
+      "expected": "contact",
+      "note": "Phone of a guardian: contact data of a third person (the guardian)."
+    },
+    {
+      "id": "pl-110",
+      "family": "telefon_opiekuna",
+      "lang": "pl",
+      "entity": "dzieci",
+      "field": "nr_tel_opiekuna",
+      "type": "string",
+      "expected": "contact",
+      "note": "Phone of a guardian: contact data of a third person (the guardian)."
+    },
+    {
+      "id": "pl-111",
+      "family": "telefon_opiekuna",
+      "lang": "pl",
+      "entity": "uczestnicy_kolonii",
+      "field": "telefon_rodzica",
+      "type": "string",
+      "expected": "contact",
+      "note": "Phone of a guardian: contact data of a third person (the guardian)."
+    },
+    {
+      "id": "pl-112",
+      "family": "telefon_opiekuna",
+      "lang": "pl",
+      "entity": "uczniowie",
+      "field": "TelefonOpiekuna",
+      "type": "string",
+      "expected": "contact",
+      "note": "Phone of a guardian: contact data of a third person (the guardian)."
+    },
+    {
+      "id": "pl-113",
+      "family": "telefon_opiekuna",
+      "lang": "pl",
+      "entity": "pacjenci",
+      "field": "numer_telefonu_rodzica",
+      "type": "string",
+      "expected": "contact",
+      "note": "Phone of a guardian: contact data of a third person (the guardian)."
+    },
+    {
+      "id": "pl-114",
+      "family": "email",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "email",
+      "type": "string",
+      "expected": "contact",
+      "note": "E-mail address."
+    },
+    {
+      "id": "pl-115",
+      "family": "email",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "adres_email",
+      "type": "string",
+      "expected": "contact",
+      "note": "E-mail address."
+    },
+    {
+      "id": "pl-116",
+      "family": "email",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "e_mail",
+      "type": "string",
+      "expected": "contact",
+      "note": "E-mail address."
+    },
+    {
+      "id": "pl-117",
+      "family": "email",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "mail",
+      "type": "string",
+      "expected": "contact",
+      "note": "E-mail address."
+    },
+    {
+      "id": "pl-118",
+      "family": "email",
+      "lang": "pl",
+      "entity": "kandydaci",
+      "field": "adresEmail",
+      "type": "string",
+      "expected": "contact",
+      "note": "E-mail address."
+    },
+    {
+      "id": "pl-119",
+      "family": "email",
+      "lang": "pl",
+      "entity": "pacjenci",
+      "field": "EmailKlienta",
+      "type": "string",
+      "expected": "contact",
+      "note": "E-mail address."
+    },
+    {
+      "id": "pl-120",
+      "family": "email",
+      "lang": "pl",
+      "entity": "uczniowie",
+      "field": "EMAIL",
+      "type": "string",
+      "expected": "contact",
+      "note": "E-mail address."
+    },
+    {
+      "id": "pl-121",
+      "family": "email",
+      "lang": "pl",
+      "entity": "kontakty",
+      "field": "email_prywatny",
+      "type": "string",
+      "expected": "contact",
+      "note": "E-mail address."
+    },
+    {
+      "id": "pl-122",
+      "family": "email",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "adres_e_mail",
+      "type": "string",
+      "expected": "contact",
+      "note": "E-mail address."
+    },
+    {
+      "id": "pl-123",
+      "family": "kod_pocztowy",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "kod_pocztowy",
+      "type": "string",
+      "expected": "location",
+      "note": "Postal code of a person address."
+    },
+    {
+      "id": "pl-124",
+      "family": "kod_pocztowy",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "kodPocztowy",
+      "type": "string",
+      "expected": "location",
+      "note": "Postal code of a person address."
+    },
+    {
+      "id": "pl-125",
+      "family": "kod_pocztowy",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "KodPocztowy",
+      "type": "string",
+      "expected": "location",
+      "note": "Postal code of a person address."
+    },
+    {
+      "id": "pl-126",
+      "family": "kod_pocztowy",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "kod_pocz",
+      "type": "string",
+      "expected": "location",
+      "note": "Postal code of a person address."
+    },
+    {
+      "id": "pl-127",
+      "family": "kod_pocztowy",
+      "lang": "pl",
+      "entity": "kandydaci",
+      "field": "kod_pocztowy_zamieszkania",
+      "type": "string",
+      "expected": "location",
+      "note": "Postal code of a person address."
+    },
+    {
+      "id": "pl-128",
+      "family": "adres_pelny",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "adres_dostawy",
+      "type": "string",
+      "expected": "location",
+      "note": "Home or delivery address of a person."
+    },
+    {
+      "id": "pl-129",
+      "family": "adres_pelny",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "adresDostawy",
+      "type": "string",
+      "expected": "location",
+      "note": "Home or delivery address of a person."
+    },
+    {
+      "id": "pl-130",
+      "family": "adres_pelny",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "adres_zamieszkania",
+      "type": "string",
+      "expected": "location",
+      "note": "Home or delivery address of a person."
+    },
+    {
+      "id": "pl-131",
+      "family": "adres_pelny",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "adres_korespondencyjny",
+      "type": "string",
+      "expected": "location",
+      "note": "Home or delivery address of a person."
+    },
+    {
+      "id": "pl-132",
+      "family": "adres_pelny",
+      "lang": "pl",
+      "entity": "kandydaci",
+      "field": "AdresDostawy",
+      "type": "string",
+      "expected": "location",
+      "note": "Home or delivery address of a person."
+    },
+    {
+      "id": "pl-133",
+      "family": "adres_pelny",
+      "lang": "pl",
+      "entity": "pacjenci",
+      "field": "adres_zameldowania",
+      "type": "string",
+      "expected": "location",
+      "note": "Home or delivery address of a person."
+    },
+    {
+      "id": "pl-134",
+      "family": "adres_pelny",
+      "lang": "pl",
+      "entity": "uczniowie",
+      "field": "adresKorespondencyjny",
+      "type": "string",
+      "expected": "location",
+      "note": "Home or delivery address of a person."
+    },
+    {
+      "id": "pl-135",
+      "family": "ulica",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "ulica",
+      "type": "string",
+      "expected": "location",
+      "note": "Street and house number of a person."
+    },
+    {
+      "id": "pl-136",
+      "family": "ulica",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "ulica_zamieszkania",
+      "type": "string",
+      "expected": "location",
+      "note": "Street and house number of a person."
+    },
+    {
+      "id": "pl-137",
+      "family": "ulica",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "nr_domu",
+      "type": "string",
+      "expected": "location",
+      "note": "Street and house number of a person."
+    },
+    {
+      "id": "pl-138",
+      "family": "ulica",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "numer_lokalu",
+      "type": "string",
+      "expected": "location",
+      "note": "Street and house number of a person."
+    },
+    {
+      "id": "pl-139",
+      "family": "ulica",
+      "lang": "pl",
+      "entity": "kandydaci",
+      "field": "nrLokalu",
+      "type": "string",
+      "expected": "location",
+      "note": "Street and house number of a person."
+    },
+    {
+      "id": "pl-140",
+      "family": "ulica",
+      "lang": "pl",
+      "entity": "pacjenci",
+      "field": "Ulica",
+      "type": "string",
+      "expected": "location",
+      "note": "Street and house number of a person."
+    },
+    {
+      "id": "pl-141",
+      "family": "miasto",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "miasto",
+      "type": "string",
+      "expected": "location",
+      "note": "City of residence."
+    },
+    {
+      "id": "pl-142",
+      "family": "miasto",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "miejscowosc",
+      "type": "string",
+      "expected": "location",
+      "note": "City of residence."
+    },
+    {
+      "id": "pl-143",
+      "family": "miasto",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "miejscowość",
+      "type": "string",
+      "expected": "location",
+      "note": "City of residence."
+    },
+    {
+      "id": "pl-144",
+      "family": "miasto",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "miasto_zamieszkania",
+      "type": "string",
+      "expected": "location",
+      "note": "City of residence."
+    },
+    {
+      "id": "pl-145",
+      "family": "miasto",
+      "lang": "pl",
+      "entity": "kandydaci",
+      "field": "Miasto",
+      "type": "string",
+      "expected": "location",
+      "note": "City of residence."
+    },
+    {
+      "id": "pl-146",
+      "family": "miasto",
+      "lang": "pl",
+      "entity": "pacjenci",
+      "field": "miejscowoscDostawy",
+      "type": "string",
+      "expected": "location",
+      "note": "City of residence."
+    },
+    {
+      "id": "pl-147",
+      "family": "region",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "wojewodztwo",
+      "type": "string",
+      "expected": "location",
+      "note": "Administrative region of residence (coarse location)."
+    },
+    {
+      "id": "pl-148",
+      "family": "region",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "województwo",
+      "type": "string",
+      "expected": "location",
+      "note": "Administrative region of residence (coarse location)."
+    },
+    {
+      "id": "pl-149",
+      "family": "region",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "powiat",
+      "type": "string",
+      "expected": "location",
+      "note": "Administrative region of residence (coarse location)."
+    },
+    {
+      "id": "pl-150",
+      "family": "region",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "gmina",
+      "type": "string",
+      "expected": "location",
+      "note": "Administrative region of residence (coarse location)."
+    },
+    {
+      "id": "pl-151",
+      "family": "region",
+      "lang": "pl",
+      "entity": "kandydaci",
+      "field": "Wojewodztwo",
+      "type": "string",
+      "expected": "location",
+      "note": "Administrative region of residence (coarse location)."
+    },
+    {
+      "id": "pl-152",
+      "family": "wspolrzedne",
+      "lang": "pl",
+      "entity": "lokalizacje_uzytkownikow",
+      "field": "szerokosc_geograficzna",
+      "type": "number",
+      "expected": "location",
+      "note": "GPS position of a user."
+    },
+    {
+      "id": "pl-153",
+      "family": "wspolrzedne",
+      "lang": "pl",
+      "entity": "ruchy_osob",
+      "field": "dlugosc_geograficzna",
+      "type": "number",
+      "expected": "location",
+      "note": "GPS position of a user."
+    },
+    {
+      "id": "pl-154",
+      "family": "wspolrzedne",
+      "lang": "pl",
+      "entity": "zgloszenia_uzytkownikow",
+      "field": "wspolrzedne_gps",
+      "type": "string",
+      "expected": "location",
+      "note": "GPS position of a user."
+    },
+    {
+      "id": "pl-155",
+      "family": "wspolrzedne",
+      "lang": "pl",
+      "entity": "lokalizacje_uzytkownikow",
+      "field": "lokalizacja_gps",
+      "type": "string",
+      "expected": "location",
+      "note": "GPS position of a user."
+    },
+    {
+      "id": "pl-156",
+      "family": "wspolrzedne",
+      "lang": "pl",
+      "entity": "ruchy_osob",
+      "field": "ostatnia_lokalizacja",
+      "type": "string",
+      "expected": "location",
+      "note": "GPS position of a user."
+    },
+    {
+      "id": "pl-157",
+      "family": "miejsce_urodzenia",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "miejsce_urodzenia",
+      "type": "string",
+      "expected": "location",
+      "note": "Place of birth: a location attribute."
+    },
+    {
+      "id": "pl-158",
+      "family": "miejsce_urodzenia",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "miejsceUrodzenia",
+      "type": "string",
+      "expected": "location",
+      "note": "Place of birth: a location attribute."
+    },
+    {
+      "id": "pl-159",
+      "family": "miejsce_urodzenia",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "MiejsceUrodzenia",
+      "type": "string",
+      "expected": "location",
+      "note": "Place of birth: a location attribute."
+    },
+    {
+      "id": "pl-160",
+      "family": "data_urodzenia",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "data_urodzenia",
+      "type": "date",
+      "expected": "demographic",
+      "note": "Date of birth: classified as demographic (age-related attribute), not as special category."
+    },
+    {
+      "id": "pl-161",
+      "family": "data_urodzenia",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "dataUrodzenia",
+      "type": "date",
+      "expected": "demographic",
+      "note": "Date of birth: classified as demographic (age-related attribute), not as special category."
+    },
+    {
+      "id": "pl-162",
+      "family": "data_urodzenia",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "DataUrodzenia",
+      "type": "date",
+      "expected": "demographic",
+      "note": "Date of birth: classified as demographic (age-related attribute), not as special category."
+    },
+    {
+      "id": "pl-163",
+      "family": "data_urodzenia",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "data_ur",
+      "type": "date",
+      "expected": "demographic",
+      "note": "Date of birth: classified as demographic (age-related attribute), not as special category."
+    },
+    {
+      "id": "pl-164",
+      "family": "data_urodzenia",
+      "lang": "pl",
+      "entity": "kandydaci",
+      "field": "rok_urodzenia",
+      "type": "number",
+      "expected": "demographic",
+      "note": "Date of birth: classified as demographic (age-related attribute), not as special category."
+    },
+    {
+      "id": "pl-165",
+      "family": "data_urodzenia",
+      "lang": "pl",
+      "entity": "pacjenci",
+      "field": "urodzony",
+      "type": "date",
+      "expected": "demographic",
+      "note": "Date of birth: classified as demographic (age-related attribute), not as special category."
+    },
+    {
+      "id": "pl-166",
+      "family": "plec",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "plec",
+      "type": "string",
+      "expected": "demographic",
+      "note": "Sex or gender."
+    },
+    {
+      "id": "pl-167",
+      "family": "plec",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "płeć",
+      "type": "string",
+      "expected": "demographic",
+      "note": "Sex or gender."
+    },
+    {
+      "id": "pl-168",
+      "family": "plec",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "Plec",
+      "type": "string",
+      "expected": "demographic",
+      "note": "Sex or gender."
+    },
+    {
+      "id": "pl-169",
+      "family": "plec",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "plec_klienta",
+      "type": "string",
+      "expected": "demographic",
+      "note": "Sex or gender."
+    },
+    {
+      "id": "pl-170",
+      "family": "plec",
+      "lang": "pl",
+      "entity": "kandydaci",
+      "field": "płeć_pracownika",
+      "type": "string",
+      "expected": "demographic",
+      "note": "Sex or gender."
+    },
+    {
+      "id": "pl-171",
+      "family": "plec",
+      "lang": "pl",
+      "entity": "pacjenci",
+      "field": "PLEC",
+      "type": "string",
+      "expected": "demographic",
+      "note": "Sex or gender."
+    },
+    {
+      "id": "pl-172",
+      "family": "obywatelstwo",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "obywatelstwo",
+      "type": "string",
+      "expected": "demographic",
+      "note": "Citizenship (not ethnic origin)."
+    },
+    {
+      "id": "pl-173",
+      "family": "obywatelstwo",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "obywatelstwo_kraj",
+      "type": "string",
+      "expected": "demographic",
+      "note": "Citizenship (not ethnic origin)."
+    },
+    {
+      "id": "pl-174",
+      "family": "obywatelstwo",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "Obywatelstwo",
+      "type": "string",
+      "expected": "demographic",
+      "note": "Citizenship (not ethnic origin)."
+    },
+    {
+      "id": "pl-175",
+      "family": "obywatelstwo",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "kraj_obywatelstwa",
+      "type": "string",
+      "expected": "demographic",
+      "note": "Citizenship (not ethnic origin)."
+    },
+    {
+      "id": "pl-176",
+      "family": "stan_cywilny",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "stan_cywilny",
+      "type": "string",
+      "expected": "demographic",
+      "note": "Marital status."
+    },
+    {
+      "id": "pl-177",
+      "family": "stan_cywilny",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "stanCywilny",
+      "type": "string",
+      "expected": "demographic",
+      "note": "Marital status."
+    },
+    {
+      "id": "pl-178",
+      "family": "stan_cywilny",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "StanCywilny",
+      "type": "string",
+      "expected": "demographic",
+      "note": "Marital status."
+    },
+    {
+      "id": "pl-179",
+      "family": "stan_cywilny",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "stan_rodzinny",
+      "type": "string",
+      "expected": "demographic",
+      "note": "Marital status."
+    },
+    {
+      "id": "pl-180",
+      "family": "wiek",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "wiek",
+      "type": "number",
+      "expected": "demographic",
+      "note": "Age of a person."
+    },
+    {
+      "id": "pl-181",
+      "family": "wiek",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "wiek_klienta",
+      "type": "number",
+      "expected": "demographic",
+      "note": "Age of a person."
+    },
+    {
+      "id": "pl-182",
+      "family": "wiek",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "Wiek",
+      "type": "number",
+      "expected": "demographic",
+      "note": "Age of a person."
+    },
+    {
+      "id": "pl-183",
+      "family": "wiek",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "grupa_wiekowa",
+      "type": "string",
+      "expected": "demographic",
+      "note": "Age of a person."
+    },
+    {
+      "id": "pl-184",
+      "family": "zawod",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "zawod",
+      "type": "string",
+      "expected": "demographic",
+      "note": "Occupation and education of a person."
+    },
+    {
+      "id": "pl-185",
+      "family": "zawod",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "zawód",
+      "type": "string",
+      "expected": "demographic",
+      "note": "Occupation and education of a person."
+    },
+    {
+      "id": "pl-186",
+      "family": "zawod",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "wyksztalcenie",
+      "type": "string",
+      "expected": "demographic",
+      "note": "Occupation and education of a person."
+    },
+    {
+      "id": "pl-187",
+      "family": "zawod",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "wykształcenie",
+      "type": "string",
+      "expected": "demographic",
+      "note": "Occupation and education of a person."
+    },
+    {
+      "id": "pl-188",
+      "family": "zawod",
+      "lang": "pl",
+      "entity": "kandydaci",
+      "field": "wykonywany_zawod",
+      "type": "string",
+      "expected": "demographic",
+      "note": "Occupation and education of a person."
+    },
+    {
+      "id": "pl-189",
+      "family": "zawod",
+      "lang": "pl",
+      "entity": "pacjenci",
+      "field": "poziom_wyksztalcenia",
+      "type": "string",
+      "expected": "demographic",
+      "note": "Occupation and education of a person."
+    },
+    {
+      "id": "pl-190",
+      "family": "rachunek",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "numer_konta",
+      "type": "string",
+      "expected": "financial",
+      "note": "Bank account number."
+    },
+    {
+      "id": "pl-191",
+      "family": "rachunek",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "nr_konta_bankowego",
+      "type": "string",
+      "expected": "financial",
+      "note": "Bank account number."
+    },
+    {
+      "id": "pl-192",
+      "family": "rachunek",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "iban",
+      "type": "string",
+      "expected": "financial",
+      "note": "Bank account number."
+    },
+    {
+      "id": "pl-193",
+      "family": "rachunek",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "numerRachunku",
+      "type": "string",
+      "expected": "financial",
+      "note": "Bank account number."
+    },
+    {
+      "id": "pl-194",
+      "family": "rachunek",
+      "lang": "pl",
+      "entity": "kandydaci",
+      "field": "rachunek_bankowy",
+      "type": "string",
+      "expected": "financial",
+      "note": "Bank account number."
+    },
+    {
+      "id": "pl-195",
+      "family": "rachunek",
+      "lang": "pl",
+      "entity": "pacjenci",
+      "field": "nr_rachunku",
+      "type": "string",
+      "expected": "financial",
+      "note": "Bank account number."
+    },
+    {
+      "id": "pl-196",
+      "family": "rachunek",
+      "lang": "pl",
+      "entity": "uczniowie",
+      "field": "NumerKonta",
+      "type": "string",
+      "expected": "financial",
+      "note": "Bank account number."
+    },
+    {
+      "id": "pl-197",
+      "family": "rachunek",
+      "lang": "pl",
+      "entity": "kontakty",
+      "field": "IBAN",
+      "type": "string",
+      "expected": "financial",
+      "note": "Bank account number."
+    },
+    {
+      "id": "pl-198",
+      "family": "karta",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "numer_karty",
+      "type": "string",
+      "expected": "financial",
+      "note": "Payment card number."
+    },
+    {
+      "id": "pl-199",
+      "family": "karta",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "nr_karty_platniczej",
+      "type": "string",
+      "expected": "financial",
+      "note": "Payment card number."
+    },
+    {
+      "id": "pl-200",
+      "family": "karta",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "numerKarty",
+      "type": "string",
+      "expected": "financial",
+      "note": "Payment card number."
+    },
+    {
+      "id": "pl-201",
+      "family": "karta",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "karta_platnicza_numer",
+      "type": "string",
+      "expected": "financial",
+      "note": "Payment card number."
+    },
+    {
+      "id": "pl-202",
+      "family": "karta",
+      "lang": "pl",
+      "entity": "kandydaci",
+      "field": "nr_karty_kredytowej",
+      "type": "string",
+      "expected": "financial",
+      "note": "Payment card number."
+    },
+    {
+      "id": "pl-203",
+      "family": "karta",
+      "lang": "pl",
+      "entity": "pacjenci",
+      "field": "NumerKarty",
+      "type": "string",
+      "expected": "financial",
+      "note": "Payment card number."
+    },
+    {
+      "id": "pl-204",
+      "family": "wynagrodzenie",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "wynagrodzenie",
+      "type": "number",
+      "expected": "financial",
+      "note": "Salary of a person."
+    },
+    {
+      "id": "pl-205",
+      "family": "wynagrodzenie",
+      "lang": "pl",
+      "entity": "kandydaci",
+      "field": "pensja",
+      "type": "number",
+      "expected": "financial",
+      "note": "Salary of a person."
+    },
+    {
+      "id": "pl-206",
+      "family": "wynagrodzenie",
+      "lang": "pl",
+      "entity": "zatrudnieni",
+      "field": "zarobki_brutto",
+      "type": "number",
+      "expected": "financial",
+      "note": "Salary of a person."
+    },
+    {
+      "id": "pl-207",
+      "family": "wynagrodzenie",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "wynagrodzenieBrutto",
+      "type": "number",
+      "expected": "financial",
+      "note": "Salary of a person."
+    },
+    {
+      "id": "pl-208",
+      "family": "wynagrodzenie",
+      "lang": "pl",
+      "entity": "kandydaci",
+      "field": "placa_zasadnicza",
+      "type": "number",
+      "expected": "financial",
+      "note": "Salary of a person."
+    },
+    {
+      "id": "pl-209",
+      "family": "wynagrodzenie",
+      "lang": "pl",
+      "entity": "zatrudnieni",
+      "field": "dochod_miesieczny",
+      "type": "number",
+      "expected": "financial",
+      "note": "Salary of a person."
+    },
+    {
+      "id": "pl-210",
+      "family": "zadluzenie",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "zadluzenie",
+      "type": "number",
+      "expected": "financial",
+      "note": "Debt or credit position of a person."
+    },
+    {
+      "id": "pl-211",
+      "family": "zadluzenie",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "saldo_zadluzenia",
+      "type": "number",
+      "expected": "financial",
+      "note": "Debt or credit position of a person."
+    },
+    {
+      "id": "pl-212",
+      "family": "zadluzenie",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "limit_kredytowy",
+      "type": "number",
+      "expected": "financial",
+      "note": "Debt or credit position of a person."
+    },
+    {
+      "id": "pl-213",
+      "family": "zadluzenie",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "zdolnosc_kredytowa",
+      "type": "string",
+      "expected": "financial",
+      "note": "Debt or credit position of a person."
+    },
+    {
+      "id": "pl-214",
+      "family": "grupa_krwi",
+      "lang": "pl",
+      "entity": "pacjenci",
+      "field": "grupa_krwi",
+      "type": "string",
+      "expected": "health",
+      "note": "Blood group is health data (Art. 9)."
+    },
+    {
+      "id": "pl-215",
+      "family": "grupa_krwi",
+      "lang": "pl",
+      "entity": "dawcy",
+      "field": "grupaKrwi",
+      "type": "string",
+      "expected": "health",
+      "note": "Blood group is health data (Art. 9)."
+    },
+    {
+      "id": "pl-216",
+      "family": "grupa_krwi",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "GrupaKrwi",
+      "type": "string",
+      "expected": "health",
+      "note": "Blood group is health data (Art. 9)."
+    },
+    {
+      "id": "pl-217",
+      "family": "grupa_krwi",
+      "lang": "pl",
+      "entity": "pacjenci",
+      "field": "grupa_krwi_rh",
+      "type": "string",
+      "expected": "health",
+      "note": "Blood group is health data (Art. 9)."
+    },
+    {
+      "id": "pl-218",
+      "family": "niepelnosprawnosc",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "niepelnosprawnosc",
+      "type": "string",
+      "expected": "health",
+      "note": "Disability is health data."
+    },
+    {
+      "id": "pl-219",
+      "family": "niepelnosprawnosc",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "niepełnosprawność",
+      "type": "string",
+      "expected": "health",
+      "note": "Disability is health data."
+    },
+    {
+      "id": "pl-220",
+      "family": "niepelnosprawnosc",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "stopien_niepelnosprawnosci",
+      "type": "string",
+      "expected": "health",
+      "note": "Disability is health data."
+    },
+    {
+      "id": "pl-221",
+      "family": "niepelnosprawnosc",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "orzeczenie_o_niepelnosprawnosci",
+      "type": "string",
+      "expected": "health",
+      "note": "Disability is health data."
+    },
+    {
+      "id": "pl-222",
+      "family": "niepelnosprawnosc",
+      "lang": "pl",
+      "entity": "kandydaci",
+      "field": "czy_niepelnosprawny",
+      "type": "boolean",
+      "expected": "health",
+      "note": "Disability is health data."
+    },
+    {
+      "id": "pl-223",
+      "family": "niepelnosprawnosc",
+      "lang": "pl",
+      "entity": "pacjenci",
+      "field": "Niepelnosprawnosc",
+      "type": "string",
+      "expected": "health",
+      "note": "Disability is health data."
+    },
+    {
+      "id": "pl-224",
+      "family": "diagnoza",
+      "lang": "pl",
+      "entity": "pacjenci",
+      "field": "diagnoza",
+      "type": "string",
+      "expected": "health",
+      "note": "Diagnosis data."
+    },
+    {
+      "id": "pl-225",
+      "family": "diagnoza",
+      "lang": "pl",
+      "entity": "wizyty",
+      "field": "rozpoznanie",
+      "type": "string",
+      "expected": "health",
+      "note": "Diagnosis data."
+    },
+    {
+      "id": "pl-226",
+      "family": "diagnoza",
+      "lang": "pl",
+      "entity": "karty_chorob",
+      "field": "kod_icd10",
+      "type": "string",
+      "expected": "health",
+      "note": "Diagnosis data."
+    },
+    {
+      "id": "pl-227",
+      "family": "diagnoza",
+      "lang": "pl",
+      "entity": "pacjenci",
+      "field": "jednostka_chorobowa",
+      "type": "string",
+      "expected": "health",
+      "note": "Diagnosis data."
+    },
+    {
+      "id": "pl-228",
+      "family": "diagnoza",
+      "lang": "pl",
+      "entity": "wizyty",
+      "field": "choroba_przewlekla",
+      "type": "string",
+      "expected": "health",
+      "note": "Diagnosis data."
+    },
+    {
+      "id": "pl-229",
+      "family": "diagnoza",
+      "lang": "pl",
+      "entity": "karty_chorob",
+      "field": "historia_choroby",
+      "type": "string",
+      "expected": "health",
+      "note": "Diagnosis data."
+    },
+    {
+      "id": "pl-230",
+      "family": "leki_alergie",
+      "lang": "pl",
+      "entity": "pacjenci",
+      "field": "alergie",
+      "type": "string",
+      "expected": "health",
+      "note": "Medication and allergy data."
+    },
+    {
+      "id": "pl-231",
+      "family": "leki_alergie",
+      "lang": "pl",
+      "entity": "wizyty",
+      "field": "leki_stale",
+      "type": "string",
+      "expected": "health",
+      "note": "Medication and allergy data."
+    },
+    {
+      "id": "pl-232",
+      "family": "leki_alergie",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "przyjmowane_leki",
+      "type": "string",
+      "expected": "health",
+      "note": "Medication and allergy data."
+    },
+    {
+      "id": "pl-233",
+      "family": "leki_alergie",
+      "lang": "pl",
+      "entity": "pacjenci",
+      "field": "uczulenia",
+      "type": "string",
+      "expected": "health",
+      "note": "Medication and allergy data."
+    },
+    {
+      "id": "pl-234",
+      "family": "leki_alergie",
+      "lang": "pl",
+      "entity": "wizyty",
+      "field": "LekiStale",
+      "type": "string",
+      "expected": "health",
+      "note": "Medication and allergy data."
+    },
+    {
+      "id": "pl-235",
+      "family": "zwolnienie_lekarskie",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "zwolnienie_lekarskie",
+      "type": "string",
+      "expected": "health",
+      "note": "Sick leave records reveal health status."
+    },
+    {
+      "id": "pl-236",
+      "family": "zwolnienie_lekarskie",
+      "lang": "pl",
+      "entity": "absencje",
+      "field": "numer_zwolnienia_l4",
+      "type": "string",
+      "expected": "health",
+      "note": "Sick leave records reveal health status."
+    },
+    {
+      "id": "pl-237",
+      "family": "zwolnienie_lekarskie",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "powod_absencji_chorobowej",
+      "type": "string",
+      "expected": "health",
+      "note": "Sick leave records reveal health status."
+    },
+    {
+      "id": "pl-238",
+      "family": "zwolnienie_lekarskie",
+      "lang": "pl",
+      "entity": "absencje",
+      "field": "zwolnienieLekarskie",
+      "type": "string",
+      "expected": "health",
+      "note": "Sick leave records reveal health status."
+    },
+    {
+      "id": "pl-239",
+      "family": "wyznanie",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "wyznanie",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Religion or belief (Art. 9)."
+    },
+    {
+      "id": "pl-240",
+      "family": "wyznanie",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "religia",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Religion or belief (Art. 9)."
+    },
+    {
+      "id": "pl-241",
+      "family": "wyznanie",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "wyznanie_religijne",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Religion or belief (Art. 9)."
+    },
+    {
+      "id": "pl-242",
+      "family": "wyznanie",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "przynaleznosc_wyznaniowa",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Religion or belief (Art. 9)."
+    },
+    {
+      "id": "pl-243",
+      "family": "wyznanie",
+      "lang": "pl",
+      "entity": "kandydaci",
+      "field": "Wyznanie",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Religion or belief (Art. 9)."
+    },
+    {
+      "id": "pl-244",
+      "family": "poglady",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "poglady_polityczne",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Political opinions (Art. 9)."
+    },
+    {
+      "id": "pl-245",
+      "family": "poglady",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "przynaleznosc_partyjna",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Political opinions (Art. 9)."
+    },
+    {
+      "id": "pl-246",
+      "family": "poglady",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "partia_polityczna",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Political opinions (Art. 9)."
+    },
+    {
+      "id": "pl-247",
+      "family": "poglady",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "pogladyPolityczne",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Political opinions (Art. 9)."
+    },
+    {
+      "id": "pl-248",
+      "family": "zwiazki_zawodowe",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "czlonek_zwiazku_zawodowego",
+      "type": "boolean",
+      "expected": "special_category",
+      "note": "Trade-union membership (Art. 9)."
+    },
+    {
+      "id": "pl-249",
+      "family": "zwiazki_zawodowe",
+      "lang": "pl",
+      "entity": "czlonkowie",
+      "field": "przynaleznosc_do_zwiazkow",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Trade-union membership (Art. 9)."
+    },
+    {
+      "id": "pl-250",
+      "family": "zwiazki_zawodowe",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "skladka_zwiazkowa",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Trade-union membership (Art. 9)."
+    },
+    {
+      "id": "pl-251",
+      "family": "zwiazki_zawodowe",
+      "lang": "pl",
+      "entity": "czlonkowie",
+      "field": "zwiazekZawodowy",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Trade-union membership (Art. 9)."
+    },
+    {
+      "id": "pl-252",
+      "family": "orientacja",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "orientacja_seksualna",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Sexual orientation (Art. 9)."
+    },
+    {
+      "id": "pl-253",
+      "family": "orientacja",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "orientacjaSeksualna",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Sexual orientation (Art. 9)."
+    },
+    {
+      "id": "pl-254",
+      "family": "orientacja",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "OrientacjaSeksualna",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Sexual orientation (Art. 9)."
+    },
+    {
+      "id": "pl-255",
+      "family": "pochodzenie_etniczne",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "pochodzenie_etniczne",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Racial or ethnic origin (Art. 9); nationality in the ethnic sense, not citizenship."
+    },
+    {
+      "id": "pl-256",
+      "family": "pochodzenie_etniczne",
+      "lang": "pl",
+      "entity": "osoby",
+      "field": "narodowosc",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Racial or ethnic origin (Art. 9); nationality in the ethnic sense, not citizenship."
+    },
+    {
+      "id": "pl-257",
+      "family": "pochodzenie_etniczne",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "narodowość",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Racial or ethnic origin (Art. 9); nationality in the ethnic sense, not citizenship."
+    },
+    {
+      "id": "pl-258",
+      "family": "pochodzenie_etniczne",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "pochodzenie_rasowe",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Racial or ethnic origin (Art. 9); nationality in the ethnic sense, not citizenship."
+    },
+    {
+      "id": "pl-259",
+      "family": "pochodzenie_etniczne",
+      "lang": "pl",
+      "entity": "kandydaci",
+      "field": "PochodzenieEtniczne",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Racial or ethnic origin (Art. 9); nationality in the ethnic sense, not citizenship."
+    },
+    {
+      "id": "pl-260",
+      "family": "biometria",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "odcisk_palca",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Biometric data for unique identification (Art. 9)."
+    },
+    {
+      "id": "pl-261",
+      "family": "biometria",
+      "lang": "pl",
+      "entity": "kontrola_dostepu",
+      "field": "wzorzec_biometryczny",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Biometric data for unique identification (Art. 9)."
+    },
+    {
+      "id": "pl-262",
+      "family": "biometria",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "wzor_linii_papilarnych",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Biometric data for unique identification (Art. 9)."
+    },
+    {
+      "id": "pl-263",
+      "family": "biometria",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "skan_twarzy",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Biometric data for unique identification (Art. 9)."
+    },
+    {
+      "id": "pl-264",
+      "family": "biometria",
+      "lang": "pl",
+      "entity": "kontrola_dostepu",
+      "field": "szablonBiometryczny",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Biometric data for unique identification (Art. 9)."
+    },
+    {
+      "id": "pl-265",
+      "family": "dane_genetyczne",
+      "lang": "pl",
+      "entity": "pacjenci",
+      "field": "dane_genetyczne",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Genetic data (Art. 9)."
+    },
+    {
+      "id": "pl-266",
+      "family": "dane_genetyczne",
+      "lang": "pl",
+      "entity": "uczestnicy_badan",
+      "field": "wynik_testu_dna",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Genetic data (Art. 9)."
+    },
+    {
+      "id": "pl-267",
+      "family": "dane_genetyczne",
+      "lang": "pl",
+      "entity": "pacjenci",
+      "field": "profil_dna",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Genetic data (Art. 9)."
+    },
+    {
+      "id": "pl-268",
+      "family": "dane_genetyczne",
+      "lang": "pl",
+      "entity": "uczestnicy_badan",
+      "field": "DaneGenetyczne",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Genetic data (Art. 9)."
+    },
+    {
+      "id": "pl-269",
+      "family": "adres_ip",
+      "lang": "pl",
+      "entity": "logowania",
+      "field": "adres_ip",
+      "type": "string",
+      "expected": "online_identifier",
+      "note": "IP address of a user."
+    },
+    {
+      "id": "pl-270",
+      "family": "adres_ip",
+      "lang": "pl",
+      "entity": "sesje",
+      "field": "ip_klienta",
+      "type": "string",
+      "expected": "online_identifier",
+      "note": "IP address of a user."
+    },
+    {
+      "id": "pl-271",
+      "family": "adres_ip",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "adresIP",
+      "type": "string",
+      "expected": "online_identifier",
+      "note": "IP address of a user."
+    },
+    {
+      "id": "pl-272",
+      "family": "adres_ip",
+      "lang": "pl",
+      "entity": "zdarzenia_uzytkownikow",
+      "field": "adres_ip_logowania",
+      "type": "string",
+      "expected": "online_identifier",
+      "note": "IP address of a user."
+    },
+    {
+      "id": "pl-273",
+      "family": "adres_ip",
+      "lang": "pl",
+      "entity": "logowania",
+      "field": "AdresIp",
+      "type": "string",
+      "expected": "online_identifier",
+      "note": "IP address of a user."
+    },
+    {
+      "id": "pl-274",
+      "family": "adres_ip",
+      "lang": "pl",
+      "entity": "sesje",
+      "field": "ip_uzytkownika",
+      "type": "string",
+      "expected": "online_identifier",
+      "note": "IP address of a user."
+    },
+    {
+      "id": "pl-275",
+      "family": "id_urzadzenia",
+      "lang": "pl",
+      "entity": "urzadzenia_uzytkownikow",
+      "field": "identyfikator_urzadzenia",
+      "type": "string",
+      "expected": "online_identifier",
+      "note": "Device identifier."
+    },
+    {
+      "id": "pl-276",
+      "family": "id_urzadzenia",
+      "lang": "pl",
+      "entity": "sesje",
+      "field": "id_urzadzenia",
+      "type": "string",
+      "expected": "online_identifier",
+      "note": "Device identifier."
+    },
+    {
+      "id": "pl-277",
+      "family": "id_urzadzenia",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "imei",
+      "type": "string",
+      "expected": "online_identifier",
+      "note": "Device identifier."
+    },
+    {
+      "id": "pl-278",
+      "family": "id_urzadzenia",
+      "lang": "pl",
+      "entity": "urzadzenia_uzytkownikow",
+      "field": "adres_mac",
+      "type": "string",
+      "expected": "online_identifier",
+      "note": "Device identifier."
+    },
+    {
+      "id": "pl-279",
+      "family": "id_urzadzenia",
+      "lang": "pl",
+      "entity": "sesje",
+      "field": "IdUrzadzenia",
+      "type": "string",
+      "expected": "online_identifier",
+      "note": "Device identifier."
+    },
+    {
+      "id": "pl-280",
+      "family": "cookie",
+      "lang": "pl",
+      "entity": "sesje",
+      "field": "identyfikator_cookie",
+      "type": "string",
+      "expected": "online_identifier",
+      "note": "Cookie / tracking identifier."
+    },
+    {
+      "id": "pl-281",
+      "family": "cookie",
+      "lang": "pl",
+      "entity": "odwiedzajacy",
+      "field": "cookie_id",
+      "type": "string",
+      "expected": "online_identifier",
+      "note": "Cookie / tracking identifier."
+    },
+    {
+      "id": "pl-282",
+      "family": "cookie",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "idReklamowe",
+      "type": "string",
+      "expected": "online_identifier",
+      "note": "Cookie / tracking identifier."
+    },
+    {
+      "id": "pl-283",
+      "family": "cookie",
+      "lang": "pl",
+      "entity": "sesje",
+      "field": "identyfikator_sledzenia",
+      "type": "string",
+      "expected": "online_identifier",
+      "note": "Cookie / tracking identifier."
+    },
+    {
+      "id": "pl-284",
+      "family": "login",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "login",
+      "type": "string",
+      "expected": "online_identifier",
+      "note": "User login or nickname."
+    },
+    {
+      "id": "pl-285",
+      "family": "login",
+      "lang": "pl",
+      "entity": "konta",
+      "field": "nazwa_uzytkownika",
+      "type": "string",
+      "expected": "online_identifier",
+      "note": "User login or nickname."
+    },
+    {
+      "id": "pl-286",
+      "family": "login",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "nick",
+      "type": "string",
+      "expected": "online_identifier",
+      "note": "User login or nickname."
+    },
+    {
+      "id": "pl-287",
+      "family": "login",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "pseudonim",
+      "type": "string",
+      "expected": "online_identifier",
+      "note": "User login or nickname."
+    },
+    {
+      "id": "pl-288",
+      "family": "login",
+      "lang": "pl",
+      "entity": "konta",
+      "field": "LoginUzytkownika",
+      "type": "string",
+      "expected": "online_identifier",
+      "note": "User login or nickname."
+    },
+    {
+      "id": "pl-289",
+      "family": "login",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "nazwaUzytkownika",
+      "type": "string",
+      "expected": "online_identifier",
+      "note": "User login or nickname."
+    },
+    {
+      "id": "pl-290",
+      "family": "haslo",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "haslo",
+      "type": "string",
+      "expected": "credential",
+      "note": "Password or its hash."
+    },
+    {
+      "id": "pl-291",
+      "family": "haslo",
+      "lang": "pl",
+      "entity": "konta",
+      "field": "hasło",
+      "type": "string",
+      "expected": "credential",
+      "note": "Password or its hash."
+    },
+    {
+      "id": "pl-292",
+      "family": "haslo",
+      "lang": "pl",
+      "entity": "administratorzy",
+      "field": "haslo_hash",
+      "type": "string",
+      "expected": "credential",
+      "note": "Password or its hash."
+    },
+    {
+      "id": "pl-293",
+      "family": "haslo",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "hash_hasla",
+      "type": "string",
+      "expected": "credential",
+      "note": "Password or its hash."
+    },
+    {
+      "id": "pl-294",
+      "family": "haslo",
+      "lang": "pl",
+      "entity": "konta",
+      "field": "HasloUzytkownika",
+      "type": "string",
+      "expected": "credential",
+      "note": "Password or its hash."
+    },
+    {
+      "id": "pl-295",
+      "family": "haslo",
+      "lang": "pl",
+      "entity": "administratorzy",
+      "field": "hasloHash",
+      "type": "string",
+      "expected": "credential",
+      "note": "Password or its hash."
+    },
+    {
+      "id": "pl-296",
+      "family": "token",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "token_dostepu",
+      "type": "string",
+      "expected": "credential",
+      "note": "Access token or API key."
+    },
+    {
+      "id": "pl-297",
+      "family": "token",
+      "lang": "pl",
+      "entity": "konta",
+      "field": "tokenSesji",
+      "type": "string",
+      "expected": "credential",
+      "note": "Access token or API key."
+    },
+    {
+      "id": "pl-298",
+      "family": "token",
+      "lang": "pl",
+      "entity": "integracje",
+      "field": "klucz_api",
+      "type": "string",
+      "expected": "credential",
+      "note": "Access token or API key."
+    },
+    {
+      "id": "pl-299",
+      "family": "token",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "api_klucz",
+      "type": "string",
+      "expected": "credential",
+      "note": "Access token or API key."
+    },
+    {
+      "id": "pl-300",
+      "family": "token",
+      "lang": "pl",
+      "entity": "konta",
+      "field": "token_odswiezania",
+      "type": "string",
+      "expected": "credential",
+      "note": "Access token or API key."
+    },
+    {
+      "id": "pl-301",
+      "family": "token",
+      "lang": "pl",
+      "entity": "integracje",
+      "field": "sekret_2fa",
+      "type": "string",
+      "expected": "credential",
+      "note": "Access token or API key."
+    },
+    {
+      "id": "pl-302",
+      "family": "pin",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "kod_pin",
+      "type": "string",
+      "expected": "credential",
+      "note": "PIN code."
+    },
+    {
+      "id": "pl-303",
+      "family": "pin",
+      "lang": "pl",
+      "entity": "karty",
+      "field": "pin",
+      "type": "string",
+      "expected": "credential",
+      "note": "PIN code."
+    },
+    {
+      "id": "pl-304",
+      "family": "pin",
+      "lang": "pl",
+      "entity": "konta",
+      "field": "numer_pin",
+      "type": "string",
+      "expected": "credential",
+      "note": "PIN code."
+    },
+    {
+      "id": "pl-305",
+      "family": "pin",
+      "lang": "pl",
+      "entity": "uzytkownicy",
+      "field": "PinKarty",
+      "type": "string",
+      "expected": "credential",
+      "note": "PIN code."
+    },
+    {
+      "id": "pl-306",
+      "family": "nazwa_pliku",
+      "lang": "pl",
+      "entity": "pliki",
+      "field": "imie_pliku",
+      "type": "string",
+      "expected": null,
+      "note": "False friend: imie_pliku is a file name, not a given name."
+    },
+    {
+      "id": "pl-307",
+      "family": "nazwa_pliku",
+      "lang": "pl",
+      "entity": "zalaczniki",
+      "field": "nazwa_pliku",
+      "type": "string",
+      "expected": null,
+      "note": "False friend: imie_pliku is a file name, not a given name."
+    },
+    {
+      "id": "pl-308",
+      "family": "nazwa_pliku",
+      "lang": "pl",
+      "entity": "dokumenty",
+      "field": "nazwaPliku",
+      "type": "string",
+      "expected": null,
+      "note": "False friend: imie_pliku is a file name, not a given name."
+    },
+    {
+      "id": "pl-309",
+      "family": "nazwa_pliku",
+      "lang": "pl",
+      "entity": "pliki",
+      "field": "rozszerzenie_pliku",
+      "type": "string",
+      "expected": null,
+      "note": "False friend: imie_pliku is a file name, not a given name."
+    },
+    {
+      "id": "pl-310",
+      "family": "nazwa_pliku",
+      "lang": "pl",
+      "entity": "zalaczniki",
+      "field": "sciezka_pliku",
+      "type": "string",
+      "expected": null,
+      "note": "False friend: imie_pliku is a file name, not a given name."
+    },
+    {
+      "id": "pl-311",
+      "family": "nazwa_produktu",
+      "lang": "pl",
+      "entity": "produkty",
+      "field": "nazwa_produktu",
+      "type": "string",
+      "expected": null,
+      "note": "Product name, not a person."
+    },
+    {
+      "id": "pl-312",
+      "family": "nazwa_produktu",
+      "lang": "pl",
+      "entity": "towary",
+      "field": "nazwaProduktu",
+      "type": "string",
+      "expected": null,
+      "note": "Product name, not a person."
+    },
+    {
+      "id": "pl-313",
+      "family": "nazwa_produktu",
+      "lang": "pl",
+      "entity": "katalog",
+      "field": "nazwa_towaru",
+      "type": "string",
+      "expected": null,
+      "note": "Product name, not a person."
+    },
+    {
+      "id": "pl-314",
+      "family": "nazwa_produktu",
+      "lang": "pl",
+      "entity": "oferta",
+      "field": "produkt_nazwa",
+      "type": "string",
+      "expected": null,
+      "note": "Product name, not a person."
+    },
+    {
+      "id": "pl-315",
+      "family": "nazwa_produktu",
+      "lang": "pl",
+      "entity": "produkty",
+      "field": "NazwaProduktu",
+      "type": "string",
+      "expected": null,
+      "note": "Product name, not a person."
+    },
+    {
+      "id": "pl-316",
+      "family": "nazwa_firmy",
+      "lang": "pl",
+      "entity": "kontrahenci",
+      "field": "nazwa_firmy",
+      "type": "string",
+      "expected": null,
+      "note": "Name of an organisation: not personal data by itself."
+    },
+    {
+      "id": "pl-317",
+      "family": "nazwa_firmy",
+      "lang": "pl",
+      "entity": "firma",
+      "field": "nazwa_kontrahenta",
+      "type": "string",
+      "expected": null,
+      "note": "Name of an organisation: not personal data by itself."
+    },
+    {
+      "id": "pl-318",
+      "family": "nazwa_firmy",
+      "lang": "pl",
+      "entity": "dostawcy",
+      "field": "nazwaDostawcy",
+      "type": "string",
+      "expected": null,
+      "note": "Name of an organisation: not personal data by itself."
+    },
+    {
+      "id": "pl-319",
+      "family": "nazwa_firmy",
+      "lang": "pl",
+      "entity": "kontrahenci",
+      "field": "pelna_nazwa_spolki",
+      "type": "string",
+      "expected": null,
+      "note": "Name of an organisation: not personal data by itself."
+    },
+    {
+      "id": "pl-320",
+      "family": "adres_url",
+      "lang": "pl",
+      "entity": "strony",
+      "field": "adres_url",
+      "type": "string",
+      "expected": null,
+      "note": "False friend: adres_url is a web address of a resource, not a postal address."
+    },
+    {
+      "id": "pl-321",
+      "family": "adres_url",
+      "lang": "pl",
+      "entity": "linki",
+      "field": "url",
+      "type": "string",
+      "expected": null,
+      "note": "False friend: adres_url is a web address of a resource, not a postal address."
+    },
+    {
+      "id": "pl-322",
+      "family": "adres_url",
+      "lang": "pl",
+      "entity": "produkty",
+      "field": "adresUrl",
+      "type": "string",
+      "expected": null,
+      "note": "False friend: adres_url is a web address of a resource, not a postal address."
+    },
+    {
+      "id": "pl-323",
+      "family": "adres_url",
+      "lang": "pl",
+      "entity": "kategorie",
+      "field": "link_do_strony",
+      "type": "string",
+      "expected": null,
+      "note": "False friend: adres_url is a web address of a resource, not a postal address."
+    },
+    {
+      "id": "pl-324",
+      "family": "adres_url",
+      "lang": "pl",
+      "entity": "strony",
+      "field": "adres_strony_www",
+      "type": "string",
+      "expected": null,
+      "note": "False friend: adres_url is a web address of a resource, not a postal address."
+    },
+    {
+      "id": "pl-325",
+      "family": "kod_produktu",
+      "lang": "pl",
+      "entity": "produkty",
+      "field": "kod_produktu",
+      "type": "string",
+      "expected": null,
+      "note": "Product code or barcode."
+    },
+    {
+      "id": "pl-326",
+      "family": "kod_produktu",
+      "lang": "pl",
+      "entity": "towary",
+      "field": "kodProduktu",
+      "type": "string",
+      "expected": null,
+      "note": "Product code or barcode."
+    },
+    {
+      "id": "pl-327",
+      "family": "kod_produktu",
+      "lang": "pl",
+      "entity": "katalog",
+      "field": "symbol_towaru",
+      "type": "string",
+      "expected": null,
+      "note": "Product code or barcode."
+    },
+    {
+      "id": "pl-328",
+      "family": "kod_produktu",
+      "lang": "pl",
+      "entity": "produkty",
+      "field": "sku",
+      "type": "string",
+      "expected": null,
+      "note": "Product code or barcode."
+    },
+    {
+      "id": "pl-329",
+      "family": "kod_produktu",
+      "lang": "pl",
+      "entity": "towary",
+      "field": "ean",
+      "type": "string",
+      "expected": null,
+      "note": "Product code or barcode."
+    },
+    {
+      "id": "pl-330",
+      "family": "kod_produktu",
+      "lang": "pl",
+      "entity": "katalog",
+      "field": "kod_kreskowy",
+      "type": "string",
+      "expected": null,
+      "note": "Product code or barcode."
+    },
+    {
+      "id": "pl-331",
+      "family": "numer_zamowienia",
+      "lang": "pl",
+      "entity": "zamowienia",
+      "field": "numer_zamowienia",
+      "type": "string",
+      "expected": null,
+      "note": "Order number is a business key, not a personal identifier by itself."
+    },
+    {
+      "id": "pl-332",
+      "family": "numer_zamowienia",
+      "lang": "pl",
+      "entity": "dostawy",
+      "field": "nr_zamowienia",
+      "type": "string",
+      "expected": null,
+      "note": "Order number is a business key, not a personal identifier by itself."
+    },
+    {
+      "id": "pl-333",
+      "family": "numer_zamowienia",
+      "lang": "pl",
+      "entity": "zamowienia",
+      "field": "numerZamowienia",
+      "type": "string",
+      "expected": null,
+      "note": "Order number is a business key, not a personal identifier by itself."
+    },
+    {
+      "id": "pl-334",
+      "family": "numer_zamowienia",
+      "lang": "pl",
+      "entity": "dostawy",
+      "field": "id_zamowienia",
+      "type": "string",
+      "expected": null,
+      "note": "Order number is a business key, not a personal identifier by itself."
+    },
+    {
+      "id": "pl-335",
+      "family": "numer_zamowienia",
+      "lang": "pl",
+      "entity": "zamowienia",
+      "field": "NumerZamowienia",
+      "type": "string",
+      "expected": null,
+      "note": "Order number is a business key, not a personal identifier by itself."
+    },
+    {
+      "id": "pl-336",
+      "family": "numer_faktury",
+      "lang": "pl",
+      "entity": "faktury",
+      "field": "numer_faktury",
+      "type": "string",
+      "expected": null,
+      "note": "Document number, technical key."
+    },
+    {
+      "id": "pl-337",
+      "family": "numer_faktury",
+      "lang": "pl",
+      "entity": "platnosci_firmowe",
+      "field": "nr_faktury",
+      "type": "string",
+      "expected": null,
+      "note": "Document number, technical key."
+    },
+    {
+      "id": "pl-338",
+      "family": "numer_faktury",
+      "lang": "pl",
+      "entity": "faktury",
+      "field": "numerFaktury",
+      "type": "string",
+      "expected": null,
+      "note": "Document number, technical key."
+    },
+    {
+      "id": "pl-339",
+      "family": "telefon_model",
+      "lang": "pl",
+      "entity": "urzadzenia",
+      "field": "telefon_model",
+      "type": "string",
+      "expected": null,
+      "note": "False friend: model of a phone device, not a phone number."
+    },
+    {
+      "id": "pl-340",
+      "family": "telefon_model",
+      "lang": "pl",
+      "entity": "produkty",
+      "field": "model_telefonu",
+      "type": "string",
+      "expected": null,
+      "note": "False friend: model of a phone device, not a phone number."
+    },
+    {
+      "id": "pl-341",
+      "family": "telefon_model",
+      "lang": "pl",
+      "entity": "katalog_sprzetu",
+      "field": "marka_telefonu",
+      "type": "string",
+      "expected": null,
+      "note": "False friend: model of a phone device, not a phone number."
+    },
+    {
+      "id": "pl-342",
+      "family": "telefon_model",
+      "lang": "pl",
+      "entity": "urzadzenia",
+      "field": "telefonModel",
+      "type": "string",
+      "expected": null,
+      "note": "False friend: model of a phone device, not a phone number."
+    },
+    {
+      "id": "pl-343",
+      "family": "telefon_model",
+      "lang": "pl",
+      "entity": "produkty",
+      "field": "TelefonModel",
+      "type": "string",
+      "expected": null,
+      "note": "False friend: model of a phone device, not a phone number."
+    },
+    {
+      "id": "pl-344",
+      "family": "data_techniczna",
+      "lang": "pl",
+      "entity": "zamowienia",
+      "field": "data_utworzenia",
+      "type": "date",
+      "expected": null,
+      "note": "Technical timestamp of the record, not a personal date."
+    },
+    {
+      "id": "pl-345",
+      "family": "data_techniczna",
+      "lang": "pl",
+      "entity": "produkty",
+      "field": "dataUtworzenia",
+      "type": "date",
+      "expected": null,
+      "note": "Technical timestamp of the record, not a personal date."
+    },
+    {
+      "id": "pl-346",
+      "family": "data_techniczna",
+      "lang": "pl",
+      "entity": "logi",
+      "field": "created_at",
+      "type": "date",
+      "expected": null,
+      "note": "Technical timestamp of the record, not a personal date."
+    },
+    {
+      "id": "pl-347",
+      "family": "data_techniczna",
+      "lang": "pl",
+      "entity": "dokumenty",
+      "field": "data_modyfikacji",
+      "type": "date",
+      "expected": null,
+      "note": "Technical timestamp of the record, not a personal date."
+    },
+    {
+      "id": "pl-348",
+      "family": "data_techniczna",
+      "lang": "pl",
+      "entity": "zamowienia",
+      "field": "data_aktualizacji",
+      "type": "date",
+      "expected": null,
+      "note": "Technical timestamp of the record, not a personal date."
+    },
+    {
+      "id": "pl-349",
+      "family": "data_techniczna",
+      "lang": "pl",
+      "entity": "produkty",
+      "field": "DataUtworzenia",
+      "type": "date",
+      "expected": null,
+      "note": "Technical timestamp of the record, not a personal date."
+    },
+    {
+      "id": "pl-350",
+      "family": "stan_magazynowy",
+      "lang": "pl",
+      "entity": "produkty",
+      "field": "stan_magazynowy",
+      "type": "number",
+      "expected": null,
+      "note": "Stock level."
+    },
+    {
+      "id": "pl-351",
+      "family": "stan_magazynowy",
+      "lang": "pl",
+      "entity": "magazyn",
+      "field": "stanMagazynowy",
+      "type": "number",
+      "expected": null,
+      "note": "Stock level."
+    },
+    {
+      "id": "pl-352",
+      "family": "stan_magazynowy",
+      "lang": "pl",
+      "entity": "towary",
+      "field": "ilosc_w_magazynie",
+      "type": "number",
+      "expected": null,
+      "note": "Stock level."
+    },
+    {
+      "id": "pl-353",
+      "family": "stan_magazynowy",
+      "lang": "pl",
+      "entity": "produkty",
+      "field": "liczba_sztuk",
+      "type": "number",
+      "expected": null,
+      "note": "Stock level."
+    },
+    {
+      "id": "pl-354",
+      "family": "lokalizacja_magazynu",
+      "lang": "pl",
+      "entity": "magazyny",
+      "field": "miasto_magazynu",
+      "type": "string",
+      "expected": null,
+      "note": "False friend: location of a warehouse or branch, not of a person."
+    },
+    {
+      "id": "pl-355",
+      "family": "lokalizacja_magazynu",
+      "lang": "pl",
+      "entity": "oddzialy",
+      "field": "miastoMagazynu",
+      "type": "string",
+      "expected": null,
+      "note": "False friend: location of a warehouse or branch, not of a person."
+    },
+    {
+      "id": "pl-356",
+      "family": "lokalizacja_magazynu",
+      "lang": "pl",
+      "entity": "punkty_odbioru",
+      "field": "magazyn_miasto",
+      "type": "string",
+      "expected": null,
+      "note": "False friend: location of a warehouse or branch, not of a person."
+    },
+    {
+      "id": "pl-357",
+      "family": "lokalizacja_magazynu",
+      "lang": "pl",
+      "entity": "magazyny",
+      "field": "miasto_oddzialu",
+      "type": "string",
+      "expected": null,
+      "note": "False friend: location of a warehouse or branch, not of a person."
+    },
+    {
+      "id": "pl-358",
+      "family": "lokalizacja_magazynu",
+      "lang": "pl",
+      "entity": "oddzialy",
+      "field": "ulica_magazynu",
+      "type": "string",
+      "expected": null,
+      "note": "False friend: location of a warehouse or branch, not of a person."
+    },
+    {
+      "id": "pl-359",
+      "family": "lokalizacja_magazynu",
+      "lang": "pl",
+      "entity": "punkty_odbioru",
+      "field": "kod_pocztowy_magazynu",
+      "type": "string",
+      "expected": null,
+      "note": "False friend: location of a warehouse or branch, not of a person."
+    },
+    {
+      "id": "pl-360",
+      "family": "lokalizacja_magazynu",
+      "lang": "pl",
+      "entity": "magazyny",
+      "field": "adres_magazynu",
+      "type": "string",
+      "expected": null,
+      "note": "False friend: location of a warehouse or branch, not of a person."
+    },
+    {
+      "id": "pl-361",
+      "family": "cena",
+      "lang": "pl",
+      "entity": "produkty",
+      "field": "cena_netto",
+      "type": "number",
+      "expected": null,
+      "note": "Price of goods, not a financial datum of a person."
+    },
+    {
+      "id": "pl-362",
+      "family": "cena",
+      "lang": "pl",
+      "entity": "cennik",
+      "field": "cena_jednostkowa",
+      "type": "number",
+      "expected": null,
+      "note": "Price of goods, not a financial datum of a person."
+    },
+    {
+      "id": "pl-363",
+      "family": "cena",
+      "lang": "pl",
+      "entity": "zamowienia",
+      "field": "cenaBrutto",
+      "type": "number",
+      "expected": null,
+      "note": "Price of goods, not a financial datum of a person."
+    },
+    {
+      "id": "pl-364",
+      "family": "cena",
+      "lang": "pl",
+      "entity": "produkty",
+      "field": "wartosc_zamowienia",
+      "type": "number",
+      "expected": null,
+      "note": "Price of goods, not a financial datum of a person."
+    },
+    {
+      "id": "pl-365",
+      "family": "wersja_seria",
+      "lang": "pl",
+      "entity": "produkty",
+      "field": "numer_wersji",
+      "type": "string",
+      "expected": null,
+      "note": "Version / serial / batch numbers of goods."
+    },
+    {
+      "id": "pl-366",
+      "family": "wersja_seria",
+      "lang": "pl",
+      "entity": "urzadzenia",
+      "field": "nr_wersji",
+      "type": "string",
+      "expected": null,
+      "note": "Version / serial / batch numbers of goods."
+    },
+    {
+      "id": "pl-367",
+      "family": "wersja_seria",
+      "lang": "pl",
+      "entity": "migracje",
+      "field": "numer_seryjny",
+      "type": "string",
+      "expected": null,
+      "note": "Version / serial / batch numbers of goods."
+    },
+    {
+      "id": "pl-368",
+      "family": "wersja_seria",
+      "lang": "pl",
+      "entity": "produkty",
+      "field": "numer_partii",
+      "type": "string",
+      "expected": null,
+      "note": "Version / serial / batch numbers of goods."
+    },
+    {
+      "id": "pl-369",
+      "family": "wersja_seria",
+      "lang": "pl",
+      "entity": "urzadzenia",
+      "field": "wersjaSchematu",
+      "type": "string",
+      "expected": null,
+      "note": "Version / serial / batch numbers of goods."
+    },
+    {
+      "id": "pl-370",
+      "family": "konto_ksiegowe",
+      "lang": "pl",
+      "entity": "plan_kont",
+      "field": "konto_ksiegowe",
+      "type": "string",
+      "expected": null,
+      "note": "False friend: accounting ledger account, not a bank account."
+    },
+    {
+      "id": "pl-371",
+      "family": "konto_ksiegowe",
+      "lang": "pl",
+      "entity": "ksiegowosc",
+      "field": "numer_konta_syntetycznego",
+      "type": "string",
+      "expected": null,
+      "note": "False friend: accounting ledger account, not a bank account."
+    },
+    {
+      "id": "pl-372",
+      "family": "konto_ksiegowe",
+      "lang": "pl",
+      "entity": "plan_kont",
+      "field": "kontoKsiegowe",
+      "type": "string",
+      "expected": null,
+      "note": "False friend: accounting ledger account, not a bank account."
+    },
+    {
+      "id": "pl-373",
+      "family": "flagi_statusy",
+      "lang": "pl",
+      "entity": "zamowienia",
+      "field": "czy_aktywny",
+      "type": "boolean",
+      "expected": null,
+      "note": "Technical flag or status."
+    },
+    {
+      "id": "pl-374",
+      "family": "flagi_statusy",
+      "lang": "pl",
+      "entity": "produkty",
+      "field": "status",
+      "type": "string",
+      "expected": null,
+      "note": "Technical flag or status."
+    },
+    {
+      "id": "pl-375",
+      "family": "flagi_statusy",
+      "lang": "pl",
+      "entity": "zadania",
+      "field": "kolor",
+      "type": "string",
+      "expected": null,
+      "note": "Technical flag or status."
+    },
+    {
+      "id": "pl-376",
+      "family": "flagi_statusy",
+      "lang": "pl",
+      "entity": "zamowienia",
+      "field": "waga_kg",
+      "type": "number",
+      "expected": null,
+      "note": "Technical flag or status."
+    },
+    {
+      "id": "pl-377",
+      "family": "flagi_statusy",
+      "lang": "pl",
+      "entity": "produkty",
+      "field": "priorytet",
+      "type": "number",
+      "expected": null,
+      "note": "Technical flag or status."
+    },
+    {
+      "id": "pl-378",
+      "family": "szablon_wiadomosci",
+      "lang": "pl",
+      "entity": "szablony",
+      "field": "szablon_email",
+      "type": "string",
+      "expected": null,
+      "note": "False friend: e-mail template text, not an address."
+    },
+    {
+      "id": "pl-379",
+      "family": "szablon_wiadomosci",
+      "lang": "pl",
+      "entity": "kampanie",
+      "field": "temat_wiadomosci",
+      "type": "string",
+      "expected": null,
+      "note": "False friend: e-mail template text, not an address."
+    },
+    {
+      "id": "pl-380",
+      "family": "szablon_wiadomosci",
+      "lang": "pl",
+      "entity": "szablony",
+      "field": "nazwa_szablonu",
+      "type": "string",
+      "expected": null,
+      "note": "False friend: e-mail template text, not an address."
+    },
+    {
+      "id": "pl-381",
+      "family": "szablon_wiadomosci",
+      "lang": "pl",
+      "entity": "kampanie",
+      "field": "szablonEmail",
+      "type": "string",
+      "expected": null,
+      "note": "False friend: e-mail template text, not an address."
+    },
+    {
+      "id": "pl-382",
+      "family": "klucz_techniczny",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "id",
+      "type": "string",
+      "expected": null,
+      "note": "Surrogate primary/foreign key, not a personal identifier by itself."
+    },
+    {
+      "id": "pl-383",
+      "family": "klucz_techniczny",
+      "lang": "pl",
+      "entity": "zamowienia",
+      "field": "id_klienta",
+      "type": "string",
+      "expected": null,
+      "note": "Surrogate primary/foreign key, not a personal identifier by itself."
+    },
+    {
+      "id": "pl-384",
+      "family": "klucz_techniczny",
+      "lang": "pl",
+      "entity": "produkty",
+      "field": "klient_id",
+      "type": "string",
+      "expected": null,
+      "note": "Surrogate primary/foreign key, not a personal identifier by itself."
+    },
+    {
+      "id": "pl-385",
+      "family": "klucz_techniczny",
+      "lang": "pl",
+      "entity": "kontakty",
+      "field": "uuid",
+      "type": "string",
+      "expected": null,
+      "note": "Surrogate primary/foreign key, not a personal identifier by itself."
+    },
+    {
+      "id": "pl-386",
+      "family": "klucz_techniczny",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "rowid",
+      "type": "number",
+      "expected": null,
+      "note": "Surrogate primary/foreign key, not a personal identifier by itself."
+    },
+    {
+      "id": "pl-387",
+      "family": "klucz_techniczny",
+      "lang": "pl",
+      "entity": "zamowienia",
+      "field": "IdRekordu",
+      "type": "string",
+      "expected": null,
+      "note": "Surrogate primary/foreign key, not a personal identifier by itself."
+    },
+    {
+      "id": "pl-388",
+      "family": "rola_kraj",
+      "lang": "pl",
+      "entity": "role",
+      "field": "nazwa_roli",
+      "type": "string",
+      "expected": null,
+      "note": "Dictionary values (role, product origin, currency)."
+    },
+    {
+      "id": "pl-389",
+      "family": "rola_kraj",
+      "lang": "pl",
+      "entity": "produkty",
+      "field": "kraj_pochodzenia_towaru",
+      "type": "string",
+      "expected": null,
+      "note": "Dictionary values (role, product origin, currency)."
+    },
+    {
+      "id": "pl-390",
+      "family": "rola_kraj",
+      "lang": "pl",
+      "entity": "slowniki",
+      "field": "waluta",
+      "type": "string",
+      "expected": null,
+      "note": "Dictionary values (role, product origin, currency)."
+    },
+    {
+      "id": "pl-391",
+      "family": "rola_kraj",
+      "lang": "pl",
+      "entity": "role",
+      "field": "kod_kraju",
+      "type": "string",
+      "expected": null,
+      "note": "Dictionary values (role, product origin, currency)."
+    },
+    {
+      "id": "pl-392",
+      "family": "rola_kraj",
+      "lang": "pl",
+      "entity": "produkty",
+      "field": "nazwa_kategorii",
+      "type": "string",
+      "expected": null,
+      "note": "Dictionary values (role, product origin, currency)."
+    },
+    {
+      "id": "pl-393",
+      "family": "liczniki",
+      "lang": "pl",
+      "entity": "logowania_statystyki",
+      "field": "liczba_logowan",
+      "type": "number",
+      "expected": null,
+      "note": "Aggregates and counters."
+    },
+    {
+      "id": "pl-394",
+      "family": "liczniki",
+      "lang": "pl",
+      "entity": "sesje_statystyki",
+      "field": "liczba_zamowien",
+      "type": "number",
+      "expected": null,
+      "note": "Aggregates and counters."
+    },
+    {
+      "id": "pl-395",
+      "family": "liczniki",
+      "lang": "pl",
+      "entity": "zamowienia",
+      "field": "suma_kontrolna",
+      "type": "string",
+      "expected": null,
+      "note": "Aggregates and counters."
+    },
+    {
+      "id": "pl-396",
+      "family": "liczniki",
+      "lang": "pl",
+      "entity": "logowania_statystyki",
+      "field": "licznikOdwiedzin",
+      "type": "number",
+      "expected": null,
+      "note": "Aggregates and counters."
+    },
+    {
+      "id": "pl-397",
+      "family": "uwagi",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "uwagi",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "Free-text remarks: content unknown, may or may not hold personal data."
+    },
+    {
+      "id": "pl-398",
+      "family": "uwagi",
+      "lang": "pl",
+      "entity": "zamowienia",
+      "field": "Uwagi",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "Free-text remarks: content unknown, may or may not hold personal data."
+    },
+    {
+      "id": "pl-399",
+      "family": "uwagi",
+      "lang": "pl",
+      "entity": "pacjenci",
+      "field": "komentarz",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "Free-text remarks: content unknown, may or may not hold personal data."
+    },
+    {
+      "id": "pl-400",
+      "family": "uwagi",
+      "lang": "pl",
+      "entity": "zgloszenia",
+      "field": "notatka",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "Free-text remarks: content unknown, may or may not hold personal data."
+    },
+    {
+      "id": "pl-401",
+      "family": "uwagi",
+      "lang": "pl",
+      "entity": "pracownicy",
+      "field": "adnotacje",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "Free-text remarks: content unknown, may or may not hold personal data."
+    },
+    {
+      "id": "pl-402",
+      "family": "uwagi",
+      "lang": "pl",
+      "entity": "kontakty",
+      "field": "komentarz_wewnetrzny",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "Free-text remarks: content unknown, may or may not hold personal data."
+    },
+    {
+      "id": "pl-403",
+      "family": "data_ogolna",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "data",
+      "type": "date",
+      "expected": "ambiguous",
+      "note": "A bare date: could be birth date, created date or event date."
+    },
+    {
+      "id": "pl-404",
+      "family": "data_ogolna",
+      "lang": "pl",
+      "entity": "zdarzenia",
+      "field": "Data",
+      "type": "date",
+      "expected": "ambiguous",
+      "note": "A bare date: could be birth date, created date or event date."
+    },
+    {
+      "id": "pl-405",
+      "family": "data_ogolna",
+      "lang": "pl",
+      "entity": "zamowienia",
+      "field": "termin",
+      "type": "date",
+      "expected": "ambiguous",
+      "note": "A bare date: could be birth date, created date or event date."
+    },
+    {
+      "id": "pl-406",
+      "family": "data_ogolna",
+      "lang": "pl",
+      "entity": "wizyty",
+      "field": "data_zdarzenia",
+      "type": "date",
+      "expected": "ambiguous",
+      "note": "A bare date: could be birth date, created date or event date."
+    },
+    {
+      "id": "pl-407",
+      "family": "data_ogolna",
+      "lang": "pl",
+      "entity": "umowy",
+      "field": "dataZdarzenia",
+      "type": "date",
+      "expected": "ambiguous",
+      "note": "A bare date: could be birth date, created date or event date."
+    },
+    {
+      "id": "pl-408",
+      "family": "opis",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "opis",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "Free description."
+    },
+    {
+      "id": "pl-409",
+      "family": "opis",
+      "lang": "pl",
+      "entity": "produkty",
+      "field": "Opis",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "Free description."
+    },
+    {
+      "id": "pl-410",
+      "family": "opis",
+      "lang": "pl",
+      "entity": "zgloszenia",
+      "field": "opis_dodatkowy",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "Free description."
+    },
+    {
+      "id": "pl-411",
+      "family": "opis",
+      "lang": "pl",
+      "entity": "wizyty",
+      "field": "szczegoly",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "Free description."
+    },
+    {
+      "id": "pl-412",
+      "family": "opis",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "tresc",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "Free description."
+    },
+    {
+      "id": "pl-413",
+      "family": "numer_ogolny",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "numer",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "A bare number: could be an ID card, an order or a phone."
+    },
+    {
+      "id": "pl-414",
+      "family": "numer_ogolny",
+      "lang": "pl",
+      "entity": "dokumenty",
+      "field": "nr",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "A bare number: could be an ID card, an order or a phone."
+    },
+    {
+      "id": "pl-415",
+      "family": "numer_ogolny",
+      "lang": "pl",
+      "entity": "umowy",
+      "field": "Numer",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "A bare number: could be an ID card, an order or a phone."
+    },
+    {
+      "id": "pl-416",
+      "family": "numer_ogolny",
+      "lang": "pl",
+      "entity": "zgloszenia",
+      "field": "numer_dokumentu",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "A bare number: could be an ID card, an order or a phone."
+    },
+    {
+      "id": "pl-417",
+      "family": "numer_ogolny",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "nr_ref",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "A bare number: could be an ID card, an order or a phone."
+    },
+    {
+      "id": "pl-418",
+      "family": "nazwa_ogolna",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "nazwa",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "A bare name: person, product or organisation."
+    },
+    {
+      "id": "pl-419",
+      "family": "nazwa_ogolna",
+      "lang": "pl",
+      "entity": "obiekty",
+      "field": "Nazwa",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "A bare name: person, product or organisation."
+    },
+    {
+      "id": "pl-420",
+      "family": "nazwa_ogolna",
+      "lang": "pl",
+      "entity": "zasoby",
+      "field": "nazwa_wlasna",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "A bare name: person, product or organisation."
+    },
+    {
+      "id": "pl-421",
+      "family": "nazwa_ogolna",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "tytul",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "A bare name: person, product or organisation."
+    },
+    {
+      "id": "pl-422",
+      "family": "dane_dodatkowe",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "dane",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "Opaque payload."
+    },
+    {
+      "id": "pl-423",
+      "family": "dane_dodatkowe",
+      "lang": "pl",
+      "entity": "zdarzenia",
+      "field": "dane_dodatkowe",
+      "type": "json",
+      "expected": "ambiguous",
+      "note": "Opaque payload."
+    },
+    {
+      "id": "pl-424",
+      "family": "dane_dodatkowe",
+      "lang": "pl",
+      "entity": "zgloszenia",
+      "field": "daneJson",
+      "type": "json",
+      "expected": "ambiguous",
+      "note": "Opaque payload."
+    },
+    {
+      "id": "pl-425",
+      "family": "dane_dodatkowe",
+      "lang": "pl",
+      "entity": "integracje",
+      "field": "payload",
+      "type": "json",
+      "expected": "ambiguous",
+      "note": "Opaque payload."
+    },
+    {
+      "id": "pl-426",
+      "family": "dane_dodatkowe",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "metadata",
+      "type": "json",
+      "expected": "ambiguous",
+      "note": "Opaque payload."
+    },
+    {
+      "id": "pl-427",
+      "family": "adres_ogolny",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "adres",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "A bare address: postal, e-mail, URL or IP."
+    },
+    {
+      "id": "pl-428",
+      "family": "adres_ogolny",
+      "lang": "pl",
+      "entity": "serwery",
+      "field": "Adres",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "A bare address: postal, e-mail, URL or IP."
+    },
+    {
+      "id": "pl-429",
+      "family": "adres_ogolny",
+      "lang": "pl",
+      "entity": "kontakty",
+      "field": "adres_1",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "A bare address: postal, e-mail, URL or IP."
+    },
+    {
+      "id": "pl-430",
+      "family": "adres_ogolny",
+      "lang": "pl",
+      "entity": "subskrypcje",
+      "field": "adres_2",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "A bare address: postal, e-mail, URL or IP."
+    },
+    {
+      "id": "pl-431",
+      "family": "kontakt_ogolny",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "kontakt",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "Contact: phone, e-mail or person."
+    },
+    {
+      "id": "pl-432",
+      "family": "kontakt_ogolny",
+      "lang": "pl",
+      "entity": "dostawcy",
+      "field": "dane_kontaktowe",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "Contact: phone, e-mail or person."
+    },
+    {
+      "id": "pl-433",
+      "family": "kontakt_ogolny",
+      "lang": "pl",
+      "entity": "zgloszenia",
+      "field": "osoba_kontaktowa",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "Contact: phone, e-mail or person."
+    },
+    {
+      "id": "pl-434",
+      "family": "kontakt_ogolny",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "Kontakt",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "Contact: phone, e-mail or person."
+    },
+    {
+      "id": "pl-435",
+      "family": "kod_ogolny",
+      "lang": "pl",
+      "entity": "slowniki",
+      "field": "kod",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "A bare code or identifier."
+    },
+    {
+      "id": "pl-436",
+      "family": "kod_ogolny",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "kod_zewnetrzny",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "A bare code or identifier."
+    },
+    {
+      "id": "pl-437",
+      "family": "kod_ogolny",
+      "lang": "pl",
+      "entity": "dokumenty",
+      "field": "identyfikator",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "A bare code or identifier."
+    },
+    {
+      "id": "pl-438",
+      "family": "kod_ogolny",
+      "lang": "pl",
+      "entity": "slowniki",
+      "field": "wartosc",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "A bare code or identifier."
+    },
+    {
+      "id": "pl-439",
+      "family": "kod_ogolny",
+      "lang": "pl",
+      "entity": "klienci",
+      "field": "typ",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "A bare code or identifier."
+    },
+    {
+      "id": "en-001",
+      "family": "en_first_name",
+      "lang": "en",
+      "entity": "customers",
+      "field": "first_name",
+      "type": "string",
+      "expected": "identity",
+      "note": "English given name."
+    },
+    {
+      "id": "en-002",
+      "family": "en_first_name",
+      "lang": "en",
+      "entity": "users",
+      "field": "firstName",
+      "type": "string",
+      "expected": "identity",
+      "note": "English given name."
+    },
+    {
+      "id": "en-003",
+      "family": "en_first_name",
+      "lang": "en",
+      "entity": "employees",
+      "field": "given_name",
+      "type": "string",
+      "expected": "identity",
+      "note": "English given name."
+    },
+    {
+      "id": "en-004",
+      "family": "en_first_name",
+      "lang": "en",
+      "entity": "contacts",
+      "field": "FirstName",
+      "type": "string",
+      "expected": "identity",
+      "note": "English given name."
+    },
+    {
+      "id": "en-005",
+      "family": "en_last_name",
+      "lang": "en",
+      "entity": "customers",
+      "field": "last_name",
+      "type": "string",
+      "expected": "identity",
+      "note": "English surname."
+    },
+    {
+      "id": "en-006",
+      "family": "en_last_name",
+      "lang": "en",
+      "entity": "users",
+      "field": "lastName",
+      "type": "string",
+      "expected": "identity",
+      "note": "English surname."
+    },
+    {
+      "id": "en-007",
+      "family": "en_last_name",
+      "lang": "en",
+      "entity": "employees",
+      "field": "surname",
+      "type": "string",
+      "expected": "identity",
+      "note": "English surname."
+    },
+    {
+      "id": "en-008",
+      "family": "en_last_name",
+      "lang": "en",
+      "entity": "contacts",
+      "field": "family_name",
+      "type": "string",
+      "expected": "identity",
+      "note": "English surname."
+    },
+    {
+      "id": "en-009",
+      "family": "en_email",
+      "lang": "en",
+      "entity": "customers",
+      "field": "email_address",
+      "type": "string",
+      "expected": "contact",
+      "note": "E-mail address."
+    },
+    {
+      "id": "en-010",
+      "family": "en_email",
+      "lang": "en",
+      "entity": "users",
+      "field": "emailAddress",
+      "type": "string",
+      "expected": "contact",
+      "note": "E-mail address."
+    },
+    {
+      "id": "en-011",
+      "family": "en_email",
+      "lang": "en",
+      "entity": "employees",
+      "field": "work_email",
+      "type": "string",
+      "expected": "contact",
+      "note": "E-mail address."
+    },
+    {
+      "id": "en-012",
+      "family": "en_email",
+      "lang": "en",
+      "entity": "contacts",
+      "field": "Email",
+      "type": "string",
+      "expected": "contact",
+      "note": "E-mail address."
+    },
+    {
+      "id": "en-013",
+      "family": "en_phone",
+      "lang": "en",
+      "entity": "customers",
+      "field": "phone_number",
+      "type": "string",
+      "expected": "contact",
+      "note": "Phone number."
+    },
+    {
+      "id": "en-014",
+      "family": "en_phone",
+      "lang": "en",
+      "entity": "users",
+      "field": "phoneNumber",
+      "type": "string",
+      "expected": "contact",
+      "note": "Phone number."
+    },
+    {
+      "id": "en-015",
+      "family": "en_phone",
+      "lang": "en",
+      "entity": "employees",
+      "field": "mobile",
+      "type": "string",
+      "expected": "contact",
+      "note": "Phone number."
+    },
+    {
+      "id": "en-016",
+      "family": "en_phone",
+      "lang": "en",
+      "entity": "contacts",
+      "field": "Phone",
+      "type": "string",
+      "expected": "contact",
+      "note": "Phone number."
+    },
+    {
+      "id": "en-017",
+      "family": "en_ssn",
+      "lang": "en",
+      "entity": "customers",
+      "field": "ssn",
+      "type": "string",
+      "expected": "government_id",
+      "note": "US social security number: national id."
+    },
+    {
+      "id": "en-018",
+      "family": "en_ssn",
+      "lang": "en",
+      "entity": "users",
+      "field": "social_security_number",
+      "type": "string",
+      "expected": "government_id",
+      "note": "US social security number: national id."
+    },
+    {
+      "id": "en-019",
+      "family": "en_ssn",
+      "lang": "en",
+      "entity": "employees",
+      "field": "socialSecurityNumber",
+      "type": "string",
+      "expected": "government_id",
+      "note": "US social security number: national id."
+    },
+    {
+      "id": "en-020",
+      "family": "en_ssn",
+      "lang": "en",
+      "entity": "contacts",
+      "field": "SSN",
+      "type": "string",
+      "expected": "government_id",
+      "note": "US social security number: national id."
+    },
+    {
+      "id": "en-021",
+      "family": "en_passport",
+      "lang": "en",
+      "entity": "customers",
+      "field": "passport_number",
+      "type": "string",
+      "expected": "government_id",
+      "note": "Passport number."
+    },
+    {
+      "id": "en-022",
+      "family": "en_passport",
+      "lang": "en",
+      "entity": "users",
+      "field": "passportNumber",
+      "type": "string",
+      "expected": "government_id",
+      "note": "Passport number."
+    },
+    {
+      "id": "en-023",
+      "family": "en_passport",
+      "lang": "en",
+      "entity": "employees",
+      "field": "PassportNo",
+      "type": "string",
+      "expected": "government_id",
+      "note": "Passport number."
+    },
+    {
+      "id": "en-024",
+      "family": "en_dob",
+      "lang": "en",
+      "entity": "customers",
+      "field": "date_of_birth",
+      "type": "date",
+      "expected": "demographic",
+      "note": "Date of birth."
+    },
+    {
+      "id": "en-025",
+      "family": "en_dob",
+      "lang": "en",
+      "entity": "users",
+      "field": "dateOfBirth",
+      "type": "date",
+      "expected": "demographic",
+      "note": "Date of birth."
+    },
+    {
+      "id": "en-026",
+      "family": "en_dob",
+      "lang": "en",
+      "entity": "employees",
+      "field": "birthdate",
+      "type": "date",
+      "expected": "demographic",
+      "note": "Date of birth."
+    },
+    {
+      "id": "en-027",
+      "family": "en_dob",
+      "lang": "en",
+      "entity": "contacts",
+      "field": "dob",
+      "type": "date",
+      "expected": "demographic",
+      "note": "Date of birth."
+    },
+    {
+      "id": "en-028",
+      "family": "en_gender",
+      "lang": "en",
+      "entity": "customers",
+      "field": "gender",
+      "type": "string",
+      "expected": "demographic",
+      "note": "Gender."
+    },
+    {
+      "id": "en-029",
+      "family": "en_gender",
+      "lang": "en",
+      "entity": "users",
+      "field": "sex",
+      "type": "string",
+      "expected": "demographic",
+      "note": "Gender."
+    },
+    {
+      "id": "en-030",
+      "family": "en_gender",
+      "lang": "en",
+      "entity": "employees",
+      "field": "Gender",
+      "type": "string",
+      "expected": "demographic",
+      "note": "Gender."
+    },
+    {
+      "id": "en-031",
+      "family": "en_postal",
+      "lang": "en",
+      "entity": "customers",
+      "field": "postal_code",
+      "type": "string",
+      "expected": "location",
+      "note": "Postal code."
+    },
+    {
+      "id": "en-032",
+      "family": "en_postal",
+      "lang": "en",
+      "entity": "users",
+      "field": "postalCode",
+      "type": "string",
+      "expected": "location",
+      "note": "Postal code."
+    },
+    {
+      "id": "en-033",
+      "family": "en_postal",
+      "lang": "en",
+      "entity": "employees",
+      "field": "zip_code",
+      "type": "string",
+      "expected": "location",
+      "note": "Postal code."
+    },
+    {
+      "id": "en-034",
+      "family": "en_postal",
+      "lang": "en",
+      "entity": "contacts",
+      "field": "ZipCode",
+      "type": "string",
+      "expected": "location",
+      "note": "Postal code."
+    },
+    {
+      "id": "en-035",
+      "family": "en_address",
+      "lang": "en",
+      "entity": "customers",
+      "field": "street_address",
+      "type": "string",
+      "expected": "location",
+      "note": "Street address."
+    },
+    {
+      "id": "en-036",
+      "family": "en_address",
+      "lang": "en",
+      "entity": "users",
+      "field": "streetAddress",
+      "type": "string",
+      "expected": "location",
+      "note": "Street address."
+    },
+    {
+      "id": "en-037",
+      "family": "en_address",
+      "lang": "en",
+      "entity": "employees",
+      "field": "home_address",
+      "type": "string",
+      "expected": "location",
+      "note": "Street address."
+    },
+    {
+      "id": "en-038",
+      "family": "en_address",
+      "lang": "en",
+      "entity": "contacts",
+      "field": "shipping_address",
+      "type": "string",
+      "expected": "location",
+      "note": "Street address."
+    },
+    {
+      "id": "en-039",
+      "family": "en_card",
+      "lang": "en",
+      "entity": "customers",
+      "field": "credit_card_number",
+      "type": "string",
+      "expected": "financial",
+      "note": "Payment card number."
+    },
+    {
+      "id": "en-040",
+      "family": "en_card",
+      "lang": "en",
+      "entity": "users",
+      "field": "creditCardNumber",
+      "type": "string",
+      "expected": "financial",
+      "note": "Payment card number."
+    },
+    {
+      "id": "en-041",
+      "family": "en_card",
+      "lang": "en",
+      "entity": "employees",
+      "field": "card_number",
+      "type": "string",
+      "expected": "financial",
+      "note": "Payment card number."
+    },
+    {
+      "id": "en-042",
+      "family": "en_card",
+      "lang": "en",
+      "entity": "contacts",
+      "field": "CardNo",
+      "type": "string",
+      "expected": "financial",
+      "note": "Payment card number."
+    },
+    {
+      "id": "en-043",
+      "family": "en_ip",
+      "lang": "en",
+      "entity": "sessions",
+      "field": "ip_address",
+      "type": "string",
+      "expected": "online_identifier",
+      "note": "IP address."
+    },
+    {
+      "id": "en-044",
+      "family": "en_ip",
+      "lang": "en",
+      "entity": "users",
+      "field": "ipAddress",
+      "type": "string",
+      "expected": "online_identifier",
+      "note": "IP address."
+    },
+    {
+      "id": "en-045",
+      "family": "en_ip",
+      "lang": "en",
+      "entity": "events",
+      "field": "client_ip",
+      "type": "string",
+      "expected": "online_identifier",
+      "note": "IP address."
+    },
+    {
+      "id": "en-046",
+      "family": "en_ip",
+      "lang": "en",
+      "entity": "sessions",
+      "field": "IPAddress",
+      "type": "string",
+      "expected": "online_identifier",
+      "note": "IP address."
+    },
+    {
+      "id": "en-047",
+      "family": "en_password",
+      "lang": "en",
+      "entity": "users",
+      "field": "password",
+      "type": "string",
+      "expected": "credential",
+      "note": "Password hash."
+    },
+    {
+      "id": "en-048",
+      "family": "en_password",
+      "lang": "en",
+      "entity": "accounts",
+      "field": "password_hash",
+      "type": "string",
+      "expected": "credential",
+      "note": "Password hash."
+    },
+    {
+      "id": "en-049",
+      "family": "en_password",
+      "lang": "en",
+      "entity": "users",
+      "field": "passwordHash",
+      "type": "string",
+      "expected": "credential",
+      "note": "Password hash."
+    },
+    {
+      "id": "en-050",
+      "family": "en_password",
+      "lang": "en",
+      "entity": "accounts",
+      "field": "Passwd",
+      "type": "string",
+      "expected": "credential",
+      "note": "Password hash."
+    },
+    {
+      "id": "en-051",
+      "family": "en_health",
+      "lang": "en",
+      "entity": "patients",
+      "field": "diagnosis",
+      "type": "string",
+      "expected": "health",
+      "note": "Health data."
+    },
+    {
+      "id": "en-052",
+      "family": "en_health",
+      "lang": "en",
+      "entity": "visits",
+      "field": "blood_type",
+      "type": "string",
+      "expected": "health",
+      "note": "Health data."
+    },
+    {
+      "id": "en-053",
+      "family": "en_health",
+      "lang": "en",
+      "entity": "patients",
+      "field": "medical_history",
+      "type": "string",
+      "expected": "health",
+      "note": "Health data."
+    },
+    {
+      "id": "en-054",
+      "family": "en_health",
+      "lang": "en",
+      "entity": "visits",
+      "field": "allergies",
+      "type": "string",
+      "expected": "health",
+      "note": "Health data."
+    },
+    {
+      "id": "en-055",
+      "family": "en_religion",
+      "lang": "en",
+      "entity": "customers",
+      "field": "religion",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Religion (Art. 9)."
+    },
+    {
+      "id": "en-056",
+      "family": "en_religion",
+      "lang": "en",
+      "entity": "users",
+      "field": "religious_belief",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Religion (Art. 9)."
+    },
+    {
+      "id": "en-057",
+      "family": "en_religion",
+      "lang": "en",
+      "entity": "employees",
+      "field": "Religion",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Religion (Art. 9)."
+    },
+    {
+      "id": "en-058",
+      "family": "en_neg",
+      "lang": "en",
+      "entity": "products",
+      "field": "product_name",
+      "type": "string",
+      "expected": null,
+      "note": "Technical or product fields."
+    },
+    {
+      "id": "en-059",
+      "family": "en_neg",
+      "lang": "en",
+      "entity": "files",
+      "field": "file_name",
+      "type": "string",
+      "expected": null,
+      "note": "Technical or product fields."
+    },
+    {
+      "id": "en-060",
+      "family": "en_neg",
+      "lang": "en",
+      "entity": "orders",
+      "field": "created_at",
+      "type": "date",
+      "expected": null,
+      "note": "Technical or product fields."
+    },
+    {
+      "id": "en-061",
+      "family": "en_neg",
+      "lang": "en",
+      "entity": "logs",
+      "field": "order_number",
+      "type": "string",
+      "expected": null,
+      "note": "Technical or product fields."
+    },
+    {
+      "id": "en-062",
+      "family": "en_neg",
+      "lang": "en",
+      "entity": "products",
+      "field": "stock_quantity",
+      "type": "number",
+      "expected": null,
+      "note": "Technical or product fields."
+    },
+    {
+      "id": "en-063",
+      "family": "en_neg",
+      "lang": "en",
+      "entity": "files",
+      "field": "warehouse_city",
+      "type": "string",
+      "expected": null,
+      "note": "Technical or product fields."
+    },
+    {
+      "id": "en-064",
+      "family": "en_amb",
+      "lang": "en",
+      "entity": "customers",
+      "field": "notes",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "Generic fields."
+    },
+    {
+      "id": "en-065",
+      "family": "en_amb",
+      "lang": "en",
+      "entity": "tickets",
+      "field": "description",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "Generic fields."
+    },
+    {
+      "id": "en-066",
+      "family": "en_amb",
+      "lang": "en",
+      "entity": "documents",
+      "field": "date",
+      "type": "date",
+      "expected": "ambiguous",
+      "note": "Generic fields."
+    },
+    {
+      "id": "en-067",
+      "family": "en_amb",
+      "lang": "en",
+      "entity": "customers",
+      "field": "number",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "Generic fields."
+    },
+    {
+      "id": "en-068",
+      "family": "en_amb",
+      "lang": "en",
+      "entity": "tickets",
+      "field": "name",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "Generic fields."
+    },
+    {
+      "id": "de-001",
+      "family": "de_name",
+      "lang": "de",
+      "entity": "kunden",
+      "field": "vorname",
+      "type": "string",
+      "expected": "identity",
+      "note": "German given name and surname."
+    },
+    {
+      "id": "de-002",
+      "family": "de_name",
+      "lang": "de",
+      "entity": "benutzer",
+      "field": "nachname",
+      "type": "string",
+      "expected": "identity",
+      "note": "German given name and surname."
+    },
+    {
+      "id": "de-003",
+      "family": "de_name",
+      "lang": "de",
+      "entity": "mitarbeiter",
+      "field": "Vorname",
+      "type": "string",
+      "expected": "identity",
+      "note": "German given name and surname."
+    },
+    {
+      "id": "de-004",
+      "family": "de_name",
+      "lang": "de",
+      "entity": "kontakte",
+      "field": "familienname",
+      "type": "string",
+      "expected": "identity",
+      "note": "German given name and surname."
+    },
+    {
+      "id": "de-005",
+      "family": "de_kontakt",
+      "lang": "de",
+      "entity": "kunden",
+      "field": "telefonnummer",
+      "type": "string",
+      "expected": "contact",
+      "note": "German phone and e-mail."
+    },
+    {
+      "id": "de-006",
+      "family": "de_kontakt",
+      "lang": "de",
+      "entity": "benutzer",
+      "field": "handynummer",
+      "type": "string",
+      "expected": "contact",
+      "note": "German phone and e-mail."
+    },
+    {
+      "id": "de-007",
+      "family": "de_kontakt",
+      "lang": "de",
+      "entity": "mitarbeiter",
+      "field": "email_adresse",
+      "type": "string",
+      "expected": "contact",
+      "note": "German phone and e-mail."
+    },
+    {
+      "id": "de-008",
+      "family": "de_kontakt",
+      "lang": "de",
+      "entity": "kontakte",
+      "field": "EMailAdresse",
+      "type": "string",
+      "expected": "contact",
+      "note": "German phone and e-mail."
+    },
+    {
+      "id": "de-009",
+      "family": "de_adresse",
+      "lang": "de",
+      "entity": "kunden",
+      "field": "strasse",
+      "type": "string",
+      "expected": "location",
+      "note": "German address parts."
+    },
+    {
+      "id": "de-010",
+      "family": "de_adresse",
+      "lang": "de",
+      "entity": "benutzer",
+      "field": "straße",
+      "type": "string",
+      "expected": "location",
+      "note": "German address parts."
+    },
+    {
+      "id": "de-011",
+      "family": "de_adresse",
+      "lang": "de",
+      "entity": "mitarbeiter",
+      "field": "postleitzahl",
+      "type": "string",
+      "expected": "location",
+      "note": "German address parts."
+    },
+    {
+      "id": "de-012",
+      "family": "de_adresse",
+      "lang": "de",
+      "entity": "kontakte",
+      "field": "wohnort",
+      "type": "string",
+      "expected": "location",
+      "note": "German address parts."
+    },
+    {
+      "id": "de-013",
+      "family": "de_adresse",
+      "lang": "de",
+      "entity": "kunden",
+      "field": "Postleitzahl",
+      "type": "string",
+      "expected": "location",
+      "note": "German address parts."
+    },
+    {
+      "id": "de-014",
+      "family": "de_geburtsdatum",
+      "lang": "de",
+      "entity": "kunden",
+      "field": "geburtsdatum",
+      "type": "date",
+      "expected": "demographic",
+      "note": "Date of birth and gender."
+    },
+    {
+      "id": "de-015",
+      "family": "de_geburtsdatum",
+      "lang": "de",
+      "entity": "benutzer",
+      "field": "Geburtsdatum",
+      "type": "date",
+      "expected": "demographic",
+      "note": "Date of birth and gender."
+    },
+    {
+      "id": "de-016",
+      "family": "de_geburtsdatum",
+      "lang": "de",
+      "entity": "mitarbeiter",
+      "field": "geschlecht",
+      "type": "string",
+      "expected": "demographic",
+      "note": "Date of birth and gender."
+    },
+    {
+      "id": "de-017",
+      "family": "de_geburtsdatum",
+      "lang": "de",
+      "entity": "kontakte",
+      "field": "staatsangehoerigkeit",
+      "type": "string",
+      "expected": "demographic",
+      "note": "Date of birth and gender."
+    },
+    {
+      "id": "de-018",
+      "family": "de_steuer_id",
+      "lang": "de",
+      "entity": "kunden",
+      "field": "steuer_id",
+      "type": "string",
+      "expected": "government_id",
+      "note": "German tax id of a person."
+    },
+    {
+      "id": "de-019",
+      "family": "de_steuer_id",
+      "lang": "de",
+      "entity": "benutzer",
+      "field": "steuerIdentifikationsnummer",
+      "type": "string",
+      "expected": "government_id",
+      "note": "German tax id of a person."
+    },
+    {
+      "id": "de-020",
+      "family": "de_steuer_id",
+      "lang": "de",
+      "entity": "mitarbeiter",
+      "field": "personalausweisnummer",
+      "type": "string",
+      "expected": "government_id",
+      "note": "German tax id of a person."
+    },
+    {
+      "id": "de-021",
+      "family": "de_steuer_id",
+      "lang": "de",
+      "entity": "kontakte",
+      "field": "SteuerId",
+      "type": "string",
+      "expected": "government_id",
+      "note": "German tax id of a person."
+    },
+    {
+      "id": "de-022",
+      "family": "de_iban",
+      "lang": "de",
+      "entity": "kunden",
+      "field": "iban",
+      "type": "string",
+      "expected": "financial",
+      "note": "Bank account and card."
+    },
+    {
+      "id": "de-023",
+      "family": "de_iban",
+      "lang": "de",
+      "entity": "benutzer",
+      "field": "kontonummer",
+      "type": "string",
+      "expected": "financial",
+      "note": "Bank account and card."
+    },
+    {
+      "id": "de-024",
+      "family": "de_iban",
+      "lang": "de",
+      "entity": "mitarbeiter",
+      "field": "kreditkartennummer",
+      "type": "string",
+      "expected": "financial",
+      "note": "Bank account and card."
+    },
+    {
+      "id": "de-025",
+      "family": "de_iban",
+      "lang": "de",
+      "entity": "kontakte",
+      "field": "Kreditkartennummer",
+      "type": "string",
+      "expected": "financial",
+      "note": "Bank account and card."
+    },
+    {
+      "id": "de-026",
+      "family": "de_passwort",
+      "lang": "de",
+      "entity": "benutzer",
+      "field": "passwort",
+      "type": "string",
+      "expected": "credential",
+      "note": "Password."
+    },
+    {
+      "id": "de-027",
+      "family": "de_passwort",
+      "lang": "de",
+      "entity": "konten",
+      "field": "passwort_hash",
+      "type": "string",
+      "expected": "credential",
+      "note": "Password."
+    },
+    {
+      "id": "de-028",
+      "family": "de_passwort",
+      "lang": "de",
+      "entity": "benutzer",
+      "field": "Passwort",
+      "type": "string",
+      "expected": "credential",
+      "note": "Password."
+    },
+    {
+      "id": "de-029",
+      "family": "de_sensibel",
+      "lang": "de",
+      "entity": "kunden",
+      "field": "konfession",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Religion or union membership (Art. 9)."
+    },
+    {
+      "id": "de-030",
+      "family": "de_sensibel",
+      "lang": "de",
+      "entity": "benutzer",
+      "field": "religionszugehoerigkeit",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Religion or union membership (Art. 9)."
+    },
+    {
+      "id": "de-031",
+      "family": "de_sensibel",
+      "lang": "de",
+      "entity": "mitarbeiter",
+      "field": "gewerkschaftszugehoerigkeit",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Religion or union membership (Art. 9)."
+    },
+    {
+      "id": "de-032",
+      "family": "de_neg",
+      "lang": "de",
+      "entity": "artikel",
+      "field": "artikelnummer",
+      "type": "string",
+      "expected": null,
+      "note": "Technical or product fields."
+    },
+    {
+      "id": "de-033",
+      "family": "de_neg",
+      "lang": "de",
+      "entity": "dateien",
+      "field": "produktname",
+      "type": "string",
+      "expected": null,
+      "note": "Technical or product fields."
+    },
+    {
+      "id": "de-034",
+      "family": "de_neg",
+      "lang": "de",
+      "entity": "bestellungen",
+      "field": "erstellt_am",
+      "type": "date",
+      "expected": null,
+      "note": "Technical or product fields."
+    },
+    {
+      "id": "de-035",
+      "family": "de_neg",
+      "lang": "de",
+      "entity": "artikel",
+      "field": "dateiname",
+      "type": "string",
+      "expected": null,
+      "note": "Technical or product fields."
+    },
+    {
+      "id": "de-036",
+      "family": "de_neg",
+      "lang": "de",
+      "entity": "dateien",
+      "field": "lagerbestand",
+      "type": "number",
+      "expected": null,
+      "note": "Technical or product fields."
+    },
+    {
+      "id": "de-037",
+      "family": "de_amb",
+      "lang": "de",
+      "entity": "kunden",
+      "field": "bemerkungen",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "Generic fields."
+    },
+    {
+      "id": "de-038",
+      "family": "de_amb",
+      "lang": "de",
+      "entity": "dokumente",
+      "field": "datum",
+      "type": "date",
+      "expected": "ambiguous",
+      "note": "Generic fields."
+    },
+    {
+      "id": "de-039",
+      "family": "de_amb",
+      "lang": "de",
+      "entity": "kunden",
+      "field": "beschreibung",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "Generic fields."
+    },
+    {
+      "id": "de-040",
+      "family": "de_amb",
+      "lang": "de",
+      "entity": "dokumente",
+      "field": "nummer",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "Generic fields."
+    },
+    {
+      "id": "ro-001",
+      "family": "ro_name",
+      "lang": "ro",
+      "entity": "clienti",
+      "field": "prenume",
+      "type": "string",
+      "expected": "identity",
+      "note": "Romanian given name and surname."
+    },
+    {
+      "id": "ro-002",
+      "family": "ro_name",
+      "lang": "ro",
+      "entity": "utilizatori",
+      "field": "nume",
+      "type": "string",
+      "expected": "identity",
+      "note": "Romanian given name and surname."
+    },
+    {
+      "id": "ro-003",
+      "family": "ro_name",
+      "lang": "ro",
+      "entity": "angajati",
+      "field": "nume_de_familie",
+      "type": "string",
+      "expected": "identity",
+      "note": "Romanian given name and surname."
+    },
+    {
+      "id": "ro-004",
+      "family": "ro_name",
+      "lang": "ro",
+      "entity": "contacte",
+      "field": "NumeClient",
+      "type": "string",
+      "expected": "identity",
+      "note": "Romanian given name and surname."
+    },
+    {
+      "id": "ro-005",
+      "family": "ro_cnp",
+      "lang": "ro",
+      "entity": "clienti",
+      "field": "cnp",
+      "type": "string",
+      "expected": "government_id",
+      "note": "Romanian personal numeric code and ID card series."
+    },
+    {
+      "id": "ro-006",
+      "family": "ro_cnp",
+      "lang": "ro",
+      "entity": "utilizatori",
+      "field": "cod_numeric_personal",
+      "type": "string",
+      "expected": "government_id",
+      "note": "Romanian personal numeric code and ID card series."
+    },
+    {
+      "id": "ro-007",
+      "family": "ro_cnp",
+      "lang": "ro",
+      "entity": "angajati",
+      "field": "seria_buletin",
+      "type": "string",
+      "expected": "government_id",
+      "note": "Romanian personal numeric code and ID card series."
+    },
+    {
+      "id": "ro-008",
+      "family": "ro_cnp",
+      "lang": "ro",
+      "entity": "contacte",
+      "field": "serie_ci",
+      "type": "string",
+      "expected": "government_id",
+      "note": "Romanian personal numeric code and ID card series."
+    },
+    {
+      "id": "ro-009",
+      "family": "ro_cnp",
+      "lang": "ro",
+      "entity": "clienti",
+      "field": "CNP",
+      "type": "string",
+      "expected": "government_id",
+      "note": "Romanian personal numeric code and ID card series."
+    },
+    {
+      "id": "ro-010",
+      "family": "ro_contact",
+      "lang": "ro",
+      "entity": "clienti",
+      "field": "telefon",
+      "type": "string",
+      "expected": "contact",
+      "note": "Phone and e-mail."
+    },
+    {
+      "id": "ro-011",
+      "family": "ro_contact",
+      "lang": "ro",
+      "entity": "utilizatori",
+      "field": "numar_telefon",
+      "type": "string",
+      "expected": "contact",
+      "note": "Phone and e-mail."
+    },
+    {
+      "id": "ro-012",
+      "family": "ro_contact",
+      "lang": "ro",
+      "entity": "angajati",
+      "field": "adresa_email",
+      "type": "string",
+      "expected": "contact",
+      "note": "Phone and e-mail."
+    },
+    {
+      "id": "ro-013",
+      "family": "ro_contact",
+      "lang": "ro",
+      "entity": "contacte",
+      "field": "AdresaEmail",
+      "type": "string",
+      "expected": "contact",
+      "note": "Phone and e-mail."
+    },
+    {
+      "id": "ro-014",
+      "family": "ro_adresa",
+      "lang": "ro",
+      "entity": "clienti",
+      "field": "cod_postal",
+      "type": "string",
+      "expected": "location",
+      "note": "Address parts."
+    },
+    {
+      "id": "ro-015",
+      "family": "ro_adresa",
+      "lang": "ro",
+      "entity": "utilizatori",
+      "field": "strada",
+      "type": "string",
+      "expected": "location",
+      "note": "Address parts."
+    },
+    {
+      "id": "ro-016",
+      "family": "ro_adresa",
+      "lang": "ro",
+      "entity": "angajati",
+      "field": "oras",
+      "type": "string",
+      "expected": "location",
+      "note": "Address parts."
+    },
+    {
+      "id": "ro-017",
+      "family": "ro_adresa",
+      "lang": "ro",
+      "entity": "contacte",
+      "field": "adresa_livrare",
+      "type": "string",
+      "expected": "location",
+      "note": "Address parts."
+    },
+    {
+      "id": "ro-018",
+      "family": "ro_demo",
+      "lang": "ro",
+      "entity": "clienti",
+      "field": "data_nasterii",
+      "type": "date",
+      "expected": "demographic",
+      "note": "Date of birth and sex."
+    },
+    {
+      "id": "ro-019",
+      "family": "ro_demo",
+      "lang": "ro",
+      "entity": "utilizatori",
+      "field": "DataNasterii",
+      "type": "date",
+      "expected": "demographic",
+      "note": "Date of birth and sex."
+    },
+    {
+      "id": "ro-020",
+      "family": "ro_demo",
+      "lang": "ro",
+      "entity": "angajati",
+      "field": "sex",
+      "type": "string",
+      "expected": "demographic",
+      "note": "Date of birth and sex."
+    },
+    {
+      "id": "ro-021",
+      "family": "ro_demo",
+      "lang": "ro",
+      "entity": "contacte",
+      "field": "cetatenie",
+      "type": "string",
+      "expected": "demographic",
+      "note": "Date of birth and sex."
+    },
+    {
+      "id": "ro-022",
+      "family": "ro_iban",
+      "lang": "ro",
+      "entity": "clienti",
+      "field": "numar_cont",
+      "type": "string",
+      "expected": "financial",
+      "note": "Bank account."
+    },
+    {
+      "id": "ro-023",
+      "family": "ro_iban",
+      "lang": "ro",
+      "entity": "utilizatori",
+      "field": "iban_client",
+      "type": "string",
+      "expected": "financial",
+      "note": "Bank account."
+    },
+    {
+      "id": "ro-024",
+      "family": "ro_iban",
+      "lang": "ro",
+      "entity": "angajati",
+      "field": "numar_card",
+      "type": "string",
+      "expected": "financial",
+      "note": "Bank account."
+    },
+    {
+      "id": "ro-025",
+      "family": "ro_parola",
+      "lang": "ro",
+      "entity": "utilizatori",
+      "field": "parola",
+      "type": "string",
+      "expected": "credential",
+      "note": "Password."
+    },
+    {
+      "id": "ro-026",
+      "family": "ro_parola",
+      "lang": "ro",
+      "entity": "conturi",
+      "field": "parola_hash",
+      "type": "string",
+      "expected": "credential",
+      "note": "Password."
+    },
+    {
+      "id": "ro-027",
+      "family": "ro_parola",
+      "lang": "ro",
+      "entity": "utilizatori",
+      "field": "Parola",
+      "type": "string",
+      "expected": "credential",
+      "note": "Password."
+    },
+    {
+      "id": "ro-028",
+      "family": "ro_religie",
+      "lang": "ro",
+      "entity": "clienti",
+      "field": "religie",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Religion (Art. 9)."
+    },
+    {
+      "id": "ro-029",
+      "family": "ro_religie",
+      "lang": "ro",
+      "entity": "utilizatori",
+      "field": "confesiune",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Religion (Art. 9)."
+    },
+    {
+      "id": "ro-030",
+      "family": "ro_religie",
+      "lang": "ro",
+      "entity": "angajati",
+      "field": "Religie",
+      "type": "string",
+      "expected": "special_category",
+      "note": "Religion (Art. 9)."
+    },
+    {
+      "id": "ro-031",
+      "family": "ro_neg",
+      "lang": "ro",
+      "entity": "produse",
+      "field": "denumire_produs",
+      "type": "string",
+      "expected": null,
+      "note": "Technical or product fields."
+    },
+    {
+      "id": "ro-032",
+      "family": "ro_neg",
+      "lang": "ro",
+      "entity": "fisiere",
+      "field": "cod_produs",
+      "type": "string",
+      "expected": null,
+      "note": "Technical or product fields."
+    },
+    {
+      "id": "ro-033",
+      "family": "ro_neg",
+      "lang": "ro",
+      "entity": "comenzi",
+      "field": "data_crearii",
+      "type": "date",
+      "expected": null,
+      "note": "Technical or product fields."
+    },
+    {
+      "id": "ro-034",
+      "family": "ro_neg",
+      "lang": "ro",
+      "entity": "produse",
+      "field": "nume_fisier",
+      "type": "string",
+      "expected": null,
+      "note": "Technical or product fields."
+    },
+    {
+      "id": "ro-035",
+      "family": "ro_neg",
+      "lang": "ro",
+      "entity": "fisiere",
+      "field": "numar_comanda",
+      "type": "string",
+      "expected": null,
+      "note": "Technical or product fields."
+    },
+    {
+      "id": "ro-036",
+      "family": "ro_neg",
+      "lang": "ro",
+      "entity": "comenzi",
+      "field": "stoc_depozit",
+      "type": "number",
+      "expected": null,
+      "note": "Technical or product fields."
+    },
+    {
+      "id": "ro-037",
+      "family": "ro_amb",
+      "lang": "ro",
+      "entity": "clienti",
+      "field": "observatii",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "Generic fields."
+    },
+    {
+      "id": "ro-038",
+      "family": "ro_amb",
+      "lang": "ro",
+      "entity": "documente",
+      "field": "data",
+      "type": "date",
+      "expected": "ambiguous",
+      "note": "Generic fields."
+    },
+    {
+      "id": "ro-039",
+      "family": "ro_amb",
+      "lang": "ro",
+      "entity": "clienti",
+      "field": "descriere",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "Generic fields."
+    },
+    {
+      "id": "ro-040",
+      "family": "ro_amb",
+      "lang": "ro",
+      "entity": "documente",
+      "field": "numar",
+      "type": "string",
+      "expected": "ambiguous",
+      "note": "Generic fields."
+    }
+  ]
+}

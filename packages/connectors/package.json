@@ -1,7 +1,7 @@
 {
   "name": "@stonekeep/connectors",
-  "version": "0.9.0",
-  "description": "Stonekeep SaaS connectors (Stripe, Auth0, ...) and the deletion orchestrator.",
+  "version": "0.10.0",
+  "description": "Finds one person in services such as Stripe, Auth0, PayU, GetResponse and HubSpot for a Stonekeep deletion or copy.",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -12,25 +12,39 @@
       "import": "./dist/index.js"
     }
   },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/stonekeep-pl/stonekeep.git",
+    "directory": "packages/connectors"
+  },
+  "homepage": "https://stonekeep.pl/",
+  "bugs": "https://github.com/stonekeep-pl/stonekeep/issues",
   "files": [
-    "dist"
+    "dist",
+    "!dist/**/*.map"
   ],
   "engines": {
-    "node": ">=20"
+    "node": "^20.19.0 || ^22.13.0 || >=24.0.0"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
     "@stonekeep/core": "workspace:*",
-    "zod": "^3.25.76"
+    "zod": "3.25.76"
   },
   "keywords": [
     "gdpr",
     "rodo",
+    "personal-data",
     "privacy",
-    "compliance",
-    "poland"
+    "data-deletion",
+    "right-to-erasure",
+    "stripe",
+    "auth0",
+    "payu",
+    "mailchimp",
+    "hubspot"
   ],
   "publishConfig": {
     "access": "public"

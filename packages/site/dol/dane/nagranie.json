@@ -1,0 +1,1357 @@
+{
+  "wersja": "0.9.0",
+  "cli": "dist identyczny z tarballem @stonekeep/cli@0.9.0 z npm",
+  "node": "v26.15.0",
+  "nagrano": "2026-12-16",
+  "projekt": {
+    "start": {
+      ".github/CODEOWNERS": {
+        "bajty": 22,
+        "sha": "1172d95ac641"
+      },
+      "migrations/001_start.sql": {
+        "bajty": 203,
+        "sha": "4a8e0ed648b1"
+      }
+    },
+    "stanKoncowy": {
+      ".github/CODEOWNERS": {
+        "bajty": 22,
+        "sha": "1172d95ac641"
+      },
+      ".github/workflows/stonekeep.yml": {
+        "bajty": 392,
+        "sha": "f6a9e17324ce"
+      },
+      "migrations/001_start.sql": {
+        "bajty": 203,
+        "sha": "4a8e0ed648b1"
+      },
+      "migrations/002_pesel.sql": {
+        "bajty": 41,
+        "sha": "41adb633975e"
+      },
+      "rejestr-czynnosci.md": {
+        "bajty": 1846,
+        "sha": "c756d756bb43"
+      },
+      "rodo/klauzula-informacyjna.md": {
+        "bajty": 2143,
+        "sha": "aab0e3bff007"
+      },
+      "rodo/odpowiedzi/dostep-do-danych.md": {
+        "bajty": 1445,
+        "sha": "188ed23e7d20"
+      },
+      "rodo/odpowiedzi/odmowa.md": {
+        "bajty": 1007,
+        "sha": "886c55a2971a"
+      },
+      "rodo/odpowiedzi/przedluzenie-terminu.md": {
+        "bajty": 773,
+        "sha": "ea946594e513"
+      },
+      "rodo/odpowiedzi/usuniecie-danych.md": {
+        "bajty": 1004,
+        "sha": "5a7b8654995a"
+      },
+      "rodo/okresy-przechowywania.md": {
+        "bajty": 966,
+        "sha": "03faef4c3945"
+      },
+      "rodo/procedura-naruszen.md": {
+        "bajty": 3050,
+        "sha": "99ed74a42db1"
+      },
+      "rodo/procedura-wnioskow.md": {
+        "bajty": 3055,
+        "sha": "d06184803e37"
+      },
+      "rodo/README.md": {
+        "bajty": 3077,
+        "sha": "2e52ba063f4b"
+      },
+      "rodo/rejestr-naruszen.md": {
+        "bajty": 725,
+        "sha": "da9157994d17"
+      },
+      "rodo/umowa-powierzenia-checklista.md": {
+        "bajty": 2221,
+        "sha": "60e6d95087a9"
+      },
+      "rodo/upowaznienie-do-przetwarzania.md": {
+        "bajty": 1587,
+        "sha": "7b2fecac3efc"
+      },
+      "stonekeep-datamap.json": {
+        "bajty": 1421,
+        "sha": "f02d6842ddff"
+      },
+      "stonekeep.config.json": {
+        "bajty": 63,
+        "sha": "80c2ccd98131"
+      },
+      "stonekeep.ropa.yaml": {
+        "bajty": 1163,
+        "sha": "bed000328c92"
+      }
+    }
+  },
+  "sql": {
+    "001_start.sql": "CREATE TABLE users (\n  id serial PRIMARY KEY,\n  email text NOT NULL,\n  full_name text\n);\nCREATE TABLE orders (\n  id serial PRIMARY KEY,\n  user_id integer REFERENCES users(id),\n  delivery_address text\n);\n",
+    "002_pesel.sql": "ALTER TABLE users ADD COLUMN pesel text;\n"
+  },
+  "workflow": "# Stonekeep: blokuje PR, który dodaje dane osobowe bez wpisu w mapie danych (RODO).\nname: Stonekeep\non:\n  pull_request:\n  push:\n    branches: [main]\npermissions:\n  contents: read\njobs:\n  pii-check:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-node@v4\n        with:\n          node-version: 20\n      - run: npx --yes @stonekeep/cli check\n",
+  "konfig": "{\n  \"minConfidence\": 0.5,\n  \"exclude\": [],\n  \"overrides\": {}\n}\n",
+  "ropaYaml": "# Record of processing activities (GDPR Art. 30(1)), maintained by the DPO.\n# `stonekeep ropa` combines it with stonekeep-datamap.json into a document.\n# Split the TODO activity below into real ones (one per purpose) and review every value.\n# Legal bases: consent, contract, legal_obligation, vital_interests, public_task, legitimate_interests\n# Art. 9(2) conditions: explicit_consent, employment_social_security, vital_interests, non_profit_body, made_public, legal_claims, substantial_public_interest, health_care, public_health, archiving_research\nversion: 1\nlanguage: pl\ncontroller:\n  name: \"TODO: nazwa administratora\"\n  address: \"TODO: adres\"\n  contact: \"TODO: e-mail lub telefon\"\ndpo:\n  name: \"TODO: inspektor ochrony danych\"\n  contact: \"TODO\"\nsecurityMeasures:\n  - \"TODO: np. szyfrowanie w spoczynku i w tranzycie\"\nactivities:\n  - id: todo\n    name: \"TODO: nazwa czynności przetwarzania\"\n    purposes:\n      - \"TODO: cel przetwarzania\"\n    legalBasis:\n      - contract\n    dataSubjects:\n      - \"TODO: np. klienci\"\n    entities:\n      - \"orders\"\n      - \"users\"\n    recipients: []\n    transfers: []\n    retention: \"TODO: np. 6 lat od zakończenia umowy\"\n",
+  "rodo": {
+    "rodo/klauzula-informacyjna.md": "# Klauzula informacyjna (art. 13 RODO)\n\n> Wzór przygotowany przez Stonekeep (2026-12-16) na podstawie rejestru czynności przetwarzania i mapy danych. Dostosuj go do swojej sytuacji. Nie stanowi porady prawnej.\n\nKlauzulę przekazujesz osobie w chwili zbierania od niej danych: w formularzu rejestracji, w polityce prywatności, w stopce e-maila albo w umowie. Jeśli dane pochodzą z innego źródła niż od osoby, stosuje się art. 14 RODO (podaj też kategorie danych i źródło).\n\n## Kto przetwarza Twoje dane\n\n- **Administrator danych:** [UZUPEŁNIJ: pełna nazwa firmy lub imię i nazwisko przedsiębiorcy]\n- **Adres:** [UZUPEŁNIJ: adres siedziby]\n- **Kontakt w sprawach danych osobowych:** [UZUPEŁNIJ: e-mail lub telefon]\n- **Inspektor ochrony danych:** [UZUPEŁNIJ: dane IOD albo zdanie: „Administrator nie wyznaczył inspektora ochrony danych.”]\n\n## [UZUPEŁNIJ: nazwa czynności przetwarzania]\n\n**Cel:** [UZUPEŁNIJ: cel przetwarzania]\n\n**Podstawa prawna:** art. 6 ust. 1 lit. b RODO (wykonanie umowy)\n\n**Odbiorcy danych:** podmioty przetwarzające dane na nasze zlecenie, np. [UZUPEŁNIJ: dostawca hostingu, poczty e-mail, systemu księgowego]\n\n**Przekazywanie poza Europejski Obszar Gospodarczy:** nie przekazujemy danych do państw trzecich.\n\n**Okres przechowywania:** [UZUPEŁNIJ: jak długo przechowujesz dane albo kryteria ustalania tego okresu]\n\n**Czy musisz podać dane:** Podanie danych jest dobrowolne, ale niezbędne do zawarcia i wykonania umowy. Bez nich nie możemy świadczyć usługi.\n\n**Twoje prawa.** Masz prawo do:\n\n- dostępu do swoich danych i otrzymania ich kopii (art. 15 RODO),\n- sprostowania danych (art. 16 RODO),\n- usunięcia danych (art. 17 RODO),\n- ograniczenia przetwarzania (art. 18 RODO),\n- przenoszenia danych (art. 20 RODO),\n- wniesienia skargi do organu nadzorczego: Prezes Urzędu Ochrony Danych Osobowych, ul. Stawki 2, 00-193 Warszawa (art. 77 RODO).\n\n## Zautomatyzowane decyzje\n\nNie podejmujemy decyzji opartych wyłącznie na zautomatyzowanym przetwarzaniu, w tym profilowaniu, które wywoływałyby wobec Ciebie skutki prawne. [UZUPEŁNIJ: zmień, jeśli to nieprawda (art. 22 RODO)]\n",
+    "rodo/odpowiedzi/dostep-do-danych.md": "# Odpowiedź na wniosek o dostęp do danych (art. 15 RODO)\n\n> Wzór przygotowany przez Stonekeep (2026-12-16) na podstawie rejestru czynności przetwarzania i mapy danych. Dostosuj go do swojej sytuacji. Nie stanowi porady prawnej.\n\n[UZUPEŁNIJ: imię i nazwisko osoby]\n[UZUPEŁNIJ: adres e-mail lub pocztowy]\n\nSygnatura: [UZUPEŁNIJ: np. DSR-2026-001]\n\nDzień dobry,\n\nw odpowiedzi na Pani/Pana wniosek z dnia [UZUPEŁNIJ: data wniosku] potwierdzamy, że [UZUPEŁNIJ: nazwa administratora] przetwarza Pani/Pana dane osobowe. W załączeniu przekazujemy kopię danych (plik [UZUPEŁNIJ: nazwa pliku, np. eksport.zip]).\n\nInformacje o przetwarzaniu:\n\n- cele przetwarzania: [UZUPEŁNIJ: cele];\n- kategorie danych: [UZUPEŁNIJ: kategorie danych];\n- odbiorcy lub kategorie odbiorców: [UZUPEŁNIJ: odbiorcy];\n- okres przechowywania: [UZUPEŁNIJ: okres lub kryteria];\n- źródło danych, jeśli nie zebraliśmy ich od Pani/Pana: [UZUPEŁNIJ: źródło albo „dane zebraliśmy bezpośrednio od Pani/Pana”];\n- zautomatyzowane podejmowanie decyzji, w tym profilowanie: [UZUPEŁNIJ: nie stosujemy / opis].\n\nPrzysługuje Pani/Panu prawo do sprostowania, usunięcia lub ograniczenia przetwarzania danych, prawo sprzeciwu oraz prawo wniesienia skargi do Prezesa Urzędu Ochrony Danych Osobowych (Prezes Urzędu Ochrony Danych Osobowych, ul. Stawki 2, 00-193 Warszawa).\n\n[UZUPEŁNIJ: miejscowość, data]\n\n[UZUPEŁNIJ: podpis, imię i nazwisko, stanowisko]\n",
+    "rodo/odpowiedzi/odmowa.md": "# Informacja o odmowie realizacji wniosku (art. 12 ust. 4 RODO)\n\n> Wzór przygotowany przez Stonekeep (2026-12-16) na podstawie rejestru czynności przetwarzania i mapy danych. Dostosuj go do swojej sytuacji. Nie stanowi porady prawnej.\n\n[UZUPEŁNIJ: imię i nazwisko osoby]\n[UZUPEŁNIJ: adres e-mail lub pocztowy]\n\nSygnatura: [UZUPEŁNIJ: np. DSR-2026-001]\n\nDzień dobry,\n\npo rozpatrzeniu Pani/Pana wniosku z dnia [UZUPEŁNIJ: data wniosku] informujemy, że nie możemy go zrealizować [UZUPEŁNIJ: w całości / w części], ponieważ [UZUPEŁNIJ: uzasadnienie i podstawa, np. art. 17 ust. 3 lit. b RODO: obowiązek przechowywania dokumentacji wynikający z przepisów podatkowych].\n\nPrzysługuje Pani/Panu prawo wniesienia skargi do Prezesa Urzędu Ochrony Danych Osobowych (Prezes Urzędu Ochrony Danych Osobowych, ul. Stawki 2, 00-193 Warszawa) oraz prawo do skorzystania ze środków ochrony prawnej przed sądem.\n\n[UZUPEŁNIJ: miejscowość, data]\n\n[UZUPEŁNIJ: podpis, imię i nazwisko, stanowisko]\n",
+    "rodo/odpowiedzi/przedluzenie-terminu.md": "# Informacja o przedłużeniu terminu (art. 12 ust. 3 RODO)\n\n> Wzór przygotowany przez Stonekeep (2026-12-16) na podstawie rejestru czynności przetwarzania i mapy danych. Dostosuj go do swojej sytuacji. Nie stanowi porady prawnej.\n\n[UZUPEŁNIJ: imię i nazwisko osoby]\n[UZUPEŁNIJ: adres e-mail lub pocztowy]\n\nSygnatura: [UZUPEŁNIJ: np. DSR-2026-001]\n\nDzień dobry,\n\notrzymaliśmy Pani/Pana wniosek z dnia [UZUPEŁNIJ: data wniosku]. Ze względu na [UZUPEŁNIJ: przyczyna: złożony charakter wniosku lub liczba wniosków] termin odpowiedzi zostaje przedłużony o 2 miesiące, zgodnie z art. 12 ust. 3 RODO. Odpowiedź otrzyma Pani/Pan najpóźniej do dnia [UZUPEŁNIJ: nowa data].\n\n[UZUPEŁNIJ: miejscowość, data]\n\n[UZUPEŁNIJ: podpis, imię i nazwisko, stanowisko]\n",
+    "rodo/odpowiedzi/usuniecie-danych.md": "# Potwierdzenie usunięcia danych (art. 17 RODO)\n\n> Wzór przygotowany przez Stonekeep (2026-12-16) na podstawie rejestru czynności przetwarzania i mapy danych. Dostosuj go do swojej sytuacji. Nie stanowi porady prawnej.\n\n[UZUPEŁNIJ: imię i nazwisko osoby]\n[UZUPEŁNIJ: adres e-mail lub pocztowy]\n\nSygnatura: [UZUPEŁNIJ: np. DSR-2026-001]\n\nDzień dobry,\n\ninformujemy, że zgodnie z Pani/Pana wnioskiem z dnia [UZUPEŁNIJ: data wniosku] usunęliśmy Pani/Pana dane osobowe z naszych systemów w dniu [UZUPEŁNIJ: data wykonania].\n\n[UZUPEŁNIJ: jeśli część danych zachowano: „Zachowaliśmy wyłącznie dane, których przechowywanie nakazują przepisy prawa (np. dokumenty księgowe), na podstawie art. 17 ust. 3 lit. b RODO. Dane te nie są wykorzystywane w innym celu i zostaną usunięte po upływie wymaganego okresu.”]\n\nO usunięciu poinformowaliśmy podmioty, którym ujawniliśmy dane (art. 19 RODO).\n\n[UZUPEŁNIJ: miejscowość, data]\n\n[UZUPEŁNIJ: podpis, imię i nazwisko, stanowisko]\n",
+    "rodo/okresy-przechowywania.md": "# Okresy przechowywania danych\n\n> Wzór przygotowany przez Stonekeep (2026-12-16) na podstawie rejestru czynności przetwarzania i mapy danych. Dostosuj go do swojej sytuacji. Nie stanowi porady prawnej.\n\nDane przechowujesz nie dłużej, niż jest to niezbędne do celów przetwarzania (zasada ograniczenia przechowywania, art. 5 ust. 1 lit. e RODO). Okresy pochodzą z rejestru czynności przetwarzania.\n\n| Czynność | Tabele | Okres przechowywania | Sposób usuwania |\n| --- | --- | --- | --- |\n| [UZUPEŁNIJ: czynność] | `orders`, `users` | [UZUPEŁNIJ: okres] | [UZUPEŁNIJ: jak usuwasz: ręcznie, zadanie cykliczne, stonekeep delete] |\n\n## Nie zapomnij o\n\n- **kopiach zapasowych:** [UZUPEŁNIJ: jak długo trzymasz backupy i jak usuwasz z nich dane po wniosku o usunięcie];\n- **logach aplikacji i serwera** (adresy IP, e-maile w logach): [UZUPEŁNIJ: np. 30–90 dni];\n- **środowiskach testowych:** nie kopiuj danych produkcyjnych; użyj `stonekeep mask`.\n",
+    "rodo/procedura-naruszen.md": "# Procedura postępowania w przypadku naruszenia ochrony danych\n\n> Wzór przygotowany przez Stonekeep (2026-12-16) na podstawie rejestru czynności przetwarzania i mapy danych. Dostosuj go do swojej sytuacji. Nie stanowi porady prawnej.\n\nNaruszenie to każde zdarzenie prowadzące do przypadkowego lub niezgodnego z prawem zniszczenia, utracenia, zmodyfikowania, nieuprawnionego ujawnienia lub dostępu do danych osobowych (art. 4 pkt 12 RODO). Przykłady: wyciek bazy, zgubiony laptop bez szyfrowania, e-mail z danymi wysłany do złej osoby, atak ransomware.\n\n## Pierwsze 72 godziny\n\n| Kiedy | Co zrobić |\n| --- | --- |\n| Od razu | Zgłoś zdarzenie osobie odpowiedzialnej: [UZUPEŁNIJ: kto, telefon, e-mail]. Zapisz godzinę stwierdzenia naruszenia: od niej liczy się termin. |\n| Pierwsze godziny | Ogranicz skutki: odbierz dostęp, zmień hasła i klucze, odetnij podatność, zabezpiecz dowody (logi). |\n| Do 24 h | Oceń zakres: `stonekeep breach --tables <tabele> --discovered <data i godzina> --lang pl` albo strona „Incydenty” w konsoli. Ustal kategorie danych, liczbę osób i rekordów. |\n| Do 24 h | Oceń ryzyko dla osób (nie dla firmy): czy możliwa kradzież tożsamości, strata finansowa, dyskryminacja, utrata poufności. |\n| Do 72 h | Jeśli naruszenie może powodować ryzyko: zgłoś je Prezesowi UODO (formularz na stronie UODO). Jeśli nie znasz jeszcze wszystkich faktów, zgłoś to, co wiesz, i uzupełniaj (art. 33 ust. 4). |\n| Bez zbędnej zwłoki | Jeśli ryzyko jest wysokie: zawiadom osoby, których dane dotyczą, prostym językiem (art. 34). |\n| Zawsze | Wpisz zdarzenie do rejestru naruszeń, także jeśli nie zgłaszasz go do UODO (art. 33 ust. 5). |\n\nJeśli działasz jako podmiot przetwarzający (np. utrzymujesz system klienta), zawiadom administratora bez zbędnej zwłoki (art. 33 ust. 2) i nie zgłaszaj naruszenia do UODO w jego imieniu, chyba że tak stanowi umowa.\n\n## Co musi zawierać zgłoszenie (art. 33 ust. 3 RODO)\n\n1. Charakter naruszenia, w miarę możliwości kategorie i przybliżoną liczbę osób oraz wpisów danych.\n2. Imię i nazwisko oraz dane kontaktowe inspektora ochrony danych lub innego punktu kontaktowego.\n3. Możliwe konsekwencje naruszenia.\n4. Środki zastosowane lub proponowane w celu zaradzenia naruszeniu i zminimalizowania skutków.\n\nProjekt zgłoszenia z punktami 1–4 tworzy `stonekeep breach`.\n\n## Kiedy nie trzeba zawiadamiać osób (art. 34 ust. 3 RODO)\n\n- dane były skutecznie zabezpieczone, np. zaszyfrowane, a klucz nie wyciekł;\n- zastosowano środki, które eliminują prawdopodobieństwo wysokiego ryzyka;\n- zawiadomienie wymagałoby niewspółmiernie dużego wysiłku (wtedy komunikat publiczny).\n\nJak oceniać ryzyko i zgłaszać naruszenia: wytyczne EROD 9/2022 (zgłaszanie naruszeń) i 01/2021 (przykłady naruszeń), dostępne na https://www.edpb.europa.eu. Formularz zgłoszenia i aktualny kanał (strona UODO, biznes.gov.pl) sprawdź na https://uodo.gov.pl; zgłoszenie po terminie wymaga wyjaśnienia przyczyn opóźnienia (art. 33 ust. 1 RODO).\n",
+    "rodo/procedura-wnioskow.md": "# Procedura obsługi wniosków osób, których dane dotyczą\n\n> Wzór przygotowany przez Stonekeep (2026-12-16) na podstawie rejestru czynności przetwarzania i mapy danych. Dostosuj go do swojej sytuacji. Nie stanowi porady prawnej.\n\nDotyczy wniosków o dostęp, sprostowanie, usunięcie, ograniczenie, przeniesienie danych i sprzeciw (art. 15–22 RODO).\n\n## Terminy\n\n| Krok | Termin | Podstawa |\n| --- | --- | --- |\n| Odpowiedź na wniosek | bez zbędnej zwłoki, najpóźniej w ciągu 1 miesiąca od otrzymania | art. 12 ust. 3 RODO |\n| Przedłużenie (złożony wniosek lub wiele wniosków) | o kolejne 2 miesiące; poinformuj osobę o przedłużeniu i jego przyczynach w ciągu pierwszego miesiąca | art. 12 ust. 3 RODO |\n| Informacja o odmowie | w ciągu 1 miesiąca, z pouczeniem o skardze do Prezesa UODO i o sądzie | art. 12 ust. 4 RODO |\n\nObsługa wniosku jest bezpłatna. Przy wnioskach ewidentnie nieuzasadnionych lub nadmiernych możesz pobrać rozsądną opłatę albo odmówić; to Ty musisz to wykazać (art. 12 ust. 5 RODO).\n\n## Kroki\n\n1. **Przyjęcie.** Zapisz datę wpływu, kanał (e-mail, formularz, pismo) i sygnaturę, np. `DSR-2026-001`. Termin liczysz od dnia otrzymania.\n2. **Weryfikacja tożsamości.** Jeśli masz uzasadnione wątpliwości, poproś o dodatkowe informacje (art. 12 ust. 6 RODO). Pytaj tylko o dane, które już przetwarzasz (np. potwierdzenie z adresu e-mail konta); nie żądaj skanu dowodu ani numeru PESEL, jeśli ich nie przechowujesz.\n3. **Ustalenie zakresu.** Sprawdź, gdzie są dane osoby: `stonekeep discover` pokazuje tabele i powiązania, mapa danych pokazuje kolumny.\n4. **Realizacja.**\n   - Dostęp i kopia danych (art. 15): `stonekeep export --subject-env SUBJECT_ID -o eksport.zip`. Do kopii dołącz informacje z art. 15 ust. 1 (cele, kategorie, odbiorcy, okres przechowywania, prawa).\n   - Sprostowanie (art. 16): popraw dane i potwierdź osobie.\n   - Usunięcie (art. 17): `stonekeep delete --subject-env SUBJECT_ID` pokazuje plan (próba), `--apply` wykonuje. Dane, które musisz zachować (np. faktury z przepisów podatkowych), Stonekeep odłącza od osoby zgodnie z regułami retencji. Wyjątki od prawa do usunięcia: art. 17 ust. 3 RODO (m.in. obowiązek prawny, ustalenie, dochodzenie lub obrona roszczeń).\n   - Ograniczenie (art. 18), przeniesienie (art. 20), sprzeciw (art. 21): [UZUPEŁNIJ: opisz, jak realizujesz te prawa w swoim systemie].\n5. **Odbiorcy.** O sprostowaniu, usunięciu lub ograniczeniu poinformuj odbiorców, którym ujawniono dane (art. 19 RODO). Konektory Stonekeep usuwają dane m.in. w Stripe i Auth0.\n6. **Odpowiedź.** Odpowiedz w formie, w jakiej przyszedł wniosek, chyba że osoba prosi inaczej (art. 12 ust. 3). Wzory pism: folder `odpowiedzi/`.\n7. **Dokumentacja.** Zachowaj wniosek, odpowiedź i dowód wykonania (rozliczalność, art. 5 ust. 2 RODO). Konsola Stonekeep zapisuje historię wniosku i dziennik audytu.\n\n## Osoba odpowiedzialna\n\n[UZUPEŁNIJ: kto przyjmuje wnioski i kto zatwierdza usunięcia; w małym zespole może to być jedna osoba]\n",
+    "rodo/README.md": "# Pakiet dokumentów RODO\n\n> Wzór przygotowany przez Stonekeep (2026-12-16) na podstawie rejestru czynności przetwarzania i mapy danych. Dostosuj go do swojej sytuacji. Nie stanowi porady prawnej.\n\nWzory dla małego zespołu lub jednoosobowej firmy. Pola do uzupełnienia są oznaczone jako `[UZUPEŁNIJ: …]`. Po zmianie rejestru (`stonekeep.ropa.yaml`) wygeneruj pakiet ponownie: `stonekeep dokumenty --force`.\n\n## Dokumenty\n\n- [Klauzula informacyjna](klauzula-informacyjna.md)\n- [Procedura obsługi wniosków](procedura-wnioskow.md)\n- [Odpowiedź na wniosek o dostęp](odpowiedzi/dostep-do-danych.md)\n- [Potwierdzenie usunięcia danych](odpowiedzi/usuniecie-danych.md)\n- [Przedłużenie terminu odpowiedzi](odpowiedzi/przedluzenie-terminu.md)\n- [Odmowa realizacji wniosku](odpowiedzi/odmowa.md)\n- [Procedura naruszeń](procedura-naruszen.md)\n- [Rejestr naruszeń](rejestr-naruszen.md)\n- [Upoważnienie](upowaznienie-do-przetwarzania.md)\n- [Umowa powierzenia](umowa-powierzenia-checklista.md)\n- [Okresy przechowywania](okresy-przechowywania.md)\n\n## Najważniejsze terminy\n\n| Obowiązek | Termin | Podstawa |\n| --- | --- | --- |\n| Odpowiedź na wniosek osoby | 1 miesiąc (+2 miesiące w uzasadnionych przypadkach) | art. 12 ust. 3 RODO |\n| Zgłoszenie naruszenia do Prezesa UODO | 72 godziny od stwierdzenia | art. 33 ust. 1 RODO |\n| Zawiadomienie osób przy wysokim ryzyku | bez zbędnej zwłoki | art. 34 ust. 1 RODO |\n| Informacja przy zbieraniu danych | w momencie zbierania | art. 13 ust. 1 RODO |\n\nKary: za naruszenie praw osób, zasad przetwarzania i przekazywania danych do państw trzecich do 20 mln euro lub 4% rocznego światowego obrotu (art. 83 ust. 5 RODO); za naruszenie obowiązków administratora i podmiotu przetwarzającego (m.in. art. 25–39, w tym zgłoszenie naruszenia) do 10 mln euro lub 2% (art. 83 ust. 4 RODO). W praktyce organ bierze pod uwagę m.in. charakter naruszenia, współpracę i podjęte środki (art. 83 ust. 2).\n\n## Źródła prawa\n\n- [Rozporządzenie (UE) 2016/679 (RODO), tekst w EUR-Lex](https://eur-lex.europa.eu/legal-content/PL/TXT/?uri=CELEX:32016R0679)\n- [Ustawa z dnia 10 maja 2018 r. o ochronie danych osobowych (Dz.U. 2018 poz. 1000, sprawdź tekst jednolity w ISAP)](https://isap.sejm.gov.pl/isap.nsf/DocDetails.xsp?id=WDU20180001000)\n- [Urząd Ochrony Danych Osobowych (UODO): poradniki, formularz zgłoszenia naruszenia, wykaz operacji wymagających DPIA](https://uodo.gov.pl)\n- [Ustawa z dnia 12 lipca 2024 r. Prawo komunikacji elektronicznej (Dz.U. 2024 poz. 1221), art. 399: cookies i podobne technologie](https://isap.sejm.gov.pl/isap.nsf/DocDetails.xsp?id=WDU20240001221)\n- [Europejska Rada Ochrony Danych (EROD): wytyczne, m.in. 9/2022 o zgłaszaniu naruszeń, 01/2021 z przykładami naruszeń i 01/2022 o prawie dostępu](https://www.edpb.europa.eu)\n\n## Porady dla Twojego projektu\n\n`stonekeep porady` sprawdza mapę danych i rejestr i podpowiada, co poprawić, z odwołaniem do przepisów.\n\nStonekeep pomaga wypełniać obowiązki RODO, ale nie gwarantuje zgodności z prawem i nie zastępuje porady prawnej.\n",
+    "rodo/rejestr-naruszen.md": "# Rejestr naruszeń ochrony danych osobowych (art. 33 ust. 5 RODO)\n\n> Wzór przygotowany przez Stonekeep (2026-12-16) na podstawie rejestru czynności przetwarzania i mapy danych. Dostosuj go do swojej sytuacji. Nie stanowi porady prawnej.\n\nWpisuj każde naruszenie, także to, którego nie zgłaszasz do UODO; wtedy wpisz uzasadnienie braku zgłoszenia.\n\n| Nr | Data i godzina stwierdzenia | Opis zdarzenia | Kategorie danych | Liczba osób | Liczba rekordów | Ocena ryzyka | Zgłoszenie do UODO (data albo powód braku) | Zawiadomienie osób (data albo powód braku) | Podjęte środki |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| 1 | | | | | | | | | |\n| 2 | | | | | | | | | |\n| 3 | | | | | | | | | |\n",
+    "rodo/umowa-powierzenia-checklista.md": "# Umowa powierzenia przetwarzania danych: lista kontrolna (art. 28 RODO)\n\n> Wzór przygotowany przez Stonekeep (2026-12-16) na podstawie rejestru czynności przetwarzania i mapy danych. Dostosuj go do swojej sytuacji. Nie stanowi porady prawnej.\n\nUmowę powierzenia zawierasz z każdym podmiotem, który przetwarza dane osobowe na Twoje zlecenie: hosting, poczta e-mail, newsletter, biuro rachunkowe, CRM, helpdesk, programista z dostępem do bazy produkcyjnej. Duzi dostawcy publikują gotowe umowy (DPA); sprawdź je według tej listy.\n\n\n## Umowa musi określać (art. 28 ust. 3 RODO)\n\n- [ ] przedmiot i czas trwania przetwarzania\n- [ ] charakter i cel przetwarzania\n- [ ] rodzaj danych osobowych i kategorie osób, których dane dotyczą\n- [ ] obowiązki i prawa administratora\n\n## Podmiot przetwarzający zobowiązuje się do (art. 28 ust. 3 lit. a–h)\n\n- [ ] a) przetwarzania danych wyłącznie na udokumentowane polecenie administratora, także w zakresie przekazywania danych do państwa trzeciego\n- [ ] b) zapewnienia, że osoby upoważnione zobowiązały się do zachowania tajemnicy\n- [ ] c) stosowania środków bezpieczeństwa z art. 32 RODO\n- [ ] d) korzystania z dalszych podmiotów przetwarzających tylko za zgodą administratora (art. 28 ust. 2 i 4)\n- [ ] e) pomocy w realizacji praw osób, których dane dotyczą (wnioski z rozdziału III)\n- [ ] f) pomocy w wywiązaniu się z obowiązków z art. 32–36 (bezpieczeństwo, naruszenia, DPIA)\n- [ ] g) usunięcia lub zwrotu danych po zakończeniu usług, zgodnie z decyzją administratora\n- [ ] h) udostępnienia informacji potrzebnych do wykazania zgodności i umożliwienia audytów\n\n## Jeśli to Ty jesteś podmiotem przetwarzającym\n\nFreelancer lub software house, który utrzymuje system klienta i ma dostęp do jego danych, jest podmiotem przetwarzającym. Wtedy:\n\n- podpisz z klientem umowę powierzenia (powyższa lista działa w obie strony);\n- prowadź rejestr kategorii czynności przetwarzania dokonywanych w imieniu administratora (art. 30 ust. 2 RODO);\n- o naruszeniu informuj klienta bez zbędnej zwłoki (art. 33 ust. 2 RODO);\n- pracuj na danych zamaskowanych, gdy to możliwe: `stonekeep mask` tworzy kopię bazy bez prawdziwych danych.\n",
+    "rodo/upowaznienie-do-przetwarzania.md": "# Upoważnienie do przetwarzania danych osobowych\n\n> Wzór przygotowany przez Stonekeep (2026-12-16) na podstawie rejestru czynności przetwarzania i mapy danych. Dostosuj go do swojej sytuacji. Nie stanowi porady prawnej.\n\nNa podstawie art. 29 i art. 32 ust. 4 RODO osoba, która ma dostęp do danych osobowych, przetwarza je wyłącznie na polecenie administratora. Upoważnienie dokumentuje to polecenie. Wystaw je każdej osobie z dostępem do danych produkcyjnych: pracownikom, współpracownikom B2B, stażystom.\n\n[UZUPEŁNIJ: miejscowość, data]\n\n**Administrator:** [UZUPEŁNIJ: nazwa administratora]\n\nUpoważniam Panią/Pana **[UZUPEŁNIJ: imię i nazwisko]** do przetwarzania danych osobowych w zakresie czynności:\n\n- [UZUPEŁNIJ: czynności przetwarzania z rejestru]\n\nobejmującym kategorie danych:\n\n- Dane kontaktowe (e-mail, telefon)\n- Numery identyfikacyjne i dokumentów (PESEL, NIP, dowód osobisty)\n- Dane identyfikacyjne (imię, nazwisko, login)\n- Dane adresowe i lokalizacyjne\n\nZakres dostępu w systemach: [UZUPEŁNIJ: np. odczyt w panelu administracyjnym, dostęp do bazy produkcyjnej tylko w trybie odczytu].\n\nUpoważnienie obowiązuje od [UZUPEŁNIJ: data] do [UZUPEŁNIJ: data albo „odwołania”].\n\n[UZUPEŁNIJ: podpis administratora]\n\n---\n\n**Oświadczenie osoby upoważnionej**\n\nOświadczam, że zapoznałam/zapoznałem się z zasadami ochrony danych osobowych obowiązującymi u administratora, zobowiązuję się przetwarzać dane wyłącznie w zakresie upoważnienia i zachować je w tajemnicy, także po ustaniu współpracy.\n\n[UZUPEŁNIJ: data, podpis]\n"
+  },
+  "datamapPrzed": "{\n  \"$comment\": \"Generated by `stonekeep scan`. Commit this file and review changes in pull requests. Lists field identifiers only, never data values. Heuristic classification — not legal advice.\",\n  \"version\": 1,\n  \"fields\": [\n    {\n      \"id\": \"orders.delivery_address\",\n      \"entity\": \"orders\",\n      \"field\": \"delivery_address\",\n      \"category\": \"location\",\n      \"rule\": \"postal-address\",\n      \"confidence\": 0.85,\n      \"source\": \"sql\",\n      \"location\": {\n        \"file\": \"migrations/001_start.sql\",\n        \"line\": 9\n      }\n    },\n    {\n      \"id\": \"users.email\",\n      \"entity\": \"users\",\n      \"field\": \"email\",\n      \"category\": \"contact\",\n      \"rule\": \"email\",\n      \"confidence\": 0.95,\n      \"source\": \"sql\",\n      \"location\": {\n        \"file\": \"migrations/001_start.sql\",\n        \"line\": 3\n      }\n    },\n    {\n      \"id\": \"users.full_name\",\n      \"entity\": \"users\",\n      \"field\": \"full_name\",\n      \"category\": \"identity\",\n      \"rule\": \"person-name\",\n      \"confidence\": 0.9,\n      \"source\": \"sql\",\n      \"location\": {\n        \"file\": \"migrations/001_start.sql\",\n        \"line\": 4\n      }\n    }\n  ]\n}\n",
+  "datamapPo": "{\n  \"$comment\": \"Generated by `stonekeep scan`. Commit this file and review changes in pull requests. Lists field identifiers only, never data values. Heuristic classification — not legal advice.\",\n  \"version\": 1,\n  \"fields\": [\n    {\n      \"id\": \"orders.delivery_address\",\n      \"entity\": \"orders\",\n      \"field\": \"delivery_address\",\n      \"category\": \"location\",\n      \"rule\": \"postal-address\",\n      \"confidence\": 0.85,\n      \"source\": \"sql\",\n      \"location\": {\n        \"file\": \"migrations/001_start.sql\",\n        \"line\": 9\n      }\n    },\n    {\n      \"id\": \"users.email\",\n      \"entity\": \"users\",\n      \"field\": \"email\",\n      \"category\": \"contact\",\n      \"rule\": \"email\",\n      \"confidence\": 0.95,\n      \"source\": \"sql\",\n      \"location\": {\n        \"file\": \"migrations/001_start.sql\",\n        \"line\": 3\n      }\n    },\n    {\n      \"id\": \"users.full_name\",\n      \"entity\": \"users\",\n      \"field\": \"full_name\",\n      \"category\": \"identity\",\n      \"rule\": \"person-name\",\n      \"confidence\": 0.9,\n      \"source\": \"sql\",\n      \"location\": {\n        \"file\": \"migrations/001_start.sql\",\n        \"line\": 4\n      }\n    },\n    {\n      \"id\": \"users.pesel\",\n      \"entity\": \"users\",\n      \"field\": \"pesel\",\n      \"category\": \"government_id\",\n      \"rule\": \"cee-government-id\",\n      \"confidence\": 0.97,\n      \"source\": \"sql\",\n      \"location\": {\n        \"file\": \"migrations/002_pesel.sql\",\n        \"line\": 1\n      }\n    }\n  ]\n}\n",
+  "ropaMd": "# Rejestr czynności przetwarzania\n\nart. 30 ust. 1 RODO, administrator · Stan na dzień: 2026-12-16\n\n> Projekt wygenerowany przez Stonekeep na podstawie mapy danych i pliku czynności prowadzonego przez IOD. Kategorie danych pochodzą z heurystycznej klasyfikacji schematów. Rejestr wymaga weryfikacji przez inspektora ochrony danych i sam w sobie nie dowodzi zgodności z RODO.\n\n## Administrator\n\n- **TODO: nazwa administratora**\n- TODO: adres\n- TODO: e-mail lub telefon\n- Inspektor ochrony danych: TODO: inspektor ochrony danych, TODO\n\n## 1. TODO: nazwa czynności przetwarzania\n\n`todo`\n\n| Art. 30 ust. 1 | Wpis |\n| --- | --- |\n| (b) Cele przetwarzania | TODO: cel przetwarzania |\n| Podstawa prawna (art. 6 ust. 1) | art. 6 ust. 1 lit. b RODO (wykonanie umowy) |\n| (c) Kategorie osób, których dane dotyczą | TODO: np. klienci |\n| (c) Kategorie danych osobowych | Dane kontaktowe (e-mail, telefon)<br>Numery identyfikacyjne i dokumentów (PESEL, NIP, dowód osobisty)<br>Dane identyfikacyjne (imię, nazwisko, login)<br>Dane adresowe i lokalizacyjne |\n| (d) Kategorie odbiorców | _brak_ |\n| (e) Przekazania do państwa trzeciego lub organizacji międzynarodowej | _brak_ |\n| (f) Planowane terminy usunięcia danych | TODO: np. 6 lat od zakończenia umowy |\n| (g) Techniczne i organizacyjne środki bezpieczeństwa | TODO: np. szyfrowanie w spoczynku i w tranzycie |\n\n## Załącznik: pola według czynności\n\nPola schematów z stonekeep-datamap.json stojące za każdą kategorią danych.\n\n### TODO: nazwa czynności przetwarzania\n\n| Kategoria | Pola |\n| --- | --- |\n| Dane kontaktowe (e-mail, telefon) | `users.email` |\n| Numery identyfikacyjne i dokumentów (PESEL, NIP, dowód osobisty) | `users.pesel` |\n| Dane identyfikacyjne (imię, nazwisko, login) | `users.full_name` |\n| Dane adresowe i lokalizacyjne | `orders.delivery_address` |\n",
+  "klauzula": "# Klauzula informacyjna (art. 13 RODO)\n\n> Wzór przygotowany przez Stonekeep (2026-12-16) na podstawie rejestru czynności przetwarzania i mapy danych. Dostosuj go do swojej sytuacji. Nie stanowi porady prawnej.\n\nKlauzulę przekazujesz osobie w chwili zbierania od niej danych: w formularzu rejestracji, w polityce prywatności, w stopce e-maila albo w umowie. Jeśli dane pochodzą z innego źródła niż od osoby, stosuje się art. 14 RODO (podaj też kategorie danych i źródło).\n\n## Kto przetwarza Twoje dane\n\n- **Administrator danych:** [UZUPEŁNIJ: pełna nazwa firmy lub imię i nazwisko przedsiębiorcy]\n- **Adres:** [UZUPEŁNIJ: adres siedziby]\n- **Kontakt w sprawach danych osobowych:** [UZUPEŁNIJ: e-mail lub telefon]\n- **Inspektor ochrony danych:** [UZUPEŁNIJ: dane IOD albo zdanie: „Administrator nie wyznaczył inspektora ochrony danych.”]\n\n## [UZUPEŁNIJ: nazwa czynności przetwarzania]\n\n**Cel:** [UZUPEŁNIJ: cel przetwarzania]\n\n**Podstawa prawna:** art. 6 ust. 1 lit. b RODO (wykonanie umowy)\n\n**Odbiorcy danych:** podmioty przetwarzające dane na nasze zlecenie, np. [UZUPEŁNIJ: dostawca hostingu, poczty e-mail, systemu księgowego]\n\n**Przekazywanie poza Europejski Obszar Gospodarczy:** nie przekazujemy danych do państw trzecich.\n\n**Okres przechowywania:** [UZUPEŁNIJ: jak długo przechowujesz dane albo kryteria ustalania tego okresu]\n\n**Czy musisz podać dane:** Podanie danych jest dobrowolne, ale niezbędne do zawarcia i wykonania umowy. Bez nich nie możemy świadczyć usługi.\n\n**Twoje prawa.** Masz prawo do:\n\n- dostępu do swoich danych i otrzymania ich kopii (art. 15 RODO),\n- sprostowania danych (art. 16 RODO),\n- usunięcia danych (art. 17 RODO),\n- ograniczenia przetwarzania (art. 18 RODO),\n- przenoszenia danych (art. 20 RODO),\n- wniesienia skargi do organu nadzorczego: Prezes Urzędu Ochrony Danych Osobowych, ul. Stawki 2, 00-193 Warszawa (art. 77 RODO).\n\n## Zautomatyzowane decyzje\n\nNie podejmujemy decyzji opartych wyłącznie na zautomatyzowanym przetwarzaniu, w tym profilowaniu, które wywoływałyby wobec Ciebie skutki prawne. [UZUPEŁNIJ: zmień, jeśli to nieprawda (art. 22 RODO)]\n",
+  "zgloszenie": "# Naruszenie ochrony danych osobowych: ocena skutków\n\n> Raport wygenerowany przez Stonekeep na podstawie schematu bazy danych, mapy danych i liczby rekordów. Nie zawiera wartości danych. Kategorie pochodzą z heurystycznej klasyfikacji; IOD musi zweryfikować zakres i zdecydować o zgłoszeniu.\n\n- **Stwierdzenie naruszenia:** 2026-12-16 09:05 UTC\n- **Termin zgłoszenia do organu nadzorczego (art. 33 ust. 1 RODO, 72 godziny):** 2026-12-19 09:05 UTC\n\n## Podsumowanie\n\n- **Liczba rekordów:** 4160\n- **Przybliżona liczba osób, których dane dotyczą:** 4160\n- **Kategorie danych osobowych:** dane kontaktowe, numery identyfikacyjne i dokumentów (np. PESEL), dane identyfikacyjne\n\n### Ocena ryzyka (orientacyjna)\n\n**Wysokie ryzyko.** Naruszenie obejmuje kategorie danych, które zwykle powodują wysokie ryzyko dla osób fizycznych. Należy zgłosić naruszenie Prezesowi UODO oraz, o ile nie zachodzi wyjątek z art. 34 ust. 3, bez zbędnej zwłoki zawiadomić osoby, których dane dotyczą (art. 34 RODO).\n\n## Objęte tabele\n\n| Tabela | Rekordy | Osoby | Dane osobowe |\n| --- | ---: | ---: | --- |\n| `users` | 4160 | 4160 | `email` (dane kontaktowe), `full_name` (dane identyfikacyjne), `pesel` (numery identyfikacyjne i dokumentów (np. PESEL)) |\n\n## Projekt zgłoszenia do Prezesa UODO (art. 33 ust. 3 RODO)\n\nUzupełnij pozycje TODO przed wysłaniem zgłoszenia. Informacje można przekazywać etapami (art. 33 ust. 4 RODO).\n\n### (a) Charakter naruszenia\n\nTODO: opisz, co się stało i w jaki sposób. Naruszenie dotyczy około 4160 osób i 4160 rekordów. Kategorie danych osobowych: dane kontaktowe, numery identyfikacyjne i dokumentów (np. PESEL), dane identyfikacyjne.\n\n### (b) Punkt kontaktowy\n\n- TODO: inspektor ochrony danych, TODO\n- TODO: nazwa administratora, TODO: e-mail lub telefon\n\n### (c) Możliwe konsekwencje\n\n- Phishing, spam i próby socjotechniczne z użyciem danych kontaktowych.\n- Kradzież tożsamości, np. zaciągnięcie kredytu lub założenie konta na dane osoby.\n- Podszywanie się pod osobę i ukierunkowane oszustwa.\n- TODO\n\n### (d) Zastosowane lub proponowane środki\n\n- TODO: ograniczenie naruszenia (odebranie dostępu, rotacja kluczy, usunięcie podatności).\n- TODO: zabezpieczenie dowodów i wpis do wewnętrznego rejestru naruszeń (art. 33 ust. 5 RODO).\n\nŚrodki do rozważenia:\n\n- Ostrzeżenie osób przed phishingiem wykorzystującym ujawnione dane.\n- Zalecenie osobom zastrzeżenia numeru PESEL i monitorowania historii kredytowej (np. BIK).\n",
+  "zipZawartosc": {
+    "data/users.json": "{\n  \"table\": \"users\",\n  \"columns\": [\n    \"id\",\n    \"email\",\n    \"full_name\",\n    \"pesel\"\n  ],\n  \"rows\": [\n    {\n      \"id\": 1,\n      \"email\": \"ewa.testowa@example.test\",\n      \"full_name\": \"Ewa Testowa\",\n      \"pesel\": \"00000000001\"\n    }\n  ]\n}\n",
+    "data/users.csv": "id,email,full_name,pesel\r\n1,ewa.testowa@example.test,Ewa Testowa,00000000001\r\n",
+    "data/orders.json": "{\n  \"table\": \"orders\",\n  \"columns\": [\n    \"id\",\n    \"user_id\",\n    \"delivery_address\"\n  ],\n  \"rows\": [\n    {\n      \"id\": 1,\n      \"user_id\": 1,\n      \"delivery_address\": \"ul. Fikcyjna 1, 00-001 Wymyślin\"\n    }\n  ]\n}\n",
+    "data/orders.csv": "id,user_id,delivery_address\r\n1,1,\"ul. Fikcyjna 1, 00-001 Wymyślin\"\r\n",
+    "manifest.json": "{\n  \"format\": \"stonekeep-export\",\n  \"formatVersion\": 1,\n  \"generator\": \"stonekeep 0.9.0\",\n  \"generatedAt\": \"2026-12-16T14:23:43.136Z\",\n  \"hashAlgorithm\": \"sha256\",\n  \"tables\": [\n    {\n      \"table\": \"users\",\n      \"rows\": 1,\n      \"files\": [\n        \"data/users.json\",\n        \"data/users.csv\"\n      ]\n    },\n    {\n      \"table\": \"orders\",\n      \"rows\": 1,\n      \"files\": [\n        \"data/orders.json\",\n        \"data/orders.csv\"\n      ]\n    }\n  ],\n  \"files\": [\n    {\n      \"path\": \"data/users.json\",\n      \"bytes\": 245,\n      \"sha256\": \"9256a81318a3dce5cead2c6d750a14d5ce7db70dee55e9d1895c8d5f5b66ee93\"\n    },\n    {\n      \"path\": \"data/users.csv\",\n      \"bytes\": 78,\n      \"sha256\": \"ccafe0fb980a9e1ed32fa74c95d74bd290d62b74f71c35f61a4136aaa1faf670\"\n    },\n    {\n      \"path\": \"data/orders.json\",\n      \"bytes\": 217,\n      \"sha256\": \"d50e39b02833224295b48251d12a2da826b19cc412d2bdf4ac61b823b743ec26\"\n    },\n    {\n      \"path\": \"data/orders.csv\",\n      \"bytes\": 69,\n      \"sha256\": \"565d9f75dca1eee3ec1d3aadf7800f3c631ac1c4209e545ad6c8b75c8a4f6358\"\n    }\n  ]\n}\n",
+    "SHA256SUMS": "9256a81318a3dce5cead2c6d750a14d5ce7db70dee55e9d1895c8d5f5b66ee93  data/users.json\nccafe0fb980a9e1ed32fa74c95d74bd290d62b74f71c35f61a4136aaa1faf670  data/users.csv\nd50e39b02833224295b48251d12a2da826b19cc412d2bdf4ac61b823b743ec26  data/orders.json\n565d9f75dca1eee3ec1d3aadf7800f3c631ac1c4209e545ad6c8b75c8a4f6358  data/orders.csv\n9edf5eb09941bdf58246dc5a0b02ba18aeed6fc51f220d1300166ece3e02c559  manifest.json\n"
+  },
+  "bazaStan": [
+    {
+      "etykieta": "przed",
+      "users": [
+        {
+          "id": 1,
+          "email": "ewa.testowa@example.test",
+          "full_name": "Ewa Testowa",
+          "pesel": "00000000001"
+        },
+        {
+          "id": 2,
+          "email": "jan.probny@example.test",
+          "full_name": "Jan Próbny",
+          "pesel": "00000000002"
+        }
+      ],
+      "orders": [
+        {
+          "id": 1,
+          "user_id": 1,
+          "delivery_address": "ul. Fikcyjna 1, 00-001 Wymyślin"
+        },
+        {
+          "id": 2,
+          "user_id": 2,
+          "delivery_address": "ul. Próbna 2, 00-002 Nigdzieniec"
+        }
+      ]
+    },
+    {
+      "etykieta": "po planach (bez zmian)",
+      "users": [
+        {
+          "id": 1,
+          "email": "ewa.testowa@example.test",
+          "full_name": "Ewa Testowa",
+          "pesel": "00000000001"
+        },
+        {
+          "id": 2,
+          "email": "jan.probny@example.test",
+          "full_name": "Jan Próbny",
+          "pesel": "00000000002"
+        }
+      ],
+      "orders": [
+        {
+          "id": 1,
+          "user_id": 1,
+          "delivery_address": "ul. Fikcyjna 1, 00-001 Wymyślin"
+        },
+        {
+          "id": 2,
+          "user_id": 2,
+          "delivery_address": "ul. Próbna 2, 00-002 Nigdzieniec"
+        }
+      ]
+    },
+    {
+      "etykieta": "po --apply z regułą",
+      "users": [
+        {
+          "id": 2,
+          "email": "jan.probny@example.test",
+          "full_name": "Jan Próbny",
+          "pesel": "00000000002"
+        }
+      ],
+      "orders": [
+        {
+          "id": 1,
+          "user_id": null,
+          "delivery_address": null
+        },
+        {
+          "id": 2,
+          "user_id": 2,
+          "delivery_address": "ul. Próbna 2, 00-002 Nigdzieniec"
+        }
+      ]
+    }
+  ],
+  "connector": {
+    "bez": "version: 1\nconnector: postgres\nconnection:\n  urlEnv: STONEKEEP_DATABASE_URL\n  schema: public\nsubject:\n  table: users\n  key: id\ndatamap: stonekeep-datamap.json\n",
+    "z_regula": "version: 1\nconnector: postgres\nconnection:\n  urlEnv: STONEKEEP_DATABASE_URL\n  schema: public\nsubject:\n  table: users\n  key: id\ndatamap: stonekeep-datamap.json\ntables:\n  orders:\n    retain:\n      reason: Zamówienie zostaje jako dowód sprzedaży (decyzja właściciela sklepu, przykład)\n      reference: null\n      anonymize: [delivery_address]\n"
+  },
+  "kroki": [
+    {
+      "id": "scan-dry",
+      "polecenie": "npx @stonekeep/cli scan --dry-run",
+      "argv": [
+        "scan",
+        "--dry-run"
+      ],
+      "opis": "Przebieg próbny: pokazuje wynik, nic nie zapisuje.",
+      "kod": 0,
+      "stdout": "Stonekeep scan: 1 files, 6 schema fields, 3 personal data fields\n  location  orders.delivery_address  migrations/001_start.sql:9  (postal-address, 0.85)\n  contact   users.email              migrations/001_start.sql:3  (email, 0.95)\n  identity  users.full_name          migrations/001_start.sql:4  (person-name, 0.90)\nDry run: datamap not written.\nNote: classification is heuristic and needs human review. Stonekeep helps you track personal data; it does not guarantee legal compliance.\n",
+      "stderr": "",
+      "ms": 978,
+      "plikiPrzed": [
+        ".github/CODEOWNERS",
+        "migrations/001_start.sql"
+      ],
+      "plikiPo": [
+        ".github/CODEOWNERS",
+        "migrations/001_start.sql"
+      ],
+      "pliki": {
+        "dodane": [],
+        "zmienione": [],
+        "usuniete": []
+      },
+      "probyPolaczenOutside": 0,
+      "probyPetliZwrotnej": 0
+    },
+    {
+      "id": "check-bez-mapy",
+      "polecenie": "npx @stonekeep/cli check",
+      "argv": [
+        "check"
+      ],
+      "opis": "Wariant: kontrola, zanim powstała mapa danych.",
+      "kod": 2,
+      "stdout": "",
+      "stderr": "error: Datamap not found: C:\\Temp\\sk-nagranie-Sv3BvZ\\bez-github\\stonekeep-datamap.json\nRun `stonekeep scan` and commit the generated file first.\n",
+      "ms": 568,
+      "plikiPrzed": [
+        "migrations/001_start.sql"
+      ],
+      "plikiPo": [
+        "migrations/001_start.sql"
+      ],
+      "pliki": {
+        "dodane": [],
+        "zmienione": [],
+        "usuniete": []
+      },
+      "probyPolaczenOutside": 0,
+      "probyPetliZwrotnej": 0
+    },
+    {
+      "id": "init-gitlab",
+      "polecenie": "npx @stonekeep/cli init",
+      "argv": [
+        "init"
+      ],
+      "opis": "Wariant: projekt z plikiem .gitlab-ci.yml.",
+      "kod": 0,
+      "stdout": "Stonekeep: konfiguracja projektu\n\nPrzeskanowane pliki: 2. Pola w schematach: 6, z danymi osobowymi: 3.\nZnalezione kategorie danych osobowych:\n  - adresy i lokalizacja: 1\n  - dane kontaktowe: 1\n  - dane identyfikacyjne: 1\n\nPliki:\n  + stonekeep-datamap.json  (utworzono)\n  + stonekeep.config.json  (utworzono)\n  + stonekeep.ropa.yaml  (utworzono)\n\nGitLab: dodaj do .gitlab-ci.yml zadanie poniżej (Stonekeep nie zmienia istniejącego pliku):\n\nstonekeep:\n  image: node:20\n  script:\n    - npx --yes @stonekeep/cli check\n\nCo dalej:\n  1. Przejrzyj stonekeep-datamap.json: to lista pól z danymi osobowymi. Błędne wyniki popraw w stonekeep.config.json (\"overrides\") albo komentarzem stonekeep-ignore.\n  2. Uzupełnij stonekeep.ropa.yaml (cele, podstawy prawne, okresy przechowywania), potem: stonekeep ropa -o rejestr.md\n  3. Zatwierdź pliki w repozytorium. Od teraz CI zablokuje PR z nowymi danymi osobowymi bez wpisu w mapie.\n  4. Sprawdź porady dla projektu (z odwołaniami do RODO): stonekeep porady\n  5. Wygeneruj wzory dokumentów (klauzula informacyjna, procedury, pisma): stonekeep dokumenty\n\nKlasyfikacja jest heurystyczna i wymaga przeglądu. Stonekeep pomaga w obowiązkach RODO, ale nie gwarantuje zgodności z prawem.\n",
+      "stderr": "",
+      "ms": 334,
+      "plikiPrzed": [
+        ".gitlab-ci.yml",
+        "migrations/001_start.sql"
+      ],
+      "plikiPo": [
+        ".gitlab-ci.yml",
+        "migrations/001_start.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.ropa.yaml"
+      ],
+      "pliki": {
+        "dodane": [
+          "stonekeep-datamap.json",
+          "stonekeep.config.json",
+          "stonekeep.ropa.yaml"
+        ],
+        "zmienione": [],
+        "usuniete": []
+      },
+      "probyPolaczenOutside": 0,
+      "probyPetliZwrotnej": 0
+    },
+    {
+      "id": "init-bez-ci",
+      "polecenie": "npx @stonekeep/cli init",
+      "argv": [
+        "init"
+      ],
+      "opis": "Wariant: projekt bez folderu .github.",
+      "kod": 0,
+      "stdout": "Stonekeep: konfiguracja projektu\n\nPrzeskanowane pliki: 1. Pola w schematach: 6, z danymi osobowymi: 3.\nZnalezione kategorie danych osobowych:\n  - adresy i lokalizacja: 1\n  - dane kontaktowe: 1\n  - dane identyfikacyjne: 1\n\nPliki:\n  + stonekeep-datamap.json  (utworzono)\n  + stonekeep.config.json  (utworzono)\n  + stonekeep.ropa.yaml  (utworzono)\n\nCI: nie wykryto GitHub ani GitLab. Dodaj workflow później: stonekeep init --ci github\n\nCo dalej:\n  1. Przejrzyj stonekeep-datamap.json: to lista pól z danymi osobowymi. Błędne wyniki popraw w stonekeep.config.json (\"overrides\") albo komentarzem stonekeep-ignore.\n  2. Uzupełnij stonekeep.ropa.yaml (cele, podstawy prawne, okresy przechowywania), potem: stonekeep ropa -o rejestr.md\n  3. Zatwierdź pliki w repozytorium. Od teraz CI zablokuje PR z nowymi danymi osobowymi bez wpisu w mapie.\n  4. Sprawdź porady dla projektu (z odwołaniami do RODO): stonekeep porady\n  5. Wygeneruj wzory dokumentów (klauzula informacyjna, procedury, pisma): stonekeep dokumenty\n\nKlasyfikacja jest heurystyczna i wymaga przeglądu. Stonekeep pomaga w obowiązkach RODO, ale nie gwarantuje zgodności z prawem.\n",
+      "stderr": "",
+      "ms": 1005,
+      "plikiPrzed": [
+        "migrations/001_start.sql"
+      ],
+      "plikiPo": [
+        "migrations/001_start.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.ropa.yaml"
+      ],
+      "pliki": {
+        "dodane": [
+          "stonekeep-datamap.json",
+          "stonekeep.config.json",
+          "stonekeep.ropa.yaml"
+        ],
+        "zmienione": [],
+        "usuniete": []
+      },
+      "probyPolaczenOutside": 0,
+      "probyPetliZwrotnej": 0
+    },
+    {
+      "id": "init",
+      "polecenie": "npx @stonekeep/cli init",
+      "argv": [
+        "init"
+      ],
+      "opis": "Mapa danych, konfiguracja, szablon rejestru, plik CI.",
+      "kod": 0,
+      "stdout": "Stonekeep: konfiguracja projektu\n\nPrzeskanowane pliki: 1. Pola w schematach: 6, z danymi osobowymi: 3.\nZnalezione kategorie danych osobowych:\n  - adresy i lokalizacja: 1\n  - dane kontaktowe: 1\n  - dane identyfikacyjne: 1\n\nPliki:\n  + stonekeep-datamap.json  (utworzono)\n  + stonekeep.config.json  (utworzono)\n  + stonekeep.ropa.yaml  (utworzono)\n  + .github/workflows/stonekeep.yml  (utworzono)\n\nCo dalej:\n  1. Przejrzyj stonekeep-datamap.json: to lista pól z danymi osobowymi. Błędne wyniki popraw w stonekeep.config.json (\"overrides\") albo komentarzem stonekeep-ignore.\n  2. Uzupełnij stonekeep.ropa.yaml (cele, podstawy prawne, okresy przechowywania), potem: stonekeep ropa -o rejestr.md\n  3. Zatwierdź pliki w repozytorium. Od teraz CI zablokuje PR z nowymi danymi osobowymi bez wpisu w mapie.\n  4. Sprawdź porady dla projektu (z odwołaniami do RODO): stonekeep porady\n  5. Wygeneruj wzory dokumentów (klauzula informacyjna, procedury, pisma): stonekeep dokumenty\n\nKlasyfikacja jest heurystyczna i wymaga przeglądu. Stonekeep pomaga w obowiązkach RODO, ale nie gwarantuje zgodności z prawem.\n",
+      "stderr": "",
+      "ms": 713,
+      "plikiPrzed": [
+        ".github/CODEOWNERS",
+        "migrations/001_start.sql"
+      ],
+      "plikiPo": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "migrations/001_start.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.ropa.yaml"
+      ],
+      "pliki": {
+        "dodane": [
+          ".github/workflows/stonekeep.yml",
+          "stonekeep-datamap.json",
+          "stonekeep.config.json",
+          "stonekeep.ropa.yaml"
+        ],
+        "zmienione": [],
+        "usuniete": []
+      },
+      "probyPolaczenOutside": 0,
+      "probyPetliZwrotnej": 0
+    },
+    {
+      "id": "porady-1",
+      "polecenie": "npx @stonekeep/cli porady",
+      "argv": [
+        "porady"
+      ],
+      "opis": "Porady przed uzupełnieniem rejestru.",
+      "kod": 0,
+      "stdout": "Porady RODO (2):\n\n1. [ŚREDNI] Rejestr zawiera nieuzupełnione pola (TODO)\n   Pozycji do uzupełnienia: 10. Rejestr musi wskazywać m.in. cele, kategorie osób i planowane terminy usunięcia danych.\n   -> Uzupełnij wszystkie wartości TODO w stonekeep.ropa.yaml.\n   Podstawa: art. 30 ust. 1 RODO\n\n2. [NISKI] Przygotuj pakiet dokumentów RODO\n   Mała firma też potrzebuje klauzuli informacyjnej, procedury obsługi wniosków i procedury naruszeń. Organ sprawdza, czy umiesz je pokazać.\n   -> Wygeneruj wzory uzupełnione danymi z rejestru: stonekeep dokumenty\n   Podstawa: art. 5 ust. 2 RODO, art. 13 RODO, art. 12 ust. 3 RODO, art. 33 ust. 5 RODO\n\nTeksty: https://eur-lex.europa.eu/legal-content/PL/TXT/?uri=CELEX:32016R0679\n       https://isap.sejm.gov.pl/isap.nsf/DocDetails.xsp?id=WDU20180001000\n",
+      "stderr": "",
+      "ms": 522,
+      "plikiPrzed": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "migrations/001_start.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.ropa.yaml"
+      ],
+      "plikiPo": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "migrations/001_start.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.ropa.yaml"
+      ],
+      "pliki": {
+        "dodane": [],
+        "zmienione": [],
+        "usuniete": []
+      },
+      "probyPolaczenOutside": 0,
+      "probyPetliZwrotnej": 0
+    },
+    {
+      "id": "check-ok-1",
+      "polecenie": "npx @stonekeep/cli check",
+      "argv": [
+        "check"
+      ],
+      "opis": "Kontrola na czystym projekcie.",
+      "kod": 0,
+      "stdout": "OK    Stonekeep check: 3 personal data fields detected, all mapped (1 files scanned)\n",
+      "stderr": "",
+      "ms": 882,
+      "plikiPrzed": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "migrations/001_start.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.ropa.yaml"
+      ],
+      "plikiPo": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "migrations/001_start.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.ropa.yaml"
+      ],
+      "pliki": {
+        "dodane": [],
+        "zmienione": [],
+        "usuniete": []
+      },
+      "probyPolaczenOutside": 0,
+      "probyPetliZwrotnej": 0
+    },
+    {
+      "id": "check-fail",
+      "polecenie": "npx @stonekeep/cli check",
+      "argv": [
+        "check"
+      ],
+      "opis": "Po dodaniu migracji z PESEL.",
+      "kod": 1,
+      "stdout": "FAIL  Stonekeep check: 1 unmapped personal data field\n  government_id  users.pesel  migrations/002_pesel.sql:1  (cee-government-id, 0.97)\n\nTo resolve, either:\n  - run `stonekeep scan` and commit the updated stonekeep-datamap.json (reviewers then see the new PII in the diff), or\n  - add an entry under \"overrides\" in stonekeep.config.json (set \"category\", or \"ignore\": true if it is not personal data).\n",
+      "stderr": "",
+      "ms": 1052,
+      "plikiPrzed": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "migrations/001_start.sql",
+        "migrations/002_pesel.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.ropa.yaml"
+      ],
+      "plikiPo": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "migrations/001_start.sql",
+        "migrations/002_pesel.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.ropa.yaml"
+      ],
+      "pliki": {
+        "dodane": [],
+        "zmienione": [],
+        "usuniete": []
+      },
+      "probyPolaczenOutside": 0,
+      "probyPetliZwrotnej": 0
+    },
+    {
+      "id": "check-fail-github",
+      "polecenie": "npx @stonekeep/cli check --format github",
+      "argv": [
+        "check",
+        "--format",
+        "github"
+      ],
+      "opis": "To, co widzi GitHub Actions.",
+      "kod": 1,
+      "stdout": "::error file=migrations/002_pesel.sql,line=1,title=Stonekeep::Unmapped personal data field \"users.pesel\" (category: government_id, confidence 0.97). Run `stonekeep scan` and commit stonekeep-datamap.json, or add an override in stonekeep.config.json.\nFAIL  Stonekeep check: 1 unmapped personal data field\n  government_id  users.pesel  migrations/002_pesel.sql:1  (cee-government-id, 0.97)\n\nTo resolve, either:\n  - run `stonekeep scan` and commit the updated stonekeep-datamap.json (reviewers then see the new PII in the diff), or\n  - add an entry under \"overrides\" in stonekeep.config.json (set \"category\", or \"ignore\": true if it is not personal data).\n",
+      "stderr": "",
+      "ms": 4740,
+      "plikiPrzed": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "migrations/001_start.sql",
+        "migrations/002_pesel.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.ropa.yaml"
+      ],
+      "plikiPo": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "migrations/001_start.sql",
+        "migrations/002_pesel.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.ropa.yaml"
+      ],
+      "pliki": {
+        "dodane": [],
+        "zmienione": [],
+        "usuniete": []
+      },
+      "probyPolaczenOutside": 0,
+      "probyPetliZwrotnej": 0
+    },
+    {
+      "id": "init-drugi",
+      "polecenie": "npx @stonekeep/cli init",
+      "argv": [
+        "init"
+      ],
+      "opis": "Wariant: init po raz drugi w tym samym projekcie.",
+      "kod": 0,
+      "stdout": "Stonekeep: konfiguracja projektu\n\nPrzeskanowane pliki: 1. Pola w schematach: 6, z danymi osobowymi: 3.\nZnalezione kategorie danych osobowych:\n  - adresy i lokalizacja: 1\n  - dane kontaktowe: 1\n  - dane identyfikacyjne: 1\n\nPliki:\n  = stonekeep-datamap.json  (pominięto, plik już istnieje; odśwież: stonekeep scan)\n  = stonekeep.config.json  (pominięto, plik już istnieje)\n  = stonekeep.ropa.yaml  (pominięto, plik już istnieje)\n  = .github/workflows/stonekeep.yml  (pominięto, plik już istnieje)\n\nCo dalej:\n  1. Przejrzyj stonekeep-datamap.json: to lista pól z danymi osobowymi. Błędne wyniki popraw w stonekeep.config.json (\"overrides\") albo komentarzem stonekeep-ignore.\n  2. Uzupełnij stonekeep.ropa.yaml (cele, podstawy prawne, okresy przechowywania), potem: stonekeep ropa -o rejestr.md\n  3. Zatwierdź pliki w repozytorium. Od teraz CI zablokuje PR z nowymi danymi osobowymi bez wpisu w mapie.\n  4. Sprawdź porady dla projektu (z odwołaniami do RODO): stonekeep porady\n  5. Wygeneruj wzory dokumentów (klauzula informacyjna, procedury, pisma): stonekeep dokumenty\n\nKlasyfikacja jest heurystyczna i wymaga przeglądu. Stonekeep pomaga w obowiązkach RODO, ale nie gwarantuje zgodności z prawem.\n",
+      "stderr": "",
+      "ms": 2206,
+      "plikiPrzed": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "migrations/001_start.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.ropa.yaml"
+      ],
+      "plikiPo": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "migrations/001_start.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.ropa.yaml"
+      ],
+      "pliki": {
+        "dodane": [],
+        "zmienione": [],
+        "usuniete": []
+      },
+      "probyPolaczenOutside": 0,
+      "probyPetliZwrotnej": 0
+    },
+    {
+      "id": "scan-fix",
+      "polecenie": "npx @stonekeep/cli scan",
+      "argv": [
+        "scan"
+      ],
+      "opis": "Wpisuje nowe pole do mapy.",
+      "kod": 0,
+      "stdout": "Stonekeep scan: 2 files, 7 schema fields, 4 personal data fields\n  location       orders.delivery_address  migrations/001_start.sql:9  (postal-address, 0.85)\n  contact        users.email              migrations/001_start.sql:3  (email, 0.95)\n  identity       users.full_name          migrations/001_start.sql:4  (person-name, 0.90)\n  government_id  users.pesel              migrations/002_pesel.sql:1  (cee-government-id, 0.97)\nWrote stonekeep-datamap.json\nNote: classification is heuristic and needs human review. Stonekeep helps you track personal data; it does not guarantee legal compliance.\n",
+      "stderr": "",
+      "ms": 1452,
+      "plikiPrzed": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "migrations/001_start.sql",
+        "migrations/002_pesel.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.ropa.yaml"
+      ],
+      "plikiPo": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "migrations/001_start.sql",
+        "migrations/002_pesel.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.ropa.yaml"
+      ],
+      "pliki": {
+        "dodane": [],
+        "zmienione": [
+          "stonekeep-datamap.json"
+        ],
+        "usuniete": []
+      },
+      "probyPolaczenOutside": 0,
+      "probyPetliZwrotnej": 0
+    },
+    {
+      "id": "check-ok-2",
+      "polecenie": "npx @stonekeep/cli check",
+      "argv": [
+        "check"
+      ],
+      "opis": "Kontrola po wpisie.",
+      "kod": 0,
+      "stdout": "OK    Stonekeep check: 4 personal data fields detected, all mapped (2 files scanned)\n",
+      "stderr": "",
+      "ms": 1368,
+      "plikiPrzed": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "migrations/001_start.sql",
+        "migrations/002_pesel.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.ropa.yaml"
+      ],
+      "plikiPo": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "migrations/001_start.sql",
+        "migrations/002_pesel.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.ropa.yaml"
+      ],
+      "pliki": {
+        "dodane": [],
+        "zmienione": [],
+        "usuniete": []
+      },
+      "probyPolaczenOutside": 0,
+      "probyPetliZwrotnej": 0
+    },
+    {
+      "id": "porady-2",
+      "polecenie": "npx @stonekeep/cli porady",
+      "argv": [
+        "porady"
+      ],
+      "opis": "Porady po wpisie PESEL.",
+      "kod": 0,
+      "stdout": "Porady RODO (3):\n\n1. [ŚREDNI] Rejestr zawiera nieuzupełnione pola (TODO)\n   Pozycji do uzupełnienia: 10. Rejestr musi wskazywać m.in. cele, kategorie osób i planowane terminy usunięcia danych.\n   -> Uzupełnij wszystkie wartości TODO w stonekeep.ropa.yaml.\n   Podstawa: art. 30 ust. 1 RODO\n\n2. [ŚREDNI] Przechowujesz numery identyfikacyjne (PESEL, NIP, dowód)\n   Pola: users.pesel. Numer PESEL jednoznacznie identyfikuje osobę i ułatwia kradzież tożsamości. Zbieraj go tylko wtedy, gdy wymaga tego przepis lub umowa (zasada minimalizacji).\n   -> Sprawdź, czy PESEL jest niezbędny; jeśli tak, szyfruj kolumnę, nie wypisuj jej w logach i maskuj w środowisku testowym (stonekeep mask).\n   Podstawa: art. 5 ust. 1 lit. c RODO, art. 32 RODO, art. 87 RODO\n\n3. [NISKI] Przygotuj pakiet dokumentów RODO\n   Mała firma też potrzebuje klauzuli informacyjnej, procedury obsługi wniosków i procedury naruszeń. Organ sprawdza, czy umiesz je pokazać.\n   -> Wygeneruj wzory uzupełnione danymi z rejestru: stonekeep dokumenty\n   Podstawa: art. 5 ust. 2 RODO, art. 13 RODO, art. 12 ust. 3 RODO, art. 33 ust. 5 RODO\n\nTeksty: https://eur-lex.europa.eu/legal-content/PL/TXT/?uri=CELEX:32016R0679\n       https://isap.sejm.gov.pl/isap.nsf/DocDetails.xsp?id=WDU20180001000\n",
+      "stderr": "",
+      "ms": 997,
+      "plikiPrzed": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "migrations/001_start.sql",
+        "migrations/002_pesel.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.ropa.yaml"
+      ],
+      "plikiPo": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "migrations/001_start.sql",
+        "migrations/002_pesel.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.ropa.yaml"
+      ],
+      "pliki": {
+        "dodane": [],
+        "zmienione": [],
+        "usuniete": []
+      },
+      "probyPolaczenOutside": 0,
+      "probyPetliZwrotnej": 0
+    },
+    {
+      "id": "dokumenty",
+      "polecenie": "npx @stonekeep/cli dokumenty",
+      "argv": [
+        "dokumenty"
+      ],
+      "opis": "Szkice dokumentów po polsku.",
+      "kod": 0,
+      "stdout": "Pakiet dokumentów RODO\n\n  + rodo/README.md  (utworzono)\n  + rodo/klauzula-informacyjna.md  (utworzono)\n  + rodo/procedura-wnioskow.md  (utworzono)\n  + rodo/odpowiedzi/dostep-do-danych.md  (utworzono)\n  + rodo/odpowiedzi/usuniecie-danych.md  (utworzono)\n  + rodo/odpowiedzi/przedluzenie-terminu.md  (utworzono)\n  + rodo/odpowiedzi/odmowa.md  (utworzono)\n  + rodo/procedura-naruszen.md  (utworzono)\n  + rodo/rejestr-naruszen.md  (utworzono)\n  + rodo/upowaznienie-do-przetwarzania.md  (utworzono)\n  + rodo/umowa-powierzenia-checklista.md  (utworzono)\n  + rodo/okresy-przechowywania.md  (utworzono)\n\nPlików: 12 z 12. Pól do uzupełnienia: 65 (oznaczone jako [UZUPEŁNIJ: …]).\nWzory nie stanowią porady prawnej. Dostosuj je do swojej sytuacji.\n",
+      "stderr": "",
+      "ms": 1123,
+      "plikiPrzed": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "migrations/001_start.sql",
+        "migrations/002_pesel.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.ropa.yaml"
+      ],
+      "plikiPo": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "migrations/001_start.sql",
+        "migrations/002_pesel.sql",
+        "rodo/README.md",
+        "rodo/klauzula-informacyjna.md",
+        "rodo/odpowiedzi/dostep-do-danych.md",
+        "rodo/odpowiedzi/odmowa.md",
+        "rodo/odpowiedzi/przedluzenie-terminu.md",
+        "rodo/odpowiedzi/usuniecie-danych.md",
+        "rodo/okresy-przechowywania.md",
+        "rodo/procedura-naruszen.md",
+        "rodo/procedura-wnioskow.md",
+        "rodo/rejestr-naruszen.md",
+        "rodo/umowa-powierzenia-checklista.md",
+        "rodo/upowaznienie-do-przetwarzania.md",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.ropa.yaml"
+      ],
+      "pliki": {
+        "dodane": [
+          "rodo/README.md",
+          "rodo/klauzula-informacyjna.md",
+          "rodo/odpowiedzi/dostep-do-danych.md",
+          "rodo/odpowiedzi/odmowa.md",
+          "rodo/odpowiedzi/przedluzenie-terminu.md",
+          "rodo/odpowiedzi/usuniecie-danych.md",
+          "rodo/okresy-przechowywania.md",
+          "rodo/procedura-naruszen.md",
+          "rodo/procedura-wnioskow.md",
+          "rodo/rejestr-naruszen.md",
+          "rodo/umowa-powierzenia-checklista.md",
+          "rodo/upowaznienie-do-przetwarzania.md"
+        ],
+        "zmienione": [],
+        "usuniete": []
+      },
+      "probyPolaczenOutside": 0,
+      "probyPetliZwrotnej": 0
+    },
+    {
+      "id": "dokumenty-drugi",
+      "polecenie": "npx @stonekeep/cli dokumenty",
+      "argv": [
+        "dokumenty"
+      ],
+      "opis": "Wariant: dokumenty po raz drugi.",
+      "kod": 0,
+      "stdout": "Pakiet dokumentów RODO\n\n  = rodo/README.md  (pominięto, plik już istnieje; nadpisz: --force)\n  = rodo/klauzula-informacyjna.md  (pominięto, plik już istnieje; nadpisz: --force)\n  = rodo/procedura-wnioskow.md  (pominięto, plik już istnieje; nadpisz: --force)\n  = rodo/odpowiedzi/dostep-do-danych.md  (pominięto, plik już istnieje; nadpisz: --force)\n  = rodo/odpowiedzi/usuniecie-danych.md  (pominięto, plik już istnieje; nadpisz: --force)\n  = rodo/odpowiedzi/przedluzenie-terminu.md  (pominięto, plik już istnieje; nadpisz: --force)\n  = rodo/odpowiedzi/odmowa.md  (pominięto, plik już istnieje; nadpisz: --force)\n  = rodo/procedura-naruszen.md  (pominięto, plik już istnieje; nadpisz: --force)\n  = rodo/rejestr-naruszen.md  (pominięto, plik już istnieje; nadpisz: --force)\n  = rodo/upowaznienie-do-przetwarzania.md  (pominięto, plik już istnieje; nadpisz: --force)\n  = rodo/umowa-powierzenia-checklista.md  (pominięto, plik już istnieje; nadpisz: --force)\n  = rodo/okresy-przechowywania.md  (pominięto, plik już istnieje; nadpisz: --force)\n\nPlików: 0 z 12. Pól do uzupełnienia: 65 (oznaczone jako [UZUPEŁNIJ: …]).\nWzory nie stanowią porady prawnej. Dostosuj je do swojej sytuacji.\n",
+      "stderr": "",
+      "ms": 833,
+      "plikiPrzed": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "migrations/001_start.sql",
+        "migrations/002_pesel.sql",
+        "rodo/README.md",
+        "rodo/klauzula-informacyjna.md",
+        "rodo/odpowiedzi/dostep-do-danych.md",
+        "rodo/odpowiedzi/odmowa.md",
+        "rodo/odpowiedzi/przedluzenie-terminu.md",
+        "rodo/odpowiedzi/usuniecie-danych.md",
+        "rodo/okresy-przechowywania.md",
+        "rodo/procedura-naruszen.md",
+        "rodo/procedura-wnioskow.md",
+        "rodo/rejestr-naruszen.md",
+        "rodo/umowa-powierzenia-checklista.md",
+        "rodo/upowaznienie-do-przetwarzania.md",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.ropa.yaml"
+      ],
+      "plikiPo": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "migrations/001_start.sql",
+        "migrations/002_pesel.sql",
+        "rodo/README.md",
+        "rodo/klauzula-informacyjna.md",
+        "rodo/odpowiedzi/dostep-do-danych.md",
+        "rodo/odpowiedzi/odmowa.md",
+        "rodo/odpowiedzi/przedluzenie-terminu.md",
+        "rodo/odpowiedzi/usuniecie-danych.md",
+        "rodo/okresy-przechowywania.md",
+        "rodo/procedura-naruszen.md",
+        "rodo/procedura-wnioskow.md",
+        "rodo/rejestr-naruszen.md",
+        "rodo/umowa-powierzenia-checklista.md",
+        "rodo/upowaznienie-do-przetwarzania.md",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.ropa.yaml"
+      ],
+      "pliki": {
+        "dodane": [],
+        "zmienione": [],
+        "usuniete": []
+      },
+      "probyPolaczenOutside": 0,
+      "probyPetliZwrotnej": 0
+    },
+    {
+      "id": "ropa",
+      "polecenie": "npx @stonekeep/cli ropa -o rejestr-czynnosci.md",
+      "argv": [
+        "ropa",
+        "-o",
+        "rejestr-czynnosci.md"
+      ],
+      "opis": "Rejestr czynności z polami z mapy.",
+      "kod": 0,
+      "stdout": "Wrote rejestr-czynnosci.md: 1 processing activity, 0 open points\n",
+      "stderr": "",
+      "ms": 320,
+      "plikiPrzed": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "migrations/001_start.sql",
+        "migrations/002_pesel.sql",
+        "rodo/README.md",
+        "rodo/klauzula-informacyjna.md",
+        "rodo/odpowiedzi/dostep-do-danych.md",
+        "rodo/odpowiedzi/odmowa.md",
+        "rodo/odpowiedzi/przedluzenie-terminu.md",
+        "rodo/odpowiedzi/usuniecie-danych.md",
+        "rodo/okresy-przechowywania.md",
+        "rodo/procedura-naruszen.md",
+        "rodo/procedura-wnioskow.md",
+        "rodo/rejestr-naruszen.md",
+        "rodo/umowa-powierzenia-checklista.md",
+        "rodo/upowaznienie-do-przetwarzania.md",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.ropa.yaml"
+      ],
+      "plikiPo": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "migrations/001_start.sql",
+        "migrations/002_pesel.sql",
+        "rejestr-czynnosci.md",
+        "rodo/README.md",
+        "rodo/klauzula-informacyjna.md",
+        "rodo/odpowiedzi/dostep-do-danych.md",
+        "rodo/odpowiedzi/odmowa.md",
+        "rodo/odpowiedzi/przedluzenie-terminu.md",
+        "rodo/odpowiedzi/usuniecie-danych.md",
+        "rodo/okresy-przechowywania.md",
+        "rodo/procedura-naruszen.md",
+        "rodo/procedura-wnioskow.md",
+        "rodo/rejestr-naruszen.md",
+        "rodo/umowa-powierzenia-checklista.md",
+        "rodo/upowaznienie-do-przetwarzania.md",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.ropa.yaml"
+      ],
+      "pliki": {
+        "dodane": [
+          "rejestr-czynnosci.md"
+        ],
+        "zmienione": [],
+        "usuniete": []
+      },
+      "probyPolaczenOutside": 0,
+      "probyPetliZwrotnej": 0
+    },
+    {
+      "id": "check-ok-cofnij",
+      "polecenie": "npx @stonekeep/cli check",
+      "argv": [
+        "check"
+      ],
+      "opis": "Wyjście drugie: migracja z PESEL usunięta.",
+      "kod": 0,
+      "stdout": "OK    Stonekeep check: 3 personal data fields detected, all mapped (1 files scanned)\n",
+      "stderr": "",
+      "ms": 546,
+      "plikiPrzed": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "migrations/001_start.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.ropa.yaml"
+      ],
+      "plikiPo": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "migrations/001_start.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.ropa.yaml"
+      ],
+      "pliki": {
+        "dodane": [],
+        "zmienione": [],
+        "usuniete": []
+      },
+      "probyPolaczenOutside": 0,
+      "probyPetliZwrotnej": 0
+    },
+    {
+      "id": "discover",
+      "polecenie": "npx @stonekeep/cli discover",
+      "argv": [
+        "discover"
+      ],
+      "opis": "Tabele, relacje i kolumny z danymi osobowymi.",
+      "kod": 0,
+      "stdout": "Schema \"public\", subject users.id\n  orders  subject-data  PII delivery_address:location\n  users   subject       PII email:contact, full_name:identity, pesel:government_id\n",
+      "stderr": "",
+      "ms": 1727,
+      "plikiPrzed": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "migrations/001_start.sql",
+        "migrations/002_pesel.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.connector.yaml",
+        "stonekeep.ropa.yaml",
+        "z-regula.yaml"
+      ],
+      "plikiPo": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "migrations/001_start.sql",
+        "migrations/002_pesel.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.connector.yaml",
+        "stonekeep.ropa.yaml",
+        "z-regula.yaml"
+      ],
+      "pliki": {
+        "dodane": [],
+        "zmienione": [],
+        "usuniete": []
+      },
+      "probyPolaczenOutside": 0,
+      "probyPetliZwrotnej": 1
+    },
+    {
+      "id": "export",
+      "polecenie": "npx @stonekeep/cli export --subject-env KLIENT --out kopia.zip",
+      "argv": [
+        "export",
+        "--subject-env",
+        "KLIENT",
+        "--out",
+        "kopia.zip"
+      ],
+      "opis": "Kopia danych jednej osoby.",
+      "kod": 0,
+      "stdout": "  users   1 row\n  orders  1 row\nWrote kopia.zip (1740 bytes, sha256 7efe56f0beea675d4d64c40c9442e3c947e91e70c62731b49960033eb3e24e2c)\nThe archive contains the subject's personal data: deliver it securely and delete local copies.\n",
+      "stderr": "",
+      "ms": 2777,
+      "plikiPrzed": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "migrations/001_start.sql",
+        "migrations/002_pesel.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.connector.yaml",
+        "stonekeep.ropa.yaml",
+        "z-regula.yaml"
+      ],
+      "plikiPo": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "kopia.zip",
+        "migrations/001_start.sql",
+        "migrations/002_pesel.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.connector.yaml",
+        "stonekeep.ropa.yaml",
+        "z-regula.yaml"
+      ],
+      "pliki": {
+        "dodane": [
+          "kopia.zip"
+        ],
+        "zmienione": [],
+        "usuniete": []
+      },
+      "probyPolaczenOutside": 0,
+      "probyPetliZwrotnej": 1
+    },
+    {
+      "id": "delete-plan",
+      "polecenie": "npx @stonekeep/cli delete --subject-env KLIENT",
+      "argv": [
+        "delete",
+        "--subject-env",
+        "KLIENT"
+      ],
+      "opis": "Plan usunięcia bez reguły: nic się nie zmienia.",
+      "kod": 0,
+      "stdout": "COMPLETED  delete across 1 connector (236 ms), dry run\n\n[postgres] succeeded (232 ms)\nDelete plan for subject (key not shown):\n  delete     orders  1 row\n  delete     users   1 row\nDRY RUN: nothing was changed. Re-run with --apply to execute.\n\nDRY RUN: nothing was changed. Re-run with --apply to execute.\n",
+      "stderr": "",
+      "ms": 1368,
+      "plikiPrzed": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "kopia.zip",
+        "migrations/001_start.sql",
+        "migrations/002_pesel.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.connector.yaml",
+        "stonekeep.ropa.yaml",
+        "z-regula.yaml"
+      ],
+      "plikiPo": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "kopia.zip",
+        "migrations/001_start.sql",
+        "migrations/002_pesel.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.connector.yaml",
+        "stonekeep.ropa.yaml",
+        "z-regula.yaml"
+      ],
+      "pliki": {
+        "dodane": [],
+        "zmienione": [],
+        "usuniete": []
+      },
+      "probyPolaczenOutside": 0,
+      "probyPetliZwrotnej": 1
+    },
+    {
+      "id": "delete-plan-regula",
+      "polecenie": "npx @stonekeep/cli delete --subject-env KLIENT --connector z-regula.yaml",
+      "argv": [
+        "delete",
+        "--subject-env",
+        "KLIENT",
+        "--connector",
+        "z-regula.yaml"
+      ],
+      "opis": "Plan z regułą, którą zapisał człowiek: zamówienie zostaje.",
+      "kod": 0,
+      "stdout": "COMPLETED  delete across 1 connector (76 ms), dry run\n\n[postgres] succeeded (73 ms)\nDelete plan for subject (key not shown):\n  retain     orders  1 row      [user_id, delivery_address]  (Zamówienie zostaje jako dowód sprzedaży (decyzja właściciela sklepu, przykład))\n  delete     users   1 row\nDRY RUN: nothing was changed. Re-run with --apply to execute.\n\nDRY RUN: nothing was changed. Re-run with --apply to execute.\n",
+      "stderr": "",
+      "ms": 1476,
+      "plikiPrzed": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "kopia.zip",
+        "migrations/001_start.sql",
+        "migrations/002_pesel.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.connector.yaml",
+        "stonekeep.ropa.yaml",
+        "z-regula.yaml"
+      ],
+      "plikiPo": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "kopia.zip",
+        "migrations/001_start.sql",
+        "migrations/002_pesel.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.connector.yaml",
+        "stonekeep.ropa.yaml",
+        "z-regula.yaml"
+      ],
+      "pliki": {
+        "dodane": [],
+        "zmienione": [],
+        "usuniete": []
+      },
+      "probyPolaczenOutside": 0,
+      "probyPetliZwrotnej": 1
+    },
+    {
+      "id": "delete-apply",
+      "polecenie": "npx @stonekeep/cli delete --subject-env KLIENT --connector z-regula.yaml --apply",
+      "argv": [
+        "delete",
+        "--subject-env",
+        "KLIENT",
+        "--connector",
+        "z-regula.yaml",
+        "--apply"
+      ],
+      "opis": "Usunięcie z flagą --apply i regułą.",
+      "kod": 0,
+      "stdout": "COMPLETED  delete across 1 connector (127 ms)\n\n[postgres] succeeded (124 ms)\nDelete plan for subject (key not shown):\n  retain     orders  1 row      [user_id, delivery_address]  (Zamówienie zostaje jako dowód sprzedaży (decyzja właściciela sklepu, przykład))\n  delete     users   1 row\nDone: 2 rows affected in one transaction.\n\n",
+      "stderr": "",
+      "ms": 1897,
+      "plikiPrzed": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "kopia.zip",
+        "migrations/001_start.sql",
+        "migrations/002_pesel.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.connector.yaml",
+        "stonekeep.ropa.yaml",
+        "z-regula.yaml"
+      ],
+      "plikiPo": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "kopia.zip",
+        "migrations/001_start.sql",
+        "migrations/002_pesel.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.connector.yaml",
+        "stonekeep.ropa.yaml",
+        "z-regula.yaml"
+      ],
+      "pliki": {
+        "dodane": [],
+        "zmienione": [],
+        "usuniete": []
+      },
+      "probyPolaczenOutside": 0,
+      "probyPetliZwrotnej": 1
+    },
+    {
+      "id": "breach",
+      "polecenie": "npx @stonekeep/cli breach --tables users --discovered 2026-12-16T10:05:00+01:00 --lang pl -o zgloszenie-uodo.md",
+      "argv": [
+        "breach",
+        "--tables",
+        "users",
+        "--discovered",
+        "2026-12-16T10:05:00+01:00",
+        "--lang",
+        "pl",
+        "-o",
+        "zgloszenie-uodo.md"
+      ],
+      "opis": "Zakres naruszenia i szkic zgłoszenia.",
+      "kod": 0,
+      "stdout": "Wrote zgloszenie-uodo.md: 4160 records, 4160 data subjects, risk high. Notify the supervisory authority by 2026-12-19T09:05:00.000Z.\n",
+      "stderr": "",
+      "ms": 1378,
+      "plikiPrzed": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "kopia.zip",
+        "migrations/001_start.sql",
+        "migrations/002_pesel.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.connector.yaml",
+        "stonekeep.ropa.yaml",
+        "z-regula.yaml"
+      ],
+      "plikiPo": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "kopia.zip",
+        "migrations/001_start.sql",
+        "migrations/002_pesel.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.connector.yaml",
+        "stonekeep.ropa.yaml",
+        "z-regula.yaml",
+        "zgloszenie-uodo.md"
+      ],
+      "pliki": {
+        "dodane": [
+          "zgloszenie-uodo.md"
+        ],
+        "zmienione": [],
+        "usuniete": []
+      },
+      "probyPolaczenOutside": 0,
+      "probyPetliZwrotnej": 1
+    },
+    {
+      "id": "breach-json",
+      "polecenie": "npx @stonekeep/cli breach --tables users --discovered 2026-12-16T10:05:00+01:00 --lang pl --json",
+      "argv": [
+        "breach",
+        "--tables",
+        "users",
+        "--discovered",
+        "2026-12-16T10:05:00+01:00",
+        "--lang",
+        "pl",
+        "--json"
+      ],
+      "opis": "To samo jako JSON.",
+      "kod": 0,
+      "stdout": "{\n  \"subjectTable\": \"users\",\n  \"discoveredAt\": \"2026-12-16T09:05:00.000Z\",\n  \"notifyBy\": \"2026-12-19T09:05:00.000Z\",\n  \"tables\": [\n    {\n      \"table\": \"users\",\n      \"rows\": 4160,\n      \"linked\": true,\n      \"subjects\": 4160,\n      \"columns\": [\n        {\n          \"column\": \"email\",\n          \"category\": \"contact\"\n        },\n        {\n          \"column\": \"full_name\",\n          \"category\": \"identity\"\n        },\n        {\n          \"column\": \"pesel\",\n          \"category\": \"government_id\"\n        }\n      ]\n    }\n  ],\n  \"records\": 4160,\n  \"subjects\": {\n    \"linked\": 4160,\n    \"unlinkedRows\": 0,\n    \"min\": 4160,\n    \"max\": 4160\n  },\n  \"categories\": [\n    {\n      \"category\": \"contact\",\n      \"columns\": [\n        \"users.email\"\n      ]\n    },\n    {\n      \"category\": \"government_id\",\n      \"columns\": [\n        \"users.pesel\"\n      ]\n    },\n    {\n      \"category\": \"identity\",\n      \"columns\": [\n        \"users.full_name\"\n      ]\n    }\n  ],\n  \"risk\": \"high\",\n  \"highRiskCategories\": [\n    \"government_id\"\n  ]\n}\n",
+      "stderr": "",
+      "ms": 1988,
+      "plikiPrzed": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "kopia.zip",
+        "migrations/001_start.sql",
+        "migrations/002_pesel.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.connector.yaml",
+        "stonekeep.ropa.yaml",
+        "z-regula.yaml",
+        "zgloszenie-uodo.md"
+      ],
+      "plikiPo": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "kopia.zip",
+        "migrations/001_start.sql",
+        "migrations/002_pesel.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.connector.yaml",
+        "stonekeep.ropa.yaml",
+        "z-regula.yaml",
+        "zgloszenie-uodo.md"
+      ],
+      "pliki": {
+        "dodane": [],
+        "zmienione": [],
+        "usuniete": []
+      },
+      "probyPolaczenOutside": 0,
+      "probyPetliZwrotnej": 1
+    },
+    {
+      "id": "breach-json-bez-pesel",
+      "polecenie": "npx @stonekeep/cli breach --tables users --discovered 2026-12-16T10:05:00+01:00 --lang pl --json",
+      "argv": [
+        "breach",
+        "--tables",
+        "users",
+        "--discovered",
+        "2026-12-16T10:05:00+01:00",
+        "--lang",
+        "pl",
+        "--json"
+      ],
+      "opis": "To samo, gdy w tabeli nie ma PESEL.",
+      "kod": 0,
+      "stdout": "{\n  \"subjectTable\": \"users\",\n  \"discoveredAt\": \"2026-12-16T09:05:00.000Z\",\n  \"notifyBy\": \"2026-12-19T09:05:00.000Z\",\n  \"tables\": [\n    {\n      \"table\": \"users\",\n      \"rows\": 4160,\n      \"linked\": true,\n      \"subjects\": 4160,\n      \"columns\": [\n        {\n          \"column\": \"email\",\n          \"category\": \"contact\"\n        },\n        {\n          \"column\": \"full_name\",\n          \"category\": \"identity\"\n        }\n      ]\n    }\n  ],\n  \"records\": 4160,\n  \"subjects\": {\n    \"linked\": 4160,\n    \"unlinkedRows\": 0,\n    \"min\": 4160,\n    \"max\": 4160\n  },\n  \"categories\": [\n    {\n      \"category\": \"contact\",\n      \"columns\": [\n        \"users.email\"\n      ]\n    },\n    {\n      \"category\": \"identity\",\n      \"columns\": [\n        \"users.full_name\"\n      ]\n    }\n  ],\n  \"risk\": \"elevated\",\n  \"highRiskCategories\": []\n}\n",
+      "stderr": "",
+      "ms": 1300,
+      "plikiPrzed": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "migrations/001_start.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.connector.yaml",
+        "stonekeep.ropa.yaml"
+      ],
+      "plikiPo": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "migrations/001_start.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.connector.yaml",
+        "stonekeep.ropa.yaml"
+      ],
+      "pliki": {
+        "dodane": [],
+        "zmienione": [],
+        "usuniete": []
+      },
+      "probyPolaczenOutside": 0,
+      "probyPetliZwrotnej": 1
+    },
+    {
+      "id": "check-neutralna-nazwa",
+      "polecenie": "npx @stonekeep/cli check",
+      "argv": [
+        "check"
+      ],
+      "opis": "Pole z neutralną nazwą \"uwagi\".",
+      "kod": 0,
+      "stdout": "OK    Stonekeep check: 3 personal data fields detected, all mapped (2 files scanned)\n",
+      "stderr": "",
+      "ms": 757,
+      "plikiPrzed": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "migrations/001_start.sql",
+        "migrations/002_uwagi.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.ropa.yaml"
+      ],
+      "plikiPo": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "migrations/001_start.sql",
+        "migrations/002_uwagi.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.ropa.yaml"
+      ],
+      "pliki": {
+        "dodane": [],
+        "zmienione": [],
+        "usuniete": []
+      },
+      "probyPolaczenOutside": 0,
+      "probyPetliZwrotnej": 0
+    },
+    {
+      "id": "delete-mysql",
+      "polecenie": "npx @stonekeep/cli delete --subject 1",
+      "argv": [
+        "delete",
+        "--subject",
+        "1"
+      ],
+      "opis": "Konfiguracja z inną bazą niż PostgreSQL.",
+      "kod": 2,
+      "stdout": "",
+      "stderr": "error: Invalid connector config C:\\Temp\\sk-nagranie-Sv3BvZ\\mysql\\stonekeep.connector.yaml:\n  - connector: Invalid literal value, expected \"postgres\"\n",
+      "ms": 709,
+      "plikiPrzed": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "kopia.zip",
+        "migrations/001_start.sql",
+        "migrations/002_pesel.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.connector.yaml",
+        "stonekeep.ropa.yaml",
+        "z-regula.yaml"
+      ],
+      "plikiPo": [
+        ".github/CODEOWNERS",
+        ".github/workflows/stonekeep.yml",
+        "kopia.zip",
+        "migrations/001_start.sql",
+        "migrations/002_pesel.sql",
+        "stonekeep-datamap.json",
+        "stonekeep.config.json",
+        "stonekeep.connector.yaml",
+        "stonekeep.ropa.yaml",
+        "z-regula.yaml"
+      ],
+      "pliki": {
+        "dodane": [],
+        "zmienione": [],
+        "usuniete": []
+      },
+      "probyPolaczenOutside": 0,
+      "probyPetliZwrotnej": 0
+    }
+  ]
+}

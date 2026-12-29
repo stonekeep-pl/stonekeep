@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping">
+    <entity name="App\Entity\Order\Reklamacja" table="app_reklamacja">
+        <field name="opis" type="text">
+            <options>
+                <option name="comment"><![CDATA[opis wady; bywa w nim stan zdrowia klienta (alergia, uraz)]]></option>
+            </options>
+        </field>
+        <field name="numerRachunkuDoZwrotu" column="rachunek_zwrotu" type="string" length="26" nullable="true"/>
+        <field name="telefonKontaktowy" type="string" length="20" nullable="true"/>
+        <many-to-one field="klient" target-entity="App\Entity\Customer\Klient">
+            <join-column name="customer_id" referenced-column-name="id" nullable="false" on-delete="CASCADE"/>
+        </many-to-one>
+        <indexes>
+            <index name="idx_telefon" columns="telefon_kontaktowy"/>
+        </indexes>
+    </entity>
+</doctrine-mapping>

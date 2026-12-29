@@ -1,8 +1,9 @@
 {
   "name": "@stonekeep/mcp",
-  "version": "0.9.0",
-  "description": "Stonekeep MCP server: scan, plan and dry-run tools for AI coding agents (no destructive tools).",
+  "version": "0.10.0",
+  "description": "MCP server for coding agents: find personal data fields in a codebase and preview a deletion. Read-only tools.",
   "license": "Apache-2.0",
+  "mcpName": "io.github.stonekeep-pl/stonekeep",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -15,30 +16,44 @@
       "import": "./dist/index.js"
     }
   },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/stonekeep-pl/stonekeep.git",
+    "directory": "packages/mcp"
+  },
+  "homepage": "https://stonekeep.pl/",
+  "bugs": "https://github.com/stonekeep-pl/stonekeep/issues",
   "files": [
     "bin",
-    "dist"
+    "dist",
+    "!dist/**/*.map"
   ],
   "engines": {
-    "node": ">=20"
+    "node": "^20.19.0 || ^22.13.0 || >=24.0.0"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
+    "@faker-js/faker": "10.6.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@stonekeep/ai": "workspace:*",
     "@stonekeep/connectors": "workspace:*",
     "@stonekeep/core": "workspace:*",
-    "@modelcontextprotocol/sdk": "^1.32.2",
-    "yaml": "^2.9.1",
-    "zod": "^3.25.76"
+    "pg": "8.23.1",
+    "yaml": "2.9.1",
+    "zod": "3.25.76"
   },
   "keywords": [
+    "mcp",
+    "mcp-server",
+    "modelcontextprotocol",
     "gdpr",
     "rodo",
+    "pii",
+    "personal-data",
     "privacy",
-    "compliance",
-    "poland"
+    "postgresql"
   ],
   "publishConfig": {
     "access": "public"

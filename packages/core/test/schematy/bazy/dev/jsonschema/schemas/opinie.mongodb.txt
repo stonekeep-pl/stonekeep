@@ -1,0 +1,11 @@
+use('sklep');
+db.createCollection('opinie', { validator: { $jsonSchema: {
+  bsonType: 'object',
+  properties: {
+    autor: { bsonType: 'string' },
+    emailAutora: { bsonType: 'string' },
+    tresc: { bsonType: 'string' },
+    ocena: { bsonType: 'int', minimum: 1, maximum: 5 },
+  },
+} } });
+db.createCollection(nazwaZeZmiennej, { validator: { $jsonSchema: { bsonType: 'object', properties: { a: { bsonType: 'string' } } } } });

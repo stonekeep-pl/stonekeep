@@ -164,6 +164,8 @@ export class Customer extends Person {
     expect(names(fields)).toEqual([
       'Address.street',
       'Customer.address',
+      // the table of an entity also has the columns of its base class
+      'Customer.email',
       'Customer.phone',
       'Person.email',
     ]);
@@ -434,7 +436,7 @@ describe('parsers never throw and never loop on arbitrary input', () => {
       records: 0,
       subjects: { linked: 0, unlinkedRows: 0, min: 0, max: 0 },
       categories: [],
-      risk: 'low',
+      risk: 'unknown',
       highRiskCategories: [],
     } as unknown as BreachImpact;
     const md = renderBreachMarkdown(impact, { dpo: { name: 'a\\|b', contact: 'c|d' } });

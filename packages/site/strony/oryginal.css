@@ -1,0 +1,83 @@
+/* The document as it left the program, on a white sheet; beside it what it is and how to go on. */
+.dokument {
+  min-width: 0;
+}
+/* shown larger than it is set (--s), so that its small type can be read; its own grey margin on the screen is cut off (--c, --g) */
+.arkusz {
+  --s: var(--s2);
+  --hh2: var(--h, var(--h3));
+  position: relative;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid var(--linia);
+  width: min(100%, calc(688px * var(--s)));
+  height: calc((var(--hh2) * 1px - 2 * var(--g)) * var(--s));
+}
+.arkusz iframe {
+  position: absolute;
+  left: calc(-1 * var(--c) * var(--s));
+  top: calc(-1 * var(--g) * var(--s));
+  width: calc(100% / var(--s) + 2 * var(--c));
+  height: calc(var(--hh2) * 1px);
+  border: 0;
+  transform: scale(var(--s));
+  transform-origin: 0 0;
+}
+@media (min-width: 40em) {
+  .arkusz {
+    --s: var(--s1);
+    --hh2: var(--h, var(--h2));
+  }
+}
+@media (min-width: 95em) {
+  .arkusz {
+    --hh2: var(--h, var(--h1));
+  }
+}
+#druk {
+  display: none;
+}
+@page {
+  size: A4;
+  margin: 16mm 12mm 12mm;
+  @top-right {
+    content: 'SYMULACJA, nie dokument wykonania';
+    font: 700 9.5pt sans-serif;
+    border-bottom: 3pt double #161616;
+    vertical-align: bottom;
+    padding-bottom: 1.6mm;
+  }
+  @bottom-right {
+    content: 'Strona ' counter(page) ' z ' counter(pages);
+    font: 9.5pt sans-serif;
+  }
+}
+@media print {
+  #druk {
+    display: block;
+    color: #111;
+  }
+  .arkusz.na-papierze,
+  .gora,
+  .dol,
+  main > .zdanie {
+    display: none !important;
+  }
+  .czesc {
+    padding: 0;
+    clip-path: none;
+  }
+  .arkusz {
+    width: 186mm;
+    height: calc(var(--h4) * 1px);
+    overflow: visible;
+    margin: 0;
+    border: 0;
+  }
+  .arkusz iframe {
+    position: static;
+    transform: none;
+    width: 186mm;
+    height: calc(var(--h4) * 1px);
+  }
+}

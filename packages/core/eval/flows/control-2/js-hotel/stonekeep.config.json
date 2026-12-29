@@ -1,0 +1,7 @@
+{
+  "flows": {
+    "targets": {
+      "MAIL_URL": { "name": "poczta-hotelowa", "kind": "external_service" }
+    }
+  }
+}

@@ -1,0 +1,44 @@
+# PRZYKŁAD (dane wymyślone): rejestr czynności Sklepu medycznego Rumianek.
+version: 1
+language: pl
+controller:
+  name: Sklep medyczny Rumianek sp. z o.o. (przykład)
+  address: ul. Zielna 7, 00-000 Miasto (przykład)
+  contact: kontakt@rumianek.example
+  # która rola decyduje w imieniu administratora (stonekeep dpia decyduje)
+  decisionRole: właściciel sklepu
+dpo:
+  name: Inspektor ochrony danych (przykład)
+  contact: iod@rumianek.example
+securityMeasures:
+  - Szyfrowanie bazy danych i kopii zapasowych
+  - Dostęp do panelu sklepu po zalogowaniu dwuetapowym
+activities:
+  - id: zamowienia
+    name: Realizacja zamówień
+    purposes: [realizacja zamówienia i dostawa]
+    legalBasis: [contract]
+    dataSubjects: [klienci]
+    entities: [klienci, zamowienia]
+    recipients: [Firma kurierska, Operator płatności]
+    retention: 5 lat od końca roku, w którym złożono zamówienie (przykład)
+  - id: zlecenia-nfz
+    name: Realizacja zleceń na wyroby medyczne z refundacją
+    purposes: [realizacja zlecenia na wyrób medyczny i rozliczenie refundacji z NFZ]
+    legalBasis: [legal_obligation]
+    specialCategoryConditions: [health_care]
+    dataSubjects: [pacjenci, osoby odbierające wyrób w imieniu pacjenta]
+    entities: [zlecenia_nfz]
+    recipients:
+      - Narodowy Fundusz Zdrowia
+      - Dostawca hostingu (podmiot przetwarzający, przykład)
+      - Dostawca platformy sklepu (podmiot przetwarzający, przykład)
+    retention: 5 lat od końca roku, w którym zrealizowano zlecenie (przykład)
+  - id: newsletter
+    name: Newsletter
+    purposes: [wysyłka newslettera]
+    legalBasis: [consent]
+    dataSubjects: [subskrybenci]
+    entities: [newsletter]
+    recipients: []
+    retention: do wycofania zgody (przykład)

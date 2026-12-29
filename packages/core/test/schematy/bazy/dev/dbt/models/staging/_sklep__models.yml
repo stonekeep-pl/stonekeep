@@ -1,0 +1,29 @@
+version: 2
+
+models:
+  - name: stg_sklep__klienci
+    description: klienci
+    columns:
+      - name: klient_id
+        description: klucz główny
+        tests: [unique, not_null]
+      - name: imie
+      - name: nazwisko
+      - name: email_hash
+        data_type: varchar
+      - name: telefon
+        meta:
+          pii: true
+      - name: data_urodzenia
+        data_type: date
+  - name: stg_sklep__zamowienia
+    columns:
+      - name: zamowienie_id
+      - name: klient_id
+      - name: ulica
+      - name: miasto
+      - name: kod_pocztowy
+      - name: kwota_brutto
+        data_type: numeric(10,2)
+  - name: stg_sklep__bez_kolumn
+    description: model bez listy kolumn

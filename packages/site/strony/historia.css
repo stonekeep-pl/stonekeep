@@ -1,0 +1,130 @@
+/* Seven steps of one case: what happened on the left, the command that really ran and its answer on the right. */
+.skroty {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1.2rem;
+}
+.gdzie b {
+  letter-spacing: 0.02em;
+}
+.os {
+  list-style: none;
+  margin: 0.8rem 0 0;
+  padding: 0;
+  border-top: 1px solid var(--pole);
+}
+.krok {
+  display: grid;
+  grid-template-columns: 1.6rem minmax(0, 1fr);
+  padding: 1.3rem 0 1.4rem;
+  border-bottom: 1px solid var(--linia);
+  scroll-margin-top: 1rem;
+}
+.nr {
+  color: var(--tusz-2);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+}
+.tresc {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 0.6rem 2.5rem;
+  align-content: start;
+}
+.tresc > * {
+  grid-column: 1;
+}
+.tresc h3 {
+  font-size: var(--podtytul);
+}
+.tresc .wiersz {
+  grid-column: 2;
+  grid-row: 1 / span 4;
+}
+.et {
+  color: var(--tusz-2);
+}
+.wyn .et {
+  color: var(--tusz);
+  font-weight: 600;
+}
+.wiersz .et,
+.pyt .et {
+  display: block;
+  font-size: 0.875rem;
+}
+.cmd {
+  background: var(--tlo);
+  border: 1px solid var(--linia);
+  padding: 0.6rem 0.8rem;
+  margin: 0.2rem 0 0.8rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cmd code {
+  font-size: inherit;
+}
+.ex {
+  display: flex;
+  gap: 0.7rem;
+  align-items: baseline;
+}
+.kod {
+  font-family: var(--mono);
+  font-weight: 600;
+}
+.pyt {
+  border-left: 4px solid var(--czeka);
+  padding-left: 0.8rem;
+  font-weight: 600;
+}
+.pyt .et {
+  font-weight: 400;
+}
+.obok table code {
+  overflow-wrap: anywhere;
+}
+.obok table th {
+  width: 14rem;
+}
+.kto {
+  display: block;
+  color: var(--tusz-2);
+  font-size: 0.9375rem;
+}
+.obok > .spis,
+.obok > .spis + * {
+  margin-top: 1rem;
+}
+.koniec span {
+  display: block;
+  max-width: var(--miara);
+}
+.koniec {
+  display: block;
+  padding-block: 1.5rem;
+}
+@media (max-width: 68rem) {
+  .tresc {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tresc .wiersz {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+@media (max-width: 47.5rem) {
+  .skroty a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
+  .obok table th {
+    width: 40%;
+  }
+}
+@media print {
+  .krok {
+    break-inside: avoid;
+  }
+}

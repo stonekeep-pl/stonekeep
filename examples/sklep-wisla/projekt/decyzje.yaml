@@ -1,0 +1,6 @@
+# Decyzje do `stonekeep request-status --decisions`. Dane wymyślone.
+# Podstawy retencji są w stonekeep.connector.yaml (retentionApprovals).
+# Potwierdzenie kroku P24 wymaga identyfikatora raportu, więc powstaje dopiero po jego wygenerowaniu.
+version: 1
+retentionApprovals: []
+confirmations: []

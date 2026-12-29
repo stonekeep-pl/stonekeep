@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >
-  Stonekeep demo form: a Lambda function URL that receives the site's demo form as JSON and e-mails it
-  to the owner through Amazon SES. Nothing is stored; the request body is never logged.
+  Stonekeep site forms: a Lambda function URL that receives the demo form and the feedback form
+  (kind "opinia") as JSON and e-mails them to the owner through Amazon SES. Nothing is stored; the request body is never logged.
 
 Parameters:
   ToEmail:
@@ -73,7 +73,8 @@ Resources:
           const { SESv2Client, SendEmailCommand } = require('@aws-sdk/client-sesv2');
           const ses = new SESv2Client({});
           const LIMITS = { name: 120, email: 200, company: 160, size: 40, message: 3000, source: 300 };
-          const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+          const FEEDBACK = { name: 120, email: 200, tried: 300, env: 200, worked: 2500, missing: 2500, source: 300 };
+          const EMAIL =/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
           const res = (statusCode, body) => ({ statusCode, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
           const clean = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim().slice(0, max);
           exports.handler = async (event) => {
@@ -88,14 +89,43 @@ Resources:
             let d;
             try { d = JSON.parse(raw); } catch { return res(400, { error: 'json' }); }
             if (d.website) return res(200, { ok: true });
+            if (d.kind === 'opinia') {
+              const g = {};
+              for (const [k, max] of Object.entries(FEEDBACK)) g[k] = clean(d[k], max);
+              const rating = Number(d.rating);
+              if (!Number.isInteger(rating) || rating < 1 || rating > 5) return res(400, { error: 'fields' });
+              if (!g.worked && !g.missing) return res(400, { error: 'fields' });
+              if (g.email && !EMAIL.test(g.email)) return res(400, { error: 'fields' });
+              if (g.email && d.reply !== true) return res(400, { error: 'consent' });
+              const who = g.name || g.email ? `${g.name || '-'}${g.email ? ` <${g.email}>` : ''}` : 'anonimowo';
+              const body = [
+                `Ocena: ${rating}/5`, `Testowano: ${g.tried || '-'}`, `\u015arodowisko: ${g.env || '-'}`, '',
+                'Co dzia\u0142a dobrze:', g.worked || '-', '', 'Czego zabrak\u0142o lub co by\u0142o niejasne:', g.missing || '-', '',
+                `Od: ${who}`, g.email ? 'Zgoda na odpowied\u017a (art. 6 ust. 1 lit. a RODO) zaznaczona w formularzu.' : null,
+                `Strona: ${g.source || '-'}`,
+              ].filter((x) => x !== null).join('\n');
+              await ses.send(new SendEmailCommand({
+                FromEmailAddress: `Stonekeep formularz <${process.env.TO_EMAIL}>`,
+                Destination: { ToAddresses: [process.env.TO_EMAIL] },
+                ...(g.email ? { ReplyToAddresses: [g.email] } : {}),
+                Content: { Simple: {
+                  Subject: { Data: `Opinia Stonekeep: ${rating}/5${g.name ? ` (${g.name})` : ''}`.slice(0, 180), Charset: 'UTF-8' },
+                  Body: { Text: { Data: body, Charset: 'UTF-8' } },
+                } },
+              }));
+              console.log('feedback sent');
+              return res(200, { ok: true });
+            }
             const f = {};
             for (const [k, max] of Object.entries(LIMITS)) f[k] = clean(d[k], max);
             if (!f.name || !EMAIL.test(f.email)) return res(400, { error: 'fields' });
             const text = [
               `Imi\u0119 i nazwisko: ${f.name}`, `E-mail: ${f.email}`, f.company ? `Firma: ${f.company}` : null,
               `Zesp\u00f3\u0142: ${f.size || '-'}`, '', f.message || '(brak wiadomo\u015bci)', '', `Strona: ${f.source || '-'}`,
-              '', 'Zgoda na kontakt (art. 6 ust. 1 lit. a RODO) zaznaczona w formularzu.',
-              'Usu\u0144 t\u0119 wiadomo\u015b\u0107 po zako\u0144czeniu kontaktu (polityka prywatno\u015bci).',
+              '', f.company === 'opinia'
+                ? 'Podstawa: zgoda na odpowied\u017a, je\u015bli osoba poda\u0142a sw\u00f3j adres (art. 6 ust. 1 lit. a RODO).'
+                : 'Podstawa: pro\u015bba o rozmow\u0119 (art. 6 ust. 1 lit. b albo f RODO).',
+              'Usu\u0144 t\u0119 wiadomo\u015b\u0107 najp\u00f3\u017aniej 12 miesi\u0119cy po ostatniej (polityka prywatno\u015bci).',
             ].filter((x) => x !== null).join('\n');
             await ses.send(new SendEmailCommand({
               FromEmailAddress: `Stonekeep formularz <${process.env.TO_EMAIL}>`,

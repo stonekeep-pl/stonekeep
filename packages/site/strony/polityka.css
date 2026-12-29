@@ -1,0 +1,31 @@
+/* One point, one row: its name on the left of the text, so that a person finds the one she came for. */
+.punkty > section {
+  display: grid;
+  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+  gap: 0.6rem 2.5rem;
+  padding: 1.4rem 0 1.6rem;
+  border-top: 1px solid var(--linia);
+}
+.punkty h2 {
+  font-size: var(--podtytul);
+  line-height: 1.4;
+  letter-spacing: 0;
+}
+.punkty div > * {
+  max-width: var(--miara);
+}
+.punkty div > * + * {
+  margin-top: 0.8rem;
+}
+.punkty ul {
+  margin-block: 0;
+  padding-left: 1.1rem;
+}
+.punkty strong {
+  font-weight: 600;
+}
+@media (max-width: 47.5rem) {
+  .punkty > section {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

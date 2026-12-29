@@ -1,0 +1,374 @@
+/* The first block: one screen in the flow of the page. The numbers of the picture are those of blok1-dane.js. */
+:root {
+  /* the light falls through at 47 % of the width: the gap between „trafiają” and „dane?” stands there in every wide window */
+  --b1-wers: min(7.64vw, 15.28svh);
+  --b1-os: max(5.6vw, calc(47vw - 82.8svh));
+  --b1-podloga: 76.5svh;
+}
+.blok1 {
+  position: relative;
+  z-index: 0;
+  height: 100svh;
+  min-height: 26rem;
+  margin-top: calc(-1 * var(--hh));
+  overflow: hidden;
+  background: var(--kosc);
+}
+/* the floor runs out into the tone of the page below: no edge between the picture and the next sentence */
+.blok1::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset: auto 0 0;
+  height: 6.5svh;
+  background: linear-gradient(#e5e1d600, #e5e1d6);
+  pointer-events: none;
+}
+.blok1 .scena {
+  position: absolute;
+  inset: 0;
+}
+.blok1 .kadr,
+.blok1 .plotno {
+  object-position: 47% 76.5%;
+}
+/* near 4:3 the headline is a little smaller, so that its question mark keeps its distance from the stone (blok1-dane.js, szeroka) */
+@media (min-width: 64em) and (max-aspect-ratio: 43/30) {
+  :root {
+    --b1-wers: min(7.36vw, 15.28svh);
+  }
+}
+/* the open stone is the picture of the page; the whole one lies over it only while the event is still to come */
+.kadr-caly {
+  display: none;
+}
+html[data-pekniecie] .kadr-caly {
+  display: block;
+}
+html[data-pekniecie='bylo'] .kadr-caly {
+  display: none;
+}
+/* the copies of the open still that play the event where no canvas does (blok1.js, zapas) */
+.blok1 .kadr-zapas {
+  pointer-events: none;
+}
+.blok1 .kadr-mrok {
+  position: absolute;
+  background: #0c0d0f;
+}
+.blok1 .plotno {
+  z-index: 1;
+  display: block;
+  opacity: 0;
+  /* not only transparent: a canvas that waits is no layer at all, so the browser does not draw the letters over it anew */
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.3s,
+    visibility 0s 0.3s;
+}
+.blok1[data-render='canvas'] .plotno {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.3s;
+}
+.b1-tekst {
+  position: absolute;
+  z-index: 2;
+  left: var(--b1-os);
+  top: var(--b1-podloga);
+}
+.b1-tekst .wers {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  margin-bottom: calc(0.42svh - 0.153em);
+  font-size: var(--b1-wers);
+  font-weight: 365;
+}
+.b1-tekst .wers .w:last-child {
+  margin-left: 0.272em;
+}
+.b1-tekst .zdanie {
+  width: calc(var(--b1-wers) * 5.1); /* it ends before the light */
+  margin-top: 3.3svh;
+  font-size: max(19px, calc(var(--b1-wers) * 0.1816));
+  line-height: 1.3;
+  text-wrap: balance;
+}
+.b1-tekst .plyta {
+  margin-top: 3svh;
+}
+/* one slab until the stone gives; then its two halves, as the page without script has them. Only where the slab lies far
+   from the stone: on a phone it stands right under it and would be a second event, so there it is in two from the first frame */
+@media (min-width: 64em) {
+  html:is([data-pekniecie='czeka'], [data-pekniecie='rysa']) .blok1 .plyta > *::before {
+    inset: 0;
+    clip-path: none;
+  }
+}
+/* a low wide window: less air between the lines, a lower slab, so that it keeps its distance from the edge of the window */
+@media (min-width: 64em) and (max-height: 50em) {
+  /* the tails of „j” and „ą” hang over the sentence: it keeps a sixth of the headline's size from them */
+  .b1-tekst .zdanie {
+    margin-top: calc(var(--b1-wers) * 0.16);
+  }
+  .b1-tekst .plyta {
+    margin-top: 1.6svh;
+  }
+  .b1-tekst .plyta > * {
+    min-height: 48px;
+  }
+}
+@media (min-width: 64em) and (max-height: 36em) {
+  .b1-tekst .zdanie {
+    width: calc(var(--b1-wers) * 5.25);
+    margin-top: 9px;
+    font-size: 16px;
+    line-height: 1.25;
+  }
+  .b1-tekst .plyta {
+    margin-top: 3px;
+  }
+  .b1-tekst .plyta > * {
+    min-height: 44px;
+  }
+}
+
+/* the second sentence stands on the same floor, in the ordinary flow: one tone from the foot of the stone down to the
+   paper of the report, whose grain begins here, so that no edge marks where one section ends */
+.blok2 {
+  position: relative;
+  padding: clamp(2.6rem, 8.5svh, 6rem) var(--b1-os) clamp(1.6rem, 4.5svh, 3.5rem);
+  background: linear-gradient(#e5e1d6, #e7e3d8);
+}
+.blok2::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url(kadry/dol/ziarno.png) 0 100% / 144px repeat;
+  opacity: 0.5;
+  -webkit-mask-image: linear-gradient(transparent 10%, #000);
+  mask-image: linear-gradient(transparent 10%, #000);
+  pointer-events: none;
+}
+.blok2 .haslo {
+  position: relative;
+  z-index: 1;
+  font-size: var(--haslo);
+  font-weight: 300;
+}
+.blok2 .haslo .w {
+  display: block;
+}
+/* the same words in two weights: what came, and what did not */
+.blok2 .haslo .r {
+  font-weight: 450;
+}
+
+/* the warning about the published 0.9.0: ordinary text where the page says who does what, in the block that
+   already names this version, so that it keeps its place in every layout of that section */
+.uwaga-wersji {
+  display: block;
+  margin-top: 0.75em;
+  padding-left: 0.8em;
+  border-left: 3px solid currentColor;
+  font-weight: 600;
+}
+#zostaje {
+  position: absolute;
+  top: 0;
+}
+
+@media (max-width: 63.99em) {
+  :root {
+    --b1-os: var(--os);
+  }
+  .blok1 .kadr {
+    object-position: 0 0;
+  }
+  .blok1 .plotno {
+    object-position: 50% 50%;
+  }
+  .b1-tekst {
+    left: var(--os);
+    right: var(--os);
+    top: 0;
+    bottom: 0;
+  }
+  .b1-tekst .wers {
+    position: static;
+    margin: 0;
+    font-size: var(--wers);
+    font-weight: 375;
+  }
+  .b1-tekst .wers .w {
+    position: absolute;
+    left: 0;
+    display: block;
+  }
+  .b1-tekst .wers .w:first-child {
+    top: calc(var(--hh) + clamp(2px, (100svh - 640px) * 0.18, 4.6svh));
+  }
+  .b1-tekst .wers .w:last-child {
+    top: calc(var(--podloga) - 3px - 0.847em);
+    margin-left: -0.034em;
+  }
+  .b1-tekst .zdanie,
+  .b1-tekst .plyta {
+    position: absolute;
+    left: 0;
+    right: 0;
+    width: auto;
+    margin: 0;
+  }
+  .b1-tekst .zdanie {
+    bottom: 146px;
+    font-size: var(--opis);
+    line-height: 1.32;
+    text-wrap: pretty;
+  }
+  .b1-tekst .plyta {
+    bottom: 20px;
+  }
+  .blok2 {
+    padding: 3.2rem var(--os) 3rem;
+    background: linear-gradient(#e5e1d6, #e5e1d6 30%, #f5f2ea); /* the report below is chalk on a phone, without a picture */
+  }
+  .blok2::after {
+    content: none;
+  }
+  .blok2 .haslo {
+    font-size: min(var(--haslo), 8.4vw);
+    white-space: normal;
+    text-wrap: balance;
+  }
+}
+/* a phone on its side: text on the left, the wide picture behind it */
+@media (max-width: 63.99em) and (min-width: 35em) and (max-height: 33em) {
+  /* a phone on its side: the block is the window and no higher, so the foot of the stone stands on the floor inside it */
+  .blok1 {
+    min-height: 0;
+  }
+  .blok1 .kadr,
+  .blok1 .plotno {
+    object-position: 47% 76.5%;
+  }
+  /* the picture begins below the menu, so the stone is a little smaller and keeps clear of it; its upper edge runs out into the wall */
+  .blok1 .scena {
+    top: 30px;
+    -webkit-mask-image: linear-gradient(transparent, #000 64px);
+    mask-image: linear-gradient(transparent, #000 64px);
+  }
+  .b1-tekst {
+    right: 60.5%; /* the slab ends well before the light */
+    top: var(--hh);
+    bottom: 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 12px;
+  }
+  .b1-tekst .wers .w,
+  .b1-tekst .wers .w:last-child {
+    position: static;
+    display: inline;
+  }
+  .b1-tekst .wers .w:last-child {
+    margin-left: 0.272em;
+  }
+  .b1-tekst .wers {
+    font-size: min(11svh, 4.6vw); /* it ends before the light */
+  }
+  .b1-tekst .zdanie,
+  .b1-tekst .plyta {
+    position: relative;
+    bottom: auto;
+  }
+}
+/* a low narrow window has no room for the picture: the words alone */
+@media (max-width: 34.99em) and (max-height: 33em) {
+  .blok1 {
+    height: auto;
+    min-height: 0;
+    padding: calc(var(--hh) + 8px) var(--os) 20px;
+    background: #e5e1d6; /* the ground of the sentence below: no step of tone under the slab */
+  }
+  .blok1 .scena {
+    display: none;
+  }
+  .b1-tekst,
+  .b1-tekst .wers .w,
+  .b1-tekst .wers .w:last-child,
+  .b1-tekst .zdanie {
+    position: static;
+  }
+  /* the halves of the slab are placed against it: static would send them over the headline */
+  .b1-tekst .plyta {
+    position: relative;
+    bottom: auto;
+  }
+  .blok1::after {
+    content: none;
+  }
+  .b1-tekst .wers .w {
+    display: inline;
+  }
+  .b1-tekst .wers .w:last-child {
+    margin-left: 0.272em;
+  }
+  .b1-tekst .wers {
+    font-size: min(var(--wers), 10.6vw);
+  }
+  .b1-tekst .zdanie {
+    margin-top: 10px;
+  }
+  .b1-tekst .plyta {
+    margin-top: 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .blok1 .plotno,
+  html .kadr-caly .kadr {
+    transition: none;
+    animation: none;
+  }
+}
+@media print {
+  .blok1 {
+    height: auto;
+    min-height: 0;
+    margin: 0;
+  }
+  .blok1 {
+    overflow: visible;
+  }
+  /* the haze of the floor would lie over the last line of the sentence */
+  .blok1::after {
+    content: none;
+  }
+  .blok1 .scena {
+    display: none;
+  }
+  .b1-tekst,
+  .b1-tekst .wers,
+  .b1-tekst .wers .w,
+  .b1-tekst .wers .w:last-child,
+  .b1-tekst .zdanie {
+    position: static;
+    display: block;
+    width: auto;
+    margin: 0 0 0.4em;
+  }
+  .b1-tekst .wers .w,
+  .b1-tekst .wers .w:last-child {
+    display: inline;
+    margin: 0;
+  }
+  .b1-tekst .wers .w:last-child {
+    margin-left: 0.272em;
+  }
+  .b1-tekst .plyta {
+    display: none;
+  }
+}

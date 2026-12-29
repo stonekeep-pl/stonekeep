@@ -1,0 +1,71 @@
+{
+  "zasada": "Stan formularza to tylko wartości prawda/fałsz: czy pole jest wypełnione. Nigdy treść, długość ani adres.",
+  "czesci": [
+    {
+      "pole": "imie",
+      "czesc": "p-imie",
+      "warunek": "wypelnione"
+    },
+    {
+      "pole": "email",
+      "czesc": "p-email",
+      "warunek": "wypelnione i poprawny format (ta sama walidacja co przy wysyłaniu)"
+    },
+    {
+      "pole": "firma",
+      "czesc": "p-firma",
+      "warunek": "wypelnione"
+    },
+    {
+      "pole": "zespol",
+      "czesc": "p-zespol",
+      "warunek": "zmienione względem domyślnego „Tylko ja”"
+    },
+    {
+      "pole": "zakres",
+      "czesc": "p-zakres-<id>",
+      "warunek": "jedna część na każdy zaznaczony punkt: wnioski, wycieki, dokumenty, rejestr, uslugi, zgody"
+    },
+    {
+      "pole": "wiadomosc",
+      "czesc": "p-wiadomosc",
+      "warunek": "wypelnione"
+    },
+    {
+      "pole": "zgoda",
+      "czesc": "p-zgoda",
+      "warunek": "zaznaczona"
+    }
+  ],
+  "pustaCzesc": "Pusta część nie jest błędem. Błąd walidacji nie zmienia odcisku.",
+  "wyslanie": {
+    "wyzwalaWylacznie": "odpowiedz.ok z demoEndpoint (gałąź „Dziękujemy. Zgłoszenie dotarło.”)",
+    "niewyzwalaja": [
+      "pole-pulapka (honeypot) wypełnione: strona udaje sukces",
+      "otwarcie programu pocztowego (mailto)",
+      "błąd sieci lub odpowiedź inna niż ok",
+      "nieudana walidacja"
+    ],
+    "skutek": "Po potwierdzonym wysłaniu może zagrać krótka finalna scena. Nic z formularza do niej nie trafia."
+  },
+  "podpowiedzi": {
+    "sladDoZakresu": {
+      "etap:wykonaj": "wnioski",
+      "etap:slad": "dokumenty",
+      "sprawa:naruszenie": "wycieki",
+      "zdarzenie:alarm": "wycieki",
+      "zdarzenie:stwierdzone": "wycieki",
+      "zdarzenie:zakres": "wycieki",
+      "zdarzenie:szkic": "wycieki",
+      "zdarzenie:decyzja": "wycieki",
+      "operacja:baza": "uslugi",
+      "sprawa:stripe": "uslugi",
+      "sprawa:payu": "uslugi",
+      "sprawa:przelewy24": "uslugi",
+      "sprawa:mailchimp-auth0": "uslugi",
+      "polecenie:dokumenty": "dokumenty",
+      "polecenie:ropa": "rejestr"
+    },
+    "opis": "Obejrzane sekcje mogą podświetlić pasujący punkt zakresu. Nie zaznaczają go za odwiedzającego i nie są wysyłane."
+  }
+}

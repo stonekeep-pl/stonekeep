@@ -1,0 +1,938 @@
+{
+  "version": 1,
+  "note": "Facts per record. Dates, flags and codes only, no personal values. What is not listed counts as unknown; `linkedDocuments: []` means checked, none. Fictitious.",
+  "records": {
+    "inv-normal": {
+      "recordId": "inv-normal",
+      "group": "invoice",
+      "table": "invoices",
+      "dates": {
+        "invoice_issued": {
+          "state": "known",
+          "date": "2025-03-10"
+        },
+        "invoice_paid": {
+          "state": "known",
+          "date": "2025-04-02"
+        },
+        "refund_paid": {
+          "state": "not_occurred"
+        }
+      },
+      "holds": {
+        "dispute": {
+          "state": "none"
+        },
+        "claim": {
+          "state": "none"
+        },
+        "proceedings": {
+          "state": "none"
+        },
+        "limitation_changed": {
+          "state": "none"
+        },
+        "restriction_requested": {
+          "state": "none"
+        }
+      },
+      "flags": {},
+      "otherCopies": [
+        {
+          "place": "ksef",
+          "exists": "yes"
+        }
+      ],
+      "linkedDocuments": []
+    },
+    "mkt-expired": {
+      "recordId": "mkt-expired",
+      "group": "marketing_profile",
+      "table": "marketing_profiles",
+      "dates": {
+        "last_activity": {
+          "state": "known",
+          "date": "2024-01-10"
+        },
+        "marketing_objection": {
+          "state": "not_occurred"
+        }
+      },
+      "holds": {
+        "dispute": {
+          "state": "none"
+        },
+        "claim": {
+          "state": "none"
+        },
+        "proceedings": {
+          "state": "none"
+        },
+        "limitation_changed": {
+          "state": "none"
+        },
+        "restriction_requested": {
+          "state": "none"
+        }
+      },
+      "flags": {}
+    },
+    "mkt-active": {
+      "recordId": "mkt-active",
+      "group": "marketing_profile",
+      "table": "marketing_profiles",
+      "dates": {
+        "last_activity": {
+          "state": "known",
+          "date": "2026-03-01"
+        },
+        "marketing_objection": {
+          "state": "not_occurred"
+        }
+      },
+      "holds": {
+        "dispute": {
+          "state": "none"
+        },
+        "claim": {
+          "state": "none"
+        },
+        "proceedings": {
+          "state": "none"
+        },
+        "limitation_changed": {
+          "state": "none"
+        },
+        "restriction_requested": {
+          "state": "none"
+        }
+      },
+      "flags": {}
+    },
+    "inv-corr-original": {
+      "recordId": "inv-corr-original",
+      "group": "invoice",
+      "table": "invoices",
+      "dates": {
+        "invoice_issued": {
+          "state": "known",
+          "date": "2018-05-05"
+        },
+        "invoice_paid": {
+          "state": "known",
+          "date": "2018-06-01"
+        },
+        "refund_paid": {
+          "state": "not_occurred"
+        }
+      },
+      "holds": {
+        "dispute": {
+          "state": "none"
+        },
+        "claim": {
+          "state": "none"
+        },
+        "proceedings": {
+          "state": "none"
+        },
+        "limitation_changed": {
+          "state": "none"
+        },
+        "restriction_requested": {
+          "state": "none"
+        }
+      },
+      "flags": {},
+      "linkedDocuments": [
+        {
+          "table": "invoices",
+          "recordId": "inv-corr-doc",
+          "relation": "corrected_by"
+        }
+      ]
+    },
+    "inv-corr-doc": {
+      "recordId": "inv-corr-doc",
+      "group": "invoice",
+      "table": "invoices",
+      "dates": {
+        "invoice_issued": {
+          "state": "known",
+          "date": "2024-09-01"
+        },
+        "invoice_paid": {
+          "state": "known",
+          "date": "2024-09-15"
+        },
+        "refund_paid": {
+          "state": "not_occurred"
+        }
+      },
+      "holds": {
+        "dispute": {
+          "state": "none"
+        },
+        "claim": {
+          "state": "none"
+        },
+        "proceedings": {
+          "state": "none"
+        },
+        "limitation_changed": {
+          "state": "none"
+        },
+        "restriction_requested": {
+          "state": "none"
+        }
+      },
+      "flags": {},
+      "linkedDocuments": [
+        {
+          "table": "invoices",
+          "recordId": "inv-corr-original",
+          "relation": "corrects"
+        }
+      ]
+    },
+    "inv-refund": {
+      "recordId": "inv-refund",
+      "group": "invoice",
+      "table": "invoices",
+      "dates": {
+        "invoice_issued": {
+          "state": "known",
+          "date": "2018-03-01"
+        },
+        "invoice_paid": {
+          "state": "known",
+          "date": "2018-04-01"
+        },
+        "refund_paid": {
+          "state": "known",
+          "date": "2025-02-01"
+        }
+      },
+      "holds": {
+        "dispute": {
+          "state": "none"
+        },
+        "claim": {
+          "state": "none"
+        },
+        "proceedings": {
+          "state": "none"
+        },
+        "limitation_changed": {
+          "state": "none"
+        },
+        "restriction_requested": {
+          "state": "none"
+        }
+      },
+      "flags": {},
+      "linkedDocuments": []
+    },
+    "inv-no-refund": {
+      "recordId": "inv-no-refund",
+      "group": "invoice",
+      "table": "invoices",
+      "dates": {
+        "invoice_issued": {
+          "state": "known",
+          "date": "2018-03-01"
+        },
+        "invoice_paid": {
+          "state": "known",
+          "date": "2018-04-01"
+        },
+        "refund_paid": {
+          "state": "not_occurred"
+        }
+      },
+      "holds": {
+        "dispute": {
+          "state": "none"
+        },
+        "claim": {
+          "state": "none"
+        },
+        "proceedings": {
+          "state": "none"
+        },
+        "limitation_changed": {
+          "state": "none"
+        },
+        "restriction_requested": {
+          "state": "none"
+        }
+      },
+      "flags": {},
+      "linkedDocuments": []
+    },
+    "inv-claim-open": {
+      "recordId": "inv-claim-open",
+      "group": "invoice",
+      "table": "invoices",
+      "dates": {
+        "invoice_issued": {
+          "state": "known",
+          "date": "2015-01-10"
+        },
+        "invoice_paid": {
+          "state": "known",
+          "date": "2015-02-01"
+        },
+        "refund_paid": {
+          "state": "not_occurred"
+        }
+      },
+      "holds": {
+        "dispute": {
+          "state": "none"
+        },
+        "claim": {
+          "state": "open"
+        },
+        "proceedings": {
+          "state": "none"
+        },
+        "limitation_changed": {
+          "state": "none"
+        },
+        "restriction_requested": {
+          "state": "none"
+        }
+      },
+      "flags": {},
+      "linkedDocuments": []
+    },
+    "inv-claim-closed-yesterday": {
+      "recordId": "inv-claim-closed-yesterday",
+      "group": "invoice",
+      "table": "invoices",
+      "dates": {
+        "invoice_issued": {
+          "state": "known",
+          "date": "2015-01-10"
+        },
+        "invoice_paid": {
+          "state": "known",
+          "date": "2015-02-01"
+        },
+        "refund_paid": {
+          "state": "not_occurred"
+        }
+      },
+      "holds": {
+        "dispute": {
+          "state": "none"
+        },
+        "claim": {
+          "state": "closed",
+          "closedOn": "2026-06-14"
+        },
+        "proceedings": {
+          "state": "none"
+        },
+        "limitation_changed": {
+          "state": "none"
+        },
+        "restriction_requested": {
+          "state": "none"
+        }
+      },
+      "flags": {},
+      "linkedDocuments": []
+    },
+    "inv-claim-closed-today": {
+      "recordId": "inv-claim-closed-today",
+      "group": "invoice",
+      "table": "invoices",
+      "dates": {
+        "invoice_issued": {
+          "state": "known",
+          "date": "2015-01-10"
+        },
+        "invoice_paid": {
+          "state": "known",
+          "date": "2015-02-01"
+        },
+        "refund_paid": {
+          "state": "not_occurred"
+        }
+      },
+      "holds": {
+        "dispute": {
+          "state": "none"
+        },
+        "claim": {
+          "state": "closed",
+          "closedOn": "2026-06-15"
+        },
+        "proceedings": {
+          "state": "none"
+        },
+        "limitation_changed": {
+          "state": "none"
+        },
+        "restriction_requested": {
+          "state": "none"
+        }
+      },
+      "flags": {},
+      "linkedDocuments": []
+    },
+    "inv-dispute-unknown": {
+      "recordId": "inv-dispute-unknown",
+      "group": "invoice",
+      "table": "invoices",
+      "dates": {
+        "invoice_issued": {
+          "state": "known",
+          "date": "2015-01-10"
+        },
+        "invoice_paid": {
+          "state": "known",
+          "date": "2015-02-01"
+        },
+        "refund_paid": {
+          "state": "not_occurred"
+        }
+      },
+      "holds": {
+        "dispute": {
+          "state": "unknown"
+        },
+        "claim": {
+          "state": "none"
+        },
+        "proceedings": {
+          "state": "none"
+        },
+        "limitation_changed": {
+          "state": "none"
+        },
+        "restriction_requested": {
+          "state": "none"
+        }
+      },
+      "flags": {},
+      "linkedDocuments": []
+    },
+    "inv-dispute-absent": {
+      "recordId": "inv-dispute-absent",
+      "group": "invoice",
+      "table": "invoices",
+      "dates": {
+        "invoice_issued": {
+          "state": "known",
+          "date": "2015-01-10"
+        },
+        "invoice_paid": {
+          "state": "known",
+          "date": "2015-02-01"
+        },
+        "refund_paid": {
+          "state": "not_occurred"
+        }
+      },
+      "holds": {
+        "claim": {
+          "state": "none"
+        },
+        "proceedings": {
+          "state": "none"
+        },
+        "limitation_changed": {
+          "state": "none"
+        },
+        "restriction_requested": {
+          "state": "none"
+        }
+      },
+      "flags": {},
+      "linkedDocuments": []
+    },
+    "inv-first-expired": {
+      "recordId": "inv-first-expired",
+      "group": "invoice",
+      "table": "invoices",
+      "dates": {
+        "invoice_issued": {
+          "state": "known",
+          "date": "2020-03-01"
+        },
+        "invoice_paid": {
+          "state": "known",
+          "date": "2020-04-01"
+        },
+        "refund_paid": {
+          "state": "not_occurred"
+        }
+      },
+      "holds": {
+        "dispute": {
+          "state": "none"
+        },
+        "claim": {
+          "state": "none"
+        },
+        "proceedings": {
+          "state": "none"
+        },
+        "limitation_changed": {
+          "state": "none"
+        },
+        "restriction_requested": {
+          "state": "none"
+        }
+      },
+      "flags": {},
+      "linkedDocuments": []
+    },
+    "inv-both-expired": {
+      "recordId": "inv-both-expired",
+      "group": "invoice",
+      "table": "invoices",
+      "dates": {
+        "invoice_issued": {
+          "state": "known",
+          "date": "2015-01-10"
+        },
+        "invoice_paid": {
+          "state": "known",
+          "date": "2015-02-01"
+        },
+        "refund_paid": {
+          "state": "not_occurred"
+        }
+      },
+      "holds": {
+        "dispute": {
+          "state": "none"
+        },
+        "claim": {
+          "state": "none"
+        },
+        "proceedings": {
+          "state": "none"
+        },
+        "limitation_changed": {
+          "state": "none"
+        },
+        "restriction_requested": {
+          "state": "none"
+        }
+      },
+      "flags": {},
+      "linkedDocuments": []
+    },
+    "inv-paid-unknown": {
+      "recordId": "inv-paid-unknown",
+      "group": "invoice",
+      "table": "invoices",
+      "dates": {
+        "invoice_issued": {
+          "state": "known",
+          "date": "2015-01-10"
+        },
+        "invoice_paid": {
+          "state": "unknown",
+          "why": "empty"
+        },
+        "refund_paid": {
+          "state": "not_occurred"
+        }
+      },
+      "holds": {
+        "dispute": {
+          "state": "none"
+        },
+        "claim": {
+          "state": "none"
+        },
+        "proceedings": {
+          "state": "none"
+        },
+        "limitation_changed": {
+          "state": "none"
+        },
+        "restriction_requested": {
+          "state": "none"
+        }
+      },
+      "flags": {},
+      "linkedDocuments": []
+    },
+    "inv-paid-garbage": {
+      "recordId": "inv-paid-garbage",
+      "group": "invoice",
+      "table": "invoices",
+      "dates": {
+        "invoice_issued": {
+          "state": "known",
+          "date": "2015-01-10"
+        },
+        "invoice_paid": {
+          "state": "unknown",
+          "why": "not_a_date"
+        },
+        "refund_paid": {
+          "state": "not_occurred"
+        }
+      },
+      "holds": {
+        "dispute": {
+          "state": "none"
+        },
+        "claim": {
+          "state": "none"
+        },
+        "proceedings": {
+          "state": "none"
+        },
+        "limitation_changed": {
+          "state": "none"
+        },
+        "restriction_requested": {
+          "state": "none"
+        }
+      },
+      "flags": {},
+      "linkedDocuments": []
+    },
+    "inv-paid-future": {
+      "recordId": "inv-paid-future",
+      "group": "invoice",
+      "table": "invoices",
+      "dates": {
+        "invoice_issued": {
+          "state": "known",
+          "date": "2026-05-01"
+        },
+        "invoice_paid": {
+          "state": "known",
+          "date": "2027-02-01"
+        },
+        "refund_paid": {
+          "state": "not_occurred"
+        }
+      },
+      "holds": {
+        "dispute": {
+          "state": "none"
+        },
+        "claim": {
+          "state": "none"
+        },
+        "proceedings": {
+          "state": "none"
+        },
+        "limitation_changed": {
+          "state": "none"
+        },
+        "restriction_requested": {
+          "state": "none"
+        }
+      },
+      "flags": {},
+      "linkedDocuments": []
+    },
+    "inv-cal-2022": {
+      "recordId": "inv-cal-2022",
+      "group": "invoice",
+      "table": "invoices",
+      "dates": {
+        "invoice_issued": {
+          "state": "known",
+          "date": "2022-12-31"
+        },
+        "invoice_paid": {
+          "state": "known",
+          "date": "2022-12-31"
+        },
+        "refund_paid": {
+          "state": "not_occurred"
+        }
+      },
+      "holds": {
+        "dispute": {
+          "state": "none"
+        },
+        "claim": {
+          "state": "none"
+        },
+        "proceedings": {
+          "state": "none"
+        },
+        "limitation_changed": {
+          "state": "none"
+        },
+        "restriction_requested": {
+          "state": "none"
+        }
+      },
+      "flags": {},
+      "linkedDocuments": []
+    },
+    "inv-cal-2023": {
+      "recordId": "inv-cal-2023",
+      "group": "invoice",
+      "table": "invoices",
+      "dates": {
+        "invoice_issued": {
+          "state": "known",
+          "date": "2023-01-01"
+        },
+        "invoice_paid": {
+          "state": "known",
+          "date": "2023-01-01"
+        },
+        "refund_paid": {
+          "state": "not_occurred"
+        }
+      },
+      "holds": {
+        "dispute": {
+          "state": "none"
+        },
+        "claim": {
+          "state": "none"
+        },
+        "proceedings": {
+          "state": "none"
+        },
+        "limitation_changed": {
+          "state": "none"
+        },
+        "restriction_requested": {
+          "state": "none"
+        }
+      },
+      "flags": {},
+      "linkedDocuments": []
+    },
+    "ord-last-day": {
+      "recordId": "ord-last-day",
+      "group": "order",
+      "table": "orders",
+      "dates": {
+        "goods_delivered": {
+          "state": "known",
+          "date": "2024-06-15"
+        }
+      },
+      "holds": {
+        "dispute": {
+          "state": "none"
+        },
+        "claim": {
+          "state": "none"
+        },
+        "proceedings": {
+          "state": "none"
+        },
+        "limitation_changed": {
+          "state": "none"
+        },
+        "restriction_requested": {
+          "state": "none"
+        }
+      },
+      "flags": {}
+    },
+    "ord-month-end": {
+      "recordId": "ord-month-end",
+      "group": "order",
+      "table": "orders",
+      "dates": {
+        "goods_delivered": {
+          "state": "known",
+          "date": "2023-08-31"
+        }
+      },
+      "holds": {
+        "dispute": {
+          "state": "none"
+        },
+        "claim": {
+          "state": "none"
+        },
+        "proceedings": {
+          "state": "none"
+        },
+        "limitation_changed": {
+          "state": "none"
+        },
+        "restriction_requested": {
+          "state": "none"
+        }
+      },
+      "flags": {}
+    },
+    "ord-leap-day": {
+      "recordId": "ord-leap-day",
+      "group": "order",
+      "table": "orders",
+      "dates": {
+        "goods_delivered": {
+          "state": "known",
+          "date": "2024-02-29"
+        }
+      },
+      "holds": {
+        "dispute": {
+          "state": "none"
+        },
+        "claim": {
+          "state": "none"
+        },
+        "proceedings": {
+          "state": "none"
+        },
+        "limitation_changed": {
+          "state": "none"
+        },
+        "restriction_requested": {
+          "state": "none"
+        }
+      },
+      "flags": {}
+    },
+    "ord-not-delivered": {
+      "recordId": "ord-not-delivered",
+      "group": "order",
+      "table": "orders",
+      "dates": {
+        "goods_delivered": {
+          "state": "not_occurred"
+        }
+      },
+      "holds": {
+        "dispute": {
+          "state": "none"
+        },
+        "claim": {
+          "state": "none"
+        },
+        "proceedings": {
+          "state": "none"
+        },
+        "limitation_changed": {
+          "state": "none"
+        },
+        "restriction_requested": {
+          "state": "none"
+        }
+      },
+      "flags": {}
+    },
+    "mkt-leap-span": {
+      "recordId": "mkt-leap-span",
+      "group": "marketing_profile",
+      "table": "marketing_profiles",
+      "dates": {
+        "last_activity": {
+          "state": "known",
+          "date": "2023-03-01"
+        },
+        "marketing_objection": {
+          "state": "not_occurred"
+        }
+      },
+      "holds": {
+        "dispute": {
+          "state": "none"
+        },
+        "claim": {
+          "state": "none"
+        },
+        "proceedings": {
+          "state": "none"
+        },
+        "limitation_changed": {
+          "state": "none"
+        },
+        "restriction_requested": {
+          "state": "none"
+        }
+      },
+      "flags": {}
+    },
+    "mkt-objection": {
+      "recordId": "mkt-objection",
+      "group": "marketing_profile",
+      "table": "marketing_profiles",
+      "dates": {
+        "last_activity": {
+          "state": "known",
+          "date": "2026-03-01"
+        },
+        "marketing_objection": {
+          "state": "known",
+          "date": "2026-06-10"
+        }
+      },
+      "holds": {
+        "dispute": {
+          "state": "none"
+        },
+        "claim": {
+          "state": "none"
+        },
+        "proceedings": {
+          "state": "none"
+        },
+        "limitation_changed": {
+          "state": "none"
+        },
+        "restriction_requested": {
+          "state": "none"
+        }
+      },
+      "flags": {}
+    },
+    "inv-objection": {
+      "recordId": "inv-objection",
+      "group": "invoice",
+      "table": "invoices",
+      "dates": {
+        "invoice_issued": {
+          "state": "known",
+          "date": "2025-03-10"
+        },
+        "invoice_paid": {
+          "state": "known",
+          "date": "2025-04-02"
+        },
+        "refund_paid": {
+          "state": "not_occurred"
+        },
+        "marketing_objection": {
+          "state": "known",
+          "date": "2026-06-10"
+        }
+      },
+      "holds": {
+        "dispute": {
+          "state": "none"
+        },
+        "claim": {
+          "state": "none"
+        },
+        "proceedings": {
+          "state": "none"
+        },
+        "limitation_changed": {
+          "state": "none"
+        },
+        "restriction_requested": {
+          "state": "none"
+        }
+      },
+      "flags": {},
+      "linkedDocuments": []
+    }
+  }
+}

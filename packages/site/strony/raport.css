@@ -1,0 +1,104 @@
+/* The report: the field that is missing first, then the case that is still open. */
+.pola {
+  max-width: none;
+}
+.pola tbody tr > * {
+  padding-block: 0.6rem;
+}
+.zle .brak {
+  color: var(--strata);
+  font-weight: 600;
+}
+.zapisek .cicho {
+  color: var(--tusz-2);
+}
+.sprawa {
+  max-width: none;
+  color: var(--tusz);
+}
+.sprawa > .mala {
+  max-width: var(--miara);
+}
+.sprawa > * + * {
+  margin-top: 0.8rem;
+}
+.sprawa > * + h3 {
+  margin-top: 1.8rem;
+}
+.sprawa > h3:first-child {
+  font-size: 1.375rem;
+}
+.czemu {
+  max-width: none;
+}
+.czemu tbody th {
+  width: 34%;
+  padding-right: 1.5rem;
+}
+/* a day stays with its month and its year */
+.czemu td:last-child {
+  white-space: nowrap;
+}
+.czemu th,
+.czemu td {
+  vertical-align: top;
+}
+.pelne {
+  margin-top: 0.4rem;
+  font-size: 0.875rem;
+  color: var(--tusz-2);
+}
+.pelne summary {
+  cursor: pointer;
+  padding: 0.2rem 0;
+}
+.pelne ul {
+  margin: 0.3rem 0;
+  padding-left: 1.1rem;
+}
+.pozycje {
+  max-width: none;
+}
+.pozycje .g th {
+  font-weight: 600;
+  padding-top: 1.3rem;
+}
+.pozycje tbody:first-child .g th {
+  padding-top: 0;
+}
+.pozycje tr:not(.g) th {
+  width: 30%;
+  color: var(--tusz-2);
+}
+@media (max-width: 47.5rem) {
+  .czemu tbody th {
+    width: auto;
+    padding-right: 0;
+  }
+  .pola code {
+    overflow-wrap: anywhere;
+  }
+  .zapisek {
+    white-space: pre-wrap;
+  }
+  .zapisek .cz {
+    display: inline-block;
+  }
+  .pozycje :is(tbody, tr, th, td) {
+    display: block;
+    width: auto !important;
+  }
+  .pozycje tr:not(.g) {
+    border-bottom: 1px solid var(--linia-2);
+    padding: 0.5rem 0;
+  }
+  .pozycje tr:not(.g) > * {
+    border: 0;
+    padding: 0;
+  }
+}
+@media print {
+  .pelne > ul {
+    display: block;
+  }
+}

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Stonekeep: od czego zacząć, bez zakładania konta</title>
+    <meta
+      name="description"
+      content="Przykładowy protokół, sprawdzenie własnego projektu bez terminala albo jedno polecenie. Bez konta i bez wysyłania plików."
+    />
+    <meta property="og:title" content="Stonekeep: od czego zacząć, bez zakładania konta" />
+    <meta
+      property="og:description"
+      content="Przykładowy protokół, sprawdzenie własnego projektu bez terminala albo jedno polecenie. Bez konta i bez wysyłania plików."
+    />
+    <!--strony:znaki-->
+    <!--strony:styl-->
+  </head>
+  <body>
+    <!--strony:naglowek-->
+    <main id="tresc">
+      <div class="czesc otwarcie">
+        <div class="zdanie">
+          <!--strony:okruchy:Trzy drogi na początek-->
+          <h1 id="c-h">Co chcą Państwo teraz zrobić?</h1>
+        </div>
+        <ol class="drogi">
+          <li>
+            <h2><a href="proba-krok-po-kroku.html#protokol">Zobaczyć przykładowy protokół</a></h2>
+            <div>
+              <p>
+                Jedna strona z wynikiem testu: co usunięto, co zostało i kto to sprawdził. Wymyślony sklep, niczego nie trzeba instalować.
+              </p>
+              <p class="mala">Od tego najłatwiej zacząć.</p>
+            </div>
+          </li>
+          <li>
+            <h2><a href="podglad.html#schemat">Sprawdzić własny projekt bez terminala</a></h2>
+            <div>
+              <p>
+                Wskazują Państwo pliki z opisem bazy, a strona pokazuje, które pola wyglądają na dane osobowe. Pliki zostają na tym urządzeniu.
+              </p>
+              <p>
+                Ktoś przysłał Państwu raport?
+                <a href="podglad.html#raport">Tu można go otworzyć i sprawdzić, czy jest cały</a>.
+              </p>
+              <p>
+                Nie mają Państwo plików?
+                <a href="sprawdz-projekt.html#programista"
+                  >Gotowa prośba do programisty</a
+                >.
+              </p>
+            </div>
+          </li>
+          <li>
+            <h2><a href="sprawdz-projekt.html#sam">Jestem programistą</a></h2>
+            <div>
+              <p>
+                Jedno polecenie w folderze projektu pokaże pola z plikiem i linią. Niczego w nim nie
+                zapisuje.
+              </p>
+              <p class="polecenie">
+                <code>npx @stonekeep/cli@{{release.current}} <span class="nb">scan --dry-run</span></code>
+              </p>
+              <p class="mala">
+                W PowerShell zamiast <code>npx</code> trzeba wpisać <code>npx.cmd</code>. Za pierwszym razem
+                npm zapyta o zgodę i pobierze pakiet.
+              </p>
+              <p><a href="jak-podlaczyc.html">Jak podłączyć Stonekeep, krok po kroku</a></p>
+            </div>
+          </li>
+        </ol>
+      </div>
+    </main>
+    <!--strony:stopka-->
+  </body>
+</html>

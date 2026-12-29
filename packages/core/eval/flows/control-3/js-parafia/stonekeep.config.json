@@ -1,0 +1,1 @@
+{ "flows": { "targets": { "KURIA_URL": { "name": "kuria", "kind": "external_service" } } } }

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { connectorConfigSchema } from '@stonekeep/core/engine';
+import { connectorConfigSchema } from '@stonekeep/core/connector-config';
 import { assertSafeToSend } from './guard.js';
 import type { SchemaMetadata } from './metadata.js';
 import { buildPrompt } from './prompt.js';

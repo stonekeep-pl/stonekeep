@@ -1,0 +1,150 @@
+/* Four worries first: the question with its answer on the left, what proves it on the right. Then the ways, step by step. */
+.pytanie {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 0.4rem 2rem;
+  align-items: start;
+  padding: 1.1rem 0 1.2rem;
+  border-top: 1px solid var(--linia);
+}
+.pytanie > * {
+  grid-column: 1;
+}
+.pytanie h2 {
+  font-size: var(--podtytul);
+  line-height: 1.4;
+  letter-spacing: 0;
+}
+.pytanie > pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  grid-column: 2;
+  grid-row: 1 / span 3;
+}
+.pytanie > pre + p {
+  grid-column: 2;
+  font-size: 0.875rem;
+  color: var(--tusz-2);
+}
+.zapisek code {
+  font-size: inherit;
+}
+.pasek {
+  border-left: 4px solid var(--strata);
+  background: var(--tlo);
+  padding: 0.7rem 1rem;
+}
+.zdanie > .pasek {
+  border-color: var(--czeka);
+  margin-top: 1.4rem;
+  font-size: 0.9375rem;
+}
+.pasek > p {
+  max-width: var(--miara);
+}
+.pasek > * + * {
+  margin-top: 0.4rem;
+}
+.obok > h3 {
+  font-size: var(--podtytul);
+}
+.obok > h3 + * {
+  margin-top: 0.6rem;
+}
+.obok > p,
+.obok > ul {
+  max-width: var(--miara);
+}
+.obok > .zapisek,
+.obok > .polecenie {
+  max-width: 58rem;
+}
+.obok > .t {
+  max-width: 58rem;
+}
+.obok :is(p, li, td, th) code {
+  overflow-wrap: anywhere;
+}
+.polecenie code {
+  white-space: pre-wrap;
+}
+.polecenie .przycisk {
+  min-width: 7.4rem;
+}
+.waskie {
+  flex-direction: column;
+}
+.waskie .przycisk {
+  border-width: 1px 0 0;
+}
+.zdanie .polecenie {
+  margin-top: 0.6rem;
+  background: var(--papier);
+}
+.punkt {
+  display: grid;
+  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+  gap: 0 2.5rem;
+  padding: 1.4rem 0 1.6rem;
+  border-top: 1px solid var(--linia);
+}
+.punkt > * + * {
+  margin-top: 0.8rem;
+}
+.obok > .punkt {
+  margin-top: 0;
+}
+.punkt > * {
+  grid-column: 2;
+  max-width: var(--miara);
+}
+.punkt > h3 {
+  grid-column: 1;
+  grid-row: 1 / span 9;
+}
+@media (min-width: 47.51rem) {
+  .punkt > h3 + * {
+    margin-top: 0;
+  }
+}
+.punkt > .t {
+  max-width: 54rem;
+}
+.punkt ul {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+.punkt li + li {
+  margin-top: 0.4rem;
+}
+@media (max-width: 47.5rem) {
+  .wynik {
+    white-space: pre-wrap;
+  }
+  .pytanie,
+  .punkt {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pytanie > *,
+  .pytanie > pre,
+  .pytanie > pre + p,
+  .punkt > * {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .polecenie {
+    flex-direction: column;
+  }
+  .polecenie .przycisk {
+    border-width: 1px 0 0;
+  }
+}
+@media print {
+  .pytanie,
+  .punkt {
+    break-inside: avoid;
+  }
+  .polecenie .przycisk {
+    display: none;
+  }
+}

@@ -28,3 +28,4 @@ export {
   type RecordInput,
   type SubjectStatus,
 } from './ledger.js';
+export { anonymousSubject } from './subject-key.js';

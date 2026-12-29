@@ -1,28 +1,162 @@
 # Runs the repository's own GitHub Action (action.yml) against a fixture, the way users run it.
+#
+# Two kinds of jobs, because a pull request must be tested with its own CLI:
+#   selftest, selftest-base-published   the CLI that npm serves today (what users get)
+#   selftest-local, selftest-base       the CLI built from this commit (packages/*), installed from
+#                                       tarballs by tools/action-selftest/install-local.mjs
+# A feature of the action that needs a CLI that is not published yet (`base`) is proven by the local
+# jobs; the published job runs only by hand or on an action release tag, after npm serves such a CLI.
 name: Action self-test
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
-    paths: [action.yml, .github/workflows/action-selftest.yml, fixtures/**]
+    tags: ['v*']
+    paths:
+      - action.yml
+      - .github/workflows/action-selftest.yml
+      - fixtures/**
+      - packages/**
+      - tools/action-selftest/**
+      - package.json
+      - pnpm-lock.yaml
   pull_request:
-    paths: [action.yml, .github/workflows/action-selftest.yml, fixtures/**]
+    paths:
+      - action.yml
+      - .github/workflows/action-selftest.yml
+      - fixtures/**
+      - packages/**
+      - tools/action-selftest/**
+      - package.json
+      - pnpm-lock.yaml
 
 permissions:
   contents: read
 
 jobs:
   selftest:
+    # The published CLI.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
       - id: stonekeep
         uses: ./
         with:
           path: fixtures/sql-migrations
+          # A release tag tries the default of action.yml. Before that npm may not have it yet.
+          version: ${{ startsWith(github.ref, 'refs/tags/v') && '0.10.0' || 'latest' }}
       - name: SARIF report was written
         env:
           SARIF: ${{ steps.stonekeep.outputs.sarif-file }}
         run: |
           test "$SARIF" = stonekeep.sarif
           node -e "const r = JSON.parse(require('fs').readFileSync('stonekeep.sarif', 'utf8')); if (r.version !== '2.1.0') process.exit(1)"
+
+  selftest-local:
+    # The CLI built from this commit, without `base`.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - id: local
+        run: node tools/action-selftest/install-local.mjs "$RUNNER_TEMP/stonekeep-cli"
+      - id: stonekeep
+        uses: ./
+        with:
+          path: fixtures/sql-migrations
+          cli: ${{ steps.local.outputs.cli }}
+      - name: SARIF report was written
+        env:
+          SARIF: ${{ steps.stonekeep.outputs.sarif-file }}
+        run: |
+          test "$SARIF" = stonekeep.sarif
+          node -e "const r = JSON.parse(require('fs').readFileSync('stonekeep.sarif', 'utf8')); if (r.version !== '2.1.0') process.exit(1)"
+
+  selftest-base:
+    # Review mode with the CLI built from this commit: compares against a base commit and writes the
+    # job summary. No token, no write access.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - id: local
+        run: node tools/action-selftest/install-local.mjs "$RUNNER_TEMP/stonekeep-cli"
+      - id: stonekeep
+        uses: ./
+        with:
+          path: fixtures/sql-migrations
+          base: HEAD
+          cli: ${{ steps.local.outputs.cli }}
+      - name: Summary was written and permissions stay read-only
+        env:
+          SARIF: ${{ steps.stonekeep.outputs.sarif-file }}
+        run: |
+          test "$SARIF" = stonekeep.sarif
+          test -s "$GITHUB_STEP_SUMMARY"
+          grep -q 'Stonekeep' "$GITHUB_STEP_SUMMARY"
+          # The workflow-level permissions block must still be exactly contents: read.
+          node - <<'JS'
+          const y = require('fs').readFileSync('.github/workflows/action-selftest.yml', 'utf8');
+          const m = y.match(/^permissions:\n((?:  .+\n)+)/m);
+          if (!m || m[1].trim() !== 'contents: read') {
+            console.error('permissions changed');
+            process.exit(1);
+          }
+          JS
+      - name: A field added since the base is asked about, and is named in the summary
+        env:
+          CLI: ${{ steps.local.outputs.cli }}
+        run: |
+          shop="$RUNNER_TEMP/shop"
+          cp -r fixtures/sql-migrations "$shop"
+          cd "$shop"
+          git init -q -b main
+          git add -A
+          git -c user.name=selftest -c user.email=selftest@example.test commit -qm base
+          echo 'ALTER TABLE users ADD COLUMN pesel varchar(11);' > migrations/020_pesel.sql
+          "$CLI" scan . > /dev/null
+          "$CLI" check . --base HEAD --format markdown | tee review.md
+          grep -q 'users.pesel' review.md
+
+  selftest-base-published:
+    # Review mode with the CLI that npm serves. `base` exists only from 0.10.0 on, so this job cannot pass
+    # before that version is published, and it must never pass without checking. It therefore runs only
+    # when asked: by hand after an npm release (workflow_dispatch) and on an action release tag (v*).
+    # On pull requests and pushes it is skipped, visibly; selftest-base covers the build of the commit.
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - id: stonekeep
+        uses: ./
+        with:
+          path: fixtures/sql-migrations
+          base: HEAD
+      - name: Summary was written
+        env:
+          SARIF: ${{ steps.stonekeep.outputs.sarif-file }}
+        run: |
+          test "$SARIF" = stonekeep.sarif
+          test -s "$GITHUB_STEP_SUMMARY"
+          grep -q 'Stonekeep' "$GITHUB_STEP_SUMMARY"

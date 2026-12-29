@@ -138,37 +138,41 @@ describe(`Postgres connector (${process.env.STONEKEEP_TEST_DATABASE_URL ? 'exter
       });
     });
 
-    it('retains with an anonymous placeholder reference', async () => {
-      await sql(
-        url,
-        `INSERT INTO users (id, email, full_name) VALUES (999, 'deleted-user@stonekeep.invalid', 'Deleted user')`,
-      );
+    it('never hands a retained record to another row of the table of people', async () => {
       const yaml = baseYaml.replace(
         '      reference: null',
-        '      reference: { user_id: 999, order_id: null }',
+        '      reference: { user_id: 2, order_id: null }',
       );
-      await connector(yaml).delete('1', 'delete', { dryRun: false });
-      expect((await sql(url, 'SELECT user_id, order_id FROM invoices WHERE id = 100'))[0]).toEqual({
-        user_id: 999,
-        order_id: null,
-      });
+      await expect(connector(yaml).delete('1', 'delete', { dryRun: true })).rejects.toThrow(
+        /another row of "users"/,
+      );
     });
 
-    it('refuses a null reference for a NOT NULL link column before writing anything', async () => {
+    it('a retained record that may not be without a person keeps the row of the person', async () => {
       const yaml = baseYaml.replace(
         'tables:\n',
         'tables:\n  addresses:\n    retain:\n      reason: test\n      reference: null\n',
       );
-      await expect(connector(yaml).delete('1', 'delete', { dryRun: false })).rejects.toThrow(
-        /NOT NULL/,
-      );
+      const r = await connector(yaml).delete('1', 'delete', { dryRun: false });
+      expect(r.sideEffects).toContainEqual({
+        table: 'users',
+        cause: 'record_needs',
+        rows: 1,
+        columns: ['addresses.user_id'],
+      });
+      expect(r.steps.find((s) => s.table === 'users')?.remaining).toBe(1);
       expect(await count('users')).toBe(3);
+      expect(await count('addresses', 'user_id = 1')).toBeGreaterThan(0);
+      expect(await count('orders', 'user_id = 1')).toBe(0);
     });
 
     it('is idempotent: deleting twice does not throw and affects 0 rows', async () => {
       await connector().delete('1', 'delete', { dryRun: false });
       const second = await connector().delete('1', 'delete', { dryRun: false });
       expect(second.totalRows).toBe(0);
+    });
+
+    it('a key that is no number is an error, without the key in its text', async () => {
       const third = await connector()
         .delete('no-such-subject-404', 'delete', { dryRun: false })
         .catch((e: unknown) => e);
@@ -178,9 +182,14 @@ describe(`Postgres connector (${process.env.STONEKEEP_TEST_DATABASE_URL ? 'exter
     });
 
     it('runs in one transaction: a failure rolls back every step', async () => {
-      // Excluding login_events leaves a NO ACTION FK on users.email in place -> the final DELETE fails.
-      const yaml = baseYaml.replace('tables:\n', 'tables:\n  login_events:\n    exclude: true\n');
-      const error = await connector(yaml)
+      // The last DELETE fails, and nothing the engine could read beforehand says so.
+      await sql(
+        url,
+        `CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$
+           BEGIN RAISE EXCEPTION 'no' USING ERRCODE = 'foreign_key_violation'; END $$;
+         CREATE TRIGGER refuse BEFORE DELETE ON users FOR EACH ROW EXECUTE FUNCTION refuse();`,
+      );
+      const error = await connector()
         .delete('1', 'delete', { dryRun: false })
         .catch((e: unknown) => e);
       expect(error).toBeInstanceOf(StonekeepError);
@@ -193,9 +202,32 @@ describe(`Postgres connector (${process.env.STONEKEEP_TEST_DATABASE_URL ? 'exter
         user_id: 1,
       });
     });
+
+    it('a key from another schema that has to stay is seen before the first step', async () => {
+      await sql(
+        url,
+        'CREATE SCHEMA crm; CREATE TABLE crm.n (user_id int REFERENCES public.users (id)); INSERT INTO crm.n VALUES (1)',
+      );
+      await expect(connector().delete('1', 'delete', { dryRun: false })).rejects.toMatchObject({
+        reason: 'scope_refused',
+        findings: [expect.objectContaining({ cause: 'needed_outside', rows: 1 })],
+      });
+      expect(await count('users', 'id = 1')).toBe(1);
+      expect(await count('orders', 'user_id = 1')).toBe(2);
+      expect(await count('order_items')).toBe(4);
+    });
   });
 
   describe("delete(mode: 'anonymize')", () => {
+    it('an address of a computer is cleared as one', async () => {
+      await connector().delete('1', 'anonymize', { dryRun: false });
+      const events = await sql<{ ip_address: string }>(
+        url,
+        `SELECT e.ip_address FROM login_events e JOIN users u ON u.email = e.user_email WHERE u.id = 1`,
+      );
+      expect(events.map((e) => e.ip_address)).toEqual(['0.0.0.0', '0.0.0.0']);
+    });
+
     it('replaces PII in place, keeps keys and relations, and reports skipped key columns', async () => {
       const r = await connector().delete('1', 'anonymize', { dryRun: false });
       const [alice] = await sql(url, 'SELECT * FROM users WHERE id = 1');
@@ -203,13 +235,12 @@ describe(`Postgres connector (${process.env.STONEKEEP_TEST_DATABASE_URL ? 'exter
       expect(alice?.full_name).toMatch(/^anon_[0-9a-f]{32}$/);
       expect(alice).toMatchObject({ phone: null, last_login_ip: null, date_of_birth: null });
       // ON UPDATE CASCADE carried the new email into login_events.
-      const events = await sql<{ user_email: string; ip_address: string }>(
+      const events = await sql<{ user_email: string }>(
         url,
-        'SELECT user_email, ip_address FROM login_events WHERE user_email = $1',
+        'SELECT user_email FROM login_events WHERE user_email = $1',
         [alice?.email],
       );
       expect(events).toHaveLength(2);
-      expect(events.every((e) => e.ip_address === '0.0.0.0')).toBe(true);
       const [addr] = await sql(url, 'SELECT * FROM addresses WHERE user_id = 1');
       expect(addr).toMatchObject({ postal_code: null, city: null });
       expect(String(addr?.street)).toMatch(/^anon_/);
@@ -219,14 +250,15 @@ describe(`Postgres connector (${process.env.STONEKEEP_TEST_DATABASE_URL ? 'exter
         table: 'login_events',
         column: 'user_email',
         reason: 'foreign key column (updated via its parent)',
+        updatedByParent: true,
       });
       // Alice's rows no longer contain her data; other subjects are untouched.
-      const aliceRows = await sql(
-        url,
-        `SELECT row_to_json(u)::text AS j FROM users u WHERE id = 1
-                                       UNION ALL SELECT row_to_json(a)::text FROM addresses a WHERE user_id = 1
-                                       UNION ALL SELECT row_to_json(t)::text FROM support_tickets t WHERE requester_id = 1`,
-      );
+      const aliceRows = [
+        ...(await sql(url, 'SELECT * FROM users WHERE id = 1')),
+        ...(await sql(url, 'SELECT * FROM addresses WHERE user_id = 1')),
+        ...(await sql(url, 'SELECT * FROM support_tickets WHERE requester_id = 1')),
+      ];
+      expect(aliceRows.length).toBeGreaterThan(3);
       expect(findPii(aliceRows)).toEqual([]);
       expect(await count('users', `email = 'bob.marley.reggae@islandnet.org'`)).toBe(1);
     });

@@ -1,0 +1,82 @@
+{
+  "case": "two Allegro accounts: one found, the other unavailable; the unavailable one stays visible",
+  "request": {
+    "orderId": "1001",
+    "sourceSystem": "shop",
+    "sourceAccountId": "shop-a",
+    "now": "2026-06-15T10:00:00Z",
+    "writes": false
+  },
+  "scope": {
+    "shop": {
+      "accounts": [
+        "shop-a"
+      ],
+      "access": "local"
+    },
+    "base": {
+      "accounts": [
+        "base-a"
+      ],
+      "access": "manual"
+    },
+    "allegro": {
+      "accounts": [
+        "al-1",
+        "al-2"
+      ],
+      "access": "adapter"
+    }
+  },
+  "manualCards": [
+    {
+      "system": "base",
+      "source": "panel base, widok zamówienia po numerze",
+      "role": "obsługa klienta",
+      "at": "2026-06-15T10:00:00Z"
+    }
+  ],
+  "readings": [
+    {
+      "system": "shop",
+      "accountId": "shop-a",
+      "at": "2026-06-15T10:00:00Z",
+      "outcome": "found",
+      "orders": [
+        {
+          "sellerAccountId": "shop-a",
+          "status": "PAID",
+          "createdAt": "2026-06-01T08:00:00Z",
+          "ref": "1001"
+        }
+      ]
+    },
+    {
+      "system": "allegro",
+      "accountId": "al-1",
+      "at": "2026-06-15T10:00:00Z",
+      "outcome": "found",
+      "orders": [
+        {
+          "sellerAccountId": "al-1",
+          "status": "PAID",
+          "createdAt": "2026-06-01T08:00:00Z",
+          "ref": "a1111111-0000-4000-8000-000000000001",
+          "linkedTo": [
+            {
+              "system": "shop",
+              "ref": "1001"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "system": "allegro",
+      "accountId": "al-2",
+      "at": "2026-06-15T10:00:00Z",
+      "outcome": "unavailable",
+      "orders": []
+    }
+  ]
+}

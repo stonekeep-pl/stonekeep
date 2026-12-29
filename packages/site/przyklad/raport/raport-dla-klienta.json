@@ -1,0 +1,205 @@
+{
+  "version": 1,
+  "kind": "client",
+  "simulation": true,
+  "title": "Raport zmian i realizacji wniosku",
+  "client": "Sklep Wisła",
+  "issuer": "Studio Fala, opiekun projektu (przykład)",
+  "project": "sklep-wisla",
+  "caseNumber": "WISLA-DEMO-1",
+  "createdOn": "2026-12-28",
+  "state": "simulation",
+  "results": [
+    {
+      "right": "Prawo do usunięcia danych",
+      "result": "w toku",
+      "fulfilled": false,
+      "reason": null
+    }
+  ],
+  "interim": null,
+  "openCount": 9,
+  "changesCompared": true,
+  "changes": [],
+  "erasureRequested": true,
+  "items": [
+    {
+      "label": "zamówienia",
+      "system": "baza sklepu",
+      "status": "kept",
+      "text": "Dane zostają zgodnie z decyzją.",
+      "confirmation": {
+        "by": "właścicielka sklepu (przykład)",
+        "on": "2026-12-01",
+        "evidence": "PRZYKLAD-retencja-zamowien (wymyślone odniesienie, do potwierdzenia przez właścicielkę sklepu)"
+      }
+    },
+    {
+      "label": "lista wysyłkowa",
+      "system": "baza sklepu",
+      "status": "done",
+      "text": "System przyjął usunięcie lub wyczyszczenie danych."
+    },
+    {
+      "label": "klienci",
+      "system": "baza sklepu",
+      "status": "done",
+      "text": "System przyjął usunięcie lub wyczyszczenie danych."
+    },
+    {
+      "label": "faktury",
+      "system": "baza sklepu",
+      "status": "kept",
+      "text": "Dane zostają zgodnie z decyzją. Program nie liczył tu wpisów tej osoby.",
+      "confirmation": {
+        "by": "właścicielka sklepu (przykład)",
+        "on": "2026-12-01",
+        "evidence": "PRZYKLAD-retencja-faktur (wymyślone odniesienie, do potwierdzenia przez właścicielkę sklepu)"
+      }
+    },
+    {
+      "label": "zapisane karty",
+      "system": "PayU",
+      "status": "done",
+      "text": "System przyjął usunięcie lub wyczyszczenie danych."
+    },
+    {
+      "label": "Zapisane tokeny BLIK",
+      "system": "PayU",
+      "status": "done",
+      "nothing": true,
+      "text": "Sprawdzono: nie ma tu danych tej osoby."
+    },
+    {
+      "label": "Zapisane tokeny bankowe",
+      "system": "PayU",
+      "status": "done",
+      "nothing": true,
+      "text": "Sprawdzono: nie ma tu danych tej osoby."
+    },
+    {
+      "label": "Inne listy tokenów w odpowiedzi PayU, których dokumentacja nie opisuje",
+      "system": "PayU",
+      "status": "done",
+      "nothing": true,
+      "text": "Sprawdzono: nie ma tu danych tej osoby."
+    },
+    {
+      "label": "zamówienia",
+      "system": "PayU",
+      "status": "to_complete",
+      "text": "Dane zostały. Nikt jeszcze nie zatwierdził, na jakiej podstawie."
+    },
+    {
+      "label": "Prawdziwe dane",
+      "system": "PayU",
+      "status": "to_complete",
+      "unknown": true,
+      "text": "Usługa działała w trybie testowym: prawdziwych danych nie sprawdzono."
+    },
+    {
+      "label": "transakcje",
+      "system": "Przelewy24",
+      "status": "to_complete",
+      "text": "Trzeba to zrobić ręcznie i zapisać dowód."
+    },
+    {
+      "label": "Aliasy BLIK",
+      "system": "Przelewy24",
+      "status": "to_complete",
+      "text": "Trzeba to zrobić ręcznie i zapisać dowód."
+    }
+  ],
+  "decisions": [
+    {
+      "what": "zamówienia (baza sklepu)",
+      "by": "właścicielka sklepu (przykład)",
+      "on": "2026-12-01"
+    },
+    {
+      "what": "faktury (baza sklepu)",
+      "by": "właścicielka sklepu (przykład)",
+      "on": "2026-12-01"
+    }
+  ],
+  "scope": {
+    "checked": [
+      "baza sklepu: zamówienia, lista wysyłkowa, klienci",
+      "PayU: zapisane karty, Zapisane tokeny BLIK, Zapisane tokeny bankowe, Inne listy tokenów w odpowiedzi PayU, których dokumentacja nie opisuje",
+      "Zmiany w spisie danych od poprzedniej wersji"
+    ],
+    "notChecked": [
+      "PayU: zamówienia, Prawdziwe dane",
+      "PayU: po zmianie nie odczytano danych ponownie",
+      "Przelewy24: transakcje, Aliasy BLIK",
+      "PayU: połączenie programu z tą usługą sprawdzono dotąd najwyżej na atrapie, czyli programie, który ją udaje, nie na prawdziwym koncie. Zajrzyj do panelu usługi i sprawdź, czy wynik z tego raportu się zgadza",
+      "baza sklepu: zapisy późniejsze niż szukanie danych tej osoby (2026-12-28, 08:31:17, przed zmianą)",
+      "Miejsca niepodłączone, np. poczta, arkusze, kopie zapasowe i papier"
+    ]
+  },
+  "openTasks": [
+    {
+      "text": "Wykonaj wniosek naprawdę: ten raport pochodzi z próby lub pokazu",
+      "owner": "osoba techniczna",
+      "due": "2027-01-27"
+    },
+    {
+      "text": "Zdecyduj, czy i na jakiej podstawie dane zostają: zamówienia (PayU)",
+      "owner": "administrator danych",
+      "due": "2027-01-27"
+    },
+    {
+      "text": "Sprawdź stan danych bezpośrednio w systemie: Prawdziwe dane (PayU)",
+      "owner": "osoba prowadząca sprawę",
+      "due": "2027-01-27"
+    },
+    {
+      "text": "Wykonaj ręcznie i zapisz dowód: transakcje (Przelewy24)",
+      "owner": "osoba prowadząca sprawę",
+      "due": "2027-01-27"
+    },
+    {
+      "text": "Wykonaj ręcznie i zapisz dowód: Aliasy BLIK (Przelewy24)",
+      "owner": "osoba prowadząca sprawę",
+      "due": "2027-01-27"
+    },
+    {
+      "text": "Sprawa: Usuń dane według zatwierdzonego planu i sprawdź wynik",
+      "owner": "osoba techniczna",
+      "due": "2027-01-27"
+    },
+    {
+      "text": "Sprawa: Powiadom odbiorców, chyba że to niemożliwe lub wymaga niewspółmiernie dużego wysiłku",
+      "owner": "osoba prowadząca sprawę",
+      "due": "2027-01-27"
+    },
+    {
+      "text": "Sprawa: Odpowiedz osobie: co zrobiono, czego odmówiono i dlaczego",
+      "owner": "osoba prowadząca sprawę",
+      "due": "2027-01-27"
+    },
+    {
+      "text": "Sprawa: Zostaw w aktach sprawy dowód wykonania, a kopie danych usuń",
+      "owner": "osoba techniczna",
+      "due": "2027-01-27"
+    }
+  ],
+  "roles": [
+    {
+      "role": "administrator danych",
+      "task": "Właściciel firmy: decyduje, co zostaje."
+    },
+    {
+      "role": "osoba prowadząca sprawę",
+      "task": "Pilnuje terminu i zbiera dowody."
+    },
+    {
+      "role": "osoba techniczna",
+      "task": "Uruchamia narzędzie i usuwa przyczyny błędów."
+    }
+  ],
+  "nextDate": {
+    "on": "2027-01-27",
+    "meaning": "Zalecany dzień odpowiedzi osobie. Ostatni dzień terminu: 2027-01-27."
+  }
+}

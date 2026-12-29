@@ -1,0 +1,82 @@
+{
+  "case": "status moved from PROCESSING to SENT after the read",
+  "request": {
+    "orderId": "1001",
+    "sourceSystem": "shop",
+    "sourceAccountId": "shop-a",
+    "now": "2026-06-15T10:00:00Z",
+    "writes": false
+  },
+  "scope": {
+    "shop": {
+      "accounts": [
+        "shop-a"
+      ],
+      "access": "local"
+    },
+    "base": {
+      "accounts": [
+        "base-a"
+      ],
+      "access": "manual"
+    },
+    "allegro": {
+      "accounts": [
+        "allegro-a"
+      ],
+      "access": "adapter"
+    }
+  },
+  "manualCards": [
+    {
+      "system": "base",
+      "source": "panel base, widok zamówienia po numerze",
+      "role": "obsługa klienta",
+      "at": "2026-06-15T10:00:00Z"
+    }
+  ],
+  "readings": [
+    {
+      "system": "shop",
+      "accountId": "shop-a",
+      "at": "2026-06-15T10:00:00Z",
+      "outcome": "found",
+      "orders": [
+        {
+          "ref": "1001",
+          "sellerAccountId": "shop-a",
+          "status": "PROCESSING",
+          "createdAt": "2026-06-01T08:00:00Z"
+        }
+      ]
+    },
+    {
+      "system": "allegro",
+      "accountId": "allegro-a",
+      "at": "2026-06-15T10:00:00Z",
+      "outcome": "found",
+      "orders": [
+        {
+          "ref": "a1111111-0000-4000-8000-000000000001",
+          "sellerAccountId": "allegro-a",
+          "status": "PROCESSING",
+          "createdAt": "2026-06-01T08:00:00Z",
+          "linkedTo": [
+            {
+              "system": "shop",
+              "ref": "1001"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "recheck": [
+    {
+      "system": "allegro",
+      "ref": "a1111111-0000-4000-8000-000000000001",
+      "status": "SENT",
+      "at": "2026-06-15T10:05:00Z"
+    }
+  ]
+}

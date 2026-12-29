@@ -1,0 +1,209 @@
+:root {
+  --hh: 3.25rem;
+}
+.indeks {
+  display: none;
+}
+.menu {
+  display: block;
+}
+.menu summary {
+  list-style: none;
+  cursor: pointer;
+  font-weight: 500;
+  padding: 0.8rem 0 0.8rem 1rem;
+}
+.menu summary::-webkit-details-marker {
+  display: none;
+}
+.menu .zamknij,
+.menu[open] .otworz {
+  display: none;
+}
+.menu[open] .zamknij {
+  display: inline;
+}
+/* open: a sheet over the page. The logo and the button stay where they were, only the list scrolls, the page under it stands */
+.menu[open] {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: var(--kosc);
+  color: var(--tusz);
+}
+.menu[open] summary {
+  position: absolute;
+  right: var(--m);
+  top: 0;
+  height: var(--hh);
+  display: flex;
+  align-items: center;
+}
+.menu[open] nav {
+  position: absolute;
+  inset: var(--hh) 0 0;
+  padding: 0.6rem var(--m) 1.4rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.menu[open] ul {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.2rem;
+}
+.menu[open] a {
+  display: block;
+  padding: 0.5rem 0;
+  font-size: clamp(1.35rem, 3.6svh, 1.9rem);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+.menu[open] li:nth-child(3) {
+  margin-top: 0.7rem;
+  padding-top: 0.7rem;
+  border-top: 1.5px solid;
+}
+.menu :is(a, summary):active {
+  opacity: 0.6;
+}
+body:has(.menu[open]) {
+  overflow: hidden;
+}
+body:has(.menu[open]) .glowa {
+  background: transparent;
+  transform: none;
+  transition: none;
+}
+body:has(.menu[open]) .glowa .nazwa {
+  position: relative;
+  z-index: 51;
+  color: var(--tusz);
+}
+.trio,
+.kroki > li {
+  grid-template-columns: 1fr;
+}
+.dojdzie {
+  grid-template-columns: 1fr;
+}
+.kroki > li {
+  padding: 1.3rem 0;
+}
+.foot-in {
+  grid-template-columns: 1fr;
+}
+.foot-links {
+  justify-content: flex-start;
+}
+.raport h2,
+.demo h2 {
+  font-size: clamp(1.7rem, 7vw, 2.2rem);
+}
+.kroki {
+  grid-template-columns: 1fr;
+}
+.gha-szczegoly {
+  margin-top: 0.4rem;
+}
+.wstep {
+  font-size: 1.0625rem;
+}
+.bezp,
+.raport,
+.demo {
+  padding-block: 1.8rem;
+}
+.bezp {
+  padding-top: 0;
+}
+.kroki > li {
+  padding-top: 0.8rem;
+}
+.foot {
+  padding-block: 2rem 1.6rem;
+}
+:root {
+  --os: max(20px, 5.2vw);
+  /* na telefonie wiersz ma całą szerokość; na tablecie górna granica: tekst kończy się przed kamieniem */
+  --wers: min(calc((100vw - 2 * var(--os)) / 5.34), 12.5svh, 84px);
+  --haslo: min(calc((100vw - 2 * var(--os)) / 8.5), 8.4svh, 44px);
+  --opis: clamp(17px, 4.62vw, 21px);
+  --drobny: clamp(16px, 4.2vw, 19px);
+  --f: min(
+    clamp(156.9vw, calc(156.9vw + (100svh - 212.5vw) * 1000), 210.26vw),
+    calc((100svh - 346px) / 0.5195)
+  );
+  --podloga: calc(100svh - 218px - 0.124 * var(--f));
+}
+.wers {
+  font-weight: 375;
+}
+.haslo {
+  font-weight: 400;
+}
+.zdanie,
+.opis {
+  line-height: 1.32;
+}
+.glowa > *,
+.glowa > * + * {
+  transform: none;
+}
+.kadr {
+  position: absolute;
+  inset: auto 0 calc(218px - var(--f) * 0.44118) auto;
+  width: calc(var(--f) * 0.85948);
+  max-width: none;
+  height: auto;
+}
+@media (max-aspect-ratio: 8/17) {
+  .kadr {
+    inset: auto 0 calc(218px - var(--f) * 0.32927) auto;
+    width: calc(var(--f) * 0.47561);
+  }
+}
+.plyta {
+  grid-template-columns: 1fr;
+  width: auto;
+}
+.plyta > * {
+  min-height: 56px;
+  font-size: 18px;
+}
+.plyta::before {
+  inset: calc(50% - 15px) 1px;
+}
+.plyta > *::before {
+  inset: 0 0 -8px;
+  clip-path: var(--pol-g);
+}
+.plyta > * + *::before {
+  inset: -8px 0 0;
+  clip-path: var(--pol-d);
+}
+.plyta > :is(:hover, :focus-visible)::before {
+  translate: 0 -2px;
+}
+.plyta > * + :is(:hover, :focus-visible)::before {
+  translate: 0 2px;
+}
+@media (min-width: 35em) and (max-height: 33em) {
+  :root {
+    --os: max(20px, 3.4vw);
+    --wers: min(12svh, 5.6vw);
+    --haslo: min(8.2svh, 4vw);
+    --opis: 17px;
+  }
+  .kadr {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-position: 51.58% 73.47%;
+  }
+  .plyta > * {
+    min-height: 46px;
+    font-size: 17px;
+  }
+}

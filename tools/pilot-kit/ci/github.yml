@@ -1,0 +1,47 @@
+# Stonekeep z zestawu pilotażowego w GitHub Actions: bez npm i bez wersji z rejestru.
+#
+# Przygotowanie, raz:
+#   1. Włóż do repozytorium plik ZIP zestawu:            narzedzia/stonekeep-zestaw.zip
+#      Zrób to osobną zmianą, przed punktem 4: `pr` wymienia każdy zmieniony plik, którego nie czyta,
+#      a ZIP jest takim plikiem.
+#   2. Skopiuj z zestawu ci/action.yml jako:              .github/actions/stonekeep/action.yml
+#   3. Zapisz odcisk klucza jako zmienną STONEKEEP_ODCISK (Settings, Secrets and variables, Actions,
+#      Variables). Nie wpisuj go w tym pliku: zmiana w pull requeście mogłaby go podmienić.
+#   4. Skopiuj ten plik jako:                             .github/workflows/stonekeep.yml
+name: Dane osobowe w zmianie
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  stonekeep:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Instalacja z zestawu
+        id: zestaw
+        env:
+          ODCISK: ${{ vars.STONEKEEP_ODCISK }}
+        run: |
+          unzip -q narzedzia/stonekeep-zestaw.zip -d "$RUNNER_TEMP/zestaw"
+          node "$RUNNER_TEMP"/zestaw/*/instaluj.mjs "$RUNNER_TEMP/stonekeep" --fingerprint "$ODCISK"
+          echo "cli=$RUNNER_TEMP/stonekeep/stonekeep" >> "$GITHUB_OUTPUT"
+      - name: Mapa danych
+        uses: ./.github/actions/stonekeep
+        with:
+          cli: ${{ steps.zestaw.outputs.cli }}
+          sarif: 'false'
+      - name: Co ta zmiana robi z danymi osobowymi
+        # także gdy mapa jest niepełna: wtedy to podsumowanie jest najbardziej potrzebne
+        if: always() && steps.zestaw.outputs.cli != ''
+        env:
+          CLI: ${{ steps.zestaw.outputs.cli }}
+        run: |
+          status=0
+          "$CLI" pr --base "origin/$GITHUB_BASE_REF" --format github --zapisz markdown=stonekeep-komentarz.md || status=$?
+          [ -f stonekeep-komentarz.md ] && cat stonekeep-komentarz.md >> "$GITHUB_STEP_SUMMARY"
+          exit $status

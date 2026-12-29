@@ -10,10 +10,11 @@ subject:
 datamap: stonekeep-datamap.json
 tables:
   support_tickets:
-    # Soft reference: not enforced by the database.
+    # Soft reference: not enforced by the database. The ticket belongs to whoever asked.
     foreignKeys:
       - column: requester_id
         references: users.id
+    owner: requester_id
   invoices:
     retain:
       reason: Invoices must be kept for 10 years (tax law)

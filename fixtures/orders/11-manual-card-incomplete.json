@@ -1,0 +1,53 @@
+{
+  "case": "manual card without a responsible role",
+  "request": {
+    "orderId": "1001",
+    "sourceSystem": "shop",
+    "sourceAccountId": "shop-a",
+    "now": "2026-06-15T10:00:00Z",
+    "writes": false
+  },
+  "scope": {
+    "shop": {
+      "accounts": [
+        "shop-a"
+      ],
+      "access": "local"
+    },
+    "base": {
+      "accounts": [
+        "base-a"
+      ],
+      "access": "manual"
+    },
+    "allegro": {
+      "accounts": [
+        "allegro-a"
+      ],
+      "access": "adapter"
+    }
+  },
+  "manualCards": [
+    {
+      "system": "base",
+      "source": "panel Base.com",
+      "at": "2026-06-15T10:00:00Z"
+    }
+  ],
+  "readings": [
+    {
+      "system": "shop",
+      "accountId": "shop-a",
+      "at": "2026-06-15T10:00:00Z",
+      "outcome": "found",
+      "orders": [
+        {
+          "ref": "1001",
+          "sellerAccountId": "shop-a",
+          "status": "PAID",
+          "createdAt": "2026-06-01T08:00:00Z"
+        }
+      ]
+    }
+  ]
+}

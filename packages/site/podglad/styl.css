@@ -1,0 +1,182 @@
+/* The viewer's own rules. What it shares with the other pages comes from wspolne.css (buduj.mjs puts it in front). */
+body {
+  overflow-wrap: anywhere;
+}
+[tabindex='-1']:focus {
+  outline: 0;
+}
+[hidden] {
+  display: none !important;
+}
+/* the two ways, as the filter of the table on the home page */
+.wybory {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.wybory a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 1px solid var(--pole);
+  border-radius: 3px;
+  color: var(--tusz);
+  text-decoration: none;
+}
+.wybory a:hover {
+  background: var(--linia);
+}
+.wybory [aria-current] {
+  background: var(--wybrane);
+  border-color: var(--grafit);
+  box-shadow: inset 0 0 0 1px var(--grafit);
+  font-weight: 600;
+}
+.droga {
+  border: 1px solid var(--linia);
+  padding: 1.6rem 1.8rem 1.8rem;
+  margin-bottom: 1rem;
+}
+.droga p,
+.droga + p,
+.sr + p {
+  max-width: var(--miara);
+}
+.droga > * + *,
+.stan > * + *,
+.stan div > * + * {
+  margin-top: 0.8rem;
+}
+.droga h2 {
+  font-size: 1.375rem;
+}
+.stan h3 {
+  margin-top: 1.8rem;
+}
+.wybor {
+  position: relative;
+}
+.wybor input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 0;
+}
+.wybor:focus-within {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+.rzad {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.rzad > * {
+  margin: 0 !important;
+}
+.nad {
+  outline: 2px dashed var(--link);
+  outline-offset: -0.5rem;
+}
+.stan {
+  border-top: 1px solid var(--pole);
+  margin-top: 1.8rem;
+  padding-top: 1.4rem;
+}
+.stan > h3:first-child {
+  font-size: 1.375rem;
+  line-height: 1.25;
+  margin-top: 0;
+}
+.czesci,
+.uwaga {
+  border-left: 4px solid var(--tusz-2);
+  background: var(--tlo);
+  padding: 0.7rem 1rem;
+}
+.czesci,
+.uwaga.zle {
+  border-color: var(--strata);
+}
+.czesci p:first-child {
+  font-weight: 600;
+}
+.lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--linia);
+  font-size: 0.9375rem;
+}
+.lista li {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--linia-2);
+}
+.lista:not(.prosta) li {
+  display: grid;
+}
+.lista small {
+  display: block;
+  font-size: 0.875rem;
+  color: var(--tusz-2);
+}
+.zn {
+  font-weight: 600;
+}
+.plakietka {
+  font-size: 0.875rem;
+  color: var(--czeka);
+  white-space: nowrap;
+}
+summary {
+  cursor: pointer;
+  padding: 0.45rem 0;
+}
+textarea,
+input[type='text'] {
+  display: block;
+  width: 100%;
+  max-width: 44rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--pole);
+  border-radius: 3px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+textarea {
+  min-height: 14rem;
+  resize: vertical;
+}
+input[type='text'] {
+  font-family: var(--mono);
+}
+.podpis {
+  display: block;
+  font-weight: 600;
+}
+@media (min-width: 64em) {
+  .lista:not(.prosta) li {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr);
+    gap: 0 1.4rem;
+  }
+}
+@media (max-width: 40em) {
+  .droga {
+    border-width: 1px 0;
+    padding-inline: 0;
+  }
+  .rzad .przycisk {
+    width: 100%;
+  }
+}
+@media print {
+  .rzad {
+    display: none;
+  }
+}

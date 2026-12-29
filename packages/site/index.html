@@ -3,47 +3,41 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Stonekeep: RODO dla małych zespołów i programistów</title>
+    <meta name="google-site-verification" content="CFOmnhonMQMDTxkmDPOT_1Jha8oOHqYkNWMT-oQvzB4" />
+    <title>Stonekeep: test usunięcia danych osobowych na kopii bazy</title>
     <meta
       name="description"
-      content="Stonekeep prowadzi małą firmę przez RODO: skanuje kod w poszukiwaniu danych osobowych, obsługuje wnioski klientów, pilnuje 72 godzin po wycieku i przygotowuje dokumenty po polsku. Start za darmo."
+      content="Duży klient pyta, jak usuwają Państwo dane osobowe? Test na odtworzonej kopii bazy PostgreSQL, porównanie przed i po, protokół na jedną stronę."
     />
-    <meta name="theme-color" content="#05070f" />
+    <meta name="theme-color" content="#24231f" />
     <!--if:siteUrl-->
     <link rel="canonical" href="{{siteUrl}}/" />
     <!--/if:siteUrl-->
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="pl_PL" />
     <meta property="og:site_name" content="Stonekeep" />
-    <meta property="og:title" content="Stonekeep: RODO dla małych zespołów i programistów" />
+    <meta property="og:title" content="Stonekeep: klient prosi o usunięcie danych. Gdzie one są?" />
     <meta
       property="og:description"
-      content="Skan kodu, wnioski osób, wycieki w 72 godziny i dokumenty po polsku. Bez działu prawnego. Start za darmo: npx @stonekeep/cli init"
+      content="Test na kopii danych, na Państwa komputerze. Widać, co zniknie i co trzeba zostawić. Zostaje plan na prawdziwą prośbę."
     />
     <!--if:siteUrl-->
     <meta property="og:url" content="{{siteUrl}}/" />
-    <meta property="og:image" content="{{siteUrl}}/og.png" />
+    <meta property="og:image" content="{{siteUrl}}/og-cwiczenie.png" />
     <!--/if:siteUrl-->
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="Stonekeep: RODO dla małych zespołów. Skan kodu, wnioski, wycieki, dokumenty."
+      content="Tytuł „Klient prosi o usunięcie danych. Gdzie one są?”. Obok strona przykładu: plan, w którym przy każdej tabeli stoi decyzja, powód i osoba."
     />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
-    <link rel="icon" href="icon-192.png" type="image/png" sizes="192x192" />
-    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-    <link rel="manifest" href="site.webmanifest" />
-    <link
-      rel="preload"
-      href="fonts/jost-latin-wght-normal.woff2"
-      as="font"
-      type="font/woff2"
-      crossorigin
-    />
-    <link rel="stylesheet" href="fonts/fonts.css" />
-    <link rel="stylesheet" href="style.css" />
+    <link rel="icon" href="znak.svg" type="image/svg+xml" />
+    <link rel="icon" href="znak-192.png" type="image/png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="znak-180.png" />
+    <link rel="manifest" href="znak.webmanifest" />
+    <link rel="stylesheet" href="wspolne.css" />
+    <link rel="stylesheet" href="baza.css" />
     <!--if:analytics.src-->
     <script
       defer
@@ -55,1099 +49,476 @@
     <!--jsonld-->
   </head>
   <body>
-    <a class="skip" href="#top">Przejdź do treści</a>
-
-    <header class="nav dark" id="nav">
-      <div class="wrap nav-in">
-        <a class="brand" href="#top" aria-label="Stonekeep, początek strony">Stonekeep</a>
-        <button
-          type="button"
-          class="nav-toggle"
-          id="navToggle"
-          aria-expanded="false"
-          aria-controls="navLinks"
-        >
-          <span class="nav-toggle-bars" aria-hidden="true"></span>
-          <span class="sr">Menu</span>
-        </button>
-        <nav class="nav-links" id="navLinks" aria-label="Sekcje">
-          <a href="#funkcje">Platforma</a>
-          <a href="#jak">Jak działa</a>
-          <a href="#bezpieczenstwo">Bezpieczeństwo</a>
-          <a href="#zaufanie">Zaufanie</a>
-          <a href="#start" data-cta="nav-free">Za darmo</a>
-          <a href="#cennik">Cennik</a>
-          <a href="#faq">FAQ</a>
-          <!--if:links.github--><a href="{{links.github}}" rel="noopener" data-cta="nav-github"
-            >GitHub</a
-          ><!--/if:links.github-->
-          <a class="btn btn-primary btn-sm nav-cta" href="#demo" data-cta="nav">Zamów demo</a>
-        </nav>
-      </div>
+    <a class="skip" href="#tresc">Przejdź do treści</a>
+    <header class="gora" id="top">
+      <a class="marka" href="#top"
+        ><svg viewBox="0 0 17 40" aria-hidden="true">
+          <path d="M0 0l3.900 1.200 1.600 2.300.2 2.700-.9 3.300-.4 4.800-.9 7.200-.3 2.600.7 3.800.2 3.600.1 8H0z" fill="#e7dcc6" />
+          <path d="M6.300 1.900l4.600 3 3.700 5.700-1.400 7 .6 11.200 2 9.200-1.500 1.200-5.700.8-3.200-.7-.1-8-.2-3.500-.7-3.800.4-2.400.8-7.100.4-4.900.9-3.300-.2-2.700z" fill="#b9ad95" /></svg
+        >Stonekeep</a
+      >
+      <nav aria-label="Sekcje">
+        <ul>
+          <li><a href="#przebieg">Jak to działa</a></li>
+          <li><a href="#cena">Cena</a></li>
+          <li><a href="proba-krok-po-kroku.html">Dla programisty</a></li>
+          <li><a href="#kto">Kto za tym stoi</a></li>
+        </ul>
+      </nav>
+      <nav aria-label="Kod i kontakt">
+        <ul>
+          <!--if:links.github--><li class="git"><a href="{{links.github}}" rel="noopener" data-cta="nav-github">GitHub</a></li><!--/if:links.github-->
+          <li><a class="rozmowa" href="#demo" data-cta="nav">Porozmawiajmy</a></li>
+        </ul>
+      </nav>
     </header>
 
-    <main id="top">
-      <!-- HERO -->
-      <section class="hero dark">
-        <div class="wrap hero-in">
-          <div class="hero-text">
-            <p class="pill"><i aria-hidden="true"></i>Privacy engineering · open core</p>
-            <h1>Ochrona danych osobowych <em>jako kod.</em></h1>
-            <p class="lede">
-              Stonekeep wykrywa dane osobowe w schematach, blokuje niezmapowane pola w CI i wykonuje
-              wnioski RODO w bazie oraz połączonych usługach. Działa na Twojej infrastrukturze, więc
-              żadne dane nie trafiają do nas.
-            </p>
-            <div class="hero-ctas">
-              <a class="btn btn-primary" href="#start" data-cta="hero-free">Uruchom za darmo</a>
-              <a class="btn btn-ghost" href="#demo" data-cta="hero">Zamów demo</a>
-            </div>
-            <div class="cmd cmd-hero">
-              <code data-copy-src>npx @stonekeep/cli init</code
-              ><button type="button" class="copy" data-copy>Kopiuj</button>
-            </div>
-            <p class="hero-note">Bez konta i bez serwera. Apache-2.0. Wymaga Node.js 20+.</p>
-          </div>
-
-          <figure class="shot hero-shot" aria-label="Przykład: skan schematu bazy danych">
-            <div class="shot-bar">
-              <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
-              <span class="shot-title">stonekeep scan</span>
-              <span class="shot-tag">przykład</span>
-            </div>
-            <div class="scan">
-              <pre class="code" aria-hidden="true"><span>CREATE TABLE users (</span>
-<span>  id uuid PRIMARY KEY,</span>
-<span class="hit">  email text NOT NULL,</span>
-<span class="hit">  phone text,</span>
-<span class="hit">  pesel char(11),</span>
-<span>  created_at timestamptz</span>
-<span>);</span>
-<span>CREATE TABLE orders (</span>
-<span class="hit">  ip_address inet,</span>
-<span>  total numeric</span>
-<span>);</span>
-<span>CREATE TABLE patients (</span>
-<span class="hit hit-s">  diagnosis text</span>
-<span>);</span></pre>
-              <div class="found">
-                <p class="found-cap">Znalezione dane osobowe <b>5</b></p>
-                <ul>
-                  <li><code>users.email</code><span class="chip">kontakt</span></li>
-                  <li><code>users.phone</code><span class="chip">kontakt</span></li>
-                  <li><code>users.pesel</code><span class="chip chip-id">identyfikator</span></li>
-                  <li>
-                    <code>orders.ip_address</code><span class="chip chip-on">dane online</span>
-                  </li>
-                  <li>
-                    <code>patients.diagnosis</code><span class="chip chip-s">zdrowie, art. 9</span>
-                  </li>
-                </ul>
-              </div>
-            </div>
-          </figure>
-        </div>
-
-        <!-- STAWKA -->
-        <div class="wrap" id="stawka">
-          <h2 class="sr">Terminy i kary w RODO</h2>
-          <div class="stakes">
-            <div class="stake">
-              <p class="stake-n">72 <small>godziny</small></p>
-              <p>na zgłoszenie wycieku do Prezesa UODO, licząc od jego stwierdzenia.</p>
-              <p class="art">art. 33 RODO</p>
-            </div>
-            <div class="stake">
-              <p class="stake-n">1 <small>miesiąc</small></p>
-              <p>
-                na odpowiedź osobie, która pyta, jakie jej dane masz, albo prosi o ich usunięcie.
-              </p>
-              <p class="art">art. 12 ust. 3 RODO</p>
-            </div>
-            <div class="stake">
-              <p class="stake-n">20 <small>mln €</small></p>
-              <p>albo 4% rocznego obrotu: górna granica kary za naruszenie praw osób.</p>
-              <p class="art">art. 83 ust. 5 RODO</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- PLATFORMA -->
-      <section class="sec" id="funkcje" aria-labelledby="funkcje-h">
-        <div class="wrap">
-          <header class="sec-head">
-            <p class="eyebrow">Platforma</p>
-            <h2 id="funkcje-h">Jedna platforma. <em>Trzy warstwy kontroli.</em></h2>
-            <p class="sec-lede">
-              Zgodność przestaje być dokumentem pisanym raz w roku. Staje się częścią kodu: mapa
-              danych leży w repozytorium, a każda zmiana przechodzi przez kontrolę. Przy każdym
-              narzędziu podajemy artykuł RODO, którego obowiązek pomaga wypełnić.
-            </p>
-          </header>
-          <ol class="pillars">
-            <li>
-              <p class="pillar-n">01</p>
-              <h3>Wykryj</h3>
-              <p class="pillar-lede">Wiesz, jakie dane osobowe masz i gdzie leżą.</p>
-              <ul>
-                <li>
-                  <b>Skaner i kontrola w CI</b>
-                  <p>
-                    Czyta migracje SQL, Prisma, TypeORM, JSON Schema i OpenAPI. Nowe pole bez wpisu
-                    w mapie zatrzymuje build.
-                  </p>
-                </li>
-                <li>
-                  <b>Moja firma</b><span class="art">art. 30</span>
-                  <p>
-                    Kreator pytań prostym językiem. Z odpowiedzi powstaje rejestr czynności
-                    przetwarzania.
-                  </p>
-                </li>
-                <li>
-                  <b>Pulpit RODO</b><span class="art">art. 24</span>
-                  <p>
-                    Jeden wskaźnik postępu, sześć kroków i porady z odwołaniem do artykułu. Wskaźnik
-                    pomaga w pracy, ale nie jest oceną prawną.
-                  </p>
-                </li>
-              </ul>
-            </li>
-            <li>
-              <p class="pillar-n">02</p>
-              <h3>Wykonaj</h3>
-              <p class="pillar-lede">Wnioski i incydenty mają gotowy, powtarzalny przebieg.</p>
-              <ul>
-                <li>
-                  <b>Wnioski osób</b><span class="art">art. 12–22</span>
-                  <p>
-                    Dostęp, eksport, usunięcie. Plan przed wykonaniem i zatwierdzenie drugą parą
-                    oczu.
-                  </p>
-                </li>
-                <li>
-                  <b>Połączone usługi</b><span class="art">art. 17</span>
-                  <p>
-                    Usuwanie danych tam, gdzie naprawdę leżą: PostgreSQL, Stripe, PayU, Przelewy24,
-                    Mailchimp, Auth0.
-                  </p>
-                </li>
-                <li>
-                  <b>Wycieki</b><span class="art">art. 33–34</span>
-                  <p>Zakres, kategorie, liczba osób i projekt zgłoszenia do UODO w kilka minut.</p>
-                </li>
-              </ul>
-            </li>
-            <li>
-              <p class="pillar-n">03</p>
-              <h3>Udowodnij</h3>
-              <p class="pillar-lede">Na każde pytanie urzędu lub klienta masz dowód.</p>
-              <ul>
-                <li>
-                  <b>Dokumenty po polsku</b><span class="art">art. 13, 28, 29</span>
-                  <p>
-                    Klauzule, procedury i pisma do klientów, uzupełnione danymi z Twojego rejestru.
-                  </p>
-                </li>
-                <li>
-                  <b>Rejestr zgód</b><span class="art">art. 7 ust. 1</span>
-                  <p>Kto, kiedy i na co się zgodził. Dowód zgody na żądanie.</p>
-                </li>
-                <li>
-                  <b>Dziennik audytu</b><span class="art">art. 5 ust. 2</span>
-                  <p>
-                    Każde wywołanie API konsoli zapisane w łańcuchu skrótów, którego spójność można
-                    sprawdzić.
-                  </p>
-                </li>
-              </ul>
-            </li>
-          </ol>
-
-          <div class="who-for">
-            <h3>Dla ludzi, którzy robią produkt, nie compliance</h3>
-            <ul>
-              <li>Jednoosobowy sklep</li>
-              <li>Studio z trzema programistami</li>
-              <li>SaaS bez działu prawnego</li>
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      <!-- JAK TO DZIAŁA -->
-      <section class="sec sec-alt" id="jak" aria-labelledby="jak-h">
-        <div class="wrap">
-          <header class="sec-head">
-            <p class="eyebrow">Jak to działa</p>
-            <h2 id="jak-h">Trzy sytuacje. <em>Na każdą jest gotowy przebieg.</em></h2>
-            <p class="sec-lede">
-              Ekrany poniżej to przykłady z fikcyjnymi danymi. Pokazują, co zobaczysz na każdym
-              etapie.
-            </p>
-          </header>
-
-          <ol class="flow">
-            <li class="flow-row">
-              <div class="flow-text">
-                <p class="flow-n"><b>1</b> Mapa danych</p>
-                <h3>Najpierw wiesz, jakie dane masz.</h3>
-                <p>
-                  Jedno polecenie czyta projekt i znajduje pola z danymi osobowymi: e-mail, telefon,
-                  PESEL, adres IP. Z tego powstaje mapa danych Twojej firmy.
-                </p>
-                <ul class="ticks">
-                  <li>Każde pole dostaje kategorię</li>
-                  <li>Dane wrażliwe są oznaczone osobno</li>
-                  <li>Nowa kolumna bez wpisu w mapie zatrzymuje build w CI</li>
-                </ul>
-              </div>
-              <figure class="shot" aria-label="Przykład: mapa danych">
-                <div class="shot-bar">
-                  <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
-                  <span class="shot-title">Mapa danych</span>
-                  <span class="shot-tag">przykład</span>
-                </div>
-                <table class="map">
-                  <thead>
-                    <tr>
-                      <th>Pole</th>
-                      <th>Kategoria</th>
-                      <th>W mapie</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td><code>users.email</code></td>
-                      <td><span class="chip">kontakt</span></td>
-                      <td class="ok">tak</td>
-                    </tr>
-                    <tr>
-                      <td><code>users.pesel</code></td>
-                      <td><span class="chip chip-id">identyfikator</span></td>
-                      <td class="ok">tak</td>
-                    </tr>
-                    <tr>
-                      <td><code>patients.diagnosis</code></td>
-                      <td><span class="chip chip-s">zdrowie, art. 9</span></td>
-                      <td class="ok">tak</td>
-                    </tr>
-                    <tr class="map-new">
-                      <td><code>users.birth_date</code></td>
-                      <td><span class="chip chip-id">dane osobowe</span></td>
-                      <td class="no">brak wpisu</td>
-                    </tr>
-                  </tbody>
-                </table>
-                <p class="shot-foot shot-foot-bad">
-                  <b>Build zatrzymany.</b> Nowa kolumna z danymi osobowymi nie ma wpisu w mapie.
-                </p>
-              </figure>
-            </li>
-
-            <li class="flow-row flow-rev">
-              <div class="flow-text">
-                <p class="flow-n"><b>2</b> Wniosek klienta</p>
-                <h3>Klient prosi o usunięcie danych.</h3>
-                <p>
-                  Stonekeep na podstawie mapy pokazuje, co dokładnie zniknie i z których systemów.
-                  Ty zatwierdzasz, dopiero potem cokolwiek się dzieje.
-                </p>
-                <ul class="ticks">
-                  <li>Plan przed wykonaniem</li>
-                  <li>Zatwierdza druga osoba</li>
-                  <li>Potwierdzenie dla klienta i wpis w rejestrze</li>
-                </ul>
-              </div>
-              <figure class="shot" aria-label="Przykład: wniosek o usunięcie danych">
-                <div class="shot-bar">
-                  <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
-                  <span class="shot-title">Wniosek DSR-2026-014</span>
-                  <span class="shot-tag">przykład</span>
-                </div>
-                <div class="req">
-                  <p class="req-who">
-                    <b>Prośba o usunięcie danych</b>
-                    <small>Jan Kowalski · jan@przyklad.pl · dziś, 09:12</small>
-                  </p>
-                  <ol class="req-steps">
-                    <li class="done">
-                      <b>Plan usunięcia</b>
-                      <ul class="sys">
-                        <li>PostgreSQL <em>7 tabel · 31 pól</em></li>
-                        <li>Stripe <em>1 klient</em></li>
-                        <li>Mailchimp <em>1 subskrybent</em></li>
-                        <li>PayU <em>2 zapisane karty</em></li>
-                      </ul>
-                      <small>Faktury zostają, bo wymaga tego prawo.</small>
-                    </li>
-                    <li class="now">
-                      <b>Zatwierdzenie</b>
-                      <small>Druga osoba potwierdza numerem wniosku.</small>
-                    </li>
-                    <li>
-                      <b>Wykonanie i potwierdzenie</b>
-                      <small>Wiadomość do klienta i wpis w rejestrze.</small>
-                    </li>
-                  </ol>
-                </div>
-              </figure>
-            </li>
-
-            <li class="flow-row">
-              <div class="flow-text">
-                <p class="flow-n"><b>3</b> Wyciek</p>
-                <h3>Gdy dojdzie do wycieku, liczy się czas.</h3>
-                <p>
-                  Zegar rusza w chwili, gdy stwierdzisz naruszenie. Masz 72 godziny, a Stonekeep
-                  przygotowuje to, co trzeba zgłosić.
-                </p>
-                <ul class="ticks">
-                  <li>Zakres, kategorie danych i liczba osób</li>
-                  <li>Projekt zgłoszenia do UODO</li>
-                  <li>Zawiadomienie osób, których to dotyczy</li>
-                </ul>
-              </div>
-              <figure class="shot" aria-label="Przykład: obsługa wycieku">
-                <div class="shot-bar">
-                  <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
-                  <span class="shot-title">Incydent · art. 33 RODO</span>
-                  <span class="shot-tag">przykład</span>
-                </div>
-                <div class="inc">
-                  <div class="inc-clock">
-                    <small>Zostało do zgłoszenia w UODO</small>
-                    <b>71:42:00</b>
-                    <span class="inc-bar" aria-hidden="true"><i></i></span>
-                    <small>Termin: 72 godz. od 09:12</small>
-                  </div>
-                  <ul class="feed">
-                    <li>
-                      <time>09:12</time><span class="tg tg-red">Alarm</span>
-                      <p>Nietypowy eksport z tabeli <code>users</code></p>
-                    </li>
-                    <li>
-                      <time>09:14</time><span class="tg">Zakres</span>
-                      <p>3 tabele, 12 480 rekordów</p>
-                    </li>
-                    <li>
-                      <time>09:15</time><span class="tg">Dane</span>
-                      <p>e-mail, telefon, PESEL</p>
-                    </li>
-                    <li>
-                      <time>09:21</time><span class="tg tg-grn">Projekt</span>
-                      <p>Zgłoszenie do UODO gotowe (art. 33 ust. 3)</p>
-                    </li>
-                    <li>
-                      <time>09:22</time><span class="tg tg-amb">Osoby</span>
-                      <p>Zawiadomienie osób w toku (art. 34)</p>
-                    </li>
-                  </ul>
-                </div>
-              </figure>
-            </li>
-          </ol>
-        </div>
-      </section>
-
-      <!-- BEZPIECZEŃSTWO -->
-      <section class="sec dark" id="bezpieczenstwo" aria-labelledby="bezp-h">
-        <div class="wrap">
-          <header class="sec-head">
-            <p class="eyebrow">Bezpieczeństwo</p>
-            <h2 id="bezp-h">Zaprojektowane tak, <em>żeby nie trzeba było nam ufać.</em></h2>
-            <p class="sec-lede">
-              Narzędzie, które dotyka danych osobowych, samo jest celem ataku. Dlatego Stonekeep nie
-              ma własnej chmury z Twoimi danymi: wszystko działa wewnątrz Twojej infrastruktury, a
-              zabezpieczenia są w architekturze, nie w regulaminie.
-            </p>
-          </header>
-
-          <div
-            class="arch"
-            role="img"
-            aria-label="Schemat: wszystkie elementy Stonekeep działają wewnątrz Twojej infrastruktury, do Stonekeep nie trafiają żadne dane"
-          >
-            <div class="arch-zone">
-              <p class="arch-label"><i aria-hidden="true"></i>Twoja infrastruktura</p>
-              <ol class="arch-flow">
-                <li><b>Repozytorium</b><small>schematy i migracje</small></li>
-                <li><b>CLI i CI</b><small>skan, kontrola</small></li>
-                <li><b>Mapa danych</b><small>plik w repozytorium</small></li>
-                <li><b>Silnik i konsola</b><small>plan, zatwierdzenie</small></li>
-                <li><b>Baza i usługi</b><small>PostgreSQL, Stripe, PayU…</small></li>
-              </ol>
-            </div>
-            <div class="arch-out">
-              <p class="arch-label">Stonekeep</p>
-              <p class="arch-zero">0</p>
-              <p>danych osobowych, kluczy i telemetrii, które do nas trafiają.</p>
-            </div>
-          </div>
-
-          <ul class="controls">
-            <li>
-              <span class="tag">CLI</span>
-              <h3>Tylko schematy</h3>
-              <p>
-                Skaner czyta nazwy pól i typy, nigdy wartości. Literały w migracjach SQL są
-                maskowane przed analizą, więc dane testowe nie trafiają do wyniku.
-              </p>
-            </li>
-            <li>
-              <span class="tag">CLI</span>
-              <h3>Zero ruchu sieciowego</h3>
-              <p>
-                Skan i kontrola nie wykonują żadnych połączeń. Nie ma telemetrii ani konta do
-                założenia.
-              </p>
-            </li>
-            <li>
-              <span class="tag">CLI</span>
-              <h3>Domyślnie na sucho</h3>
-              <p>
-                Polecenia zmieniające dane pokazują tylko plan. Wykonują się dopiero z flagą
-                <code>--apply</code>, w jednej transakcji, którą każdy błąd wycofuje.
-              </p>
-            </li>
-            <li>
-              <span class="tag">CLI</span>
-              <h3>Rejestr zgód odporny na manipulację</h3>
-              <p>
-                Wpisy tworzą łańcuch skrótów, a jego koniec jest podpisany HMAC. Edycja, usunięcie
-                lub zmiana kolejności wpisu wychodzi przy weryfikacji.
-              </p>
-            </li>
-            <li>
-              <span class="tag tag-pro">Konsola</span>
-              <h3>Zasada czterech oczu</h3>
-              <p>
-                Usunięcie może ruszyć wyłącznie ze stanu „czeka na zatwierdzenie”. Zatwierdza druga
-                osoba, wpisując numer wniosku.
-              </p>
-            </li>
-            <li>
-              <span class="tag tag-pro">Konsola</span>
-              <h3>Weryfikowalny dziennik audytu</h3>
-              <p>
-                Wywołania API trafiają do dziennika z łańcuchem skrótów. Jego spójność sprawdza
-                jedno zapytanie.
-              </p>
-            </li>
-            <li>
-              <span class="tag tag-pro">Konsola</span>
-              <h3>Klucze z zakresami uprawnień</h3>
-              <p>
-                Klucze API przechowywane jako skróty argon2, z rolami i zakresami. Do tego limity
-                żądań i podpisane webhooki.
-              </p>
-            </li>
-            <li>
-              <span class="tag tag-pro">Konsola</span>
-              <h3>Dane osoby poza adresem URL</h3>
-              <p>
-                Identyfikator osoby jest zawsze w treści żądania, nigdy w adresie, bo adresy zostają
-                w logach, proxy i historii przeglądarki.
-              </p>
-            </li>
-          </ul>
-          <!--if:links.docs-->
-          <p class="links">
-            <a href="{{links.docs}}" rel="noopener" data-cta="security-docs"
-              >Dokumentacja techniczna</a
-            >
-            <a href="{{links.docs}}/not-covered.md" rel="noopener" data-cta="security-limits"
-              >Czego Stonekeep nie robi</a
-            >
-          </p>
-          <!--/if:links.docs-->
-        </div>
-      </section>
-
-      <!-- AI -->
-      <section class="sec dark dark-alt" id="ai" aria-labelledby="ai-h">
-        <div class="wrap ai-in">
+    <main id="tresc">
+      <!--if:fine.show--><!-- the first block: two numbers, the sum of all fines of UODO for breaches of the GDPR and one fine a small firm can picture as its own;
+           then the way out. Every sum is added up again from kary-uodo-2019-2025.csv by baza.test.mjs; config.js (fine) takes the block and the sentence under the heading off -->
+      <section class="kara" aria-labelledby="kara-l" data-nosnippet>
+        <p class="ile"><span id="kara-l">Suma 122 kar nałożonych przez UODO za naruszenia RODO w latach 2019 do 2025</span> <b>59&nbsp;437&nbsp;631,19&nbsp;zł</b></p>
+        <div class="dwie">
           <div>
-            <p class="eyebrow">Asystent AI</p>
-            <h2 id="ai-h">AI, które <em>nie widzi danych.</em></h2>
-            <p class="sec-lede">
-              Asystent konfiguracji proponuje, jak usuwać i maskować dane w Twojej bazie. Dostaje
-              wyłącznie metadane schematu, a zanim cokolwiek opuści Twój komputer, przechodzi przez
-              bezpiecznik.
-            </p>
-            <ul class="ticks">
-              <li>
-                <b>Tylko metadane.</b> Nazwy tabel, kolumn i typów. Bez wartości, treści plików i
-                komentarzy.
-              </li>
-              <li>
-                <b>Bezpiecznik przed wysyłką.</b> Dokładna treść zapytania jest sprawdzana pod kątem
-                e-maili, telefonów, numerów kart, IBAN-ów i kluczy API. Zablokowane zapytanie nie
-                wykonuje połączenia.
-              </li>
-              <li>
-                <b>Decyduje człowiek.</b> Propozycję widzisz jako różnicę względem obecnego pliku.
-                Zapisuje się tylko po wpisaniu <code>Y</code>.
-              </li>
-              <li>
-                <b>Tryb offline.</b> <code>stonekeep setup --offline</code> używa reguł
-                deterministycznych i nie łączy się z siecią.
-              </li>
-              <li>
-                <b>Serwer MCP tylko do odczytu.</b> Agenci programistyczni dostają narzędzia
-                wyłącznie do odczytu.
-              </li>
-            </ul>
-            <p class="small">
-              W trybie online asystent korzysta z modelu Claude firmy Anthropic. Jest opcjonalny:
-              cała reszta Stonekeep działa bez niego.
-            </p>
+            <p>Głównie za inne naruszenia niż usuwanie danych. Większość kwoty nieprawomocna.</p>
+            <details class="skad">
+              <summary>Skąd te liczby</summary>
+              <p>122 kary ze 106 decyzji od 25.04.2019 do 29.12.2025, bez kar uchylonych, o których wiem, także nieprawomocnie, i bez 7 kar na łącznie 96&nbsp;741&nbsp;zł, których decyzji nie znalazłem. Trzy największe, dla banku, sieci restauracji i sprzedawcy energii, to 62,1&nbsp;% kwoty. Jako prawomocne potwierdziłem 6&nbsp;844&nbsp;712,94&nbsp;zł, reszta może się zmienić. Trzy kary za niewykonanie nakazu usunięcia to razem 57&nbsp;974&nbsp;zł, około 0,1&nbsp;% sumy. Obliczenie własne z <a href="https://orzeczenia.uodo.gov.pl/" rel="noopener">decyzji</a> i sprawozdań UODO za <a href="https://bip.uodo.gov.pl/pl/file/5192" rel="noopener">2023</a> i <a href="https://uodo.gov.pl/pl/file/8177" rel="noopener">2025&nbsp;rok</a> oraz orzeczeń sądów, stan na 28.12.2026.</p>
+              <p><a href="kary-uodo-2019-2025.csv">Pełna lista 122 kar (CSV)</a>: data, sygnatura, kwota, stan, link.</p>
+            </details>
           </div>
-          <figure class="shot guard" aria-label="Przykład: bezpiecznik blokuje zapytanie">
-            <div class="shot-bar">
-              <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
-              <span class="shot-title">stonekeep setup</span>
-              <span class="shot-tag">przykład</span>
+          <div>
+            <p class="druga"><span>Prawomocna kara dla jednoosobowej działalności za niewykonanie nakazu usunięcia jednego numeru telefonu</span> <a href="https://orzeczenia.uodo.gov.pl/document/urn:ndoc:gov:pl:uodo:2024:doke_561_2/content" rel="noopener"><b>25&nbsp;255&nbsp;zł</b></a></p>
+            <p>Pozostałe dwie kary tego rodzaju: <a href="https://orzeczenia.uodo.gov.pl/document/urn:ndoc:gov:pl:uodo:2023:doke_561_18/content" rel="noopener">23&nbsp;580&nbsp;zł</a> (dane dwóch osób) i <a href="https://orzeczenia.uodo.gov.pl/document/urn:ndoc:gov:pl:uodo:2021:dke_561_15/content" rel="noopener">9139&nbsp;zł</a> (numery telefonów jednej osoby).</p>
+          </div>
+        </div>
+      </section>
+      <!--/if:fine.show-->
+      <!-- the heading and the sentences under it stand only here -->
+      <!--if:fine.show--><section class="czesc wejscie" aria-labelledby="gora-h">
+        <div class="zdanie">
+          <p class="dla">Dla firm z aplikacją napisaną specjalnie dla nich i programistą, który ją zna</p>
+          <h1 id="gora-h">Prośba o usunięcie danych może skończyć się karą. Warto się przygotować</h1>
+          <p class="lead">
+            Te trzy kary nałożono za niewykonanie nakazu usunięcia danych. Wskazują Państwo jedną osobę. <b>Stonekeep sam szuka jej danych w bazie i układa plan.</b> Państwo dopisują, czego brakuje, i zatwierdzają. <b>Wtedy sam usuwa z bazy to, co jest w planie, i porównuje wynik z planem.</b> Zaczynamy na kopii bazy.
+          </p>
+          <p class="nie-chroni">Ani test, ani program nie chronią przed karą. Dane trzeba naprawdę usunąć, gdy klient poprosi albo nakaże to urząd, a wtedy mają Państwo gotowy plan.</p>
+          <p class="przyciski">
+            <a class="przycisk glowny" href="#przebieg" data-cta="hero-przebieg">Zobacz, jak działa program</a>
+            <a class="przycisk" href="#demo" data-cta="hero">Porozmawiajmy</a>
+          </p>
+          <p class="warunek">Rozmowa jest bezpłatna, możliwa już dziś. Płatne testy usunięcia danych zacznę <!--if:release.pending-->po wydaniu wersji 0.10.0 i rejestracji firmy<!--/if:release.pending--><!--ifnot:release.pending-->po rejestracji firmy<!--/ifnot:release.pending-->.</p>
+        </div>
+        <!-- the way to such a fine as the law describes it, and beside each step what the firm holds after the trial; not the story of the three firms above -->
+        <div class="droga">
+          <table>
+            <thead><tr><th scope="col">Tak może dojść do kary</th><th scope="col">Ze Stonekeep<!--if:release.pending-->, od wersji 0.10.0<!--/if:release.pending--></th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Klient prosi o usunięcie danych</th><td><b>Program szuka</b> jego danych w bazie i spisuje plan</td></tr>
+              <tr><th scope="row">Termin mija bez odpowiedzi, zwykle po miesiącu</th><td><b>Państwo zatwierdzają</b> gotowy plan, więc łatwiej odpowiedzieć na czas</td></tr>
+              <tr><th scope="row">Urząd nakazuje usunięcie</th><td><b>Program usuwa</b> z bazy wiersze z zatwierdzonego planu i je liczy</td></tr>
+              <tr><th scope="row">Urząd pyta, co zrobiono</th><td><b>Raport z programu</b> pokazuje, co program usunął z bazy</td></tr>
+              <tr class="koniec"><th scope="row" colspan="2">Nakaz niewykonany: może być kara</th></tr>
+            </tbody>
+          </table>
+          <p>Test odbywa się na kopii, a danych osób nie oglądam.</p>
+        </div>
+      </section><!--/if:fine.show-->
+      <!-- without the fines the block says what is done, and the plan of the example stands beside it -->
+      <!--ifnot:fine.show--><section class="czesc wejscie" aria-labelledby="gora-h">
+        <div class="zdanie">
+          <p class="dla">Dla firm z aplikacją napisaną specjalnie dla nich i programistą, który ją zna</p>
+          <h1 id="gora-h">Klient prosi o usunięcie danych. Gdzie one są?</h1>
+          <p class="lead">Prowadzę test na kopii bazy, na Państwa komputerze:</p>
+          <ol class="robimy">
+            <li><b>Szukamy danych klienta</b> w bazie i pytamy programistę.</li>
+            <li><b>Decydują Państwo</b>, co usunąć, a co zostawić, np. faktury.</li>
+            <li><b>Programista usuwa i sprawdza</b>, czy nie zniknęły dane innych.</li>
+            <li><b>Szukamy w kopii osób już usuniętych</b>, które Państwo wskażą.</li>
+            <li><b>Zostają Państwu plan</b> i dokument z wynikiem.</li>
+          </ol>
+          <p class="nie-chroni">Jeśli coś w teście pójdzie źle, to na kopii. Działającej aplikacji nie ruszamy, a danych osób nie oglądam.</p>
+          <p class="przyciski">
+            <a class="przycisk glowny" href="#po-probie" data-cta="hero-po-probie">Zobacz, co Państwo dostaną</a>
+            <a class="przycisk" href="#demo" data-cta="hero">Porozmawiajmy</a>
+          </p>
+          <p class="warunek">Rozmowa jest bezpłatna, możliwa już dziś. Płatne testy usunięcia danych zacznę <!--if:release.pending-->po wydaniu wersji 0.10.0 i rejestracji firmy<!--/if:release.pending--><!--ifnot:release.pending-->po rejestracji firmy<!--/ifnot:release.pending-->.</p>
+        </div>
+        <!-- three rows of page 6 of protokol-pelny.pdf, word for word, as text: a picture of the whole page could not be read on a phone -->
+        <figure class="plan">
+          <div class="papier">
+            <div class="glowa">
+              <span class="marka"><svg viewBox="0 0 17 40" aria-hidden="true">
+                <path d="M0 0l3.900 1.200 1.600 2.300.2 2.700-.9 3.300-.4 4.800-.9 7.200-.3 2.600.7 3.800.2 3.600.1 8H0z" fill="#8a7f69" />
+                <path d="M6.300 1.900l4.600 3 3.700 5.700-1.400 7 .6 11.200 2 9.200-1.500 1.200-5.700.8-3.200-.7-.1-8-.2-3.500-.7-3.800.4-2.400.8-7.100.4-4.900.9-3.300-.2-2.700z" fill="#24231f" /></svg>
+                Stonekeep</span>
+              <span class="znacznik">PRZYKŁAD, dane wymyślone</span>
             </div>
-            <ol class="guard-flow">
-              <li class="ok">
-                <b>Metadane schematu</b>
-                <small>14 tabel · 96 kolumn · 0 wartości</small>
-              </li>
-              <li class="ok">
-                <b>Lista dozwolonych nazw</b>
-                <small>identyfikatory i typy zgodne ze wzorcem</small>
-              </li>
-              <li class="stop">
-                <b>Bezpiecznik: zapytanie zablokowane</b>
-                <small>znaleziono: adres e-mail · ścieżka <code>$.fields[3].name</code></small>
-                <small>połączeń z siecią: 0</small>
-              </li>
-              <li class="off">
-                <b>Model AI</b>
-                <small>nie otrzymał niczego</small>
-              </li>
-            </ol>
-          </figure>
+            <p class="tytul">Plan zatwierdzony przed testem</p>
+            <table role="table">
+              <caption class="sr">Trzy wiersze przykładowego planu</caption>
+              <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Tabela</th><th scope="col" role="columnheader">Decyzja</th><th scope="col" role="columnheader">Dlaczego</th><th scope="col" role="columnheader">Kto potwierdził</th></tr></thead>
+              <tbody role="rowgroup">
+                <tr role="row"><th scope="row" role="rowheader">adresy</th><td role="cell">usunąć</td><td role="cell">wszystkie paczki doręczone</td><td role="cell">obsługa klienta</td></tr>
+                <tr role="row"><th scope="row" role="rowheader">zamówienia</th><td role="cell">usunąć</td><td role="cell">zrealizowane; główna księgowa uznała, że nie są już potrzebne</td><td role="cell">główna księgowa</td></tr>
+                <tr role="row"><th scope="row" role="rowheader">faktury</th><td role="cell"><b>zostawić</b>, usunąć e&#8209;mail i&nbsp;numery</td><td role="cell">dokument księgowy</td><td role="cell">główna księgowa</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <figcaption>Przy każdej decyzji jest powód i osoba.</figcaption>
+        </figure>
+      </section><!--/ifnot:fine.show-->
+
+      <!-- the page is one chain since 29.12.2026: each part answers the question that the one above leaves -->
+      <section class="czesc pelna szara" id="przebieg" aria-labelledby="przebieg-h">
+        <div class="zdanie">
+          <h2 id="przebieg-h">Stonekeep pracuje, Państwo zatwierdzają plan</h2>
+          <p>Uruchamiają go Państwo u siebie, na kopii bazy. Nie potrzebuje konta i nie wysyła mi danych, a działająca aplikacja się nie zmienia.<!--if:release.pending--> Usuwanie i cofanie: od wersji 0.10.0.<!--/if:release.pending--></p>
+        </div>
+        <!-- two parts that the program does alone, one moment of a person between them; the seconds are measured (the table on the page for programmers) -->
+        <ol class="samo">
+          <li class="maszyna">
+            <span class="kto-robi">Stonekeep sam</span>
+            <h3>Szuka i układa plan</h3>
+            <p class="ile-trwa">12&nbsp;do&nbsp;18&nbsp;s</p>
+            <ul>
+              <li>czyta budowę bazy</li>
+              <li>szuka tej osoby w tabelach i po powiązaniach</li>
+              <li>spisuje, co usunąć, a co zostawić</li>
+              <li>pyta o miejsca, które rozpozna jako wątpliwe</li>
+            </ul>
+          </li>
+          <li class="czlowiek">
+            <span class="kto-robi">Państwo</span>
+            <h3>Decydują</h3>
+            <p>Dopisują, czego program nie znalazł. Odpowiadają na pytania i mówią, co musi zostać, na przykład faktury. Bez Państwa zgody nic nie znika.</p>
+          </li>
+          <li class="maszyna">
+            <span class="kto-robi">Stonekeep sam</span>
+            <h3>Usuwa i porównuje z planem</h3>
+            <p class="ile-trwa">12&nbsp;do&nbsp;17&nbsp;s</p>
+            <ul>
+              <li>wykonuje cały plan albo nic</li>
+              <li>liczy usunięte wiersze</li>
+              <li>cofa całość, gdy liczba usuniętych się nie zgadza</li>
+              <li>zapisuje raport</li>
+            </ul>
+          </li>
+        </ol>
+        <p class="calosc">Mój pomiar na wymyślonym sklepie: 100&nbsp;000 klientów, 2,25 mln wierszy, laptop, PostgreSQL, wersja 0.10.0 przed wydaniem; 5 pomiarów, każdy dla innej osoby. U Państwa czas może być inny. Czas ludzi zmierzę przy pierwszych firmach.</p>
+        <div class="roznica">
+          <h3>Ta sama osoba, ta sama baza</h3>
+          <p>Moje dwie próby na bazie wymyślonego sklepu, 29 grudnia 2026, wersja 0.10.0 przed wydaniem. <a href="proba-krok-po-kroku.html#bez-i-ze" data-cta="roznica-polecenia">Polecenia i wyniki</a></p>
+          <table>
+            <thead><tr><td></td><th scope="col">Bez Stonekeep: proste szukanie i zwykłe polecenia SQL</th><th scope="col">Ze Stonekeep</th></tr></thead>
+            <tbody>
+              <tr>
+                <th scope="row">Ile wierszy tej osoby widać <small>jest ich 13</small></th>
+                <td data-e="Bez Stonekeep: proste szukanie i zwykłe polecenia SQL"><b>5</b> <svg viewBox="0 0 308 20" aria-hidden="true"><rect x="0" width="20" height="20" /><rect x="24" width="20" height="20" /><rect x="48" width="20" height="20" /><rect x="72" width="20" height="20" /><rect x="96" width="20" height="20" /><rect class="brak" x="120" width="20" height="20" /><rect class="brak" x="144" width="20" height="20" /><rect class="brak" x="168" width="20" height="20" /><rect class="brak" x="192" width="20" height="20" /><rect class="brak" x="216" width="20" height="20" /><rect class="brak" x="240" width="20" height="20" /><rect class="brak" x="264" width="20" height="20" /><rect class="brak" x="288" width="20" height="20" /></svg> <p>Po nazwisku, e-mailu i telefonie. Nie widać adresu, 2 zamówień, 3 ich pozycji, zgłoszenia i powiązania u innej osoby.</p></td>
+                <td data-e="Ze Stonekeep"><b>13</b> <svg viewBox="0 0 308 20" aria-hidden="true"><rect x="0" width="20" height="20" /><rect x="24" width="20" height="20" /><rect x="48" width="20" height="20" /><rect x="72" width="20" height="20" /><rect x="96" width="20" height="20" /><rect x="120" width="20" height="20" /><rect x="144" width="20" height="20" /><rect x="168" width="20" height="20" /><rect x="192" width="20" height="20" /><rect x="216" width="20" height="20" /><rect x="240" width="20" height="20" /><rect x="264" width="20" height="20" /><rect x="288" width="20" height="20" /></svg> <p>Także po powiązaniach między tabelami. Przy 2 wierszach program zapytał, czy to dane tej osoby.</p></td>
+              </tr>
+              <tr>
+                <th scope="row">Baza sama kasuje przy tym adres innego klienta <small>taki błąd podłożyłem celowo</small></th>
+                <td data-e="Bez Stonekeep: proste szukanie i zwykłe polecenia SQL"><b>Adres zniknął</b> <p>Polecenia SQL przeszły, baza niczego nie zgłosiła.</p></td>
+                <td data-e="Ze Stonekeep"><b>Wszystko cofnięte</b> <p>Program zauważył wiersz spoza planu i zatrzymał się.</p></td>
+              </tr>
+            </tbody>
+          </table>
+          <p>Programista, który dobrze zna bazę, może znaleźć te wiersze i sprawdzić liczby także sam. Program nie znajduje wszystkiego i nie zauważy błędu w samym planie. Dlatego plan sprawdzają i zatwierdzają Państwo.</p>
+        </div>
+        <p class="calosc" id="wraca"><b>Usunięta osoba może wrócić z kopii zapasowej.</b> Kopia z poniedziałku nie wie, kogo usunęli Państwo we wtorek. Podczas testu sprawdzamy, czy wróciły osoby, które Państwo wskażą. <a href="kopie-zapasowe-usuwanie-danych.html#co-wpisac-na-liste-usuniec" data-cta="wraca-poradnik">Jak prowadzić listę usunięć</a>. Po teście usuwają Państwo odtworzoną bazę i pliki robocze.</p>
+      </section>
+
+      <section class="czesc pelna" id="samemu" aria-labelledby="samemu-h">
+        <div class="zdanie">
+          <h2 id="samemu-h">Program jest bezpłatny. Co daje płatna pomoc?</h2>
+          <p>Szukanie, plan, usuwanie, liczenie i raport robi program, także gdy pracują Państwo beze mnie. Płacą Państwo za moją pracę wokół niego i za panel.</p>
+        </div>
+        <!-- what costs and what does not; the numbers stand in config.js -->
+        <ol class="stopnie">
+          <li class="teraz">
+            <span class="kto-robi maszyna">bezpłatnie<!--if:release.pending-->, od wersji 0.10.0<!--/if:release.pending--></span>
+            <h3>Program</h3>
+            <p class="kwota">0&nbsp;zł</p>
+            <ul>
+              <li>szuka danych jednej osoby i układa plan</li>
+              <li>po Państwa zgodzie usuwa, liczy i zapisuje raport</li>
+              <li>otwarty kod, działa u Państwa, bez konta</li>
+              <li>test robią Państwo sami: <a href="proba-krok-po-kroku.html#polecenia" data-cta="cena-polecenia">polecenia</a>, <a href="protokol-usuniecia-danych.html" data-cta="cena-wzor">wzór protokołu usunięcia</a>, <a href="kopie-zapasowe-usuwanie-danych.html" data-cta="cena-kopie">poradnik o kopiach zapasowych</a></li>
+            </ul>
+          </li>
+          <li>
+            <span class="kto-robi">zapowiedź, od tego zaczniemy</span>
+            <h3>Test usunięcia danych</h3>
+            <p class="kwota"><!--if:price.firstOpen-->{{price.first}}&nbsp;zł netto <small>raz; pierwsze trzy umowy, potem {{price.full}}&nbsp;zł netto</small><!--/if:price.firstOpen--><!--ifnot:price.firstOpen-->{{price.full}}&nbsp;zł netto <small>raz</small><!--/ifnot:price.firstOpen--></p>
+            <p>Usuwamy naprawdę jedną osobę, na kopii Państwa bazy, i liczymy każdy zmieniony wiersz. Na koniec protokół podpisany przez obie strony.</p>
+            <ul>
+              <li><b>wiadomo, czy kopia się odtwarza</b> i czy wróciły z niej usunięte osoby, które Państwo wskażą</li>
+              <li><b>widać, czy baza kasuje przy tym coś cudzego</b></li>
+              <li><b>szukamy także tam, gdzie łatwo coś pominąć,</b> na przykład w tabelach bez powiązań</li>
+              <li><b>ustawienia programu zostają u Państwa;</b> podłączenie go do działającej aplikacji to osobna usługa</li>
+            </ul>
+            <p><a href="#po-probie" data-cta="stopnie-wartosc">Co Państwo dostają</a> · <a href="#cena" data-cta="stopnie-cena">Cena i warunki</a></p>
+          </li>
+          <li>
+            <span class="kto-robi">zapowiedź, po teście</span>
+            <h3>Wdrożenie</h3>
+            <p class="kwota">Stała cena <small>raz; ustalimy ją przed umową</small></p>
+            <ul>
+              <li>pomogę podłączyć program do Państwa aplikacji</li>
+              <li><b>przy następnej prośbie to on</b> szuka danych, układa plan i usuwa po Państwa zgodzie</li>
+              <li>włączymy kontrolę kodu: nowe rozpoznane pole z danymi osobowymi nie przejdzie bez wpisu</li>
+            </ul>
+          </li>
+          <li>
+            <span class="kto-robi">w przygotowaniu</span>
+            <h3>Panel i opieka</h3>
+            <p class="kwota"><small class="nad">Planowana cena</small>{{price.care}}&nbsp;zł netto <small>miesięcznie za jedną aplikację; {{price.careMore}}&nbsp;zł netto za dwie i więcej w jednej firmie. Agencje z wieloma klientami: cena osobno</small></p>
+            <ul>
+              <li><b>panel:</b> prośby, terminy i decyzje w jednym miejscu</li>
+              <li><b>raz w miesiącu</b> program sprawdza u Państwa, czy rozpoznaje w kodzie nowe pola na dane osobowe; kodu nie dostaję, omawiam wynik</li>
+              <li>raz na kwartał krótki raport</li>
+              <li>do godziny odpowiedzi na pytania w miesiącu</li>
+              <li>rezygnacja z miesięcznym wyprzedzeniem</li>
+            </ul>
+            <p>Panel działa na serwerze, który prowadzę. Trafiają tam dane spraw i użytkowników panelu, a nie Państwa baza. Podpiszemy osobną umowę powierzenia.</p>
+          </li>
+        </ol>
+        <div class="pod-stopniami">
+          <p>Przy teście pracuję bez wglądu w wiersze Państwa bazy. W żadnym przypadku nie ma porady prawnej, certyfikatu, niezależnego audytu ani czyszczenia kopii zapasowych.</p>
+          <p><b>Chcą Państwo zacząć samemu?</b> <a href="sprawdz-projekt.html" data-cta="start-sprawdz">Sprawdź swój projekt</a>, <a href="start.html" data-cta="start-trzy">wybierz jedną z trzech dróg</a> albo zobacz, <a href="jak-podlaczyc.html" data-cta="start-podlacz">jak podłączyć Stonekeep</a>. Program działa na Państwa komputerze, bez konta i bez telemetrii.</p>
+          <!--if:release.pending-->
+          <p class="gdzie zle">
+            <b>Usuwanie pokazane na tej stronie działa w wersji 0.10.0, której nie ma jeszcze w npm.</b> Dziś jest tam wersja {{release.current}}: znajduje w kodzie pola z danymi osobowymi. Proszę nią nie usuwać ani nie eksportować danych, bo może to objąć także dane innych osób. <a href="https://github.com/stonekeep-pl/stonekeep/security/advisories/GHSA-xcqr-f4x9-fp5q" rel="noopener">Opis błędu</a>
+          </p>
+          <!--/if:release.pending-->
         </div>
       </section>
 
-      <!-- ZAUFANIE -->
-      <section class="sec" id="zaufanie" aria-labelledby="zaufanie-h">
-        <div class="wrap">
-          <header class="sec-head">
-            <p class="eyebrow">Zaufanie</p>
-            <h2 id="zaufanie-h">Nie musisz wierzyć na słowo. <em>Możesz sprawdzić.</em></h2>
-            <p class="sec-lede">
-              Narzędzie do RODO dotyka danych Twoich klientów, więc każdą obietnicę poniżej da się
-              zweryfikować: w kodzie, w dokumentacji albo w narzędziach przeglądarki.
-            </p>
-          </header>
-
-          <ul class="trust">
-            <li>
-              <h3>Kod jest otwarty</h3>
-              <p>
-                Skaner, kontrola w CI i generator dokumentów są na licencji Apache-2.0. Możesz
-                przeczytać każdą linię, zanim cokolwiek uruchomisz.
-              </p>
-              <!--if:links.github-->
-              <a class="check" href="{{links.github}}" rel="noopener" data-cta="trust-github"
-                >Sprawdź: kod na GitHubie</a
-              >
-              <!--/if:links.github-->
-            </li>
-            <li>
-              <h3>Twoje dane nie trafiają do nas</h3>
-              <p>
-                Skaner czyta tylko definicje tabel i schematy, nigdy wartości danych. Działa
-                lokalnie, bez telemetrii. Konsola dla zespołów stoi na Twojej infrastrukturze, nie
-                naszej.
-              </p>
-              <!--if:links.docs-->
-              <a
-                class="check"
-                href="{{links.docs}}/not-covered.md"
-                rel="noopener"
-                data-cta="trust-limits"
-                >Sprawdź: co dokładnie czyta skaner</a
-              >
-              <!--/if:links.docs-->
-            </li>
-            <li>
-              <h3>Nic nie znika przez pomyłkę</h3>
-              <p>
-                Polecenia, które zmieniają dane, domyślnie tylko pokazują plan. Usuwają dopiero z
-                flagą <code>--apply</code>, w jednej transakcji, którą każdy błąd wycofuje. W
-                konsoli usunięcie zatwierdza druga osoba.
-              </p>
-              <a class="check" href="#faq" data-cta="trust-faq">Sprawdź: szczegóły w FAQ</a>
-            </li>
-            <li>
-              <h3>Mówimy wprost, czego nie robimy</h3>
-              <p>
-                Stonekeep nie gwarantuje zgodności z RODO i nie zastępuje prawnika ani inspektora
-                ochrony danych. Rozpoznawanie pól jest heurystyczne i wymaga przeglądu przez
-                człowieka.
-              </p>
-              <!--if:links.docs-->
-              <a
-                class="check"
-                href="{{links.docs}}/not-covered.md"
-                rel="noopener"
-                data-cta="trust-not-covered"
-                >Sprawdź: pełna lista ograniczeń</a
-              >
-              <!--/if:links.docs-->
-            </li>
-            <li>
-              <h3>Ta strona też Cię nie śledzi</h3>
-              <p>
-                Bez plików cookie, bez zewnętrznych czcionek i skryptów reklamowych. Formularz demo
-                wysyła Twoją wiadomość tylko na naszą skrzynkę i służy wyłącznie do kontaktu.
-              </p>
-              <a class="check" href="polityka-prywatnosci.html" data-cta="trust-privacy"
-                >Sprawdź: polityka prywatności</a
-              >
-            </li>
-            <li>
-              <h3>Wiesz, z kim rozmawiasz</h3>
-              <p>
-                <!--if:company.name-->Za Stonekeep odpowiada {{company.name}}<!--if:company.address-->,
-                {{company.address}}<!--/if:company.address-->.<!--/if:company.name-->
-                Dane firmy, kontakt i nazwisko założyciela są na tej stronie, nie za formularzem.
-              </p>
-              <!--if:contactEmail-->
-              <a class="check" href="mailto:{{contactEmail}}" data-cta="trust-email"
-                >Napisz: {{contactEmail}}</a
-              >
-              <!--/if:contactEmail-->
-            </li>
-          </ul>
-
-          <!--if:founder.name-->
-          <div class="founder" id="kto">
-            <!--if:founder.photo--><img
-              class="founder-img"
-              src="{{founder.photo}}"
-              alt="{{founder.name}}"
-              width="120"
-              height="120"
-              loading="lazy"
-            /><!--/if:founder.photo-->
-            <div>
-              <p class="eyebrow">Kto za tym stoi</p>
-              <h3>{{founder.name}}</h3>
-              <!--if:founder.role-->
-              <p class="founder-role">{{founder.role}}</p>
-              <!--/if:founder.role-->
-              <!--if:founder.bio-->
-              <p class="founder-bio">{{founder.bio}}</p>
-              <!--/if:founder.bio-->
-              <p class="links">
-                <!--if:founder.linkedin--><a
-                  href="{{founder.linkedin}}"
-                  rel="noopener"
-                  data-cta="founder-linkedin"
-                  >LinkedIn</a
-                ><!--/if:founder.linkedin-->
-                <!--if:founder.github--><a
-                  href="{{founder.github}}"
-                  rel="noopener"
-                  data-cta="founder-github"
-                  >GitHub</a
-                ><!--/if:founder.github-->
-                <!--if:contactEmail--><a href="mailto:{{contactEmail}}" data-cta="founder-email"
-                  >{{contactEmail}}</a
-                ><!--/if:contactEmail-->
-              </p>
+      <section class="czesc pelna" id="po-probie" aria-labelledby="po-probie-h">
+        <div class="zdanie">
+          <h2 id="po-probie-h">Dokument można wygenerować w sekundę. <span class="linia">Wynik trzeba sprawdzić na bazie</span></h2>
+          <p>Protokół, plan i zdania do ankiety napisze dziś każda sztuczna inteligencja. Liczby będą jednak prawdziwe dopiero wtedy, gdy ktoś usunie te dane na kopii i porówna całą bazę. Płacą Państwo za przeprowadzenie takiego testu.</p>
+        </div>
+        <!-- the answers are the reason for the price, not the paper: they come only from a real deletion on a copy -->
+        <div class="dowod">
+          <div>
+            <table class="t dzis">
+              <caption class="sr">Trzy pytania: co wiadomo bez testu, a co po nim</caption>
+              <thead><tr><th scope="col">Pytanie</th><th scope="col">Bez testu, przykład</th><th scope="col">Po teście, przykład</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Czy kopia zapasowa się odtwarza i kto z niej wraca?</th><td data-e="Bez testu, przykład">może się okazać dopiero przy awarii</td><td data-e="Po teście, przykład"><b>Odtworzona. Wróciła 1&nbsp;usunięta osoba</b> i 4 jej wiersze</td></tr>
+                <tr><th scope="row">Czy nie zniknie coś cudzego?</th><td data-e="Bez testu, przykład">„nie powinno”</td><td data-e="Po teście, przykład"><b>0 zmian poza planem</b> w porównaniu całej bazy przed i po</td></tr>
+                <tr><th scope="row">Gdzie są dane tej osoby?</th><td data-e="Bez testu, przykład">widać 5 wierszy; nie widać adresu, 2 zamówień i zgłoszenia</td><td data-e="Po teście, przykład"><b>Znalezione 13 wierszy:</b> 11 usunięto, 2 wyczyszczono</td></tr>
+              </tbody>
+            </table>
+            <p class="skad-liczby"><b>Przykład dla wymyślonego sklepu.</b> W tym przykładzie test nazywa się jeszcze próbą. <a href="protokol-stonekeep.pdf" data-cta="po-probie-strona">Protokół z tymi liczbami</a> (PDF, 1&nbsp;strona, 76&nbsp;kB) · <a href="protokol-pelny.pdf" data-cta="po-probie-pdf">Cały przykład</a> (PDF, 9 stron, 738&nbsp;kB)</p>
+          </div>
+          <div>
+            <h3>Co jest w cenie</h3>
+            <ul class="w-cenie">
+              <li><b>Ustawienie programu</b> pod Państwa tabele, razem z Państwa pracownikiem. Ustawienia zostają u Państwa.</li>
+              <li><b>Prawdziwe usunięcie na kopii</b> i porównanie całej bazy narzędziem, które nie jest moje.</li>
+              <li><b>Pytania, na które odpowiedzą tylko Państwo:</b> co musi zostać i dlaczego. Zapisuję, kto tak zdecydował.</li>
+              <li><b>Sprawdzenie kopii:</b> czy się odtwarza i czy wróciły z niej osoby, które Państwo wskażą.</li>
+              <li><b>Zapis z tymi liczbami</b> w trzech plikach PDF, także gdy wynik jest niekorzystny. Do ankiety jest w nich <a href="protokol-pelny.pdf#page=3" data-cta="po-probie-3">gotowa odpowiedź</a>, na prawdziwą prośbę <a href="protokol-pelny.pdf#page=6" data-cta="po-probie-6">plan</a>. Błędy poprawiam bez dopłaty, jeśli zgłoszą je Państwo w terminie z umowy.</li>
+            </ul>
+            <div class="za-ile">
+              <div>
+                <span class="kto-robi">zapowiedź</span>
+                <p class="kwota"><!--if:price.firstOpen-->{{price.first}}&nbsp;zł netto <small>(z VAT {{price.firstVat}}&nbsp;zł), pierwsze trzy umowy, potem {{price.full}}&nbsp;zł netto (z VAT {{price.fullVat}}&nbsp;zł)</small><!--/if:price.firstOpen--><!--ifnot:price.firstOpen-->{{price.full}}&nbsp;zł netto <small>(z VAT {{price.fullVat}}&nbsp;zł)</small><!--/ifnot:price.firstOpen--></p>
+              </div>
+              <p><b>Płacą Państwo dopiero po teście, gdy dostaną Państwo jego wyniki w trzech plikach.</b> Jeśli testu nie da się zrobić na Państwa bazie, nie płacą Państwo nic. Cena jest stała, bez zaliczki: jedna aplikacja, jedna baza PostgreSQL do {{price.tables}} tabel. <a href="#cena" data-cta="wartosc-cena">Warunki</a></p>
             </div>
+          </div>
+        </div>
+        <div class="kolumny">
+          <div id="kiedy">
+            <h3>Kiedy to się przydaje</h3>
+            <p><b>Gdy ktoś prosi o usunięcie swoich danych.</b> Odpowiedzieć trzeba zwykle w <a href="https://eur-lex.europa.eu/legal-content/PL/TXT/?uri=CELEX:32016R0679" rel="noopener">miesiąc</a>.</p>
+            <p><b>Gdy duży klient przysyła ankietę o ochronie danych.</b> Narodowe Centrum Badań i Rozwoju <a href="https://www.gov.pl/attachment/4ecb527d-9572-4d10-9633-1606d7f9b6f2" rel="noopener">pyta na przykład</a> firmy, którym powierza dane, czy dane każdej osoby da się trwale usunąć. Ankieta już przyszła? <a href="ankieta-klienta-usuwanie-danych.html" data-cta="kiedy-ankieta">Jak odpowiedzieć na ankietę klienta</a> · <a href="protokol-usuniecia-danych.html" data-cta="kiedy-wzor">Wzór protokołu usunięcia danych osobowych</a></p>
+          </div>
+          <div id="granice">
+            <h3 id="zakres">Czego to nie obejmuje</h3>
+            <ul class="nie">
+              <li><b>Reszty ankiety.</b> Pomagam tylko przy pytaniach o usuwanie danych i o kopie.</li>
+              <li><b>Porady prawnej.</b> Test nie potwierdza zgodności z przepisami o ochronie danych (RODO).</li>
+              <li><b>Danych poza bazą:</b> plików, poczty, innych usług. Kopii zapasowych też nie czyszczę.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="czesc" id="kto" aria-labelledby="kto-h">
+        <div class="zdanie">
+          <h2 id="kto-h">Kto za tym stoi</h2>
+          <p>Za Stonekeep stoi jedna osoba, ja. Proszę nie wierzyć na słowo: prawie wszystko poniżej można sprawdzić.</p>
+          <!--if:founder.name-->
+          <div class="osoba">
+            <!--if:founder.photo-->
+            <img class="portret" src="{{founder.photo}}" width="840" height="1050" loading="lazy" decoding="async" alt="{{founder.name}}" />
+            <!--/if:founder.photo-->
+            <p><b>{{founder.name}}</b></p>
+            <!--if:founder.role--><p>{{founder.role}}</p><!--/if:founder.role-->
+            <!--if:founder.bio--><p>{{founder.bio}}</p><!--/if:founder.bio-->
           </div>
           <!--/if:founder.name-->
         </div>
+        <dl class="kv">
+          <dt>Od kiedy</dt>
+          <dd>Pierwsza wersja: 10 listopada 2026. Nie mam jeszcze klientów ani zarejestrowanej firmy. Test udał się w wymyślonym sklepie, na bazie klienta jeszcze go nie robiłem. Szukam pierwszych trzech firm.</dd>
+          <dt>Jak powstaje kod</dt>
+          <dd>Prawie cały kod powstaje z pomocą AI i <a href="https://github.com/stonekeep-pl/stonekeep/commits/main" rel="noopener">widać to w historii zmian</a>. Dlatego nie wystarcza mi, że kod wygląda dobrze. Od wersji 0.10.0 program musi przed wydaniem przejść testy programu na prawdziwych bazach i na bazach z ukrytymi pułapkami. <a href="https://github.com/stonekeep-pl/stonekeep/tree/main/packages/core/test" rel="noopener">Kod testów jest publiczny</a>. Poważny błąd, który przeszedł do wersji 0.9.0, <a href="https://github.com/stonekeep-pl/stonekeep/security/advisories/GHSA-xcqr-f4x9-fp5q" rel="noopener">opisałem publicznie</a>.</dd>
+          <dt id="bezpieczenstwo">Państwa dane</dt>
+          <dd>Zostają u Państwa. Program działa na Państwa komputerze albo serwerze. Nie wysyła do mnie kodu ani danych. Inaczej będzie w panelu: dane spraw trafią na serwer, który prowadzę. Zewnętrzne AI działa tylko wtedy, gdy sami je Państwo włączą.</dd>
+          <dt>Jeśli przestanę</dt>
+          <dd>Kod programu zostaje na <a href="https://github.com/stonekeep-pl/stonekeep/blob/main/LICENSE" rel="noopener">licencji Apache-2.0</a> i może go rozwijać Państwa zespół albo inna firma. Plany i raporty to zwykłe pliki u Państwa.</dd>
+        </dl>
       </section>
 
-      <!-- START ZA DARMO -->
-      <section class="sec sec-alt" id="start" aria-labelledby="start-h">
-        <div class="wrap">
-          <header class="sec-head">
-            <p class="eyebrow">Zacznij za darmo</p>
-            <h2 id="start-h">Pięć minut. <em>Bez konta i bez serwera.</em></h2>
-            <p class="sec-lede">
-              Skaner, kontrola w CI i dokumenty po polsku są darmowe i open source (Apache-2.0).
-              Działają lokalnie na Twoim komputerze: czytają definicje tabel, nigdy wartości danych,
-              i niczego nigdzie nie wysyłają.
-            </p>
-          </header>
-          <ol class="steps">
-            <li>
-              <b class="step-n">1</b>
-              <h3>Zmapuj dane w projekcie</h3>
-              <div class="cmd">
-                <code data-copy-src>npx @stonekeep/cli init</code
-                ><button type="button" class="copy" data-copy>Kopiuj</button>
-              </div>
-              <p>
-                Skanuje migracje SQL, Prisma, TypeORM, JSON Schema i OpenAPI. Zapisuje mapę danych,
-                konfigurację, szablon rejestru czynności i workflow CI.
-              </p>
-            </li>
-            <li>
-              <b class="step-n">2</b>
-              <h3>Dostań porady i dokumenty</h3>
-              <div class="cmd">
-                <code data-copy-src>npx @stonekeep/cli porady</code
-                ><button type="button" class="copy" data-copy>Kopiuj</button>
-              </div>
-              <p>
-                Porady dla Twojego projektu z odwołaniem do artykułów RODO, a
-                <code>dokumenty</code> tworzy pakiet: klauzulę informacyjną, procedury, pisma i
-                checklisty.
-              </p>
-            </li>
-            <li>
-              <b class="step-n">3</b>
-              <h3>Pilnuj w każdym pull requeście</h3>
-              <div class="cmd">
-                <code data-copy-src>npx @stonekeep/cli check</code
-                ><button type="button" class="copy" data-copy>Kopiuj</button>
-              </div>
-              <p>
-                Nowa kolumna z danymi osobowymi bez wpisu w mapie zatrzymuje build. Działa w GitHub
-                Actions i GitLab CI.
-              </p>
-            </li>
-          </ol>
+      <!-- the numbers stand once, in config.js (price); a price of the first orders that is used up goes with firstLeft: 0 -->
+      <section class="czesc szara" id="cena" aria-labelledby="cena-h">
+        <div class="zdanie">
+          <h2 id="cena-h">Ile to kosztuje: najpierw protokół, potem zapłata</h2>
+          <p><b>Czy to się da zrobić u Państwa?</b> Zwykle tak, jeśli mają Państwo dostęp do bazy aplikacji, jest to PostgreSQL i umieją Państwo odtworzyć kopię zapasową. Sklep na gotowej platformie zwykle nie ma dostępu do bazy.</p>
+          <p>Niektórych baz program jeszcze nie obsłuży. Programista sprawdzi to przed testem: <a href="proba-krok-po-kroku.html#ktorych-baz-nie" data-cta="granice-bazy">których</a>.</p>
+        </div>
+        <div class="obok">
+          <span id="cennik"></span><span id="start"></span>
+          <ol class="kolejno" aria-label="Kolejność"><li>Rozmowa <small>20 minut, bezpłatnie</small></li><li>Umowa <small>ze stałą ceną</small></li><li>Test <small>na kopii bazy</small></li><li>Protokół <small>dostają go Państwo</small></li><li class="koniec">Zapłata <small>dopiero teraz</small></li></ol>
+          <p class="stawka"><!--if:price.firstOpen--><span><b>{{price.first}}&nbsp;zł netto</b> (z VAT {{price.firstVat}}&nbsp;zł) za pierwsze trzy umowy,</span> <span>potem <!--/if:price.firstOpen--><!--ifnot:price.firstOpen--><span><!--/ifnot:price.firstOpen--><b>{{price.full}}&nbsp;zł netto</b> (z VAT {{price.fullVat}}&nbsp;zł)</span> <span class="co-miesiac">Potem, jeśli Państwo zechcą i gdy panel będzie gotowy, planowana cena: <b>{{price.care}}&nbsp;zł netto</b> miesięcznie (z VAT {{price.careVat}}&nbsp;zł) za jedną aplikację, {{price.careMore}}&nbsp;zł netto (z VAT {{price.careMoreVat}}&nbsp;zł) za dwie i więcej w jednej firmie</span></p>
+          <p><b>Płacą Państwo dopiero po otrzymaniu trzech plików z protokołem, a jeśli testu nie da się zrobić na Państwa bazie, nie płacą Państwo nic.</b> Wynik testu nie zmienia ceny. Na razie tylko PostgreSQL: jedna aplikacja, jedna baza do {{price.tables}} tabel. Przy większej stałą cenę ustalamy przed umową.</p>
+          <p>To stała cena za moją pracę: przygotowanie, poprowadzenie testu i trzy dokumenty, bez zaliczki.<!--if:price.firstOpen--> Pierwsze trzy umowy są tańsze, bo to moje pierwsze testy u klientów. Mogę potem poprosić o szczerą ocenę. To dobrowolne i nie wpływa na cenę.<!--/if:price.firstOpen--></p>
+          <p>Jeśli programista zna bazę i ma czas,<!--if:release.pending--> od wersji 0.10.0<!--/if:release.pending--> zrobi ten test sam, bezpłatnym programem i poleceniami ze strony. Ja przydam się wtedy, gdy ma go poprowadzić ktoś spoza firmy i potwierdzić podpisem jego przebieg.</p>
+          <p id="zaczac">Szukanie, usuwanie i liczenie robi program. <b>Z Państwa strony potrzebni są:</b> ktoś, kto odtworzy kopię, programista, który zna aplikację, i osoba, która zatwierdzi plan, inna niż ta, która usuwa. Ile godzin to zajmie, jeszcze nie wiem. Zmierzę to przy pierwszych trzech firmach.</p>
+          <p class="zapowiedz">Zapowiedź przyszłych usług tylko dla firm (test, wdrożenie, panel z opieką), nie oferta w rozumieniu Kodeksu cywilnego. Zamówień jeszcze nie przyjmuję. <!--if:price.firstOpen-->Niższa cena testu: trzy pierwsze podpisane umowy, jedna na firmę. Liczy się dzień podpisania umowy, rozmowa nie rezerwuje ceny. <!--/if:price.firstOpen-->Kwoty bez VAT; jeśli będzie należny, <!--if:price.firstOpen-->{{price.firstVat}}&nbsp;zł i <!--/if:price.firstOpen-->{{price.fullVat}}&nbsp;zł brutto oraz {{price.careVat}}&nbsp;zł i {{price.careMoreVat}}&nbsp;zł miesięcznie. Cena panelu z opieką może się zmienić do dnia startu. Sprzedawca: {{founder.name}}, <a href="mailto:kontakt@stonekeep.pl">kontakt@stonekeep.pl</a>. Firma nie jest jeszcze zarejestrowana. Start wdrożeń i panelu ogłoszę osobno.</p>
+          <p class="przyciski"><a class="przycisk glowny" href="#demo" data-cta="cena-demo">Porozmawiajmy: 20 minut, bezpłatnie</a></p>
+        </div>
+      </section>
 
-          <!--if:links.github-->
-          <div class="gha">
-            <div class="gha-text">
-              <p class="eyebrow">Albo w GitHub Actions</p>
-              <h3>Kontrola RODO w każdym pull requeście</h3>
-              <p>
-                Gotowa akcja z GitHub Marketplace: komentarze przy linii, która dodała nowe dane
-                osobowe, i raport SARIF w zakładce Security. Działa na runnerze, czyta tylko
-                schematy.
-              </p>
-              <p class="links">
-                <a
-                  href="https://github.com/marketplace/actions/stonekeep-pii-check"
-                  rel="noopener"
-                  data-cta="gha-marketplace"
-                  >GitHub Marketplace</a
-                >
-                <a href="{{links.github}}" rel="noopener" data-cta="gha-repo">Repozytorium</a>
-              </p>
-            </div>
-            <div class="gha-code">
-              <div class="gha-bar">
-                <span>.github/workflows/stonekeep.yml</span
-                ><button type="button" class="copy" data-copy>Kopiuj</button>
-              </div>
-              <pre data-copy-src>
-on: [pull_request]
-permissions:
-  contents: read
-  security-events: write
-jobs:
-  pii-check:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: stonekeep-pl/stonekeep@v0
-      - uses: github/codeql-action/upload-sarif@v3
-        if: always()
-        with:
-          sarif_file: stonekeep.sarif</pre>
-            </div>
-          </div>
-          <!--/if:links.github-->
+      <section class="czesc" aria-labelledby="faq">
+        <div class="zdanie">
+          <h2 id="faq">Pytania</h2>
+        </div>
+        <div class="pytania">
+          <details class="faq-item">
+            <summary>Nie wystarczy własny skrypt?</summary>
+            <div class="faq-a"><p>Skrypt albo asystent AI też może usunąć dane poprawnie i porównać liczby, jeśli ktoś o to zadba. W Stonekeep szukanie powiązanych wierszy, porównanie z planem i raport są już wbudowane. <a href="proba-krok-po-kroku.html#sposoby" data-cta="faq-sposoby">Porównanie trzech sposobów</a></p></div>
+          </details>
+          <details class="faq-item">
+            <summary>Czy usunięcie można cofnąć?</summary>
+            <div class="faq-a"><p>Jeśli w trakcie pojawi się błąd, baza cofa wszystkie zmiany. Po zakończeniu dane można odzyskać tylko z własnej kopii zapasowej. Dlatego test odbywa się na odtworzonej kopii, a nie na bazie produkcyjnej.</p></div>
+          </details>
+          <details class="faq-item">
+            <summary>Co z fakturami?</summary>
+            <div class="faq-a"><p>Program zostawia wiersze w tabelach, które wskażą Państwo w ustawieniach, i czyści w nich wybrane pola. W <a href="proba-krok-po-kroku.html">naszym przykładzie</a> została faktura z nazwiskiem, ale bez adresu e-mail. Jak długo ją przechowywać, wynika z przepisów. Okres ustalają Państwo z księgowością albo prawnikiem.</p></div>
+          </details>
+          <details class="faq-item">
+            <summary>Czy to działa z inną bazą niż PostgreSQL?</summary>
+            <div class="faq-a"><p>Tak, program usuwa dane także w MySQL, MariaDB i SQLite. Protokół zaczynam od PostgreSQL, bo tę bazę sprawdziłem najdokładniej. O inną proszę zapytać: przed testem sprawdzę Państwa wersję.</p></div>
+          </details>
+          <details class="faq-item">
+            <summary>Czy ktoś z zewnątrz zobaczy dane naszych klientów?</summary>
+            <div class="faq-a"><p>Pracujemy tak, żeby nie zobaczył. Porównanie bazy przed i po otwierają Państwo sami, a ja dostaję tylko nazwy tabel i liczby. Z nich powstaje protokół.</p></div>
+          </details>
+        </div>
+      </section>
 
-          <p class="links links-row">
-            <!--if:links.github--><a href="{{links.github}}" data-cta="github" rel="noopener"
-              >Kod na GitHubie</a
-            ><!--/if:links.github-->
-            <!--if:links.npm--><a href="{{links.npm}}" data-cta="npm" rel="noopener">Pakiet npm</a
-            ><!--/if:links.npm-->
-            <!--if:links.docs--><a href="{{links.docs}}" data-cta="docs" rel="noopener"
-              >Dokumentacja</a
-            ><!--/if:links.docs-->
-            <span>Wymaga Node.js 20+</span>
+      <!-- the proofs, the abilities and the comparison stand on the page for programmers: baza.js sends whoever comes by an old address
+           on to them, and without a script the same addresses end here, at the way to it -->
+      <section class="czesc szara" id="protokol" aria-labelledby="tech-h">
+        <div class="zdanie">
+          <h2 id="tech-h">Dla programisty</h2>
+        </div>
+        <div class="obok">
+          <span id="kopia"></span><span id="funkcje"></span><span id="porownanie"></span><span id="polecenia"></span>
+          <span id="wiecej"></span><span id="sposoby"></span>
+          <p>Cały test na wymyślonym sklepie: dane przed i po, polecenia i protokół. Na tej samej stronie: <a href="proba-krok-po-kroku.html#wiecej" data-cta="tech-wiecej">bazy, kod i 24 usługi, co działa, a co nie</a>, i <a href="proba-krok-po-kroku.html#sposoby" data-cta="tech-sposoby">porównanie z własnym skryptem</a>.</p>
+          <p class="przyciski"><a class="przycisk" href="proba-krok-po-kroku.html" data-cta="tech-proba">Test krok po kroku</a></p>
+        </div>
+      </section>
+
+      <section class="czesc szara" id="demo" aria-labelledby="demo-h">
+        <div class="zdanie">
+          <h2 id="demo-h">Zacznijmy od 20 minut rozmowy</h2>
+          <p>Zapytam, skąd wzięła się sprawa i w jakiej bazie są dane, i powiem, czy test wygląda u Państwa na możliwy. Nazwisk proszę nie podawać. Bezpłatnie. Płatne testy usunięcia danych zacznę <!--if:release.pending-->po wydaniu wersji 0.10.0 i rejestracji firmy<!--/if:release.pending--><!--ifnot:release.pending-->po rejestracji firmy<!--/ifnot:release.pending-->.</p>
+          <p>
+            Odpowiada<!--if:founder.name--> {{founder.name}},<!--/if:founder.name--> w ciągu dwóch dni roboczych.<!--if:contactEmail--> Można też po prostu napisać:
+            <a href="mailto:{{contactEmail}}" data-cta="demo-email">{{contactEmail}}</a>.<!--/if:contactEmail-->
           </p>
         </div>
-      </section>
-
-      <!-- CENNIK -->
-      <section class="sec" id="cennik" aria-labelledby="cennik-h">
-        <div class="wrap">
-          <header class="sec-head">
-            <p class="eyebrow">Cennik</p>
-            <h2 id="cennik-h">Płacisz za wygodę, <em>nie za prawo do zgodności.</em></h2>
-          </header>
-          <div class="plans">
-            <article class="plan">
-              <p class="plan-k">Open source</p>
-              <p class="plan-p"><b>0 zł</b><small>na zawsze</small></p>
-              <ul class="ticks">
-                <li>Skaner kodu i mapa danych osobowych</li>
-                <li>Kontrola w CI, adnotacje w pull requestach, SARIF</li>
-                <li>Porady i pakiet dokumentów po polsku</li>
-                <li>Eksport, usuwanie i anonimizacja danych osoby (PostgreSQL)</li>
-                <li>Rejestr czynności (art. 30) i projekt zgłoszenia wycieku (art. 33)</li>
-                <li>Licencja Apache-2.0, bez telemetrii</li>
-              </ul>
-              <a class="btn btn-ghost" href="#start" data-cta="plan-free">Uruchom teraz</a>
-            </article>
-            <article class="plan plan-on">
-              <p class="plan-k">Dla zespołów</p>
-              <p class="plan-p"><b>Wycena</b><small>po krótkiej rozmowie</small></p>
-              <ul class="ticks">
-                <li>Wdrożenie konsoli i API na Twojej infrastrukturze</li>
-                <li>Konfiguracja połączeń: Stripe, PayU, Przelewy24, Mailchimp, Auth0</li>
-                <li>Obsługa wniosków z zatwierdzaniem przez drugą osobę</li>
-                <li>Rejestr zgód z dowodem na żądanie</li>
-                <li>Pomoc przy pierwszym wniosku lub incydencie</li>
-              </ul>
-              <a class="btn btn-primary" href="#demo" data-cta="plan-team">Zamów demo</a>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      <!-- FAQ -->
-      <section class="sec sec-alt" id="faq" aria-labelledby="faq-h">
-        <div class="wrap wrap-narrow">
-          <header class="sec-head">
-            <p class="eyebrow">Pytania</p>
-            <h2 id="faq-h">Zanim zapytasz.</h2>
-          </header>
-          <div class="faq">
-            <details class="faq-item" open>
-              <summary>Czy Stonekeep gwarantuje zgodność z RODO?</summary>
-              <div class="faq-a">
-                <p>
-                  Nie. Stonekeep pomaga wypełniać obowiązki: znajduje dane osobowe, prowadzi przez
-                  wnioski i wycieki, przygotowuje dokumenty. Rozpoznawanie pól jest heurystyczne i
-                  wymaga przeglądu przez człowieka. Narzędzie nie zastępuje porady prawnej ani
-                  inspektora ochrony danych.
-                </p>
-              </div>
-            </details>
-            <details class="faq-item">
-              <summary>Czy moje dane trafiają do Stonekeep?</summary>
-              <div class="faq-a">
-                <p>
-                  Nie. Skaner czyta tylko definicje tabel i schematy, nigdy wartości danych.
-                  Wszystko działa lokalnie, bez telemetrii. Polecenia na bazie danych łączą się
-                  wyłącznie z bazami wskazanymi w Twojej konfiguracji.
-                </p>
-              </div>
-            </details>
-            <details class="faq-item">
-              <summary>Czy Stonekeep może coś usunąć przez pomyłkę?</summary>
-              <div class="faq-a">
-                <p>
-                  Polecenia, które zmieniają dane, domyślnie tylko pokazują plan. Usuwają dopiero z
-                  flagą <code>--apply</code>, w jednej transakcji, którą każdy błąd wycofuje. W
-                  konsoli usunięcie zatwierdza druga osoba, wpisując numer wniosku.
-                </p>
-              </div>
-            </details>
-            <details class="faq-item">
-              <summary>Jakie technologie obsługuje?</summary>
-              <div class="faq-a">
-                <p>
-                  Skaner: migracje SQL, Prisma, TypeORM, JSON Schema i OpenAPI. Eksport, usuwanie i
-                  maskowanie: PostgreSQL. Usługi zewnętrzne: Stripe, PayU, Przelewy24, Mailchimp i
-                  Auth0. Rozpoznaje też polskie nazwy pól, takie jak pesel, nip, imie i nazwisko.
-                </p>
-              </div>
-            </details>
-            <details class="faq-item">
-              <summary>Co z danymi, które prawo każe przechowywać, na przykład fakturami?</summary>
-              <div class="faq-a">
-                <p>
-                  W konfiguracji zaznaczasz tabele z obowiązkiem przechowywania. Przy usuwaniu takie
-                  wiersze zostają, ale są odłączone od osoby, a wskazane pola są anonimizowane (art.
-                  17 ust. 3 RODO).
-                </p>
-              </div>
-            </details>
-            <details class="faq-item">
-              <summary>Czy to zastępuje inspektora ochrony danych (IOD)?</summary>
-              <div class="faq-a">
-                <p>
-                  Nie. Jeśli masz IOD, Stonekeep oszczędza mu czas: daje aktualną mapę danych,
-                  rejestr i gotowe projekty dokumentów. Jeśli nie musisz go mieć, pomaga zrozumieć i
-                  wykonać obowiązki samodzielnie.
-                </p>
-              </div>
-            </details>
-            <details class="faq-item">
-              <summary>Ile to kosztuje?</summary>
-              <div class="faq-a">
-                <p>
-                  Skaner, kontrola w CI, porady i dokumenty są darmowe i open source. Za wdrożenie
-                  konsoli, połączenia z usługami i wsparcie dla zespołu ustalamy cenę po krótkiej
-                  rozmowie.
-                </p>
-              </div>
-            </details>
-          </div>
-        </div>
-      </section>
-
-      <!-- DEMO -->
-      <section class="sec demo dark" id="demo" aria-labelledby="demo-h">
-        <div class="wrap demo-in">
-          <div class="demo-text">
-            <p class="eyebrow">Demo</p>
-            <h2 id="demo-h">Zobacz Stonekeep <em>na swoim projekcie.</em></h2>
-            <p class="sec-lede">
-              20 minut rozmowy o Twoim projekcie. Skanujemy repozytorium na żywo i zostawiamy listę
-              porad.
-            </p>
-            <ol class="next">
-              <li><b>1</b><span>Wysyłasz formularz.</span></li>
-              <li><b>2</b><span>Odpowiadamy w ciągu dwóch dni roboczych.</span></li>
-              <li><b>3</b><span>20 minut rozmowy o Twoim projekcie.</span></li>
-              <li><b>4</b><span>Skan repozytorium na żywo i lista porad.</span></li>
-            </ol>
-            <p class="demo-alt">
-              Wolisz najpierw sam sprawdzić?
-              <a href="#start" data-cta="demo-free">Uruchom skaner</a> za darmo, bez konta<!--if:contactEmail-->,
-              albo napisz na
-              <a href="mailto:{{contactEmail}}" data-cta="demo-email">{{contactEmail}}</a
-              ><!--/if:contactEmail-->.
-            </p>
-          </div>
-
-          <form class="form" id="demoForm" novalidate>
-            <div class="field">
-              <label for="f-name">Imię i nazwisko</label>
-              <input id="f-name" name="name" autocomplete="name" required />
+        <div class="kartka formularz">
+          <form id="demoForm" method="post" action="mailto:{{contactEmail}}" enctype="text/plain" aria-describedby="formMsg">
+            <noscript><p class="mala">Bez JavaScriptu ten formularz otworzy Państwa program pocztowy z gotową wiadomością do {{contactEmail}}. Nic nie wyjdzie z tej strony, dopóki sami jej Państwo nie wyślą.</p></noscript>
+            <div class="pole">
+              <label for="f-msg">O co chodzi? <small>(opcjonalnie)</small></label>
+              <textarea id="f-msg" name="message" rows="3" aria-describedby="h-msg"></textarea>
+              <p class="mala" id="h-msg">Prośba o usunięcie danych, ankieta od klienta albo coś innego. Proszę nie wpisywać danych osób, których dotyczy sprawa.</p>
             </div>
-            <div class="field">
+            <div class="pole">
+              <label for="f-name">Imię i nazwisko</label>
+              <input id="f-name" name="name" autocomplete="name" autocapitalize="words" required aria-describedby="e-name" />
+              <p class="err" id="e-name" hidden></p>
+            </div>
+            <div class="pole">
               <label for="f-email">E-mail</label>
-              <input id="f-email" name="email" type="email" autocomplete="email" required />
-              <p class="hint">Tylko do odpowiedzi na to zgłoszenie. Bez newslettera.</p>
+              <input id="f-email" name="email" type="email" autocomplete="email" required aria-describedby="h-email e-email" />
+              <p class="mala" id="h-email">Tylko do odpowiedzi na tę wiadomość. Bez newslettera.</p>
+              <p class="err" id="e-email" hidden></p>
             </div>
             <div class="hp" aria-hidden="true">
-              <label for="f-hp">Nie wypełniaj tego pola</label>
+              <label for="f-hp">Proszę nie wypełniać tego pola</label>
               <input id="f-hp" name="website" tabindex="-1" autocomplete="off" />
             </div>
-            <div class="field">
+            <div class="pole">
               <label for="f-company">Firma lub projekt <small>(opcjonalnie)</small></label>
               <input id="f-company" name="company" autocomplete="organization" />
             </div>
-            <fieldset class="field">
-              <legend>Wielkość zespołu</legend>
-              <div class="seg">
-                <label
-                  ><input type="radio" name="size" value="Tylko ja" checked /><span
-                    >Tylko ja</span
-                  ></label
-                >
-                <label><input type="radio" name="size" value="2–5 osób" /><span>2–5</span></label>
-                <label><input type="radio" name="size" value="6–20 osób" /><span>6–20</span></label>
-                <label><input type="radio" name="size" value="Więcej" /><span>20+</span></label>
-              </div>
-            </fieldset>
-            <fieldset class="field">
-              <legend>Co chcesz mieć pod kontrolą? <small>(opcjonalnie)</small></legend>
-              <div class="chips" id="scopeChips">
-                <label
-                  ><input type="checkbox" value="Wnioski osób" /><span>Wnioski osób</span></label
-                >
-                <label><input type="checkbox" value="Wycieki" /><span>Wycieki</span></label>
-                <label><input type="checkbox" value="Dokumenty" /><span>Dokumenty</span></label>
-                <label
-                  ><input type="checkbox" value="Rejestr czynności" /><span
-                    >Rejestr czynności</span
-                  ></label
-                >
-                <label
-                  ><input type="checkbox" value="Usługi zewnętrzne" /><span
-                    >Usługi zewnętrzne</span
-                  ></label
-                >
-                <label><input type="checkbox" value="Zgody" /><span>Zgody</span></label>
-              </div>
-            </fieldset>
-            <div class="field">
-              <label for="f-msg">Wiadomość <small>(opcjonalnie)</small></label>
-              <textarea id="f-msg" name="message" rows="3"></textarea>
-            </div>
-            <label class="consent" for="f-consent">
-              <input id="f-consent" type="checkbox" required />
-              <span>
-                Zgadzam się na kontakt w sprawie demo. Administratorem danych jest
-                <!--if:company.name-->{{company.name}}<!--/if:company.name--><!--if:company.address-->,
-                {{company.address}}<!--/if:company.address-->; dane posłużą wyłącznie do umówienia
-                rozmowy (art. 6 ust. 1 lit. a RODO) i usuniemy je po zakończeniu kontaktu. Zgodę
-                możesz cofnąć w każdej chwili. Szczegóły i Twoje prawa:
-                <a href="polityka-prywatnosci.html" target="_blank" rel="noopener"
-                  >polityka prywatności</a
-                >.
-              </span>
-            </label>
-            <button type="submit" class="btn btn-primary btn-block" id="demoSubmit">
-              Zamów demo
-            </button>
+            <button type="submit" class="przycisk glowny" id="demoSubmit" aria-describedby="h-dane">Wyślij wiadomość</button>
+            <p class="mala" id="h-dane">
+              Administratorem danych jest {{company.name}}, {{contactEmail}}. Dane posłużą tylko do odpowiedzi i umówienia rozmowy
+              (art.&nbsp;6&nbsp;ust.&nbsp;1 lit.&nbsp;b albo f&nbsp;RODO). Usunę je najpóźniej {{privacy.retentionMonths}} miesięcy po
+              ostatniej wiadomości. <b>Mogą Państwo wnieść sprzeciw.</b> Szczegóły:
+              <a href="polityka-prywatnosci.html" target="_blank" rel="noopener">polityka prywatności</a>.
+            </p>
             <p class="form-msg" id="formMsg" role="status" aria-live="polite"></p>
           </form>
-
-          <div class="form-done" id="formDone" hidden tabindex="-1">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="12" cy="12" r="10" />
-              <path d="M7.5 12.5l3 3 6-7" />
-            </svg>
-            <h3 id="formDoneTitle">Dziękujemy. Zgłoszenie dotarło.</h3>
-            <p id="formDoneText">Odezwiemy się w ciągu dwóch dni roboczych.</p>
-            <p class="small">
-              Zgłoszenie służy wyłącznie do kontaktu z Tobą i zostanie usunięte po jego zakończeniu.
-            </p>
+          <div id="formDone" hidden tabindex="-1">
+            <h3 id="formDoneTitle">Dziękuję. Wiadomość dotarła.</h3>
+            <p id="formDoneText">Odpowiem w ciągu dwóch dni roboczych.</p>
+            <p class="mala">Wiadomość służy tylko do kontaktu. Usunę ją najpóźniej {{privacy.retentionMonths}} miesięcy po ostatniej wiadomości.</p>
           </div>
         </div>
       </section>
     </main>
 
-    <footer class="foot">
-      <div class="wrap foot-in">
-        <div>
-          <span class="brand">Stonekeep</span>
-          <!--if:company.name-->
-          <p class="foot-co">
-            {{company.name}}<!--if:company.address--><br />{{company.address}}<!--/if:company.address--><!--if:company.nip--><br />NIP
-            {{company.nip}}<!--/if:company.nip--><!--if:company.regon-->
-            · REGON {{company.regon}}<!--/if:company.regon--><!--if:company.krs-->
-            · KRS {{company.krs}}<!--/if:company.krs-->
-          </p>
-          <!--/if:company.name-->
-        </div>
-        <nav class="foot-links" aria-label="Stopka">
-          <a href="polityka-prywatnosci.html">Polityka prywatności</a>
-          <!--if:links.github--><a href="{{links.github}}" rel="noopener" data-cta="foot-github"
-            >GitHub</a
-          ><!--/if:links.github-->
-          <!--if:links.npm--><a href="{{links.npm}}" rel="noopener" data-cta="foot-npm">npm</a
-          ><!--/if:links.npm-->
-          <!--if:links.docs--><a href="{{links.docs}}" rel="noopener" data-cta="foot-docs"
-            >Dokumentacja</a
-          ><!--/if:links.docs-->
-          <!--if:contactEmail--><a href="mailto:{{contactEmail}}" data-cta="foot-email"
-            >{{contactEmail}}</a
-          ><!--/if:contactEmail-->
-        </nav>
-        <p class="foot-note">
-          Stonekeep pomaga wypełniać obowiązki RODO, ale nie gwarantuje zgodności z prawem i nie
-          zastępuje porady prawnej. Bez plików cookie. © 2026
-        </p>
-      </div>
+    <footer class="dol">
+      <p><b>{{company.name}}</b><!--if:company.address-->, {{company.address}}<!--/if:company.address--><!--if:company.nip-->, NIP {{company.nip}}<!--/if:company.nip-->, autor programu Stonekeep.<!--ifnot:company.nip--> Firma nie jest jeszcze zarejestrowana.<!--/ifnot:company.nip--></p>
+      <nav aria-label="Stopka">
+        <ul>
+          <li><a href="sprawdz-projekt.html" data-cta="foot-sprawdz">Sprawdź swój projekt</a></li>
+          <li><a href="jak-podlaczyc.html" data-cta="foot-podlacz">Jak podłączyć</a></li>
+          <li><a href="raport-przykladowy.html" data-cta="foot-raport">Przykładowy raport z kontroli</a></li>
+          <!--if:links.docs--><li><a href="{{links.docs}}" rel="noopener" data-cta="foot-docs">Dokumentacja</a></li><!--/if:links.docs-->
+          <!--if:links.github--><li><a href="{{links.github}}" rel="noopener" data-cta="foot-github">GitHub</a></li><!--/if:links.github-->
+          <!--if:links.npm--><li><a href="{{links.npm}}" rel="noopener" data-cta="foot-npm">npm</a></li><!--/if:links.npm-->
+          <li><a href="polityka-prywatnosci.html">Polityka prywatności</a></li>
+          <!--if:contactEmail--><li><a href="mailto:{{contactEmail}}" data-cta="foot-email">{{contactEmail}}</a></li><!--/if:contactEmail-->
+        </ul>
+      <p class="poradniki">
+        <b>Poradniki:</b> <a href="ankieta-klienta-usuwanie-danych.html">Jak odpowiedzieć na ankietę klienta</a>
+        <a href="protokol-usuniecia-danych.html">Protokół usunięcia danych: wzór</a>
+        <a href="kopie-zapasowe-usuwanie-danych.html">Co z danymi w kopiach zapasowych</a>
+        <a href="usuwanie-danych-postgresql.html">Jak usunąć dane osoby z PostgreSQL i to sprawdzić</a>
+        <a href="test-odtworzenia-kopii.html">Protokół testu odtworzenia kopii: wzór</a>
+      </p>
+      </nav>
+      <p>Stonekeep pomaga wypełniać obowiązki z RODO, ale nie gwarantuje zgodności z prawem i nie zastępuje porady prawnej. Strona nie używa plików cookie. © 2026</p>
     </footer>
 
-    <script src="config.js"></script>
-    <script src="main.js"></script>
+    <script id="site-config" type="application/json">
+      { "demoEndpoint": "{{raw:demoEndpoint}}", "contactEmail": "{{raw:contactEmail}}" }
+    </script>
+    <script type="module" src="baza.js"></script>
   </body>
 </html>

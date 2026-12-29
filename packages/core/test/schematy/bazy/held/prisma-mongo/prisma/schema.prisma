@@ -1,0 +1,81 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+type Adres {
+  ulica       String
+  nrDomu      String  @map("nr_domu")
+  kodPocztowy String
+  miasto      String
+  geo         Punkt?
+}
+
+type Punkt {
+  szerokosc Float
+  dlugosc   Float
+}
+
+type Opiekun {
+  imieINazwisko String
+  telefon       String?
+  email         String?
+}
+
+enum Rola {
+  UCZEN
+  NAUCZYCIEL
+  SEKRETARIAT
+}
+
+model Uczen {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  imie          String
+  nazwisko      String
+  pesel         String    @unique /// numer PESEL ucznia
+  dataUrodzenia DateTime  @db.Date
+  adres         Adres
+  adresKoresp   Adres?    @map("adres_korespondencyjny")
+  opiekunowie   Opiekun[]
+  telefony      String[]
+  klasaId       String    @db.ObjectId
+  klasa         Klasa     @relation(fields: [klasaId], references: [id])
+  oceny         Ocena[]
+  orzeczenie    Json?
+  zdjecie       Bytes?
+  rola          Rola      @default(UCZEN)
+  utworzono     DateTime  @default(now())
+
+  @@map("uczniowie")
+}
+
+model Klasa {
+  id           String  @id @default(auto()) @map("_id") @db.ObjectId
+  nazwa        String
+  rokSzkolny   String
+  wychowawca   String?
+  uczniowie    Uczen[]
+  sala         Int?
+}
+
+model Ocena {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  uczenId   String   @db.ObjectId
+  uczen     Uczen    @relation(fields: [uczenId], references: [id])
+  przedmiot String
+  wartosc   Float
+  uwaga     String?
+  wystawil  String
+  kiedy     DateTime @default(now())
+
+  @@index([uczenId])
+}
+
+type Zalacznik {
+  nazwaPliku String
+  wgral      String
+}

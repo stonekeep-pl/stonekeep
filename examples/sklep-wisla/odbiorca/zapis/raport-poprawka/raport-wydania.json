@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "kind": "release",
+  "simulation": true,
+  "title": "Dane osobowe w nowej wersji",
+  "client": "Sklep Wisła",
+  "issuer": "Studio Fala, opiekun projektu (przykład)",
+  "project": "Sklep internetowy",
+  "createdOn": "2026-12-28",
+  "from": {
+    "label": "przed",
+    "on": "2026-12-28"
+  },
+  "to": {
+    "label": "po poprawce",
+    "on": "2026-12-28"
+  },
+  "fromKey": "5a22a4979c2baee0",
+  "scopeKey": "78b94631b948ec64",
+  "state": "no_change",
+  "gaps": [],
+  "entries": [],
+  "facts": [],
+  "since": {
+    "on": "2026-12-28",
+    "settled": [],
+    "gone": [
+      "Dane mogą trafić do usługi AI: telefon (klienci), Asystent Fala"
+    ],
+    "stillOpen": 0,
+    "appeared": []
+  },
+  "notChecked": {
+    "new": 0,
+    "old": 0,
+    "files": 0,
+    "open": 0,
+    "sentences": [
+      "Drogę danych w programie sprawdzono w plikach TypeScript, JavaScript, PHP i Python, także między funkcjami, ale tylko tam, gdzie program umiał ją prześledzić. Kodu bibliotek i innych języków nie sprawdzono.",
+      "Nie sprawdzono baz danych, kopii zapasowych, ustawień na serwerze ani umów z odbiorcami."
+    ]
+  },
+  "next": [
+    {
+      "who": "właścicielka sklepu",
+      "what": "czyta raport i potwierdza, że opis się zgadza"
+    }
+  ]
+}

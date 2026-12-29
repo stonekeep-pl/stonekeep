@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "note": "Fictitious schema for the retention fixtures. Columns only, no values.",
+  "tables": {
+    "customers": [
+      "id",
+      "created_on"
+    ],
+    "invoices": [
+      "id",
+      "number",
+      "issued_on",
+      "paid_on",
+      "refund_on",
+      "amount",
+      "buyer_name",
+      "buyer_address",
+      "buyer_email",
+      "correction_of",
+      "customer_id"
+    ],
+    "orders": [
+      "id",
+      "ordered_on",
+      "delivered_on",
+      "delivery_address",
+      "customer_email",
+      "status"
+    ],
+    "marketing_profiles": [
+      "id",
+      "email",
+      "interests",
+      "segment",
+      "consent_marketing",
+      "last_activity_on",
+      "customer_id",
+      "objection_on"
+    ]
+  },
+  "links": [
+    {
+      "from": "invoices.customer_id",
+      "to": "customers.id",
+      "mandatory": true
+    },
+    {
+      "from": "marketing_profiles.customer_id",
+      "to": "customers.id",
+      "mandatory": false
+    },
+    {
+      "from": "invoices.correction_of",
+      "to": "invoices.id",
+      "mandatory": true
+    }
+  ]
+}

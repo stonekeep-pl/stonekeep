@@ -1,0 +1,403 @@
+{
+  "kind": "stonekeep-ankieta",
+  "version": 1,
+  "title": "Ankieta dostawcy",
+  "customer": "Hurtownia Bałtyk (przykład)",
+  "createdAt": "2026-12-27",
+  "source": {
+    "file": "kwestionariusz-dostawcy.csv",
+    "format": "csv",
+    "sha256": "dd4810914aa105b44440e0ab01876738ed61fa6e7e80c5fe35acb78c53bda6e1"
+  },
+  "questions": [
+    {
+      "id": "1",
+      "section": "Przetwarzanie danych",
+      "text": "Jakie kategorie danych osobowych przetwarzacie w ramach współpracy z nami i w swoich systemach?",
+      "topics": [
+        "mapa"
+      ]
+    },
+    {
+      "id": "2",
+      "section": "Przetwarzanie danych",
+      "text": "Czy prowadzicie aktualną mapę (inwentarz) pól z danymi osobowymi w systemach? Kiedy ostatnio ją sprawdzono?",
+      "topics": [
+        "mapa",
+        "aktualnosc"
+      ]
+    },
+    {
+      "id": "3",
+      "section": "Przetwarzanie danych",
+      "text": "Czy dla każdego pola z danymi osobowymi zapisano cel przetwarzania i osobę odpowiedzialną?",
+      "topics": [
+        "cel"
+      ]
+    },
+    {
+      "id": "4",
+      "section": "Przetwarzanie danych",
+      "text": "Czy prowadzicie rejestr czynności przetwarzania (art. 30 RODO)?",
+      "topics": [
+        "mapa"
+      ]
+    },
+    {
+      "id": "5",
+      "section": "Przetwarzanie danych",
+      "text": "Czy przetwarzacie dane wyłącznie w zakresie niezbędnym do celu (minimalizacja danych)?",
+      "topics": [
+        "cel"
+      ]
+    },
+    {
+      "id": "6",
+      "section": "Przechowywanie i usuwanie",
+      "text": "Jakie okresy przechowywania danych stosujecie i na jakiej podstawie?",
+      "topics": [
+        "retencja",
+        "usuwanie"
+      ]
+    },
+    {
+      "id": "7",
+      "section": "Przechowywanie i usuwanie",
+      "text": "Czy okresy przechowywania są wdrożone technicznie (plan usuwania lub anonimizacji)?",
+      "topics": [
+        "retencja",
+        "usuwanie"
+      ]
+    },
+    {
+      "id": "8",
+      "section": "Przechowywanie i usuwanie",
+      "text": "Czy po upływie okresu dane są usuwane lub anonimizowane i czy to dokumentujecie?",
+      "topics": [
+        "usuwanie"
+      ]
+    },
+    {
+      "id": "9",
+      "section": "Podmioty przetwarzające",
+      "text": "Z jakich podmiotów przetwarzających (podprocesorów) korzystacie przy danych osobowych?",
+      "topics": [
+        "podprocesory"
+      ]
+    },
+    {
+      "id": "10",
+      "section": "Podmioty przetwarzające",
+      "text": "Czy macie podpisane umowy powierzenia ze wszystkimi podmiotami przetwarzającymi?",
+      "topics": [
+        "podprocesory"
+      ]
+    },
+    {
+      "id": "11",
+      "section": "Podmioty przetwarzające",
+      "text": "Czy dane są przekazywane poza Europejski Obszar Gospodarczy?",
+      "topics": [
+        "podprocesory"
+      ]
+    },
+    {
+      "id": "12",
+      "section": "Kontrola dostępu",
+      "text": "Kto ma dostęp do danych osobowych i jak ograniczacie uprawnienia do niezbędnych?",
+      "topics": [
+        "dostep",
+        "aktualnosc"
+      ]
+    },
+    {
+      "id": "13",
+      "section": "Kontrola dostępu",
+      "text": "Czy logowanie do systemów z danymi wymaga uwierzytelniania wieloskładnikowego?",
+      "topics": [
+        "dostep",
+        "aktualnosc"
+      ]
+    },
+    {
+      "id": "14",
+      "section": "Kontrola dostępu",
+      "text": "Czy osoby z dostępem mają upoważnienia do przetwarzania danych?",
+      "topics": [
+        "dostep",
+        "aktualnosc"
+      ]
+    },
+    {
+      "id": "15",
+      "section": "Kopie zapasowe",
+      "text": "Czy wykonujecie kopie zapasowe baz z danymi osobowymi i jak często?",
+      "topics": [
+        "kopie"
+      ]
+    },
+    {
+      "id": "16",
+      "section": "Kopie zapasowe",
+      "text": "Czy odtwarzanie danych z kopii zapasowej było sprawdzane w ciągu ostatnich 12 miesięcy?",
+      "topics": [
+        "kopie"
+      ]
+    },
+    {
+      "id": "17",
+      "section": "Incydenty",
+      "text": "Czy macie procedurę reagowania na naruszenia ochrony danych, w tym zgłoszenie w ciągu 72 godzin?",
+      "topics": [
+        "incydent"
+      ]
+    },
+    {
+      "id": "18",
+      "section": "Incydenty",
+      "text": "Czy prowadzicie rejestr naruszeń ochrony danych?",
+      "topics": [
+        "mapa",
+        "incydent"
+      ]
+    },
+    {
+      "id": "19",
+      "section": "Prawa osób",
+      "text": "Czy na żądanie potraficie usunąć dane jednej osoby ze wszystkich systemów i jak to dokumentujecie?",
+      "topics": []
+    },
+    {
+      "id": "20",
+      "section": "Szyfrowanie",
+      "text": "Czy dane są szyfrowane w transmisji i w spoczynku?",
+      "topics": [
+        "szyfrowanie"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "E-001",
+      "origin": "narzędzie",
+      "kind": "mapa-danych",
+      "title": "Mapa danych osobowych",
+      "fact": "Mapa danych wymienia 12 pól z danymi osobowymi w 4 tabelach (kategorie: contact: 4; government_id: 1; identity: 2; location: 2; other: 3). Zapisano nazwy pól, bez wartości.",
+      "source": "stonekeep-datamap.json",
+      "sha256": "32ea064f9a2390b08336929e81b16a42bb59e2f5e8458519ae321c95d850544b",
+      "version": "mapa danych v2",
+      "collectedAt": "2026-12-27",
+      "validUntil": "2027-06-25",
+      "role": "właściciel mapy danych",
+      "scope": "Nazwy pól wykryte w schematach kodu (SQL, Prisma, TypeORM, JSON Schema, OpenAPI). Nie obejmuje plików, logów, kopii zapasowych, poczty ani systemów zewnętrznych.",
+      "topics": [
+        "mapa",
+        "cel",
+        "aktualnosc"
+      ],
+      "limitation": "Heurystyczne rozpoznanie po nazwach pól; osoba odpowiedzialna sprawdza listę."
+    },
+    {
+      "id": "E-002",
+      "origin": "narzędzie",
+      "kind": "kontrola",
+      "title": "Kontrola kodu względem mapy danych",
+      "fact": "Kontrola `stonekeep check`: w kodzie wykryto 12 pól z danymi osobowymi; bez wpisu w mapie: 0; wpisów, których już nie ma w kodzie: 0; plików schematu przeczytano: 5.",
+      "source": "",
+      "version": "stonekeep 0.10.0",
+      "collectedAt": "2026-12-27",
+      "validUntil": "2027-06-25",
+      "role": "zespół techniczny",
+      "scope": "Schematy w folderze projektu w dniu kontroli. Nie obejmuje danych w działającej bazie ani zmian po tej dacie.",
+      "topics": [
+        "mapa",
+        "aktualnosc"
+      ]
+    },
+    {
+      "id": "E-003",
+      "origin": "narzędzie",
+      "kind": "polityka",
+      "title": "Cele przetwarzania i właściciele pól",
+      "fact": "Plik stonekeep.policy.yaml zapisuje cel i właściciela dla 9 z 12 pól mapy. Właściciele: zespół księgowości, zespół marketingu, zespół sklepu, zespół zamówień. Bez zapisanego celu lub właściciela: invoices.numer, invoices.wystawiona, orders.kwota.",
+      "source": "stonekeep.policy.yaml",
+      "sha256": "a22e72f0144992dcc3ce598d3b0cafa4f64379ec596cfe847ce7e38698ea0683",
+      "version": "polityka v1",
+      "collectedAt": "2026-12-27",
+      "validUntil": "2027-06-25",
+      "role": "inspektor ochrony danych",
+      "scope": "Cele i właściciele zapisani przez ludzi; narzędzie sprawdziło tylko kompletność wpisów względem mapy.",
+      "topics": [
+        "cel",
+        "dostep",
+        "mapa"
+      ],
+      "limitation": "Część pól nie ma zapisanego celu lub właściciela."
+    },
+    {
+      "id": "E-004",
+      "origin": "narzędzie",
+      "kind": "retencja",
+      "title": "Reguły przechowywania i usuwania",
+      "fact": "Plan przechowywania ma 4 reguły: potwierdzonych przez osobę 0, przykładowych (niepotwierdzonych) 4.",
+      "source": "retencja/reguly.yaml",
+      "sha256": "8fab2026000f06d7f6b691a03b18ac3d0152e05ec9d16c6b2f5a5a631d9d25fc",
+      "version": "reguły przechowywania",
+      "collectedAt": "2026-12-27",
+      "validUntil": "2027-06-25",
+      "role": "inspektor ochrony danych",
+      "scope": "Reguły zapisane w pliku. Narzędzie nie ocenia, czy okresy są zgodne z prawem; potwierdza je osoba po sprawdzeniu źródła.",
+      "topics": [
+        "retencja",
+        "usuwanie"
+      ],
+      "limitation": "Nie wszystkie reguły są potwierdzone przez osobę. Przykładowe okresy nie są dowodem."
+    },
+    {
+      "id": "E-005",
+      "origin": "narzędzie",
+      "kind": "konfiguracja",
+      "title": "Ustawienia usuwania danych w systemach",
+      "fact": "Konfiguracja usuwania obejmuje bazę (postgres) oraz 4 systemy zewnętrzne: getresponse, fakturownia, payu, przelewy24. Tabele z zapisanym powodem zatrzymania: orders, invoices. Zatwierdzeń przechowywania: 7.",
+      "source": "stonekeep.connector.yaml",
+      "sha256": "5f5beb031e4d69190bb04c5152d3b34fca2e1086e9588f918ffc710cc236574f",
+      "version": "konfiguracja konektorów",
+      "collectedAt": "2026-12-27",
+      "validUntil": "2027-06-25",
+      "role": "zespół techniczny",
+      "scope": "Systemy, do których Stonekeep może wysłać żądanie usunięcia. To nie jest pełny wykaz podmiotów przetwarzających ani umów powierzenia.",
+      "topics": [
+        "podprocesory",
+        "usuwanie",
+        "retencja"
+      ],
+      "limitation": "Lista nie dowodzi, że wszyscy podprocesorzy są ujęci, ani że umowy powierzenia są podpisane.",
+      "noCopy": true
+    },
+    {
+      "id": "E-006",
+      "origin": "narzędzie",
+      "kind": "rejestr",
+      "title": "Rejestr czynności przetwarzania",
+      "fact": "Rejestr (art. 30 RODO) opisuje 4 czynności przetwarzania, 1 odbiorcę i 0 środków bezpieczeństwa wspólnych dla czynności.",
+      "source": "stonekeep.ropa.yaml",
+      "sha256": "78a07e883c90ec8dc342ae7fd8fdd9bf4f78986507c6f74e2ff1b0e8e46aa222",
+      "version": "rejestr czynności",
+      "collectedAt": "2026-12-27",
+      "validUntil": "2027-06-25",
+      "role": "inspektor ochrony danych",
+      "scope": "Treść wpisana przez administratora. Narzędzie sprawdziło strukturę, nie prawdziwość opisów.",
+      "topics": [
+        "mapa",
+        "cel",
+        "podprocesory",
+        "dostep",
+        "szyfrowanie",
+        "retencja"
+      ]
+    }
+  ],
+  "answers": {
+    "1": {
+      "status": "potwierdzone",
+      "text": "Dane klientów sklepu i nabywców na fakturach. Lista pól jest w mapie.",
+      "evidence": [
+        "E-001"
+      ],
+      "role": "właściciel mapy danych",
+      "decidedAt": "2026-12-27",
+      "note": "",
+      "history": [
+        {
+          "at": "2026-12-27T00:14:15.136Z",
+          "actor": "właściciel mapy danych",
+          "from": null,
+          "to": "potwierdzone"
+        }
+      ]
+    }
+  },
+  "proposals": {
+    "1": [
+      "E-001",
+      "E-002",
+      "E-003",
+      "E-006"
+    ],
+    "2": [
+      "E-001",
+      "E-002",
+      "E-003",
+      "E-006"
+    ],
+    "3": [
+      "E-001",
+      "E-003",
+      "E-006"
+    ],
+    "4": [
+      "E-001",
+      "E-002",
+      "E-003",
+      "E-006"
+    ],
+    "5": [
+      "E-001",
+      "E-003",
+      "E-006"
+    ],
+    "6": [
+      "E-004",
+      "E-005",
+      "E-006"
+    ],
+    "7": [
+      "E-004",
+      "E-005",
+      "E-006"
+    ],
+    "8": [
+      "E-004",
+      "E-005"
+    ],
+    "9": [
+      "E-005",
+      "E-006"
+    ],
+    "10": [
+      "E-005",
+      "E-006"
+    ],
+    "11": [
+      "E-005",
+      "E-006"
+    ],
+    "12": [
+      "E-001",
+      "E-002",
+      "E-003",
+      "E-006"
+    ],
+    "13": [
+      "E-001",
+      "E-002",
+      "E-003",
+      "E-006"
+    ],
+    "14": [
+      "E-001",
+      "E-002",
+      "E-003",
+      "E-006"
+    ],
+    "18": [
+      "E-001",
+      "E-002",
+      "E-003",
+      "E-006"
+    ],
+    "20": [
+      "E-006"
+    ]
+  }
+}

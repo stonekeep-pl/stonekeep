@@ -1,0 +1,4 @@
+Contact: mailto:kontakt@stonekeep.pl
+Expires: 2027-11-28T12:00:00.000Z
+Preferred-Languages: pl, en
+Canonical: https://stonekeep.pl/.well-known/security.txt

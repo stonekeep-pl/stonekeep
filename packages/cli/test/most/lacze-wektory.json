@@ -1,0 +1,133 @@
+{
+  "about": "Test vectors of the connection between stonekeep and the agency panel, contract v1 (KONTRAKT.md). The key is a fixed TEST key: its seed is the bytes 01..20 hex. Never use it for anything real. Ed25519 signatures are deterministic, so both sides must get exactly these bytes.",
+  "key": {
+    "seedHex": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+    "privatePkcs8DerBase64": "MC4CAQAwBQYDK2VwBCIEIAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8g",
+    "publicKey": "ebVWLo_mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ",
+    "publicKeyHex": "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664",
+    "fingerprint": "65b60673d6ed884bf01c2c222d82ada0740f29ac3355d6a925c81f17f47a27b8",
+    "check": "65b60673"
+  },
+  "cases": [
+    {
+      "name": "polacz: signed with the new key, connection header empty",
+      "panel": "https://panel.example.test",
+      "method": "POST",
+      "path": "/lacze/v1/polacz",
+      "time": "2026-12-27T20:15:00Z",
+      "nonce": "AAAAAAAAAAAAAAAAAAAAAA",
+      "kind": "",
+      "body": "{\"code\":\"0123456789ABCDEFGHJK\",\"publicKey\":\"ebVWLo_mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ\",\"project\":\"sklep-wisla\",\"label\":\"połączenie testowe\",\"use\":\"osoba\",\"client\":\"0.10.0\"}",
+      "bodySha256": "f06bc3afa6d6ce0de54c2a548d0bdb875dd831ca130b7db6afc561f718e70391",
+      "signedText": "stonekeep-panel-v1\nPOST\npanel.example.test\n/lacze/v1/polacz\n2026-12-27T20:15:00Z\nAAAAAAAAAAAAAAAAAAAAAA\n\nf06bc3afa6d6ce0de54c2a548d0bdb875dd831ca130b7db6afc561f718e70391",
+      "signedHex": "73746f6e656b6565702d70616e656c2d76310a504f53540a70616e656c2e6578616d706c652e746573740a2f6c61637a652f76312f706f6c61637a0a323032362d31322d32375432303a31353a30305a0a414141414141414141414141414141414141414141410a0a66303662633361666136643663653064653534633261353438643062646238373564643833316361313330623764623661666335363166373138653730333931",
+      "headers": {
+        "x-stonekeep-connection": "",
+        "x-stonekeep-time": "2026-12-27T20:15:00Z",
+        "x-stonekeep-nonce": "AAAAAAAAAAAAAAAAAAAAAA",
+        "x-stonekeep-kind": "",
+        "x-stonekeep-signature": "M8WbMn2Pf1yT5rCPZu0s-HqIK1Jc9Bp3feI4m_itnJ8LM_PXBALCNk3xsbeZjoNiXuKYevqfnD6cGU4_wnD-AQ"
+      }
+    },
+    {
+      "name": "pliki: statistics, the body byte for byte (non-ASCII and a final newline included)",
+      "panel": "https://panel.example.test",
+      "method": "POST",
+      "path": "/lacze/v1/pliki",
+      "time": "2026-12-27T20:15:00Z",
+      "nonce": "AQIDBAUGBwgJCgsMDQ4PEA",
+      "kind": "statystyki",
+      "body": "{\n  \"version\": 1,\n  \"kind\": \"stonekeep-statistics\",\n  \"uwaga\": \"zażółć gęślą jaźń\",\n  \"projects\": []\n\n}\n",
+      "bodySha256": "9f4b78518706a09d3f6b46a60310898c10a11cc08d5c10f9f81e0801f7015363",
+      "signedText": "stonekeep-panel-v1\nPOST\npanel.example.test\n/lacze/v1/pliki\n2026-12-27T20:15:00Z\nAQIDBAUGBwgJCgsMDQ4PEA\nstatystyki\n9f4b78518706a09d3f6b46a60310898c10a11cc08d5c10f9f81e0801f7015363",
+      "signedHex": "73746f6e656b6565702d70616e656c2d76310a504f53540a70616e656c2e6578616d706c652e746573740a2f6c61637a652f76312f706c696b690a323032362d31322d32375432303a31353a30305a0a41514944424155474277674a4367734d4451345045410a73746174797374796b690a39663462373835313837303661303964336636623436613630333130383938633130613131636330386435633130663966383165303830316637303135333633",
+      "headers": {
+        "x-stonekeep-connection": "pol_test_0001",
+        "x-stonekeep-time": "2026-12-27T20:15:00Z",
+        "x-stonekeep-nonce": "AQIDBAUGBwgJCgsMDQ4PEA",
+        "x-stonekeep-kind": "statystyki",
+        "x-stonekeep-signature": "B9vdcgIlw5Ov42AhZxfndOzRj94yEHqXZmOFMw1z8Ccr2Z1vRfhpGl-XvMxLjKFX8Dl89V5bOAGtEiyChDuSBw"
+      }
+    },
+    {
+      "name": "stan: GET, empty body, empty kind",
+      "panel": "https://panel.example.test",
+      "method": "GET",
+      "path": "/lacze/v1/stan",
+      "time": "2026-12-27T20:15:00Z",
+      "nonce": "_-_-_-_-_-_-_-_-_-_-_w",
+      "kind": "",
+      "body": "",
+      "bodySha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "signedText": "stonekeep-panel-v1\nGET\npanel.example.test\n/lacze/v1/stan\n2026-12-27T20:15:00Z\n_-_-_-_-_-_-_-_-_-_-_w\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "signedHex": "73746f6e656b6565702d70616e656c2d76310a4745540a70616e656c2e6578616d706c652e746573740a2f6c61637a652f76312f7374616e0a323032362d31322d32375432303a31353a30305a0a5f2d5f2d5f2d5f2d5f2d5f2d5f2d5f2d5f2d5f2d5f770a0a65336230633434323938666331633134396166626634633839393666623932343237616534316534363439623933346361343935393931623738353262383535",
+      "headers": {
+        "x-stonekeep-connection": "pol_test_0001",
+        "x-stonekeep-time": "2026-12-27T20:15:00Z",
+        "x-stonekeep-nonce": "_-_-_-_-_-_-_-_-_-_-_w",
+        "x-stonekeep-kind": "",
+        "x-stonekeep-signature": "2dwf0Rm5r2DLyEnkcso8W1PovyZNuJk1kczDrcEY0mLMOR023YKz_yF5lH4kP2UUc_JIO1QuI43SFGsjnw21Cw"
+      }
+    },
+    {
+      "name": "odpowiedzi/<id>: GET with an id in the path",
+      "panel": "https://panel.example.test",
+      "method": "GET",
+      "path": "/lacze/v1/odpowiedzi/odp_7",
+      "time": "2026-12-27T20:15:00Z",
+      "nonce": "ZZZZZZZZZZZZZZZZZZZZZA",
+      "kind": "",
+      "body": "",
+      "bodySha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "signedText": "stonekeep-panel-v1\nGET\npanel.example.test\n/lacze/v1/odpowiedzi/odp_7\n2026-12-27T20:15:00Z\nZZZZZZZZZZZZZZZZZZZZZA\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "signedHex": "73746f6e656b6565702d70616e656c2d76310a4745540a70616e656c2e6578616d706c652e746573740a2f6c61637a652f76312f6f64706f776965647a692f6f64705f370a323032362d31322d32375432303a31353a30305a0a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a410a0a65336230633434323938666331633134396166626634633839393666623932343237616534316534363439623933346361343935393931623738353262383535",
+      "headers": {
+        "x-stonekeep-connection": "pol_test_0001",
+        "x-stonekeep-time": "2026-12-27T20:15:00Z",
+        "x-stonekeep-nonce": "ZZZZZZZZZZZZZZZZZZZZZA",
+        "x-stonekeep-kind": "",
+        "x-stonekeep-signature": "BR_AguYpQ5z2VPFeMxCWcLHatZZsbQXZNhloVZuOvXzQb7cUehaFxfwXEVXnLNwcF-9S0TIWXWLE2p8UnwRyBQ"
+      }
+    },
+    {
+      "name": "rozlacz: POST with an empty body",
+      "panel": "https://panel.example.test",
+      "method": "POST",
+      "path": "/lacze/v1/rozlacz",
+      "time": "2026-12-27T20:15:00Z",
+      "nonce": "abcdefghijklmnopqrstuQ",
+      "kind": "",
+      "body": "",
+      "bodySha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "signedText": "stonekeep-panel-v1\nPOST\npanel.example.test\n/lacze/v1/rozlacz\n2026-12-27T20:15:00Z\nabcdefghijklmnopqrstuQ\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "signedHex": "73746f6e656b6565702d70616e656c2d76310a504f53540a70616e656c2e6578616d706c652e746573740a2f6c61637a652f76312f726f7a6c61637a0a323032362d31322d32375432303a31353a30305a0a6162636465666768696a6b6c6d6e6f707172737475510a0a65336230633434323938666331633134396166626634633839393666623932343237616534316534363439623933346361343935393931623738353262383535",
+      "headers": {
+        "x-stonekeep-connection": "pol_test_0001",
+        "x-stonekeep-time": "2026-12-27T20:15:00Z",
+        "x-stonekeep-nonce": "abcdefghijklmnopqrstuQ",
+        "x-stonekeep-kind": "",
+        "x-stonekeep-signature": "Ymw8Se7SHBqP_X2dRJo1A33eAPNxved0wus74_-zP6H6VmA0TOiIfyiSI6Mb-Ei5M85wDpJr8c4_xV5av-zJCg"
+      }
+    },
+    {
+      "name": "a panel on its own computer: http and a port, the host line carries the port",
+      "panel": "http://127.0.0.1:8787",
+      "method": "GET",
+      "path": "/lacze/v1/stan",
+      "time": "2026-12-27T20:15:00Z",
+      "nonce": "AAECAwQFBgcICQoLDA0ODw",
+      "kind": "",
+      "body": "",
+      "bodySha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "signedText": "stonekeep-panel-v1\nGET\n127.0.0.1:8787\n/lacze/v1/stan\n2026-12-27T20:15:00Z\nAAECAwQFBgcICQoLDA0ODw\n\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "signedHex": "73746f6e656b6565702d70616e656c2d76310a4745540a3132372e302e302e313a383738370a2f6c61637a652f76312f7374616e0a323032362d31322d32375432303a31353a30305a0a41414543417751464267634943516f4c4441304f44770a0a65336230633434323938666331633134396166626634633839393666623932343237616534316534363439623933346361343935393931623738353262383535",
+      "headers": {
+        "x-stonekeep-connection": "pol_test_0001",
+        "x-stonekeep-time": "2026-12-27T20:15:00Z",
+        "x-stonekeep-nonce": "AAECAwQFBgcICQoLDA0ODw",
+        "x-stonekeep-kind": "",
+        "x-stonekeep-signature": "OsChUk5rnclIODvXtnUPmr5Ioujqzek-H3fX_d15FluAfnlaWCRgPldvjChoTJ3urC537XXskMg8YH0-s_mODA"
+      }
+    }
+  ]
+}

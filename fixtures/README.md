@@ -7,6 +7,7 @@ Small, self-contained "repositories" used by the test suites. All data is fake.
 | `prisma-app`      | `prisma/schema.prisma`                        | Emails/phones in Prisma models, `@map`, relations, enums                |
 | `sql-migrations`  | `migrations/*.sql` + committed datamap        | Replay of CREATE/ALTER/RENAME/DROP; baseline for `stonekeep check` tests |
 | `typeorm-openapi` | TypeORM entity, OpenAPI YAML, JSON Schema     | Decorators, nested schemas, `format`, config overrides and excludes     |
+| `dwa-sklepy`      | `wydanie-a`, `wydanie-b`: Prisma + TypeScript | Same schema, new recipients of a phone number; `stonekeep flows` tests   |
 
 If you change `fixtures/sql-migrations`, regenerate its datamap:
 

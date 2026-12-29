@@ -1,0 +1,78 @@
+{
+  "case": "Base merged two Allegro purchases; the request is the first Allegro order",
+  "request": {
+    "orderId": "a1111111-0000-4000-8000-000000000001",
+    "sourceSystem": "allegro",
+    "sourceAccountId": "allegro-a",
+    "now": "2026-06-15T10:00:00Z",
+    "writes": false
+  },
+  "scope": {
+    "shop": {
+      "accounts": [
+        "shop-a"
+      ],
+      "access": "local"
+    },
+    "base": {
+      "accounts": [
+        "base-a"
+      ],
+      "access": "adapter"
+    },
+    "allegro": {
+      "accounts": [
+        "allegro-a"
+      ],
+      "access": "adapter"
+    }
+  },
+  "manualCards": [],
+  "readings": [
+    {
+      "system": "allegro",
+      "accountId": "allegro-a",
+      "at": "2026-06-15T10:00:00Z",
+      "outcome": "found",
+      "orders": [
+        {
+          "ref": "a1111111-0000-4000-8000-000000000001",
+          "sellerAccountId": "allegro-a",
+          "status": "PAID",
+          "createdAt": "2026-06-01T08:00:00Z"
+        }
+      ]
+    },
+    {
+      "system": "base",
+      "accountId": "base-a",
+      "at": "2026-06-15T10:00:00Z",
+      "outcome": "found",
+      "orders": [
+        {
+          "ref": "B-6001",
+          "sellerAccountId": "base-a",
+          "status": "PAID",
+          "createdAt": "2026-06-01T08:00:00Z",
+          "technical": true,
+          "linkedTo": [
+            {
+              "system": "allegro",
+              "ref": "a1111111-0000-4000-8000-000000000001"
+            }
+          ],
+          "mergedFrom": [
+            {
+              "system": "allegro",
+              "ref": "a1111111-0000-4000-8000-000000000001"
+            },
+            {
+              "system": "allegro",
+              "ref": "a2222222-0000-4000-8000-000000000002"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

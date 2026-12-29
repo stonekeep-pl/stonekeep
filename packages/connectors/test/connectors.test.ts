@@ -272,7 +272,15 @@ describe('registry and API key validation', () => {
       createDefaultRegistry()
         .list()
         .map((p) => p.type),
-    ).toEqual(['stripe', 'auth0', 'payu', 'przelewy24', 'mailchimp']);
+    ).toEqual([
+      ...['stripe', 'auth0', 'payu', 'przelewy24', 'mailchimp', 'getresponse', 'fakturownia'],
+      'baselinker',
+      // described by data, see src/defined
+      ...['brevo', 'mailerlite', 'freshdesk', 'pipedrive', 'woocommerce'],
+      ...['idosell', 'smsapi', 'inpost', 'usercom', 'livespace'],
+      ...['hubspot', 'klaviyo', 'zendesk', 'intercom'],
+      ...['shopify', 'sendgrid'],
+    ]);
   });
 
   it.each([
@@ -347,7 +355,46 @@ describe('Stripe connector', () => {
         {
           resource: 'invoice',
           count: 3,
-          reason: 'Invoices are retained as accounting records for tax compliance',
+          reason:
+            'faktur się nie zmienia: są zachowywane jako dokumenty księgowe; to decyzja osoby odpowiedzialnej',
+        },
+      ],
+      coverage: [
+        { resource: 'customer', state: 'executed', reason: 'acknowledged_by_system', count: 1 },
+        {
+          resource: 'other_customer',
+          state: 'no_match',
+          reason: 'not_found_by_exact_id',
+          count: 0,
+        },
+        {
+          resource: 'guest_payment',
+          state: 'unknown',
+          reason: 'not_covered',
+          count: null,
+          cause: 'out_of_reach',
+        },
+        {
+          resource: 'live_data',
+          state: 'unknown',
+          reason: 'not_measured',
+          count: null,
+          cause: 'test_mode',
+        },
+        {
+          resource: 'payment_method',
+          state: 'retained',
+          reason: 'detached_only',
+          count: 2,
+        },
+        { resource: 'tax_id', state: 'executed', reason: 'acknowledged_by_system', count: 1 },
+        { resource: 'invoice', state: 'retained', reason: 'kept_by_rule', count: 3 },
+        { resource: 'subscription', state: 'no_match', reason: 'not_found_by_exact_id', count: 0 },
+        { resource: 'payment', state: 'no_match', reason: 'not_found_by_exact_id', count: 0 },
+        // the list of cards and bank accounts saved the older way was read and is empty
+        {
+          ...{ resource: 'legacy_source', state: 'no_match' },
+          ...{ reason: 'not_found_by_exact_id', count: 0 },
         },
       ],
     });
@@ -389,9 +436,15 @@ describe('Stripe connector', () => {
 
   it('finds customers by email when no id is mapped', async () => {
     const [c] = await create([stripeEntry()]);
-    const out = await c?.erase({ email: 'alice.liddell@wonderland-mail.net' }, 'anonymize', {
-      dryRun: false,
-    });
+    const email = 'alice.liddell@wonderland-mail.net';
+    // The address alone is no proof: the customer may be somebody else with the same mailbox.
+    const alone = await c?.erase({ email }, 'anonymize', { dryRun: false });
+    expect(alone?.steps).toEqual([]);
+    expect(alone?.coverage).toContainEqual(
+      expect.objectContaining({ resource: 'customer', cause: 'owner_not_confirmed' }),
+    );
+    expect(stripe.customers.get('cus_Alice00000001')?.email).toBe(email);
+    const out = await c?.erase({ email, name: 'Alice Liddell' }, 'anonymize', { dryRun: false });
     expect(out?.steps[0]).toEqual({ action: 'anonymize', resource: 'customer', count: 1 });
     expect(stripe.customers.get('cus_Alice00000001')?.email).toBeNull();
   });
@@ -414,7 +467,7 @@ describe('Stripe connector', () => {
     const none = await c?.erase({ customerId: 'cus_DoesNotExist00' }, 'delete', { dryRun: false });
     expect(none).toMatchObject({
       status: 'succeeded',
-      note: expect.stringMatching(/no matching Stripe customer/) as unknown,
+      note: expect.stringMatching(/nie ma takiego klienta w Stripe/) as unknown,
     });
     expect(await c?.erase({}, 'delete', { dryRun: false })).toMatchObject({ status: 'skipped' });
   });
@@ -439,15 +492,40 @@ describe('Stripe connector', () => {
 });
 
 describe('Auth0 connector', () => {
-  it('gets an M2M token and deletes every identity linked to the email', async () => {
+  it('gets an M2M token; several accounts with one e-mail are deleted only once a person named them', async () => {
     const [c] = await create([auth0Entry()]);
-    const out = await c?.erase({ email: 'alice.liddell@wonderland-mail.net' }, 'delete', {
-      dryRun: false,
-    });
+    const email = 'alice.liddell@wonderland-mail.net';
+    const asked = await c?.erase({ email }, 'delete', { dryRun: false });
+    expect(asked?.coverage?.[0]).toMatchObject({ cause: 'several_records', count: 2 });
+    expect(auth0.users.size).toBe(3);
+    const out = await c?.erase(
+      { email, otherUserIds: 'auth0|alice0001, google-oauth2|alice-g' },
+      'delete',
+      { dryRun: false },
+    );
     expect(out).toEqual({
       status: 'succeeded',
       steps: [{ action: 'delete', resource: 'user', count: 2 }],
       retained: [],
+      // Both accounts are gone, but a search by e-mail cannot prove that there was no third one.
+      coverage: [
+        { resource: 'user', state: 'executed', reason: 'acknowledged_by_system', count: 2 },
+        { resource: 'other_user', state: 'no_match', reason: 'not_found_by_exact_id', count: 0 },
+        { resource: 'user', state: 'unknown', reason: 'search_not_conclusive', count: null },
+        // what a deleted profile may leave at Auth0 is named every time
+        {
+          ...{ resource: 'log', state: 'unknown', reason: 'not_covered' },
+          ...{ count: null, cause: 'out_of_reach' },
+        },
+        {
+          ...{ resource: 'session', state: 'unknown', reason: 'not_covered' },
+          ...{ count: null, cause: 'out_of_reach' },
+        },
+        {
+          ...{ resource: 'organization_member', state: 'unknown', reason: 'not_covered' },
+          ...{ count: null, cause: 'out_of_reach' },
+        },
+      ],
     });
     expect([...auth0.users.keys()]).toEqual(['auth0|bob0002']);
     expect(auth0.tokensIssued).toBe(1); // cached across calls

@@ -15,6 +15,12 @@ export default tseslint.config(
       'packages/server/ui/**', // console bundle copied in by `prepack`
       '**/test-results/**',
       '**/playwright-report/**',
+      'packages/core/eval/flows/dev/**', // measured code, read as text
+      'packages/core/eval/flows/control-*/**',
+      'packages/site/artboard/**', // sketches of the redesign, not part of the build
+      'examples/sklep-wisla/wydania/**', // code of the invented shop: input of the example, not ours
+      'examples/sklep-wisla/odbiorca/{ryzyko,poprawka}/**',
+      'wynik-wydania/**', // what the example writes, not in git
     ],
   },
   js.configs.recommended,
@@ -69,7 +75,12 @@ export default tseslint.config(
       'packages/site/serve.mjs',
       'packages/site/build.mjs',
       'packages/site/deploy.mjs',
+      'packages/site/manifest.mjs',
+      'packages/core/eval/**/*.mjs',
+      'research/**/*.mjs',
       'packages/site/brand/**/*.mjs',
+      'packages/site/strony/kadry.mjs',
+      'packages/site/dol/dane/**/*.mjs',
       'packages/site/form/**/*.mjs',
       'packages/site/demo-video/**/*.mjs',
     ],

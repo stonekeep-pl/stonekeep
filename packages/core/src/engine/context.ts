@@ -5,7 +5,10 @@ import { readDataMap } from '../datamap.js';
 import { StonekeepError } from '../errors.js';
 import { loadConnectorConfig, type LoadedConnectorConfig } from './config.js';
 import type { PiiContext } from './pii.js';
+import { MysqlConnector } from './mysql.js';
 import { PostgresConnector } from './postgres.js';
+import type { SqliteDriver } from '../optional.js';
+import { RELEASED, SqliteConnector } from './sqlite.js';
 import type { EngineLogger } from './types.js';
 
 export interface EngineContext {
@@ -49,16 +52,38 @@ export function requireEnv(
   return value;
 }
 
+/** The engine for the server the config names. */
 export function createPostgresConnector(
   ctx: EngineContext,
   env: Readonly<Record<string, string | undefined>>,
   logger?: EngineLogger,
+  /**
+   * `sqliteWrites`: the caller is about to run a deletion for real. Only then, and only on a system where the
+   * write path of SQLite was proven, may the connector change the file. `platform` is for the test of that.
+   */
+  run: { sqliteWrites?: boolean; platform?: string; sqliteDriver?: SqliteDriver } = {},
 ): PostgresConnector {
   const { config } = ctx.connector;
-  return new PostgresConnector({
+  const options = {
     config,
     url: requireEnv(env, config.connection.urlEnv, 'database URL'),
     pii: ctx.pii,
     ...(logger ? { logger } : {}),
-  });
+  };
+  // Never with the switch of the tests. The switch of the program opens nothing where nobody checked.
+  if (config.connector === 'sqlite')
+    return new SqliteConnector(
+      options,
+      run.sqliteWrites === true
+        ? {
+            writes: RELEASED,
+            ...(run.platform !== undefined ? { platform: run.platform } : {}),
+            ...(run.sqliteDriver !== undefined ? { driver: run.sqliteDriver } : {}),
+          }
+        : run.sqliteDriver !== undefined
+          ? { driver: run.sqliteDriver }
+          : {},
+    );
+  const Engine = config.connector === 'postgres' ? PostgresConnector : MysqlConnector;
+  return new Engine(options);
 }

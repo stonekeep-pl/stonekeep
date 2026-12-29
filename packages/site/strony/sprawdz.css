@@ -1,0 +1,204 @@
+/* One command, its answer, then the same for whoever sends it on and for whoever runs it. */
+.wynik .lamie {
+  white-space: pre-wrap;
+}
+.zlecenie {
+  max-width: 41rem;
+  padding: 1.75rem 2rem;
+  color: var(--tusz);
+}
+.zlecenie pre {
+  font: 0.9375rem/1.6 var(--sans);
+  white-space: pre-wrap;
+}
+.zlecenie code {
+  font-size: 0.875rem;
+}
+.waskie {
+  flex-direction: column;
+}
+.waskie .przycisk {
+  border-width: 1px 0 0;
+}
+.linie {
+  grid-template-columns: minmax(0, 19rem) minmax(0, 1fr);
+}
+.linie dt {
+  color: var(--tusz);
+  font-size: 0.875rem;
+}
+.linie dt code {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.linie dt code + code {
+  color: var(--tusz-2);
+}
+.mozliwe {
+  max-width: none;
+}
+@media (min-width: 47.51rem) {
+  .mozliwe th[scope='row'] {
+    width: 27%;
+  }
+  .mozliwe td {
+    width: 36.5%;
+  }
+}
+/* the commands one by one: a closed list, one open at a time */
+.ref {
+  border-top: 1px solid var(--linia);
+}
+.ref-polecenie,
+.projekt {
+  border-bottom: 1px solid var(--linia);
+}
+.ref-polecenie > summary,
+.projekt > summary {
+  cursor: pointer;
+  padding: 0.75rem 0;
+}
+.ref-polecenie > summary code {
+  display: inline-block;
+  min-width: 11rem;
+  margin-right: 0.8rem;
+  font-weight: 600;
+}
+.klin-tresc,
+.projekt[open] {
+  padding-bottom: 1.6rem;
+}
+.klin-tresc > article > * + *,
+.projekt > * + *,
+.ref section > * + * {
+  margin-top: 0.8rem;
+}
+.ref h3 {
+  font-size: var(--podtytul);
+}
+.ref h4 {
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 1.4rem 0 0;
+}
+.ref .pod {
+  color: var(--tusz-2);
+  margin-top: 0.8rem;
+}
+.ref > .gdzie {
+  max-width: none;
+  margin: 0;
+  border-bottom: 1px solid var(--linia);
+}
+.ref p,
+.ref li {
+  max-width: var(--miara);
+}
+.ref pre,
+.projekt pre {
+  background: var(--tlo);
+  border: 1px solid var(--linia);
+  padding: 0.8rem 1rem;
+}
+/* a recorded line in the explanations may be longer than a phone */
+.ref :not(pre) > code {
+  overflow-wrap: anywhere;
+}
+.ref pre code,
+.projekt pre code {
+  font-size: inherit;
+}
+.ref pre .l[data-podswietl='tak'] {
+  background: var(--wybrane);
+}
+.ref .cmd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+.ref .cmd [data-copy] {
+  min-height: 2.25rem;
+  padding: 0 0.8rem;
+  border: 1px solid var(--grafit);
+  border-radius: 3px;
+  background: var(--papier);
+  color: inherit;
+  font: 600 0.875rem var(--sans);
+  cursor: pointer;
+}
+.ref .cmd [data-skopiowano='tak'] {
+  background: var(--wybrane);
+}
+.ref dl {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  margin: 0.8rem 0 0;
+  border-top: 1px solid var(--linia-2);
+}
+.ref dt,
+.ref dd {
+  margin: 0;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--linia-2);
+}
+.ref dt {
+  color: var(--tusz-2);
+}
+.ref ul {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+.ref dd ul {
+  list-style: none;
+  padding: 0;
+}
+.ref .uwaga {
+  border-left: 4px solid var(--czeka);
+  background: var(--tlo);
+  padding: 0.7rem 1rem;
+}
+.ref details details {
+  margin-top: 0.8rem;
+}
+.ref details details summary {
+  cursor: pointer;
+  padding: 0.4rem 0;
+}
+@media (max-width: 47.5rem) {
+  .linie,
+  .ref dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ref dt {
+    border: 0;
+    padding-bottom: 0;
+  }
+  .wynik {
+    white-space: pre-wrap;
+  }
+  .zlecenie {
+    padding: 1.1rem 1rem;
+  }
+  :where(div, p).polecenie {
+    flex-direction: column;
+  }
+  :where(div, p).polecenie .przycisk {
+    border-width: 1px 0 0;
+  }
+  .ref-polecenie > summary code {
+    display: inline;
+    min-width: 0;
+    margin-right: 0.5rem;
+  }
+}
+@media print {
+  .ref details > :not(summary) {
+    display: block;
+  }
+}
+@media (max-width: 47.5rem) {
+  .ref .cmd [data-copy] {
+    min-height: 2.75rem;
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "targ-sprzedawcy",
+  "version": "2.4.0",
+  "private": true,
+  "main": "app.js",
+  "dependencies": { "@segment/analytics-node": "^2.1.0", "axios": "^1.6.0", "express": "^4.19.0", "winston": "^3.11.0" }
+}

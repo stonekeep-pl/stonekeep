@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { EXIT_ERROR, EXIT_OK, EXIT_UNMAPPED, main, type Io } from '../src/index.js';
+import { versionFor } from '../src/hint.js';
 
 const FIXTURES = fileURLToPath(new URL('../../../fixtures/', import.meta.url));
 const BIN = fileURLToPath(new URL('../bin/stonekeep.js', import.meta.url));
@@ -35,9 +36,61 @@ async function run(argv: string[], options: { cwd?: string; env?: Record<string,
 }
 
 describe('stonekeep scan', () => {
+  it('ends with 0 for an ordinary project, read whole, as it did in 0.9.0', async () => {
+    const EXAMPLES = fileURLToPath(new URL('../../../examples/', import.meta.url));
+    const shops = mkdtempSync(join(tmpdir(), 'stonekeep-cli-sklepy-'));
+    temps.push(shops);
+    // the tables of WordPress with WooCommerce and of PrestaShop that hold customers
+    writeFileSync(
+      join(shops, 'wordpress.sql'),
+      [
+        'CREATE TABLE wp_users (ID bigint PRIMARY KEY, user_login varchar(60), user_pass varchar(255), user_email varchar(100), display_name varchar(250), user_registered datetime);',
+        'CREATE TABLE wp_usermeta (umeta_id bigint PRIMARY KEY, user_id bigint, meta_key varchar(255), meta_value longtext);',
+        'CREATE TABLE wp_wc_customer_lookup (customer_id bigint PRIMARY KEY, user_id bigint, first_name varchar(255), last_name varchar(255), email varchar(100), city varchar(100), postcode varchar(20));',
+        'CREATE TABLE wp_wc_orders (id bigint PRIMARY KEY, customer_id bigint, billing_email varchar(320), total_amount decimal(26,8), date_created_gmt datetime);',
+      ].join('\n'),
+    );
+    writeFileSync(
+      join(shops, 'prestashop.sql'),
+      [
+        'CREATE TABLE ps_customer (id_customer int PRIMARY KEY, firstname varchar(255), lastname varchar(255), email varchar(255), passwd varchar(255), birthday date, newsletter tinyint);',
+        'CREATE TABLE ps_address (id_address int PRIMARY KEY, id_customer int, address1 varchar(128), postcode varchar(12), city varchar(64), phone varchar(32), vat_number varchar(32));',
+        'CREATE TABLE ps_orders (id_order int PRIMARY KEY, id_customer int, id_address_delivery int, total_paid decimal(20,6), date_add datetime);',
+      ].join('\n'),
+    );
+    for (const dir of [
+      ...[
+        'prisma-app',
+        'sql-migrations',
+        'postgres-shop',
+        'typeorm-openapi',
+        'dwa-sklepy/wydanie-a',
+      ].map((name) => join(FIXTURES, name)),
+      join(EXAMPLES, 'sklep-wisla/projekt'),
+      join(EXAMPLES, 'ankieta-dostawcy/projekt'),
+      shops,
+    ]) {
+      const r = await run(['scan', dir, '--dry-run', '--json']);
+      expect([r.code, (JSON.parse(r.stdout) as { complete: boolean }).complete], dir).toEqual([
+        EXIT_OK,
+        true,
+      ]);
+    }
+  });
+
+  it('says in words that the folder does not exist or is a file', async () => {
+    const dir = copyFixture('prisma-app');
+    const missing = await run(['scan', join(dir, 'nie-ma'), '--dry-run']);
+    expect(missing.code).toBe(2);
+    expect(missing.stderr).toMatch(/Cannot read the folder .*nie-ma: it does not exist/);
+    const file = await run(['scan', join(dir, 'package.json'), '--dry-run']);
+    expect(file.code).toBe(2);
+    expect(file.stderr).toContain('it is not a folder');
+  });
+
   it('writes stonekeep-datamap.json with field, location, category and confidence', async () => {
     const dir = copyFixture('prisma-app');
-    const { code, stdout } = await run(['scan', dir]);
+    const { code, stdout } = await run(['scan', dir, '--lang', 'en']);
     expect(code).toBe(EXIT_OK);
     expect(stdout).toContain('User.email');
     expect(stdout).toMatch(/does not guarantee legal compliance/);
@@ -59,7 +112,7 @@ describe('stonekeep scan', () => {
 
   it('--dry-run writes nothing', async () => {
     const dir = copyFixture('prisma-app');
-    const { code, stdout } = await run(['scan', dir, '--dry-run']);
+    const { code, stdout } = await run(['scan', dir, '--dry-run', '--lang', 'en']);
     expect(code).toBe(EXIT_OK);
     expect(stdout).toContain('Dry run');
     expect(existsSync(join(dir, 'stonekeep-datamap.json'))).toBe(false);
@@ -90,7 +143,7 @@ describe('stonekeep check', () => {
       join(dir, 'migrations', '011_add_passport.sql'),
       'ALTER TABLE users ADD COLUMN passport_number VARCHAR(20);\n',
     );
-    const { code, stdout } = await run(['check', dir]);
+    const { code, stdout } = await run(['check', dir, '--lang', 'en']);
     expect(code).toBe(EXIT_UNMAPPED);
     expect(stdout).toContain('FAIL');
     expect(stdout).toContain('users.passport_number');
@@ -128,7 +181,7 @@ describe('stonekeep check', () => {
     const dir = copyFixture('prisma-app');
     const { code, stderr } = await run(['check', dir]);
     expect(code).toBe(EXIT_ERROR);
-    expect(stderr).toMatch(/Datamap not found/);
+    expect(stderr).toMatch(/Nie ma mapy danych/);
   });
 
   it('exits 2 on bad usage', async () => {
@@ -208,7 +261,7 @@ describe('stonekeep ropa', () => {
     const res = await run(['ropa', dir, '--strict', '-o', out]);
     expect(res.code).toBe(EXIT_UNMAPPED);
     expect(res.stderr).toContain('Entity "Profile" holds personal data');
-    expect(readFileSync(out, 'utf8')).toContain('## Open points for the DPO');
+    expect(readFileSync(out, 'utf8')).toContain('## Open points for the controller');
     expect((await run(['ropa', dir, '--lang', 'de'])).code).toBe(EXIT_ERROR);
   });
 });
@@ -260,10 +313,11 @@ describe('stonekeep init', () => {
     const res = await run(['init', join(repo, 'backend'), '--ci', 'github']);
     expect(res.code).toBe(EXIT_OK);
     const wf = readFileSync(join(repo, '.github', 'workflows', 'stonekeep.yml'), 'utf8');
-    expect(wf).toContain('npx --yes @stonekeep/cli check backend');
+    expect(wf).toContain(`npx --yes @stonekeep/cli@${versionFor('pr')} check backend`);
+    expect(wf).toContain('stonekeep pr backend --base');
 
     const gl = await run(['init', join(repo, 'backend'), '--ci', 'gitlab', '--lang', 'en']);
-    expect(gl.stdout).toContain('stonekeep:\n  image: node:20');
+    expect(gl.stdout).toContain('stonekeep:\n  image: node:22');
   });
 
   it('explains what to do when there are no schema files', async () => {
@@ -276,6 +330,44 @@ describe('stonekeep init', () => {
   });
 });
 
+describe('stonekeep check: a project in a folder of a repository', () => {
+  it('names files from the top of the repository, as GitHub reads them', async () => {
+    const repo = mkdtempSync(join(tmpdir(), 'stonekeep-cli-repo-'));
+    temps.push(repo);
+    const dir = join(repo, 'apps', 'sklep');
+    cpSync(join(FIXTURES, 'prisma-app'), dir, { recursive: true });
+    spawnSync('git', ['init', '-q', repo]);
+    expect((await run(['scan', dir])).code).toBe(EXIT_OK);
+    const schema = join(dir, 'prisma', 'schema.prisma');
+    writeFileSync(
+      schema,
+      readFileSync(schema, 'utf8').replace('  email ', '  passportNumber String?\n  email '),
+    );
+
+    const github = await run(['check', dir, '--format', 'github']);
+    expect(github.code).toBe(EXIT_UNMAPPED);
+    expect(github.stdout).toContain('::error file=apps/sklep/prisma/schema.prisma,line=');
+    const sarif = await run(['check', dir, '--format', 'sarif']);
+    expect(sarif.stdout).toContain('"uri": "apps/sklep/prisma/schema.prisma"');
+    // the text names the file as the person sees it, from the project
+    const text = await run(['check', dir, '--format', 'text']);
+    expect(text.stdout).toContain(' prisma/schema.prisma:');
+    expect(text.stdout).not.toContain('apps/sklep/prisma');
+  });
+
+  it('keeps paths from the project when it lies in no repository', async () => {
+    const dir = copyFixture('prisma-app');
+    expect((await run(['scan', dir])).code).toBe(EXIT_OK);
+    const schema = join(dir, 'prisma', 'schema.prisma');
+    writeFileSync(
+      schema,
+      readFileSync(schema, 'utf8').replace('  email ', '  passportNumber String?\n  email '),
+    );
+    const github = await run(['check', dir, '--format', 'github']);
+    expect(github.stdout).toContain('::error file=prisma/schema.prisma,line=');
+  });
+});
+
 describe('stonekeep check: incomplete scans', () => {
   it('fails when a schema file cannot be parsed, unless --allow-incomplete is passed', async () => {
     const dir = copyFixture('sql-migrations');
@@ -285,7 +377,7 @@ describe('stonekeep check: incomplete scans', () => {
       'CREATE TABLE half (\n  email text,\n',
     );
 
-    const failed = await run(['check', dir, '--format', 'text']);
+    const failed = await run(['check', dir, '--format', 'text', '--lang', 'en']);
     expect(failed.code).toBe(EXIT_UNMAPPED);
     expect(failed.stdout).toContain('FAIL  1 schema source could not be read');
     expect(failed.stdout).toContain('011_broken.sql');
@@ -299,7 +391,15 @@ describe('stonekeep check: incomplete scans', () => {
     const github = await run(['check', dir, '--format', 'github']);
     expect(github.stdout).toContain('::error title=Stonekeep::');
 
-    const allowed = await run(['check', dir, '--allow-incomplete', '--format', 'text']);
+    const allowed = await run([
+      'check',
+      dir,
+      '--allow-incomplete',
+      '--format',
+      'text',
+      '--lang',
+      'en',
+    ]);
     expect(allowed.code).toBe(EXIT_OK);
     expect(allowed.stdout).toContain('WARN  1 schema source could not be read');
   });

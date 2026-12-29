@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
-import { StonekeepError, errorMessage } from '@stonekeep/core';
+import { StonekeepError, errorMessage, parseJsonText, printable } from '@stonekeep/core';
+import { loadConnectorConfig } from '@stonekeep/core/connector-config';
 import type { ConsentLedger, EvidenceSegment } from '@stonekeep/core/consent';
 import type { Io } from './index.js';
 
@@ -12,12 +13,36 @@ export interface EvidenceFlags {
   json: boolean;
 }
 
+/** Does this connector config name a consent ledger? A config that cannot be read is judged later. */
+export function hasLedger(connectorPath: string): boolean {
+  try {
+    return loadConnectorConfig(connectorPath).config.consent !== undefined;
+  } catch {
+    return false;
+  }
+}
+
+/** The driver for the database of this connector config. One that cannot be read is judged later. */
+export function databaseDriver(connectorPath: string): 'pg' | 'mysql2' | 'sqlite' {
+  try {
+    const { connector } = loadConnectorConfig(connectorPath).config;
+    // An SQLite file needs no package where Node.js has the module itself.
+    return connector === 'postgres' ? 'pg' : connector === 'sqlite' ? 'sqlite' : 'mysql2';
+  } catch {
+    return 'pg';
+  }
+}
+
+const upgradedPl = (copy: string): string =>
+  `Rejestr zgód z wersji 0.9.0 dostał przy tym zapisie kolumny nowej wersji. Wcześniejsze wpisy i ich skróty się nie zmieniły. Plik sprzed zmiany: ${printable(copy)}. ` +
+  'Są w nim także wpisy osoby, której dane właśnie usunięto, więc skasuj go, gdy „stonekeep evidence verify-ledger” potwierdzi rejestr.\n';
+
 /** Open the consent ledger configured in the connector YAML. */
 export async function openConfiguredLedger(
   connectorPath: string,
   env: Io['env'],
+  options: { readOnly?: boolean; say?: (text: string) => void } = {},
 ): Promise<ConsentLedger> {
-  const { loadConnectorConfig, requireEnv } = await import('@stonekeep/core/engine');
   const { ConsentLedger } = await import('@stonekeep/core/consent');
   const loaded = loadConnectorConfig(connectorPath);
   const consent = loaded.config.consent;
@@ -27,9 +52,18 @@ export async function openConfiguredLedger(
       'No consent ledger configured: add a "consent:" section to the connector config',
     );
   }
-  return ConsentLedger.open(loaded.ledgerPath, {
-    secret: requireEnv(env, consent.secretEnv, 'consent ledger secret'),
-  });
+  const secret = env[consent.secretEnv];
+  if (secret === undefined || secret === '')
+    throw new StonekeepError(
+      'CONFIG',
+      `Environment variable ${consent.secretEnv} (consent ledger secret) is not set`,
+    );
+  return options.readOnly === true
+    ? ConsentLedger.openReadOnly(loaded.ledgerPath, { secret })
+    : ConsentLedger.open(loaded.ledgerPath, {
+        secret,
+        ...(options.say ? { onUpgrade: (copy) => options.say?.(upgradedPl(copy)) } : {}),
+      });
 }
 
 /** `stonekeep evidence export|verify|verify-ledger`. Exit 1 when verification fails. */
@@ -53,7 +87,7 @@ export async function runEvidenceCommand(
           'usage: stonekeep evidence export <subject> (or --subject-env VAR)',
         );
       }
-      const ledger = await openConfiguredLedger(connectorPath, io.env);
+      const ledger = await openConfiguredLedger(connectorPath, io.env, { readOnly: true });
       let segment: EvidenceSegment;
       try {
         segment = ledger.exportEvidence(subject);
@@ -79,7 +113,7 @@ export async function runEvidenceCommand(
       const { verifyEvidence } = await import('@stonekeep/core/consent');
       let segment: EvidenceSegment;
       try {
-        segment = JSON.parse(readFileSync(resolve(io.cwd, arg), 'utf8')) as EvidenceSegment;
+        segment = parseJsonText(readFileSync(resolve(io.cwd, arg), 'utf8')) as EvidenceSegment;
       } catch (error) {
         throw new StonekeepError('IO', `Cannot read evidence file: ${errorMessage(error)}`);
       }
@@ -96,7 +130,7 @@ export async function runEvidenceCommand(
       return r.valid ? 0 : 1;
     }
     case 'verify-ledger': {
-      const ledger = await openConfiguredLedger(connectorPath, io.env);
+      const ledger = await openConfiguredLedger(connectorPath, io.env, { readOnly: true });
       try {
         const r = ledger.verify();
         if (flags.json) io.stdout(`${JSON.stringify(r, null, 2)}\n`);

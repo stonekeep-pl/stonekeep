@@ -1,0 +1,26 @@
+# Stonekeep z zestawu pilotażowego w GitLab CI: bez npm i bez wersji z rejestru.
+#
+# Przygotowanie, raz:
+#   1. Włóż do repozytorium plik ZIP zestawu: narzedzia/stonekeep-zestaw.zip. Zrób to osobną zmianą, przed
+#      dodaniem tego zadania: `pr` wymienia każdy zmieniony plik, którego nie czyta, a ZIP jest takim plikiem.
+#   2. Zapisz odcisk klucza jako zmienną STONEKEEP_ODCISK (Settings, CI/CD, Variables). Nie wpisuj go
+#      w tym pliku: zmiana w merge requeście mogłaby go podmienić.
+#   3. Dopisz to zadanie do .gitlab-ci.yml. Obraz node:22 ma polecenie unzip; node:22-slim nie ma.
+dane-osobowe:
+  image: node:22
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  variables:
+    GIT_DEPTH: 0
+  script:
+    - unzip -q narzedzia/stonekeep-zestaw.zip -d /tmp/zestaw
+    - node /tmp/zestaw/*/instaluj.mjs /tmp/stonekeep --fingerprint "$STONEKEEP_ODCISK"
+    # oba polecenia zawsze, a zadanie kończy się gorszym z dwóch wyników
+    - wynik=0
+    - /tmp/stonekeep/stonekeep check || wynik=$?
+    - /tmp/stonekeep/stonekeep pr --base "$CI_MERGE_REQUEST_DIFF_BASE_SHA" --zapisz gitlab=gl-code-quality.json || { kod=$?; if [ "$kod" -gt "$wynik" ]; then wynik=$kod; fi; }
+    - exit "$wynik"
+  artifacts:
+    when: always
+    reports:
+      codequality: gl-code-quality.json

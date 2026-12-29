@@ -6,21 +6,23 @@
  * Pure: the database part lives in `PostgresConnector.assessBreach`. Reports
  * contain identifiers and counts only, never data values or subject keys.
  */
+import { HIGH_RISK_CATEGORIES, describeInstant } from './breach-decision.js';
 import { compareStrings } from './text.js';
 
-/** GDPR Art. 33(1): notify the supervisory authority within 72 hours. */
+/**
+ * GDPR Art. 33(1): notify the supervisory authority without undue delay and, where
+ * feasible, within 72 hours of becoming aware of the breach, unless a risk to
+ * people is unlikely.
+ */
 export const BREACH_NOTIFY_HOURS = 72;
 
-/** Categories whose exposure usually makes a breach high-risk (Art. 34 notice to subjects). */
-export const HIGH_RISK_CATEGORIES: ReadonlySet<string> = new Set([
-  'special_category',
-  'health',
-  'government_id',
-  'financial',
-  'credential',
-]);
+export { HIGH_RISK_CATEGORIES };
 
-export type BreachRisk = 'high' | 'elevated' | 'low';
+/**
+ * Signal from the data categories alone. `unknown`: no personal data columns were
+ * found, which is not evidence of a low risk.
+ */
+export type BreachRisk = 'high' | 'elevated' | 'unknown';
 
 export interface BreachColumn {
   column: string;
@@ -35,23 +37,29 @@ export interface BreachTableImpact {
   linked: boolean;
   /** Distinct data subjects behind the rows, when `linked`. */
   subjects: number | null;
+  /** Rows of a linked table that lead to no subject (empty or dangling link). Owner unknown. */
+  orphanRows?: number;
   /** Columns holding personal data, from the datamap, rules and connector config. */
   columns: BreachColumn[];
+  /** Columns that may hold personal data: a person has to look. */
+  toCheck?: string[];
 }
 
 export interface BreachImpact {
   subjectTable: string;
-  /** ISO timestamp the controller became aware of the breach. */
-  discoveredAt: string;
-  /** ISO timestamp 72 hours later. */
-  notifyBy: string;
+  /** ISO timestamp the controller became aware of the breach; null when not given. */
+  awareAt: string | null;
+  /** Older name of `awareAt`, same value; kept for existing readers of the JSON. */
+  discoveredAt: string | null;
+  /** ISO timestamp 72 hours after `awareAt`, for a notification that is required; null without it. */
+  notifyBy: string | null;
   tables: BreachTableImpact[];
   /** Total affected records (rows) across tables. */
   records: number;
   subjects: {
     /** Distinct subjects reached through foreign keys (deduplicated across tables). */
     linked: number;
-    /** Rows with personal data in tables that do not link to the subject table. */
+    /** Rows with personal data that lead to no known subject: unlinked tables and orphan rows. */
     unlinkedRows: number;
     /** Approximate range for the notification: each unlinked row may be another person. */
     min: number;
@@ -62,12 +70,34 @@ export interface BreachImpact {
   highRiskCategories: string[];
 }
 
+function awarenessFields(
+  awareAt: Date | null,
+): Pick<BreachImpact, 'awareAt' | 'discoveredAt' | 'notifyBy'> {
+  const iso = awareAt === null ? null : awareAt.toISOString();
+  return {
+    awareAt: iso,
+    discoveredAt: iso,
+    notifyBy:
+      awareAt === null
+        ? null
+        : new Date(awareAt.getTime() + BREACH_NOTIFY_HOURS * 3_600_000).toISOString(),
+  };
+}
+
+/** The same impact with another awareness time, or with none when it is not known. */
+export function withBreachAwareness(impact: BreachImpact, awareAt: Date | null): BreachImpact {
+  return { ...impact, ...awarenessFields(awareAt) };
+}
+
 /** Combine per-table counts into an impact summary. */
 export function summarizeBreach(input: {
   subjectTable: string;
   tables: BreachTableImpact[];
   linkedSubjects: number;
-  discoveredAt: Date;
+  /** When the controller became aware of the breach. Never defaults to the current time. */
+  awareAt?: Date | null;
+  /** Older name of `awareAt`. */
+  discoveredAt?: Date | null;
 }): BreachImpact {
   const byCategory = new Map<string, string[]>();
   for (const t of input.tables) {
@@ -84,16 +114,13 @@ export function summarizeBreach(input: {
     .map((c) => c.category)
     .filter((c) => HIGH_RISK_CATEGORIES.has(c));
   const unlinkedRows = input.tables
-    .filter((t) => !t.linked && t.columns.length > 0)
-    .reduce((n, t) => n + t.rows, 0);
+    .filter((t) => t.columns.length > 0 || (t.toCheck?.length ?? 0) > 0)
+    .reduce((n, t) => n + (t.linked ? (t.orphanRows ?? 0) : t.rows), 0);
   const risk: BreachRisk =
-    highRiskCategories.length > 0 ? 'high' : categories.length > 0 ? 'elevated' : 'low';
+    highRiskCategories.length > 0 ? 'high' : categories.length > 0 ? 'elevated' : 'unknown';
   return {
     subjectTable: input.subjectTable,
-    discoveredAt: input.discoveredAt.toISOString(),
-    notifyBy: new Date(
-      input.discoveredAt.getTime() + BREACH_NOTIFY_HOURS * 3_600_000,
-    ).toISOString(),
+    ...awarenessFields(input.awareAt ?? input.discoveredAt ?? null),
     tables: input.tables,
     records: input.tables.reduce((n, t) => n + t.rows, 0),
     subjects: {
@@ -117,18 +144,27 @@ export interface BreachRenderOptions {
   language?: BreachLanguage;
   controller?: { name: string; contact: string };
   dpo?: { name: string; contact: string };
+  /** Zone for local times; UTC is printed next to them. Default: Europe/Warsaw. */
+  timeZone?: string;
 }
 
 interface Labels {
   title: string;
   disclaimer: string;
   discovered: string;
+  notAware: string;
   notifyBy: string;
+  noDeadline: string;
+  processorNote: string;
   summary: string;
   records: string;
   subjects: string;
   subjectsExact: (n: number) => string;
   subjectsRange: (min: number, max: number) => string;
+  unlinkedRows: string;
+  orphanRows: (n: number) => string;
+  unclassified: (tables: string, rows: number) => string;
+  toCheck: (columns: string) => string;
   categories: string;
   none: string;
   risk: string;
@@ -157,22 +193,35 @@ interface Labels {
 const EN: Labels = {
   title: 'Personal data breach: impact assessment',
   disclaimer:
-    'Generated by Stonekeep from the database schema, the datamap and row counts. It contains no data values. Categories come from heuristic classification; the DPO must verify the scope and decide on notification.',
-  discovered: 'Breach discovered',
-  notifyBy: 'Notify the supervisory authority by (Art. 33(1), 72 hours)',
+    'Generated by Stonekeep from the database schema, the datamap and row counts. It contains no data values. Categories come from heuristic classification. A person must verify the scope. The controller decides on the notification and on informing people; the data protection officer, if appointed, advises.',
+  discovered: 'Controller became aware of the breach',
+  notAware: 'not given',
+  notifyBy:
+    '72 hours from becoming aware of the breach end at (if notification is required; Art. 33(1))',
+  noDeadline:
+    'not calculated, because the time the controller became aware of the breach was not given. If the breach has been established, the 72 hours are already running.',
+  processorNote:
+    'The 72 hours apply to the controller. A processor informs the controller without undue delay (Art. 33(2)).',
   summary: 'Summary',
   records: 'Affected records',
   subjects: 'Affected data subjects (approx.)',
   subjectsExact: (n) => `${n}`,
   subjectsRange: (min, max) => `${min} to ${max}`,
+  unlinkedRows: 'Records with no known person (each may be another person)',
+  orphanRows: (n) => `records with no known person: ${n}`,
+  unclassified: (tables, rows) =>
+    `**Check by hand:** no personal data columns were detected in ${tables} (records: ${rows}). If these tables hold personal data, the number of people may be too low.`,
+  toCheck: (columns) =>
+    `**Check by hand:** these columns may hold personal data and are not counted in the categories: ${columns}.`,
   categories: 'Categories of personal data',
   none: 'none detected',
-  risk: 'Risk assessment (indicative)',
+  risk: 'Risk signal from the data categories (indicative)',
   riskText: {
-    high: '**High risk.** The breach includes categories that usually put individuals at high risk. Notify the supervisory authority and, unless an Art. 34(3) exception applies, the data subjects without undue delay (Art. 34).',
+    high: '**Signal of a possible high risk.** The named tables hold data whose disclosure often puts people at high risk. This is a hint, not an assessment: check the type of breach, encryption, who received the data, the number of people and the possible consequences. Notification to the competent authority is required unless a risk is unlikely (Art. 33(1)). If the breach is likely to result in a high risk, inform the people too, unless an Art. 34(3) exception applies. Record the decision and its reasons.',
     elevated:
-      '**Risk to individuals is likely.** Notify the supervisory authority within 72 hours unless the breach is unlikely to result in a risk (Art. 33(1)). Assess whether Art. 34 notice to data subjects is needed.',
-    low: '**No personal data columns detected** in the affected tables. Verify this manually (free-text columns can hold personal data) and document the breach (Art. 33(5)).',
+      '**Possible risk to individuals.** Assess it for this event. Notify the breach without undue delay and, where feasible, within 72 hours of becoming aware of it, unless a risk is unlikely (Art. 33(1)). Check separately whether the risk is high (Art. 34): it can be, even without special categories of data.',
+    unknown:
+      '**No personal data columns detected. Risk level not established.** Check the tables by hand, free-text columns above all. If they held personal data, assess the risk and document the breach (Art. 33(5)). If not, record why it was concluded that there was no personal data breach.',
   },
   tables: 'Affected tables',
   table: 'Table',
@@ -180,12 +229,13 @@ const EN: Labels = {
   people: 'Data subjects',
   personalData: 'Personal data',
   notLinked: 'not linked',
-  draft: 'Draft notification to the supervisory authority (Art. 33(3))',
+  draft:
+    'Draft notification to the supervisory authority (in Poland: the President of UODO; for cross-border processing check the lead authority; Art. 33(3))',
   draftIntro:
-    'Fill in the TODO items before sending to the supervisory authority (UODO in Poland, ANSPDCP in Romania, NAIH in Hungary). Information can be provided in phases (Art. 33(4)).',
+    'Fill in the TODO items before sending to the supervisory authority (UODO in Poland, ANSPDCP in Romania, NAIH in Hungary). If you do not have all the information, submit a preliminary notification and complete it without undue further delay (Art. 33(4)).',
   a: '(a) Nature of the breach',
   aText: (records, subjects, categories) =>
-    `TODO: describe what happened and how. The breach concerns approximately ${subjects} data subjects and ${records} records. Categories of personal data concerned: ${categories}.`,
+    `TODO: describe what happened and how. The named tables currently hold approximately ${records} records of approximately ${subjects} data subjects. TODO: confirm which of them the breach concerns. Categories of personal data concerned: ${categories}.`,
   b: '(b) Contact point for more information',
   todo: 'TODO',
   c: '(c) Likely consequences',
@@ -202,6 +252,7 @@ const EN: Labels = {
     special_category: 'special categories of data (Art. 9)',
     health: 'data concerning health (Art. 9)',
     credential: 'authentication data',
+    other: 'other personal data',
     configured: 'other personal data',
   },
   consequences: {
@@ -233,22 +284,35 @@ const EN: Labels = {
 const PL: Labels = {
   title: 'Naruszenie ochrony danych osobowych: ocena skutków',
   disclaimer:
-    'Raport wygenerowany przez Stonekeep na podstawie schematu bazy danych, mapy danych i liczby rekordów. Nie zawiera wartości danych. Kategorie pochodzą z heurystycznej klasyfikacji; IOD musi zweryfikować zakres i zdecydować o zgłoszeniu.',
+    'Raport wygenerowany przez Stonekeep na podstawie schematu bazy danych, mapy danych i liczby rekordów. Nie zawiera wartości danych. Kategorie pochodzą z heurystycznej klasyfikacji. Zakres musi zweryfikować człowiek. O zgłoszeniu i o zawiadomieniu osób decyduje administrator; inspektor ochrony danych (jeśli został wyznaczony) doradza.',
   discovered: 'Stwierdzenie naruszenia',
-  notifyBy: 'Termin zgłoszenia do organu nadzorczego (art. 33 ust. 1 RODO, 72 godziny)',
+  notAware: 'nie podano',
+  notifyBy:
+    '72 godziny od stwierdzenia naruszenia mijają (jeśli zgłoszenie jest wymagane; art. 33 ust. 1 RODO)',
+  noDeadline:
+    'nie wyliczono, bo nie podano, kiedy administrator stwierdził naruszenie. Jeśli naruszenie już stwierdzono, termin biegnie.',
+  processorNote:
+    'Termin 72 godzin dotyczy administratora. Podmiot przetwarzający zawiadamia administratora bez zbędnej zwłoki (art. 33 ust. 2 RODO).',
   summary: 'Podsumowanie',
   records: 'Liczba rekordów',
   subjects: 'Przybliżona liczba osób, których dane dotyczą',
   subjectsExact: (n) => `${n}`,
   subjectsRange: (min, max) => `od ${min} do ${max}`,
+  unlinkedRows: 'Rekordy bez ustalonej osoby (każdy może dotyczyć kolejnej osoby)',
+  orphanRows: (n) => `rekordy bez ustalonej osoby: ${n}`,
+  unclassified: (tables, rows) =>
+    `**Sprawdź ręcznie:** nie wykryto kolumn z danymi osobowymi w tabelach: ${tables} (liczba rekordów: ${rows}). Jeśli zawierają dane osobowe, liczba osób może być zaniżona.`,
+  toCheck: (columns) =>
+    `**Sprawdź ręcznie:** te kolumny mogą zawierać dane osobowe i nie są ujęte w kategoriach: ${columns}.`,
   categories: 'Kategorie danych osobowych',
   none: 'nie wykryto',
-  risk: 'Ocena ryzyka (orientacyjna)',
+  risk: 'Sygnał ryzyka z kategorii danych (orientacyjny)',
   riskText: {
-    high: '**Wysokie ryzyko.** Naruszenie obejmuje kategorie danych, które zwykle powodują wysokie ryzyko dla osób fizycznych. Należy zgłosić naruszenie Prezesowi UODO oraz, o ile nie zachodzi wyjątek z art. 34 ust. 3, bez zbędnej zwłoki zawiadomić osoby, których dane dotyczą (art. 34 RODO).',
+    high: '**Sygnał możliwego wysokiego ryzyka.** Wskazane tabele zawierają dane, których ujawnienie często powoduje wysokie ryzyko dla osób. To podpowiedź, a nie ocena: sprawdź rodzaj naruszenia, szyfrowanie, odbiorcę danych, liczbę osób i możliwe skutki. Zgłoszenie do właściwego organu jest wymagane, chyba że ryzyko jest mało prawdopodobne (art. 33 ust. 1 RODO). Jeśli naruszenie może powodować wysokie ryzyko, zawiadom też osoby, o ile nie zachodzi wyjątek z art. 34 ust. 3 RODO. Decyzję i uzasadnienie zapisz.',
     elevated:
-      '**Prawdopodobne ryzyko dla osób fizycznych.** Należy zgłosić naruszenie Prezesowi UODO w ciągu 72 godzin, chyba że jest mało prawdopodobne, by skutkowało ryzykiem (art. 33 ust. 1 RODO). Należy ocenić, czy konieczne jest zawiadomienie osób (art. 34 RODO).',
-    low: '**Nie wykryto kolumn z danymi osobowymi** w objętych tabelach. Należy to zweryfikować ręcznie (pola tekstowe mogą zawierać dane osobowe) i udokumentować naruszenie (art. 33 ust. 5 RODO).',
+      '**Możliwe ryzyko dla osób fizycznych.** Oceń je dla tego zdarzenia. Zgłoś naruszenie bez zbędnej zwłoki, w miarę możliwości w ciągu 72 godzin od jego stwierdzenia, chyba że ryzyko jest mało prawdopodobne (art. 33 ust. 1 RODO). Sprawdź osobno, czy ryzyko nie jest wysokie (art. 34 RODO): może takie być także bez danych szczególnych kategorii.',
+    unknown:
+      '**Nie wykryto kolumn z danymi osobowymi. Poziom ryzyka nieustalony.** Sprawdź tabele ręcznie, zwłaszcza pola tekstowe. Jeśli były w nich dane osobowe, oceń ryzyko i udokumentuj naruszenie (art. 33 ust. 5 RODO). Jeśli nie, zapisz, dlaczego uznano, że naruszenia ochrony danych osobowych nie było.',
   },
   tables: 'Objęte tabele',
   table: 'Tabela',
@@ -256,12 +320,13 @@ const PL: Labels = {
   people: 'Osoby',
   personalData: 'Dane osobowe',
   notLinked: 'brak powiązania',
-  draft: 'Projekt zgłoszenia do Prezesa UODO (art. 33 ust. 3 RODO)',
+  draft:
+    'Projekt zgłoszenia do organu nadzorczego (w Polsce: Prezes UODO; przy przetwarzaniu transgranicznym sprawdź organ wiodący; art. 33 ust. 3 RODO)',
   draftIntro:
-    'Uzupełnij pozycje TODO przed wysłaniem zgłoszenia. Informacje można przekazywać etapami (art. 33 ust. 4 RODO).',
+    'Uzupełnij pozycje TODO przed wysłaniem zgłoszenia. Jeśli nie masz wszystkich informacji, złóż zgłoszenie wstępne i uzupełniaj je bez zbędnej zwłoki (art. 33 ust. 4 RODO).',
   a: '(a) Charakter naruszenia',
   aText: (records, subjects, categories) =>
-    `TODO: opisz, co się stało i w jaki sposób. Naruszenie dotyczy około ${subjects} osób i ${records} rekordów. Kategorie danych osobowych: ${categories}.`,
+    `TODO: opisz, co się stało i w jaki sposób. Wskazane tabele zawierają obecnie około ${records} rekordów dotyczących ${subjects.startsWith('od ') ? subjects : `około ${subjects}`} osób. TODO: potwierdź, których z nich dotyczy naruszenie. Kategorie danych osobowych: ${categories}.`,
   b: '(b) Punkt kontaktowy',
   todo: 'TODO',
   c: '(c) Możliwe konsekwencje',
@@ -278,6 +343,7 @@ const PL: Labels = {
     special_category: 'szczególne kategorie danych (art. 9 RODO)',
     health: 'dane dotyczące zdrowia (art. 9 RODO)',
     credential: 'dane uwierzytelniające',
+    other: 'inne dane o osobie',
     configured: 'inne dane osobowe',
   },
   consequences: {
@@ -311,10 +377,6 @@ const PL: Labels = {
 
 const LABELS: Record<BreachLanguage, Labels> = { en: EN, pl: PL };
 
-function when(iso: string): string {
-  return `${iso.slice(0, 16).replace('T', ' ')} UTC`;
-}
-
 /** Text for a Markdown table cell. The backslash is escaped first, or `\|` would become `\\|`. */
 function cell(s: string): string {
   return s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
@@ -328,7 +390,22 @@ export function renderBreachMarkdown(
   const l = LABELS[options.language ?? 'en'];
   const name = (c: string) => l.categoryNames[c] ?? c;
   const s = impact.subjects;
+  // Impacts stored before `awareAt` existed have `discoveredAt` only.
+  const awareAt = impact.awareAt ?? impact.discoveredAt;
+  const timeZone = options.timeZone ?? 'Europe/Warsaw';
+  const when = (iso: string): string => describeInstant(iso, timeZone);
+  const people = (t: BreachTableImpact): string => {
+    if (!t.linked) return `_${l.notLinked}_`;
+    const orphans = t.orphanRows ?? 0;
+    return `${t.subjects ?? 0}${orphans > 0 ? ` (${l.orphanRows(orphans)})` : ''}`;
+  };
   const subjects = s.min === s.max ? l.subjectsExact(s.min) : l.subjectsRange(s.min, s.max);
+  const toCheck = impact.tables.flatMap((t) => (t.toCheck ?? []).map((c) => `${t.table}.${c}`));
+  const unclassified = impact.tables.filter(
+    (t) => t.columns.length === 0 && (t.toCheck?.length ?? 0) === 0,
+  );
+  // Reports stored by older versions say `low` where nothing was detected.
+  const riskTexts: Readonly<Record<string, string>> = l.riskText;
   const categories =
     impact.categories.length > 0
       ? impact.categories.map((c) => name(c.category)).join(', ')
@@ -339,18 +416,31 @@ export function renderBreachMarkdown(
     '',
     `> ${l.disclaimer}`,
     '',
-    `- **${l.discovered}:** ${when(impact.discoveredAt)}`,
-    `- **${l.notifyBy}:** ${when(impact.notifyBy)}`,
+    `- **${l.discovered}:** ${awareAt === null ? l.notAware : when(awareAt)}`,
+    `- **${l.notifyBy}:** ${impact.notifyBy === null ? l.noDeadline : when(impact.notifyBy)}`,
+    `- ${l.processorNote}`,
     '',
     `## ${l.summary}`,
     '',
     `- **${l.records}:** ${impact.records}`,
     `- **${l.subjects}:** ${subjects}`,
+    ...(s.unlinkedRows > 0 ? [`- **${l.unlinkedRows}:** ${s.unlinkedRows}`] : []),
+    ...(unclassified.length > 0
+      ? [
+          `- ${l.unclassified(
+            unclassified.map((t) => `\`${cell(t.table)}\``).join(', '),
+            unclassified.reduce((n, t) => n + t.rows, 0),
+          )}`,
+        ]
+      : []),
+    ...(toCheck.length > 0
+      ? [`- ${l.toCheck(toCheck.map((c) => `\`${cell(c)}\``).join(', '))}`]
+      : []),
     `- **${l.categories}:** ${categories}`,
     '',
     `### ${l.risk}`,
     '',
-    l.riskText[impact.risk],
+    riskTexts[impact.risk] ?? l.riskText.unknown,
     '',
     `## ${l.tables}`,
     '',
@@ -358,7 +448,7 @@ export function renderBreachMarkdown(
     '| --- | ---: | ---: | --- |',
     ...impact.tables.map(
       (t) =>
-        `| \`${cell(t.table)}\` | ${t.rows} | ${t.linked ? String(t.subjects ?? 0) : `_${l.notLinked}_`} | ${
+        `| \`${cell(t.table)}\` | ${t.rows} | ${people(t)} | ${
           t.columns.length > 0
             ? t.columns.map((c) => `\`${cell(c.column)}\` (${name(c.category)})`).join(', ')
             : `_${l.none}_`

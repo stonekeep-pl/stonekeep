@@ -1,0 +1,40 @@
+# PRZYKŁAD (dane wymyślone): rejestr czynności Sklepu Wisła, tylko tyle, ile potrzebuje przykład przejrzystości.
+version: 1
+language: pl
+controller:
+  name: Sklep Wisła (przykład)
+  contact: kontakt@sklep-wisla.example
+activities:
+  - id: zamowienia
+    name: Realizacja zamówień
+    purposes: [realizacja zamówienia i dostawa]
+    legalBasis: [contract]
+    dataSubjects: [klienci]
+    entities: [orders]
+    fields: [users.telefon]
+    recipients: [Kurier DPD, Operator płatności PayU]
+    retention: 3 lata od dostawy (przykład)
+  - id: konta
+    name: Konta klientów
+    purposes: [obsługa konta i kontakt w sprawie zamówienia]
+    legalBasis: [contract]
+    dataSubjects: [klienci]
+    fields: [users.email, users.imie_nazwisko]
+    recipients: []
+    retention: do usunięcia konta (przykład)
+  - id: faktury
+    name: Wystawianie faktur
+    purposes: [wystawienie faktury]
+    legalBasis: [legal_obligation]
+    dataSubjects: [klienci]
+    entities: [invoices]
+    recipients: [Biuro rachunkowe Nowak]
+    retention: do przedawnienia podatku, zwykle 5 lat od końca roku, w którym upłynął termin jego płatności (przykład)
+  - id: newsletter
+    name: Newsletter
+    purposes: [wysyłka newslettera]
+    legalBasis: [consent]
+    dataSubjects: [subskrybenci]
+    entities: [newsletter]
+    recipients: []
+    retention: do wycofania zgody (przykład)

@@ -1,0 +1,201 @@
+{
+  "version": 1,
+  "policyVersion": "example-2026.1",
+  "rules": [
+    {
+      "id": "RET-INV-ACC",
+      "group": "invoice",
+      "kind": "obligation",
+      "purpose": "Przechowywanie dokumentu księgowego (przykład: okres wymyślony).",
+      "scope": {
+        "table": "invoices",
+        "columns": [
+          "number",
+          "issued_on",
+          "paid_on",
+          "amount",
+          "buyer_name",
+          "buyer_address",
+          "correction_of"
+        ]
+      },
+      "start": {
+        "pick": "latest",
+        "events": [
+          {
+            "event": "invoice_issued",
+            "column": "invoices.issued_on",
+            "required": true
+          }
+        ]
+      },
+      "period": {
+        "years": 4,
+        "endsAt": "end_of_calendar_year"
+      },
+      "requiredLinks": [
+        "invoices.customer_id"
+      ],
+      "keepForLinkedDocument": [
+        "number",
+        "issued_on"
+      ],
+      "source": {
+        "title": "EXAMPLE-SOURCE-ACCOUNTING (fictitious)",
+        "url": "https://example.invalid/fictitious-source",
+        "version": "v1",
+        "readOn": "2026-01-10"
+      },
+      "confirmation": {
+        "status": "confirmed",
+        "by": "role:finance-example",
+        "on": "2026-01-15"
+      },
+      "reviewBy": "2027-01-01",
+      "owner": "role:finance-example"
+    },
+    {
+      "id": "RET-INV-CLAIM",
+      "group": "invoice",
+      "kind": "defense",
+      "purpose": "Ustalenie i obrona roszczeń (przykład: okres wymyślony).",
+      "scope": {
+        "table": "invoices",
+        "columns": [
+          "number",
+          "paid_on",
+          "refund_on",
+          "amount",
+          "buyer_name",
+          "buyer_email"
+        ]
+      },
+      "start": {
+        "pick": "latest",
+        "events": [
+          {
+            "event": "invoice_paid",
+            "column": "invoices.paid_on",
+            "required": true
+          },
+          {
+            "event": "refund_paid",
+            "column": "invoices.refund_on",
+            "required": false
+          }
+        ]
+      },
+      "period": {
+        "years": 7,
+        "endsAt": "end_of_calendar_year"
+      },
+      "source": {
+        "title": "EXAMPLE-SOURCE-CLAIMS (fictitious)",
+        "url": "https://example.invalid/fictitious-source",
+        "version": "v1",
+        "readOn": "2026-01-10"
+      },
+      "confirmation": {
+        "status": "confirmed",
+        "by": "role:legal-example",
+        "on": "2026-01-15"
+      },
+      "reviewBy": "2027-01-01",
+      "owner": "role:legal-example"
+    },
+    {
+      "id": "RET-ORD-CLAIM",
+      "group": "order",
+      "kind": "defense",
+      "purpose": "Ustalenie i obrona roszczeń z zamówienia (przykład: okres wymyślony).",
+      "scope": {
+        "table": "orders",
+        "columns": [
+          "ordered_on",
+          "delivered_on",
+          "delivery_address",
+          "customer_email",
+          "status"
+        ]
+      },
+      "start": {
+        "pick": "latest",
+        "events": [
+          {
+            "event": "goods_delivered",
+            "column": "orders.delivered_on",
+            "required": true
+          }
+        ]
+      },
+      "period": {
+        "months": 30,
+        "endsAt": "exact"
+      },
+      "source": {
+        "title": "EXAMPLE-SOURCE-ORDERS (fictitious)",
+        "url": "https://example.invalid/fictitious-source",
+        "version": "v1",
+        "readOn": "2026-01-10"
+      },
+      "confirmation": {
+        "status": "confirmed",
+        "by": "role:legal-example",
+        "on": "2026-01-15"
+      },
+      "reviewBy": "2027-01-01",
+      "owner": "role:legal-example"
+    },
+    {
+      "id": "RET-MKT-PROFILE",
+      "group": "marketing_profile",
+      "kind": "maximum",
+      "purpose": "Marketing własny do czasu sprzeciwu lub końca okresu (przykład: okres wymyślony).",
+      "scope": {
+        "table": "marketing_profiles",
+        "columns": [
+          "email",
+          "interests",
+          "segment",
+          "consent_marketing",
+          "last_activity_on",
+          "objection_on"
+        ]
+      },
+      "start": {
+        "pick": "latest",
+        "events": [
+          {
+            "event": "last_activity",
+            "column": "marketing_profiles.last_activity_on",
+            "required": true
+          }
+        ]
+      },
+      "period": {
+        "days": 400,
+        "endsAt": "exact"
+      },
+      "endsEarlyOn": [
+        {
+          "event": "marketing_objection",
+          "column": "marketing_profiles.objection_on",
+          "required": false
+        }
+      ],
+      "source": {
+        "title": "EXAMPLE-SOURCE-MARKETING (fictitious)",
+        "url": "https://example.invalid/fictitious-source",
+        "version": "v1",
+        "readOn": "2026-01-10"
+      },
+      "confirmation": {
+        "status": "confirmed",
+        "by": "role:marketing-example",
+        "on": "2026-01-15"
+      },
+      "reviewBy": "2027-01-01",
+      "owner": "role:marketing-example"
+    }
+  ]
+}

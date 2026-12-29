@@ -1,0 +1,327 @@
+Surowe wyjście stonekeep 0.9.0 (build z 918be36), projekt i osoby wymyślone, bez sieci.
+Uruchomione 2026-12-16, v26.15.0. PostgreSQL: PGlite przez protokół sieciowy na 127.0.0.1. PayU i Przelewy24: atrapy na 127.0.0.1, nie prawdziwe konta.
+$ stonekeep --version
+0.9.0
+[kod wyjścia 0]
+
+
+===== A. Skan i kontrola (akty 1, 2, 3, 4 i 7) =====
+
+# przebieg próbny: nic nie powstaje w projekcie
+$ stonekeep scan --dry-run
+Stonekeep scan: 1 files, 7 schema fields, 4 personal data fields
+  location  orders.delivery_address  migrations/001_start.sql:10  (postal-address, 0.85)
+  contact   users.email              migrations/001_start.sql:3  (email, 0.95)
+  identity  users.full_name          migrations/001_start.sql:4  (person-name, 0.90)
+  contact   users.telefon            migrations/001_start.sql:5  (cee-contact, 0.90)
+Dry run: datamap not written.
+Note: classification is heuristic and needs human review. Stonekeep helps you track personal data; it does not guarantee legal compliance.
+[kod wyjścia 0]
+# pliki w projekcie przed i po: te same, bez zmian (1)
+
+# mapa: program rozpoznaje pola po nazwach, w tym „telefon”
+$ stonekeep scan
+Stonekeep scan: 1 files, 7 schema fields, 4 personal data fields
+  location  orders.delivery_address  migrations/001_start.sql:10  (postal-address, 0.85)
+  contact   users.email              migrations/001_start.sql:3  (email, 0.95)
+  identity  users.full_name          migrations/001_start.sql:4  (person-name, 0.90)
+  contact   users.telefon            migrations/001_start.sql:5  (cee-contact, 0.90)
+Wrote stonekeep-datamap.json
+Note: classification is heuristic and needs human review. Stonekeep helps you track personal data; it does not guarantee legal compliance.
+[kod wyjścia 0]
+
+# w kodzie przybyło jedno pole (migrations/002_pesel.sql: ALTER TABLE users ADD COLUMN pesel text); pesel w mapie: nie ma
+
+# kontrola przed wydaniem: kod 1, więc krok w CI się nie powiedzie
+$ stonekeep check
+FAIL  Stonekeep check: 1 unmapped personal data field
+  government_id  users.pesel  migrations/002_pesel.sql:1  (cee-government-id, 0.97)
+
+To resolve, either:
+  - run `stonekeep scan` and commit the updated stonekeep-datamap.json (reviewers then see the new PII in the diff), or
+  - add an entry under "overrides" in stonekeep.config.json (set "category", or "ignore": true if it is not personal data).
+[kod wyjścia 1]
+
+# wyjście pierwsze: ktoś wpisuje pole do mapy
+$ stonekeep scan
+Stonekeep scan: 2 files, 8 schema fields, 5 personal data fields
+  location       orders.delivery_address  migrations/001_start.sql:10  (postal-address, 0.85)
+  contact        users.email              migrations/001_start.sql:3  (email, 0.95)
+  identity       users.full_name          migrations/001_start.sql:4  (person-name, 0.90)
+  government_id  users.pesel              migrations/002_pesel.sql:1  (cee-government-id, 0.97)
+  contact        users.telefon            migrations/001_start.sql:5  (cee-contact, 0.90)
+Wrote stonekeep-datamap.json
+Note: classification is heuristic and needs human review. Stonekeep helps you track personal data; it does not guarantee legal compliance.
+[kod wyjścia 0]
+# pesel w mapie: jest
+$ stonekeep check
+OK    Stonekeep check: 5 personal data fields detected, all mapped (2 files scanned)
+[kod wyjścia 0]
+
+# mapa bez pola pesel, jak na początku
+$ stonekeep scan
+Stonekeep scan: 1 files, 7 schema fields, 4 personal data fields
+  location  orders.delivery_address  migrations/001_start.sql:10  (postal-address, 0.85)
+  contact   users.email              migrations/001_start.sql:3  (email, 0.95)
+  identity  users.full_name          migrations/001_start.sql:4  (person-name, 0.90)
+  contact   users.telefon            migrations/001_start.sql:5  (cee-contact, 0.90)
+Wrote stonekeep-datamap.json
+Note: classification is heuristic and needs human review. Stonekeep helps you track personal data; it does not guarantee legal compliance.
+[kod wyjścia 0]
+
+# wyjście drugie: ktoś usuwa pole (003_bez_pesel.sql: ALTER TABLE users DROP COLUMN pesel); pesel w mapie: nie ma
+$ stonekeep check
+OK    Stonekeep check: 4 personal data fields detected, all mapped (3 files scanned)
+[kod wyjścia 0]
+
+# migracja z wartościami (adres, nazwisko, telefon i numer w komentarzu): czy którakolwiek trafia do wyjścia albo do mapy?
+$ stonekeep scan
+Stonekeep scan: 4 files, 7 schema fields, 4 personal data fields
+  location  orders.delivery_address  migrations/001_start.sql:10  (postal-address, 0.85)
+  contact   users.email              migrations/001_start.sql:3  (email, 0.95)
+  identity  users.full_name          migrations/001_start.sql:4  (person-name, 0.90)
+  contact   users.telefon            migrations/001_start.sql:5  (cee-contact, 0.90)
+Wrote stonekeep-datamap.json
+Note: classification is heuristic and needs human review. Stonekeep helps you track personal data; it does not guarantee legal compliance.
+[kod wyjścia 0]
+# wartości w wyjściu i w mapie: „ewa@example.com” 0 razy, „Ewa Zmyślona” 0 razy, „600000003” 0 razy, „90010112345” 0 razy
+
+# kontrola pod strażą, z adresem bazy w zmiennej środowiskowej: straż zapisuje każdą próbę połączenia
+$ stonekeep check
+OK    Stonekeep check: 4 personal data fields detected, all mapped (4 files scanned)
+[kod wyjścia 0]
+# próby połączenia, zapytania DNS i fetch: 0
+# sprawdzian straży: program, który próbuje się połączyć, zostawia w zapisie 1 wpis
+
+# polecenia wersji 0.9.0: nie ma wśród nich raportu dla klienta
+$ stonekeep --help
+stonekeep 0.9.0 — find personal data fields in your schemas and keep them mapped.
+
+Usage:
+  stonekeep init [path]      Start here: scan, write datamap, config, ROPA template and CI workflow
+  stonekeep scan [path]      Detect PII fields and write stonekeep-datamap.json
+  stonekeep check [path]     Fail (exit 1) if the code has PII fields missing from the datamap
+  stonekeep porady [path]    RODO advice for this project, with article references (alias: advise)
+  stonekeep dokumenty [path] Polish RODO document pack in ./rodo: information clause, procedures, letters (alias: documents)
+  stonekeep ropa [path]      Write the GDPR Art. 30 record of processing from stonekeep.ropa.yaml + datamap
+  stonekeep discover         Show tables, relations and PII columns of the configured database
+  stonekeep export           Export one subject's data as a ZIP (JSON + CSV + SHA-256 manifest)
+  stonekeep delete           Delete (or --mode anonymize) one subject's data, honouring retain rules
+  stonekeep mask             Clone production into staging with personal data replaced by fakes
+  stonekeep breach --tables a,b   Breach impact (records, data subjects, categories) + Art. 33 draft
+  stonekeep evidence export <subject>   Verifiable consent history (JSON chain segment)
+  stonekeep evidence verify <file>      Verify an exported evidence segment
+  stonekeep evidence verify-ledger      Verify the whole consent ledger (chain + signed head)
+  stonekeep setup            Propose stonekeep.connector.yaml with AI from schema metadata (diff + confirm)
+  stonekeep skill            Write SKILL.md (instructions for AI coding agents)
+
+Options (scan):
+  -c, --config <file>    Config file (default: <path>/stonekeep.config.json, optional)
+  -o, --out <file>       Datamap output path (default: <path>/stonekeep-datamap.json)
+      --dry-run          Print results without writing the datamap
+      --json             Print machine-readable JSON
+
+Options (check):
+  -c, --config <file>    Config file
+  -d, --datamap <file>   Datamap to compare against (default: <path>/stonekeep-datamap.json)
+      --format <fmt>     text | json | github | sarif (default: github on GitHub Actions, else text)
+      --strict           Also fail on stale entries and category changes
+      --allow-incomplete Pass even when some schema files could not be read or parsed
+
+Options (init):
+      --lang <l>         pl | en (default: pl)
+      --ci <ci>          auto | github | gitlab | none (default: auto-detect)
+      --force            Overwrite files that already exist
+      --dry-run          Show what would be written
+
+Options (porady):
+      --lang <l>         pl | en (default: pl)
+      --format <fmt>     text | markdown | json (default: text)
+  -o, --out <file>       Write to a file
+      --strict           Exit 1 when there is high-severity advice
+
+Options (dokumenty):
+  -o, --out <dir>        Output folder (default: <path>/rodo)
+      --date <date>      Date printed on the documents, YYYY-MM-DD (default: today)
+      --force            Overwrite existing files
+      --dry-run          Show what would be written
+
+Options (ropa):
+      --init             Write a starter stonekeep.ropa.yaml listing every PII entity
+      --ropa <file>      Activity file (default: <path>/stonekeep.ropa.yaml)
+      --lang <l>         en | pl (default: the file's "language")
+      --format <fmt>     markdown | json (default: markdown)
+      --date <date>      "As of" date, YYYY-MM-DD (default: today)
+  -o, --out <file>       Write to a file instead of stdout
+      --strict           Exit 1 when the record has open points (e.g. PII tables no activity covers)
+
+Options (breach):
+      --tables <list>    Affected tables, comma-separated (repeatable)
+      --discovered <ts>  When the breach was discovered, ISO 8601 (default: now); sets the 72-hour deadline
+      --lang <l>         en | pl (default: en)
+      --ropa <file>      DPO contact source (default: stonekeep.ropa.yaml next to the connector, if present)
+  -o, --out <file>       Write the report to a file
+      --json             Machine-readable impact instead of Markdown
+
+Options (discover, export, delete, mask):
+      --connector <file> Connector config (default: stonekeep.connector.yaml)
+      --subject <key>    Subject key (export/delete); prefer --subject-env to keep it out of shell history
+      --subject-env <V>  Read the subject key from environment variable V
+      --mode <m>         delete | anonymize (delete; default: delete)
+      --saas-identity <c.f=v>  External id for a SaaS connector, e.g. stripe.customerId=cus_123 (repeatable)
+  -o, --out <file>       ZIP path (export)
+      --apply            Actually change data (delete, mask); without it they are dry runs
+      --truncate         Replace existing rows in the target (mask)
+      --dry-run          Count only, write no file (export)
+      --json             Machine-readable output
+
+  -h, --help             Show help
+  -v, --version          Show version
+
+Database URLs and the mask secret are read from environment variables named in the connector config.
+Output never contains data values or the subject key.
+
+Exit codes: 0 ok, 1 unmapped personal data found, 2 usage, configuration, safety or database error,
+            3 partial failure (some connectors failed; see the report).
+Stonekeep runs locally and sends no telemetry.
+[kod wyjścia 0]
+
+
+===== B. Wniosek jednej osoby (akty 5 i 6) =====
+
+# mapa dla bazy sklepu
+$ stonekeep scan
+Stonekeep scan: 1 files, 11 schema fields, 5 personal data fields
+  contact   invoices.billing_email  schema/sklep.sql:2  (email, 0.95)
+  identity  invoices.billing_name   schema/sklep.sql:2  (person-name, 0.80)
+  contact   users.email             schema/sklep.sql:1  (email, 0.95)
+  identity  users.full_name         schema/sklep.sql:1  (person-name, 0.90)
+  contact   users.telefon           schema/sklep.sql:1  (cee-contact, 0.90)
+Wrote stonekeep-datamap.json
+Note: classification is heuristic and needs human review. Stonekeep helps you track personal data; it does not guarantee legal compliance.
+[kod wyjścia 0]
+
+# stonekeep.connector.yaml: te dwie usługi podłączył człowiek, regułę faktur też zapisał człowiek
+version: 1
+connector: postgres
+connection:
+  urlEnv: STONEKEEP_DATABASE_URL
+  schema: public
+subject:
+  table: users
+  key: id
+datamap: stonekeep-datamap.json
+tables:
+  invoices:
+    retain:
+      reason: Faktury zostają 5 lat (decyzja właściciela sklepu)
+      reference: null
+      anonymize: [billing_email]
+saas:
+  - type: payu
+    clientId: env:PAYU_CLIENT_ID
+    clientSecret: env:PAYU_CLIENT_SECRET
+    identity: { email: { column: email }, extCustomerId: { column: payu_customer_id } }
+    apiBase: http://127.0.0.1:PORT
+  - type: przelewy24
+    posId: '12345'
+    apiKey: env:P24_API_KEY
+    apiBase: http://127.0.0.1:PORT
+
+# w bazie: profil klientki 1, jej faktura 1 (billing_email: anna@example.com); atrapa PayU: zapisane karty 2, tokeny BLIK 1
+
+# Dostęp: kopia danych jednej osoby
+$ stonekeep export --subject 1 --out kopia.zip
+  users     1 row
+  invoices  1 row
+Wrote kopia.zip (1922 bytes, sha256 c3111991775bba23c03184fa03f1843114bf7df0bf990cd5a42fbe781065d7d9)
+The archive contains the subject's personal data: deliver it securely and delete local copies.
+[kod wyjścia 0]
+# w kopii: SHA256SUMS, data/invoices.csv, data/invoices.json, data/users.csv, data/users.json, manifest.json
+# data/invoices.json: {"table":"invoices","columns":["id","user_id","billing_name","billing_email","amount_cents","issued_on"],"rows":[{"id":1,"user_id":1,"billing_name":"Anna Wymyślona","billing_email":"anna@example.com","amount_cents":12900,"issued_on":"2026-05-04"}]}
+# data/users.json: {"table":"users","columns":["id","email","full_name","telefon","payu_customer_id"],"rows":[{"id":1,"email":"anna@example.com","full_name":"Anna Wymyślona","telefon":"+48 600 000 001","payu_customer_id":"klient-1"}]}
+# zapytania do PayU podczas eksportu: 0, do Przelewy24: 0. O dane u dostawców pyta człowiek.
+
+# Usunięcie: najpierw plan, nic się nie zmienia
+$ stonekeep delete --subject 1
+COMPLETED  delete across 3 connectors (267 ms), dry run
+
+[postgres] succeeded (129 ms)
+Delete plan for subject (key not shown):
+  retain     invoices  1 row      [user_id, billing_email]  (Faktury zostają 5 lat (decyzja właściciela sklepu))
+  delete     users     1 row
+DRY RUN: nothing was changed. Re-run with --apply to execute.
+
+[payu] succeeded (26 ms)
+  delete     card_token       2
+  retain     order            0  (Orders and payments are kept as accounting records (tax and anti-money-laundering rules))
+  retain     blik_token       1  (PayU does not allow deleting BLIK tokens through the API)
+  note: order count is not available through the PayU API
+
+[przelewy24] skipped (0 ms)
+  retain     transaction      0  (Przelewy24 keeps transactions as accounting records and offers no erase API)
+  note: manual step: if the person also asks Przelewy24 to erase data, send the request to Przelewy24
+
+DRY RUN: nothing was changed. Re-run with --apply to execute.
+[kod wyjścia 0]
+# w bazie: profil klientki 1, jej faktura 1 (billing_email: anna@example.com); atrapa PayU: karty 2
+
+# ten sam plan bez reguły faktur: program sam nie wie, że faktura ma zostać, więc decyzja należy do człowieka
+$ stonekeep delete --subject 1 --connector bez-reguly.yaml
+COMPLETED  delete across 3 connectors (109 ms), dry run
+
+[postgres] succeeded (61 ms)
+Delete plan for subject (key not shown):
+  delete     invoices  1 row
+  delete     users     1 row
+DRY RUN: nothing was changed. Re-run with --apply to execute.
+
+[payu] succeeded (10 ms)
+  delete     card_token       2
+  retain     order            0  (Orders and payments are kept as accounting records (tax and anti-money-laundering rules))
+  retain     blik_token       1  (PayU does not allow deleting BLIK tokens through the API)
+  note: order count is not available through the PayU API
+
+[przelewy24] skipped (0 ms)
+  retain     transaction      0  (Przelewy24 keeps transactions as accounting records and offers no erase API)
+  note: manual step: if the person also asks Przelewy24 to erase data, send the request to Przelewy24
+
+DRY RUN: nothing was changed. Re-run with --apply to execute.
+[kod wyjścia 0]
+
+# ten sam plan, gdy człowiek nie podłączył żadnej usługi: program mówi tylko o bazie
+$ stonekeep delete --subject 1 --connector bez-uslug.yaml
+COMPLETED  delete across 1 connector (108 ms), dry run
+
+[postgres] succeeded (105 ms)
+Delete plan for subject (key not shown):
+  retain     invoices  1 row      [user_id, billing_email]  (Faktury zostają 5 lat (decyzja właściciela sklepu))
+  delete     users     1 row
+DRY RUN: nothing was changed. Re-run with --apply to execute.
+
+DRY RUN: nothing was changed. Re-run with --apply to execute.
+[kod wyjścia 0]
+
+# Usunięcie z flagą --apply
+$ stonekeep delete --subject 1 --apply
+COMPLETED  delete across 3 connectors (318 ms)
+
+[postgres] succeeded (149 ms)
+Delete plan for subject (key not shown):
+  retain     invoices  1 row      [user_id, billing_email]  (Faktury zostają 5 lat (decyzja właściciela sklepu))
+  delete     users     1 row
+Done: 2 rows affected in one transaction.
+
+[payu] succeeded (136 ms)
+  delete     card_token       2
+  retain     order            0  (Orders and payments are kept as accounting records (tax and anti-money-laundering rules))
+  retain     blik_token       1  (PayU does not allow deleting BLIK tokens through the API)
+  note: order count is not available through the PayU API
+
+[przelewy24] skipped (1 ms)
+  retain     transaction      0  (Przelewy24 keeps transactions as accounting records and offers no erase API)
+  note: manual step: if the person also asks Przelewy24 to erase data, send the request to Przelewy24
+[kod wyjścia 0]
+# w bazie: profil klientki 0, jej faktura 1 (billing_email: puste); atrapa PayU: karty 0, tokeny BLIK 1
+# atrapa PayU dostała: POST /pl/standard/user/oauth/authorize (client_credentials), POST /pl/standard/user/oauth/authorize (trusted_merchant), GET /api/v2_1/paymethods, DELETE /api/v2_1/tokens/TOKC_1, DELETE /api/v2_1/tokens/TOKC_2
+# atrapa Przelewy24 dostała: GET /api/v1/testAccess
